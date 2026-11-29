@@ -1786,6 +1786,26 @@ function openStandardizedExportFromCheckup() {
   }
 }
 
+// v3.4.1: the card a segment leads to flashes for a second (.is-flash, style.css). The class is
+// taken off and read back first, so a second click starts the animation again; a timer takes it off
+// (with reduced motion there is no animation to end); a click before it ends clears it. The focus
+// stays where it was. The pending timer is kept on the function (no load-time state).
+function flashCheckupCard(card) {
+  card.classList.remove("is-flash");
+  void card.offsetWidth;
+  card.classList.add("is-flash");
+  if (flashCheckupCard.pending) {
+    clearTimeout(flashCheckupCard.pending.timer);
+    if (flashCheckupCard.pending.card !== card) flashCheckupCard.pending.card.classList.remove("is-flash");
+  }
+  const pending = { card, timer: null };
+  pending.timer = setTimeout(() => {
+    card.classList.remove("is-flash");
+    if (flashCheckupCard.pending === pending) flashCheckupCard.pending = null;
+  }, 1000);
+  flashCheckupCard.pending = pending;
+}
+
 // Clicks on the checkup (script.js binds the bar and the cards): a coloured segment scrolls to its
 // card (the dark one to the first card with rows of several kinds); a card's action calls what the
 // quality page and the export module call, with the toast and the refusals on the first screen.
@@ -1797,7 +1817,10 @@ function handleCheckupClick(event) {
     if (!summary || kind === "clean") return;
     const target = kind === "multi" ? summary.kinds.find((item) => item.otherKindRows > 0)?.kind : kind;
     const card = target && document.getElementById(`checkupCard-${target}`);
-    if (card) card.scrollIntoView({ block: "start" });
+    if (card) {
+      card.scrollIntoView({ block: "start" });
+      flashCheckupCard(card);
+    }
     return;
   }
   const button = event.target.closest("button[data-checkup-action]");

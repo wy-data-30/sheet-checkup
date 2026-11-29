@@ -1765,6 +1765,7 @@ body.has-results .app-sidebar {
 .checkup-segment {
   flex: 1 0 6px;
   border-radius: 2px;
+  transition: filter 0.15s ease, transform 0.15s ease;
 }
 
 .checkup-segment:first-child {
@@ -1800,6 +1801,13 @@ body.has-results .app-sidebar {
 /* Coloured segments take a click to their card (mouse only; the cards are next in the tab order). */
 .checkup-segment:not([data-kind="clean"]) {
   cursor: pointer;
+}
+
+/* v3.4.1 (boards: .sg:hover): a coloured or dark segment darkens and grows under the mouse; the
+   grey one stays as it is. 12 px grows to 18 px, still clear of the number above and the legend. */
+.checkup-segment:not([data-kind="clean"]):hover {
+  filter: brightness(0.9);
+  transform: scaleY(1.5);
 }
 
 .checkup-segment[data-kind="clean"] {
@@ -1914,6 +1922,17 @@ body.has-results .app-sidebar {
   border-radius: var(--radius-card);
   background: #fff;
   scroll-margin-top: 72px;
+}
+
+/* v3.4.1: the card a segment of the bar leads to flashes for a second (an outline: cards have no
+   shadow). app.js adds .is-flash and takes it off after a second. */
+.checkup-card.is-flash {
+  animation: checkup-card-flash 1s ease-out;
+}
+
+@keyframes checkup-card-flash {
+  0%, 35% { border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
+  100% { border-color: var(--card-border); outline: 3px solid rgba(0, 104, 224, 0); }
 }
 
 .checkup-card-body {
@@ -2074,6 +2093,12 @@ body.has-results .app-sidebar {
   border-right: 1.8px solid currentColor;
   content: "";
   transform: rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+/* v3.4.1 (boards: .go:hover svg): the arrow moves 3 px to the right, then turns as before. */
+.checkup-cards .checkup-action:hover::after {
+  transform: translateX(3px) rotate(45deg);
 }
 
 @media (max-width: 1099px) {
@@ -4262,6 +4287,11 @@ select:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* v3.4.1: no growing segment, no moving arrow and no fading ring; the ring shows for the second instead. */
+  .checkup-segment:not([data-kind="clean"]):hover { transform: none; }
+  .checkup-card.is-flash { animation: none; border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
+  .checkup-cards .checkup-action:hover::after { transform: rotate(45deg); }
+
   *,
   *::before,
   *::after {

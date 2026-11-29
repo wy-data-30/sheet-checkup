@@ -14477,3 +14477,61 @@ test("v3.4.0 phone: the number and its words on one line, 导出体检报告 acr
   assert.match(wide, /^@media \(min-width: 641px\) \{[\s\S]*?\.checkup-findings-list \.checkup-finding \{\s*flex-wrap: nowrap;\s*\}\s*\.checkup-finding-title \{\s*flex: 0 1 auto;\s*min-width: 0;\s*\}\s*\.checkup-finding-note \{\s*flex: 1 1 0;\s*min-width: 0;\s*\}\s*\}/);
   assert.match(cssRule(css, ".checkup-finding-tag"), /flex: none;[\s\S]*white-space: nowrap;/);
 });
+
+// ---- v3.4.1 commit 0: the bar and the card arrow answer the mouse (H, boards orig-01…new-05) ----
+
+test("v3.4.1 bar: coloured segments darken and grow under the mouse, the grey one does not; the card arrow moves 3 px; reduced motion keeps only the colour", () => {
+  // LF on every checkout (a Windows working tree is CRLF), so the slices below find their ends.
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  // The segments' own rule carries the transition (boards: .sg { transition: filter .15s, transform .15s }).
+  assert.match(cssRule(css, ".checkup-segment"), /transition: filter 0\.15s ease, transform 0\.15s ease;/);
+  // The rule that applies: coloured and dark segments only, more specific than the colour rules.
+  assert.match(cssRule(css, '.checkup-segment:not([data-kind="clean"]):hover'), /^\s*filter: brightness\(0\.9\);\s*transform: scaleY\(1\.5\);\s*$/);
+  assert.doesNotMatch(css, /\.checkup-segment(?:\[data-kind="clean"\])?:hover\s*\{/);
+  // The arrow is the action's ::after, already turned 45°: the hover moves it first, then turns it.
+  assert.match(cssRule(css, ".checkup-cards .checkup-action::after"), /transform: rotate\(45deg\);\s*transition: transform 0\.18s ease;/);
+  assert.match(cssRule(css, ".checkup-cards .checkup-action:hover::after"), /^\s*transform: translateX\(3px\) rotate\(45deg\);\s*$/);
+  // The flash is an outline, never a shadow (cards have no shadow, v3.0.0 look).
+  assert.match(cssRule(css, ".checkup-card.is-flash"), /^\s*animation: checkup-card-flash 1s ease-out;\s*$/);
+  const frames = css.slice(css.indexOf("@keyframes checkup-card-flash {"), css.indexOf("}\n}", css.indexOf("@keyframes checkup-card-flash {")) + 3);
+  assert.match(frames, /0%, 35% \{ border-color: var\(--primary\); outline: 3px solid rgba\(0, 104, 224, 0\.28\); \}/);
+  assert.match(frames, /100% \{ border-color: var\(--card-border\); outline: 3px solid rgba\(0, 104, 224, 0\); \}/);
+  assert.doesNotMatch(frames, /box-shadow/);
+  // Reduced motion: no growing segment, no fading ring; the ring shows for the second instead.
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce) {"));
+  assert.match(reduced, /^@media \(prefers-reduced-motion: reduce\) \{\s*(?:\/\*[^*]*\*\/\s*)?\.checkup-segment:not\(\[data-kind="clean"\]\):hover \{ transform: none; \}\s*\.checkup-card\.is-flash \{ animation: none; border-color: var\(--primary\); outline: 3px solid rgba\(0, 104, 224, 0\.28\); \}\s*\.checkup-cards \.checkup-action:hover::after \{ transform: rotate\(45deg\); \}/);
+});
+
+test("v3.4.1 bar: the card a segment leads to flashes for a second, the focus stays, a second click starts it again", async () => {
+  const messy = await importCheckupFixture("messy.csv");
+  messy.evaluate(`(() => {
+    globalThis.__timers = [];
+    globalThis.__cleared = [];
+    setTimeout = (fn, ms) => { __timers.push({ fn, ms }); return __timers.length; };
+    clearTimeout = (id) => { __cleared.push(id); };
+    globalThis.__focused = 0;
+    ["duplicateRows", "dateStyle"].forEach((kind) => { const card = document.getElementById("checkupCard-" + kind); card.focus = () => { __focused += 1; }; });
+  })()`);
+  const flashing = (kind) => messy.evaluate(`document.getElementById("checkupCard-${kind}").classList.contains("is-flash")`);
+  assert.equal(flashing("dateStyle"), false);
+  checkupClick(messy, { kind: "dateStyle" }, true);
+  assert.equal(flashing("dateStyle"), true);
+  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify(__timers.map((t) => t.ms))")), [1000]);
+  // A second click before the second is over: the earlier timer is cleared and its card stops; the
+  // dark segment flashes the first card with rows of several kinds.
+  checkupClick(messy, { kind: "multi" }, true);
+  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify(__cleared)")), [1]);
+  assert.equal(flashing("dateStyle"), false);
+  assert.equal(flashing("duplicateRows"), true);
+  // After a second the class goes.
+  messy.evaluate("__timers[1].fn()");
+  assert.equal(flashing("duplicateRows"), false);
+  // The same card again after it ended: it flashes again, nothing left to clear.
+  checkupClick(messy, { kind: "duplicateRows" }, true);
+  assert.equal(flashing("duplicateRows"), true);
+  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify(__cleared)")), [1]);
+  // The grey segment does nothing; nothing ever takes the focus.
+  checkupClick(messy, { kind: "clean" }, true);
+  assert.equal(messy.evaluate("__timers.length"), 3);
+  assert.equal(messy.evaluate("__focused"), 0);
+});
