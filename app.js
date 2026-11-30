@@ -116,6 +116,11 @@ const state = {
   problemView: null,
   // The 查看 button that opened the viewer, for the focus when it closes.
   problemViewOpener: null,
+  // v3.4.1: set only while a click leaves rows out or brings them back: the open viewer stays on its
+  // page (problemViewKeepPage), and a category emptied from the viewer's own strip stays open
+  // (problemViewKeepEmpty, that category; the view then has emptyKind).
+  problemViewKeepPage: false,
+  problemViewKeepEmpty: null,
   fieldTypeDrafts: Object.create(null),
   pendingExcel: null,
   // v3.2.1: { bytes, fileName, sheetNames } of the Excel file with more than one worksheet under
@@ -248,6 +253,8 @@ const dom = {
   filterNotCountedItem: document.getElementById("filterNotCountedItem"),
   filterNotCountedCount: document.getElementById("filterNotCountedCount"),
   qualityScopeNote: document.getElementById("qualityScopeNote"),
+  qualityAside: document.getElementById("qualityAside"),
+  qualityAsideExcluded: document.getElementById("qualityAsideExcluded"),
   duplicateExclusion: document.getElementById("duplicateExclusion"),
   duplicateExclusionText: document.getElementById("duplicateExclusionText"),
   duplicateExclusionAction: document.getElementById("duplicateExclusionAction"),
@@ -277,6 +284,8 @@ const dom = {
   problemRowsExclusionText: document.getElementById("problemRowsExclusionText"),
   problemRowsExclusionAction: document.getElementById("problemRowsExclusionAction"),
   problemRowsTable: document.getElementById("problemRowsTable"),
+  problemRowsTableWrap: document.getElementById("problemRowsTableWrap"),
+  problemRowsPager: document.getElementById("problemRowsPager"),
   problemRowsFirstPage: document.getElementById("problemRowsFirstPage"),
   problemRowsPrevPage: document.getElementById("problemRowsPrevPage"),
   problemRowsNextPage: document.getElementById("problemRowsNextPage"),
@@ -1162,11 +1171,12 @@ function checkupViewAction(kind, cells, rowCount) {
 // that the viewer lists too, or the lists the summary keeps. Only the kinds with a 查看 card.
 function checkupViewedRowCount(category, cardRows) {
   const scans = state.formatScans;
-  const excluded = [...getExcludedIndexSet()];
+  // v3.4.1: the viewer lists the rows in analysis only, so the rows left out add nothing.
+  const excluded = getQualityLayer() ? [] : [...getExcludedIndexSet()];
   switch (category.kind) {
-    case "suspectedTotal": return state.suspectedTotals.length;
-    case "conversion": return checkupConversionRows(getFieldProfile(category.field), scans).indexes.length;
-    case "lookAlike": return checkupLookAlikeRows(category.field, scans).length;
+    case "suspectedTotal": return state.suspectedTotals.filter((item) => !isQualityExcluded(item.index)).length;
+    case "conversion": return checkupConversionRows(getFieldProfile(category.field), scans).indexes.filter((index) => !isQualityExcluded(index)).length;
+    case "lookAlike": return getQualityLookAlikeRows(category.field).length;
     case "formulaError":
       return cardRows + excluded.filter((index) => state.sourceFormulaErrors.get(state.rows[index])?.[category.field]).length;
     case "parseWarnings": {
@@ -2036,9 +2046,11 @@ function renderSchema() {
       </tr>
     </thead>
     <tbody>
-      ${state.profiles.map((profile) => {
+      ${state.profiles.map((wholeProfile) => {
+        // v3.4.1: types and readings of the whole file, every count and example of the rows in analysis.
+        const profile = getQualityProfile(wholeProfile.field);
         const draftTypeKey = getDraftTypeKey(profile);
-        const failureCount = countFieldConversionFailures(profile.field, draftTypeKey);
+        const failureCount = countQualityConversionFailures(profile.field, draftTypeKey);
         const requiresConversion = draftTypeKey === "numeric" || draftTypeKey === "date";
         const exampleText = profile.sampleValues.join(Lpick(LIST_SEPARATOR)) || "—";
         const failureLabel = formatSchemaFailureLabel(profile.field, failureCount, requiresConversion);
@@ -2085,7 +2097,7 @@ function isSchemaFilterOn() {
 function isSchemaKind(profile, kind) {
   const draftTypeKey = getDraftTypeKey(profile);
   if (kind === "all") return true;
-  if (kind === "failing") return countFieldConversionFailures(profile.field, draftTypeKey) > 0;
+  if (kind === "failing") return countQualityConversionFailures(profile.field, draftTypeKey) > 0;
   if (kind === "changed") return draftTypeKey !== profile.typeKey;
   return draftTypeKey === kind;
 }
@@ -2181,7 +2193,7 @@ function stageFieldTypeChange(field, typeKey) {
     return;
   }
   const totalFailures = state.profiles.reduce((sum, item) => (
-    sum + countFieldConversionFailures(item.field, getDraftTypeKey(item))
+    sum + countQualityConversionFailures(item.field, getDraftTypeKey(item))
   ), 0);
   setFieldConfigMessage(() => (totalFailures
     ? L(
@@ -2212,7 +2224,7 @@ function updateSchemaDraftRow(field, typeKey) {
 
   const failureElement = select.closest("tr")?.querySelector(".conversion-failure-count");
   if (!failureElement) return;
-  const failureCount = countFieldConversionFailures(field, typeKey);
+  const failureCount = countQualityConversionFailures(field, typeKey);
   const requiresConversion = typeKey === "numeric" || typeKey === "date";
   failureElement.textContent = requiresConversion ? formatInteger(failureCount) : "—";
   failureElement.classList.toggle("warning", failureCount > 0);
@@ -2241,11 +2253,12 @@ function applyFieldConfiguration() {
     state.profiles.map((profile) => [profile.field, profile.typeKey])
   );
 
-  const failureCount = state.profiles.reduce((sum, profile) => sum + profile.conversionFailureCount, 0);
-  rebuildAnalysisFromProfiles(() => (failureCount
+  // v3.4.1: the failures of the rows in analysis, counted once the rebuild has made the layer again.
+  const countFailures = () => getQualityProfiles().reduce((sum, profile) => sum + profile.conversionFailureCount, 0);
+  rebuildAnalysisFromProfiles(() => (countFailures()
     ? L(
-      `字段配置已应用；${formatInteger(failureCount)} 个非空值认不出，已从对应统计和图表中跳过。`,
-      `Column settings applied; ${enCount(failureCount, "non-blank value is", "non-blank values are")} not recognized and left out of the stats and charts.`
+      `字段配置已应用；${formatInteger(countFailures())} 个非空值认不出，已从对应统计和图表中跳过。`,
+      `Column settings applied; ${enCount(countFailures(), "non-blank value is", "non-blank values are")} not recognized and left out of the stats and charts.`
     )
     : L("字段配置已应用，统计、图表和分析结论已重新计算。", "Column settings applied; stats, charts and summaries are recalculated.")));
 }
@@ -2328,8 +2341,9 @@ function setPlaceholderMessage(message, tone = "") {
 }
 
 // Pending common keys of fields that are not ignored: what "全部确认常见写法" covers.
+// v3.4.1: the entries the quality page shows (a spelling only the left-out rows hold is not one).
 function getPendingCommonPlaceholders() {
-  return state.placeholders.filter((entry) => entry.tier === "common" && !entry.confirmed && !entry.fieldIgnored);
+  return qualityOf("placeholders").filter((entry) => entry.tier === "common" && !entry.confirmed && !entry.fieldIgnored);
 }
 
 // Profile figures if keys were confirmed for field on top of its confirmed keys.
@@ -2350,7 +2364,20 @@ function previewPlaceholderConfirmation(field, keys) {
   if (!memo.results.has(memoKey)) {
     memo.results.set(memoKey, estimateConfirmedProfile(profile, state.rows, currentKeys, nextKeys, state.numberFormatHints[field], manual));
   }
-  return memo.results.get(memoKey);
+  const whole = memo.results.get(memoKey);
+  const layer = getQualityLayer();
+  if (!layer) return whole;
+  // v3.4.1: the type from the whole file, the counts from the rows in analysis. Spellings never
+  // convert, so the counted rows lose exactly their cells of these keys from the non-blank values.
+  const counted = layer.profileByField.get(field);
+  const removed = qualityOf("placeholders").filter((entry) => entry.field === field && !entry.confirmed && keys.includes(entry.key)).reduce((sum, entry) => sum + entry.count, 0);
+  const nonMissing = counted.nonMissingCount - removed;
+  const converted = { numeric: counted.numericCount, date: counted.dateCount }[whole.typeKey];
+  return {
+    ...whole,
+    missingCount: layer.total - nonMissing,
+    conversionFailureCount: converted === undefined ? 0 : nonMissing - converted
+  };
 }
 
 // Fields whose type would change if every pending common key were confirmed.
@@ -2368,17 +2395,17 @@ function previewAllCommonPlaceholders() {
 // undo: the field's missing count, values it cannot read, type, and whether its ID duplicates
 // list the key.
 function getPlaceholderFieldFigures(field, key) {
-  const profile = getFieldProfile(field);
+  const profile = getQualityProfile(field);
   return {
     missing: profile.missingCount,
     failures: profile.conversionFailureCount || 0,
     typeKey: profile.typeKey,
-    listed: state.idDuplicates.some((item) => item.field === field && item.values.some((value) => placeholderKey(value.value) === key))
+    listed: qualityOf("idDuplicates").some((item) => item.field === field && item.values.some((value) => placeholderKey(value.value) === key))
   };
 }
 
 function confirmPlaceholder(field, key) {
-  const entry = state.placeholders.find((item) => item.field === field && item.key === key && !item.confirmed && !item.fieldIgnored);
+  const entry = qualityOf("placeholders").find((item) => item.field === field && item.key === key && !item.confirmed && !item.fieldIgnored);
   const keysByField = Object.create(null);
   if (!entry) return updatePlaceholderConfirmations(keysByField, "");
   keysByField[field] = [...getConfirmedPlaceholderKeys(field), key];
@@ -2394,7 +2421,11 @@ function undoPlaceholderConfirmation(field, key) {
   const keysByField = Object.create(null);
   if (!keys.includes(key)) return updatePlaceholderConfirmations(keysByField, "");
   keysByField[field] = keys.filter((item) => item !== key);
-  const entry = state.placeholders.find((item) => item.field === field && item.key === key);
+  const entry = qualityOf("placeholders").find((item) => item.field === field && item.key === key);
+  // v3.4.1: a spelling only the left-out rows hold: the figures of the rows in analysis stay.
+  if (entry && entry.confirmed && !entry.count && getQualityLayer()) {
+    return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderUndoOnlyExcluded(field, key));
+  }
   const before = getPlaceholderFieldFigures(field, key);
   return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderUndoMessage({
     field, key, count: entry ? entry.count : 0, before, after: getPlaceholderFieldFigures(field, key),
@@ -2992,7 +3023,9 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
 function listRepeatedRowIndexes() {
   if (!state.duplicateRows) return [];
   if (state.repeatedRowSource !== state.rows) {
-    state.repeatedRowIndexes = findRepeatedRowIndexes(state.rows, state.fields);
+    // v3.4.1: every row of a group past its first, from the groups the import keeps
+    // (findRepeatedRowIndexes() gives the same rows, building every row key again).
+    state.repeatedRowIndexes = (state.duplicateRowGroups || []).flatMap((group) => group.slice(1)).sort((a, b) => a - b);
     state.repeatedRowSource = state.rows;
   }
   return state.repeatedRowIndexes;
@@ -3054,8 +3087,15 @@ function refreshAfterExclusion() {
   setFilterMessage(() => (activeCount
     ? formatFiltersApplied(activeCount, keptCount, included.length - keptCount)
     : formatNoFilterMessage(included.length, excludedCount)), activeCount && !keptCount ? "warning" : "");
-  renderExclusionControls();
-  if (state.problemView) renderProblemView();
+  // v3.4.1: the field table and the whole quality page follow the rows in analysis (no field draft
+  // waits here: setRowExclusion() refuses then); an open viewer stays on its page.
+  renderSchema();
+  state.problemViewKeepPage = true;
+  try {
+    renderQuality();
+  } finally {
+    state.problemViewKeepPage = false;
+  }
   renderSidebar();
 }
 
@@ -3128,17 +3168,21 @@ function intersectExcludedTotals() {
 
 function renderQuality() {
   const qualityNumericStats = getQualityNumericStats();
-  const missingClass = state.totalMissing === 0 ? "success" : missingRateLevel();
-  const duplicateClass = state.duplicateRows === 0 ? "success" : "warning";
-  const conversionFailureTotal = state.profiles.reduce((sum, profile) => sum + (profile.conversionFailureCount || 0), 0);
+  // v3.4.1: every figure below from the quality layer while rows are left out.
+  const qualityProfiles = getQualityProfiles();
+  const totalMissing = qualityOf("totalMissing");
+  const duplicateRows = qualityOf("duplicateRows");
+  const missingClass = totalMissing === 0 ? "success" : missingRateLevel();
+  const duplicateClass = duplicateRows === 0 ? "success" : "warning";
+  const conversionFailureTotal = qualityProfiles.reduce((sum, profile) => sum + (profile.conversionFailureCount || 0), 0);
   const conversionFailureClass = conversionFailureTotal === 0 ? "success" : "warning";
-  const listedIdFieldCount = countListedIdDuplicateFields(state.idDuplicates);
-  const pendingPlaceholderFieldCount = countPendingPlaceholderFields(state.placeholders);
+  const listedIdFieldCount = countListedIdDuplicateFields(qualityOf("idDuplicates"));
+  const pendingPlaceholderFieldCount = countPendingPlaceholderFields(qualityOf("placeholders"));
   // First, so every 查看 button below can carry its category's index.
   state.problemCategories = listProblemCategories();
   dom.qualitySummary.innerHTML = `
-    <span class="quality-pill ${missingClass}">${L(`空值总数：${formatInteger(state.totalMissing)}`, `Blanks: ${formatInteger(state.totalMissing)}`)}</span>
-    <span class="quality-pill ${duplicateClass}">${L(`重复行：${formatInteger(state.duplicateRows)}`, `Duplicate rows: ${formatInteger(state.duplicateRows)}`)}</span>
+    <span class="quality-pill ${missingClass}">${L(`空值总数：${formatInteger(totalMissing)}`, `Blanks: ${formatInteger(totalMissing)}`)}</span>
+    <span class="quality-pill ${duplicateClass}">${L(`重复行：${formatInteger(duplicateRows)}`, `Duplicate rows: ${formatInteger(duplicateRows)}`)}</span>
     <span class="quality-pill ${conversionFailureClass}">${L(`认不出的数字或日期：${formatInteger(conversionFailureTotal)} 个值`, `Numbers or dates not recognized: ${enCount(conversionFailureTotal, "value", "values")}`)}</span>
     <span class="quality-pill">${formatQualityFieldPill(Lp("偏大或偏小的值", "Unusually high or low values"), qualityNumericStats.filter((item) => item.outlierCount > 0).length)}</span>
     <span class="quality-pill ${listedIdFieldCount ? "warning" : "success"}">${formatQualityFieldPill(Lp("编号重复", "Duplicate IDs"), listedIdFieldCount)}</span>
@@ -3150,8 +3194,8 @@ function renderQuality() {
   renderFormulaErrorDetails();
   // Before the outlier table, which returns early when there is no numeric field.
   refreshProblemView();
-  renderNumberNoteSection(dom.numberConversionSection, dom.numberConversionDetails, buildNumberConversionSummary(state.profiles).map(formatNumberConversion));
-  renderNumberNoteSection(dom.numericLookingSection, dom.numericLookingDetails, state.numericLooking.map(formatNumericLookingHint));
+  renderNumberNoteSection(dom.numberConversionSection, dom.numberConversionDetails, buildNumberConversionSummary(qualityProfiles).map(formatNumberConversion));
+  renderNumberNoteSection(dom.numericLookingSection, dom.numericLookingDetails, qualityOf("numericLooking").map(formatNumericLookingHint));
   renderFormatConsistencySections();
   renderIdDuplicateDetails();
   renderPlaceholderDetails();
@@ -3168,7 +3212,7 @@ function renderQuality() {
       </tr>
     </thead>
     <tbody>
-      ${state.profiles.map((profile) => `
+      ${qualityProfiles.map((profile) => `
         <tr>
           <td>${escapeHtml(profile.field)}</td>
           <td>${escapeHtml(fieldTypeLabel(profile.typeKey))}</td>
@@ -3242,13 +3286,14 @@ function isSameProblemCategory(a, b) {
 
 // "CSV 解析警告：N 条，涉及 M 行" with a 查看 button, under the pills; hidden without warnings.
 function renderParseWarningSummary() {
-  const count = state.parseWarnings.length;
+  const warnings = qualityOf("parseWarnings");
+  const count = warnings.length;
   dom.parseWarningSummary.classList.toggle("hidden", !count);
   if (!count) {
     dom.parseWarningSummary.innerHTML = "";
     return;
   }
-  const rowCount = new Set(state.parseWarnings.map((warning) => warning.row).filter((row) => row !== null)).size;
+  const rowCount = new Set(warnings.map((warning) => warning.row).filter((row) => row !== null)).size;
   dom.parseWarningSummary.innerHTML = `${escapeHtml(L(`读取时有疑问：${formatInteger(count)} 处${rowCount ? `，涉及 ${formatInteger(rowCount)} 行` : ""}`, `Reading issues: ${formatInteger(count)}${rowCount ? ` in ${enCount(rowCount, "row", "rows")}` : ""}`))} ${problemViewButton({ kind: "parseWarnings" }, Lpick(VIEW_LABEL))}`;
 }
 
@@ -3335,12 +3380,16 @@ function countExcludedMissing() {
   return count;
 }
 
-// The quality page's parts that follow the rows left out; its counts never change.
+// The quality page's parts that follow the rows left out. v3.4.1: the note on top says which rows the
+// checks below leave out, and the heading's aside says they count the rows in analysis.
 function renderExclusionControls() {
   const excludedCount = countExcludedRows();
-  const note = formatQualityScopeNote(state.rows.length, excludedCount, excludedCount ? countExcludedMissing() : 0);
+  const lines = excludedCount ? [...getExcludedIndexSet()].sort((a, b) => a - b).map((index) => getSourceRowNumber(state.rows[index])) : [];
+  const note = formatQualityExcludedScope(excludedCount, lines);
   dom.qualityScopeNote.textContent = note;
   dom.qualityScopeNote.classList.toggle("hidden", !note);
+  dom.qualityAside.classList.toggle("hidden", Boolean(note));
+  dom.qualityAsideExcluded.classList.toggle("hidden", !note);
   renderSuspectedTotalDetails();
   const duplicateExcluded = state.exclusionSourceRows === state.rows ? state.excludedRows.duplicateRows.length : 0;
   dom.duplicateExclusion.classList.toggle("hidden", !state.duplicateRows);
@@ -3372,7 +3421,15 @@ function handleExclusionClick(event) {
   // v3.4.1 (I): from the viewer's strip the viewer stays where it is; the message and a refusal are
   // the viewer's (R9), and the focus goes to the strip's new button.
   if (button.dataset.exclusionPlace === "viewer") {
-    if (!setRowExclusion(kind, button.dataset.exclusionOn === "true", (message, tone) => setProblemRowsMessage(message, tone))) return;
+    // v3.4.1: the viewer stays open on its category even when no row of it is left (emptyKind).
+    state.problemViewKeepEmpty = state.problemView && state.problemView.category;
+    let done;
+    try {
+      done = setRowExclusion(kind, button.dataset.exclusionOn === "true", (message, tone) => setProblemRowsMessage(message, tone));
+    } finally {
+      state.problemViewKeepEmpty = null;
+    }
+    if (!done) return;
     const exclusion = state.lastExclusion;
     setProblemRowsMessage(() => formatExclusionMessage(exclusion), "success");
     dom.problemRowsExclusionAction.querySelector?.("button[data-exclusion-kind]")?.focus?.();
@@ -3387,7 +3444,7 @@ function handleExclusionClick(event) {
 
 // One line and one 查看 button per field: each field is a category.
 function renderFormulaErrorDetails() {
-  renderRowNoteSection(dom.formulaErrorSection, dom.formulaErrorDetails, state.formulaErrors.map((item) => {
+  renderRowNoteSection(dom.formulaErrorSection, dom.formulaErrorDetails, qualityOf("formulaErrors").map((item) => {
     const text = formatFormulaError({ ...item, fieldIgnored: getFieldProfile(item.field)?.typeKey === "ignore" });
     return `${escapeHtml(text)} ${problemViewButton({ kind: "formulaError", field: item.field }, Lpick(VIEW_LABEL))}`;
   }));
@@ -3420,13 +3477,15 @@ function openProblemView(category) {
 }
 
 function selectProblemCategory(value) {
+  // v3.4.1: the first option of a kept empty category ("") is not category 0.
+  if (value === "") return;
   const category = state.problemCategories[Number(value)];
   if (category) openProblemView(category);
 }
 
 function goToProblemRowsPage(action) {
   const view = state.problemView;
-  if (!view) return;
+  if (!view || view.emptyKind) return;
   const { page, pageCount } = getRowPage(view.list.items.length, view.page);
   view.page = movePage(action, page, pageCount);
   renderProblemView();
@@ -3438,6 +3497,10 @@ const HIGHLIGHTED_PROBLEM_KINDS = new Set(["missing", "conversion", "outlier", "
 // The open category's current page: category list, summary, table and pager.
 function renderProblemView() {
   const view = state.problemView;
+  if (view.emptyKind) {
+    renderEmptyProblemView(view);
+    return;
+  }
   const index = state.problemCategories.findIndex((item) => isSameProblemCategory(item, view.category));
   const category = state.problemCategories[index];
   const { page, pageCount, start, end } = getRowPage(view.list.items.length, view.page);
@@ -3451,14 +3514,45 @@ function renderProblemView() {
   dom.problemRowsDraftNote.classList.toggle("hidden", !hasFieldConfigDraftChanges());
   renderProblemViewExclusion(view.category.kind);
   const highlightField = HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
-  const excluded = getExcludedIndexSet();
+  // v3.4.1: the rows left out are not listed, so no note says （不计入分析）.
+  dom.problemRowsExport.disabled = false;
+  setProblemRowsTableShown(true);
   dom.problemRowsTable.innerHTML = buildRowTableHtml(state.fields, view.list.items.slice(start, end).map((item) => ({
     row: item.index === null ? null : state.rows[item.index],
     line: item.line,
-    note: markExcludedNote(item, excluded),
+    note: item.note,
     highlightField: item.highlightField ?? highlightField
   })), { withNote: true });
   setPagerButtons([dom.problemRowsFirstPage, dom.problemRowsPrevPage, dom.problemRowsNextPage, dom.problemRowsLastPage], page, pageCount);
+}
+
+// v3.4.1: a category left with no row after its strip was clicked stays open: state.problemView has
+// emptyKind, so every redraw (renderQuality(), a language switch) draws it the same way. The select
+// starts with the kept category (value ""), then the categories with rows; 导出这一类 is disabled.
+function keepEmptyProblemView(category) {
+  state.problemView = { category, page: 1, list: { items: [], count: 0 }, emptyKind: category.kind };
+  renderEmptyProblemView(state.problemView);
+}
+
+function renderEmptyProblemView(view) {
+  dom.problemRowsSection.classList.remove("hidden");
+  dom.problemRowsCategory.innerHTML = `<option value="" selected>${escapeHtml(formatEmptyProblemCategoryLabel(view.emptyKind))}</option>`
+    + state.problemCategories.map((item, itemIndex) => `<option value="${itemIndex}">${escapeHtml(formatProblemCategoryLabel(item))}</option>`).join("");
+  dom.problemRowsCategory.value = "";
+  dom.problemRowsSummary.textContent = L("这一类已经没有问题行。", "This category has no problem rows any more.");
+  dom.problemRowsDraftNote.classList.toggle("hidden", !hasFieldConfigDraftChanges());
+  dom.problemRowsTable.innerHTML = "";
+  setProblemRowsTableShown(false);
+  dom.problemRowsExport.disabled = true;
+  renderProblemViewExclusion(view.emptyKind);
+  setPagerButtons([dom.problemRowsFirstPage, dom.problemRowsPrevPage, dom.problemRowsNextPage, dom.problemRowsLastPage], 1, 1);
+}
+
+// v3.4.1: with no row left (emptyKind) the table's frame (one line around an empty table) and the
+// pager are hidden; they come back as soon as the category has rows again.
+function setProblemRowsTableShown(shown) {
+  dom.problemRowsTableWrap.classList.toggle("hidden", !shown);
+  dom.problemRowsPager.classList.toggle("hidden", !shown);
 }
 
 // The 关闭 button: hides the viewer and gives the focus back to the 查看 button that
@@ -3520,31 +3614,46 @@ function hideProblemView() {
   dom.problemRowsCategory.innerHTML = "";
   dom.problemRowsSummary.textContent = "";
   dom.problemRowsTable.innerHTML = "";
+  setProblemRowsTableShown(true);
   dom.problemRowsDraftNote.classList.add("hidden");
+  dom.problemRowsExport.disabled = false;
   setProblemRowsMessage("");
   setProblemRowsExportStatus("");
   setPagerButtons([dom.problemRowsFirstPage, dom.problemRowsPrevPage, dom.problemRowsNextPage, dom.problemRowsLastPage], 1, 1);
 }
 
 // After field configuration or placeholder confirmations (renderQuality()): lists the
-// open category again from page 1, or closes the viewer when it has no rows now.
+// open category again from page 1, or closes the viewer when it has no rows now. v3.4.1: after
+// 不计入分析 / 撤销 it stays on its page (the last one when fewer are left); a category emptied from
+// the viewer's own strip, or already kept open, stays open with no row (emptyKind).
 function refreshProblemView() {
   const view = state.problemView;
   if (!view) return;
-  if (!openProblemView(view.category)) {
-    hideProblemView();
-    setProblemRowsMessage(() => L("这一类已经没有问题行。", "This category has no problem rows any more."));
+  const page = view.page;
+  if (openProblemView(view.category)) {
+    // Rows again: openProblemView() made a new view, without emptyKind.
+    if (state.problemViewKeepPage && !view.emptyKind) {
+      state.problemView.page = page;
+      renderProblemView();
+    }
+    return;
   }
+  if (view.emptyKind || (state.problemViewKeepEmpty && isSameProblemCategory(state.problemViewKeepEmpty, view.category))) {
+    keepEmptyProblemView(view.category);
+    return;
+  }
+  hideProblemView();
+  setProblemRowsMessage(() => L("这一类已经没有问题行。", "This category has no problem rows any more."));
 }
 
 // "日期写法混用" and "写法细节不同的值": one line and one 查看 button per field. "常量列" has no
 // button: every row looks the same. They come before the early return of renderQuality().
 function renderFormatConsistencySections() {
-  renderRowNoteSection(dom.dateStyleSection, dom.dateStyleDetails, state.dateStyles.map((item) => (
+  renderRowNoteSection(dom.dateStyleSection, dom.dateStyleDetails, qualityOf("dateStyles").map((item) => (
     `${escapeHtml(formatDateStyleLine(item))} ${problemViewButton({ kind: "dateStyle", field: item.field }, Lpick(VIEW_LABEL))}`
   )));
-  renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, state.constantFields.map(formatConstantField));
-  renderRowNoteSection(dom.lookAlikeSection, dom.lookAlikeDetails, state.lookAlikes.map((item) => (
+  renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, qualityOf("constantFields").map(formatConstantField));
+  renderRowNoteSection(dom.lookAlikeSection, dom.lookAlikeDetails, qualityOf("lookAlikes").map((item) => (
     `${escapeHtml(formatLookAlikeLine(item))} ${problemViewButton({ kind: "lookAlike", field: item.field }, Lpick(VIEW_LABEL))}`
   )));
 }
@@ -3561,13 +3670,14 @@ function renderNumberNoteSection(section, details, lines) {
 // One table per ID field with listed duplicates, a hint per mostly repeated field,
 // and a closing note naming the ID fields without duplicates.
 function renderIdDuplicateDetails() {
-  if (!state.idDuplicates.length) {
+  const idDuplicates = qualityOf("idDuplicates");
+  if (!idDuplicates.length) {
     dom.idDuplicateDetails.classList.add("is-empty");
     dom.idDuplicateDetails.innerHTML = `<p class="id-duplicate-note">${L("未识别到 ID 字段。", "No ID columns found.")}</p>`;
     return;
   }
-  const reported = state.idDuplicates.filter((item) => item.mostlyRepeated || item.values.length);
-  const cleanFields = state.idDuplicates.filter((item) => !reported.includes(item)).map((item) => item.field);
+  const reported = idDuplicates.filter((item) => item.mostlyRepeated || item.values.length);
+  const cleanFields = idDuplicates.filter((item) => !reported.includes(item)).map((item) => item.field);
   dom.idDuplicateDetails.classList.remove("is-empty");
   dom.idDuplicateDetails.innerHTML = [
     ...reported.map((item) => {
@@ -3595,18 +3705,20 @@ function renderIdDuplicateDetails() {
 // One item per field and key (state.placeholders order): pending keys with their
 // effect and a confirm button, confirmed keys with an undo button, a whole-field
 // line for fields with two or more pending keys, and the confirm-all button.
-// Buttons carry indexes into state.placeholders for handlePlaceholderClick().
+// Buttons carry indexes into state.placeholders for handlePlaceholderClick(); v3.4.1: into the list
+// shown (qualityOf("placeholders"): a pending spelling only the left-out rows hold is not in it).
 function renderPlaceholderDetails() {
-  if (!state.placeholders.length) {
+  const entries = qualityOf("placeholders");
+  if (!entries.length) {
     dom.placeholderDetails.classList.add("is-empty");
     dom.placeholderDetails.innerHTML = `<p class="placeholder-note">${L("没有发现像是空值的写法。", "No values that may mean blank were found.")}</p>`;
     return;
   }
   const commonCount = getPendingCommonPlaceholders().length;
   const typeChanges = commonCount ? previewAllCommonPlaceholders() : [];
-  const items = state.placeholders.map((entry, index) => {
+  const items = entries.map((entry, index) => {
     const textId = `placeholderText${index}`;
-    const profile = getFieldProfile(entry.field);
+    const profile = getQualityProfile(entry.field);
     // Its own data-problem-index: handlePlaceholderClick() only reads data-placeholder-*.
     const viewButton = problemViewButton({ kind: "placeholder", field: entry.field, key: entry.key }, Lpick(VIEW_LABEL));
     let item;
@@ -3617,8 +3729,8 @@ function renderPlaceholderDetails() {
       const notes = formatPlaceholderNotes([entry.key]);
       item = `<li class="placeholder-item"><p id="${textId}" class="placeholder-text">${escapeHtml(formatPendingPlaceholder(entry, change))}</p>${notes ? `<p class="placeholder-note warning">${escapeHtml(notes)}</p>` : ""}<button type="button" class="placeholder-button" data-placeholder-index="${index}" aria-describedby="${textId}">${L("按空值处理", "Treat as blank")}</button>${viewButton}</li>`;
     }
-    if (state.placeholders[index + 1]?.field === entry.field) return item;
-    const pendingKeys = state.placeholders.filter((other) => other.field === entry.field && !other.confirmed).map((other) => other.key);
+    if (entries[index + 1]?.field === entry.field) return item;
+    const pendingKeys = entries.filter((other) => other.field === entry.field && !other.confirmed).map((other) => other.key);
     if (pendingKeys.length < 2) return item;
     const change = formatPlaceholderChange(entry.field, profile.missingCount, profile.typeKey, previewPlaceholderConfirmation(entry.field, pendingKeys));
     return `${item}<li class="placeholder-field-summary">${escapeHtml(L(`「${entry.field}」全部按空值处理后：${change}。`, `After treating all of them in “${entry.field}” as blank: ${change}.`))}</li>`;
@@ -3641,7 +3753,7 @@ function handlePlaceholderClick(event) {
     confirmAllCommonPlaceholders();
     return;
   }
-  const entry = state.placeholders[Number(button.dataset.placeholderIndex)];
+  const entry = qualityOf("placeholders")[Number(button.dataset.placeholderIndex)];
   if (!entry) return;
   if (entry.confirmed) undoPlaceholderConfirmation(entry.field, entry.key);
   else confirmPlaceholder(entry.field, entry.key);
@@ -4312,6 +4424,8 @@ function resetAnalysisState() {
   setExclusionMessage("suspectedTotal", "");
   dom.qualityScopeNote.textContent = "";
   dom.qualityScopeNote.classList.add("hidden");
+  dom.qualityAside.classList.remove("hidden");
+  dom.qualityAsideExcluded.classList.add("hidden");
   dom.duplicateExclusion.classList.add("hidden");
   dom.duplicateExclusionText.textContent = "";
   dom.duplicateExclusionAction.innerHTML = "";

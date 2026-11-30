@@ -8528,10 +8528,14 @@ test("v3.0.0 look2: module titles are 17 px without a rule; three modules carry 
     ["qualitySection", "qualitySectionTitle", "空值、重复和其他问题", "始终按导入的原始数据算，不受筛选影响"],
     ["filterSection", "filterSectionTitle", "设置当前分析范围", "只影响分析结果，不改原始数据和数据质量"]
   ];
+  // v3.4.1: the quality page's aside has an id and a second one for while rows are left out (hidden
+  // until then; the two swap, see the v3.4.1 quality page test).
+  const QUALITY_ASIDE_EXCLUDED = '<p class="section-aside hidden" id="qualityAsideExcluded">按计入分析的行算，不受筛选影响</p>\\s*';
   for (const [section, id, title, text] of asides) {
     const start = html.indexOf(`<section id="${section}"`);
     const head = html.slice(html.indexOf('<div class="section-heading">', start));
-    assert.match(head, new RegExp(`^<div class="section-heading">\\s*<div class="section-title-line">\\s*<h2 id="${id}" tabindex="-1">${title}</h2>\\s*<p class="section-aside">${text}</p>\\s*</div>\\s*</div>`), section);
+    const aside = section === "qualitySection" ? `<p class="section-aside" id="qualityAside">${text}</p>\\s*${QUALITY_ASIDE_EXCLUDED}` : `<p class="section-aside">${text}</p>\\s*`;
+    assert.match(head, new RegExp(`^<div class="section-heading">\\s*<div class="section-title-line">\\s*<h2 id="${id}" tabindex="-1">${title}</h2>\\s*${aside}</div>\\s*</div>`), section);
     // The old paragraph under the heading is gone.
     assert.doesNotMatch(head, /^<div class="section-heading">[\s\S]*?<\/div>\s*<\/div>\s*<p class="section-note">/, section);
   }
@@ -8882,13 +8886,15 @@ test("v3.1.0 counted rows: every exit counts 40 rows after both kinds are left o
       exportRows: getProcessedExportRows("filtered").length,
       report: buildReportData(new Date(2026, 10, 15)).dataScale,
       custom: state.customAnalysis.grouped.reduce((sum, item) => sum + item.count, 0),
-      quality: getQualityNumericStats().find((item) => item.field === "数量").count
+      quality: getQualityNumericStats().find((item) => item.field === "数量").count,
+      // v3.4.1: the quality page counts the rows in analysis; the whole file's statistics stay for finding.
+      whole: state.qualityNumericStats.find((item) => item.field === "数量").count
     };
   })())`));
   const expected = {
     included: 40, analysis: 40, quantity: 40, amount: 39, region: 40, histogram: 40, trend: 40, filterOptions: 40, exportRows: 40,
     report: { rows: 40, originalRows: 42, filteredOutRows: 0, excludedRows: 2, fields: 9, activeFields: 9, numericFields: 2, categoryFields: 5, dateFields: 1, idFields: 1, ignoredFields: 0 },
-    custom: 39, quality: 42
+    custom: 39, quality: 40, whole: 42
   };
   assert.deepEqual(exits(), expected);
   rebuildKeepingTypes(orders);
@@ -8908,7 +8914,9 @@ test("v3.1.0 counted rows: no analysis output shows the total row's 123440, befo
     return [dom.numericStatsTable.innerHTML, dom.categoryStats.innerHTML, dom.v2PrimaryTable.innerHTML, dom.v2SumTable.innerHTML, dom.v2AvgTable.innerHTML,
       dom.v2ResultSummary.textContent, state.chartInsights.category, state.chartInsights.trend, JSON.stringify(report.numericStats),
       JSON.stringify(report.categoryStats), JSON.stringify(report.dateTrends), JSON.stringify(report.customAnalysis), dom.numericFilterRange.textContent,
-      dom.numericFilterMax.value, JSON.stringify(state.categoryFilterOptions)].join("\\n");
+      dom.numericFilterMax.value, JSON.stringify(state.categoryFilterOptions),
+      // v3.4.1: the quality page leaves the total out too.
+      dom.qualitySummary.innerHTML, dom.qualityTable.innerHTML, dom.outlierTable.innerHTML].join("\\n");
   })()`) + JSON.stringify(chartConfigs.map((config) => config.data));
   const before = outputs();
   for (const value of SAMPLE_TOTAL_VALUES) assert.ok(!before.includes(value), value);
@@ -8917,8 +8925,9 @@ test("v3.1.0 counted rows: no analysis output shows the total row's 123440, befo
   rebuildKeepingTypes(orders);
   const after = outputs();
   for (const value of SAMPLE_TOTAL_VALUES) assert.ok(!after.includes(value), value);
-  // The quality page still reads every row.
-  assert.ok(orders.evaluate('getQualityNumericStats().find((item) => item.field === "金额").max') === 123440);
+  // v3.4.1: the quality page reads the rows in analysis too; the whole file's statistics still hold the total.
+  assert.ok(orders.evaluate('getQualityNumericStats().find((item) => item.field === "金额").max') === 7200);
+  assert.ok(orders.evaluate('state.qualityNumericStats.find((item) => item.field === "金额").max') === 123440);
 });
 
 test("v3.1.0 counted rows: a rebuild keeps the totals still flagged, brings back the others once, and says when one is flagged again", async () => {
@@ -8969,7 +8978,8 @@ test("v3.1.0 counted rows: the click keeps filters and the custom analysis, rebu
   assert.equal(orders.evaluate("getAnalysisRows().length"), 41);
   assert.equal(orders.evaluate('setRowExclusion("suspectedTotal", true)'), true);
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__calls)")), {
-    populateControls: 0, renderQuality: 0, rebuildAnalysisFromProfiles: 0, initializeFilterControls: 0, renderSchema: 0, refreshFilteredAnalysis: 1
+    // v3.4.1: the quality page and the field table follow the rows in analysis (one draw each).
+    populateControls: 0, renderQuality: 1, rebuildAnalysisFromProfiles: 0, initializeFilterControls: 0, renderSchema: 1, refreshFilteredAnalysis: 1
   });
   assert.equal(orders.evaluate("hasActiveFilters()"), true);
   // The total row is the only one with an empty 地区, so the filter keeps every counted row.
@@ -9087,23 +9097,34 @@ function taskTableCsv() {
   return `${lines.join("\n")}\n`;
 }
 
-test("v3.1.0 quality page: every count stays when rows are left out; problem rows only add （不计入分析）", async () => {
+// v3.4.1 changed this test (it was "every count stays when rows are left out; problem rows only add
+// （不计入分析）"): the quality page now counts the rows in analysis.
+test("v3.1.0 quality page: every count follows the counted rows when rows are left out", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  const snapshot = () => JSON.stringify({
+  const snapshot = () => ({
     pills: sampleOrdersPills(orders),
     tables: ["qualityTable", "outlierTable", "idDuplicateDetails", "placeholderDetails", "formulaErrorDetails", "dateStyleDetails", "lookAlikeDetails", "constantFieldDetails"].map((id) => orders.elements.get(id).innerHTML),
-    totalMissing: orders.evaluate("state.totalMissing"),
     lists: JSON.parse(orders.evaluate("JSON.stringify(listProblemCategories().map((category) => [category.kind, category.field || '', listProblemRows(category).items.map((item) => item.line)]))"))
   });
   const before = snapshot();
+  assert.deepEqual(before.lists.filter(([kind]) => kind === "duplicateRows" || kind === "suspectedTotal").map(([kind]) => kind), ["duplicateRows", "suspectedTotal"]);
   exclusionClick(orders, "suspectedTotal", true);
   exclusionClick(orders, "duplicateRows", true);
-  assert.equal(snapshot(), before);
-  orders.evaluate('openProblemView({ kind: "duplicateRows" })');
-  const notes = [...orders.elements.get("problemRowsTable").innerHTML.matchAll(/<tr><td>(\d+)<\/td><td>([^<]*)<\/td>/g)].map((match) => [match[1], match[2]]);
-  assert.deepEqual(notes, [["20", "第 1 组（保留）"], ["21", "第 1 组（不计入分析）"]]);
-  const csv = orders.evaluate('buildProblemRowsCsvContent(listProblemRows({ kind: "suspectedTotal" }), state.fields)');
-  assert.match(csv, /^44,数量、金额等于第 3–43 行之和（41 行）（不计入分析）,合计,/m);
+  const after = snapshot();
+  // The layer the page reads is the reference's (the counted rows as a table of their own).
+  orders.evaluate(V341_REFERENCE);
+  assert.equal(orders.evaluate("gLayerMismatch()"), "");
+  // The total row held 6 blanks: 空值总数 6 → 0; the group of rows 20 and 21 keeps one counted row.
+  assert.equal(before.pills[0], "空值总数：6");
+  assert.equal(after.pills[0], "空值总数：0");
+  assert.equal(after.pills[1], "重复行：0");
+  assert.notEqual(JSON.stringify(after.tables), JSON.stringify(before.tables));
+  // Neither category is left, no listed row is a row left out, nothing says （不计入分析）.
+  assert.deepEqual(after.lists.filter(([kind]) => kind === "duplicateRows" || kind === "suspectedTotal"), []);
+  assert.deepEqual(after.lists.flatMap(([, , lines]) => lines).filter((line) => line === 21 || line === 44), []);
+  assert.equal(orders.evaluate('openProblemView({ kind: "duplicateRows" })'), false);
+  const csvs = orders.evaluate("state.problemCategories.map((category) => buildProblemRowsCsvContent(listProblemRows(category), state.fields)).join('\\n')");
+  assert.doesNotMatch(csvs, /不计入分析/);
 });
 
 test("v3.1.0 quality page: the two buttons, their sentences and their own messages", async () => {
@@ -9124,13 +9145,15 @@ test("v3.1.0 quality page: the two buttons, their sentences and their own messag
   assert.equal(isHidden(orders, "suspectedTotalExcludedNote"), false);
   assert.equal(textOf(orders, "suspectedTotalExcludedNote"), "这 1 行已不计入分析：统计、图表、自定义分析和筛选不再包含它。");
   assert.match(totalsFooter(), /data-exclusion-on="false"[^>]*>撤销<\/button>/);
-  assert.equal(textOf(orders, "qualityScopeNote"), "质量页检查的是文件里的全部 42 行，包括不计入分析的 1 行（其中有 6 个空值）；偏大或偏小的值也按这 42 行算。");
+  // v3.4.1: the checks below leave the rows out, named by file row; the heading's two asides swap.
+  assert.equal(textOf(orders, "qualityScopeNote"), "下面的检查不含不计入分析的 1 行（第 44 行）。");
+  assert.deepEqual([isHidden(orders, "qualityAside"), isHidden(orders, "qualityAsideExcluded")], [true, false]);
 
   exclusionClick(orders, "duplicateRows", true);
   assert.equal(textOf(orders, "duplicateExclusionMessage"), "已把 1 行重复的行设为不计入分析，参与分析的行 41 → 40。");
   assert.equal(textOf(orders, "duplicateExclusionText"), "多出来的 1 行已不计入分析。");
   assert.equal(htmlText(orders, "duplicateExclusionAction"), "撤销");
-  assert.equal(textOf(orders, "qualityScopeNote"), "质量页检查的是文件里的全部 42 行，包括不计入分析的 2 行（其中有 6 个空值）；偏大或偏小的值也按这 42 行算。");
+  assert.equal(textOf(orders, "qualityScopeNote"), "下面的检查不含不计入分析的 2 行（第 21、44 行）。");
 
   exclusionClick(orders, "duplicateRows", false);
   assert.equal(textOf(orders, "duplicateExclusionText"), "重复行里多出来的 1 行目前仍计入分析。");
@@ -9139,8 +9162,12 @@ test("v3.1.0 quality page: the two buttons, their sentences and their own messag
 
   exclusionClick(orders, "suspectedTotal", false);
   assert.equal(textOf(orders, "suspectedTotalMessage"), "已撤销：1 行疑似合计行重新计入分析，参与分析的行 40 → 41。");
-  assert.equal(textOf(orders, "qualityScopeNote"), "质量页检查的是文件里的全部 42 行，包括不计入分析的 1 行；偏大或偏小的值也按这 42 行算。");
+  assert.equal(textOf(orders, "qualityScopeNote"), "下面的检查不含不计入分析的 1 行（第 21 行）。");
   assert.equal(isHidden(orders, "suspectedTotalExcludedNote"), true);
+  exclusionClick(orders, "duplicateRows", false);
+  assert.equal(isHidden(orders, "qualityScopeNote"), true);
+  assert.deepEqual([isHidden(orders, "qualityAside"), isHidden(orders, "qualityAsideExcluded")], [false, true]);
+  exclusionClick(orders, "duplicateRows", true);
 
   // Drafts: refused in the section that was clicked, nothing changes.
   orders.evaluate('stageFieldTypeChange("销售代表", "id")');
@@ -9337,8 +9364,14 @@ test("v3.1.0 modules: statistics, charts and custom analysis say what the filter
 
 test("v3.1.0 modules: the repeated-row list is built once per import, however often the filters change", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  orders.evaluate("globalThis.__repeatedListCalls = 0; const __find = findRepeatedRowIndexes; findRepeatedRowIndexes = (...args) => { globalThis.__repeatedListCalls += 1; return __find(...args); }");
+  // v3.4.1: the list comes from the import's duplicate groups (no findRepeatedRowIndexes()), so a
+  // build is counted where it is kept (state.repeatedRowSource set to the rows), and no row key is
+  // built while filtering or leaving rows out.
+  orders.evaluate(`globalThis.__repeatedListCalls = 0; globalThis.__rowKeys = 0; globalThis.__source = state.repeatedRowSource;
+    Object.defineProperty(state, "repeatedRowSource", { configurable: true, get: () => __source, set: (value) => { __source = value; if (value) __repeatedListCalls += 1; } });
+    { const key = buildExactRowKey; buildExactRowKey = (...args) => { __rowKeys += 1; return key(...args); }; }`);
   const calls = () => orders.evaluate("globalThis.__repeatedListCalls");
+  const rowKeys = () => orders.evaluate("globalThis.__rowKeys");
   assert.equal(calls(), 0);
   filterRegion(orders, "华南");
   assert.equal(calls(), 1);
@@ -9347,6 +9380,7 @@ test("v3.1.0 modules: the repeated-row list is built once per import, however of
   exclusionClick(orders, "duplicateRows", true);
   assert.equal(orders.evaluate("state.excludedRows.duplicateRows.length"), 1);
   assert.equal(calls(), 1);
+  assert.equal(rowKeys(), 0);
   // Another file: built again, once.
   const rows = [["A-1", "甲", "10"], ["A-2", "乙", "20"], ["A-2", "乙", "20"], ...Array.from({ length: 12 }, (_, i) => [`A-${i + 3}`, "丙", String(30 + i)])].map(([订单ID, 名称, 金额]) => ({ 订单ID, 名称, 金额 }));
   commitRows(orders, ["订单ID", "名称", "金额"], rows, "another.csv");
@@ -9354,12 +9388,14 @@ test("v3.1.0 modules: the repeated-row list is built once per import, however of
   // A clean ID column: the notes need the list once a filter applies.
   assert.equal(orders.evaluate("hasCleanIdField()"), true);
   assert.equal(calls(), 1);
+  orders.evaluate("globalThis.__rowKeys = 0");
   orders.evaluate('dom.categoryFilterField.value = "名称"; updateCategoryFilterField(); state.categoryFilterDraftValues = new Set(["乙"]); applyFilters()');
   assert.equal(calls(), 2);
   assert.deepEqual(containsNotes(orders), Array(3).fill("这些结果包含 1 行重复的行。 去数据质量处理"));
   orders.evaluate('state.categoryFilterDraftValues = new Set(["乙", "丙"]); applyFilters()');
   orders.evaluate('setRowExclusion("duplicateRows", true)');
   assert.equal(calls(), 2);
+  assert.equal(rowKeys(), 0);
 });
 
 function formatAnalysisContainsNoteOf(scope, totals, duplicates) {
@@ -9453,8 +9489,9 @@ test("v3.1.0 report: the rows left out are named in the data scale, the filters,
   assert.match(html, new RegExp(`<h2>数据质量报告<\\/h2>\\s*<p>${scope}<\\/p>\\s*<p>空值总数：`));
   assert.match(html, new RegExp(`<h3>疑似合计 \\/ 小计行<\\/h3>\\s*<p>${excludedNote}<\\/p>`));
   assert.ok(!html.includes(orders.evaluate("SUSPECTED_TOTAL_NOTE[0]")));
-  // The page shows the same sentences.
-  assert.equal(textOf(orders, "qualityScopeNote"), scope);
+  // The page shows the same sentences. v3.4.1 commit 3: the page's sentence above the checks changed
+  // (the report's follows in commit 4).
+  assert.equal(textOf(orders, "qualityScopeNote"), "下面的检查不含不计入分析的 2 行（第 21、44 行）。");
   assert.equal(textOf(orders, "suspectedTotalExcludedNote"), excludedNote);
 
   // Filtered as well: 筛除 counts from the 40 counted rows.
@@ -9467,12 +9504,13 @@ test("v3.1.0 report: the rows left out are named in the data scale, the filters,
   // One kind only: only that kind; the totals section keeps its usual note.
   const repeats = await sampleWithExclusions({ totals: false });
   const one = reportOf(repeats);
-  assert.equal(textOf(repeats, "qualityScopeNote"), "质量页检查的是文件里的全部 42 行，包括不计入分析的 1 行；偏大或偏小的值也按这 42 行算。");
+  // v3.4.1 commit 3: the page's new sentence; the report keeps its own until commit 4.
+  assert.equal(textOf(repeats, "qualityScopeNote"), "下面的检查不含不计入分析的 1 行（第 21 行）。");
   // The same words as the filter panel without a filter.
   // HTML: the same four places.
   assert.ok(one.html.includes("<p>不计入分析：重复的行 1 行（第 21 行）。</p>"));
   assert.match(one.html, new RegExp(`<h3>疑似合计 \\/ 小计行<\\/h3>\\s*<p>${regExpText(repeats.evaluate("SUSPECTED_TOTAL_NOTE[0]"))}<\\/p>`));
-  assert.match(one.html, new RegExp(`<h2>数据质量报告<\\/h2>\\s*<p>${regExpText(textOf(repeats, "qualityScopeNote"))}<\\/p>`));
+  assert.match(one.html, new RegExp(`<h2>数据质量报告<\\/h2>\\s*<p>${regExpText("质量页检查的是文件里的全部 42 行，包括不计入分析的 1 行；偏大或偏小的值也按这 42 行算。")}<\\/p>`));
   assert.ok(one.html.includes("<p>未设置筛选，结果基于全部 41 行（不含不计入分析的 1 行）。</p>"));
   assert.equal(textOf(repeats, "filterMessage"), "当前分析使用全部 41 行（不含不计入分析的 1 行）。");
   assert.ok(!one.html.includes("完整数据"));
@@ -9726,9 +9764,11 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #checkupPanel, and the section #checkupHandledSection (已处理, with the list #checkupHandled) after
   // #checkupNeeds. That page was 422dff49…39b7; v3.4.1 commit 0b only inserted, after
   // #problemRowsDraftNote, the viewer's strip (#problemRowsExclusion with #problemRowsExclusionText and
-  // #problemRowsExclusionAction). The value below is that page with this one insertion, compared byte
-  // for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "982b08a40a8be83da62db9b7735304b4fd5708894fa2a3ac6ca08c40d328120f");
+  // #problemRowsExclusionAction). That page was 982b08a4…120f; v3.4.1 commit 3 gave the quality
+  // page's aside the id #qualityAside and inserted #qualityAsideExcluded after it, and gave the problem
+  // rows' table frame and pager the ids #problemRowsTableWrap and #problemRowsPager. The value below is
+  // that page with these four insertions, compared byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "a5456b900fe352c49c396bf2a7398cf13554dbeb6855d0592541d0be5feec12d");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -13987,8 +14027,8 @@ test("v3.4.0 also noticed: rows left out of the analysis add a half sentence (C3
   orders.evaluate('setRowExclusion("suspectedTotal", true)');
   assert.deepEqual(findingsOf(orders), [
     "idDuplicate: 「订单编号」有 1 个值重复出现 · 就是整行重复的第 20、21 行",
-    "blanks: 空值 6 个 · 都在第 44 行疑似合计行上；这一行已不计入分析",
-    "outliers: 「数量」「金额」各有 1 个偏大的值 · 都在疑似合计行上，不一定是错误；这一行已不计入分析"
+    "blanks: 空值 6 个 · 都在第 44 行疑似合计行上；这一行已不计入分析"
+    // v3.4.1 commit 3: no outliers finding: the bounds are the rows in analysis' (row 44 was the only one).
   ]);
   orders.evaluate('setRowExclusion("duplicateRows", true)');
   assert.equal(findingsOf(orders)[0], "idDuplicate: 「订单编号」有 1 个值重复出现 · 就是整行重复的第 20、21 行；其中第 21 行已不计入分析");
@@ -13996,8 +14036,7 @@ test("v3.4.0 also noticed: rows left out of the analysis add a half sentence (C3
   orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
   assert.deepEqual(findingsOf(orders), [
     "idDuplicate: 1 value repeats in “订单编号” · the duplicate rows 20, 21; row 21 is left out of the analysis",
-    "blanks: 6 blank cells · all on the possible total row 44; this row is left out of the analysis",
-    "outliers: 1 unusually high value each in “数量” and “金额” · all on the possible total row, not necessarily wrong; this row is left out of the analysis"
+    "blanks: 6 blank cells · all on the possible total row 44; this row is left out of the analysis"
   ]);
   // Brought back: no half sentence.
   orders.evaluate('setInterfaceLanguage("zh"); setRowExclusion("suspectedTotal", false); setRowExclusion("duplicateRows", false)');
@@ -14131,7 +14170,9 @@ test("v3.4.0 also noticed: leaving rows out or back in scans no column, and only
   assert.equal(messy.evaluate("JSON.stringify(state.checkupOthers)"), freshFindings(messy));
   messy.evaluate('setRowExclusion("duplicateRows", false)');
   assert.equal(messy.evaluate("JSON.stringify(state.checkupOthers)"), before);
-  assert.deepEqual(checkupScans(messy), { outlier: [], id: 0 });
+  // v3.4.1 commit 3: the bounds of the rows in analysis are new once, so 金额 is read once; both
+  // bounds are then kept (checkupOutlierRows()'s two entries) and bringing the rows back reads nothing.
+  assert.deepEqual(checkupScans(messy), { outlier: ["金额"], id: 0 });
   // The sample's total row too, and a direct call.
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   countCheckupScans(orders);
@@ -14599,7 +14640,7 @@ const viewerStripClick = (scope, kind, on) => scope.evaluate(`handleExclusionCli
 
 test("v3.4.1 viewer strip: totals and duplicate rows only; the click keeps the viewer, writes there, refuses there while drafts wait", async () => {
   // Three static elements after the draft note, above the table.
-  assert.match(indexHtmlSource(), /<p id="problemRowsDraftNote"[^>]*>[^<]*<\/p>\s*<div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"><\/p><span id="problemRowsExclusionAction"><\/span><\/div>\s*<div class="table-wrap"/);
+  assert.match(indexHtmlSource(), /<p id="problemRowsDraftNote"[^>]*>[^<]*<\/p>\s*<div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"><\/p><span id="problemRowsExclusionAction"><\/span><\/div>\s*<div id="problemRowsTableWrap" class="table-wrap"/);
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   orders.evaluate('openProblemView({ kind: "suspectedTotal" })');
   assert.deepEqual(viewerStrip(orders), [false, "这 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。", "这一行不计入分析"]);
@@ -14760,7 +14801,9 @@ function v341PageHashes(scope, skip = []) {
   const skipped = {};
   [...scope.elements.keys()].sort().forEach((id) => {
     const el = scope.elements.get(id);
-    const value = [el.innerHTML, el.textContent, el.value, [...(el.classList?.values?.() || [])].join(" "), el.hidden].map((v) => (v === undefined ? null : String(v)));
+    // Commit 3: the fake classList has no values() (every element's classes read as "" before), so
+    // the class hidden is read with contains().
+    const value = [el.innerHTML, el.textContent, el.value, el.classList?.contains?.("hidden") ? "hidden" : "", el.hidden].map((v) => (v === undefined ? null : String(v)));
     (skip.includes(id) ? skipped : elements)[id] = value;
   });
   const reports = JSON.parse(scope.evaluate(`(() => {
@@ -14779,21 +14822,26 @@ const V341_STEPS = [
 ];
 
 test("v3.4.1 layer: nothing left out keeps every element and both reports byte for byte", async () => {
-  // Pinned on v3.4.0 (16f39a3): with nothing left out, every element and both reports, after the
+  // Pinned on v3.4.0 (16f39a3, again in commit 3 once the class hidden was read, see v341PageHashes()):
+  // with nothing left out, every element and both reports, after the
   // import, after treating every common spelling as blank and after one type change, in Chinese and
   // English. Two parts are not v3.4.0's on purpose:
   // - #checkupCards (last column) is pinned on commit 0b (746747f): 0b changed the suspected-total
   //   card's action from 查看这一行 to 这一行不计入分析, and nothing else in it (checked against
   //   16f39a3 on 69 tables × 3 steps: 125 states differ, all in that button);
-  // - the three elements 0b added above the problem rows stay empty.
+  // - the three elements 0b added above the problem rows stay empty (the strip hidden);
+  // - commit 3's two asides of the quality heading: the first shown, the second hidden.
   const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
+  const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
+  // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
+  const FRAME_IDS = ["problemRowsTableWrap", "problemRowsPager"];
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "ffd8de1f31dd6825fb4982e7ae26340ac194762c0ac05d13f05454227b4d904a", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
-    ["examples/sample-orders.csv", "treated", "96f6431d0b2c59b17e778d746ddd36004d60ab06ca6ebc90957df6d06478d4a4", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
-    ["examples/sample-orders.csv", "retyped", "a0d40ad6ea14f7e1652040da5a042364151faaf5ba1e2d990ba7a976ef25a5d5", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "f85b2074c6de62d729ed5b55c4d05314e85b2a765785d2da6a0c839322881a2c"],
-    ["examples/sample-orders-en.csv", "import", "b9f1cf049cf72897c431ec58faa8b3a02d83940dadd9ffea813fa652e5e57030", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "ecd22b82f569398c74ea7220dc1d732957e974c08efc1328ff3925361a6a8045"],
-    ["examples/sample-orders-en.csv", "treated", "b505a9399056f76cec37b5bf4c3d14c21800325dd1d040b890076006ab9e677d", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "feeb983f7f022c230582cb7549d7a39b254982ac2a2aced2503a596bc6ec6446"],
-    ["examples/sample-orders-en.csv", "retyped", "0d5c050ca00243cb042c76cd63265b66a8c9ac554852395df4f0d4b2cc6470f1", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "ef0abd01a75ef9c0ad33e9448532c90a75735bc885b1c16db7070a63de35a2fc"]
+    ["examples/sample-orders.csv", "import", "5b0e1662be7245007938d0d69a6d7a20cd881df492801bc99d59b48400dd3320", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
+    ["examples/sample-orders.csv", "treated", "c1204d2898ca5b0896689a9fb8aeacece49076cb692721637cd4099dbeda9a3a", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
+    ["examples/sample-orders.csv", "retyped", "8c85b918ff7804568529bf9aafb3e13b49ef58d8369acb8e5f7fc6289cea5206", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "f85b2074c6de62d729ed5b55c4d05314e85b2a765785d2da6a0c839322881a2c"],
+    ["examples/sample-orders-en.csv", "import", "e8393620fbbb0aa23b06827c254127f1902af53bbb58d8043b7b96f4a0dd9b29", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "ecd22b82f569398c74ea7220dc1d732957e974c08efc1328ff3925361a6a8045"],
+    ["examples/sample-orders-en.csv", "treated", "a8c1ba571cecea8b7345b11130fd0193ad80fdb0dc7a1b6c8cc3ae844cc8924c", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "feeb983f7f022c230582cb7549d7a39b254982ac2a2aced2503a596bc6ec6446"],
+    ["examples/sample-orders-en.csv", "retyped", "490b897ff37b8b0d135e1ec3e715f33cdcbdc83de5151d894ed01708e0377151", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "ef0abd01a75ef9c0ad33e9448532c90a75735bc885b1c16db7070a63de35a2fc"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -14802,9 +14850,11 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS]);
       assert.deepEqual([file, name, hashes.page, ...hashes.reports, sha(hashes.skipped.checkupCards)], PINNED[row], `${file} ${name}`);
-      assert.deepEqual(NEW_IDS.map((id) => hashes.skipped[id]), NEW_IDS.map(() => ["", "", "", "", null]), `${file} ${name}`);
+      assert.deepEqual(NEW_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
+      assert.deepEqual(ASIDE_IDS.map((id) => hashes.skipped[id][3]), ["", "hidden"], `${file} ${name}`);
+      assert.deepEqual(FRAME_IDS.map((id) => hashes.skipped[id][3]), ["", ""], `${file} ${name}`);
       row += 1;
     }
   }
@@ -15162,4 +15212,211 @@ test("v3.4.1 layer: leaving rows out builds no row key, no profile, no writings;
     assert.equal(scope.calls().buildNumericStats, 0, `${file} brought back`);
     assert.equal(scope.evaluate("state.qualityLayer"), null);
   }
+  // Commit 3 (review 16.3): from then on the first screen reads the bounds of the rows in analysis;
+  // leaving messy's repeated rows out and bringing them back reads 金额 for outliers once in all
+  // (checkupOutlierRows() keeps the whole file's bounds and the latest other ones).
+  const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { count: ["scanCheckupOutlierRows"] });
+  messy.calls();
+  messy.evaluate('setRowExclusion("duplicateRows", true); setRowExclusion("duplicateRows", false); setRowExclusion("duplicateRows", true); setRowExclusion("duplicateRows", false)');
+  assert.equal(messy.calls().scanCheckupOutlierRows, 1);
+});
+
+// ---- v3.4.1 commit 3: the quality page, problem rows and column settings follow the rows in analysis ----
+
+// 14 rows and a total row (row 16 of the file): its 数量 cannot be read and its 备注 holds the
+// table's only N/A; row 4's 数量 cannot be read either.
+const V341_TOTAL_TABLE = (() => {
+  const rows = Array.from({ length: 14 }, (_, i) => [String(i + 1), i % 2 ? "华北" : "华东", String(100 * (i + 1)), i === 2 ? "约3" : String(i + 1), "好"]);
+  const sum = rows.reduce((total, row) => total + Number(row[2]), 0);
+  return ["序号,地区,金额,数量,备注", ...rows.map((row) => row.join(",")), `合计,,${sum},约105,N/A`].join("\r\n") + "\r\n";
+})();
+const v341TotalTable = () => importCsvFile(V341_TOTAL_TABLE, "totals15.csv");
+const pillsOf = (scope) => sampleOrdersPills(scope);
+
+test("v3.4.1 find and count: a left-out total stays out after a type change, and the quality page does not count it", async () => {
+  const orders = await clickSampleButton(sampleOrdersFetchedText());
+  const total = orders.evaluate("state.suspectedTotals[0].index");
+  assert.equal(pillsOf(orders)[0], "空值总数：6");
+  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  const check = (step) => {
+    assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify([state.suspectedTotals.map((item) => item.index), state.excludedRows.suspectedTotal])")), [[total], [total]], step);
+    assert.equal(pillsOf(orders)[0], "空值总数：0", step);
+    assert.equal(pillsOf(orders)[3], "偏大或偏小的值：0 个字段", step);
+    assert.equal(orders.evaluate('listProblemCategories().some((category) => category.kind === "suspectedTotal")'), false, step);
+  };
+  check("left out");
+  orders.evaluate('stageFieldTypeChange("金额", "category"); applyFieldConfiguration()');
+  assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(state.excludedRows.suspectedTotal)")), [total]);
+  assert.equal(pillsOf(orders)[0], "空值总数：0");
+  orders.evaluate('stageFieldTypeChange("金额", "numeric"); applyFieldConfiguration()');
+  check("back to numeric");
+  // Brought back: the whole file's figures again.
+  orders.evaluate('setRowExclusion("suspectedTotal", false)');
+  assert.equal(pillsOf(orders)[0], "空值总数：6");
+  assert.equal(orders.evaluate('listProblemCategories().some((category) => category.kind === "suspectedTotal")'), true);
+});
+
+test("v3.4.1 placeholders: a confirmed key only left-out rows hold stays with 0, and its undo says so", async () => {
+  const table = await v341TotalTable();
+  assert.equal(table.evaluate("state.suspectedTotals.length"), 1);
+  const entry = () => JSON.parse(table.evaluate('JSON.stringify(qualityOf("placeholders").filter((item) => item.field === "备注").map((item) => [item.key, item.count, item.confirmed]))'));
+  table.evaluate('confirmPlaceholder("备注", "N/A")');
+  table.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual(entry(), [["N/A", 0, true]]);
+  assert.match(htmlText(table, "placeholderDetails"), /「备注」：「N\/A」已按空值处理，都在不计入分析的行里。 撤销/);
+  assert.equal(table.evaluate('listProblemCategories().some((category) => category.kind === "placeholder")'), false);
+  table.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.match(htmlText(table, "placeholderDetails"), /“备注”: “N\/A” treated as blank; every cell of it is in a row excluded from analysis\. Undo/);
+  table.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
+  table.evaluate('undoPlaceholderConfirmation("备注", "N/A")');
+  assert.equal(textOf(table, "placeholderMessage"), "已撤销「备注」的「N/A」。它只出现在不计入分析的行里，计入分析的数不变。");
+  table.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.equal(textOf(table, "placeholderMessage"), "Undone “N/A” in “备注”. It is only in rows excluded from analysis, so the counts of the rows in analysis stay the same.");
+  // A pending key only the left-out rows hold is not listed, and 全部按空值处理 leaves it (D1);
+  // brought back, it is pending again.
+  const fresh = await v341TotalTable();
+  fresh.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual(JSON.parse(fresh.evaluate('JSON.stringify(qualityOf("placeholders").filter((item) => item.field === "备注"))')), []);
+  assert.equal(fresh.evaluate('getPendingCommonPlaceholders().some((item) => item.field === "备注")'), false);
+  fresh.evaluate("confirmAllCommonPlaceholders()");
+  assert.equal(fresh.evaluate('getConfirmedPlaceholderKeys("备注").length'), 0);
+  fresh.evaluate('setRowExclusion("suspectedTotal", false)');
+  assert.deepEqual(JSON.parse(fresh.evaluate('JSON.stringify(qualityOf("placeholders").filter((item) => item.field === "备注").map((item) => [item.key, item.count, item.confirmed]))')), [["N/A", 1, false]]);
+});
+
+test("v3.4.1 viewer: leaving rows out keeps the page; a rebuild goes back to page 1; an emptied category closes with the old sentence", async () => {
+  // 备注 blank on rows 1–100 and on the 10 copies of row 100: 110 blank rows, 3 pages of 50.
+  const rows = Array.from({ length: 100 }, (_, i) => [`R${i + 1}`, "甲", String(i + 1), ""]);
+  for (let k = 0; k < 10; k += 1) rows.push(rows[99].slice());
+  for (let i = 101; i <= 120; i += 1) rows.push([`R${i}`, "乙", String(i), "有"]);
+  const scope = await importCsvFile(["编号,名称,数量,备注", ...rows.map((row) => row.join(","))].join("\r\n") + "\r\n", "pages.csv");
+  assert.equal(scope.evaluate("state.duplicateRows"), 10);
+  scope.evaluate('openProblemView(state.problemCategories.find((category) => category.kind === "missing" && category.field === "备注")); goToProblemRowsPage("last")');
+  const view = () => JSON.parse(scope.evaluate("JSON.stringify(state.problemView && [state.problemView.page, state.problemView.list.items.length])"));
+  assert.deepEqual(view(), [3, 110]);
+  exclusionClick(scope, "duplicateRows", true);
+  assert.deepEqual(view(), [2, 100]);
+  assert.match(textOf(scope, "problemRowsSummary"), /第 2 \/ 2 页/);
+  exclusionClick(scope, "duplicateRows", false);
+  assert.deepEqual(view(), [2, 110]);
+  // A rebuild goes back to page 1.
+  scope.evaluate('stageFieldTypeChange("名称", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual(view(), [1, 110]);
+  // The duplicate rows' category, opened by 查看: leaving them out empties it, so it closes.
+  scope.evaluate('openProblemView({ kind: "duplicateRows" })');
+  exclusionClick(scope, "duplicateRows", true);
+  assert.equal(scope.evaluate("state.problemView"), null);
+  assert.equal(isHidden(scope, "problemRowsSection"), true);
+  assert.equal(textOf(scope, "problemRowsMessage"), "这一类已经没有问题行。");
+});
+
+test("v3.4.1 viewer: no row left out is listed, and no note says （不计入分析）", async () => {
+  for (const [scope, language] of [[await clickSampleButton(sampleOrdersFetchedText()), "zh"], [await importCheckupFixture("messy-en.csv", "en"), "en"]]) {
+    scope.evaluate('if (state.suspectedTotals.length) setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
+    const excluded = JSON.parse(scope.evaluate("JSON.stringify([...getExcludedIndexSet()])"));
+    assert.ok(excluded.length > 0);
+    const listed = JSON.parse(scope.evaluate("JSON.stringify(listProblemCategories().flatMap((category) => listProblemRows(category).items.map((item) => item.index)))"));
+    assert.deepEqual(listed.filter((index) => excluded.includes(index)), [], language);
+    const pages = scope.evaluate(`state.problemCategories.map((category) => { openProblemView(category); const html = []; for (let page = 0; page < 5; page += 1) { html.push(dom.problemRowsTable.innerHTML); goToProblemRowsPage("next"); } return html.join("") + buildProblemRowsCsvContent(state.problemView.list, state.fields); }).join("")`);
+    assert.doesNotMatch(pages, /不计入分析|excluded from analysis/, language);
+  }
+});
+
+test("v3.4.1 quality page: the counts follow the counted rows with filters on, and the bounds are the counted rows'", async () => {
+  const orders = await clickSampleButton(sampleOrdersFetchedText());
+  orders.evaluate(V341_REFERENCE);
+  filterRegion(orders, "华东", "华南");
+  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.ok(orders.evaluate("getAnalysisRows().length < getIncludedRows().length"));
+  assert.equal(orders.evaluate("gCanon(getQualityNumericStats()) === gCanon(buildNumericStats(getIncludedRows()))"), true);
+  assert.equal(orders.evaluate("gCanon(getQualityNumericStats()) === gCanon(state.numericStats)"), false);
+  // The page's bounds: the counted rows', not the filtered ones'.
+  assert.equal(orders.evaluate("dom.outlierTable.innerHTML.includes(formatFieldNumber('金额', getQualityNumericStats().find((item) => item.field === '金额').upperBound))"), true);
+  orders.evaluate("clearAllFilters()");
+  assert.equal(orders.evaluate("getQualityNumericStats() === state.numericStats"), true);
+});
+
+test("v3.4.1 field table: counts and examples of the counted rows, types of the whole file", async () => {
+  const table = await v341TotalTable();
+  table.evaluate('setRowExclusion("suspectedTotal", true)');
+  // The table is the one of the file without the total row (types are the same both ways here).
+  const without = await importCsvFile(V341_TOTAL_TABLE.split("\r\n").filter((line) => !line.startsWith("合计")).join("\r\n"), "totals15.csv");
+  assert.deepEqual(JSON.parse(table.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), JSON.parse(without.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")));
+  assert.equal(table.elements.get("schemaTable").innerHTML, without.elements.get("schemaTable").innerHTML);
+  // 有认不出的, the draft message and the applied message count the rows in analysis (数量: row 4).
+  assert.deepEqual([table.evaluate('countQualityConversionFailures("数量", "numeric")'), table.evaluate('countFieldConversionFailures("数量", "numeric")')], [1, 2]);
+  assert.equal(table.evaluate('isSchemaKind(getFieldProfile("数量"), "failing")'), true);
+  table.evaluate('stageFieldTypeChange("地区", "ignore")');
+  assert.equal(textOf(table, "fieldConfigMessage"), "字段配置有未应用的修改；当前配置预计有 1 个非空值认不出，应用后会从对应统计中跳过。");
+  table.evaluate("applyFieldConfiguration()");
+  assert.equal(textOf(table, "fieldConfigMessage"), "字段配置已应用；1 个非空值认不出，已从对应统计和图表中跳过。");
+  // Applying writes the whole file's count into the whole-file profile.
+  assert.equal(table.evaluate('getFieldProfile("数量").conversionFailureCount'), 2);
+  assert.equal(table.evaluate('getQualityProfile("数量").conversionFailureCount'), 1);
+});
+
+test("v3.4.1 checkup: 查看这 N 行 counts only the rows the viewer lists", async () => {
+  const table = await v341TotalTable();
+  const viewOf = (scope, kind) => JSON.parse(scope.evaluate(`JSON.stringify(state.checkupCards.filter((card) => card.kind === ${JSON.stringify(kind)}).map((card) => [card.action.view, new Set(listProblemRows(card.action.category).items.map((item) => item.index)).size]))`))[0];
+  // Rows 4 and 16 (the total) cannot be read; then only row 4 is counted, and the viewer lists only it.
+  assert.deepEqual(viewOf(table, "conversion"), [{ mode: "rows", count: 2 }, 2]);
+  table.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual(viewOf(table, "conversion"), [{ mode: "rows", count: 1 }, 1]);
+  // Every 查看这 N 行 card of messy and messy-en (写法不一样, 读取有疑问), the repeated rows left out.
+  let checked = 0;
+  for (const scope of [await importCheckupFixture("messy.csv"), await importCheckupFixture("messy-en.csv", "en")]) {
+    scope.evaluate('setRowExclusion("duplicateRows", true)');
+    const cards = JSON.parse(scope.evaluate('JSON.stringify(state.checkupCards.filter((card) => card.action.type === "view" && card.action.view.mode === "rows").map((card) => [card.kind, card.action.view.count, new Set(listProblemRows(card.action.category).items.map((item) => item.index)).size]))'));
+    cards.forEach(([kind, count, listed]) => assert.equal(count, listed, kind));
+    checked += cards.length;
+  }
+  assert.equal(checked, 3);
+});
+
+test("v3.4.1 viewer strip: a category emptied from its own strip stays open, through redraws and a language switch", async () => {
+  const orders = await clickSampleButton(sampleOrdersFetchedText());
+  orders.evaluate('openProblemView({ kind: "suspectedTotal" })');
+  viewerStripClick(orders, "suspectedTotal", true);
+  const kept = () => JSON.parse(orders.evaluate("JSON.stringify(state.problemView && [state.problemView.emptyKind || null, dom.problemRowsCategory.value, dom.problemRowsExport.disabled])"));
+  assert.deepEqual(kept(), ["suspectedTotal", "", true]);
+  assert.equal(isHidden(orders, "problemRowsSection"), false);
+  assert.equal(textOf(orders, "problemRowsSummary"), "这一类已经没有问题行。");
+  assert.match(orders.elements.get("problemRowsCategory").innerHTML, /^<option value="" selected>疑似合计 \/ 小计行（已全部不计入分析）<\/option><option value="0">/);
+  assert.equal(orders.elements.get("problemRowsTable").innerHTML, "");
+  // The empty table's frame and the pager are hidden while no row is left, and come back with rows.
+  const frame = () => [isHidden(orders, "problemRowsTableWrap"), isHidden(orders, "problemRowsPager")];
+  assert.deepEqual(frame(), [true, true]);
+  assert.deepEqual(viewerStrip(orders), [false, "第 44 行已不计入分析。", "撤销"]);
+  assert.equal(textOf(orders, "problemRowsMessage"), "已把 1 行疑似合计行设为不计入分析，参与分析的行 42 → 41。");
+  // Redrawn, switched, paged, the empty first option chosen: it stays.
+  orders.evaluate('renderQuality(); selectProblemCategory(""); goToProblemRowsPage("next")');
+  assert.deepEqual(kept(), ["suspectedTotal", "", true]);
+  orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.deepEqual(kept(), ["suspectedTotal", "", true]);
+  assert.match(orders.elements.get("problemRowsCategory").innerHTML, /^<option value="" selected>Possible total or subtotal rows \(all excluded from analysis\)<\/option>/);
+  assert.equal(textOf(orders, "problemRowsSummary"), "This category has no problem rows any more.");
+  assert.deepEqual(frame(), [true, true]);
+  orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
+  assert.deepEqual(frame(), [true, true]);
+  // Undone from the strip: rows again, export back, the frame and the pager shown again.
+  viewerStripClick(orders, "suspectedTotal", false);
+  assert.deepEqual(frame(), [false, false]);
+  assert.deepEqual(kept(), [null, "0", false].map((value, i) => (i === 1 ? orders.evaluate("String(state.problemCategories.findIndex((category) => category.kind === 'suspectedTotal'))") : value)));
+  assert.equal(orders.evaluate("state.problemView.list.items.length"), 1);
+  // Another category chosen from the select clears it; the duplicate rows the same way.
+  viewerStripClick(orders, "suspectedTotal", true);
+  orders.evaluate('selectProblemCategory("0")');
+  assert.equal(orders.evaluate("state.problemView.emptyKind || null"), null);
+  assert.equal(orders.evaluate("dom.problemRowsExport.disabled"), false);
+  assert.deepEqual(frame(), [false, false]);
+  orders.evaluate('openProblemView({ kind: "duplicateRows" })');
+  viewerStripClick(orders, "duplicateRows", true);
+  assert.deepEqual(kept(), ["duplicateRows", "", true]);
+  assert.deepEqual(frame(), [true, true]);
+  assert.match(orders.elements.get("problemRowsCategory").innerHTML, /^<option value="" selected>整行重复（已全部不计入分析）<\/option>/);
+  // Closed: cleared.
+  orders.evaluate("closeProblemView()");
+  assert.equal(orders.evaluate("state.problemView"), null);
+  assert.equal(orders.evaluate("dom.problemRowsExport.disabled"), false);
+  assert.deepEqual(frame(), [false, false]);
 });

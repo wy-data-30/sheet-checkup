@@ -171,6 +171,7 @@ const I18N_EN = Object.freeze({
   "schema.apply": "Apply column settings",
   "quality.title": "Blanks, duplicates and other issues",
   "quality.aside": "Always based on the imported data; filters do not change it",
+  "quality.asideExcluded": "Based on the rows in analysis; filters do not change it",
   "quality.totals": "Possible total or subtotal rows",
   "quality.totalsNote": "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.",
   "quality.formulaNote": "The formulas in these cells returned an error; they are treated as blank (and counted as blanks). Rows that are all errors are not imported and are not listed here.",
@@ -653,6 +654,22 @@ function formatQualityScopeNote(totalCount, excludedCount, excludedMissing) {
   return L(
     `质量页检查的是文件里的全部 ${total} 行，包括不计入分析的 ${formatInteger(excludedCount)} 行${excludedMissing ? `（其中有 ${formatInteger(excludedMissing)} 个空值）` : ""}；偏大或偏小的值也按这 ${total} 行算。`,
     `The quality checks cover all ${enCount(totalCount, "row", "rows")} of the file, including ${enCount(excludedCount, "row", "rows")} excluded from analysis${excludedMissing ? ` (with ${enCount(excludedMissing, "blank", "blanks")})` : ""}; unusually high or low values are also judged on these ${total} rows.`
+  );
+}
+
+// v3.4.1: on top of the quality page while rows are left out: the checks below leave them out.
+// lines: their file rows in row order (at most 20 named, then 等 / and more); none are named when
+// one has no file row. (formatQualityScopeNote() above stays for the report until it changes too.)
+const QUALITY_SCOPE_LINE_LIMIT = 20;
+
+function formatQualityExcludedScope(excludedCount, lines = []) {
+  if (!excludedCount) return "";
+  const known = lines.length > 0 && lines.every((line) => line !== null);
+  const shown = known ? lines.slice(0, QUALITY_SCOPE_LINE_LIMIT) : [];
+  const more = known && lines.length > shown.length;
+  return L(
+    `下面的检查不含不计入分析的 ${formatInteger(excludedCount)} 行${known ? `（第 ${shown.join("、")} 行${more ? "等" : ""}）` : ""}。`,
+    `The checks below leave out the ${enCount(excludedCount, "row", "rows")} excluded from analysis${known ? ` (${formatEnglishRows(shown, more)})` : ""}.`
   );
 }
 
@@ -1541,6 +1558,13 @@ function formatProblemCategoryLabel(category) {
   }
 }
 
+// v3.4.1: the category select's first option while a category emptied from the viewer's strip stays open.
+function formatEmptyProblemCategoryLabel(kind) {
+  return kind === "duplicateRows"
+    ? L("整行重复（已全部不计入分析）", "Duplicate rows (all excluded from analysis)")
+    : L("疑似合计 / 小计行（已全部不计入分析）", "Possible total or subtotal rows (all excluded from analysis)");
+}
+
 // Viewer summary: the listed count in its unit, then "第 X / Y 页". Duplicate rows
 // say how the quality count (without each group's kept first row) relates to the list.
 function formatProblemRowsSummary(category, list, page, pageCount) {
@@ -1657,6 +1681,13 @@ function formatPendingPlaceholder(entry, change) {
 }
 
 function formatConfirmedPlaceholder(entry) {
+  // v3.4.1: every cell of it is in a row left out of the analysis.
+  if (!entry.count) {
+    return L(
+      `「${entry.field}」${entry.fieldIgnored ? "（字段已忽略）" : ""}：${formatPlaceholderValue(entry)}已按空值处理，都在不计入分析的行里。`,
+      `“${entry.field}”${entry.fieldIgnored ? " (column ignored)" : ""}: ${formatPlaceholderValue(entry)} treated as blank; every cell of it is in a row excluded from analysis.`
+    );
+  }
   return L(
     `「${entry.field}」${entry.fieldIgnored ? "（字段已忽略）" : ""}：${formatPlaceholderValue(entry)}已按空值处理（${formatInteger(entry.count)} 个）。`,
     `“${entry.field}”${entry.fieldIgnored ? " (column ignored)" : ""}: ${formatPlaceholderValue(entry)} treated as blank (${enCount(entry.count, "cell", "cells")}).`
@@ -1726,6 +1757,14 @@ function formatPlaceholderConfirmMessage({ field, key, count, before, after, row
   return L(
     `已把「${field}」的 ${cells} 个「${key}」按空值处理：${counts}。只是把这 ${cells} 格当作空，${count === 1 ? "这一行" : "这些行"}没有删，其他字段照常参与分析，所以${rowCountText}。${typeChanged ? `${typeText}。` : after.typeKey === "numeric" ? `平均值等统计不变，因为「${key}」本来就没有算进去。` : after.typeKey === "date" ? `按日期的趋势不变，因为「${key}」本来就没有算进去。` : ""}`,
     `Treated ${cells} “${key}” in “${field}” as blank: ${counts}. ${count === 1 ? "Only this 1 cell is" : `Only these ${cells} cells are`} treated as blank; ${count === 1 ? "its row is" : "their rows are"} not deleted and the other columns still count, so ${rowCountText}.${typeChanged ? ` ${typeText}.` : after.typeKey === "numeric" ? ` Averages and other stats do not change, because “${key}” was never counted in them.` : after.typeKey === "date" ? ` Trends by date do not change, because “${key}” was never counted in them.` : ""}`
+  );
+}
+
+// v3.4.1: undoing a spelling that only the left-out rows hold.
+function formatPlaceholderUndoOnlyExcluded(field, key) {
+  return L(
+    `已撤销「${field}」的「${key}」。它只出现在不计入分析的行里，计入分析的数不变。`,
+    `Undone “${key}” in “${field}”. It is only in rows excluded from analysis, so the counts of the rows in analysis stay the same.`
   );
 }
 

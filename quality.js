@@ -22,6 +22,15 @@ function countFieldConversionFailures(field, typeKey) {
   );
 }
 
+// v3.4.1: countFieldConversionFailures() on the rows in analysis, for what the field table and its
+// messages show. countFieldConversionFailures() itself stays on the whole file: applying a type
+// writes it into the whole-file profile.
+function countQualityConversionFailures(field, typeKey) {
+  if (typeKey !== "numeric" && typeKey !== "date") return 0;
+  if (!getQualityLayer()) return countFieldConversionFailures(field, typeKey);
+  return getQualityProfile(field)?.conversionFailuresByType[typeKey] || 0;
+}
+
 function getFieldConversionFailureSamples(field, typeKey) {
   if (typeKey !== "numeric" && typeKey !== "date") return [];
   const profile = getFieldProfile(field);
@@ -40,6 +49,9 @@ function getFieldConversionFailureSamples(field, typeKey) {
 // state.qualityNumericStats is built from every row on commit and rebuild. Rows left out of
 // the analysis or a filter do not make it stale (v3.1.0); another data set does.
 function getQualityNumericStats() {
+  // v3.4.1: while rows are left out, the statistics of the rows in analysis (the layer keeps them).
+  const layer = getQualityLayer();
+  if (layer && layer.numericStats) return layer.numericStats;
   return state.filterSourceRows === state.rows || state.exclusionSourceRows === state.rows
     ? state.qualityNumericStats
     : buildNumericStats(state.rows);
@@ -773,13 +785,15 @@ const PROBLEM_ROW_NOTES = Lp({
 
 // Missing values of a field, counted as its profile counts missingCount (with the
 // placeholder keys the profile was built with). Ignored fields keep theirs.
+// v3.4.1: every list below leaves out the rows not counted in the analysis, with the quality
+// layer's counts (the whole file's while no row is left out).
 function listMissingRows(field) {
-  const profile = getFieldProfile(field);
+  const profile = getQualityProfile(field);
   if (!profile) return null;
   const notes = Lpick(PROBLEM_ROW_NOTES);
   const items = [];
   state.rows.forEach((row, index) => {
-    if (!isMissingOrConfirmed(row[field], profile.confirmedKeys)) return;
+    if (isQualityExcluded(index) || !isMissingOrConfirmed(row[field], profile.confirmedKeys)) return;
     const error = state.sourceFormulaErrors.get(row)?.[field];
     items.push(problemRowItem(index, error ? notes.formulaError(error) : isMissing(row[field]) ? notes.missing : notes.confirmed));
   });
@@ -788,7 +802,7 @@ function listMissingRows(field) {
 
 // Values that fail the applied numeric or date type, by getProfileConversionCheck().
 function listConversionFailureRows(field) {
-  const profile = getFieldProfile(field);
+  const profile = getQualityProfile(field);
   const fails = profile && getProfileConversionCheck(profile, profile.typeKey);
   if (!fails) return null;
   const notes = Lpick(PROBLEM_ROW_NOTES);
@@ -796,7 +810,7 @@ function listConversionFailureRows(field) {
   const items = [];
   state.rows.forEach((row, index) => {
     const value = row[field];
-    if (!isMissingOrConfirmed(value, profile.confirmedKeys) && fails(value)) items.push(problemRowItem(index, note));
+    if (!isQualityExcluded(index) && !isMissingOrConfirmed(value, profile.confirmedKeys) && fails(value)) items.push(problemRowItem(index, note));
   });
   return { items, count: profile.conversionFailureCount };
 }
@@ -813,7 +827,7 @@ function listOutlierRows(field) {
   const below = notes.below(formatFieldNumber(field, stat.lowerBound));
   const items = [];
   state.rows.forEach((row, index) => {
-    if (isMissingOrConfirmed(row[field], profile.confirmedKeys)) return;
+    if (isQualityExcluded(index) || isMissingOrConfirmed(row[field], profile.confirmedKeys)) return;
     const number = parseNumber(row[field]);
     if (number === null) return;
     if (number > stat.upperBound) items.push(problemRowItem(index, above));
@@ -827,6 +841,17 @@ function listOutlierRows(field) {
 // are left out (findRepeatedRowIndexes()), so the quality count (state.duplicateRows) leaves
 // it out: items = count + groupCount.
 function listDuplicateRowGroups() {
+  // v3.4.1: while rows are left out, the groups with two or more counted rows (the layer's).
+  const layer = getQualityLayer();
+  if (layer) {
+    if (!layer.duplicateRows) return null;
+    const notes = Lpick(PROBLEM_ROW_NOTES);
+    const items = [];
+    layer.duplicateGroups.forEach((indexes, position) => {
+      indexes.forEach((index, at) => items.push(problemRowItem(index, notes.repeatGroup(position + 1, !at), { group: position + 1, kept: !at })));
+    });
+    return { items, count: layer.duplicateRows, groupCount: layer.duplicateGroups.length };
+  }
   if (!state.duplicateRows) return null;
   const groups = new Map();
   state.rows.forEach((row, index) => {
@@ -850,13 +875,14 @@ function listDuplicateRowGroups() {
 // quality page's table (sortIdDuplicates()) but without its limits. Mostly repeated
 // fields get no list.
 function listIdDuplicateRows(field) {
-  const summary = state.idDuplicates.find((item) => item.field === field);
+  const summary = qualityOf("idDuplicates").find((item) => item.field === field);
   const profile = getFieldProfile(field);
   if (!summary || !profile || summary.mostlyRepeated || !summary.duplicateValueCount) return null;
-  const { indexesByValue } = groupIdValueIndexes(state.rows, field, profile.confirmedKeys);
+  const layer = getQualityLayer();
+  const sorted = layer ? layer.idGroups.get(field) : sortIdDuplicates(groupIdValueIndexes(state.rows, field, profile.confirmedKeys).indexesByValue);
   const notes = Lpick(PROBLEM_ROW_NOTES);
   const items = [];
-  sortIdDuplicates(indexesByValue).forEach(([value, indexes], position) => {
+  sorted.forEach(([value, indexes], position) => {
     const note = notes.idGroup(position + 1, value, indexes.length);
     indexes.forEach((index) => items.push(problemRowItem(index, note, { group: position + 1, value })));
   });
@@ -865,12 +891,12 @@ function listIdDuplicateRows(field) {
 
 // Rows holding one placeholder key of a field, confirmed or not.
 function listPlaceholderRows(field, key) {
-  const entry = state.placeholders.find((item) => item.field === field && item.key === key);
-  if (!entry) return null;
+  const entry = qualityOf("placeholders").find((item) => item.field === field && item.key === key);
+  if (!entry || !entry.count) return null;
   const note = entry.confirmed ? Lpick(PROBLEM_ROW_NOTES).confirmed : Lpick(PROBLEM_ROW_NOTES).pending;
   const items = [];
   state.rows.forEach((row, index) => {
-    if (placeholderKey(row[field]) === key) items.push(problemRowItem(index, note));
+    if (!isQualityExcluded(index) && placeholderKey(row[field]) === key) items.push(problemRowItem(index, note));
   });
   return { items, count: entry.count };
 }
@@ -878,14 +904,15 @@ function listPlaceholderRows(field, key) {
 // One item per parse warning, in warning order. A warning whose line is not among
 // the imported rows (a dropped blank row) or that has no line gets no row.
 function listParseWarningRows() {
-  if (!state.parseWarnings.length) return null;
+  const warnings = qualityOf("parseWarnings");
+  if (!warnings.length) return null;
   const indexByLine = new Map();
   state.rows.forEach((row, index) => {
     const line = getSourceRowNumber(row);
     if (line !== null && !indexByLine.has(line)) indexByLine.set(line, index);
   });
   const notes = Lpick(PROBLEM_ROW_NOTES);
-  const items = state.parseWarnings.map((warning) => {
+  const items = warnings.map((warning) => {
     const index = warning.row === null ? null : indexByLine.get(warning.row) ?? null;
     const reason = warning.row === null ? notes.noLine : index === null ? notes.notImported : "";
     return { index, line: warning.row, note: `${formatParseWarning(warning)}${reason}` };
@@ -896,18 +923,21 @@ function listParseWarningRows() {
 // Every suspected total row; the note names the columns that matched and the cell to
 // highlight is the label's.
 function listSuspectedTotalRows() {
-  if (!state.suspectedTotals.length) return null;
-  const items = state.suspectedTotals.map((item) => problemRowItem(item.index, formatSuspectedTotalMatches(item), { highlightField: item.field }));
+  // v3.4.1: a total left out is no longer a problem; with every one left out there is nothing to view.
+  const totals = state.suspectedTotals.filter((item) => !isQualityExcluded(item.index));
+  if (!totals.length) return null;
+  const items = totals.map((item) => problemRowItem(item.index, formatSuspectedTotalMatches(item), { highlightField: item.field }));
   return { items, count: items.length };
 }
 
 // Rows whose cell in this field held a formula error when imported.
 function listFormulaErrorRows(field) {
-  const summary = state.formulaErrors.find((item) => item.field === field);
+  const summary = qualityOf("formulaErrors").find((item) => item.field === field);
   if (!summary) return null;
   const notes = Lpick(PROBLEM_ROW_NOTES);
   const items = [];
   state.rows.forEach((row, index) => {
+    if (isQualityExcluded(index)) return;
     const error = state.sourceFormulaErrors.get(row)?.[field];
     if (error) items.push(problemRowItem(index, notes.formulaError(error)));
   });
@@ -917,12 +947,12 @@ function listFormulaErrorRows(field) {
 // Rows whose readable date is not in the main style of a mixed field, in file order: the
 // same classification as the summary (forEachDateStyle()).
 function listDateStyleRows(field) {
-  const summary = state.dateStyles.find((item) => item.field === field);
+  const summary = qualityOf("dateStyles").find((item) => item.field === field);
   const profile = getFieldProfile(field);
   if (!summary || !profile) return null;
   const items = [];
   forEachDateStyle(state.rows, profile, (row) => state.sourceDateCells.get(row), (index, key) => {
-    if (key !== summary.mainKey) items.push(problemRowItem(index, formatDateStyleRowNote(key, summary.mainKey), { style: key }));
+    if (key !== summary.mainKey && !isQualityExcluded(index)) items.push(problemRowItem(index, formatDateStyleRowNote(key, summary.mainKey), { style: key }));
   });
   return { items, count: summary.otherCount };
 }
@@ -931,12 +961,13 @@ function listDateStyleRows(field) {
 // listed, the 说明 names it): group by group, then the others, each in file order. The same
 // collection as the summary (readFieldWritings()).
 function listLookAlikeRows(field) {
-  const summary = state.lookAlikes.find((item) => item.field === field);
+  const summary = qualityOf("lookAlikes").find((item) => item.field === field);
   if (!summary) return null;
-  const { edgeTexts, invisibleOnlyTexts, groupOf, groups } = readFieldWritings(state.rows, field, state.formatScans);
+  const { edgeTexts, invisibleOnlyTexts, groupOf, groups } = getQualityWritings(field);
   const byGroup = groups.map(() => []);
   const others = [];
   state.rows.forEach((row, index) => {
+    if (isQualityExcluded(index)) return;
     const value = row[field];
     // The collection left out missing values and placeholder spellings, so they match nothing here.
     if (typeof value !== "string") return;
@@ -958,22 +989,28 @@ function listLookAlikeRows(field) {
 // (per field), look-alike values (per field), placeholders (per field and key), parse warnings. count / unit describe the quality figure for labels:
 // row, value, duplicateRow (without each group's kept row), duplicateValue, warning.
 function listProblemCategories() {
+  // v3.4.1: every count from the quality layer while rows are left out.
+  const profiles = getQualityProfiles();
+  const totals = state.suspectedTotals.filter((item) => !isQualityExcluded(item.index)).length;
+  const duplicateRows = qualityOf("duplicateRows");
+  const parseWarnings = qualityOf("parseWarnings");
   return [
-    ...state.profiles.filter((profile) => profile.missingCount > 0)
+    ...profiles.filter((profile) => profile.missingCount > 0)
       .map((profile) => ({ kind: "missing", field: profile.field, count: profile.missingCount, unit: "row" })),
-    ...state.formulaErrors.map((item) => ({ kind: "formulaError", field: item.field, count: item.count, unit: "value" })),
-    ...state.profiles.filter((profile) => profile.conversionFailureCount > 0)
+    ...qualityOf("formulaErrors").map((item) => ({ kind: "formulaError", field: item.field, count: item.count, unit: "value" })),
+    ...profiles.filter((profile) => profile.conversionFailureCount > 0)
       .map((profile) => ({ kind: "conversion", field: profile.field, count: profile.conversionFailureCount, unit: "value" })),
-    ...state.dateStyles.map((item) => ({ kind: "dateStyle", field: item.field, count: item.otherCount, unit: "value" })),
+    ...qualityOf("dateStyles").map((item) => ({ kind: "dateStyle", field: item.field, count: item.otherCount, unit: "value" })),
     ...getQualityNumericStats().filter((stat) => stat.outlierCount > 0)
       .map((stat) => ({ kind: "outlier", field: stat.field, count: stat.outlierCount, unit: "value" })),
-    ...(state.duplicateRows > 0 ? [{ kind: "duplicateRows", count: state.duplicateRows, unit: "duplicateRow" }] : []),
-    ...(state.suspectedTotals.length ? [{ kind: "suspectedTotal", count: state.suspectedTotals.length, unit: "row" }] : []),
-    ...state.idDuplicates.filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0)
+    ...(duplicateRows > 0 ? [{ kind: "duplicateRows", count: duplicateRows, unit: "duplicateRow" }] : []),
+    ...(totals ? [{ kind: "suspectedTotal", count: totals, unit: "row" }] : []),
+    ...qualityOf("idDuplicates").filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0)
       .map((item) => ({ kind: "idDuplicate", field: item.field, count: item.duplicateValueCount, unit: "duplicateValue" })),
-    ...state.lookAlikes.map((item) => ({ kind: "lookAlike", field: item.field, count: item.rowCount, unit: "row" })),
-    ...state.placeholders.map((entry) => ({ kind: "placeholder", field: entry.field, key: entry.key, count: entry.count, unit: "row" })),
-    ...(state.parseWarnings.length ? [{ kind: "parseWarnings", count: state.parseWarnings.length, unit: "warning" }] : [])
+    ...qualityOf("lookAlikes").map((item) => ({ kind: "lookAlike", field: item.field, count: item.rowCount, unit: "row" })),
+    // A confirmed spelling only the left-out rows hold stays listed with 0 and has nothing to view.
+    ...qualityOf("placeholders").filter((entry) => entry.count > 0).map((entry) => ({ kind: "placeholder", field: entry.field, key: entry.key, count: entry.count, unit: "row" })),
+    ...(parseWarnings.length ? [{ kind: "parseWarnings", count: parseWarnings.length, unit: "warning" }] : [])
   ];
 }
 
@@ -1026,12 +1063,24 @@ function checkupConversionRows(profile, scans) {
 
 // The rows of a numeric field beyond its quality statistics' bounds (listOutlierRows()'s check):
 // { indexes, high, low }, made once per profile, type, confirmed keys, number strategy and bounds.
+// v3.4.1: two entries per profile, the whole file's bounds and the latest other ones (the rows in
+// analysis), so leaving rows out and bringing them back does not scan the column each time.
 function checkupOutlierRows(profile, stat, scans) {
-  const cached = scans.outlierRows.get(profile);
-  if (cached && cached.typeKey === profile.typeKey && cached.confirmedKeys === profile.confirmedKeys && cached.numberStrategy === profile.numberStrategy
-    && Object.is(cached.lowerBound, stat.lowerBound) && Object.is(cached.upperBound, stat.upperBound)) return cached.result;
+  const fits = (entry) => entry && entry.typeKey === profile.typeKey && entry.confirmedKeys === profile.confirmedKeys && entry.numberStrategy === profile.numberStrategy
+    && Object.is(entry.lowerBound, stat.lowerBound) && Object.is(entry.upperBound, stat.upperBound);
+  let slots = scans.outlierRows.get(profile);
+  if (!slots) {
+    slots = { whole: null, other: null };
+    scans.outlierRows.set(profile, slots);
+  }
+  if (fits(slots.whole)) return slots.whole.result;
+  if (fits(slots.other)) return slots.other.result;
   const result = scanCheckupOutlierRows(profile, stat);
-  scans.outlierRows.set(profile, { typeKey: profile.typeKey, confirmedKeys: profile.confirmedKeys, numberStrategy: profile.numberStrategy, lowerBound: stat.lowerBound, upperBound: stat.upperBound, result });
+  const entry = { typeKey: profile.typeKey, confirmedKeys: profile.confirmedKeys, numberStrategy: profile.numberStrategy, lowerBound: stat.lowerBound, upperBound: stat.upperBound, result };
+  // The whole file's bounds are those of state.qualityNumericStats.
+  const whole = (state.qualityNumericStats || []).find((item) => item.field === profile.field);
+  if (whole && Object.is(whole.lowerBound, stat.lowerBound) && Object.is(whole.upperBound, stat.upperBound)) slots.whole = entry;
+  else slots.other = entry;
   return result;
 }
 
@@ -1629,6 +1678,7 @@ function buildQualityLayer(excluded) {
     dateStyles: buildQualityDateStyles(split, excluded),
     lookAlikes,
     writings,
+    lookAlikeRows: new Map(),
     parseWarnings: state.parseWarnings.filter((warning) => warning.row === null || !excludedLines.has(warning.row)),
     numericStats: null
   };
@@ -1673,9 +1723,30 @@ function getQualityWritings(field) {
   return (layer && layer.writings.get(field)) || readFieldWritings(state.rows, field, state.formatScans);
 }
 
+// checkupLookAlikeRows() on the rows in analysis: the rows listLookAlikeRows() lists, by the
+// layer's writings (its main writings may differ from the whole file's), once per layer.
+function getQualityLookAlikeRows(field) {
+  const layer = getQualityLayer();
+  if (!layer) return checkupLookAlikeRows(field, state.formatScans);
+  let indexes = layer.lookAlikeRows.get(field);
+  if (!indexes) {
+    const { edgeTexts, invisibleOnlyTexts, groupOf, groups } = getQualityWritings(field);
+    indexes = [];
+    state.rows.forEach((row, index) => {
+      if (layer.excluded.has(index)) return;
+      const value = row[field];
+      if (typeof value !== "string") return;
+      const trimmed = value.trim();
+      if (isCountedWriting(groups, groupOf, trimmed, edgeTexts.has(value), invisibleOnlyTexts.has(trimmed))) indexes.push(index);
+    });
+    layer.lookAlikeRows.set(field, indexes);
+  }
+  return indexes;
+}
+
 function missingRateLevel() {
-  const denominator = state.rows.length * state.fields.length;
-  const rate = denominator ? state.totalMissing / denominator : 0;
+  const denominator = getQualityRowCount() * state.fields.length;
+  const rate = denominator ? qualityOf("totalMissing") / denominator : 0;
   if (rate >= 0.2) return "danger";
   if (rate > 0) return "warning";
   return "success";

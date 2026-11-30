@@ -293,7 +293,7 @@
         <div class="section-heading">
           <div class="section-title-line">
             <h2 id="qualitySectionTitle" tabindex="-1" data-i18n="quality.title">空值、重复和其他问题</h2>
-            <p class="section-aside" data-i18n="quality.aside">始终按导入的原始数据算，不受筛选影响</p>
+            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideExcluded" data-i18n="quality.asideExcluded">按计入分析的行算，不受筛选影响</p>
           </div>
         </div>
         <p id="qualityCountNote" class="quality-count-note" data-i18n="quality.countNote">这里多数按格数算；体检结果的“需要处理”按行数算，同一行有几处问题只算一次。</p>
@@ -347,10 +347,10 @@
           <p id="problemRowsSummary" class="problem-rows-summary" aria-live="polite"></p>
           <p id="problemRowsDraftNote" class="problem-rows-note hidden" data-i18n="problemRows.draft">字段配置有未应用的修改，这里按已应用的字段配置列出。</p>
           <div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"></p><span id="problemRowsExclusionAction"></span></div>
-          <div class="table-wrap" tabindex="0" aria-label="问题行表，可横向滚动" data-i18n-attr="aria-label=problemRows.tableWrap">
+          <div id="problemRowsTableWrap" class="table-wrap" tabindex="0" aria-label="问题行表，可横向滚动" data-i18n-attr="aria-label=problemRows.tableWrap">
             <table id="problemRowsTable" aria-label="问题行" data-i18n-attr="aria-label=problemRows.title"></table>
           </div>
-          <div class="row-pager">
+          <div id="problemRowsPager" class="row-pager">
             <div class="row-pager-buttons">
               <button id="problemRowsFirstPage" class="secondary-button" type="button" disabled data-i18n="pager.first">首页</button>
               <button id="problemRowsPrevPage" class="secondary-button" type="button" disabled data-i18n="pager.prev">上一页</button>
