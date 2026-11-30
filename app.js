@@ -54,6 +54,9 @@ const state = {
   idDuplicateKeep: new Map(),
   qualityLayer: null,
   qualityLayerCache: null,
+  // v3.4.1 (A3): profile -> the sorted numbers of the whole-file statistics (buildNumericStats()'s
+  // keepSorted); every commit and rebuild replaces it.
+  qualitySortedNumbers: new WeakMap(),
   // v3.4.1: profile -> { confirmedKeys, results } of previewPlaceholderConfirmation(); every
   // commit replaces it, a rebuilt profile is a new object and starts empty.
   placeholderPreviews: new WeakMap(),
@@ -939,7 +942,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.totalMissing = state.profiles.reduce((sum, profile) => sum + profile.missingCount, 0);
   // No filter yet: the analysis rows are the original rows, so one calculation serves both.
   // The two share one array; nothing may modify it in place.
-  state.qualityNumericStats = buildNumericStats(state.rows);
+  state.qualitySortedNumbers = new WeakMap();
+  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
   state.numericStats = state.qualityNumericStats;
   state.categoryStats = buildCategoryStats(state.filteredRows);
   refreshCheckupSummary();
@@ -2925,7 +2929,7 @@ function refreshFilteredAnalysis() {
   const layer = getQualityLayer();
   state.numericStats = analysisRows.length === state.rows.length
     ? state.qualityNumericStats
-    : layer && layer.numericStats && analysisRows.length === layer.total ? layer.numericStats
+    : layer && layer.numericStats && !layer.numericStatsPartial && analysisRows.length === layer.total ? layer.numericStats
       : buildNumericStats(analysisRows);
   state.categoryStats = buildCategoryStats(analysisRows);
   state.previewPage = 1;
@@ -2967,7 +2971,8 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   // The filter was just reset, so the analysis rows are the counted rows: while nothing is left
   // out they are the original rows and one calculation serves both, shared as in
   // commitTabularData(); otherwise the analysis gets its own (v3.1.0).
-  state.qualityNumericStats = buildNumericStats(state.rows);
+  state.qualitySortedNumbers = new WeakMap();
+  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
   state.numericStats = getIncludedRows() === state.rows ? state.qualityNumericStats : buildNumericStats(getIncludedRows());
   state.categoryStats = buildCategoryStats(getAnalysisRows());
   // v3.4.1: after intersectExcludedTotals() and both statistics; with the filter just reset,
@@ -3101,7 +3106,9 @@ function refreshAfterExclusion() {
 
 // v3.4.1: the quality layer of the counted rows, or null with nothing left out. numericStats: the
 // counted rows' statistics when the caller has them (the rebuild); otherwise built here once, and
-// refreshFilteredAnalysis() takes them over while no filter applies.
+// refreshFilteredAnalysis() takes them over while no filter applies. With filters on (commit 3b,
+// A3) the analysis builds its own, so the quality page's come from the kept sorted numbers: only
+// the keys the quality page reads (numericStatsPartial), never taken over by the analysis.
 function refreshQualityLayer(numericStats = null) {
   const excluded = getExcludedIndexSet();
   if (!excluded.size) {
@@ -3109,7 +3116,9 @@ function refreshQualityLayer(numericStats = null) {
     return;
   }
   const layer = buildQualityLayer(excluded);
-  layer.numericStats = numericStats || buildNumericStats(getIncludedRows());
+  const fromSorted = !numericStats && hasActiveFilters() ? buildQualityBoundsFromSorted(excluded) : null;
+  layer.numericStats = numericStats || fromSorted || buildNumericStats(getIncludedRows());
+  layer.numericStatsPartial = Boolean(fromSorted);
   state.qualityLayer = layer;
 }
 
@@ -4308,6 +4317,7 @@ function resetAnalysisState() {
   state.idDuplicateKeep = new Map();
   state.qualityLayer = null;
   state.qualityLayerCache = null;
+  state.qualitySortedNumbers = new WeakMap();
   state.placeholderPreviews = new WeakMap();
   state.placeholderConfirmations = Object.create(null);
   state.placeholders = [];

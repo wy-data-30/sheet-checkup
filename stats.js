@@ -12,7 +12,10 @@ function countInvalidNumericValues(field, rows = getAnalysisRows()) {
 // The returned array and its objects are shared: state.numericStats can be the very same
 // array as state.qualityNumericStats (see refreshFilteredAnalysis()), so no caller may
 // modify them in place.
-function buildNumericStats(rows = getAnalysisRows()) {
+// v3.4.1: keepSorted (a WeakMap, optional) receives per profile the sorted numbers this function
+// sorts anyway and what they were made for; only the whole-file statistics pass it
+// (state.qualitySortedNumbers, read by buildQualityBoundsFromSorted()).
+function buildNumericStats(rows = getAnalysisRows(), keepSorted = null) {
   return getProfilesByType("numeric").flatMap((profile) => {
     const confirmedKeys = getConfirmedPlaceholderKeys(profile.field);
     const parseNumber = getNumberParser(profile.numberStrategy);
@@ -27,6 +30,7 @@ function buildNumericStats(rows = getAnalysisRows()) {
     });
     if (!values.length) return [];
     const sorted = [...values].sort((a, b) => a - b);
+    if (keepSorted) keepSorted.set(profile, { typeKey: profile.typeKey, confirmedKeys: profile.confirmedKeys, numberStrategy: profile.numberStrategy, sorted, invalidCount });
     const avg = mean(values);
     const min = sorted[0];
     const max = sorted[sorted.length - 1];

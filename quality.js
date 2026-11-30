@@ -1744,6 +1744,62 @@ function getQualityLookAlikeRows(field) {
   return indexes;
 }
 
+// v3.4.1 (A3): the quality statistics of the counted rows from the whole file's kept sorted numbers
+// (state.qualitySortedNumbers): the left-out values taken out in one merge, then the same quantile(),
+// medianOfSorted() and strict bounds as buildNumericStats(). Only the keys the quality page reads
+// (no mean, no std: the layer marks them numericStatsPartial). null when a column's kept numbers are
+// missing or stale (profile, typeKey, confirmedKeys or numberStrategy changed); the caller then
+// builds them the usual way.
+function buildQualityBoundsFromSorted(excluded) {
+  const all = [...excluded];
+  const out = [];
+  for (const profile of getProfilesByType("numeric")) {
+    const kept = state.qualitySortedNumbers && state.qualitySortedNumbers.get(profile);
+    if (!kept || kept.typeKey !== profile.typeKey || kept.confirmedKeys !== profile.confirmedKeys || kept.numberStrategy !== profile.numberStrategy) {
+      // A column with no numbers at all has no entry, as buildNumericStats() returns none for it.
+      if (!kept && !state.qualityNumericStats.some((item) => item.field === profile.field)) continue;
+      return null;
+    }
+    const parseNumber = getNumberParser(profile.numberStrategy);
+    const removed = [];
+    let invalidOut = 0;
+    all.forEach((index) => {
+      const value = state.rows[index][profile.field];
+      if (isMissingOrConfirmed(value, profile.confirmedKeys)) return;
+      const number = parseNumber(value);
+      if (number === null) invalidOut += 1;
+      else removed.push(number);
+    });
+    removed.sort((a, b) => a - b);
+    let sorted = kept.sorted;
+    if (removed.length) {
+      sorted = new Array(kept.sorted.length - removed.length);
+      let k = 0;
+      let j = 0;
+      for (const value of kept.sorted) {
+        if (j < removed.length && value === removed[j]) { j += 1; continue; }
+        sorted[k] = value;
+        k += 1;
+      }
+    }
+    if (!sorted.length) continue;
+    const q1 = quantile(sorted, 0.25);
+    const q3 = quantile(sorted, 0.75);
+    const iqr = q3 - q1;
+    const lowerBound = q1 - 1.5 * iqr;
+    const upperBound = q3 + 1.5 * iqr;
+    let lo = 0;
+    let hi = sorted.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m] < lowerBound) lo = m + 1; else hi = m; }
+    const below = lo;
+    lo = 0;
+    hi = sorted.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m] <= upperBound) lo = m + 1; else hi = m; }
+    out.push({ field: profile.field, count: sorted.length, invalidCount: kept.invalidCount - invalidOut, min: sorted[0], max: sorted[sorted.length - 1], median: medianOfSorted(sorted), q1, q3, lowerBound, upperBound, outlierCount: below + (sorted.length - lo) });
+  }
+  return out;
+}
+
 function missingRateLevel() {
   const denominator = getQualityRowCount() * state.fields.length;
   const rate = denominator ? qualityOf("totalMissing") / denominator : 0;

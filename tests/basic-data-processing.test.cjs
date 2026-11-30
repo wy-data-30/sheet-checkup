@@ -15328,12 +15328,108 @@ test("v3.4.1 quality page: the counts follow the counted rows with filters on, a
   filterRegion(orders, "华东", "华南");
   orders.evaluate('setRowExclusion("suspectedTotal", true)');
   assert.ok(orders.evaluate("getAnalysisRows().length < getIncludedRows().length"));
-  assert.equal(orders.evaluate("gCanon(getQualityNumericStats()) === gCanon(buildNumericStats(getIncludedRows()))"), true);
-  assert.equal(orders.evaluate("gCanon(getQualityNumericStats()) === gCanon(state.numericStats)"), false);
+  // Commit 3b: with filters on the quality page's statistics come from the kept sorted numbers, with
+  // only the keys it reads (V341_BOUND_KEYS), so these compare those keys.
+  const keysOf = (expression) => `gCanon(${expression}.map((item) => Object.fromEntries(${JSON.stringify(V341_BOUND_KEYS)}.map((key) => [key, item[key]]))))`;
+  assert.equal(orders.evaluate(`${keysOf("getQualityNumericStats()")} === ${keysOf("buildNumericStats(getIncludedRows())")}`), true);
+  assert.equal(orders.evaluate(`${keysOf("getQualityNumericStats()")} === ${keysOf("state.numericStats")}`), false);
   // The page's bounds: the counted rows', not the filtered ones'.
   assert.equal(orders.evaluate("dom.outlierTable.innerHTML.includes(formatFieldNumber('金额', getQualityNumericStats().find((item) => item.field === '金额').upperBound))"), true);
   orders.evaluate("clearAllFilters()");
-  assert.equal(orders.evaluate("getQualityNumericStats() === state.numericStats"), true);
+  // Commit 3b: the partial statistics are not taken over; the analysis builds full ones, the same
+  // rows, so the keys the quality page reads agree.
+  assert.equal(orders.evaluate(`${keysOf("getQualityNumericStats()")} === ${keysOf("state.numericStats")}`), true);
+});
+
+// ---- v3.4.1 commit 3b: the quality bounds from the kept sorted numbers when filters are on ----
+
+// The keys the quality page reads (review 2.9.3 (b)) plus count, invalidCount, min, max, median.
+const V341_BOUND_KEYS = ["field", "count", "invalidCount", "min", "max", "median", "q1", "q3", "lowerBound", "upperBound", "outlierCount"];
+const V341_FILTERS = [
+  ["examples/sample-orders.csv", null, "地区", "华东"],
+  ["tests/fixtures/checkup/messy.csv", null, "门店", "东城店"],
+  [null, V341_TOTAL_TABLE, "地区", "华东"]
+];
+
+test("v3.4.1 sorted numbers: the bounds from the kept sorted numbers equal the counted rows' statistics, key by key with Object.is", async () => {
+  let compared = 0;
+  for (const [file, text, field, value] of V341_FILTERS) {
+    const scope = file ? await importRepoFile(file) : await importCsvFile(text, "totals15.csv");
+    scope.evaluate(`dom.categoryFilterField.value = ${JSON.stringify(field)}; updateCategoryFilterField(); state.categoryFilterDraftValues = new Set([${JSON.stringify(value)}]); applyFilters()`);
+    // Before and after a type change (a rebuild keeps new sorted numbers) and after every common
+    // blank spelling is treated as blank.
+    for (const step of ["", "confirmAllCommonPlaceholders()", "retype"]) {
+      if (step === "retype") {
+        const numeric = scope.evaluate('getProfilesByType("numeric").map((profile) => profile.field)');
+        scope.evaluate(`state.fieldTypeDrafts[${JSON.stringify(numeric[numeric.length - 1])}] = "category"; applyFieldConfiguration()`);
+      } else if (step) scope.evaluate(step);
+      const result = JSON.parse(scope.evaluate(`(() => {
+        const KEYS = ${JSON.stringify(V341_BOUND_KEYS)};
+        const n = state.rows.length;
+        const sets = [state.suspectedTotals.map((total) => total.index), listRepeatedRowIndexes(), (state.duplicateRowGroups || []).flat(), [0], [n - 1], [1, 3, 5], Array.from({ length: Math.ceil(n / 2) }, (_, i) => 2 * i).filter((i) => i < n)].filter((set) => set.length);
+        const out = [];
+        for (const set of sets) {
+          state.excludedRows = { suspectedTotal: [...new Set(set)].sort((a, b) => a - b), duplicateRows: [] };
+          rebuildIncludedRows();
+          const a = buildQualityBoundsFromSorted(getExcludedIndexSet());
+          const b = buildNumericStats(getIncludedRows());
+          const same = a !== null && a.length === b.length && a.every((item, i) => KEYS.every((key) => Object.is(item[key], b[i][key])));
+          out.push([set.length, same, a === null ? null : a.length]);
+        }
+        state.excludedRows = { suspectedTotal: [], duplicateRows: [] };
+        rebuildIncludedRows();
+        return JSON.stringify(out);
+      })()`));
+      result.forEach(([size, same, length]) => assert.equal(same, true, `${file || "totals15"} ${step} ${size} rows: ${length}`));
+      compared += result.length;
+    }
+    // Kept numbers made for another type, other confirmed keys or another number strategy are stale,
+    // and missing ones too: null, so the caller builds them the usual way.
+    for (const key of ["typeKey", "confirmedKeys", "numberStrategy"]) {
+      assert.equal(scope.evaluate(`(() => {
+        const profile = getProfilesByType("numeric").find((item) => state.qualitySortedNumbers.get(item));
+        const kept = state.qualitySortedNumbers.get(profile);
+        state.qualitySortedNumbers.set(profile, { ...kept, ${key}: ${key === "typeKey" ? '"category"' : "{}"} });
+        const result = buildQualityBoundsFromSorted(new Set([0]));
+        state.qualitySortedNumbers.set(profile, kept);
+        return result;
+      })()`), null, `${file || "totals15"} stale ${key}`);
+    }
+    assert.equal(scope.evaluate("state.qualitySortedNumbers = new WeakMap(); buildQualityBoundsFromSorted(new Set([0]))"), null);
+  }
+  assert.ok(compared >= 50, String(compared));
+  // A counted value right on the upper bound is not an outlier (strict, as buildNumericStats()): with
+  // the total left out, 金额 is 1, 2, 3, 4, 7, so q1 = 2, q3 = 4 and the upper bound is 7.
+  const edge = await importCsvFile("序号,地区,金额\r\n1,华东,1\r\n2,华北,2\r\n3,华东,3\r\n4,华北,4\r\n5,华东,7\r\n合计,,17\r\n", "edge.csv");
+  assert.deepEqual(JSON.parse(edge.evaluate("JSON.stringify(state.suspectedTotals.map((total) => total.index))")), [5]);
+  assert.deepEqual(JSON.parse(edge.evaluate(`JSON.stringify([buildQualityBoundsFromSorted(new Set([5])), buildNumericStats(state.rows.slice(0, 5))].map((stats) => [stats[0].upperBound, stats[0].outlierCount, stats[0].max]))`)), [[7, 0, 7], [7, 0, 7]]);
+});
+
+test("v3.4.1 sorted numbers: with filters on, leaving rows out builds the statistics once and the partial ones never become the analysis's", async () => {
+  for (const [file, text, field, value] of V341_FILTERS) {
+    const scope = file ? await importRepoFile(file, { count: ["buildNumericStats"] }) : await importCsvFile(text, "totals15.csv");
+    const name = file || "totals15";
+    scope.evaluate(V341_REFERENCE);
+    scope.evaluate(`dom.categoryFilterField.value = ${JSON.stringify(field)}; updateCategoryFilterField(); state.categoryFilterDraftValues = new Set([${JSON.stringify(value)}]); applyFilters()`);
+    const kind = scope.evaluate("state.suspectedTotals.length") ? "suspectedTotal" : "duplicateRows";
+    if (file) scope.calls();
+    scope.evaluate(`setRowExclusion(${JSON.stringify(kind)}, true)`);
+    // The filtered analysis's statistics only; the quality page's come from the kept numbers.
+    if (file) assert.equal(scope.calls().buildNumericStats, 1, name);
+    assert.equal(scope.evaluate("state.qualityLayer.numericStatsPartial"), true, name);
+    assert.equal(scope.evaluate("state.numericStats === state.qualityLayer.numericStats"), false, name);
+    assert.equal(scope.evaluate("gCanon(state.numericStats) === gCanon(buildNumericStats(getAnalysisRows()))"), true, name);
+    // Clearing the filters: as many rows as the layer counts, but the partial statistics (no mean,
+    // no std) are not taken over; the analysis builds full ones.
+    scope.evaluate("clearAllFilters()");
+    assert.equal(scope.evaluate("state.numericStats === state.qualityLayer.numericStats"), false, name);
+    assert.equal(scope.evaluate("gCanon(state.numericStats) === gCanon(buildNumericStats(getIncludedRows()))"), true, name);
+    assert.equal(scope.evaluate("state.numericStats.every((item) => Number.isFinite(item.mean) && Number.isFinite(item.std))"), true, name);
+    // Without a filter the layer builds full statistics, which the analysis takes over (as in commit 2).
+    scope.evaluate(`setRowExclusion(${JSON.stringify(kind)}, false); setRowExclusion(${JSON.stringify(kind)}, true)`);
+    assert.equal(scope.evaluate("Boolean(state.qualityLayer.numericStatsPartial)"), false, name);
+    assert.equal(scope.evaluate("state.numericStats === state.qualityLayer.numericStats"), true, name);
+  }
 });
 
 test("v3.4.1 field table: counts and examples of the counted rows, types of the whole file", async () => {
