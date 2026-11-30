@@ -1009,6 +1009,46 @@ function formatCheckupExclude(count) {
   return L(`多出来的 ${formatInteger(count)} 行不计入分析`, `Exclude the ${formatInteger(count)} extra ${count === 1 ? "row" : "rows"}`);
 }
 
+// v3.4.1: the suspected-total card's action (and the button of the viewer's strip for totals).
+function formatCheckupExcludeTotals(count) {
+  return count === 1
+    ? L("这一行不计入分析", "Exclude this row")
+    : L(`这 ${formatInteger(count)} 行不计入分析`, `Exclude these ${formatInteger(count)} rows`);
+}
+
+// v3.4.1: the strip above the problem rows of 疑似合计 (kind suspectedTotal) or 整行重复: what leaving
+// these rows out does. count: the rows the button leaves out.
+function formatViewerExclusion(kind, count) {
+  const one = count === 1;
+  const effect = L(`求和、平均值和图表都不再算${one ? "它" : "它们"}，原表不变。`, `sums, averages and charts stop counting ${one ? "it" : "them"}, and the file stays as it is.`);
+  if (kind === "suspectedTotal") {
+    return L(
+      `这 ${formatInteger(count)} 行可以不计入分析：${effect}`,
+      `${one ? "This row" : `These ${formatInteger(count)} rows`} can be excluded from analysis: ${effect}`
+    );
+  }
+  return L(
+    `多出来的 ${formatInteger(count)} 行可以不计入分析：${effect}`,
+    `${one ? "The extra row" : `The ${formatInteger(count)} extra rows`} can be excluded from analysis: ${effect}`
+  );
+}
+
+// v3.4.1: the strip once the rows are left out (a 撤销 button follows): their file rows, at most
+// 20 (then 等 / and more), or only how many when one has no file row.
+const VIEWER_EXCLUDED_LINE_LIMIT = 20;
+
+function formatViewerExcluded(lines, count) {
+  if (!lines.length || lines.some((line) => line === null)) {
+    return L(`${formatInteger(count)} 行已不计入分析。`, `${enCount(count, "row is", "rows are")} excluded from analysis.`);
+  }
+  const shown = lines.slice(0, VIEWER_EXCLUDED_LINE_LIMIT);
+  const more = lines.length > shown.length;
+  return L(
+    `第 ${shown.join("、")} 行${more ? "等" : ""}已不计入分析。`,
+    `${lines.length === 1 ? "Row" : "Rows"} ${shown.join(", ")}${more ? " and more" : ""} ${lines.length === 1 ? "is" : "are"} excluded from analysis.`
+  );
+}
+
 function formatCheckupTreat(count) {
   return L(`按空值处理（${formatInteger(count)} 处）`, `Treat as blank (${formatInteger(count)})`);
 }

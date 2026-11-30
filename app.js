@@ -265,6 +265,9 @@ const dom = {
   problemRowsCategory: document.getElementById("problemRowsCategory"),
   problemRowsSummary: document.getElementById("problemRowsSummary"),
   problemRowsDraftNote: document.getElementById("problemRowsDraftNote"),
+  problemRowsExclusion: document.getElementById("problemRowsExclusion"),
+  problemRowsExclusionText: document.getElementById("problemRowsExclusionText"),
+  problemRowsExclusionAction: document.getElementById("problemRowsExclusionAction"),
   problemRowsTable: document.getElementById("problemRowsTable"),
   problemRowsFirstPage: document.getElementById("problemRowsFirstPage"),
   problemRowsPrevPage: document.getElementById("problemRowsPrevPage"),
@@ -1231,7 +1234,9 @@ function buildCheckupCardData(summary) {
         const values = (total.matches[0]?.fields || []).slice(0, 2).map((field) => ({ line: null, value: displayValue(row[field]), form: "text" }));
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
         card.detail = { count: card.rows };
-        card.action = checkupViewAction("suspectedTotal", item.cells, card.rows);
+        // v3.4.1 (I): the card leaves its rows out, as the duplicate card does (the viewer was far
+        // from the quality page's button); the quality page still lists and views them.
+        card.action = { type: "exclude", count: card.rows };
         break;
       }
       case "duplicateRows": {
@@ -1399,7 +1404,7 @@ function buildCheckupCards() {
     }
     const action = card.action;
     let label = "";
-    if (action.type === "exclude") label = formatCheckupExclude(action.count);
+    if (action.type === "exclude") label = card.kind === "suspectedTotal" ? formatCheckupExcludeTotals(action.count) : formatCheckupExclude(action.count);
     else if (action.type === "treat") label = formatCheckupTreat(action.count);
     else if (action.type === "standardize") label = Lpick(CHECKUP_STANDARDIZE_ACTION);
     else label = formatCheckupView(action.view);
@@ -1836,10 +1841,13 @@ function handleCheckupClick(event) {
       dom.problemRowsTitle.focus({ preventScroll: true });
       break;
     case "exclude":
-      setCheckupExclusion("duplicateRows", true);
+      // The card's own kind (suspectedTotal or duplicateRows); the action carries no kind of its own.
+      setCheckupExclusion(card.kind, true);
+      focusCheckupToastIfGone(button);
       break;
     case "treat":
       treatFromCheckup();
+      focusCheckupToastIfGone(button);
       break;
     case "standardize":
       openStandardizedExportFromCheckup();
@@ -1847,6 +1855,12 @@ function handleCheckupClick(event) {
     default:
       break;
   }
+}
+
+// v3.4.1: a card's action that took its own button off the page (the card went to 已处理) leaves
+// the focus on the toast's 撤销, not on <body>; a button still there keeps it.
+function focusCheckupToastIfGone(button) {
+  if (!button.isConnected) dom.checkupToastUndo.focus();
 }
 
 // v3.0.0: a quality subsection's note shows its first line; 展开 / 收起 shows the rest. The text
@@ -3297,8 +3311,8 @@ function setExclusionMessage(kind, message, tone = "") {
 }
 
 // #problemRowsMessage has no class of its own.
-function setProblemRowsMessage(message) {
-  writeOneOffMessage(dom.problemRowsMessage, "", message);
+function setProblemRowsMessage(message, tone = "") {
+  writeOneOffMessage(dom.problemRowsMessage, "", message, tone);
 }
 
 // Delegated click of #qualitySection for 不计入分析 / 撤销, bound in script.js. The message goes
@@ -3307,6 +3321,15 @@ function handleExclusionClick(event) {
   const button = event.target.closest("button[data-exclusion-kind]");
   if (!button) return;
   const kind = button.dataset.exclusionKind;
+  // v3.4.1 (I): from the viewer's strip the viewer stays where it is; the message and a refusal are
+  // the viewer's (R9), and the focus goes to the strip's new button.
+  if (button.dataset.exclusionPlace === "viewer") {
+    if (!setRowExclusion(kind, button.dataset.exclusionOn === "true", (message, tone) => setProblemRowsMessage(message, tone))) return;
+    const exclusion = state.lastExclusion;
+    setProblemRowsMessage(() => formatExclusionMessage(exclusion), "success");
+    dom.problemRowsExclusionAction.querySelector?.("button[data-exclusion-kind]")?.focus?.();
+    return;
+  }
   if (!setRowExclusion(kind, button.dataset.exclusionOn === "true")) return;
   const exclusion = state.lastExclusion;
   setExclusionMessage(kind, () => formatExclusionMessage(exclusion), "success");
@@ -3378,6 +3401,7 @@ function renderProblemView() {
   dom.problemRowsCategory.value = String(index);
   dom.problemRowsSummary.textContent = formatProblemRowsSummary(category, view.list, page, pageCount);
   dom.problemRowsDraftNote.classList.toggle("hidden", !hasFieldConfigDraftChanges());
+  renderProblemViewExclusion(view.category.kind);
   const highlightField = HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
   const excluded = getExcludedIndexSet();
   dom.problemRowsTable.innerHTML = buildRowTableHtml(state.fields, view.list.items.slice(start, end).map((item) => ({
@@ -3414,9 +3438,36 @@ function markExcludedNote(item, excluded) {
   return item.index !== null && excluded.has(item.index) ? `${item.note || ""}${Lpick(EXCLUDED_NOTE_SUFFIX)}` : item.note;
 }
 
+// v3.4.1 (I): the strip above the problem rows of 疑似合计 / 整行重复: what leaving the rows out does,
+// with its button, or "第 44 行已不计入分析 · 撤销" once they are; hidden for the other kinds and when
+// there is nothing to leave out. Its button carries only data-exclusion-* (no data-problem-index).
+function renderProblemViewExclusion(kind) {
+  const exclusionKind = kind === "suspectedTotal" || kind === "duplicateRows" ? kind : null;
+  const excluded = exclusionKind ? getExcludedRowsOf(exclusionKind) : [];
+  const candidates = exclusionKind && !excluded.length ? listExclusionCandidates(exclusionKind) : [];
+  const shown = excluded.length > 0 || candidates.length > 0;
+  dom.problemRowsExclusion.classList.toggle("hidden", !shown);
+  if (!shown) {
+    dom.problemRowsExclusionText.textContent = "";
+    dom.problemRowsExclusionAction.innerHTML = "";
+    return;
+  }
+  const lines = excluded.map((index) => getSourceRowNumber(state.rows[index]));
+  dom.problemRowsExclusionText.textContent = excluded.length
+    ? formatViewerExcluded(lines, excluded.length)
+    : formatViewerExclusion(exclusionKind, candidates.length);
+  const label = excluded.length
+    ? L("撤销", "Undo")
+    : exclusionKind === "suspectedTotal" ? formatCheckupExcludeTotals(candidates.length) : formatCheckupExclude(candidates.length);
+  dom.problemRowsExclusionAction.innerHTML = `<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${exclusionKind}" data-exclusion-on="${excluded.length ? "false" : "true"}" data-exclusion-place="viewer">${escapeHtml(label)}</button>`;
+}
+
 function hideProblemView() {
   state.problemView = null;
   state.problemViewOpener = null;
+  dom.problemRowsExclusion.classList.add("hidden");
+  dom.problemRowsExclusionText.textContent = "";
+  dom.problemRowsExclusionAction.innerHTML = "";
   dom.problemRowsSection.classList.add("hidden");
   dom.problemRowsCategory.innerHTML = "";
   dom.problemRowsSummary.textContent = "";

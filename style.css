@@ -2586,6 +2586,29 @@ td .problem-view-button + .problem-view-button {
   color: var(--warning);
 }
 
+/* v3.4.1: the strip above the problem rows of 疑似合计 / 整行重复, with 不计入分析 or 撤销 on the right. */
+.problem-rows-exclusion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: #f5f9ff;
+  font-size: 13px;
+}
+
+.problem-rows-exclusion p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.problem-rows-exclusion .row-exclusion-button {
+  flex: none;
+}
+
 td.cell-problem {
   background: rgba(28, 28, 30, 0.06);
   color: var(--text);

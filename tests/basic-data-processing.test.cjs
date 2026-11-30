@@ -9724,8 +9724,11 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // quality page's #qualityCountNote before #qualityScopeNote. That page was 1644e1db…c84c; commit 6
   // made two insertions: the toast (#checkupToast with #checkupToastText and #checkupToastUndo) before
   // #checkupPanel, and the section #checkupHandledSection (已处理, with the list #checkupHandled) after
-  // #checkupNeeds. The value below is that page with these two insertions, compared byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "422dff49cea494207e318b34e9a050ce8b759ab7b8cd51cc63dbecd2abda39b7");
+  // #checkupNeeds. That page was 422dff49…39b7; v3.4.1 commit 0b only inserted, after
+  // #problemRowsDraftNote, the viewer's strip (#problemRowsExclusion with #problemRowsExclusionText and
+  // #problemRowsExclusionAction). The value below is that page with this one insertion, compared byte
+  // for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "982b08a40a8be83da62db9b7735304b4fd5708894fa2a3ac6ca08c40d328120f");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -13734,14 +13737,14 @@ test("v3.4.0 cards: the kinds in their order, only those with rows, with counts,
 
 test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in English", async () => {
   assert.deepEqual(checkupCards(await clickSampleButton(sampleOrdersFetchedText())), [
-    ["suspectedTotal", 1, 0, "44 合计 | 800 | 123440", "它被当成了一条普通数据，总和与平均值会偏大", "view", "查看这一行"],
+    ["suspectedTotal", 1, 0, "44 合计 | 800 | 123440", "它被当成了一条普通数据，总和与平均值会偏大", "exclude", "这一行不计入分析"],
     ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "这两行内容完全相同", "exclude", "多出来的 1 行不计入分析"],
     ["placeholder", 2, 0, "16 — | 29 N/A", "「—」、N/A 常用来表示这一格是空的。第 29 行的 N/A 现在认不出是数字，确认后按空值算", "treat", "按空值处理（2 处）"],
     ["dateStyle", 5, 0, "2025/2/18 | 2025年4月16日", "第 12、19、25、36、39 行。其余 36 行写成 2025-01-03 这样", "standardize", "导出写法统一的表"],
     ["lookAlike", 2, 0, "10 华南␣ | 32 华东␣", "「地区」后面多了空格，分组和 VLOOKUP 可能对不上", "standardize", "导出写法统一的表"]
   ]);
   assert.deepEqual(checkupCards(await sampleOrdersEn()), [
-    ["suspectedTotal", 1, 0, "44 Total | 800 | 123440", "It counts as an ordinary row, so sums and averages come out too high", "view", "View this row"],
+    ["suspectedTotal", 1, 0, "44 Total | 800 | 123440", "It counts as an ordinary row, so sums and averages come out too high", "exclude", "Exclude this row"],
     ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "These two rows are exactly the same", "exclude", "Exclude the 1 extra row"],
     ["placeholder", 2, 0, "16 — | 29 N/A", "“—”, N/A usually mean the cell is blank. N/A in row 29 cannot be read as a number yet; once confirmed it counts as blank", "treat", "Treat as blank (2)"],
     ["dateStyle", 5, 0, "02/18/2025 | Apr 16, 2025", "Rows 12, 19, 25, 36, 39. The other 36 rows look like 2025-01-03", "standardize", "Export the standardized table"],
@@ -14534,4 +14537,121 @@ test("v3.4.1 bar: the card a segment leads to flashes for a second, the focus st
   checkupClick(messy, { kind: "clean" }, true);
   assert.equal(messy.evaluate("__timers.length"), 3);
   assert.equal(messy.evaluate("__focused"), 0);
+});
+
+// ---- v3.4.1 commit 0b: exclude a total from its card and from the row viewer (I) ----
+
+const excludedLinesOf = (scope, kind) => JSON.parse(scope.evaluate(`JSON.stringify(state.excludedRows.${kind}.map((index) => getSourceRowNumber(state.rows[index])))`));
+const cardAction = (scope, kind) => JSON.parse(scope.evaluate(`JSON.stringify(buildCheckupCards().filter((card) => card.kind === ${JSON.stringify(kind)}).map((card) => [card.action.type, card.action.label]))`))[0];
+
+test("v3.4.1 total card: its action leaves the rows out, with the toast, 已处理 and undo; the duplicate card leaves its own rows out", async () => {
+  const orders = await clickSampleButton(sampleOrdersFetchedText());
+  assert.deepEqual(cardAction(orders, "suspectedTotal"), ["exclude", "这一行不计入分析"]);
+  assert.deepEqual(cardAction(orders, "duplicateRows"), ["exclude", "多出来的 1 行不计入分析"]);
+  // The card's button says it too (the action foot of the card).
+  assert.match(checkupHtml(orders, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="exclude" data-checkup-kind="suspectedTotal"[^>]*>这一行不计入分析<\/button>/);
+  // The clicked button: gone from the page once its card is redrawn away (isConnected false).
+  const cardClick0b = (kind, connected = false) => orders.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: ${connected}, dataset: { checkupAction: "exclude", checkupKind: ${JSON.stringify(kind)} } }) } })`);
+  orders.evaluate("globalThis.__undoFocused = 0; dom.checkupToastUndo.focus = () => { __undoFocused += 1; }");
+  cardClick0b("suspectedTotal");
+  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), [44]);
+  assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), []);
+  assert.deepEqual(toastOf(orders), ["第 44 行（合计）不再计入分析。需要处理的行从 12 变成 11。", "success", true]);
+  assert.match(handledOf(orders), /疑似合计.*撤销/);
+  // The button went with its card: the focus goes to the toast's 撤销.
+  assert.equal(orders.evaluate("__undoFocused"), 1);
+  // The duplicate card leaves the duplicate rows out (its own kind, not an extra field of the action).
+  cardClick0b("duplicateRows");
+  assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), [21]);
+  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), [44]);
+  assert.equal(orders.evaluate("__undoFocused"), 2);
+  // A button still on the page keeps the focus where it is (撤销 from 已处理 first, then the card again).
+  orders.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupUndo: "duplicateRows" } }) } })`);
+  cardClick0b("duplicateRows", true);
+  assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), [21]);
+  assert.equal(orders.evaluate("__undoFocused"), 2);
+  // 按空值处理 (treat) too: its button gone, the focus goes to 撤销.
+  const treat = await clickSampleButton(sampleOrdersFetchedText());
+  treat.evaluate("globalThis.__undoFocused = 0; dom.checkupToastUndo.focus = () => { __undoFocused += 1; }");
+  treat.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: false, dataset: { checkupAction: "treat", checkupKind: "placeholder" } }) } })`);
+  assert.deepEqual(toastOf(treat).slice(1), ["success", true]);
+  assert.equal(treat.evaluate("__undoFocused"), 1);
+  // 已处理's 撤销 brings the total back.
+  orders.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupUndo: "suspectedTotal" } }) } })`);
+  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), []);
+  // English, several totals.
+  const totals = await importStage3Fixture("分区小计表.csv", "en");
+  assert.deepEqual(cardAction(totals, "suspectedTotal"), ["exclude", "Exclude these 5 rows"]);
+  totals.evaluate("setInterfaceLanguage(\"zh\"); rerenderForLanguage()");
+  assert.deepEqual(cardAction(totals, "suspectedTotal"), ["exclude", "这 5 行不计入分析"]);
+  const english = await clickSampleButton(sampleOrdersFetchedText(), "en");
+  assert.deepEqual(cardAction(english, "suspectedTotal"), ["exclude", "Exclude this row"]);
+  // With a field draft waiting: refused on the first screen, nothing left out.
+  const drafts = await clickSampleButton(sampleOrdersFetchedText());
+  drafts.evaluate('stageFieldTypeChange("产品", "ignore")');
+  drafts.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { dataset: { checkupAction: "exclude", checkupKind: "suspectedTotal" } }) } })`);
+  assert.deepEqual(excludedLinesOf(drafts, "suspectedTotal"), []);
+  assert.deepEqual(toastOf(drafts).slice(0, 2), ["字段配置有未应用的修改。请先点击“应用字段配置”，再设置不计入分析。", "warning"]);
+});
+
+const viewerStrip = (scope) => [isHidden(scope, "problemRowsExclusion"), textOf(scope, "problemRowsExclusionText"), htmlText(scope, "problemRowsExclusionAction")];
+const viewerStripClick = (scope, kind, on) => scope.evaluate(`handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "${kind}", exclusionOn: "${on}", exclusionPlace: "viewer" } }) } })`);
+
+test("v3.4.1 viewer strip: totals and duplicate rows only; the click keeps the viewer, writes there, refuses there while drafts wait", async () => {
+  // Three static elements after the draft note, above the table.
+  assert.match(indexHtmlSource(), /<p id="problemRowsDraftNote"[^>]*>[^<]*<\/p>\s*<div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"><\/p><span id="problemRowsExclusionAction"><\/span><\/div>\s*<div class="table-wrap"/);
+  const orders = await clickSampleButton(sampleOrdersFetchedText());
+  orders.evaluate('openProblemView({ kind: "suspectedTotal" })');
+  assert.deepEqual(viewerStrip(orders), [false, "这 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。", "这一行不计入分析"]);
+  const button = orders.elements.get("problemRowsExclusionAction").innerHTML;
+  assert.match(button, /^<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="suspectedTotal" data-exclusion-on="true" data-exclusion-place="viewer">这一行不计入分析<\/button>$/);
+  assert.doesNotMatch(button, /data-problem-index|data-placeholder-index/);
+  viewerStripClick(orders, "suspectedTotal", true);
+  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), [44]);
+  // The viewer stays on its category; the message is the viewer's; the strip offers 撤销.
+  assert.equal(isHidden(orders, "problemRowsSection"), false);
+  assert.equal(orders.evaluate("state.problemView.category.kind"), "suspectedTotal");
+  assert.equal(textOf(orders, "problemRowsMessage"), "已把 1 行疑似合计行设为不计入分析，参与分析的行 42 → 41。");
+  assert.equal(textOf(orders, "suspectedTotalMessage"), "");
+  assert.deepEqual(viewerStrip(orders), [false, "第 44 行已不计入分析。", "撤销"]);
+  viewerStripClick(orders, "suspectedTotal", false);
+  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), []);
+  assert.equal(textOf(orders, "problemRowsMessage"), "已撤销：1 行疑似合计行重新计入分析，参与分析的行 41 → 42。");
+  // Duplicate rows: the extra row; another kind: no strip.
+  orders.evaluate('openProblemView({ kind: "duplicateRows" })');
+  assert.deepEqual(viewerStrip(orders), [false, "多出来的 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。", "多出来的 1 行不计入分析"]);
+  orders.evaluate('openProblemView(state.problemCategories.find((item) => item.kind === "missing"))');
+  assert.deepEqual(viewerStrip(orders), [true, "", ""]);
+  // Closing clears it.
+  orders.evaluate('openProblemView({ kind: "duplicateRows" }); hideProblemView()');
+  assert.deepEqual(viewerStrip(orders), [true, "", ""]);
+  // A field draft waits: refused in the viewer, nothing changes.
+  orders.evaluate('openProblemView({ kind: "suspectedTotal" }); stageFieldTypeChange("产品", "ignore")');
+  viewerStripClick(orders, "suspectedTotal", true);
+  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), []);
+  assert.equal(textOf(orders, "problemRowsMessage"), "字段配置有未应用的修改。请先点击“应用字段配置”，再设置不计入分析。");
+  assert.deepEqual(viewerStrip(orders).slice(0, 2), [false, "这 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。"]);
+  // Several rows, both languages; English singular for one extra row (“The extra row …”).
+  const totals = await importStage3Fixture("分区小计表.csv");
+  totals.evaluate('openProblemView({ kind: "suspectedTotal" })');
+  assert.deepEqual(viewerStrip(totals), [false, "这 5 行可以不计入分析：求和、平均值和图表都不再算它们，原表不变。", "这 5 行不计入分析"]);
+  viewerStripClick(totals, "suspectedTotal", true);
+  assert.deepEqual(viewerStrip(totals), [false, "第 5、8、10、14、15 行已不计入分析。", "撤销"]);
+  totals.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.deepEqual(viewerStrip(totals), [false, "Rows 5, 8, 10, 14, 15 are excluded from analysis.", "Undo"]);
+  const messy = await importCheckupFixture("messy.csv", "en");
+  messy.evaluate('openProblemView({ kind: "duplicateRows" })');
+  assert.deepEqual(viewerStrip(messy), [false, "The 12 extra rows can be excluded from analysis: sums, averages and charts stop counting them, and the file stays as it is.", "Exclude the 12 extra rows"]);
+  const english = await clickSampleButton(sampleOrdersFetchedText(), "en");
+  english.evaluate('openProblemView({ kind: "duplicateRows" })');
+  assert.deepEqual(viewerStrip(english).slice(0, 2), [false, "The extra row can be excluded from analysis: sums, averages and charts stop counting it, and the file stays as it is."]);
+  english.evaluate('openProblemView({ kind: "suspectedTotal" })');
+  assert.deepEqual(viewerStrip(english), [false, "This row can be excluded from analysis: sums, averages and charts stop counting it, and the file stays as it is.", "Exclude this row"]);
+  viewerStripClick(english, "suspectedTotal", true);
+  assert.deepEqual(viewerStrip(english), [false, "Row 44 is excluded from analysis.", "Undo"]);
+  // Rows without a file row, and more than 20: the sentence's two other forms.
+  assert.equal(english.evaluate("formatViewerExcluded([null, 44], 2)"), "2 rows are excluded from analysis.");
+  english.evaluate('setInterfaceLanguage("zh")');
+  assert.equal(english.evaluate("formatViewerExcluded([null], 3)"), "3 行已不计入分析。");
+  assert.equal(english.evaluate("formatViewerExcluded(Array.from({ length: 21 }, (_, i) => i + 2), 21)"), "第 2、3、4、5、6、7、8、9、10、11、12、13、14、15、16、17、18、19、20、21 行等已不计入分析。");
 });
