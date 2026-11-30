@@ -647,19 +647,9 @@ function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, fi
   );
 }
 
-// On top of the quality page while rows are left out; missing counts as state.totalMissing does.
-function formatQualityScopeNote(totalCount, excludedCount, excludedMissing) {
-  if (!excludedCount) return "";
-  const total = formatInteger(totalCount);
-  return L(
-    `质量页检查的是文件里的全部 ${total} 行，包括不计入分析的 ${formatInteger(excludedCount)} 行${excludedMissing ? `（其中有 ${formatInteger(excludedMissing)} 个空值）` : ""}；偏大或偏小的值也按这 ${total} 行算。`,
-    `The quality checks cover all ${enCount(totalCount, "row", "rows")} of the file, including ${enCount(excludedCount, "row", "rows")} excluded from analysis${excludedMissing ? ` (with ${enCount(excludedMissing, "blank", "blanks")})` : ""}; unusually high or low values are also judged on these ${total} rows.`
-  );
-}
-
-// v3.4.1: on top of the quality page while rows are left out: the checks below leave them out.
-// lines: their file rows in row order (at most 20 named, then 等 / and more); none are named when
-// one has no file row. (formatQualityScopeNote() above stays for the report until it changes too.)
+// v3.4.1: on top of the quality page and the report's quality part while rows are left out: the
+// checks below leave them out (v3.1.0 to v3.4.0 said they covered the whole file). lines: their file
+// rows in row order (at most 20 named, then 等 / and more); none are named when one has no file row.
 const QUALITY_SCOPE_LINE_LIMIT = 20;
 
 function formatQualityExcludedScope(excludedCount, lines = []) {

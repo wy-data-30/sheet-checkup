@@ -9475,23 +9475,23 @@ test("v3.1.0 report: the rows left out are named in the data scale, the filters,
   const { report, html } = reportOf(orders);
   assert.deepEqual([report.dataScale.rows, report.dataScale.originalRows, report.dataScale.filteredOutRows, report.dataScale.excludedRows], [40, 42, 0, 2]);
   assert.deepEqual(report.exclusions, { suspectedTotal: { count: 1, lines: [44] }, duplicateRows: { count: 1, lines: [21] }, overlap: null });
-  assert.deepEqual(report.quality.excludedScope, { totalRows: 42, excludedRows: 2, excludedMissing: 6 });
+  // v3.4.1: the left-out rows' file rows instead of their blanks (the checks leave them out).
+  assert.deepEqual(report.quality.excludedScope, { totalRows: 42, excludedRows: 2, lines: [21, 44] });
   assert.equal(report.quality.suspectedTotalsExcluded, 1);
 
   const left = "不计入分析：疑似合计行 1 行（第 44 行）、重复的行 1 行（第 21 行）。";
-  const scope = "质量页检查的是文件里的全部 42 行，包括不计入分析的 2 行（其中有 6 个空值）；偏大或偏小的值也按这 42 行算。";
+  const scope = "下面的检查不含不计入分析的 2 行（第 21、44 行）。";
   const excludedNote = "这 1 行已不计入分析：统计、图表、自定义分析和筛选不再包含它。";
   // HTML: a card after 筛除行数; the sentence between the filter text and the quality scope text;
   // the page's sentence under the quality heading; the totals note as on the page.
   assert.ok(html.includes(`${scaleCard("筛除行数", 0)}${scaleCard("不计入分析行数", 2)}${scaleCard("字段总数", 9)}`));
   const noFilter = "未设置筛选，结果基于全部 40 行（不含不计入分析的 2 行）。";
-  assert.match(html, new RegExp(`<p>${noFilter}<\\/p>\\s*<p>${left}<\\/p>\\s*<p>数据质量部分始终基于原始数据，不受筛选影响。<\\/p>`));
+  assert.match(html, new RegExp(`<p>${noFilter}<\\/p>\\s*<p>${left}<\\/p>\\s*<p>数据质量部分按计入分析的行算，不受筛选影响。<\\/p>`));
   assert.match(html, new RegExp(`<h2>数据质量报告<\\/h2>\\s*<p>${scope}<\\/p>\\s*<p>空值总数：`));
   assert.match(html, new RegExp(`<h3>疑似合计 \\/ 小计行<\\/h3>\\s*<p>${excludedNote}<\\/p>`));
   assert.ok(!html.includes(orders.evaluate("SUSPECTED_TOTAL_NOTE[0]")));
-  // The page shows the same sentences. v3.4.1 commit 3: the page's sentence above the checks changed
-  // (the report's follows in commit 4).
-  assert.equal(textOf(orders, "qualityScopeNote"), "下面的检查不含不计入分析的 2 行（第 21、44 行）。");
+  // The page shows the same sentences (v3.4.1: the sentence above the checks changed on both).
+  assert.equal(textOf(orders, "qualityScopeNote"), scope);
   assert.equal(textOf(orders, "suspectedTotalExcludedNote"), excludedNote);
 
   // Filtered as well: 筛除 counts from the 40 counted rows.
@@ -9499,18 +9499,17 @@ test("v3.1.0 report: the rows left out are named in the data scale, the filters,
   const filtered = reportOf(orders);
   assert.deepEqual([filtered.report.dataScale.rows, filtered.report.dataScale.filteredOutRows, filtered.report.dataScale.excludedRows], [17, 23, 2]);
   assert.ok(filtered.html.includes(`${scaleCard("筛除行数", 23)}${scaleCard("不计入分析行数", 2)}`));
-  assert.match(filtered.html, new RegExp(`<\\/table><\\/div>\\s*<p>${left}<\\/p>\\s*<p>数据质量部分始终基于原始数据`));
+  assert.match(filtered.html, new RegExp(`<\\/table><\\/div>\\s*<p>${left}<\\/p>\\s*<p>数据质量部分按计入分析的行算`));
 
   // One kind only: only that kind; the totals section keeps its usual note.
   const repeats = await sampleWithExclusions({ totals: false });
   const one = reportOf(repeats);
-  // v3.4.1 commit 3: the page's new sentence; the report keeps its own until commit 4.
   assert.equal(textOf(repeats, "qualityScopeNote"), "下面的检查不含不计入分析的 1 行（第 21 行）。");
   // The same words as the filter panel without a filter.
   // HTML: the same four places.
   assert.ok(one.html.includes("<p>不计入分析：重复的行 1 行（第 21 行）。</p>"));
   assert.match(one.html, new RegExp(`<h3>疑似合计 \\/ 小计行<\\/h3>\\s*<p>${regExpText(repeats.evaluate("SUSPECTED_TOTAL_NOTE[0]"))}<\\/p>`));
-  assert.match(one.html, new RegExp(`<h2>数据质量报告<\\/h2>\\s*<p>${regExpText("质量页检查的是文件里的全部 42 行，包括不计入分析的 1 行；偏大或偏小的值也按这 42 行算。")}<\\/p>`));
+  assert.match(one.html, new RegExp(`<h2>数据质量报告<\\/h2>\\s*<p>${regExpText("下面的检查不含不计入分析的 1 行（第 21 行）。")}<\\/p>`));
   assert.ok(one.html.includes("<p>未设置筛选，结果基于全部 41 行（不含不计入分析的 1 行）。</p>"));
   assert.equal(textOf(repeats, "filterMessage"), "当前分析使用全部 41 行（不含不计入分析的 1 行）。");
   assert.ok(!one.html.includes("完整数据"));
@@ -9680,9 +9679,12 @@ test("v3.1.0 wording: the new sentences use no old interface word and no space b
     }
     findOldInterfaceWords(`${name} #suspectedTotalDetails`, htmlText(scope, "suspectedTotalDetails"), hits);
   }
+  // v3.4.1: the sentence above the checks is formatQualityExcludedScope() (formatQualityScopeNote() is
+  // gone), with each of its shapes, and the report's sentence under the filters; as strict as before.
   const fixed = JSON.parse(orders.evaluate(`JSON.stringify([NO_ID_DUPLICATE_NOTE[0], formatUnmatchedTotalLabels(95, 6, true), formatSingleRowTotals(1),
     formatSuspectedTotalExcludedNote(1), formatSuspectedTotalExcludedNote(5), formatDuplicateIncludedNote(1), formatDuplicateExcludedNote(1), EXCLUSION_DRAFT_REFUSAL[0],
-    formatQualityScopeNote(42, 2, 6), formatQualityScopeNote(42, 2, 0), formatAnalysisScope(1, 28, 40, 2), formatNoFilterMessage(40, 2),
+    formatQualityExcludedScope(2, [21, 44]), formatQualityExcludedScope(1, [21]), formatQualityExcludedScope(25, Array.from({ length: 25 }, (_, i) => i + 1)),
+    formatQualityExcludedScope(2, [21, null]), REPORT_QUALITY_SCOPE_EXCLUDED_TEXT[0], formatAnalysisScope(1, 28, 40, 2), formatNoFilterMessage(40, 2),
     formatAnalysisContainsNote(1, 1), formatAnalysisContainsNote(1, 0), formatAnalysisContainsNote(0, 1), formatGoToQualityAriaLabel(1, 1), GO_TO_QUALITY_LABEL[0],
     formatReportNoFilterText(40, 2), formatDataExportExcludedNote(2), formatReportExclusions({ suspectedTotal: { count: 1, lines: [44] }, duplicateRows: { count: 30, lines: Array.from({ length: 20 }, (_, i) => i + 2) } })])`));
   for (const text of fixed) {
@@ -10296,7 +10298,10 @@ const FORMAT_TEXT_CALLS = [
   'formatCustomAnalysisScope({ groupField: "Region", metricField: "Amount", aggregateLabel: "sum", filtered: true, currentCount: 17, includedCount: 40, totalCount: 42, excludedCount: 2 })',
   'formatCustomAnalysisScope({ groupField: "Region", metricField: "Amount", aggregateLabel: "sum", filtered: false, currentCount: 40, includedCount: 40, totalCount: 42, excludedCount: 2 })',
   'formatCustomAnalysisScope({ groupField: "Region", metricField: "Amount", aggregateLabel: "sum", filtered: false, currentCount: 42, includedCount: 42, totalCount: 42, excludedCount: 0 })',
-  "formatQualityScopeNote(42, 2, 6)", "formatQualityScopeNote(42, 1, 0)", "formatSuspectedTotalExcludedNote(1)", "formatSuspectedTotalExcludedNote(5)",
+  // v3.4.1: formatQualityExcludedScope() replaces formatQualityScopeNote(), each of its shapes; the
+  // report's sentence under the filters (a pair, read in each language); as strict as before.
+  "formatQualityExcludedScope(2, [21, 44])", "formatQualityExcludedScope(1, [21])", "formatQualityExcludedScope(25, Array.from({ length: 25 }, (_, i) => i + 1))",
+  "formatQualityExcludedScope(2, [21, null])", "Lpick(REPORT_QUALITY_SCOPE_EXCLUDED_TEXT)", "formatSuspectedTotalExcludedNote(1)", "formatSuspectedTotalExcludedNote(5)",
   "formatSingleRowTotals(1)", "formatSingleRowTotals(6)", "formatUnmatchedTotalLabels(95, 6, true)", "formatUnmatchedTotalLabels(7, 6, true)",
   "formatReportExclusions({ suspectedTotal: { count: 1, lines: [44] }, duplicateRows: { count: 30, lines: Array.from({ length: 20 }, (_, i) => i + 2) } })",
   "formatReportExclusions({ suspectedTotal: { count: 2, lines: [6, 7] }, duplicateRows: { count: 2, lines: [4, 7] }, overlap: { count: 1, lines: [7] } })",
@@ -15515,4 +15520,78 @@ test("v3.4.1 viewer strip: a category emptied from its own strip stays open, thr
   assert.equal(orders.evaluate("state.problemView"), null);
   assert.equal(orders.evaluate("dom.problemRowsExport.disabled"), false);
   assert.deepEqual(frame(), [false, false]);
+});
+
+test("v3.4.1 report: the quality part counts the rows in analysis, types from the whole file; its two sentences in both languages, no old words", async () => {
+  const reportIn = (scope, language) => {
+    const shown = scope.evaluate("currentLanguage");
+    switchLanguage(scope, language);
+    try { return reportOf(scope); } finally { switchLanguage(scope, shown); }
+  };
+  const orders = await sampleWithExclusions();
+  const zh = reportIn(orders, "zh");
+  const en = reportIn(orders, "en");
+  // Counts and examples of the 40 counted rows (as the page shows them), types of the whole file.
+  const field = (report, name) => report.fieldTypes.find((item) => item.field === name);
+  assert.deepEqual(["订单编号", "下单日期", "数量"].map((name) => { const item = field(zh.report, name); return [item.typeKey, item.nonMissingCount, item.uniqueCount, item.missingCount]; }),
+    [["id", 40, 40, 0], ["date", 40, 40, 0], ["numeric", 40, 21, 0]]);
+  assert.deepEqual(zh.report.fieldTypes, JSON.parse(orders.evaluate("JSON.stringify(getQualityProfiles().map((profile) => [profile.field, profile.nonMissingCount, profile.uniqueCount]))")).map(([name, nonMissingCount, uniqueCount]) => ({ ...field(zh.report, name), nonMissingCount, uniqueCount })));
+  assert.deepEqual([zh.report.quality.totalMissing, zh.report.quality.duplicateRows, zh.report.quality.idDuplicates.flatMap((item) => item.values).length], [0, 0, 0]);
+  assert.deepEqual(zh.report.quality.missingByField.map((item) => item.missingCount), Array(9).fill(0));
+  assert.deepEqual(zh.report.quality.outliers.map((item) => item.outlierCount), [0, 0]);
+  assert.equal(zh.report.quality.placeholders.pending.find((entry) => entry.field === "销售代表").effect, "按空值处理后，空值 0 → 1，类型仍为分类");
+  // The totals section still lists what was found (the finding is the whole file's).
+  assert.equal(zh.report.quality.suspectedTotals.length, 1);
+  // The two sentences, Chinese and English, in the quality part and under the filters.
+  const sentences = [
+    [zh.html, "下面的检查不含不计入分析的 2 行（第 21、44 行）。", "数据质量部分按计入分析的行算，不受筛选影响。"],
+    [en.html, "The checks below leave out the 2 rows excluded from analysis (rows 21, 44).", "The data quality part uses the rows in analysis; filters do not change it."]
+  ];
+  for (const [html, scope, filters] of sentences) {
+    assert.ok(html.includes(`<p>${scope}</p>`), scope);
+    assert.ok(html.includes(`<p>${filters}</p>`), filters);
+  }
+  for (const old of ["质量页检查的是", "数据质量部分始终基于原始数据", "The quality checks cover all", "always uses the original data", "（不计入分析）", "(excluded from analysis)"]) {
+    assert.ok(!zh.html.includes(old) && !en.html.includes(old), old);
+  }
+  // Without anything left out both reports keep the old sentence under the filters.
+  const plain = await clickSampleButton(sampleOrdersFetchedText());
+  assert.ok(reportIn(plain, "zh").html.includes("<p>数据质量部分始终基于原始数据，不受筛选影响。</p>"));
+  assert.ok(reportIn(plain, "en").html.includes("<p>The data quality part always uses the original data; filters do not change it.</p>"));
+
+  // English file, repeats only: twelve rows named; one row; more than 20; a row without a file row.
+  const messy = await importCheckupFixture("messy-en.csv", "en");
+  messy.evaluate('setRowExclusion("duplicateRows", true)');
+  const messyEn = reportIn(messy, "en");
+  const messyLines = messyEn.report.quality.excludedScope.lines;
+  assert.equal(messyLines.length, 12);
+  assert.ok(messyEn.html.includes(`<p>The checks below leave out the 12 rows excluded from analysis (rows ${messyLines.join(", ")}).</p>`));
+  const scopeSentence = (count, lines) => messy.evaluate(`formatQualityExcludedScope(${count}, ${JSON.stringify(lines)})`);
+  const many = Array.from({ length: 25 }, (_, i) => 5 + i);
+  const inZh = (text) => { switchLanguage(messy, "zh"); try { return text(); } finally { switchLanguage(messy, "en"); } };
+  assert.equal(scopeSentence(1, [44]), "The checks below leave out the 1 row excluded from analysis (row 44).");
+  assert.equal(scopeSentence(25, many), `The checks below leave out the 25 rows excluded from analysis (rows ${many.slice(0, 20).join(", ")} and more).`);
+  assert.equal(scopeSentence(2, [21, null]), "The checks below leave out the 2 rows excluded from analysis.");
+  assert.equal(inZh(() => scopeSentence(25, many)), `下面的检查不含不计入分析的 25 行（第 ${many.slice(0, 20).join("、")} 行等）。`);
+  assert.equal(inZh(() => scopeSentence(2, [21, null])), "下面的检查不含不计入分析的 2 行。");
+
+  // A snapshot from v3.1.0 to v3.4.0 (its blanks, no file rows): the new sentence without them.
+  const old = JSON.parse(JSON.stringify(zh.report));
+  old.quality.excludedScope = { totalRows: 42, excludedRows: 2, excludedMissing: 6 };
+  put(orders.context, "__oldScopeReport", old);
+  const oldHtml = orders.evaluate("buildHtmlReport(normalizeReportSnapshot(__oldScopeReport), [])");
+  assert.match(oldHtml, /<h2>数据质量报告<\/h2>\s*<p>下面的检查不含不计入分析的 2 行。<\/p>/);
+
+  // The old-word guard (v2.12.0) and the English wording guard, on what only shows with rows left out.
+  const hits = [];
+  for (const [name, html] of [["zh", zh.html], ["messy zh", reportIn(messy, "zh").html]]) findOldInterfaceWords(`report ${name}`, html, hits);
+  assert.deepEqual(hits, []);
+  for (const text of [sentences[0][1], sentences[0][2], inZh(() => scopeSentence(25, many))]) {
+    assert.doesNotMatch(text, HAN_SPACE_HAN, text);
+    assert.doesNotMatch(text, /[A-Za-z0-9][㐀-鿿]/, text);
+    assert.doesNotMatch(text, /排除|剔除|移除/, text);
+  }
+  for (const text of [sentences[1][1], sentences[1][2], scopeSentence(1, [44]), scopeSentence(25, many), scopeSentence(2, [21, null])]) {
+    assert.doesNotMatch(text, /[㐀-鿿]|\bcategor(y|ies)\b|\bempty\b|n['’]t\b/i, text);
+  }
 });
