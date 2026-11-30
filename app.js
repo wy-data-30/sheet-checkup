@@ -49,6 +49,9 @@ const state = {
   // v3.4.0: field -> every row of its duplicate values, ascending (buildIdDuplicateSummary()'s
   // sixth argument), replaced with state.idDuplicates; the checkup's 编号重复 reads it.
   idDuplicateRowIndexes: new Map(),
+  // v3.4.1: profile -> { confirmedKeys, results } of previewPlaceholderConfirmation(); every
+  // commit replaces it, a rebuilt profile is a new object and starts empty.
+  placeholderPreviews: new WeakMap(),
   // Field -> placeholder keys confirmed as missing. Every commit replaces it with
   // an empty object; filters never change it.
   placeholderConfirmations: Object.create(null),
@@ -897,6 +900,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
     });
   }
   state.placeholderConfirmations = Object.create(null);
+  state.placeholderPreviews = new WeakMap();
   state.manualFieldTypes = Object.create(null);
   state.profiles = fields.map((field) => buildColumnProfile(field, rows, state.numberFormatHints[field]));
   state.fieldTypeDrafts = Object.fromEntries(
@@ -2325,7 +2329,21 @@ function getPendingCommonPlaceholders() {
 function previewPlaceholderConfirmation(field, keys) {
   const currentKeys = getConfirmedPlaceholderKeys(field);
   const nextKeys = [...currentKeys, ...keys.filter((key) => !currentKeys.includes(key))];
-  return estimateConfirmedProfile(getFieldProfile(field), state.rows, currentKeys, nextKeys, state.numberFormatHints[field], state.manualFieldTypes[field]);
+  const profile = getFieldProfile(field);
+  // v3.4.1: worked out once per profile, type, confirmed keys, keys and manual type; renderQuality()
+  // and the report ask again on every rebuild. The rows and the number format hint only change with
+  // an import, which replaces state.placeholderPreviews. Callers only read what comes back.
+  const manual = state.manualFieldTypes[field];
+  const memoKey = JSON.stringify([profile.typeKey, nextKeys, manual || ""]);
+  let memo = state.placeholderPreviews.get(profile);
+  if (!memo || memo.confirmedKeys !== profile.confirmedKeys) {
+    memo = { confirmedKeys: profile.confirmedKeys, results: new Map() };
+    state.placeholderPreviews.set(profile, memo);
+  }
+  if (!memo.results.has(memoKey)) {
+    memo.results.set(memoKey, estimateConfirmedProfile(profile, state.rows, currentKeys, nextKeys, state.numberFormatHints[field], manual));
+  }
+  return memo.results.get(memoKey);
 }
 
 // Fields whose type would change if every pending common key were confirmed.
@@ -4145,6 +4163,7 @@ function resetAnalysisState() {
   clearCheckupToast();
   state.idDuplicates = [];
   state.idDuplicateRowIndexes = new Map();
+  state.placeholderPreviews = new WeakMap();
   state.placeholderConfirmations = Object.create(null);
   state.placeholders = [];
   state.numericLooking = [];

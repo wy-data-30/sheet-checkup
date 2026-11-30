@@ -14655,3 +14655,151 @@ test("v3.4.1 viewer strip: totals and duplicate rows only; the click keeps the v
   assert.equal(english.evaluate("formatViewerExcluded([null], 3)"), "3 行已不计入分析。");
   assert.equal(english.evaluate("formatViewerExcluded(Array.from({ length: 21 }, (_, i) => i + 2), 21)"), "第 2、3、4、5、6、7、8、9、10、11、12、13、14、15、16、17、18、19、20、21 行等已不计入分析。");
 });
+
+// ---- v3.4.1 commit 1: keep the blank-spelling previews (A4) ----
+
+// Imports a file of the repository through parseDataFile() (real Papa / SheetJS); names: global
+// functions counted from before the import (they call each other through the global object).
+async function importRepoFile(relPath, { language, count = [] } = {}) {
+  const scope = createExcelContext(language === undefined ? {} : { language });
+  put(scope.context, "Papa", Papa);
+  scope.context.window.Papa = Papa;
+  const bytes = fs.readFileSync(path.join(__dirname, "..", relPath));
+  put(scope.context, "__repoFile", { name: path.basename(relPath), size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) });
+  scope.evaluate(`globalThis.__calls = {}; ${JSON.stringify(count)}.forEach((name) => { const f = globalThis[name]; __calls[name] = 0; globalThis[name] = function (...args) { __calls[name] += 1; return f.apply(this, args); }; })`);
+  await scope.evaluate("parseDataFile(__repoFile)");
+  const calls = () => { const c = JSON.parse(scope.evaluate("JSON.stringify(__calls)")); scope.evaluate("Object.keys(__calls).forEach((k) => { __calls[k] = 0; })"); return c; };
+  return { ...scope, calls };
+}
+
+test("v3.4.1 previews: a blank-spelling preview is worked out once per profile, type, keys and manual type", async () => {
+  const orders = await importRepoFile("examples/sample-orders.csv", { count: ["estimateConfirmedProfile"] });
+  const imported = orders.calls().estimateConfirmedProfile;
+  assert.ok(imported > 0);
+  const fresh = (field, keys) => orders.evaluate(`(() => { const current = getConfirmedPlaceholderKeys(${JSON.stringify(field)}); const next = [...current, ...${JSON.stringify(keys)}.filter((key) => !current.includes(key))]; return JSON.stringify(estimateConfirmedProfile(getFieldProfile(${JSON.stringify(field)}), state.rows, current, next, state.numberFormatHints[${JSON.stringify(field)}], state.manualFieldTypes[${JSON.stringify(field)}])); })()`);
+  const preview = (field, keys) => orders.evaluate(`JSON.stringify(previewPlaceholderConfirmation(${JSON.stringify(field)}, ${JSON.stringify(keys)}))`);
+  const pending = JSON.parse(orders.evaluate("JSON.stringify(state.placeholders.filter((entry) => !entry.confirmed).map((entry) => [entry.field, entry.key]))"));
+  assert.ok(pending.length >= 2);
+  orders.calls();
+  // Drawing the quality page again, and the report's list, work nothing out again.
+  orders.evaluate("renderQuality()");
+  orders.evaluate("buildReportData(new Date(2026, 10, 15, 9, 0, 0))");
+  pending.forEach(([field, key]) => preview(field, [key]));
+  assert.equal(orders.calls().estimateConfirmedProfile, 0);
+  // What it gives back is what working it out gives.
+  pending.forEach(([field, key]) => assert.equal(preview(field, [key]), fresh(field, [key])));
+  // A type applied by hand (the type and the manual type are in the key): that field again, only it.
+  const [field, key] = pending[0];
+  const target = orders.evaluate(`getFieldProfile(${JSON.stringify(field)}).typeKey === "category" ? "numeric" : "category"`);
+  orders.calls();
+  orders.evaluate(`stageFieldTypeChange(${JSON.stringify(field)}, ${JSON.stringify(target)}); applyFieldConfiguration()`);
+  // The rebuild draws the quality page: only the retyped field (one spelling, one key) again.
+  assert.equal(orders.calls().estimateConfirmedProfile, 1);
+  pending.forEach(([other, otherKey]) => preview(other, [otherKey]));
+  assert.equal(orders.calls().estimateConfirmedProfile, 0);
+  assert.equal(preview(field, [key]), fresh(field, [key]));
+  assert.equal(JSON.parse(preview(field, [key])).typeKey, target);
+  const others = pending.filter(([other]) => other !== field);
+  assert.ok(others.length > 0);
+  // Treating a spelling as blank rebuilds that profile: a new object, worked out again.
+  orders.evaluate(`confirmPlaceholder(${JSON.stringify(others[0][0])}, ${JSON.stringify(others[0][1])})`);
+  orders.calls();
+  const left = JSON.parse(orders.evaluate("JSON.stringify(state.placeholders.filter((entry) => !entry.confirmed).map((entry) => [entry.field, entry.key]))"));
+  left.forEach(([other, otherKey]) => assert.equal(preview(other, [otherKey]), fresh(other, [otherKey])));
+  // A new import starts with nothing kept.
+  // The keys are in the key: messy.csv's 金额 has two pending spellings, each one and both together
+  // are three previews (the quality page asks for all three).
+  const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { count: ["estimateConfirmedProfile"] });
+  assert.equal(messy.calls().estimateConfirmedProfile, 3);
+  const messyPreview = (keys) => messy.evaluate(`JSON.stringify(previewPlaceholderConfirmation("金额", ${JSON.stringify(keys)}))`);
+  const messyFresh = (keys) => messy.evaluate(`JSON.stringify(estimateConfirmedProfile(getFieldProfile("金额"), state.rows, [], ${JSON.stringify(keys)}, state.numberFormatHints["金额"], state.manualFieldTypes["金额"]))`);
+  const answers = [["-"], ["N/A"], ["-", "N/A"]].map((keys) => messyPreview(keys));
+  assert.equal(messy.calls().estimateConfirmedProfile, 0);
+  assert.deepEqual(answers, [["-"], ["N/A"], ["-", "N/A"]].map((keys) => messyFresh(keys)));
+  assert.equal(new Set(answers.map((answer) => JSON.parse(answer).missingCount)).size, 3);
+  assert.equal(orders.evaluate("globalThis.__kept = state.profiles.find((profile) => state.placeholderPreviews.has(profile)); Boolean(__kept)"), true);
+  orders.evaluate("resetAnalysisState()");
+  assert.equal(orders.evaluate("state.placeholderPreviews.has(__kept)"), false);
+});
+
+const V341_IMPORT_COUNTED = ["buildColumnProfile", "collectFieldWritings", "groupIdValueIndexes", "buildExactRowKey", "placeholderKey", "lookAlikeKey", "dateStyleOf", "estimateConfirmedProfile"];
+
+test("v3.4.1 import: the import calls every check as often as v3.4.0", async () => {
+  // v3.4.0 (16f39a3) counts; placeholderKey and estimateConfirmedProfile may only go down (the
+  // previews are kept from commit 1 on: the per-spelling and per-column previews share a key).
+  const V340 = {
+    "examples/sample-orders.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 991, lookAlikeKey: 70, dateStyleOf: 41, estimateConfirmedProfile: 4 },
+    "examples/sample-orders-en.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 993, lookAlikeKey: 71, dateStyleOf: 41, estimateConfirmedProfile: 4 },
+    "tests/fixtures/checkup/messy.csv": { buildColumnProfile: 7, collectFieldWritings: 4, groupIdValueIndexes: 1, buildExactRowKey: 318, placeholderKey: 5101, lookAlikeKey: 294, dateStyleOf: 190, estimateConfirmedProfile: 4 },
+    "tests/fixtures/stage3/en-formula-errors.xlsx": { buildColumnProfile: 4, collectFieldWritings: 1, groupIdValueIndexes: 0, buildExactRowKey: 11, placeholderKey: 66, lookAlikeKey: 11, dateStyleOf: 0, estimateConfirmedProfile: 0 }
+  };
+  const AT_MOST = new Set(["placeholderKey", "estimateConfirmedProfile"]);
+  for (const [file, expected] of Object.entries(V340)) {
+    const scope = await importRepoFile(file, { count: V341_IMPORT_COUNTED });
+    assert.ok(scope.evaluate("state.rows.length") > 0, file);
+    const calls = scope.calls();
+    for (const name of V341_IMPORT_COUNTED) {
+      if (AT_MOST.has(name)) assert.ok(calls[name] <= expected[name], `${file} ${name}: ${calls[name]} > ${expected[name]}`);
+      else assert.equal(calls[name], expected[name], `${file} ${name}`);
+    }
+  }
+});
+
+// Every element of the fake DOM (innerHTML, textContent, value, classes, hidden; ids sorted) and both
+// HTML reports with the times fixed, as sha256 (S\scripts\no-exclusion-dom2.cjs as a test). skip:
+// ids left out of the hash (and returned on their own).
+function v341PageHashes(scope, skip = []) {
+  const elements = {};
+  const skipped = {};
+  [...scope.elements.keys()].sort().forEach((id) => {
+    const el = scope.elements.get(id);
+    const value = [el.innerHTML, el.textContent, el.value, [...(el.classList?.values?.() || [])].join(" "), el.hidden].map((v) => (v === undefined ? null : String(v)));
+    (skip.includes(id) ? skipped : elements)[id] = value;
+  });
+  const reports = JSON.parse(scope.evaluate(`(() => {
+    const shown = currentLanguage; const out = [];
+    for (const language of ["zh", "en"]) { currentLanguage = language; const data = buildReportData(new Date(2026, 10, 15, 9, 0, 0)); data.analysisTime = "T"; data.analysisTimeIso = "T"; data.exportTime = "T"; out.push(buildHtmlReport(data, [])); }
+    currentLanguage = shown; return JSON.stringify(out);
+  })()`));
+  const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  return { page: sha(elements), reports: reports.map(sha), skipped };
+}
+
+const V341_STEPS = [
+  ["import", ""],
+  ["treated", "if (getPendingCommonPlaceholders().length) confirmAllCommonPlaceholders()"],
+  ["retyped", `(() => { const n = state.profiles.find((p) => p.typeKey === "numeric"); const c = state.profiles.find((p) => p.typeKey === "category"); const t = n || c; if (t) { stageFieldTypeChange(t.field, n ? "category" : "numeric"); applyFieldConfiguration(); } })()`]
+];
+
+test("v3.4.1 layer: nothing left out keeps every element and both reports byte for byte", async () => {
+  // Pinned on v3.4.0 (16f39a3): with nothing left out, every element and both reports, after the
+  // import, after treating every common spelling as blank and after one type change, in Chinese and
+  // English. Two parts are not v3.4.0's on purpose:
+  // - #checkupCards (last column) is pinned on commit 0b (746747f): 0b changed the suspected-total
+  //   card's action from 查看这一行 to 这一行不计入分析, and nothing else in it (checked against
+  //   16f39a3 on 69 tables × 3 steps: 125 states differ, all in that button);
+  // - the three elements 0b added above the problem rows stay empty.
+  const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
+  const PINNED = [
+    ["examples/sample-orders.csv", "import", "ffd8de1f31dd6825fb4982e7ae26340ac194762c0ac05d13f05454227b4d904a", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
+    ["examples/sample-orders.csv", "treated", "96f6431d0b2c59b17e778d746ddd36004d60ab06ca6ebc90957df6d06478d4a4", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
+    ["examples/sample-orders.csv", "retyped", "a0d40ad6ea14f7e1652040da5a042364151faaf5ba1e2d990ba7a976ef25a5d5", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "f85b2074c6de62d729ed5b55c4d05314e85b2a765785d2da6a0c839322881a2c"],
+    ["examples/sample-orders-en.csv", "import", "b9f1cf049cf72897c431ec58faa8b3a02d83940dadd9ffea813fa652e5e57030", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "ecd22b82f569398c74ea7220dc1d732957e974c08efc1328ff3925361a6a8045"],
+    ["examples/sample-orders-en.csv", "treated", "b505a9399056f76cec37b5bf4c3d14c21800325dd1d040b890076006ab9e677d", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "feeb983f7f022c230582cb7549d7a39b254982ac2a2aced2503a596bc6ec6446"],
+    ["examples/sample-orders-en.csv", "retyped", "0d5c050ca00243cb042c76cd63265b66a8c9ac554852395df4f0d4b2cc6470f1", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "ef0abd01a75ef9c0ad33e9448532c90a75735bc885b1c16db7070a63de35a2fc"]
+  ];
+  const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  let row = 0;
+  for (const [file, language] of [["examples/sample-orders.csv", "zh"], ["examples/sample-orders-en.csv", "en"]]) {
+    const scope = await importRepoFile(file, { language });
+    for (const [name, code] of V341_STEPS) {
+      if (code) scope.evaluate(code);
+      assert.equal(scope.evaluate("state.qualityLayer || null"), null);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS]);
+      assert.deepEqual([file, name, hashes.page, ...hashes.reports, sha(hashes.skipped.checkupCards)], PINNED[row], `${file} ${name}`);
+      assert.deepEqual(NEW_IDS.map((id) => hashes.skipped[id]), NEW_IDS.map(() => ["", "", "", "", null]), `${file} ${name}`);
+      row += 1;
+    }
+  }
+  assert.equal(row, PINNED.length);
+});
