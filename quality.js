@@ -115,13 +115,17 @@ const ID_DUPLICATE_ROW_NUMBER_LIMIT = 10;
 // v3.4.0: rowIndexes (a Map, optional) receives, per listed field (not mostly repeated, with a
 // duplicate value), every row of its duplicate values, ascending: the checkup reads them from
 // here instead of grouping the column again.
-function buildIdDuplicateSummary(rows, fields, profiles, getRowNumber, confirmations = {}, rowIndexes = null) {
+// v3.4.1: keep (a Map, optional) receives per ID field what the quality layer needs to count the
+// rows in analysis without grouping the column again: the duplicates (sorted, every row), the
+// non-missing and the distinct counts.
+function buildIdDuplicateSummary(rows, fields, profiles, getRowNumber, confirmations = {}, rowIndexes = null, keep = null) {
   const rowKeys = new Array(rows.length);
   const rowKeyAt = (index) => (rowKeys[index] ??= buildExactRowKey(rows[index], fields));
   const idFields = fields.filter((field) => profiles.some((profile) => profile.field === field && profile.typeKey === "id"));
   return idFields.map((field) => {
     const { indexesByValue, nonMissingCount } = groupIdValueIndexes(rows, field, getConfirmedPlaceholderKeys(field, confirmations));
     const duplicates = sortIdDuplicates(indexesByValue);
+    if (keep) keep.set(field, { duplicates, nonMissingCount, distinctCount: indexesByValue.size });
     const uniqueRatio = nonMissingCount ? indexesByValue.size / nonMissingCount : 0;
     const mostlyRepeated = nonMissingCount >= ID_MOSTLY_REPEATED_MIN_VALUES && uniqueRatio < ID_MOSTLY_REPEATED_UNIQUE_RATIO;
     if (rowIndexes && !mostlyRepeated && duplicates.length) rowIndexes.set(field, duplicates.flatMap(([, indexes]) => indexes).sort((a, b) => a - b));
@@ -648,6 +652,11 @@ function collectFieldWritings(rows, field) {
     const variants = texts.map((text) => ({ text, count: trimmedCounts.get(text) })).sort((a, b) => b.count - a.count);
     groups.push({ variants, reasons: lookAlikeReasons(texts), rowCount: variants.reduce((sum, variant) => sum + variant.count, 0) });
   });
+  // v3.4.1: the groups in first-appearance order (before the sort), and each group member's rank
+  // in its group's first appearance (a key's texts are pushed in first appearance).
+  const firstOrderGroups = groups.slice();
+  const textRank = new Map();
+  textsByKey.forEach((texts) => { if (texts.length > 1) texts.forEach((text, rank) => textRank.set(text, rank)); });
   groups.sort((a, b) => b.rowCount - a.rowCount);
   const groupOf = new Map();
   groups.forEach((group, position) => group.variants.forEach((variant) => groupOf.set(variant.text, position)));
@@ -665,7 +674,11 @@ function collectFieldWritings(rows, field) {
     if (invisibleOnly) invisibleOnlyCount += count;
     if (isCountedWriting(groups, groupOf, trimmed, hasEdge, invisibleOnly)) rowCount += count;
   });
-  return { edgeTexts, invisibleOnlyTexts, groupOf, groups, edgeSpaceCount, invisibleOnlyCount, rowCount };
+  // v3.4.1: the quality layer sorts groups and writings again from firstOrder without reading the
+  // rows. Not enumerable, so nothing that copies or compares a writings object sees it.
+  const writings = { edgeTexts, invisibleOnlyTexts, groupOf, groups, edgeSpaceCount, invisibleOnlyCount, rowCount };
+  Object.defineProperty(writings, "firstOrder", { value: { textRank, groups: firstOrderGroups } });
+  return writings;
 }
 
 // v3.4.0: the main writing of a look-alike group is its most frequent trimmed writing, clean or
@@ -1197,6 +1210,467 @@ function buildCheckupSummary() {
     { kind: "clean", rows: total - kindsOfRow.size }
   ];
   return { total, rowCount: kindsOfRow.size, multiRows, kinds, kindsOfRow, segments };
+}
+
+// ---- v3.4.1: the quality checks on the rows in analysis (the quality layer) ----
+// "Finding" stays on the whole file (types, number and date strategies, suspected totals, the
+// duplicate groups); "counting" leaves out the rows not counted in the analysis. state.qualityLayer
+// is null while no row is left out, and the getters then return the whole-file results themselves.
+// buildQualityLayer() starts from the whole-file results every time (leaving rows out and bringing
+// them back run the same code) and reads the left-out rows only, except where an unshadowed row
+// touches a list of values.
+
+// Per import (state.rows), made on first use: the duplicate group of each repeated row, and the
+// first-appearance lookups of the writings (getWritingOrder()).
+function getQualityLayerCache() {
+  let cache = state.qualityLayerCache;
+  if (!cache || cache.rows !== state.rows) {
+    const groupOf = new Map();
+    (state.duplicateRowGroups || []).forEach((group, position) => group.forEach((index) => groupOf.set(index, position)));
+    cache = { rows: state.rows, groupOf, writingOrder: new Map() };
+    state.qualityLayerCache = cache;
+  }
+  return cache;
+}
+
+// A left-out row is shadowed when an identical row (the same exact key) above it is counted: every
+// cell of it is then in a counted row further up, so leaving it out lowers counts only, never which
+// values occur, their first appearance or a sample. The others (a total row, the first of a group
+// left out with it) are unshadowed.
+function splitExcludedRows(excluded, cache) {
+  const shadowed = [];
+  const unshadowed = [];
+  [...excluded].sort((a, b) => a - b).forEach((index) => {
+    const position = cache.groupOf.get(index);
+    const group = position === undefined ? null : state.duplicateRowGroups[position];
+    let covered = false;
+    if (group) {
+      for (const member of group) {
+        if (member >= index) break;
+        if (!excluded.has(member)) {
+          covered = true;
+          break;
+        }
+      }
+    }
+    (covered ? shadowed : unshadowed).push(index);
+  });
+  return { shadowed, unshadowed, all: [...shadowed, ...unshadowed].sort((a, b) => a - b) };
+}
+
+// A profile's figures on the counted rows: the whole-file profile minus the left-out cells, each
+// read as buildColumnProfile() reads it. Distinct values and samples change only through an
+// unshadowed cell; then only the part it touches is made again. Type, strategies, confirmed keys and
+// the samples of the type not applied stay the whole file's.
+function buildQualityProfile(profile, split, excluded, total) {
+  const field = profile.field;
+  const keys = profile.confirmedKeys;
+  const parseNumber = getNumberParser(profile.numberStrategy);
+  const readingsOut = { unitCount: 0, unitSamples: [], magnitudeCount: 0, fullwidthCount: 0 };
+  let nonMissingOut = 0;
+  let numericOut = 0;
+  let dateOut = 0;
+  let placeholderFailureOut = 0;
+  split.all.forEach((index) => {
+    const value = state.rows[index][field];
+    if (isMissingOrConfirmed(value, keys)) return;
+    nonMissingOut += 1;
+    const number = parseNumber(value);
+    if (number === null) {
+      if (placeholderKey(value)) placeholderFailureOut += 1;
+    } else {
+      numericOut += 1;
+      if (parseNumber !== toPlainNumber && toPlainNumber(value) === null) addNumberReading(readingsOut, value, profile.numberStrategy);
+    }
+    if (toDate(value, profile.dateStrategy)) dateOut += 1;
+  });
+  const nonMissingCount = profile.nonMissingCount - nonMissingOut;
+  const numericCount = profile.numericCount - numericOut;
+  const dateCount = profile.dateCount - dateOut;
+  const byType = { numeric: nonMissingCount - numericCount, date: nonMissingCount - dateCount };
+  const readings = profile.numberReadings;
+  let uniqueCount = profile.uniqueCount;
+  let sampleValues = [...profile.sampleValues];
+  let failureSamples = [...(profile.conversionFailureSamplesByType[profile.typeKey] || [])];
+  let lookingSamples = [...profile.numericLooking.samples];
+  let unitSamples = [...readings.unitSamples];
+  const loose = split.unshadowed.filter((index) => !isMissingOrConfirmed(state.rows[index][field], keys));
+  if (loose.length) {
+    const looseKeys = new Map();
+    loose.forEach((index) => looseKeys.set(normalizeValue(state.rows[index][field]), 0));
+    state.rows.forEach((row, index) => {
+      if (excluded.has(index) || isMissing(row[field])) return;
+      const key = normalizeValue(row[field]);
+      const seen = looseKeys.get(key);
+      if (seen !== undefined) looseKeys.set(key, seen + 1);
+    });
+    looseKeys.forEach((count) => {
+      if (!count) uniqueCount -= 1;
+    });
+    const looseSet = new Set(looseKeys.keys());
+    const touches = (list) => list.some((sample) => looseSet.has(sample));
+    if (touches(sampleValues)) {
+      sampleValues = [];
+      const sampleKeys = new Set();
+      for (let index = 0; index < state.rows.length && sampleValues.length < 3; index += 1) {
+        const value = state.rows[index][field];
+        if (excluded.has(index) || isMissingOrConfirmed(value, keys)) continue;
+        const key = normalizeValue(value);
+        if (sampleKeys.has(key)) continue;
+        sampleKeys.add(key);
+        sampleValues.push(displayValue(value));
+      }
+    }
+    if (failureSamples.length && touches(failureSamples)) {
+      const failing = checkupConversionRows(profile, state.formatScans);
+      failureSamples = [];
+      failing.indexes.forEach((index) => {
+        if (!excluded.has(index)) addConversionFailureSample(failureSamples, state.rows[index][field]);
+      });
+    }
+    if (touches(lookingSamples)) {
+      lookingSamples = [];
+      for (let index = 0; index < state.rows.length && lookingSamples.length < 3; index += 1) {
+        const value = state.rows[index][field];
+        if (excluded.has(index) || isMissingOrConfirmed(value, keys) || parseNumber(value) !== null || placeholderKey(value)) continue;
+        addConversionFailureSample(lookingSamples, value);
+      }
+    }
+    if (unitSamples.length && loose.some((index) => unitSamples.includes(String(state.rows[index][field]).trim()))) {
+      const fresh = { unitCount: 0, unitSamples: [], magnitudeCount: 0, fullwidthCount: 0 };
+      state.rows.forEach((row, index) => {
+        const value = row[field];
+        if (excluded.has(index) || fresh.unitSamples.length >= 3 || isMissingOrConfirmed(value, keys)) return;
+        if (parseNumber(value) !== null && parseNumber !== toPlainNumber && toPlainNumber(value) === null) addNumberReading(fresh, value, profile.numberStrategy);
+      });
+      unitSamples = fresh.unitSamples;
+    }
+  }
+  return {
+    ...profile,
+    total,
+    nonMissingCount,
+    missingCount: total - nonMissingCount,
+    missingRate: total ? (total - nonMissingCount) / total : 0,
+    uniqueCount,
+    uniqueRatio: nonMissingCount ? uniqueCount / nonMissingCount : 0,
+    numericCount,
+    dateCount,
+    numericRatio: nonMissingCount ? numericCount / nonMissingCount : 0,
+    dateRatio: nonMissingCount ? dateCount / nonMissingCount : 0,
+    numberReadings: { unitCount: readings.unitCount - readingsOut.unitCount, unitSamples, magnitudeCount: readings.magnitudeCount - readingsOut.magnitudeCount, fullwidthCount: readings.fullwidthCount - readingsOut.fullwidthCount },
+    numericLooking: { valueCount: profile.numericLooking.valueCount - (nonMissingOut - placeholderFailureOut), numericCount, samples: lookingSamples },
+    sampleValues,
+    conversionFailuresByType: byType,
+    conversionFailureSamplesByType: { ...profile.conversionFailureSamplesByType, [profile.typeKey]: failureSamples },
+    conversionFailureCount: byType[profile.typeKey] || 0,
+    conversionFailureSamples: [...failureSamples]
+  };
+}
+
+// buildIdDuplicateSummary() on the counted rows from what it kept (state.idDuplicateKeep): a value
+// seen once that is left out is one distinct value less; a repeated value keeps its counted rows.
+// Identical rows are told by the duplicate groups, not by row keys. rowIndexes and groupsByField
+// receive what idDuplicateRowIndexes and the problem rows read.
+function buildQualityIdDuplicates(split, excluded, cache, rowIndexes, groupsByField) {
+  return state.idDuplicates.map((whole) => {
+    const field = whole.field;
+    const profile = getFieldProfile(field);
+    const kept = state.idDuplicateKeep.get(field);
+    let nonMissingCount = kept.nonMissingCount;
+    let distinctCount = kept.distinctCount;
+    let repeated = kept.repeated;
+    if (!repeated) {
+      repeated = new Map(kept.duplicates);
+      Object.defineProperty(kept, "repeated", { value: repeated });
+    }
+    const touched = new Set();
+    split.all.forEach((index) => {
+      const value = analysisValue(state.rows[index][field], profile.confirmedKeys);
+      if (value === "") return;
+      nonMissingCount -= 1;
+      if (repeated.has(value)) touched.add(value);
+      else distinctCount -= 1;
+    });
+    const duplicates = [];
+    kept.duplicates.forEach(([value, indexes]) => {
+      let counted = indexes;
+      if (touched.has(value)) {
+        counted = indexes.filter((index) => !excluded.has(index));
+        if (!counted.length) distinctCount -= 1;
+      }
+      if (counted.length > 1) duplicates.push([value, counted]);
+    });
+    duplicates.sort(([, a], [, b]) => b.length - a.length || a[0] - b[0]);
+    groupsByField.set(field, duplicates);
+    const uniqueRatio = nonMissingCount ? distinctCount / nonMissingCount : 0;
+    const mostlyRepeated = nonMissingCount >= ID_MOSTLY_REPEATED_MIN_VALUES && uniqueRatio < ID_MOSTLY_REPEATED_UNIQUE_RATIO;
+    if (!mostlyRepeated && duplicates.length) rowIndexes.set(field, duplicates.flatMap(([, indexes]) => indexes).sort((a, b) => a - b));
+    const listed = mostlyRepeated ? [] : duplicates.slice(0, ID_DUPLICATE_VALUE_LIMIT);
+    return {
+      field, nonMissingCount, distinctCount, uniqueRatio, mostlyRepeated,
+      duplicateValueCount: duplicates.length,
+      values: listed.map(([value, indexes]) => {
+        const sameGroup = new Map();
+        indexes.forEach((index) => {
+          const group = cache.groupOf.get(index);
+          if (group !== undefined) sameGroup.set(group, (sameGroup.get(group) || 0) + 1);
+        });
+        const identical = [...sameGroup.values()].filter((count) => count > 1);
+        return {
+          value, count: indexes.length,
+          rowNumbers: indexes.slice(0, ID_DUPLICATE_ROW_NUMBER_LIMIT).map((index) => getSourceRowNumber(state.rows[index])),
+          identicalRowCount: identical.reduce((sum, count) => sum + count, 0),
+          identicalGroupCount: identical.length
+        };
+      })
+    };
+  });
+}
+
+// state.placeholders on the counted rows, in the whole file's order: an entry no left-out cell holds
+// stays as it is; the others count again from the field's placeholder cells. A confirmed key that
+// only left-out rows hold stays with count 0 (it can still be undone); a pending one goes.
+function buildQualityPlaceholders(split, excluded) {
+  const outByEntry = new Map();
+  const keysByField = new Map();
+  state.placeholders.forEach((entry) => {
+    if (!keysByField.has(entry.field)) keysByField.set(entry.field, new Set());
+    keysByField.get(entry.field).add(entry.key);
+  });
+  keysByField.forEach((keys, field) => split.all.forEach((index) => {
+    const key = placeholderKey(state.rows[index][field]);
+    if (key && keys.has(key)) outByEntry.set(`${field}\u0000${key}`, (outByEntry.get(`${field}\u0000${key}`) || 0) + 1);
+  }));
+  return state.placeholders.flatMap((entry) => {
+    const out = outByEntry.get(`${entry.field}\u0000${entry.key}`) || 0;
+    if (!out) return [entry];
+    const count = entry.count - out;
+    if (!count) return entry.confirmed ? [{ ...entry, count: 0, rawValues: [], rowNumbers: [] }] : [];
+    const cells = checkupPlaceholderCells(entry.field, state.formatScans);
+    const rawValues = [];
+    const rowNumbers = [];
+    cells.keys.forEach((key, position) => {
+      const index = cells.indexes[position];
+      if (key !== entry.key || excluded.has(index)) return;
+      const raw = state.rows[index][entry.field].trim();
+      if (!rawValues.includes(raw)) rawValues.push(raw);
+      if (rowNumbers.length < ID_DUPLICATE_ROW_NUMBER_LIMIT) rowNumbers.push(getSourceRowNumber(state.rows[index]));
+    });
+    return [{ ...entry, count, rawValues, rowNumbers }];
+  });
+}
+
+// Date styles counted again from the per-row styles of the whole-file scan (scans.dateStyleRows),
+// with the same order rules (most first, ties by first appearance).
+function buildQualityDateStyles(split, excluded) {
+  const scans = state.formatScans;
+  return state.profiles.flatMap((profile) => {
+    if (profile.typeKey !== "date" || profile.dateStrategy?.granularity === "year") return [];
+    let sorted = scanDateStyles(state.rows, profile, (row) => state.sourceDateCells.get(row), getSourceRowNumber, scans);
+    const rowStyles = scans.dateStyleRows.get(profile.field);
+    if (split.all.length && rowStyles && rowStyles.indexes.length) {
+      const styles = new Map();
+      rowStyles.indexes.forEach((index, position) => {
+        if (excluded.has(index)) return;
+        const key = rowStyles.keys[position];
+        const style = styles.get(key);
+        if (style) style.count += 1;
+        else styles.set(key, { key, count: 1, sample: displayValue(state.rows[index][profile.field]), firstLine: getSourceRowNumber(state.rows[index]) });
+      });
+      sorted = [...styles.values()].sort((a, b) => b.count - a.count);
+    }
+    if (sorted.length < 2) return [];
+    return [{ field: profile.field, styles: sorted, mainKey: sorted[0].key, otherCount: sorted.slice(1).reduce((sum, style) => sum + style.count, 0) }];
+  });
+}
+
+// The first-appearance positions collectFieldWritings() keeps (writings.firstOrder), made into
+// lookups once per writings object.
+function getWritingOrder(base, cache) {
+  let order = cache.writingOrder.get(base);
+  if (!order) {
+    const text = new Map(base.firstOrder.textRank);
+    const group = new Map();
+    base.firstOrder.groups.forEach((item, position) => group.set(item, position));
+    const edgeByTrimmed = new Map();
+    base.edgeTexts.forEach((count, raw) => {
+      const trimmed = raw.trim();
+      edgeByTrimmed.set(trimmed, (edgeByTrimmed.get(trimmed) || 0) + count);
+    });
+    order = { text, group, edgeByTrimmed };
+    cache.writingOrder.set(base, order);
+  }
+  return order;
+}
+
+// The rows a look-alike group adds to rowCount (isCountedWriting()): every writing but the main one,
+// and the main one's cells with edge spaces.
+function lookAlikeGroupContribution(variants, edgeByTrimmed) {
+  const main = variants[1] && variants[1].count === variants[0].count ? null : variants[0].text;
+  return variants.reduce((sum, variant) => sum + (variant.text !== main ? variant.count : (edgeByTrimmed.get(variant.text) || 0)), 0);
+}
+
+// The writings of a field on the counted rows. Shadowed cells only lower counts (groups keep their
+// writings and are sorted again by the kept first appearance); an unshadowed cell that is part of a
+// group, has edge spaces or is invisible only makes the writings again on the counted rows.
+function buildQualityWritings(field, split, excluded, cache) {
+  const base = readFieldWritings(state.rows, field, state.formatScans);
+  const relevant = (index) => {
+    const value = state.rows[index][field];
+    if (typeof value !== "string" || isMissing(value) || placeholderKey(value)) return null;
+    const trimmed = value.trim();
+    return base.groupOf.has(trimmed) || base.edgeTexts.has(value) || base.invisibleOnlyTexts.has(trimmed) ? value : null;
+  };
+  if (split.unshadowed.some((index) => relevant(index) !== null)) {
+    return collectFieldWritings(state.rows.filter((row, index) => !excluded.has(index)), field);
+  }
+  const outRaw = new Map();
+  split.shadowed.forEach((index) => {
+    const raw = relevant(index);
+    if (raw !== null) outRaw.set(raw, (outRaw.get(raw) || 0) + 1);
+  });
+  if (!outRaw.size) return base;
+  const order = getWritingOrder(base, cache);
+  const edgeTexts = new Map(base.edgeTexts);
+  const edgeByTrimmed = new Map(order.edgeByTrimmed);
+  const outTrimmed = new Map();
+  let edgeSpaceCount = base.edgeSpaceCount;
+  let invisibleOnlyCount = base.invisibleOnlyCount;
+  let ungroupedOut = 0;
+  outRaw.forEach((count, raw) => {
+    const trimmed = raw.trim();
+    if (edgeTexts.has(raw)) {
+      edgeTexts.set(raw, edgeTexts.get(raw) - count);
+      edgeByTrimmed.set(trimmed, edgeByTrimmed.get(trimmed) - count);
+      edgeSpaceCount -= count;
+    }
+    if (base.invisibleOnlyTexts.has(trimmed)) invisibleOnlyCount -= count;
+    if (base.groupOf.has(trimmed)) outTrimmed.set(trimmed, (outTrimmed.get(trimmed) || 0) + count);
+    else ungroupedOut += count;
+  });
+  let rowCount = base.rowCount - ungroupedOut;
+  const touchedGroups = new Set([...outTrimmed.keys()].map((text) => base.groupOf.get(text)));
+  const groups = base.groups.map((group, position) => {
+    if (!touchedGroups.has(position)) return group;
+    rowCount -= lookAlikeGroupContribution(group.variants, order.edgeByTrimmed);
+    const variants = group.variants.map((variant) => ({ text: variant.text, count: variant.count - (outTrimmed.get(variant.text) || 0) }))
+      .sort((a, b) => b.count - a.count || order.text.get(a.text) - order.text.get(b.text));
+    rowCount += lookAlikeGroupContribution(variants, edgeByTrimmed);
+    return { variants, reasons: group.reasons, rowCount: variants.reduce((sum, variant) => sum + variant.count, 0) };
+  });
+  const firstPosition = base.groups.map((group) => order.group.get(group));
+  const sortedGroups = groups.map((group, position) => position)
+    .sort((a, b) => groups[b].rowCount - groups[a].rowCount || firstPosition[a] - firstPosition[b])
+    .map((position) => groups[position]);
+  const groupOf = new Map();
+  sortedGroups.forEach((group, position) => group.variants.forEach((variant) => groupOf.set(variant.text, position)));
+  // An edge text with no cell left is gone (the summary's edgeSample, the problem rows).
+  edgeTexts.forEach((count, raw) => {
+    if (!count) edgeTexts.delete(raw);
+  });
+  return { edgeTexts, invisibleOnlyTexts: base.invisibleOnlyTexts, groupOf, groups: sortedGroups, edgeSpaceCount, invisibleOnlyCount, rowCount };
+}
+
+// The layer: every quality figure on the counted rows. excluded: a Set of state.rows indexes. Its
+// numericStats are set by refreshQualityLayer().
+function buildQualityLayer(excluded) {
+  const cache = getQualityLayerCache();
+  const split = splitExcludedRows(excluded, cache);
+  const total = state.rows.length - excluded.size;
+  const profiles = state.profiles.map((profile) => buildQualityProfile(profile, split, excluded, total));
+  const idDuplicateRowIndexes = new Map();
+  const idGroups = new Map();
+  const idDuplicates = buildQualityIdDuplicates(split, excluded, cache, idDuplicateRowIndexes, idGroups);
+  const duplicateGroups = [];
+  let duplicateRows = 0;
+  (state.duplicateRowGroups || []).forEach((group) => {
+    const counted = group.filter((index) => !excluded.has(index));
+    if (counted.length > 1) {
+      duplicateRows += counted.length - 1;
+      duplicateGroups.push(counted);
+    }
+  });
+  duplicateGroups.sort((a, b) => a[0] - b[0]);
+  const excludedLines = new Set(split.all.map((index) => getSourceRowNumber(state.rows[index])).filter((line) => line !== null));
+  const writings = new Map();
+  const lookAlikes = profiles.flatMap((profile) => {
+    if (!isLookAlikeField(profile)) return [];
+    const fieldWritings = buildQualityWritings(profile.field, split, excluded, cache);
+    writings.set(profile.field, fieldWritings);
+    const { edgeTexts, groups, edgeSpaceCount, invisibleOnlyCount, rowCount } = fieldWritings;
+    if (!rowCount) return [];
+    return [{
+      field: profile.field, edgeSpaceCount,
+      edgeSample: edgeTexts.size ? edgeTexts.keys().next().value : "",
+      invisibleOnlyCount,
+      groups: groups.slice(0, LOOK_ALIKE_GROUP_LIMIT).map((group) => ({ ...group, variantCount: group.variants.length, variants: group.variants.slice(0, LOOK_ALIKE_VARIANT_LIMIT) })),
+      groupCount: groups.length,
+      rowCount
+    }];
+  });
+  const counted = state.formulaErrors.length ? state.rows.filter((row, index) => !excluded.has(index)) : null;
+  return {
+    rows: state.rows,
+    excluded,
+    total,
+    profiles,
+    profileByField: new Map(profiles.map((profile) => [profile.field, profile])),
+    totalMissing: profiles.reduce((sum, profile) => sum + profile.missingCount, 0),
+    duplicateRows,
+    duplicateGroups,
+    idDuplicates,
+    idDuplicateRowIndexes,
+    idGroups,
+    placeholders: buildQualityPlaceholders(split, excluded),
+    numericLooking: buildNumericLookingSummary(profiles),
+    constantFields: buildConstantFieldSummary(profiles),
+    formulaErrors: counted ? buildFormulaErrorSummary(counted, state.fields, (row) => state.sourceFormulaErrors.get(row), getSourceRowNumber) : [],
+    dateStyles: buildQualityDateStyles(split, excluded),
+    lookAlikes,
+    writings,
+    parseWarnings: state.parseWarnings.filter((warning) => warning.row === null || !excludedLines.has(warning.row)),
+    numericStats: null
+  };
+}
+
+// The layer while it belongs to the current rows, else null (nothing left out: the whole file).
+function getQualityLayer() {
+  const layer = state.qualityLayer;
+  return layer && layer.rows === state.rows ? layer : null;
+}
+
+// One figure of the quality checks: the layer's while rows are left out, else the whole file's
+// (the state object itself). name: totalMissing, duplicateRows, idDuplicates, idDuplicateRowIndexes,
+// placeholders, numericLooking, constantFields, formulaErrors, dateStyles, lookAlikes, parseWarnings.
+function qualityOf(name) {
+  const layer = getQualityLayer();
+  return layer ? layer[name] : state[name];
+}
+
+function getQualityProfiles() {
+  return getQualityLayer()?.profiles || state.profiles;
+}
+
+function getQualityProfile(field) {
+  const layer = getQualityLayer();
+  return layer ? layer.profileByField.get(field) : getFieldProfile(field);
+}
+
+// How many rows the quality checks count: every row, or the counted rows.
+function getQualityRowCount() {
+  return getQualityLayer()?.total ?? state.rows.length;
+}
+
+function isQualityExcluded(index) {
+  const layer = getQualityLayer();
+  return Boolean(layer && layer.excluded.has(index));
+}
+
+// The writings of a look-alike field the quality checks count.
+function getQualityWritings(field) {
+  const layer = getQualityLayer();
+  return (layer && layer.writings.get(field)) || readFieldWritings(state.rows, field, state.formatScans);
 }
 
 function missingRateLevel() {

@@ -49,6 +49,11 @@ const state = {
   // v3.4.0: field -> every row of its duplicate values, ascending (buildIdDuplicateSummary()'s
   // sixth argument), replaced with state.idDuplicates; the checkup's 编号重复 reads it.
   idDuplicateRowIndexes: new Map(),
+  // v3.4.1: what buildIdDuplicateSummary() keeps for the quality layer (its seventh argument); the
+  // quality layer of the rows in analysis (null while no row is left out) and its per-import cache.
+  idDuplicateKeep: new Map(),
+  qualityLayer: null,
+  qualityLayerCache: null,
   // v3.4.1: profile -> { confirmedKeys, results } of previewPlaceholderConfirmation(); every
   // commit replaces it, a rebuilt profile is a new object and starts empty.
   placeholderPreviews: new WeakMap(),
@@ -910,7 +915,9 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.duplicateRows = countDuplicateRows(rows, fields, duplicateRowGroups);
   state.duplicateRowGroups = duplicateRowGroups;
   state.idDuplicateRowIndexes = new Map();
-  state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes);
+  state.idDuplicateKeep = new Map();
+  state.qualityLayer = null;
+  state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
   state.placeholders = buildPlaceholderSummary(rows, fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
   state.totalLabelRows = findTotalLabelRows(rows, fields);
@@ -2882,9 +2889,13 @@ function refreshFilteredAnalysis() {
   // so as many rows as the original means the same rows in the same order: the full
   // statistics apply. They are then shared with state.qualityNumericStats; nothing may
   // modify them in place.
+  // v3.4.1: no filter on the counted rows: the quality layer's statistics are these rows' (the
+  // same rows in the same order, as many as the layer counts).
+  const layer = getQualityLayer();
   state.numericStats = analysisRows.length === state.rows.length
     ? state.qualityNumericStats
-    : buildNumericStats(analysisRows);
+    : layer && layer.numericStats && analysisRows.length === layer.total ? layer.numericStats
+      : buildNumericStats(analysisRows);
   state.categoryStats = buildCategoryStats(analysisRows);
   state.previewPage = 1;
   renderOverview();
@@ -2907,7 +2918,8 @@ function refreshFilteredAnalysis() {
 function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置已更新。", "Column settings updated."), setMessage = setFieldConfigMessage) {
   const hadFilters = hasActiveFilters();
   state.idDuplicateRowIndexes = new Map();
-  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes);
+  state.idDuplicateKeep = new Map();
+  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
   state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
   const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows);
@@ -2927,6 +2939,9 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   state.qualityNumericStats = buildNumericStats(state.rows);
   state.numericStats = getIncludedRows() === state.rows ? state.qualityNumericStats : buildNumericStats(getIncludedRows());
   state.categoryStats = buildCategoryStats(getAnalysisRows());
+  // v3.4.1: after intersectExcludedTotals() and both statistics; with the filter just reset,
+  // state.numericStats are the counted rows' statistics.
+  refreshQualityLayer(state.numericStats);
   refreshCheckupSummary();
   state.previewPage = 1;
   renderOverview();
@@ -3026,6 +3041,7 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
 
 // The applied filters again from the new counted rows, the filter panel, then the analysis.
 function refreshAfterExclusion() {
+  refreshQualityLayer();
   refreshCheckupSummary();
   const included = getIncludedRows();
   state.filteredRows = hasActiveFilters() ? filterRowsByConfig(included, state.filters) : included.slice();
@@ -3041,6 +3057,20 @@ function refreshAfterExclusion() {
   renderExclusionControls();
   if (state.problemView) renderProblemView();
   renderSidebar();
+}
+
+// v3.4.1: the quality layer of the counted rows, or null with nothing left out. numericStats: the
+// counted rows' statistics when the caller has them (the rebuild); otherwise built here once, and
+// refreshFilteredAnalysis() takes them over while no filter applies.
+function refreshQualityLayer(numericStats = null) {
+  const excluded = getExcludedIndexSet();
+  if (!excluded.size) {
+    state.qualityLayer = null;
+    return;
+  }
+  const layer = buildQualityLayer(excluded);
+  layer.numericStats = numericStats || buildNumericStats(getIncludedRows());
+  state.qualityLayer = layer;
 }
 
 // The filter panel after the counted rows changed. The category options and the range hints
@@ -4163,6 +4193,9 @@ function resetAnalysisState() {
   clearCheckupToast();
   state.idDuplicates = [];
   state.idDuplicateRowIndexes = new Map();
+  state.idDuplicateKeep = new Map();
+  state.qualityLayer = null;
+  state.qualityLayerCache = null;
   state.placeholderPreviews = new WeakMap();
   state.placeholderConfirmations = Object.create(null);
   state.placeholders = [];

@@ -14660,14 +14660,21 @@ test("v3.4.1 viewer strip: totals and duplicate rows only; the click keeps the v
 
 // Imports a file of the repository through parseDataFile() (real Papa / SheetJS); names: global
 // functions counted from before the import (they call each other through the global object).
-async function importRepoFile(relPath, { language, count = [] } = {}) {
+// Commit 2 added: sheet (one worksheet of a workbook, read as the sheet panel's 分析所选工作表 reads
+// it) and bytes (a table made in the test, relPath then only names it).
+async function importRepoFile(relPath, { language, count = [], sheet, bytes: given } = {}) {
   const scope = createExcelContext(language === undefined ? {} : { language });
   put(scope.context, "Papa", Papa);
   scope.context.window.Papa = Papa;
-  const bytes = fs.readFileSync(path.join(__dirname, "..", relPath));
-  put(scope.context, "__repoFile", { name: path.basename(relPath), size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) });
+  const bytes = given || fs.readFileSync(path.join(__dirname, "..", relPath));
+  const buffer = () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
+  put(scope.context, "__repoFile", { name: path.basename(relPath), size: bytes.length, arrayBuffer: async () => buffer() });
   scope.evaluate(`globalThis.__calls = {}; ${JSON.stringify(count)}.forEach((name) => { const f = globalThis[name]; __calls[name] = 0; globalThis[name] = function (...args) { __calls[name] += 1; return f.apply(this, args); }; })`);
-  await scope.evaluate("parseDataFile(__repoFile)");
+  if (sheet === undefined) await scope.evaluate("parseDataFile(__repoFile)");
+  else {
+    put(scope.context, "__repoSheet", [buffer(), sheet]);
+    scope.evaluate(`(() => { const id = beginImport(); importExcelSheet(readExcelSheet(__repoSheet[0], __repoSheet[1]), ${JSON.stringify(path.basename(relPath))}, __repoSheet[1], id); })()`);
+  }
   const calls = () => { const c = JSON.parse(scope.evaluate("JSON.stringify(__calls)")); scope.evaluate("Object.keys(__calls).forEach((k) => { __calls[k] = 0; })"); return c; };
   return { ...scope, calls };
 }
@@ -14802,4 +14809,357 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     }
   }
   assert.equal(row, PINNED.length);
+});
+
+// ---- v3.4.1 commit 2: the quality layer of the rows in analysis (the interface does not read it yet) ----
+
+// The reference (the kit's g-layer.js gLayerFull() and gCanon(), claude.ai): the counted rows as a
+// table of their own, run through the existing whole-file builders, reading kept from the whole file
+// (types, number and date strategies, confirmed keys); indexes mapped back to state.rows. Evaluated
+// into a test context only, never part of the application.
+const V341_REFERENCE = String.raw`
+function gIncluded(excluded) {
+  const indexes = [];
+  for (let i = 0; i < state.rows.length; i += 1) if (!excluded.has(i)) indexes.push(i);
+  return indexes;
+}
+function gQualityProfileFull(profile, rows) {
+  const field = profile.field;
+  const keys = profile.confirmedKeys;
+  const parseNumber = getNumberParser(profile.numberStrategy);
+  const nonMissing = [];
+  rows.forEach((row) => { if (!isMissingOrConfirmed(row[field], keys)) nonMissing.push(row[field]); });
+  const unique = new Set(nonMissing.map((value) => normalizeValue(value)));
+  const samples = { numeric: [], date: [] };
+  const numericLookingSamples = [];
+  const numberReadings = { unitCount: 0, unitSamples: [], magnitudeCount: 0, fullwidthCount: 0 };
+  let numericCount = 0;
+  let dateCount = 0;
+  let placeholderFailureCount = 0;
+  nonMissing.forEach((value) => {
+    const number = parseNumber(value);
+    if (number === null) {
+      addConversionFailureSample(samples.numeric, value);
+      if (placeholderKey(value)) placeholderFailureCount += 1;
+      else addConversionFailureSample(numericLookingSamples, value);
+    } else {
+      numericCount += 1;
+      if (parseNumber !== toPlainNumber && toPlainNumber(value) === null) addNumberReading(numberReadings, value, profile.numberStrategy);
+    }
+    if (toDate(value, profile.dateStrategy)) dateCount += 1;
+    else addConversionFailureSample(samples.date, value);
+  });
+  const sampleValues = [];
+  const sampleKeys = new Set();
+  nonMissing.forEach((value) => {
+    const key = normalizeValue(value);
+    if (sampleValues.length >= 3 || sampleKeys.has(key)) return;
+    sampleKeys.add(key);
+    sampleValues.push(displayValue(value));
+  });
+  const total = rows.length;
+  const byType = { numeric: nonMissing.length - numericCount, date: nonMissing.length - dateCount };
+  return {
+    field, typeKey: profile.typeKey, total,
+    nonMissingCount: nonMissing.length,
+    missingCount: total - nonMissing.length,
+    missingRate: total ? (total - nonMissing.length) / total : 0,
+    uniqueCount: unique.size,
+    uniqueRatio: nonMissing.length ? unique.size / nonMissing.length : 0,
+    numericCount, dateCount,
+    numberReadings,
+    numericLooking: { valueCount: nonMissing.length - placeholderFailureCount, numericCount, samples: numericLookingSamples },
+    sampleValues,
+    conversionFailuresByType: byType,
+    conversionFailureCount: byType[profile.typeKey] || 0,
+    conversionFailureSamples: [...(samples[profile.typeKey] || [])]
+  };
+}
+function gLayerFull(excluded) {
+  const map = gIncluded(excluded);
+  const rows = map.map((index) => state.rows[index]);
+  const profiles = state.profiles.map((profile) => gQualityProfileFull(profile, rows));
+  const idRowIndexes = new Map();
+  const idDuplicates = buildIdDuplicateSummary(rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, idRowIndexes);
+  const counted = new Map(buildPlaceholderSummary(rows, state.fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber)
+    .map((entry) => [JSON.stringify([entry.field, entry.key]), entry]));
+  const placeholders = state.placeholders.flatMap((entry) => {
+    const kept = counted.get(JSON.stringify([entry.field, entry.key]));
+    if (kept) return [kept];
+    return entry.confirmed ? [{ ...entry, count: 0, rawValues: [], rowNumbers: [] }] : [];
+  });
+  const excludedLines = new Set([...excluded].map((index) => getSourceRowNumber(state.rows[index])).filter((line) => line !== null));
+  const scans = createFormatScans();
+  return {
+    total: rows.length,
+    profiles,
+    totalMissing: profiles.reduce((sum, profile) => sum + profile.missingCount, 0),
+    duplicateRows: countDuplicateRows(rows, state.fields),
+    idDuplicates,
+    idDuplicateRowIndexes: [...idRowIndexes].map(([field, indexes]) => [field, indexes.map((i) => map[i])]),
+    placeholders,
+    numericLooking: buildNumericLookingSummary(profiles),
+    constantFields: buildConstantFieldSummary(profiles),
+    formulaErrors: state.formulaErrors.length ? buildFormulaErrorSummary(rows, state.fields, (row) => state.sourceFormulaErrors.get(row), getSourceRowNumber) : [],
+    dateStyles: buildDateStyleSummary(rows, state.profiles, (row) => state.sourceDateCells.get(row), getSourceRowNumber, scans),
+    lookAlikes: buildLookAlikeSummary(rows, state.profiles, scans),
+    parseWarnings: state.parseWarnings.filter((warning) => warning.row === null || !excludedLines.has(warning.row))
+  };
+}
+function gCanon(value) {
+  return JSON.stringify(value, function (key, item) {
+    if (item instanceof Map) return { __map: [...item] };
+    if (item instanceof Set) return { __set: [...item] };
+    if (item && typeof item === "object" && !Array.isArray(item)) return Object.fromEntries(Object.keys(item).sort().map((k) => [k, item[k]]));
+    if (typeof item === "number" && !Number.isFinite(item)) return "__num:" + item;
+    return item;
+  });
+}
+// The layer seen through the reference's keys (it holds more: the profiles' strategies, the rows).
+function gProject(ref, value) {
+  if (Array.isArray(ref) && Array.isArray(value)) return value.map((item, i) => gProject(ref[i] === undefined ? ref[0] : ref[i], item));
+  if (ref && typeof ref === "object" && !(ref instanceof Map) && !(ref instanceof Set) && value && typeof value === "object" && !Array.isArray(value)) {
+    return Object.fromEntries(Object.keys(ref).map((k) => [k, gProject(ref[k], value[k])]));
+  }
+  return value;
+}
+// "" when state.qualityLayer equals the reference for the rows left out now, else the first part
+// that differs.
+function gLayerMismatch() {
+  const excluded = getExcludedIndexSet();
+  const ref = gLayerFull(excluded);
+  const layer = state.qualityLayer;
+  if (!layer) return "no layer";
+  const mine = gProject(ref, Object.fromEntries(Object.keys(ref).map((k) => [k, k === "idDuplicateRowIndexes" ? [...layer.idDuplicateRowIndexes] : layer[k]])));
+  for (const key of Object.keys(ref)) {
+    const x = gCanon(mine[key]);
+    const y = gCanon(ref[key]);
+    if (x !== y) {
+      let i = 0;
+      while (i < x.length && x[i] === y[i]) i += 1;
+      return key + ": …" + x.slice(Math.max(0, i - 60), i + 100) + " vs …" + y.slice(Math.max(0, i - 60), i + 100);
+    }
+  }
+  if (gCanon(layer.numericStats) !== gCanon(buildNumericStats(getIncludedRows()))) return "numericStats";
+  return "";
+}
+`;
+
+// The sets of rows left out (proto-equiv.cjs) and the three phases: after the import, after every
+// common spelling is treated as blank (the rebuild path, rows still left out), after one type change.
+// Rows are left out through the fifth trigger's path (state.excludedRows, rebuildIncludedRows(),
+// refreshAfterExclusion()); the rebuilds are checked as they leave the layer, then every set again.
+const V341_LAYER_RUN = `(() => {
+  let seed = 11;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const n = state.rows.length;
+  const pick = (k) => { const s = new Set(); while (s.size < Math.min(k, n)) s.add(Math.floor(rand() * n)); return s; };
+  const sets = [];
+  const totals = state.suspectedTotals.map((t) => t.index);
+  const repeats = listRepeatedRowIndexes();
+  if (totals.length) sets.push(["totals", totals]);
+  if (repeats.length) sets.push(["repeats", repeats]);
+  if (totals.length && repeats.length) sets.push(["both", [...new Set([...totals, ...repeats])]]);
+  if (state.duplicateRowGroups && state.duplicateRowGroups.length) sets.push(["groupFirsts+repeats", [...new Set(state.duplicateRowGroups.flat())]]);
+  sets.push(["first", [0]], ["last", [n - 1]], ["r3", [...pick(3)]], ["r10pct", [...pick(Math.ceil(n / 10))]], ["r50pct", [...pick(Math.ceil(n / 2))]]);
+  if (n > 1) sets.push(["allButFirst", Array.from({ length: n - 1 }, (_, i) => i + 1)]);
+  // kind: the rebuilds keep only the suspected totals still flagged (intersectExcludedTotals()), so
+  // rows that must stay left out through a rebuild go in as duplicateRows.
+  const setExcluded = (indexes, kind = "suspectedTotal") => {
+    state.excludedRows = { suspectedTotal: [], duplicateRows: [], [kind]: [...indexes].sort((a, b) => a - b) };
+    rebuildIncludedRows();
+    refreshAfterExclusion();
+  };
+  const bad = [];
+  let compared = 0;
+  const compare = (phase, name) => { compared += 1; const diff = gLayerMismatch(); if (diff) bad.push(phase + " " + name + ": " + diff.slice(0, 400)); };
+  const check = (phase) => sets.forEach(([name, indexes]) => { setExcluded(indexes); compare(phase, name); });
+  const none = () => { setExcluded([]); return state.qualityLayer === null; };
+  check("import");
+  const noneAfterImport = none();
+  setExcluded(sets[sets.length - 1][1].slice(0, Math.ceil(n / 3)), "duplicateRows");
+  if (getPendingCommonPlaceholders().length) { confirmAllCommonPlaceholders(); compare("confirmed", "rebuild"); check("confirmed"); }
+  const numeric = state.profiles.find((p) => p.typeKey === "numeric");
+  const category = state.profiles.find((p) => p.typeKey === "category");
+  const target = numeric || category;
+  setExcluded(sets[0][1], "duplicateRows");
+  if (target) {
+    stageFieldTypeChange(target.field, numeric ? "category" : "numeric");
+    applyFieldConfiguration();
+    compare("retyped", "rebuild");
+    check("retyped");
+  }
+  return JSON.stringify({ bad, compared, noneAfterImport, noneAtEnd: none() });
+})()`;
+
+// gen-g-synthetic.cjs's rules (seed 20261128): messy tables with writings close to a tie, exact
+// copies of earlier rows, total rows (some labels in a group of writings or with an edge space),
+// invisible-only cells, two date styles close to a tie, an ID column with repeats and placeholders,
+// numbers with units, 万, full-width digits, failing values and placeholders. Tables 0..count-1.
+function v341SyntheticTables(count) {
+  let seed = 20261128;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const q = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const tables = [];
+  for (let t = 0; t < count; t += 1) {
+    const n = 20 + Math.floor(rand() * 260);
+    const regions = pick([["East", "east", "EAST", "East ", " East", "West", "west"], ["华东", "华东 ", "华北", "华北", "ＡＢＣ", "ABC", "abc"], ["Sales", "sales", "Sales", "Ops", "ops ", "\u200b"]]);
+    const rows = [];
+    for (let i = 0; i < n; i += 1) {
+      const d = 1 + (i % 27);
+      const date = rand() < 0.5 ? `2025-03-${String(d).padStart(2, "0")}` : rand() < 0.5 ? `2025/3/${d}` : pick(["", "N/A", "—", "3月5日"]);
+      rows.push([
+        rand() < 0.1 ? pick(["N/A", "—", "", "-"]) : `ID-${1000 + Math.floor(rand() * n * 0.9)}`,
+        pick(regions),
+        date,
+        rand() < 0.08 ? pick(["约300", "N/A", "—", "", "n/a"]) : rand() < 0.15 ? `${Math.floor(rand() * 900)}元` : rand() < 0.1 ? `${(rand() * 9).toFixed(1)}万` : rand() < 0.05 ? "１２３" : String(Math.floor(rand() * 1000)),
+        String(Math.floor(rand() * 50)),
+        pick(["ok", "ok", "late", "N/A", "Unknown", "", "—", "ok "]),
+        rand() < 0.3 ? "" : pick(["a", "b", "b", "c"])
+      ]);
+    }
+    const copies = Math.floor(rand() * n * 0.3);
+    for (let k = 0; k < copies; k += 1) rows.splice(Math.floor(rand() * rows.length) + 1, 0, rows[Math.floor(rand() * rows.length)].slice());
+    const totals = 1 + Math.floor(rand() * 3);
+    for (let k = 0; k < totals; k += 1) {
+      const at = k === totals - 1 ? rows.length : Math.floor(rand() * rows.length);
+      const above = rows.slice(0, at);
+      const sum = (c) => above.reduce((s, r) => s + (/^\d+$/.test(r[c]) ? Number(r[c]) : 0), 0);
+      const label = pick(["合计", "合计 ", "Total", "total", "小计", "East Total"]);
+      const row = [pick([label, ""]), pick(["", label, regions[0]]), "", String(sum(3)), String(sum(4)), "", ""];
+      if (!row[0] && !row[1]) row[0] = label;
+      rows.splice(at, 0, row);
+    }
+    if (rand() < 0.4) rows.push(rows[rows.length - 1].slice());
+    tables.push(["订单编号,地区,日期,金额,数量,状态,备注", ...rows.map((r) => r.map(q).join(","))].join("\n") + "\n");
+  }
+  return tables;
+}
+
+// gen-g-cross.cjs: two groups of writings that swap places once the repeated rows are left out (the
+// copies are all of the first group), with and without a tie.
+function v341CrossTables() {
+  const make = (south, north, copies) => {
+    const rows = [];
+    let id = 1;
+    for (let i = 0; i < south; i += 1) rows.push([`S${id++}`, i === 0 ? "south" : "South", String(10 + i)]);
+    for (let i = 0; i < north; i += 1) rows.push([`N${id++}`, i < 2 ? "north" : "North", String(20 + i)]);
+    for (let k = 0; k < copies; k += 1) rows.push(rows[south + 2 + k].slice());
+    return ["Code,Region,Qty", ...rows.map((r) => r.join(","))].join("\n") + "\n";
+  };
+  return [["g-cross-tie.csv", make(12, 12, 3)], ["g-cross-flip.csv", make(12, 11, 4)], ["g-cross-main.csv", make(8, 6, 5)]];
+}
+
+// Every fixture and example table (each worksheet with rows of the two workbooks), the generated
+// tables (V341_SYNTHETIC_PICK of gen-g-synthetic's first 40) and the three cross tables. Table 2
+// is the one generated table: with all 40, a layer that does not sort the writings of a group again
+// fails only on tables 2, 3, 4, 10, 11, 14, 21, 22, 23, 26 and 32, one that keeps the old main
+// writing on all but 33; no fixture catches either.
+const V341_SYNTHETIC_PICK = [2];
+function v341LayerTables() {
+  const files = [
+    "examples/sample-orders.csv", "examples/sample-orders-en.csv",
+    "tests/fixtures/checkup/messy.csv", "tests/fixtures/checkup/messy-en.csv",
+    "tests/fixtures/field-inference-edge-cases.csv",
+    ...fs.readdirSync(path.join(__dirname, "fixtures", "examples")).filter((name) => name.endsWith(".csv")).map((name) => `tests/fixtures/examples/${name}`),
+    ...fs.readdirSync(STAGE3_FIXTURES).filter((name) => /\.(csv|xlsx)$/.test(name)).map((name) => `tests/fixtures/stage3/${name}`)
+  ].map((file) => [file, {}]);
+  const sheets = [["tests/fixtures/en-multi-sheet.xlsx", ["Orders", "Customers"]], ["tests/fixtures/excel-import-test.xlsx", ["销售数据", "用户数据"]]]
+    .flatMap(([file, names]) => names.map((sheet) => [file, { sheet }]));
+  const synthetic = v341SyntheticTables(40);
+  const made = [
+    ...V341_SYNTHETIC_PICK.map((t) => [`g-synth-${t}.csv`, { bytes: Buffer.from(synthetic[t], "utf8") }]),
+    ...v341CrossTables().map(([name, text]) => [name, { bytes: Buffer.from(text, "utf8") }])
+  ];
+  return [...files, ...sheets, ...made];
+}
+
+test("v3.4.1 layer: the incremental layer equals the reference on every fixture, example and the generated tables, three phases", async () => {
+  const failures = [];
+  let tables = 0;
+  let compared = 0;
+  for (const [file, options] of v341LayerTables()) {
+    const scope = await importRepoFile(file, options);
+    if (!scope.evaluate("state.rows.length")) {
+      failures.push(`${file}: no rows`);
+      continue;
+    }
+    tables += 1;
+    scope.evaluate(V341_REFERENCE);
+    const result = JSON.parse(scope.evaluate(V341_LAYER_RUN));
+    compared += result.compared;
+    if (!result.noneAfterImport || !result.noneAtEnd) failures.push(`${file}: a layer with nothing left out`);
+    result.bad.forEach((line) => failures.push(`${file}${options.sheet ? `#${options.sheet}` : ""} ${line}`));
+  }
+  assert.deepEqual(failures, []);
+  assert.equal(tables, v341LayerTables().length);
+  assert.ok(compared > 500, `compared ${compared}`);
+});
+
+test("v3.4.1 layer: with nothing left out every getter returns the whole-file object itself", async () => {
+  const NAMES = ["totalMissing", "duplicateRows", "idDuplicates", "idDuplicateRowIndexes", "placeholders", "numericLooking", "constantFields", "formulaErrors", "dateStyles", "lookAlikes", "parseWarnings"];
+  const same = (scope) => JSON.parse(scope.evaluate(`JSON.stringify({
+    layer: state.qualityLayer,
+    names: ${JSON.stringify(NAMES)}.filter((name) => qualityOf(name) !== state[name]),
+    profiles: getQualityProfiles() === state.profiles,
+    profile: state.profiles.every((profile) => getQualityProfile(profile.field) === profile),
+    stats: getQualityNumericStats() === state.qualityNumericStats,
+    rows: getQualityRowCount() === state.rows.length,
+    excluded: state.rows.some((row, index) => isQualityExcluded(index)),
+    writings: state.profiles.filter((profile) => isLookAlikeField(profile)).every((profile) => getQualityWritings(profile.field) === readFieldWritings(state.rows, profile.field, state.formatScans))
+  })`));
+  const WHOLE = { layer: null, names: [], profiles: true, profile: true, stats: true, rows: true, excluded: false, writings: true };
+  for (const file of ["examples/sample-orders.csv", "tests/fixtures/checkup/messy.csv"]) {
+    const scope = await importRepoFile(file);
+    assert.deepEqual(same(scope), WHOLE, `${file} import`);
+    // A filter.
+    const field = scope.evaluate(`state.profiles.find((profile) => profile.typeKey === "numeric").field`);
+    scope.evaluate(`dom.numericFilterField.value = ${JSON.stringify(field)}; dom.numericFilterMin.value = "1"; dom.numericFilterMax.value = "100"; applyFilters()`);
+    assert.ok(scope.evaluate("getAnalysisRows().length < state.rows.length"));
+    assert.deepEqual(same(scope), WHOLE, `${file} filter`);
+    scope.evaluate("clearAllFilters()");
+    // A rebuild (a type change).
+    scope.evaluate(`stageFieldTypeChange(${JSON.stringify(field)}, "category"); applyFieldConfiguration()`);
+    assert.deepEqual(same(scope), WHOLE, `${file} rebuild`);
+    // Rows left out: every name is the layer's own; brought back: the whole file's again.
+    scope.evaluate('setRowExclusion("duplicateRows", true)');
+    assert.ok(scope.evaluate("state.qualityLayer !== null"));
+    assert.deepEqual(JSON.parse(scope.evaluate(`JSON.stringify(${JSON.stringify(NAMES)}.filter((name) => qualityOf(name) !== state.qualityLayer[name]))`)), []);
+    assert.equal(scope.evaluate("getQualityProfiles() === state.qualityLayer.profiles && getQualityRowCount() === state.qualityLayer.total"), true);
+    scope.evaluate('setRowExclusion("duplicateRows", false)');
+    assert.deepEqual(same(scope), WHOLE, `${file} left out and brought back`);
+  }
+});
+
+test("v3.4.1 layer: leaving rows out builds no row key, no profile, no writings; one numeric statistics", async () => {
+  const COUNTED = ["buildColumnProfile", "collectFieldWritings", "buildExactRowKey", "groupIdValueIndexes", "forEachDateStyle", "totalRowLabel", "buildNumericStats"];
+  for (const file of ["examples/sample-orders.csv", "tests/fixtures/checkup/messy.csv"]) {
+    const scope = await importRepoFile(file, { count: COUNTED });
+    scope.calls();
+    // The layer itself, for each kind left out (the repeated rows are shadowed: no writings again).
+    const layerCalls = (kind, on) => {
+      scope.evaluate(`setRowExclusion(${JSON.stringify(kind)}, ${on})`);
+      scope.calls();
+      scope.evaluate("buildQualityLayer(getExcludedIndexSet())");
+      return scope.calls();
+    };
+    const zero = { buildColumnProfile: 0, collectFieldWritings: 0, buildExactRowKey: 0, groupIdValueIndexes: 0, forEachDateStyle: 0, totalRowLabel: 0, buildNumericStats: 0 };
+    assert.deepEqual(layerCalls("duplicateRows", true), zero, `${file} repeats`);
+    if (scope.evaluate("state.suspectedTotals.length")) {
+      const totals = layerCalls("suspectedTotal", true);
+      assert.deepEqual({ ...totals, collectFieldWritings: 0 }, zero, `${file} totals`);
+      scope.evaluate('setRowExclusion("suspectedTotal", false)');
+    }
+    scope.evaluate('setRowExclusion("duplicateRows", false)');
+    // The whole path without a filter builds the counted rows' statistics once (the layer's, which
+    // the analysis takes over); bringing every row back builds none.
+    scope.calls();
+    scope.evaluate('setRowExclusion("duplicateRows", true)');
+    assert.equal(scope.calls().buildNumericStats, 1, `${file} left out`);
+    assert.equal(scope.evaluate("state.numericStats === state.qualityLayer.numericStats"), true);
+    scope.evaluate('setRowExclusion("duplicateRows", false)');
+    assert.equal(scope.calls().buildNumericStats, 0, `${file} brought back`);
+    assert.equal(scope.evaluate("state.qualityLayer"), null);
+  }
 });
