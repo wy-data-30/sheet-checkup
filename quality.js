@@ -1158,8 +1158,10 @@ function buildCheckupSummary() {
   const add = (kind, index, field = null, key) => {
     if (!excluded.has(index)) cells[kind].push(key === undefined ? { index, field } : { index, field, key });
   };
+  // v3.4.1: every kind from the quality layer (the rows in analysis): the spellings, the main date
+  // style and the main writing of each column may change with the rows left out.
   const pendingCommon = new Map();
-  state.placeholders.forEach((entry) => {
+  qualityOf("placeholders").forEach((entry) => {
     if (entry.confirmed || entry.fieldIgnored || entry.tier !== "common") return;
     if (!pendingCommon.has(entry.field)) pendingCommon.set(entry.field, new Set());
     pendingCommon.get(entry.field).add(entry.key);
@@ -1201,7 +1203,7 @@ function buildCheckupSummary() {
         break;
       }
       case "dateStyle": {
-        const mainKey = state.dateStyles.find((item) => item.field === field).mainKey;
+        const mainKey = qualityOf("dateStyles").find((item) => item.field === field).mainKey;
         const rowStyles = scans.dateStyleRows.get(field);
         rowStyles.keys.forEach((key, position) => {
           if (key !== mainKey) add("dateStyle", rowStyles.indexes[position], field);
@@ -1209,10 +1211,10 @@ function buildCheckupSummary() {
         break;
       }
       case "lookAlike":
-        checkupLookAlikeRows(field, scans).forEach((index) => add("lookAlike", index, field));
+        getQualityLookAlikeRows(field).forEach((index) => add("lookAlike", index, field));
         break;
       case "parseWarnings": {
-        const lines = new Set(state.parseWarnings.map((warning) => warning.row).filter((line) => line !== null));
+        const lines = new Set(qualityOf("parseWarnings").map((warning) => warning.row).filter((line) => line !== null));
         const seen = new Set();
         state.rows.forEach((row, index) => {
           const line = getSourceRowNumber(row);
@@ -1729,6 +1731,12 @@ function getQualityLookAlikeRows(field) {
   const layer = getQualityLayer();
   if (!layer) return checkupLookAlikeRows(field, state.formatScans);
   let indexes = layer.lookAlikeRows.get(field);
+  if (!indexes && sameCountedWritings(field)) {
+    // A1: a cell counts as in the whole file, so the rows are the whole file's without the left-out
+    // ones (no row read).
+    indexes = checkupLookAlikeRows(field, state.formatScans).filter((index) => !layer.excluded.has(index));
+    layer.lookAlikeRows.set(field, indexes);
+  }
   if (!indexes) {
     const { edgeTexts, invisibleOnlyTexts, groupOf, groups } = getQualityWritings(field);
     indexes = [];
@@ -1742,6 +1750,26 @@ function getQualityLookAlikeRows(field) {
     layer.lookAlikeRows.set(field, indexes);
   }
   return indexes;
+}
+
+// v3.4.1 (A1): whether every cell counts for 写法不一样 on the rows in analysis as it does in the whole
+// file: the same writings object, or the same groups (members), the same main writing of each, the
+// same edge texts and invisible-only texts (all isCountedWriting() reads).
+function sameCountedWritings(field) {
+  const base = readFieldWritings(state.rows, field, state.formatScans);
+  const mine = getQualityWritings(field);
+  if (mine === base) return true;
+  if (mine.invisibleOnlyTexts !== base.invisibleOnlyTexts || mine.edgeTexts.size !== base.edgeTexts.size || mine.groups.length !== base.groups.length) return false;
+  for (const raw of mine.edgeTexts.keys()) {
+    if (!base.edgeTexts.has(raw)) return false;
+  }
+  return base.groups.every((group) => {
+    const position = mine.groupOf.get(group.variants[0].text);
+    const other = position === undefined ? null : mine.groups[position];
+    return Boolean(other) && other.variants.length === group.variants.length
+      && group.variants.every((variant) => mine.groupOf.get(variant.text) === position)
+      && lookAlikeMainText(other) === lookAlikeMainText(group);
+  });
 }
 
 // v3.4.1 (A3): the quality statistics of the counted rows from the whole file's kept sorted numbers

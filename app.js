@@ -1348,7 +1348,7 @@ function buildCheckupCardData(summary) {
         break;
       }
       case "dateStyle": {
-        const [first, ...rest] = item.fields.map((field) => state.dateStyles.find((entry) => entry.field === field));
+        const [first, ...rest] = item.fields.map((field) => qualityOf("dateStyles").find((entry) => entry.field === field));
         card.samples = first.styles.slice(1, 3).map((style) => ({ line: null, value: style.sample, form: "text" }));
         card.detail = {
           ...checkupLines(item.cells.filter((cell) => cell.field === first.field).map((cell) => cell.index), CHECKUP_LINE_LIMIT),
@@ -1362,7 +1362,7 @@ function buildCheckupCardData(summary) {
       case "lookAlike": {
         card.samples = item.cells.slice(0, 2).map((cell) => ({ line: checkupLineOf(cell.index), value: state.rows[cell.index][cell.field], form: "visible" }));
         const parts = item.fields.map((field) => {
-          const summaryOfField = state.lookAlikes.find((entry) => entry.field === field);
+          const summaryOfField = qualityOf("lookAlikes").find((entry) => entry.field === field);
           const group = summaryOfField.groups[0];
           if (group) {
             const main = lookAlikeMainText(group);
@@ -1475,44 +1475,35 @@ function renderCheckupCards(summary) {
 // ---- v3.4.0 commit 5: 其他发现 (F, C3) and 查过的项目 (R21) ----
 const CHECKUP_FINDING_LINE_LIMIT = 5;
 
-// C3: how a finding's rows meet the rows left out of the analysis: null (none), or { all, count,
-// lines, more } (all of them, or the ones left out).
-function checkupExcludedOf(indexes, excluded) {
-  if (!excluded.size || !indexes.length) return null;
-  const unique = [...new Set(indexes)];
-  const out = unique.filter((index) => excluded.has(index)).sort((a, b) => a - b);
-  if (!out.length) return null;
-  return { all: out.length === unique.length, count: out.length, ...checkupLines(out, CHECKUP_FINDING_LINE_LIMIT) };
-}
-
 // 其他发现: what the quality page found on every row that the checkup does not count, in the order
 // of F1; only figures, file rows and values (the words are written when drawn). Made with the
 // checkup counts (refreshCheckupSummary()), so a filter or a language switch reads no row. It scans
 // no column: the ID rows come with state.idDuplicates and the outlier rows are kept per profile
-// (checkupOutlierRows()), so leaving rows out or back in reads only those rows and the totals (C3).
+// (checkupOutlierRows()). v3.4.1: the findings count the rows in analysis (the quality layer), so the
+// rows left out are in none of them and no finding says they are left out (v3.4.0's half sentence, C3).
 function buildCheckupOtherData() {
   const rows = state.rows;
-  const excluded = getExcludedIndexSet();
+  const qualityProfiles = getQualityProfiles();
+  const rowTotal = getQualityRowCount();
   const totalSet = new Set(state.suspectedTotals.map((item) => item.index));
   const findings = [];
   // 编号重复: per ID field, its duplicate values' rows; "就是整行重复的…" when they are all duplicate rows.
   const duplicateRowSet = new Set((state.duplicateRowGroups || []).flat());
-  state.idDuplicates.filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0).forEach((item) => {
-    const sorted = state.idDuplicateRowIndexes.get(item.field) || [];
+  qualityOf("idDuplicates").filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0).forEach((item) => {
+    const sorted = qualityOf("idDuplicateRowIndexes").get(item.field) || [];
     findings.push({
       kind: "idDuplicate",
       field: item.field,
       values: item.duplicateValueCount,
       duplicateRows: sorted.length > 0 && sorted.every((index) => duplicateRowSet.has(index)),
-      ...checkupLines(sorted, CHECKUP_FINDING_LINE_LIMIT),
-      excluded: checkupExcludedOf(sorted, excluded)
+      ...checkupLines(sorted, CHECKUP_FINDING_LINE_LIMIT)
     });
   });
   // 整列为空 and 空值 (the blanks of the other columns), as the quality page counts them.
-  const emptyFields = state.profiles.filter((profile) => profile.typeKey !== "ignore" && rows.length > 0 && profile.missingCount === rows.length).map((profile) => profile.field);
-  const blankProfiles = state.profiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field));
+  const emptyFields = qualityProfiles.filter((profile) => profile.typeKey !== "ignore" && rowTotal > 0 && profile.missingCount === rowTotal).map((profile) => profile.field);
+  const blankProfiles = qualityProfiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field));
   const blankCount = blankProfiles.reduce((sum, profile) => sum + profile.missingCount, 0);
-  if (emptyFields.length) findings.push({ kind: "emptyColumns", fields: emptyFields, rows: rows.length, blanksBelow: blankCount > 0 });
+  if (emptyFields.length) findings.push({ kind: "emptyColumns", fields: emptyFields, rows: rowTotal, blanksBelow: blankCount > 0 });
   if (blankCount) {
     // On suspected total rows only? Then they are named; otherwise the two columns with the most.
     const blankRowsOf = (indexes) => {
@@ -1525,32 +1516,21 @@ function buildCheckupOtherData() {
       });
       return { cells, withBlanks };
     };
-    const onTotals = blankRowsOf([...totalSet]);
-    const onExcluded = blankRowsOf([...excluded]);
+    const onTotals = blankRowsOf([...totalSet].filter((index) => !isQualityExcluded(index)));
     const top = blankProfiles.map((profile) => ({ field: profile.field, count: profile.missingCount })).sort((a, b) => b.count - a.count).slice(0, 2);
     findings.push({
       kind: "blanks",
       count: blankCount,
       totalLines: onTotals.cells === blankCount ? onTotals.withBlanks.sort((a, b) => a - b).map(checkupLineOf).filter((line) => line !== null) : null,
-      top,
-      excluded: onExcluded.cells ? { all: onExcluded.cells === blankCount, count: onExcluded.withBlanks.length, ...checkupLines(onExcluded.withBlanks.sort((a, b) => a - b), CHECKUP_FINDING_LINE_LIMIT) } : null
+      top
     });
   }
   // “无 / -” (the second tier of placeholder spellings, not treated as blank, columns not ignored).
-  const maybe = state.placeholders.filter((entry) => entry.tier !== "common" && !entry.confirmed && !entry.fieldIgnored);
+  const maybe = qualityOf("placeholders").filter((entry) => entry.count > 0 && entry.tier !== "common" && !entry.confirmed && !entry.fieldIgnored);
   if (maybe.length) {
-    const total = maybe.reduce((sum, entry) => sum + entry.count, 0);
-    const out = [];
-    let outCells = 0;
-    excluded.forEach((index) => {
-      const count = maybe.filter((entry) => placeholderKey(rows[index][entry.field]) === entry.key).length;
-      outCells += count;
-      if (count) out.push(index);
-    });
     findings.push({
       kind: "maybe",
-      entries: maybe.map((entry) => ({ field: entry.field, key: entry.key, count: entry.count })),
-      excluded: outCells ? { all: outCells === total, count: out.length, ...checkupLines(out.sort((a, b) => a - b), CHECKUP_FINDING_LINE_LIMIT) } : null
+      entries: maybe.map((entry) => ({ field: entry.field, key: entry.key, count: entry.count }))
     });
   }
   // 偏大或偏小: the quality page's statistics, read as listOutlierRows() reads them.
@@ -1564,7 +1544,9 @@ function buildCheckupOtherData() {
     const found = checkupOutlierRows(profile, stat, state.formatScans);
     high += found.high;
     low += found.low;
-    found.indexes.forEach((index) => outlierRows.push(index));
+    found.indexes.forEach((index) => {
+      if (!isQualityExcluded(index)) outlierRows.push(index);
+    });
     outlierParts.push({ field: stat.field, count: stat.outlierCount });
   });
   if (outlierParts.length) {
@@ -1573,21 +1555,20 @@ function buildCheckupOtherData() {
       kind: "outliers",
       parts: outlierParts,
       direction: low === 0 ? "high" : high === 0 ? "low" : "both",
-      totalRows: unique.every((index) => totalSet.has(index)) ? unique.length : 0,
-      excluded: checkupExcludedOf(unique, excluded)
+      totalRows: unique.every((index) => totalSet.has(index)) ? unique.length : 0
     });
   }
   // 写着合计但对不上 (R7): the labelled rows of the last check that are not suspected totals.
   const checked = state.profiles.some((profile) => profile.typeKey === "numeric");
   const unmatched = checked ? (state.suspectedTotalLabelIndexes || []).filter((index) => !totalSet.has(index)).sort((a, b) => a - b) : [];
   if (unmatched.length) {
-    findings.push({ kind: "labelMismatch", count: unmatched.length, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT), excluded: checkupExcludedOf(unmatched, excluded) });
+    findings.push({ kind: "labelMismatch", count: unmatched.length, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT) });
   }
-  if (state.constantFields.length) {
-    findings.push({ kind: "constant", fields: state.constantFields.map((item) => ({ field: item.field, value: item.value, missingCount: item.missingCount })) });
+  if (qualityOf("constantFields").length) {
+    findings.push({ kind: "constant", fields: qualityOf("constantFields").map((item) => ({ field: item.field, value: item.value, missingCount: item.missingCount })) });
   }
-  if (state.numericLooking.length) {
-    findings.push({ kind: "numericLooking", items: state.numericLooking.map((item) => ({ field: item.field, valueCount: item.valueCount, numericCount: item.numericCount })) });
+  if (qualityOf("numericLooking").length) {
+    findings.push({ kind: "numericLooking", items: qualityOf("numericLooking").map((item) => ({ field: item.field, valueCount: item.valueCount, numericCount: item.numericCount })) });
   }
   const conflicts = buildNumberConversionSummary(state.profiles).filter((item) => item.conflictUnits.length);
   if (conflicts.length) findings.push({ kind: "unitConflict", items: conflicts.map((item) => ({ field: item.field, units: item.conflictUnits.map((unit) => unit.unit) })) });
@@ -1687,7 +1668,8 @@ function buildCheckupHandledData() {
     const indexes = getExcludedRowsOf(kind);
     if (indexes.length) data[kind] = checkupExclusionFacts(kind, indexes);
   });
-  const confirmed = state.placeholders.filter((entry) => entry.confirmed);
+  // v3.4.1: the cells of the rows in analysis (a spelling only the left-out rows hold has count 0).
+  const confirmed = qualityOf("placeholders").filter((entry) => entry.confirmed && entry.count);
   if (confirmed.length) {
     // Each spelling once, by its first row (ties: the order of the quality page's list).
     const firsts = new Map();
@@ -1760,7 +1742,7 @@ function copyPlaceholderConfirmations() {
 
 // The cells treated as blank now (every confirmed spelling).
 function countTreatedCells() {
-  return state.placeholders.filter((entry) => entry.confirmed).reduce((sum, entry) => sum + entry.count, 0);
+  return qualityOf("placeholders").filter((entry) => entry.confirmed).reduce((sum, entry) => sum + entry.count, 0);
 }
 
 // The confirmations become target (field -> keys) from the first screen: updatePlaceholderConfirmations()
@@ -3376,19 +3358,6 @@ function hasCleanIdField() {
   return state.idDuplicates.some((item) => !item.mostlyRepeated);
 }
 
-// Missing values in the left-out rows, counted as state.totalMissing counts them: every field
-// (ignored ones too), with the placeholder keys each profile was built with.
-function countExcludedMissing() {
-  let count = 0;
-  getExcludedIndexSet().forEach((index) => {
-    const row = state.rows[index];
-    state.profiles.forEach((profile) => {
-      if (isMissingOrConfirmed(row[profile.field], profile.confirmedKeys)) count += 1;
-    });
-  });
-  return count;
-}
-
 // The quality page's parts that follow the rows left out. v3.4.1: the note on top says which rows the
 // checks below leave out, and the heading's aside says they count the rows in analysis.
 function renderExclusionControls() {
@@ -3579,14 +3548,6 @@ function findProblemViewButton(category) {
   if (!category || typeof dom.qualitySection.querySelector !== "function") return null;
   const index = state.problemCategories.findIndex((item) => isSameProblemCategory(item, category));
   return index < 0 ? null : dom.qualitySection.querySelector(`button[data-problem-index="${index}"]`);
-}
-
-// v3.1.0: "（不计入分析）" after the note of a left-out row, in the viewer and in 导出这一类.
-// Called once per listed row: a pair read with Lpick(), no L().
-const EXCLUDED_NOTE_SUFFIX = Lp("（不计入分析）", " (excluded from analysis)");
-
-function markExcludedNote(item, excluded) {
-  return item.index !== null && excluded.has(item.index) ? `${item.note || ""}${Lpick(EXCLUDED_NOTE_SUFFIX)}` : item.note;
 }
 
 // v3.4.1 (I): the strip above the problem rows of 疑似合计 / 整行重复: what leaving the rows out does,

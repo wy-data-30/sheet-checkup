@@ -1089,25 +1089,6 @@ function formatEnglishFields(fields) {
   return formatEnglishList(fields.map((field) => `“${field}”`));
 }
 
-// The half sentence of C3: a finding whose rows are all, or partly, left out of the analysis.
-// excluded: { all, count, lines, more }.
-function formatCheckupExcludedPart(excluded) {
-  if (excluded.all) {
-    return excluded.count === 1
-      ? L("这一行已不计入分析", "this row is left out of the analysis")
-      : L("这些行已不计入分析", "these rows are left out of the analysis");
-  }
-  const lines = excluded.lines.map(formatInteger);
-  return L(
-    `其中${formatCheckupLines(lines, excluded.more)}已不计入分析`,
-    `${formatCheckupLines(lines, excluded.more)} ${lines.length === 1 && !excluded.more ? "is" : "are"} left out of the analysis`
-  );
-}
-
-function withCheckupExcluded(note, excluded) {
-  return excluded ? L(`${note}；${formatCheckupExcludedPart(excluded)}`, `${note}; ${formatCheckupExcludedPart(excluded)}`) : note;
-}
-
 // 偏大 / 偏小 / 偏大或偏小 (R15: no 明显).
 const CHECKUP_OUTLIER_WORDS = Lp({ high: "偏大的值", low: "偏小的值", both: "偏大或偏小的值" }, { high: "high", low: "low", both: "high or low" });
 
@@ -1117,7 +1098,7 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     const lines = formatCheckupLines(item.lines.map(formatInteger), item.more);
     return {
       title: L(`「${item.field}」有 ${formatInteger(item.values)} 个值重复出现`, item.values === 1 ? `1 value repeats in “${item.field}”` : `${formatInteger(item.values)} values repeat in “${item.field}”`),
-      note: withCheckupExcluded(item.duplicateRows ? L(`就是整行重复的${lines}`, `the duplicate ${lines}`) : L(`在${lines}`, `in ${lines}`), item.excluded)
+      note: item.duplicateRows ? L(`就是整行重复的${lines}`, `the duplicate ${lines}`) : L(`在${lines}`, `in ${lines}`)
     };
   },
   emptyColumns(item) {
@@ -1144,7 +1125,7 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
         `most in “${first.field}” (${formatInteger(first.count)}), then “${second.field}” (${formatInteger(second.count)})`
       );
     }
-    return { title: L(`空值 ${formatInteger(item.count)} 个`, enCount(item.count, "blank cell", "blank cells")), note: withCheckupExcluded(note, item.excluded) };
+    return { title: L(`空值 ${formatInteger(item.count)} 个`, enCount(item.count, "blank cell", "blank cells")), note };
   },
   maybe(item) {
     const note = L("可能就是正常内容，也可能表示没有填", "may be real content, or may mean blank");
@@ -1152,7 +1133,7 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
       const [{ field, key, count }] = item.entries;
       return {
         title: L(`「${field}」里有 ${formatInteger(count)} 个「${key}」`, count === 1 ? `1 cell in “${field}” says “${key}”` : `${formatInteger(count)} cells in “${field}” say “${key}”`),
-        note: withCheckupExcluded(note, item.excluded)
+        note
       };
     }
     const keys = [...new Set(item.entries.map((entry) => entry.key))];
@@ -1163,7 +1144,7 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
         `${formatInteger(columns)} 列里有 ${formatInteger(total)} 个${keys.map((key) => `「${key}」`).join("")}这类写法`,
         `${enCount(total, "cell", "cells")} in ${enCount(columns, "column", "columns")} say ${formatEnglishList(keys.map((key) => `“${key}”`))} or similar`
       ),
-      note: withCheckupExcluded(note, item.excluded)
+      note
     };
   },
   outliers(item) {
@@ -1187,14 +1168,14 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     const note = item.totalRows
       ? L("都在疑似合计行上，不一定是错误", item.totalRows === 1 ? "all on the possible total row, not necessarily wrong" : "all on possible total rows, not necessarily wrong")
       : L("按四分位距规则找出，不一定是错误", "found with the IQR rule, not necessarily wrong");
-    return { title, note: withCheckupExcluded(note, item.excluded) };
+    return { title, note };
   },
   labelMismatch(item) {
     const lines = formatCheckupLines(item.lines.map(formatInteger), item.more);
     const one = item.count === 1;
     return {
       title: L(`${lines}写着合计或小计`, `${capitalizeFirst(lines)} ${one ? "is labelled as a total" : "are labelled as totals"}`),
-      note: withCheckupExcluded(L("数字和上面的行对不上，按普通数据算", one ? "its numbers do not add up to the rows above, so it counts as data" : "their numbers do not add up to the rows above, so they count as data"), item.excluded)
+      note: L("数字和上面的行对不上，按普通数据算", one ? "its numbers do not add up to the rows above, so it counts as data" : "their numbers do not add up to the rows above, so they count as data")
     };
   },
   constant(item) {
