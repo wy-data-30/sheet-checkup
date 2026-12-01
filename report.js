@@ -15,6 +15,8 @@ const REPORT_FILTER_MAX_VALUES = 10;
 const REPORT_NO_FILTER_TEXT = Lp("未设置筛选，结果基于完整数据。", "No filters are set; the results use all the data.");
 
 const REPORT_QUALITY_SCOPE_TEXT = Lp("数据质量部分始终基于原始数据，不受筛选影响。", "The data quality part always uses the original data; filters do not change it.");
+// v3.4.1: the same sentence while rows are left out (the quality part counts the rows in analysis).
+const REPORT_QUALITY_SCOPE_EXCLUDED_TEXT = Lp("数据质量部分按计入分析的行算，不受筛选影响。", "The data quality part uses the rows in analysis; filters do not change it.");
 
 const REPORT_NO_CUSTOM_ANALYSIS = Lp("当前没有可导出的自定义分组分析结果。", "There is no breakdown by group to export yet.");
 
@@ -163,11 +165,11 @@ function buildProblemRowsCsvHeaders(fields) {
 // its file row, its note and the original value of every field ("" for a parse
 // warning without an imported row).
 function buildProblemRowsCsvContent(list, fields) {
-  // v3.1.0: a left-out row's note ends in （不计入分析）, as in the viewer.
-  const excluded = getExcludedIndexSet();
+  // v3.4.1: the lists hold no left-out row (they count the rows in analysis), so no note says
+  // （不计入分析） any more (v3.1.0 added it).
   return buildCsvTableContent(buildProblemRowsCsvHeaders(fields), list.items.map((item) => {
     const row = item.index === null ? null : state.rows[item.index];
-    return [item.line ?? "", markExcludedNote(item, excluded) || "", ...fields.map((field) => readCsvExportCell(row, field))];
+    return [item.line ?? "", item.note || "", ...fields.map((field) => readCsvExportCell(row, field))];
   }));
 }
 
@@ -555,7 +557,8 @@ function buildReportData(now = new Date()) {
   const analysisRows = getAnalysisRows();
   const qualityNumericStats = getQualityNumericStats();
   const activeProfiles = getActiveProfiles();
-  const fieldTypes = state.profiles.map((profile) => ({
+  // v3.4.1: types from the whole file, counts and examples from the rows in analysis (the quality layer).
+  const fieldTypes = getQualityProfiles().map((profile) => ({
     field: profile.field,
     // The names in the language of the export (in Chinese the same as profile.inferredType / type).
     inferredType: fieldTypeLabel(profile.inferredTypeKey),
@@ -593,7 +596,7 @@ function buildReportData(now = new Date()) {
   }));
 
   return {
-    version: "v3.4.0",
+    version: "v3.4.1",
     fileName: getReportSourceFileName(),
     sheetName: state.sourceSheetName || "",
     sourceType: state.sourceType || (state.sourceSheetName ? "excel" : "csv"),
@@ -623,14 +626,14 @@ function buildReportData(now = new Date()) {
     exclusions: buildReportExclusions(),
     fieldTypes,
     quality: {
-      totalMissing: state.totalMissing,
-      duplicateRows: state.duplicateRows,
-      parseWarningCount: state.parseWarnings.length,
-      parseWarnings: state.parseWarnings.slice(0, 50).map((warning) => ({
+      totalMissing: qualityOf("totalMissing"),
+      duplicateRows: qualityOf("duplicateRows"),
+      parseWarningCount: qualityOf("parseWarnings").length,
+      parseWarnings: qualityOf("parseWarnings").slice(0, 50).map((warning) => ({
         row: warning.row ?? "",
         message: formatParseWarning(warning)
       })),
-      missingByField: state.profiles.map((profile) => ({
+      missingByField: getQualityProfiles().map((profile) => ({
         field: profile.field,
         type: fieldTypeLabel(profile.typeKey),
         missingCount: profile.missingCount,
@@ -642,23 +645,23 @@ function buildReportData(now = new Date()) {
         lowerBound: formatFieldNumber(stat.field, stat.lowerBound),
         upperBound: formatFieldNumber(stat.field, stat.upperBound)
       })),
-      idDuplicates: state.idDuplicates.map((item) => ({
+      idDuplicates: qualityOf("idDuplicates").map((item) => ({
         ...item,
         values: item.values.map((value) => ({ ...value, rowNumbers: [...value.rowNumbers] }))
       })),
       placeholders: buildReportPlaceholders(),
-      numberConversions: buildNumberConversionSummary(state.profiles),
-      numericLooking: state.numericLooking.map((item) => ({ ...item, samples: [...item.samples] })),
+      numberConversions: buildNumberConversionSummary(getQualityProfiles()),
+      numericLooking: qualityOf("numericLooking").map((item) => ({ ...item, samples: [...item.samples] })),
       suspectedTotals: state.suspectedTotals.map((item) => ({ ...item, matches: item.matches.map((match) => ({ ...match, fields: [...match.fields] })) })),
       suspectedTotalsExcluded: state.exclusionSourceRows === state.rows ? state.excludedRows.suspectedTotal.length : 0,
       suspectedTotalExtras: getSuspectedTotalExtras(),
       excludedScope: countExcludedRows()
-        ? { totalRows: state.rows.length, excludedRows: countExcludedRows(), excludedMissing: countExcludedMissing() }
+        ? { totalRows: state.rows.length, excludedRows: countExcludedRows(), lines: [...getExcludedIndexSet()].sort((a, b) => a - b).map((index) => getSourceRowNumber(state.rows[index])) }
         : null,
-      formulaErrors: state.formulaErrors.map((item) => ({ ...item, byError: { ...item.byError }, lines: [...item.lines], fieldIgnored: getFieldProfile(item.field)?.typeKey === "ignore" })),
-      dateStyles: state.dateStyles.map((item) => ({ ...item, styles: item.styles.map((style) => ({ ...style })) })),
-      constantFields: state.constantFields.map((item) => ({ ...item })),
-      lookAlikes: state.lookAlikes.map((item) => ({ ...item, groups: item.groups.map((group) => ({ ...group, reasons: [...group.reasons], variants: group.variants.map((variant) => ({ ...variant })) })) }))
+      formulaErrors: qualityOf("formulaErrors").map((item) => ({ ...item, byError: { ...item.byError }, lines: [...item.lines], fieldIgnored: getFieldProfile(item.field)?.typeKey === "ignore" })),
+      dateStyles: qualityOf("dateStyles").map((item) => ({ ...item, styles: item.styles.map((style) => ({ ...style })) })),
+      constantFields: qualityOf("constantFields").map((item) => ({ ...item })),
+      lookAlikes: qualityOf("lookAlikes").map((item) => ({ ...item, groups: item.groups.map((group) => ({ ...group, reasons: [...group.reasons], variants: group.variants.map((variant) => ({ ...variant })) })) }))
     },
     numericStats,
     categoryStats,
@@ -688,16 +691,17 @@ function buildReportExclusions() {
 
 // Confirmed keys, and pending keys with the effect text of the quality page.
 function buildReportPlaceholders() {
+  const entries = qualityOf("placeholders");
   return {
-    confirmed: state.placeholders.filter((entry) => entry.confirmed).map((entry) => ({
+    confirmed: entries.filter((entry) => entry.confirmed).map((entry) => ({
       field: entry.field,
       key: entry.key,
       rawValues: [...entry.rawValues],
       count: entry.count,
       fieldIgnored: entry.fieldIgnored
     })),
-    pending: state.placeholders.filter((entry) => !entry.confirmed).map((entry) => {
-      const profile = getFieldProfile(entry.field);
+    pending: entries.filter((entry) => !entry.confirmed).map((entry) => {
+      const profile = getQualityProfile(entry.field);
       const preview = previewPlaceholderConfirmation(entry.field, [entry.key]);
       return {
         field: entry.field,
@@ -898,7 +902,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v3.4.0",
+    version: reportData.version || "v3.4.1",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Snapshots from before v2.2.0 have no header detection.
@@ -1136,7 +1140,8 @@ function buildHtmlReport(reportData, chartImages = []) {
   const exclusionsText = formatReportExclusions(reportData.exclusions);
   const noFilterText = formatReportNoFilterText(reportData.dataScale.rows, reportData.dataScale.excludedRows) || Lpick(REPORT_NO_FILTER_TEXT);
   const excludedScope = reportData.quality.excludedScope;
-  const qualityScopeText = excludedScope ? formatQualityScopeNote(excludedScope.totalRows, excludedScope.excludedRows, excludedScope.excludedMissing) : "";
+  // v3.4.1: the page's sentence; a snapshot from v3.1.0 to v3.4.0 has no file rows, so none are named.
+  const qualityScopeText = excludedScope ? formatQualityExcludedScope(excludedScope.excludedRows, Array.isArray(excludedScope.lines) ? excludedScope.lines : []) : "";
   const safeCharts = chartImages.filter((chart) => isSafeChartDataUrl(chart.dataUrl));
   const sampleSeparator = L("、", ", ");
   const sheetMeta = reportData.sheetName
@@ -1280,7 +1285,7 @@ function buildHtmlReport(reportData, chartImages = []) {
       ? buildHtmlReportTable(Lpick(REPORT_FILTER_HEADERS), reportData.filters.map((item) => [item.field, item.description]), Lpick(REPORT_NO_FILTER_TEXT))
       : `<p>${escapeHtml(noFilterText)}</p>`}${exclusionsText ? `
     <p>${escapeHtml(exclusionsText)}</p>` : ""}
-    <p>${escapeHtml(Lpick(REPORT_QUALITY_SCOPE_TEXT))}</p>
+    <p>${escapeHtml(Lpick(excludedScope ? REPORT_QUALITY_SCOPE_EXCLUDED_TEXT : REPORT_QUALITY_SCOPE_TEXT))}</p>
   </section>
   <section>
     <h2>${L("字段类型结果", "Column types")}</h2>
