@@ -14807,9 +14807,11 @@ function v341PageHashes(scope, skip = []) {
     const value = [el.innerHTML, el.textContent, el.value, el.classList?.contains?.("hidden") ? "hidden" : "", el.hidden].map((v) => (v === undefined ? null : String(v)));
     (skip.includes(id) ? skipped : elements)[id] = value;
   });
+  // The report hashes below were pinned on v3.4.0 (16f39a3), so the reports are built with that
+  // version; the version itself is the version test's ("public current version markers agree…").
   const reports = JSON.parse(scope.evaluate(`(() => {
     const shown = currentLanguage; const out = [];
-    for (const language of ["zh", "en"]) { currentLanguage = language; const data = buildReportData(new Date(2026, 10, 15, 9, 0, 0)); data.analysisTime = "T"; data.analysisTimeIso = "T"; data.exportTime = "T"; out.push(buildHtmlReport(data, [])); }
+    for (const language of ["zh", "en"]) { currentLanguage = language; const data = buildReportData(new Date(2026, 10, 15, 9, 0, 0)); data.analysisTime = "T"; data.analysisTimeIso = "T"; data.exportTime = "T"; data.version = "v3.4.0"; out.push(buildHtmlReport(data, [])); }
     currentLanguage = shown; return JSON.stringify(out);
   })()`));
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
