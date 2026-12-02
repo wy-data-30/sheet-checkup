@@ -9789,8 +9789,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // <details> block went, #dataSection went in before #schemaSection, and the placeholder note's
   // 数据预览 became “数据”里显示的值. That page was
   // 2ec59fd3…0c55; commit 2 inserted one line after #dataAreaNote (.data-go-to: 跳到第 N 行), nothing else.
-  // The value below is the old page with only these, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "6026308e846d6d2769a38ad4e9847ecd693fad7a04566ce8eea78995dccac774");
+  // That page was 6026308e…c774; commit 3 inserted one block before #dataTableWrap (#dataJumpBar to
+  // #dataJumpLive), nothing else. The value below is the old page with only these, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "6523fe2a53d5ff4fe199caf17be0219220ad9d17da5562b9f5755fb0ab463b81");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14873,7 +14874,9 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // v3.5.0: the data module took the place of the preview. The page hashes are 93dfc2a's with the seven
   // preview elements left out (the same six states, every other element byte for byte the same).
   const DATA_IDS = ["dataSection", "dataAreaNote", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage",
-    "dataGoToBefore", "dataGoToRow", "dataGoToAfter", "dataGoToButton", "dataGoToMessage"];
+    "dataGoToBefore", "dataGoToRow", "dataGoToAfter", "dataGoToButton", "dataGoToMessage",
+    "dataJumpBar", "dataJumpDot", "dataJumpKind", "dataJumpCategory", "dataJumpField", "dataJumpPosition", "dataJumpNote", "dataJumpPrev", "dataJumpNext", "dataJumpBack", "dataJumpClose",
+    "dataJumpExclusion", "dataJumpExclusionText", "dataJumpExclusionAction", "dataJumpMessage", "dataJumpLive"];
   const PINNED = [
     ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
     ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
@@ -16088,6 +16091,7 @@ test("v3.5.0 navigation: in its own row above 640 px each link gives 1 px of pad
 // A table the fake page can look into: querySelector() reads the cell from the table's HTML.
 function withFakeDataCells(scope) {
   put(scope.context, "__cells", { log: [], made: new Map() });
+  scope.evaluate('dom.dataJumpBar.scrollIntoView = (options) => { __cells.log.push("bar scroll " + JSON.stringify(options)); }');
   scope.evaluate(`dom.dataTable.querySelector = (selector) => {
     const match = /^td\\[data-row="(\\d+)"\\](?:\\[data-col="(\\d+)"\\])?$/.exec(selector);
     const [, row, col = "0"] = match;
@@ -16187,4 +16191,294 @@ test("v3.5.0 go to row: the box, its button and the words around it are static a
   assert.match(css, /@keyframes data-row-flash \{\s*0%, 35% \{ box-shadow: inset 0 0 0 100px rgba\(0, 104, 224, 0\.14\); \}/);
   const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("@media print {")));
   assert.match(reduced, /\.data-table tr\.is-flash td \{ animation: none; \}/);
+});
+// ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
+const jumpState = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.dataJump && { cardKind: state.dataJump.cardKind, category: state.dataJump.category, items: state.dataJump.items, rowCount: state.dataJump.rowCount, position: state.dataJump.position })"));
+const openCard = (scope, kind, at = {}) => scope.evaluate(`openDataJump(${JSON.stringify({ cardKind: kind, ...at })})`);
+const jumpBar = (scope) => ({
+  hidden: isHidden(scope, "dataJumpBar"), kind: textOf(scope, "dataJumpKind"), field: textOf(scope, "dataJumpField"), position: textOf(scope, "dataJumpPosition"), note: textOf(scope, "dataJumpNote"),
+  disabled: [scope.elements.get("dataJumpPrev").disabled, scope.elements.get("dataJumpNext").disabled], live: textOf(scope, "dataJumpLive")
+});
+// The outlined cell or row of the page drawn: [row index, column or "row"], and the marked ones.
+const markedCells = (scope) => {
+  const html = scope.elements.get("dataTable").innerHTML;
+  return {
+    current: [...html.matchAll(/<td data-row="(\d+)" data-col="(\d+)" class="is-problem is-current">/g)].map(([, row, col]) => `${row}:${col}`)
+      .concat([...html.matchAll(/<tr class="(?:is-excluded )?is-problem-row is-current-row"><td class="data-line">[^]*?<td data-row="(\d+)"/g)].map(([, row]) => `${row}:row`)),
+    all: [...html.matchAll(/<td data-row="(\d+)" data-col="(\d+)" class="is-problem(?: is-current)?">/g)].map(([, row, col]) => `${row}:${col}`)
+      .concat([...html.matchAll(/<tr class="(?:is-excluded )?is-problem-row(?: is-current-row)?"><td class="data-line">[^]*?<td data-row="(\d+)"/g)].map(([, row]) => `${row}:row`))
+  };
+};
+const CHECKUP_KIND_LIST = ["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder", "dateStyle", "lookAlike", "parseWarnings"];
+const JUMP_FILES = ["tests/fixtures/checkup/messy.csv", "tests/fixtures/checkup/messy-en.csv", "examples/sample-orders.csv", "examples/sample-orders-en.csv", "tests/fixtures/stage3/写法不一致.csv", "tests/fixtures/stage3/公式错误.xlsx", "tests/fixtures/field-inference-edge-cases.csv", "tests/fixtures/stage3/分区小计表.csv"];
+
+test("v3.5.0 jump: every card's places are the checkup's cells, in row then column order, and the rows named when not as many", async () => {
+  const seen = new Set();
+  const more = [];
+  for (const file of JUMP_FILES) {
+    const scope = await importRepoFile(file, { language: "zh" });
+    const kinds = JSON.parse(scope.evaluate("JSON.stringify(state.checkupSummary.kinds.map((item) => ({ kind: item.kind, cells: item.cells.map(({ index, field }) => [index, field]), rows: item.rows.length })))"));
+    const cards = JSON.parse(scope.evaluate("JSON.stringify(Object.fromEntries(state.checkupCards.map((card) => [card.kind, card.rows])))"));
+    const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
+    for (const { kind, cells, rows } of kinds) {
+      seen.add(kind);
+      assert.equal(openCard(scope, kind), true, `${file} ${kind}`);
+      const jump = jumpState(scope);
+      const expected = cells.slice().sort((a, b) => a[0] - b[0] || fields.indexOf(a[1]) - fields.indexOf(b[1]));
+      assert.deepEqual(jump.items.map(({ index, field }) => [index, field]), expected, `${file} ${kind}`);
+      assert.equal(jump.rowCount, rows);
+      assert.equal(cards[kind], rows, "the card's figure is the rows");
+      if (rows !== cells.length) more.push(`${path.basename(file)} ${kind} ${cells.length} ${rows}`);
+      assert.equal(jumpBar(scope).position, `第 1 / ${cells.length} 处${rows === cells.length ? "" : `（${rows} 行）`}`, `${file} ${kind}`);
+    }
+  }
+  assert.deepEqual([...seen].sort(), CHECKUP_KIND_LIST.slice().sort(), "all eight kinds");
+  assert.deepEqual(more, ["写法不一致.csv lookAlike 11 10", "公式错误.xlsx formulaError 7 5", "field-inference-edge-cases.csv dateStyle 10 7"]);
+});
+
+test("v3.5.0 jump: previous and next stop at the ends, open the place's page, mark its kind and say where it is, in both languages", async () => {
+  const scope = await importRepoFile("tests/fixtures/stage3/写法不一致.csv", { language: "zh" });
+  const log = withFakeDataCells(scope);
+  openCard(scope, "lookAlike");
+  const { items } = jumpState(scope);
+  const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
+  assert.equal(items.length, 11);
+  for (let at = 0; at < items.length; at += 1) {
+    const { index, field } = items[at];
+    const bar = jumpBar(scope);
+    const place = `${index}:${fields.indexOf(field)}`;
+    assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.disabled], [false, "同一个值，写法不一样", `「${field}」`, `第 ${at + 1} / 11 处（10 行）`, [at === 0, at === 10]]);
+    assert.deepEqual(markedCells(scope).current, [place]);
+    assert.deepEqual(markedCells(scope).all, items.map((item) => `${item.index}:${fields.indexOf(item.field)}`));
+    assert.deepEqual(log(), [`${place} scroll {"block":"center","inline":"center","behavior":"instant"}`, 'bar scroll {"block":"start","behavior":"instant"}', `${place} focus -1 {"preventScroll":true}`]);
+    const [line, value] = JSON.parse(scope.evaluate(`JSON.stringify([getSourceRowNumber(state.rows[${index}]), displayValue(state.rows[${index}][${JSON.stringify(field)}])])`));
+    assert.equal(bar.live, `第 ${line} 行「${field}」：${value || "（空值）"}，第 ${at + 1} / 11 处`);
+    assert.equal(bar.note, scope.evaluate(`listProblemRows({ kind: "lookAlike", field: ${JSON.stringify(field)} }).items.find((item) => item.index === ${index}).note`));
+    scope.evaluate("stepDataJump(1)");
+  }
+  assert.equal(jumpState(scope).position, 10, "no wrapping around");
+  assert.deepEqual(log(), []);
+  scope.evaluate('setInterfaceLanguage("en")');
+  const english = jumpBar(scope);
+  assert.deepEqual([english.kind, english.field, english.position], ["Same value, written differently", `“${items[10].field}”`, "11 of 11 (10 rows)"]);
+  scope.evaluate("stepDataJump(-1)");
+  const last = items[9];
+  assert.match(jumpBar(scope).live, new RegExp(`^Row \\d+, “${last.field}”: .*, 10 of 11$`));
+  for (let i = 0; i < 12; i += 1) scope.evaluate("stepDataJump(-1)");
+  assert.deepEqual([jumpState(scope).position, jumpBar(scope).disabled], [0, [true, false]]);
+  // Another page: the place's own.
+  const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  openCard(messy, "duplicateRows");
+  const rows = jumpState(messy).items.map((item) => item.index);
+  rows.forEach((index, at) => {
+    assert.equal(messy.evaluate("state.dataPage"), Math.floor(index / 50) + 1);
+    assert.deepEqual(markedCells(messy).current, [`${index}:row`]);
+    assert.deepEqual(markedCells(messy).all, rows.filter((row) => Math.floor(row / 50) === Math.floor(index / 50)).map((row) => `${row}:row`));
+    assert.equal(jumpBar(messy).field, "");
+    assert.match(jumpBar(messy).note, /^第 \d+ 组(（保留）)?$/);
+    assert.match(jumpBar(messy).live, new RegExp(`^第 \\d+ 行，第 ${at + 1} / 24 处$`));
+    messy.evaluate("stepDataJump(1)");
+  });
+  // A place given opens there: a cell, a row.
+  openCard(messy, "duplicateRows", { index: rows[7], field: "门店" });
+  assert.equal(jumpState(messy).position, 7);
+  const conversion = JSON.parse(messy.evaluate('JSON.stringify(buildDataJumpItems("conversion", null))'));
+  openCard(messy, "conversion", conversion[5]);
+  assert.equal(jumpState(messy).position, 5);
+  assert.equal(openCard(messy, "formulaError"), false, "no such kind here");
+  assert.equal(jumpState(messy).position, 5, "nothing changed");
+});
+
+test("v3.5.0 jump: a quality category's places are its list's rows in row order, with the cell the list points at; a row with two reading issues is one place", async () => {
+  let categories = 0;
+  for (const file of JUMP_FILES) {
+    const scope = await importRepoFile(file, { language: "zh" });
+    const all = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories.map((category) => ({ category, items: listProblemRows(category).items.map(({ index, highlightField }) => ({ index, highlightField })) })))"));
+    for (const { category, items } of all) {
+      const opened = scope.evaluate(`openDataJump({ category: ${JSON.stringify(category)} })`);
+      const wholeRow = ["suspectedTotal", "duplicateRows", "parseWarnings"].includes(category.kind);
+      const indexes = [...new Set(items.map((item) => item.index).filter((index) => index !== null))].sort((a, b) => a - b);
+      assert.equal(opened, indexes.length > 0, `${file} ${category.kind}`);
+      if (!opened) continue;
+      categories += 1;
+      assert.deepEqual(jumpState(scope).items, indexes.map((index) => ({ index, field: wholeRow ? null : category.field })), `${file} ${JSON.stringify(category)}`);
+      assert.equal(jumpState(scope).cardKind, null);
+      // The select names the category; there is no 这张卡片的全部 without a card.
+      const at = all.findIndex((entry) => entry.category === category);
+      assert.equal(scope.elements.get("dataJumpCategory").value, String(at));
+      assert.doesNotMatch(scope.elements.get("dataJumpCategory").innerHTML, /这张卡片的全部/);
+      assert.equal(textOf(scope, "dataJumpKind"), "");
+    }
+  }
+  assert.ok(categories > 40, String(categories));
+  const twice = await importCsvFile("甲,乙\r\n1,2\r\n3\r\n4,5\r\n", "warn.csv");
+  twice.evaluate("state.parseWarnings = [...state.parseWarnings, { ...state.parseWarnings[0] }]");
+  assert.equal(twice.evaluate('listProblemRows({ kind: "parseWarnings" }).items.length'), 2);
+  twice.evaluate('openDataJump({ category: { kind: "parseWarnings" } })');
+  assert.deepEqual(jumpState(twice).items, [{ index: 1, field: null }]);
+  assert.equal(jumpBar(twice).note.split("第 3 行").length, 3, "both notes");
+});
+
+test("v3.5.0 jump: the select changes the category, everything on the card comes first; × closes, 回到体检结果 goes to the card and flashes it", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  openCard(scope, "conversion");
+  const options = () => [...scope.elements.get("dataJumpCategory").innerHTML.matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map(([, value, selected, text]) => [value, Boolean(selected), text]);
+  const labels = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories.map(formatProblemCategoryLabel))"));
+  assert.deepEqual(options(), [["", true, "这张卡片的全部"], ...labels.map((label, index) => [String(index), false, label])]);
+  const at = labels.findIndex((label) => label.startsWith("认不出的数字或日期 · 金额"));
+  scope.evaluate(`selectDataJumpCategory("${at}")`);
+  // Contract 28: the list counts the spellings the card leaves to 像是空值的写法 (23 and 14 here).
+  assert.equal(jumpState(scope).items.length, 23);
+  assert.deepEqual(options().filter(([, selected]) => selected), [[String(at), true, labels[at]]]);
+  assert.equal(textOf(scope, "dataJumpKind"), "");
+  scope.evaluate('selectDataJumpCategory("")');
+  assert.equal(jumpState(scope).items.length, 22);
+  assert.equal(textOf(scope, "dataJumpKind"), "认不出的数字或日期");
+  scope.evaluate('selectDataJumpCategory("999")');
+  assert.equal(jumpState(scope).items.length, 22);
+  const page = scope.evaluate("state.dataPage");
+  scope.evaluate("closeDataJump()");
+  assert.deepEqual([jumpState(scope), isHidden(scope, "dataJumpBar"), scope.evaluate("state.dataPage"), textOf(scope, "dataJumpLive")], [null, true, page, ""]);
+  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-problem|is-current/);
+  openCard(scope, "conversion");
+  scope.evaluate('globalThis.__back = []; flashCheckupCard = (card) => __back.push(card.id); globalThis.__getElement = document.getElementById; document.getElementById = (id) => id.startsWith("checkupCard-") ? { id, scrollIntoView(options) { __back.push(JSON.stringify(options)); } } : __getElement.call(document, id)');
+  scope.evaluate("backFromDataJump()");
+  assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(__back)")), scope.evaluate("document.body.dataset.module")], [['{"block":"start"}', "checkupCard-conversion"], "overviewSection"]);
+  // The card is in 已处理: the top of the first screen, no card.
+  openCard(scope, "placeholder");
+  scope.evaluate("__back.length = 0; confirmAllCommonPlaceholders(); backFromDataJump()");
+  assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(__back)")), scope.evaluate("document.body.dataset.module")], [[], "overviewSection"]);
+});
+
+test("v3.5.0 jump: 不计入分析 under the bar, then 已不计入分析 · 撤销 and 这一类都处理了; 撤销 goes back to the place", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  openCard(scope, "duplicateRows");
+  for (let i = 0; i < 9; i += 1) scope.evaluate("stepDataJump(1)");
+  const before = { jump: jumpState(scope), bar: jumpBar(scope), page: scope.evaluate("state.dataPage") };
+  const strip = () => [isHidden(scope, "dataJumpExclusion"), textOf(scope, "dataJumpExclusionText"), scope.elements.get("dataJumpExclusionAction").innerHTML];
+  const click = (on) => scope.evaluate(`handleDataJumpExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "${on}" } }) } })`);
+  assert.deepEqual(strip(), [false, "多出来的 12 行可以不计入分析：求和、平均值和图表都不再算它们，原表不变。", '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="true" data-exclusion-place="data">多出来的 12 行不计入分析</button>']);
+  click(true);
+  assert.equal(scope.evaluate("countExcludedRows()"), 12);
+  assert.deepEqual(jumpState(scope).items, []);
+  assert.match(strip()[1], /^第 [\d、]+ 行等?已不计入分析。$/);
+  assert.match(strip()[2], /data-exclusion-on="false" data-exclusion-place="data">撤销<\/button>$/);
+  const bar = jumpBar(scope);
+  assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.note], [false, "整行重复", "", "这一类都处理了。", ""]);
+  assert.deepEqual(["dataJumpCategory", "dataJumpPrev", "dataJumpNext", "dataJumpBack", "dataJumpClose"].map((id) => isHidden(scope, id)), [true, true, true, false, false]);
+  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-problem/);
+  assert.equal(scope.evaluate("state.dataPage"), before.page, "the page stays");
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(jumpBar(scope).position, "All of these are handled.");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  scope.evaluate("state.dataPage = 1");
+  click(false);
+  assert.deepEqual({ jump: jumpState(scope), bar: jumpBar(scope), page: scope.evaluate("state.dataPage") }, before);
+  // A field draft waiting: refused under the bar, nothing changes.
+  scope.evaluate('stageFieldTypeChange("门店", "ignore")');
+  click(true);
+  assert.equal(scope.evaluate("countExcludedRows()"), 0);
+  assert.equal(textOf(scope, "dataJumpMessage"), scope.evaluate("Lpick(EXCLUSION_DRAFT_REFUSAL)"));
+  // Left out from somewhere else: the same.
+  scope.evaluate('stageFieldTypeChange("门店", getFieldProfile("门店").typeKey)');
+  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", true)'), true);
+  assert.equal(jumpBar(scope).position, "这一类都处理了。");
+  // A total: the strip of the suspected totals; a cell kind has none.
+  const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  openCard(orders, "suspectedTotal");
+  assert.equal(textOf(orders, "dataJumpExclusionText"), "这 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。");
+  orders.evaluate('handleDataJumpExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "suspectedTotal", exclusionOn: "true" } }) } })');
+  assert.equal(textOf(orders, "dataJumpExclusionText"), "第 44 行已不计入分析。");
+  openCard(orders, "dateStyle");
+  assert.equal(isHidden(orders, "dataJumpExclusion"), true);
+});
+
+test("v3.5.0 jump: the problem-row viewer's strip is as it was, byte for byte", async () => {
+  // Pinned on e364265 (before the strip's builder was shared).
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  const strip = () => [isHidden(scope, "problemRowsExclusion"), textOf(scope, "problemRowsExclusionText"), scope.elements.get("problemRowsExclusionAction").innerHTML];
+  scope.evaluate('openProblemView({ kind: "duplicateRows" })');
+  assert.deepEqual(strip(), [false, "多出来的 12 行可以不计入分析：求和、平均值和图表都不再算它们，原表不变。", '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="true" data-exclusion-place="viewer">多出来的 12 行不计入分析</button>']);
+  scope.evaluate('handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "true", exclusionPlace: "viewer" } }) } })');
+  assert.match(strip()[1], /^第 [\d、]+ 行等?已不计入分析。$/);
+  assert.equal(strip()[2], '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="false" data-exclusion-place="viewer">撤销</button>');
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(strip()[2], '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="false" data-exclusion-place="viewer">Undo</button>');
+  scope.evaluate('setInterfaceLanguage("zh"); setRowExclusion("duplicateRows", false); openProblemView(state.problemCategories.find((item) => item.kind === "conversion"))');
+  assert.deepEqual(strip(), [true, "", ""]);
+});
+
+test("v3.5.0 jump: a rebuild takes the places again and keeps the ordinal, or the last one; a filter and a language take nothing again; imports close the bar", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh", count: ["buildDataJumpItems"] });
+  openCard(scope, "conversion");
+  for (let i = 0; i < 20; i += 1) scope.evaluate("stepDataJump(1)");
+  assert.deepEqual([jumpState(scope).position, jumpState(scope).items.length], [20, 22]);
+  scope.calls();
+  // A filter: the same bar, no place taken again.
+  const before = JSON.stringify([jumpState(scope), jumpBar(scope), scope.evaluate("state.dataPage"), scope.elements.get("dataTable").innerHTML]);
+  applyFilterState(scope, { category: { field: "门店", values: [] } });
+  assert.equal(JSON.stringify([jumpState(scope), jumpBar(scope), scope.evaluate("state.dataPage"), scope.elements.get("dataTable").innerHTML]), before);
+  scope.evaluate("clearAllFilters()");
+  // A language: only words.
+  scope.evaluate("globalThis.__items = state.dataJump.items");
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(scope.evaluate("state.dataJump.items === __items"), true);
+  assert.equal(jumpBar(scope).note, `Not recognized as a ${jumpState(scope).items[20].field === "日期" ? "date" : "number"}`);
+  scope.evaluate('setInterfaceLanguage("zh")');
+  assert.equal(JSON.stringify([jumpState(scope), jumpBar(scope), scope.evaluate("state.dataPage"), scope.elements.get("dataTable").innerHTML]), before);
+  assert.equal(scope.calls().buildDataJumpItems, 0);
+  // A type change that leaves 8 of the 22: the last one, the page as it was, the 金额 cells unmarked.
+  const page = scope.evaluate("state.dataPage");
+  scope.evaluate('stageFieldTypeChange("金额", "category"); applyFieldConfiguration()');
+  assert.equal(scope.calls().buildDataJumpItems, 1);
+  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position, jumpBar(scope).position, scope.evaluate("state.dataPage")], [8, 7, "第 8 / 8 处", page]);
+  assert.ok(jumpState(scope).items.every((item) => item.field === "日期"));
+  // Back to the automatic types: the ordinal the user was at.
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position], [22, 20]);
+  // Treated as blank: the placeholder card has none left.
+  openCard(scope, "placeholder");
+  scope.evaluate("confirmAllCommonPlaceholders()");
+  assert.deepEqual([jumpState(scope).items.length, jumpBar(scope).position], [0, "这一类都处理了。"]);
+  // A new import, and a commit of its own, close the bar and clear its message.
+  openCard(scope, "conversion");
+  scope.evaluate('setDataJumpMessage("x"); commitTabularData(state.fields.slice(), state.rows.slice(), "again.csv", state.activeImportId)');
+  assert.deepEqual([jumpState(scope), isHidden(scope, "dataJumpBar"), textOf(scope, "dataJumpMessage")], [null, true, ""]);
+  openCard(scope, "conversion");
+  scope.evaluate("beginImport()");
+  assert.deepEqual([jumpState(scope), isHidden(scope, "dataJumpBar"), scope.elements.get("dataTable").innerHTML], [null, true, ""]);
+});
+
+test("v3.5.0 jump: the bar is static, bound and in both languages; its words use no old word", () => {
+  const html = indexHtmlSource();
+  const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="schemaSection"'));
+  assertInOrder(data, ['<div class="data-go-to">', '<div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看">', '<strong id="dataJumpKind"></strong>', '<select id="dataJumpCategory" aria-label="问题类别"></select>', '<span id="dataJumpField"></span>',
+    '<span id="dataJumpPosition" class="data-jump-position"></span>', '<span id="dataJumpNote" class="data-jump-note"></span>', ">‹ 上一处</button>", ">下一处 ›</button>", ">回到体检结果</button>", 'aria-label="关闭">×</button>',
+    '<div id="dataJumpExclusion" class="problem-rows-exclusion hidden">', '<p id="dataJumpMessage" class="data-jump-message" role="status"></p>', '<p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>', '<div id="dataTableWrap"']);
+  const script = repoFile("script.js");
+  for (const line of ['dom.dataJumpPrev.addEventListener("click", () => stepDataJump(-1));', 'dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));', 'dom.dataJumpBack.addEventListener("click", backFromDataJump);', 'dom.dataJumpClose.addEventListener("click", closeDataJump);',
+    'dom.dataJumpCategory.addEventListener("change", () => selectDataJumpCategory(dom.dataJumpCategory.value));', 'dom.dataJumpExclusion.addEventListener("click", handleDataJumpExclusionClick);']) assert.ok(script.includes(line), line);
+  const scope = createScriptContext();
+  const hits = [];
+  for (const [call, zh, en] of [
+    ["formatDataJumpPosition(3, 12, 12)", "第 3 / 12 处", "3 of 12"], ["formatDataJumpPosition(1, 11, 10)", "第 1 / 11 处（10 行）", "1 of 11 (10 rows)"], ["formatDataJumpPosition(1, 2, 1)", "第 1 / 2 处（1 行）", "1 of 2 (1 row)"], ["formatDataJumpPosition(1000, 12345, 12345)", "第 1,000 / 12,345 处", "1,000 of 12,345"],
+    ['formatDataJumpLive(47, "基本工资", "N/A", 3, 12)', "第 47 行「基本工资」：N/A，第 3 / 12 处", "Row 47, “基本工资”: N/A, 3 of 12"], ['formatDataJumpLive(47, null, "", 3, 12)', "第 47 行，第 3 / 12 处", "Row 47, 3 of 12"], ['formatDataJumpLive(null, "x", "", 1, 1)', "没有行号的一行「x」：（空值），第 1 / 1 处", "A row without a number, “x”: (Blank), 1 of 1"],
+    ["Lpick(DATA_JUMP_WHOLE_CARD)", "这张卡片的全部", "Everything on this card"], ["Lpick(DATA_JUMP_HANDLED)", "这一类都处理了。", "All of these are handled."],
+    ["formatDataRowNumberNeeded()", "请填一个行号，比如 25。", "Enter a row number, such as 25."]
+  ]) {
+    scope.evaluate('setInterfaceLanguage("zh")');
+    assert.equal(scope.evaluate(call), zh);
+    scope.evaluate('setInterfaceLanguage("en")');
+    assert.equal(scope.evaluate(call), en);
+    findOldInterfaceWords("v3.5.0 jump", zh, hits);
+    if (HAN_SPACE_HAN.test(zh)) hits.push(zh);
+    if (/["']|\bcategor(y|ies)\b|\bempty\b|n['’]t\b|\b1 rows\b/i.test(withoutQuoted(en))) hits.push(en);
+  }
+  assert.deepEqual(hits, []);
+  const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
+  assert.deepEqual(["data.jump", "data.jumpCategory", "data.jumpPrev", "data.jumpNext", "data.jumpBack", "data.jumpClose"].map((key) => english[key]), ["One place at a time", "Kind of problem", "‹ Previous", "Next ›", "Back to Checkup", "Close"]);
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(css, /\n\.data-table td\.is-problem,\n\.data-table tr\.is-problem-row td \{\n  background: #e6f0fd;/);
+  assert.match(cssRule(css, ".data-table td.is-current"), /box-shadow: inset 0 0 0 2px var\(--primary\);/);
+  assert.match(cssRule(css, ".data-table tr.is-current-row td"), /box-shadow: inset 0 2px 0 var\(--primary\), inset 0 -2px 0 var\(--primary\);/);
 });

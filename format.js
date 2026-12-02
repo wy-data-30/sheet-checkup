@@ -157,6 +157,12 @@ const I18N_EN = Object.freeze({
   "data.title": "Data",
   "data.tableWrap": "Data table, scrolls both ways",
   "data.goTo": "Go",
+  "data.jump": "One place at a time",
+  "data.jumpCategory": "Kind of problem",
+  "data.jumpPrev": "‹ Previous",
+  "data.jumpNext": "Next ›",
+  "data.jumpBack": "Back to Checkup",
+  "data.jumpClose": "Close",
   "pager.first": "First",
   "pager.prev": "Previous",
   "pager.next": "Next",
@@ -643,6 +649,32 @@ function formatDataRowNotFound(line) {
 
 function formatDataRowNumberNeeded() {
   return L("请填一个行号，比如 25。", "Enter a row number, such as 25.");
+}
+
+// v3.5.0 commit 3 (口径 C): the bar that goes from one place of a kind to the next. A place is a cell
+// (a row for the kinds of whole rows); the rows are named when they are not as many.
+const DATA_JUMP_WHOLE_CARD = Lp("这张卡片的全部", "Everything on this card");
+const DATA_JUMP_HANDLED = Lp("这一类都处理了。", "All of these are handled.");
+// The quality page's kinds without a card.
+const DATA_JUMP_KIND_NAMES = Object.freeze({
+  missing: Lp("空值", "Blanks"),
+  outlier: Lp("偏大或偏小的值", "Unusually high or low values"),
+  idDuplicate: Lp("编号重复", "Duplicate IDs")
+});
+
+function formatDataJumpPosition(position, count, rowCount) {
+  return L(
+    `第 ${formatInteger(position)} / ${formatInteger(count)} 处${rowCount === count ? "" : `（${formatInteger(rowCount)} 行）`}`,
+    `${formatInteger(position)} of ${formatInteger(count)}${rowCount === count ? "" : ` (${enCount(rowCount, "row", "rows")})`}`
+  );
+}
+
+// What a screen reader says at a place; field is null for a whole row.
+function formatDataJumpLive(line, field, value, position, count) {
+  return L(
+    `${line === null ? "没有行号的一行" : `第 ${line} 行`}${field === null ? "" : `「${field}」：${value || "（空值）"}`}，第 ${formatInteger(position)} / ${formatInteger(count)} 处`,
+    `${line === null ? "A row without a number" : `Row ${line}`}${field === null ? "" : `, “${field}”: ${value || "(Blank)"}`}, ${formatInteger(position)} of ${formatInteger(count)}`
+  );
 }
 
 // v3.5.0: the 数据 table's own words, read once per draw (Lpick), never per row.

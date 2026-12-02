@@ -113,6 +113,12 @@ const state = {
   // File row → index into the rows of the 数据 module, made when 跳到第 N 行 is first used (not on
   // import) and forgotten with the import.
   dataRowIndex: null,
+  // The bar of the 数据 module that goes from place to place (口径 C), or null: { cardKind (the card it
+  // was opened from, or null), category (a problem category, or null for everything on the card),
+  // items [{ index, field (null: the whole row) }] in row then column order, rowCount, marks (index →
+  // the fields to mark, null for the row), position, wanted (the last place the user went to; a
+  // shorter list shows its last place, and a list that grows back goes back to it), notes }.
+  dataJump: null,
   // listProblemCategories() as of the last renderQuality(): the 查看 buttons carry an
   // index into it.
   problemCategories: [],
@@ -227,6 +233,22 @@ const dom = {
   dataGoToAfter: document.getElementById("dataGoToAfter"),
   dataGoToButton: document.getElementById("dataGoToButton"),
   dataGoToMessage: document.getElementById("dataGoToMessage"),
+  dataJumpBar: document.getElementById("dataJumpBar"),
+  dataJumpDot: document.getElementById("dataJumpDot"),
+  dataJumpKind: document.getElementById("dataJumpKind"),
+  dataJumpCategory: document.getElementById("dataJumpCategory"),
+  dataJumpField: document.getElementById("dataJumpField"),
+  dataJumpPosition: document.getElementById("dataJumpPosition"),
+  dataJumpNote: document.getElementById("dataJumpNote"),
+  dataJumpPrev: document.getElementById("dataJumpPrev"),
+  dataJumpNext: document.getElementById("dataJumpNext"),
+  dataJumpBack: document.getElementById("dataJumpBack"),
+  dataJumpClose: document.getElementById("dataJumpClose"),
+  dataJumpExclusion: document.getElementById("dataJumpExclusion"),
+  dataJumpExclusionText: document.getElementById("dataJumpExclusionText"),
+  dataJumpExclusionAction: document.getElementById("dataJumpExclusionAction"),
+  dataJumpMessage: document.getElementById("dataJumpMessage"),
+  dataJumpLive: document.getElementById("dataJumpLive"),
   dataTableWrap: document.getElementById("dataTableWrap"),
   dataTable: document.getElementById("dataTable"),
   dataPageInfo: document.getElementById("dataPageInfo"),
@@ -502,6 +524,9 @@ function rerenderForLanguage() {
   renderSidebar();
   rerenderFilterPanelForLanguage();
   renderQuality();
+  // v3.5.0: the bar's words only (its categories were listed again just now); no place is taken again.
+  if (state.dataJump) state.dataJump.notes = null;
+  renderDataJump();
   // renderQuality() lists the open category again (refreshProblemView()) and goes to page 1.
   if (state.problemView && problemPage !== null) {
     state.problemView.page = problemPage;
@@ -902,6 +927,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.categoryFilterDraftValues = new Set();
   state.dataPage = 1;
   clearDataGoTo();
+  clearDataJump();
   state.problemView = null;
   state.problemViewOpener = null;
   state.schemaFilter = { query: "", kind: "all" };
@@ -2012,8 +2038,9 @@ function getDataAreaRows() {
 
 // One cell of the 数据 table: data-row is the index into state.rows, data-col the field's position in
 // state.fields (never the field's name, which may hold quotes). The value as displayed everywhere.
-function buildDataAreaCellHtml(rowIndex, colIndex, value) {
-  return `<td data-row="${rowIndex}" data-col="${colIndex}">${escapeHtml(displayValue(value))}</td>`;
+// mark: the classes of a place of the open bar, or "".
+function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "") {
+  return `<td data-row="${rowIndex}" data-col="${colIndex}"${mark ? ` class="${mark}"` : ""}>${escapeHtml(displayValue(value))}</td>`;
 }
 
 // One page of the file's rows, state.dataPage clamped. A row left out of the analysis stays in its
@@ -2030,11 +2057,18 @@ function renderDataArea() {
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
   const body = [];
+  const jump = state.dataJump;
+  const current = jump ? jump.items[jump.position] : null;
   for (let index = start; index < Math.min(end, rows.length); index += 1) {
     const row = rows[index];
     const line = getSourceRowNumber(row);
     const isExcluded = excluded.has(index);
-    body.push(`<tr${isExcluded ? ' class="is-excluded"' : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field])).join("")}</tr>`);
+    // The open bar's places: whole rows (null) or fields; the place it is on has an outline.
+    const marked = jump ? jump.marks.get(index) : undefined;
+    const isCurrent = Boolean(current) && current.index === index;
+    const classes = [isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    const markOf = (field) => (marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field))).join("")}</tr>`);
   }
   dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
 }
@@ -2091,10 +2125,205 @@ function clearDataGoTo() {
   setDataGoToMessage("");
 }
 
+// ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
+// The kinds whose place is a whole row.
+const DATA_JUMP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
+
+// The places of a bar, in row order, then in the order of the columns: everything on a card is the
+// cells the checkup counted (state.checkupSummary, contract 28; a whole-row kind's cells have no
+// field); a category is the rows its quality list has (listProblemRows()), with the cell that list
+// points at. A whole row is one place, however many entries it has.
+function buildDataJumpItems(cardKind, category) {
+  let items;
+  if (category) {
+    const list = listProblemRows(category);
+    const wholeRow = DATA_JUMP_ROW_KINDS.has(category.kind);
+    const field = !wholeRow && HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
+    const seen = new Set();
+    items = (list ? list.items : []).filter((item) => {
+      if (item.index === null || seen.has(item.index)) return false;
+      seen.add(item.index);
+      return true;
+    }).map((item) => ({ index: item.index, field: wholeRow ? null : item.highlightField ?? field }));
+  } else {
+    items = (state.checkupSummary?.kinds.find((item) => item.kind === cardKind)?.cells || []).map(({ index, field }) => ({ index, field }));
+  }
+  const columns = new Map(state.fields.map((field, column) => [field, column]));
+  return items.sort((a, b) => a.index - b.index || (columns.get(a.field) ?? -1) - (columns.get(b.field) ?? -1));
+}
+
+// The places of state.dataJump from its card or category, with their marks, and its position.
+function takeDataJumpItems(jump) {
+  jump.items = buildDataJumpItems(jump.cardKind, jump.category);
+  jump.marks = new Map();
+  jump.items.forEach(({ index, field }) => {
+    if (field === null) jump.marks.set(index, null);
+    else if (jump.marks.has(index)) jump.marks.get(index)?.add(field);
+    else jump.marks.set(index, new Set([field]));
+  });
+  jump.rowCount = jump.marks.size;
+  jump.position = Math.max(0, Math.min(jump.wanted, jump.items.length - 1));
+  jump.notes = null;
+}
+
+// After a rebuild or rows left out or brought back: the places again, the same ordinal.
+function refreshDataJump() {
+  if (state.dataJump) takeDataJumpItems(state.dataJump);
+}
+
+// Opens the bar in the 数据 module: everything on a card (cardKind), or a problem category; at the
+// place of index (and field) when given, else the first. False, with nothing changed, without a place.
+function openDataJump({ cardKind = null, category = null, index = null, field } = {}) {
+  const jump = { cardKind, category: category && { kind: category.kind, field: category.field, key: category.key }, wanted: 0 };
+  takeDataJumpItems(jump);
+  if (!jump.items.length) return false;
+  if (index !== null) {
+    const at = jump.items.findIndex((item) => item.index === index && (field === undefined || item.field === field || item.field === null));
+    jump.wanted = Math.max(0, at);
+    jump.position = jump.wanted;
+  }
+  state.dataJump = jump;
+  setDataJumpMessage("");
+  showModule("dataSection");
+  locateDataJump();
+  return true;
+}
+
+// The kind the bar is about now.
+function dataJumpKind(jump) {
+  return jump.category ? jump.category.kind : jump.cardKind;
+}
+
+// The note the problem-row viewer has for a place (the group of a repeated row, why a row was read with
+// a question): from the category's own list, listed once per category and language, when shown.
+function dataJumpNote(jump, item) {
+  const category = jump.category || state.problemCategories.find((entry) => entry.kind === jump.cardKind
+    && (DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(state.rows[item.index][item.field])))));
+  if (!category) return "";
+  if (!jump.notes) jump.notes = new Map();
+  const id = JSON.stringify([category.kind, category.field, category.key]);
+  if (!jump.notes.has(id)) {
+    const notes = new Map();
+    (listProblemRows(category)?.items || []).forEach(({ index, note }) => {
+      if (index !== null) notes.set(index, notes.has(index) ? `${notes.get(index)} ${note}` : note);
+    });
+    jump.notes.set(id, notes);
+  }
+  return jump.notes.get(id).get(item.index) || "";
+}
+
+// The bar itself, in the current language; with no place left only 回到体检结果 and × stay.
+function renderDataJump() {
+  const jump = state.dataJump;
+  dom.dataJumpBar.classList.toggle("hidden", !jump);
+  const item = jump ? jump.items[jump.position] : null;
+  const kind = jump ? dataJumpKind(jump) : null;
+  const cardName = kind && CHECKUP_KIND_NAMES[kind];
+  dom.dataJumpDot.classList.toggle("hidden", !cardName);
+  dom.dataJumpDot.dataset.kind = cardName ? kind : "";
+  const showName = Boolean(jump) && (!item || !jump.category);
+  dom.dataJumpKind.textContent = showName ? Lpick(cardName || DATA_JUMP_KIND_NAMES[kind]) : "";
+  [dom.dataJumpCategory, dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item));
+  const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
+  dom.dataJumpCategory.innerHTML = item
+    ? (jump.cardKind ? `<option value=""${chosen < 0 ? " selected" : ""}>${escapeHtml(Lpick(DATA_JUMP_WHOLE_CARD))}</option>` : "")
+      + state.problemCategories.map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
+    : "";
+  dom.dataJumpCategory.value = item && chosen >= 0 ? String(chosen) : "";
+  dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
+  dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
+  dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : "";
+  dom.dataJumpPrev.disabled = !item || jump.position === 0;
+  dom.dataJumpNext.disabled = !item || jump.position === jump.items.length - 1;
+  renderExclusionStrip(dom.dataJumpExclusion, dom.dataJumpExclusionText, dom.dataJumpExclusionAction, kind, "data");
+  if (!jump) dom.dataJumpLive.textContent = "";
+}
+
+// To the bar's place: its page, its row in the middle, its cell (a row's row cell) in view and focused,
+// and the words for a screen reader.
+function locateDataJump() {
+  const jump = state.dataJump;
+  const item = jump && jump.items[jump.position];
+  if (!item) return;
+  state.dataPage = Math.floor(item.index / ROW_TABLE_PAGE_SIZE) + 1;
+  renderDataArea();
+  renderDataJump();
+  const row = getDataAreaRows()[item.index];
+  dom.dataJumpLive.textContent = formatDataJumpLive(getSourceRowNumber(row), item.field, item.field === null ? "" : displayValue(row[item.field]), jump.position + 1, jump.items.length);
+  const column = item.field === null ? 0 : state.fields.indexOf(item.field);
+  const found = dom.dataTable.querySelector?.(`td[data-row="${item.index}"][data-col="${column}"]`);
+  if (!found) return;
+  const cell = item.field === null ? found.closest("tr").cells[0] : found;
+  // The place in the middle of the table, then the page back to the bar, so its buttons stay in reach
+  // (centring alone takes them under the top bar); the table is 70vh high, so the place stays in view.
+  cell.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  dom.dataJumpBar.scrollIntoView({ block: "start", behavior: "instant" });
+  cell.tabIndex = -1;
+  cell.focus({ preventScroll: true });
+}
+
+// 上一处 / 下一处: -1 or 1; no wrapping around.
+function stepDataJump(step) {
+  const jump = state.dataJump;
+  if (!jump || !jump.items[jump.position + step]) return;
+  jump.position += step;
+  jump.wanted = jump.position;
+  locateDataJump();
+}
+
+// The bar's category select: "" is everything on the card, else an index into state.problemCategories.
+function selectDataJumpCategory(value) {
+  const jump = state.dataJump;
+  if (!jump) return;
+  const category = value === "" ? null : state.problemCategories[Number(value)];
+  if (value === "" ? !jump.cardKind : !category) return;
+  openDataJump({ cardKind: jump.cardKind, category });
+}
+
+// 回到体检结果: the first screen, at the kind's card, flashing; at its top when the card is not there.
+function backFromDataJump() {
+  const jump = state.dataJump;
+  const kind = jump && (jump.cardKind || dataJumpKind(jump));
+  showModule("overviewSection");
+  const card = kind && state.checkupSummary?.kinds.some((item) => item.kind === kind) ? document.getElementById(`checkupCard-${kind}`) : null;
+  if (!card) return;
+  card.scrollIntoView({ block: "start" });
+  flashCheckupCard(card);
+}
+
+// ×: the bar goes, the table stays on its page; the focus goes to the table.
+function closeDataJump() {
+  clearDataJump();
+  renderDataArea();
+  dom.dataTableWrap.focus?.();
+}
+
+function clearDataJump() {
+  state.dataJump = null;
+  setDataJumpMessage("");
+  renderDataJump();
+}
+
+function setDataJumpMessage(message, tone = "") {
+  writeOneOffMessage(dom.dataJumpMessage, "data-jump-message", message, tone);
+}
+
+// 不计入分析 / 撤销 in the strip under the bar; 撤销 goes back to the place the user was at.
+function handleDataJumpExclusionClick(event) {
+  const button = event.target.closest("button[data-exclusion-kind]");
+  if (!button) return;
+  const on = button.dataset.exclusionOn === "true";
+  setDataJumpMessage("");
+  if (!setRowExclusion(button.dataset.exclusionKind, on, (message, tone) => setDataJumpMessage(message, tone))) return;
+  if (!on) locateDataJump();
+  else dom.dataJumpExclusionAction.querySelector?.("button[data-exclusion-kind]")?.focus?.();
+}
+
 // Empties the 数据 module (resetAnalysisState()).
 function clearDataArea() {
   state.dataPage = 1;
   clearDataGoTo();
+  clearDataJump();
   dom.dataAreaNote.textContent = "";
   dom.dataTable.innerHTML = "";
   dom.dataPageInfo.textContent = "";
@@ -3046,12 +3275,15 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   refreshQualityLayer(state.numericStats);
   refreshCheckupSummary();
   renderOverview();
-  // v3.5.0: the same rows as before the rebuild, so the 数据 module keeps its page.
+  // v3.5.0: the same rows as before the rebuild, so the 数据 module keeps its page; the places of its
+  // bar are taken again.
+  refreshDataJump();
   renderDataArea();
   renderSchema();
   renderSidebar();
   initializeFilterControls();
   renderQuality();
+  renderDataJump();
   renderNumericStats();
   renderCategoryStats();
   populateControls({ keepChartSelections: true });
@@ -3161,7 +3393,8 @@ function refreshAfterExclusion() {
   // v3.4.1: the field table and the whole quality page follow the rows in analysis (no field draft
   // waits here: setRowExclusion() refuses then); an open viewer stays on its page.
   renderSchema();
-  // v3.5.0: the 数据 module shows the rows left out gray, on the same page.
+  // v3.5.0: the 数据 module shows the rows left out gray, on the same page, with the places taken again.
+  refreshDataJump();
   renderDataArea();
   state.problemViewKeepPage = true;
   try {
@@ -3169,6 +3402,7 @@ function refreshAfterExclusion() {
   } finally {
     state.problemViewKeepPage = false;
   }
+  renderDataJump();
   renderSidebar();
 }
 
@@ -3640,24 +3874,29 @@ function findProblemViewButton(category) {
 // with its button, or "第 44 行已不计入分析 · 撤销" once they are; hidden for the other kinds and when
 // there is nothing to leave out. Its button carries only data-exclusion-* (no data-problem-index).
 function renderProblemViewExclusion(kind) {
+  renderExclusionStrip(dom.problemRowsExclusion, dom.problemRowsExclusionText, dom.problemRowsExclusionAction, kind, "viewer");
+}
+
+// v3.5.0: the strip's sentence and button, for the viewer ("viewer") and the 数据 module's bar ("data").
+function renderExclusionStrip(strip, textElement, actionElement, kind, place) {
   const exclusionKind = kind === "suspectedTotal" || kind === "duplicateRows" ? kind : null;
   const excluded = exclusionKind ? getExcludedRowsOf(exclusionKind) : [];
   const candidates = exclusionKind && !excluded.length ? listExclusionCandidates(exclusionKind) : [];
   const shown = excluded.length > 0 || candidates.length > 0;
-  dom.problemRowsExclusion.classList.toggle("hidden", !shown);
+  strip.classList.toggle("hidden", !shown);
   if (!shown) {
-    dom.problemRowsExclusionText.textContent = "";
-    dom.problemRowsExclusionAction.innerHTML = "";
+    textElement.textContent = "";
+    actionElement.innerHTML = "";
     return;
   }
   const lines = excluded.map((index) => getSourceRowNumber(state.rows[index]));
-  dom.problemRowsExclusionText.textContent = excluded.length
+  textElement.textContent = excluded.length
     ? formatViewerExcluded(lines, excluded.length)
     : formatViewerExclusion(exclusionKind, candidates.length);
   const label = excluded.length
     ? L("撤销", "Undo")
     : exclusionKind === "suspectedTotal" ? formatCheckupExcludeTotals(candidates.length) : formatCheckupExclude(candidates.length);
-  dom.problemRowsExclusionAction.innerHTML = `<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${exclusionKind}" data-exclusion-on="${excluded.length ? "false" : "true"}" data-exclusion-place="viewer">${escapeHtml(label)}</button>`;
+  actionElement.innerHTML = `<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${exclusionKind}" data-exclusion-on="${excluded.length ? "false" : "true"}" data-exclusion-place="${place}">${escapeHtml(label)}</button>`;
 }
 
 function hideProblemView() {

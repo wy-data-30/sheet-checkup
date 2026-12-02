@@ -206,6 +206,18 @@ dom.dataLastPage.addEventListener("click", () => goToDataPage("last"));
 
 dom.dataGoToButton.addEventListener("click", goToDataRow);
 
+dom.dataJumpPrev.addEventListener("click", () => stepDataJump(-1));
+
+dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));
+
+dom.dataJumpBack.addEventListener("click", backFromDataJump);
+
+dom.dataJumpClose.addEventListener("click", closeDataJump);
+
+dom.dataJumpCategory.addEventListener("change", () => selectDataJumpCategory(dom.dataJumpCategory.value));
+
+dom.dataJumpExclusion.addEventListener("click", handleDataJumpExclusionClick);
+
 dom.dataGoToRow.addEventListener("keydown", (event) => {
   if (event.key !== "Enter") return;
   event.preventDefault();
