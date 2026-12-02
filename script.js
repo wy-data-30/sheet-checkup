@@ -255,6 +255,8 @@ dom.results.addEventListener("mouseover", showTruncatedCellTitle);
 
 dom.problemRowsCategory.addEventListener("change", () => selectProblemCategory(dom.problemRowsCategory.value));
 
+dom.problemRowsTable.addEventListener("click", handleProblemRowClick);
+
 dom.problemRowsClose.addEventListener("click", closeProblemView);
 
 dom.problemRowsExport.addEventListener("click", exportProblemRows);

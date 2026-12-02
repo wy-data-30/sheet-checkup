@@ -2079,6 +2079,64 @@ body.has-results .app-sidebar {
   white-space: normal;
 }
 
+/* v3.5.0: a card's second button (查看, to the left) and the row numbers that open the 数据 module. */
+.checkup-card-foot {
+  display: flex;
+  border-top: 1px solid rgba(28, 28, 30, 0.07);
+}
+
+.checkup-cards .checkup-card-foot .checkup-action {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-top: 0;
+  border-left: 1px solid rgba(28, 28, 30, 0.07);
+}
+
+.checkup-cards .checkup-open-data {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px 0 18px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.checkup-cards .checkup-open-data:hover {
+  background: #f5f9ff;
+  color: var(--primary);
+}
+
+.checkup-cards button.checkup-sample-line,
+.data-row-button {
+  min-height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.checkup-cards button.checkup-sample-line {
+  font-weight: 400;
+}
+
+.data-row-button {
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkup-cards button.checkup-sample-line:hover,
+.data-row-button:hover {
+  background: rgba(0, 104, 224, 0.08);
+  color: var(--primary);
+}
+
 .checkup-cards .checkup-action:hover {
   background: #f5f9ff;
   color: var(--primary);
@@ -2229,10 +2287,22 @@ body.has-results .app-sidebar {
   color: var(--text-secondary);
 }
 
-/* The open bar's places: the cells or rows of its kind, and the one it is on (a dark outline). */
+/* The open bar's places, the cells or rows of its kind: a light tint of the kind's color (the dot's,
+   9 to 13 percent on white, as light as keeps the text's contrast), opaque because the row cell covers
+   others; a kind without a color is gray. The primary blue is only the place the bar is on. */
+.data-table { --data-tint: #f1f1f1; }
+.data-table[data-kind="suspectedTotal"] { --data-tint: #eeeefb; }
+.data-table[data-kind="duplicateRows"] { --data-tint: #f6ecfb; }
+.data-table[data-kind="formulaError"] { --data-tint: #faede8; }
+.data-table[data-kind="conversion"] { --data-tint: #ffeaee; }
+.data-table[data-kind="placeholder"] { --data-tint: #e5f2f4; }
+.data-table[data-kind="dateStyle"] { --data-tint: #f6f0e6; }
+.data-table[data-kind="lookAlike"] { --data-tint: #e4f3e8; }
+.data-table[data-kind="parseWarnings"] { --data-tint: #f3efea; }
+
 .data-table td.is-problem,
 .data-table tr.is-problem-row td {
-  background: #e6f0fd;
+  background: var(--data-tint);
 }
 
 .data-table td.is-current {
@@ -3262,6 +3332,22 @@ td.cell-problem {
     top: 0;
     z-index: 1;
     background: #fafafb;
+  }
+
+  /* v3.5.0: the bar is one row when everything fits; else the note and the buttons go to a second one
+     (the note leaves the buttons their room there). Next to the card's name the select only has to
+     show 这张卡片的全部. */
+  .data-jump .data-jump-note {
+    flex: 1 1 auto;
+    max-width: calc(100% - 350px);
+  }
+
+  .data-jump .data-jump-note:empty {
+    display: none;
+  }
+
+  .data-jump strong:not(:empty) + select {
+    width: 190px;
   }
 
   /* v3.5.0: nine links; the navigation's own row (below 641 px the strip scrolls) needs these 18 px

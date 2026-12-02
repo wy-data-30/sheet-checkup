@@ -1279,10 +1279,13 @@ function checkupKeysInRowOrder(cells, runs) {
 // state.checkupCards: only figures, file rows and cell values, no sentence, so a filter or a language
 // switch only writes the words again (buildCheckupCards()). samples: [{ line, value, form }], form
 // "text" (as is), "visible" (formatVisibleText() when written) or "columns" (value is a count).
+// v3.5.0: places, one per sample: { index, field } (field null for a whole row) where the sample's row
+// number is shown, so it can open the 数据 module there, else null.
 function buildCheckupCardData(summary) {
   if (!summary) return null;
   return summary.kinds.map((item) => {
-    const card = { kind: item.kind, rows: item.rows.length, others: item.otherKindRows, affects: item.affectsStatistics, samples: [], detail: null, action: null };
+    const card = { kind: item.kind, rows: item.rows.length, others: item.otherKindRows, affects: item.affectsStatistics, samples: [], places: [], detail: null, action: null };
+    const placesOf = (cells) => cells.map(({ index, field }) => ({ index, field }));
     // The rows of this kind, as a set, for the two kinds that need one (a large kind need not build it).
     const counted = () => new Set(item.rows);
     const text = (index, field) => ({ line: checkupLineOf(index), value: displayValue(state.rows[index][field]), form: "text" });
@@ -1293,6 +1296,7 @@ function buildCheckupCardData(summary) {
         const row = state.rows[total.index];
         const values = (total.matches[0]?.fields || []).slice(0, 2).map((field) => ({ line: null, value: displayValue(row[field]), form: "text" }));
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
+        card.places = [{ index: total.index, field: null }, ...values.map(() => null)];
         card.detail = { count: card.rows };
         // v3.4.1 (I): the card leaves its rows out, as the duplicate card does (the viewer was far
         // from the quality page's button); the quality page still lists and views them.
@@ -1304,6 +1308,7 @@ function buildCheckupCardData(summary) {
         const groups = (state.duplicateRowGroups || []).map((group) => group.filter((index) => rows.has(index))).filter((group) => group.length > 1);
         const shown = groups.length === 1 ? groups[0].slice(0, 2) : groups.slice(0, 2).map((group) => group[0]);
         card.samples = shown.map((index) => text(index, state.fields[0]));
+        card.places = shown.map((index) => ({ index, field: null }));
         card.detail = { groups: groups.length, size: groups[0].length, ...checkupLines(groups.map((group) => group[0]), CHECKUP_GROUP_LINE_LIMIT) };
         card.action = { type: "exclude", count: groups.reduce((sum, group) => sum + group.length - 1, 0) };
         break;
@@ -1311,6 +1316,7 @@ function buildCheckupCardData(summary) {
       case "formulaError": {
         const byRow = item.cells.slice().sort((x, y) => x.index - y.index || state.fields.indexOf(x.field) - state.fields.indexOf(y.field));
         card.samples = byRow.slice(0, 3).map((cell) => ({ line: checkupLineOf(cell.index), value: state.sourceFormulaErrors.get(state.rows[cell.index])?.[cell.field] || "", form: "text" }));
+        card.places = placesOf(byRow.slice(0, 3));
         card.detail = { fields: item.fields, cells: item.cells.length };
         card.action = checkupViewAction("formulaError", item.cells, card.rows);
         break;
@@ -1329,7 +1335,9 @@ function buildCheckupCardData(summary) {
           return out;
         };
         const firstCells = values(fields[0].cells, 2);
-        card.samples = (firstCells.length ? firstCells : fields[0].cells.slice(0, 2)).map((cell) => text(cell.index, cell.field));
+        const sampleCells = firstCells.length ? firstCells : fields[0].cells.slice(0, 2);
+        card.samples = sampleCells.map((cell) => text(cell.index, cell.field));
+        card.places = placesOf(sampleCells);
         card.detail = {
           parts: fields.map((entry) => ({
             field: entry.field,
@@ -1353,7 +1361,9 @@ function buildCheckupCardData(summary) {
           }
           return out;
         };
-        card.samples = first(runs, 2).map((cell) => text(cell.index, cell.field));
+        const sampleCells = first(runs, 2);
+        card.samples = sampleCells.map((cell) => text(cell.index, cell.field));
+        card.places = placesOf(sampleCells);
         // A pending common spelling never reads as a number or a date (contract 17), so in a numeric
         // or a date column every one of its cells fails the column's type.
         const failingRuns = runs.filter((run) => {
@@ -1385,6 +1395,7 @@ function buildCheckupCardData(summary) {
       case "dateStyle": {
         const [first, ...rest] = item.fields.map((field) => qualityOf("dateStyles").find((entry) => entry.field === field));
         card.samples = first.styles.slice(1, 3).map((style) => ({ line: null, value: style.sample, form: "text" }));
+        card.places = card.samples.map(() => null);
         card.detail = {
           ...checkupLines(item.cells.filter((cell) => cell.field === first.field).map((cell) => cell.index), CHECKUP_LINE_LIMIT),
           mainCount: first.styles[0].count,
@@ -1396,6 +1407,7 @@ function buildCheckupCardData(summary) {
       }
       case "lookAlike": {
         card.samples = item.cells.slice(0, 2).map((cell) => ({ line: checkupLineOf(cell.index), value: state.rows[cell.index][cell.field], form: "visible" }));
+        card.places = placesOf(item.cells.slice(0, 2));
         const parts = item.fields.map((field) => {
           const summaryOfField = qualityOf("lookAlikes").find((entry) => entry.field === field);
           const group = summaryOfField.groups[0];
@@ -1424,6 +1436,7 @@ function buildCheckupCardData(summary) {
         const first = warnings[0];
         // A row with too few columns shows how many it has; other issues have no short form.
         card.samples = first.code === "TooFewFields" && Number.isInteger(first.params?.cellCount) ? [{ line: first.row, value: first.params.cellCount, form: "columns" }] : [];
+        card.places = card.samples.map(() => ({ index: item.rows.find((index) => checkupLineOf(index) === first.row), field: null }));
         const tooFew = warnings.every((warning) => warning.code === "TooFewFields" && Number.isInteger(warning.params?.headerCount) && warning.params.headerCount === first.params?.headerCount);
         card.detail = { rows: card.rows, headerCount: tooFew ? first.params.headerCount : null };
         card.action = checkupViewAction("parseWarnings", item.cells, card.rows);
@@ -1487,8 +1500,8 @@ function renderCheckupCards(summary) {
   dom.checkupOverlap.textContent = cards.length && summary.multiRows ? formatCheckupOverlap(summary.rowCount) : "";
   dom.checkupCards.innerHTML = cards.map((card) => {
     const unit = formatCheckupUnit(card.rows);
-    const samples = card.samples.filter((sample) => sample.line !== null || sample.text !== "").map((sample) => (
-      `${sample.line !== null ? `<span class="checkup-sample-line">${escapeHtml(formatInteger(sample.line))}</span>` : ""}${sample.text !== "" ? `<span class="checkup-sample">${checkupSampleHtml(sample.text)}</span>` : ""}`
+    const samples = card.samples.map((sample, position) => ({ ...sample, position })).filter((sample) => sample.line !== null || sample.text !== "").map((sample) => (
+      `${sample.line !== null ? `<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="${card.kind}" data-checkup-sample="${sample.position}" aria-label="${escapeHtml(formatDataRowButton(formatInteger(sample.line)))}">${escapeHtml(formatInteger(sample.line))}</button>` : ""}${sample.text !== "" ? `<span class="checkup-sample">${checkupSampleHtml(sample.text)}</span>` : ""}`
     )).join("");
     const action = card.action;
     const label = action.type === "view" ? ` aria-label="${escapeHtml(formatProblemViewLabel(action.category))}"` : "";
@@ -1502,7 +1515,10 @@ function renderCheckupCards(summary) {
       + `<p class="checkup-detail">${escapeHtml(card.detail)}</p>`
       + (card.others ? `<p class="checkup-others">${escapeHtml(formatCheckupOthers(card.others))}</p>` : "")
       + "</div>"
+      // v3.5.0: a card whose own action is something else has a 查看 of its own, to the left.
+      + (action.type === "view" ? "" : `<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${card.kind}" aria-label="${escapeHtml(formatCheckupOpenLabel(card.kind))}">${escapeHtml(Lpick(VIEW_LABEL))}</button>`)
       + `<button class="checkup-action" type="button" data-checkup-action="${action.type}" data-checkup-kind="${card.kind}"${label}>${escapeHtml(action.label)}</button>`
+      + (action.type === "view" ? "" : "</div>")
       + "</article>";
   }).join("");
 }
@@ -1874,13 +1890,19 @@ function handleCheckupClick(event) {
   if (!button || !state.checkupSummary) return;
   const card = buildCheckupCards().find((item) => item.kind === button.dataset.checkupKind);
   if (!card) return;
+  // v3.5.0: a sample's row number and the second 查看 open the 数据 module, as 查看 does.
+  if (button.dataset.checkupAction === "sample") {
+    const place = state.checkupCards.find((item) => item.kind === card.kind)?.places[Number(button.dataset.checkupSample)];
+    if (place) openDataJump({ cardKind: card.kind, index: place.index, field: place.field });
+    return;
+  }
+  if (button.dataset.checkupAction === "open") {
+    openDataJump({ cardKind: card.kind });
+    return;
+  }
   switch (card.action.type) {
     case "view":
-      showModule("qualitySection");
-      if (!openProblemView(card.action.category)) return;
-      state.problemViewOpener = null;
-      dom.problemRowsSection.scrollIntoView({ block: "start" });
-      dom.problemRowsTitle.focus({ preventScroll: true });
+      openDataJump({ cardKind: card.kind });
       break;
     case "exclude":
       // The card's own kind (suspectedTotal or duplicateRows); the action carries no kind of its own.
@@ -2008,7 +2030,8 @@ function setPagerButtons(buttons, page, pageCount) {
 
 // Table HTML of one page of rows: the file row ("—" when the row has none), an
 // optional note column, then every field as displayed and escaped. entries:
-// [{ row, line, note, highlightField }]; a null row (a parse warning without an
+// [{ row, line, note, highlightField, place }]; with a place (v3.5.0) the file row is a button that opens the
+// 数据 module there; a null row (a parse warning without an
 // imported row) leaves the field cells empty, and the highlightField cell gets
 // class "cell-problem". Pure: no DOM, no state.
 function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
@@ -2024,7 +2047,7 @@ function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
       <tr><th>${L("文件行号", "File row")}</th>${withNote ? `<th>${L("说明", "Note")}</th>` : ""}${fields.map((field) => `<th>${escapeHtml(field)}</th>`).join("")}</tr>
     </thead>
     <tbody>
-      ${entries.map((entry) => `<tr><td>${entry.line === null || entry.line === undefined ? "—" : escapeHtml(entry.line)}</td>${withNote ? `<td>${escapeHtml(entry.note || "")}</td>` : ""}${fields.map((field) => cell(entry, field)).join("")}</tr>`).join("")}
+      ${entries.map((entry) => `<tr><td>${entry.line === null || entry.line === undefined ? "—" : entry.place === undefined || entry.place === null ? escapeHtml(entry.line) : `<button type="button" class="data-row-button" data-data-row="${entry.place}" aria-label="${escapeHtml(formatDataRowButton(entry.line))}">${escapeHtml(entry.line)}</button>`}</td>${withNote ? `<td>${escapeHtml(entry.note || "")}</td>` : ""}${fields.map((field) => cell(entry, field)).join("")}</tr>`).join("")}
     </tbody>
   `;
 }
@@ -2059,6 +2082,8 @@ function renderDataArea() {
   const body = [];
   const jump = state.dataJump;
   const current = jump ? jump.items[jump.position] : null;
+  // The kind picks the color of the places (style.css), the dot's of the bar and the card.
+  dom.dataTable.dataset.kind = jump ? dataJumpKind(jump) : "";
   for (let index = start; index < Math.min(end, rows.length); index += 1) {
     const row = rows[index];
     const line = getSourceRowNumber(row);
@@ -3774,6 +3799,13 @@ function openProblemView(category) {
   return true;
 }
 
+// v3.5.0: a file row of the viewer opens the 数据 module at that row, with the viewer's category.
+function handleProblemRowClick(event) {
+  const button = event.target.closest("button[data-data-row]");
+  if (!button || !state.problemView) return;
+  openDataJump({ category: state.problemView.category, index: Number(button.dataset.dataRow) });
+}
+
 function selectProblemCategory(value) {
   // v3.4.1: the first option of a kept empty category ("") is not category 0.
   if (value === "") return;
@@ -3819,6 +3851,7 @@ function renderProblemView() {
     row: item.index === null ? null : state.rows[item.index],
     line: item.line,
     note: item.note,
+    place: item.index,
     highlightField: item.highlightField ?? highlightField
   })), { withNote: true });
   setPagerButtons([dom.problemRowsFirstPage, dom.problemRowsPrevPage, dom.problemRowsNextPage, dom.problemRowsLastPage], page, pageCount);

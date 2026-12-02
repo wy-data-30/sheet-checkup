@@ -3528,7 +3528,7 @@ const viewerState = (scope) => ({
   summary: scope.elements.get("problemRowsSummary").textContent,
   message: scope.elements.get("problemRowsMessage").textContent,
   disabled: ["problemRowsFirstPage", "problemRowsPrevPage", "problemRowsNextPage", "problemRowsLastPage"].map((id) => scope.elements.get(id).disabled),
-  lines: [...scope.elements.get("problemRowsTable").innerHTML.matchAll(/<tr><td>([^<]*)<\/td><td>/g)].map((match) => match[1])
+  lines: [...scope.elements.get("problemRowsTable").innerHTML.matchAll(/<tr><td>(?:<button type="button" class="data-row-button" data-data-row="\d+" aria-label="(?:在数据里看第 \d+ 行|Show row \d+ in the data)">(\d+)<\/button>|([^<]*))<\/td><td>/g)].map((match) => match[1] ?? match[2])
 });
 const sameCategory = (category) => ({ kind: category.kind, field: category.field, key: category.key });
 
@@ -3593,7 +3593,7 @@ test("the viewer lists rows with their file rows, notes and highlighted cells, 5
   assert.deepEqual(view.lines.slice(0, 2), ["3", "5"]);
   const html = scope.elements.get("problemRowsTable").innerHTML;
   assert.match(html, /<th>文件行号<\/th><th>说明<\/th><th>编号<\/th><th>备注<\/th>/);
-  assert.match(html, /<tr><td>3<\/td><td>空值<\/td><td>R2<\/td><td class="cell-problem"><\/td><\/tr>/);
+  assert.match(html, /<tr><td><button type="button" class="data-row-button" data-data-row="1" aria-label="在数据里看第 3 行">3<\/button><\/td><td>空值<\/td><td>R2<\/td><td class="cell-problem"><\/td><\/tr>/);
 
   scope.evaluate('goToProblemRowsPage("next")');
   view = viewerState(scope);
@@ -3627,7 +3627,7 @@ test("viewer summaries name the unit of each kind of count", async () => {
   assert.deepEqual(viewerState(warnings).lines, ["4", "5"]);
   // The dropped whitespace row has no cells; the imported one shows its values.
   assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td>4<\/td><td>[^<]*（这一行没有可分析的数据，未导入）<\/td><td><\/td><td><\/td><\/tr>/);
-  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td>5<\/td><td>[^<]*<\/td><td>3<\/td><td><\/td><\/tr>/);
+  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td><button type="button" class="data-row-button" data-data-row="1" aria-label="在数据里看第 5 行">5<\/button><\/td><td>[^<]*<\/td><td>3<\/td><td><\/td><\/tr>/);
 });
 
 test("the category list switches categories and labels each count", async () => {
@@ -4822,7 +4822,7 @@ test("v2.8.0 page: the store report has one line and one button, the row opens w
   clickProblemButton(store, buttons[0]);
   assert.equal(store.elements.get("problemRowsSummary").textContent, "共 1 行，第 1 / 1 页");
   const table = store.elements.get("problemRowsTable").innerHTML;
-  assert.match(table, /<tr><td>33<\/td><td>销售额、成本等于第 5–32 行之和（28 行）<\/td><td class="cell-problem">合计<\/td>/);
+  assert.match(table, /<tr><td><button type="button" class="data-row-button" data-data-row="28" aria-label="在数据里看第 33 行">33<\/button><\/td><td>销售额、成本等于第 5–32 行之和（28 行）<\/td><td class="cell-problem">合计<\/td>/);
   assert.equal([...table.matchAll(/cell-problem/g)].length, 1);
   assert.equal(store.elements.get("formulaErrorSection").classList.contains("hidden"), true);
 });
@@ -4843,7 +4843,7 @@ test("v2.8.0 page: five subtotals, one button; the note names only the columns t
   assert.equal(region.evaluate('formatProblemCategoryLabel({ kind: "suspectedTotal", count: 5 })'), "疑似合计 / 小计行（5 行）");
   clickProblemButton(region, buttons[0]);
   assert.equal(region.elements.get("problemRowsSummary").textContent, "共 5 行，第 1 / 1 页");
-  assert.match(region.elements.get("problemRowsTable").innerHTML, /<td>5<\/td><td>销售额、成本、占比等于第 2–4 行之和（3 行）<\/td><td class="cell-problem">上海 小计<\/td>/);
+  assert.match(region.elements.get("problemRowsTable").innerHTML, /<td><button type="button" class="data-row-button" data-data-row="3" aria-label="在数据里看第 5 行">5<\/button><\/td><td>销售额、成本、占比等于第 2–4 行之和（3 行）<\/td><td class="cell-problem">上海 小计<\/td>/);
   const csv = region.evaluate("buildProblemRowsCsvContent(state.problemView.list, state.fields)");
   assert.match(csv, /^文件行号,说明,门店,城市,销售额,成本,占比\r\n5,销售额、成本、占比等于第 2–4 行之和（3 行）,上海 小计,上海,369\.4,255\.9,46%/);
   assert.equal(region.evaluate('buildProblemRowsFileName({ kind: "suspectedTotal" }, new Date(2026, 10, 2))'), "分区小计表_问题行_疑似合计_20261102.csv");
@@ -4894,7 +4894,7 @@ test("v2.8.0 page: formula errors have one button per field and every note, the 
   assert.deepEqual(problemRowCheck(scope).mismatches, []);
   clickProblemButton(scope, categories.findIndex((item) => item.kind === "formulaError" && item.field === "备注"));
   assert.equal(scope.elements.get("problemRowsSummary").textContent, "共 2 个值，第 1 / 1 页");
-  assert.match(scope.elements.get("problemRowsTable").innerHTML, /<tr><td>5<\/td><td>公式错误 #NULL!<\/td><td>P04<\/td><td>8<\/td><td>6<\/td><td>48<\/td><td><\/td><td class="cell-problem"><\/td><\/tr>/);
+  assert.match(scope.elements.get("problemRowsTable").innerHTML, /<tr><td><button type="button" class="data-row-button" data-data-row="3" aria-label="在数据里看第 5 行">5<\/button><\/td><td>公式错误 #NULL!<\/td><td>P04<\/td><td>8<\/td><td>6<\/td><td>48<\/td><td><\/td><td class="cell-problem"><\/td><\/tr>/);
   assert.equal(scope.evaluate('buildProblemRowsFileName({ kind: "formulaError", field: "利润率" }, new Date(2026, 10, 2))'), "公式错误_问题行_公式错误_利润率_20261102.csv");
 
   const before = scope.evaluate("JSON.stringify(state.formulaErrors)");
@@ -13853,17 +13853,20 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
   ]);
 });
 
-test("v3.4.0 cards: 查看 opens the viewer on the card's rows, the first field's when there are several (R12 labels); the other actions call what the page calls", async () => {
+test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12 labels); the other actions call what the page calls", async () => {
   const messy = await importCheckupFixture("messy.csv");
   // The view buttons carry the viewer's own aria-label.
   assert.match(checkupHtml(messy, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="view" data-checkup-kind="conversion" aria-label="查看「金额」认不出的值">查看「金额」等 2 列<\/button>/);
   assert.match(checkupHtml(messy, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="exclude" data-checkup-kind="duplicateRows">多出来的 12 行不计入分析<\/button>/);
   checkupClick(messy, { checkupAction: "view", checkupKind: "conversion" });
-  assert.equal(messy.context.document.body.dataset.module, "qualitySection");
-  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify(state.problemView.category)")), { kind: "conversion", field: "金额" });
-  // The viewer lists 23 values there (the 9 pending N/A too), the card counts 14 cells of 金额, so the
-  // button names no number (R12); over two columns it says so.
+  assert.equal(messy.context.document.body.dataset.module, "dataSection");
+  // v3.5.0: everything on the card, 22 cells (14 of 金额); the quality page's viewer is not opened. It would
+  // list 23 values of 金额 (the 9 pending N/A too), so the button names no number (R12); over two columns
+  // it says so.
+  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length, state.problemView])")), ["conversion", null, 22, null]);
+  messy.evaluate('openProblemView({ kind: "conversion", field: "金额" })');
   assert.match(textOf(messy, "problemRowsSummary"), /^共 23 个值/);
+  messy.evaluate("hideProblemView()");
   // One column whose viewer lists the card's rows: the number; one whose viewer lists more: the name only.
   const one = await importCsvFile("编号,金额\r\n1,10\r\n2,x\r\n3,30\r\n4,40\r\n5,50\r\n6,60\r\n", "one.csv");
   assert.deepEqual(checkupCards(one).map((card) => [card[0], card[6]]), [["conversion", "查看这一行"]]);
@@ -13872,7 +13875,7 @@ test("v3.4.0 cards: 查看 opens the viewer on the card's rows, the first field'
   more.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
   assert.deepEqual(checkupCards(more).map((card) => card[6]), ["View “金额”", "Treat as blank (1)"]);
   checkupClick(messy, { checkupAction: "view", checkupKind: "parseWarnings" });
-  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify(state.problemView.category)")), { kind: "parseWarnings" });
+  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length, state.problemView])")), ["parseWarnings", null, 1, null]);
   // The duplicate rows: left out as the quality page's button does; N 73 -> 50 - … (the kept rows too).
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   checkupClick(orders, { checkupAction: "exclude", checkupKind: "duplicateRows" });
@@ -13957,7 +13960,7 @@ test("v3.4.0 cards: their figures are made with the checkup counts; filters and 
 
 test("v3.4.0 cards: a shown space (␣) is a light element of its own in the sample", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  assert.match(checkupHtml(orders, "checkupCards"), /<span class="checkup-sample-line">10<\/span><span class="checkup-sample">华南<span class="checkup-sample-space">␣<\/span><\/span>/);
+  assert.match(checkupHtml(orders, "checkupCards"), /<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="lookAlike" data-checkup-sample="0" aria-label="在数据里看第 10 行">10<\/button><span class="checkup-sample">华南<span class="checkup-sample-space">␣<\/span><\/span>/);
   const space = cssRule(repoFile("style.css"), ".checkup-sample-space");
   assert.match(space, /color: #aeaeb2;/);
   assert.doesNotMatch(space, /font-size/);
@@ -14851,6 +14854,10 @@ function v341PageHashes(scope, skip = []) {
   return { page: sha(elements), reports: reports.map(sha), skipped };
 }
 
+const withoutCardEntries = (html) => html
+  .replace(/<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="[A-Za-z]+" data-checkup-sample="\d" aria-label="(?:在数据里看第 ([\d,]+) 行|Show row ([\d,]+) in the data)">([\d,]+)<\/button>/g, (all, zh, en, line) => ((zh || en) === line ? `<span class="checkup-sample-line">${line}</span>` : all))
+  .replace(/<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="([A-Za-z]+)" aria-label="[^"<>]+">(?:查看|View)<\/button>(<button class="checkup-action" type="button" data-checkup-action="(?:exclude|treat|standardize)" data-checkup-kind="\1">[^<]*<\/button>)<\/div>/g, "$2");
+
 const V341_STEPS = [
   ["import", ""],
   ["treated", "if (getPendingCommonPlaceholders().length) confirmAllCommonPlaceholders()"],
@@ -14894,7 +14901,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
       const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
-      assert.deepEqual([file, name, hashes.page, ...hashes.reports, sha(hashes.skipped.checkupCards)], PINNED[row], `${file} ${name}`);
+      // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
+      // cards are the pinned ones, byte for byte.
+      const cards = [...hashes.skipped.checkupCards];
+      cards[0] = withoutCardEntries(cards[0]);
+      assert.notEqual(cards[0], hashes.skipped.checkupCards[0]);
+      assert.deepEqual([file, name, hashes.page, ...hashes.reports, sha(cards)], PINNED[row], `${file} ${name}`);
       assert.deepEqual(NEW_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(ASIDE_IDS.map((id) => hashes.skipped[id][3]), ["", "hidden"], `${file} ${name}`);
       assert.deepEqual(FRAME_IDS.map((id) => hashes.skipped[id][3]), ["", ""], `${file} ${name}`);
@@ -16478,7 +16490,142 @@ test("v3.5.0 jump: the bar is static, bound and in both languages; its words use
   const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
   assert.deepEqual(["data.jump", "data.jumpCategory", "data.jumpPrev", "data.jumpNext", "data.jumpBack", "data.jumpClose"].map((key) => english[key]), ["One place at a time", "Kind of problem", "‹ Previous", "Next ›", "Back to Checkup", "Close"]);
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
-  assert.match(css, /\n\.data-table td\.is-problem,\n\.data-table tr\.is-problem-row td \{\n  background: #e6f0fd;/);
+  // A kind's places are in a light tint of its color, opaque; blue is only the place the bar is on.
+  assert.match(css, /\n\.data-table td\.is-problem,\n\.data-table tr\.is-problem-row td \{\n  background: var\(--data-tint\);/);
   assert.match(cssRule(css, ".data-table td.is-current"), /box-shadow: inset 0 0 0 2px var\(--primary\);/);
   assert.match(cssRule(css, ".data-table tr.is-current-row td"), /box-shadow: inset 0 2px 0 var\(--primary\), inset 0 -2px 0 var\(--primary\);/);
+});
+// ---- v3.5.0 commit 4: the ways into the data area (口径 D) ----
+const cardEntry = (scope, dataset) => scope.evaluate(`handleCheckupClick({ target: { closest: (selector) => selector === "button[data-checkup-action]" ? { dataset: ${JSON.stringify(dataset)}, isConnected: true } : null } })`);
+const cardHtml = (scope, kind) => { const html = checkupHtml(scope, "checkupCards"); const at = html.indexOf(`<article id="checkupCard-${kind}"`); return html.slice(at, html.indexOf("</article>", at)); };
+
+test("v3.5.0 entries: every card opens the data area with its own places: 查看 is the main button, or a second one to its left", async () => {
+  const seen = new Map();
+  for (const file of JUMP_FILES) {
+    const scope = await importRepoFile(file, { language: "zh" });
+    for (const card of JSON.parse(scope.evaluate("JSON.stringify(buildCheckupCards().map((card) => [card.kind, card.action.type, card.action.label]))"))) {
+      const [kind, type, label] = card;
+      seen.set(kind, (seen.get(kind) || new Set()).add(type));
+      const html = cardHtml(scope, kind);
+      const buttons = [...html.matchAll(/<button class="(checkup-open-data|checkup-action)" type="button" data-checkup-action="([^"]+)" data-checkup-kind="([^"]+)"[^>]*>([^<]*)<\/button>/g)].map((match) => match.slice(1, 5));
+      const main = ["checkup-action", type, kind, label];
+      assert.deepEqual(buttons, type === "view" ? [main] : [["checkup-open-data", "open", kind, "查看"], main], `${file} ${kind}`);
+      assert.equal(html.includes('<div class="checkup-card-foot">'), type !== "view");
+      const before = scope.evaluate("JSON.stringify([countExcludedRows(), state.placeholderConfirmations, state.problemView])");
+      cardEntry(scope, { checkupAction: type === "view" ? "view" : "open", checkupKind: kind });
+      const jump = jumpState(scope);
+      assert.deepEqual([jump.cardKind, jump.category, jump.position, scope.evaluate("document.body.dataset.module")], [kind, null, 0, "dataSection"], `${file} ${kind}`);
+      assert.equal(jump.items.length, scope.evaluate(`state.checkupSummary.kinds.find((item) => item.kind === "${kind}").cells.length`));
+      assert.equal(scope.evaluate("JSON.stringify([countExcludedRows(), state.placeholderConfirmations, state.problemView])"), before, "nothing else done");
+      scope.evaluate("closeDataJump(); showModule('overviewSection')");
+    }
+  }
+  assert.deepEqual([...seen].map(([kind, types]) => [kind, [...types].sort()]).sort(), [["conversion", ["view"]], ["dateStyle", ["standardize"]], ["duplicateRows", ["exclude"]], ["formulaError", ["view"]], ["lookAlike", ["standardize", "view"]], ["parseWarnings", ["view"]], ["placeholder", ["treat"]], ["suspectedTotal", ["exclude"]]]);
+  const en = await sampleOrdersEn();
+  assert.match(cardHtml(en, "duplicateRows"), /<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="duplicateRows" aria-label="View: Duplicate rows">View<\/button>/);
+});
+
+test("v3.5.0 entries: a sample's row number opens that very cell or row, at its ordinal", async () => {
+  let opened = 0;
+  const kinds = new Set();
+  for (const file of JUMP_FILES) {
+    const scope = await importRepoFile(file, { language: "zh" });
+    const cards = JSON.parse(scope.evaluate("JSON.stringify(state.checkupCards)"));
+    for (const card of cards) {
+      assert.equal(card.places.length, card.samples.length, `${file} ${card.kind}`);
+      const html = cardHtml(scope, card.kind);
+      const buttons = [...html.matchAll(/<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="([^"]+)" data-checkup-sample="(\d+)" aria-label="在数据里看第 ([\d,]+) 行">([\d,]+)<\/button>/g)];
+      assert.deepEqual(buttons.map((match) => [match[1], Number(match[2]), match[3], match[4]]), card.samples.flatMap((sample, at) => (sample.line === null ? [] : [[card.kind, at, sample.line.toLocaleString("en-US"), sample.line.toLocaleString("en-US")]])), `${file} ${card.kind}`);
+      assert.doesNotMatch(html, /<span class="checkup-sample-line">/);
+      card.samples.forEach((sample, at) => {
+        if (sample.line === null) { assert.equal(card.places[at], null); return; }
+        const { index, field } = card.places[at];
+        // The place is the sample's: its file row, its value as the card shows it.
+        assert.equal(scope.evaluate(`getSourceRowNumber(state.rows[${index}])`), sample.line);
+        if (field !== null && card.kind !== "formulaError") assert.equal(scope.evaluate(`state.rows[${index}][${JSON.stringify(field)}]`).trim(), String(sample.value).trim(), `${file} ${card.kind}`);
+        cardEntry(scope, { checkupAction: "sample", checkupKind: card.kind, checkupSample: String(at) });
+        const jump = jumpState(scope);
+        assert.equal(jump.cardKind, card.kind);
+        assert.deepEqual(jump.items[jump.position], { index, field });
+        const cells = JSON.parse(scope.evaluate(`JSON.stringify(buildDataJumpItems("${card.kind}", null))`));
+        assert.equal(jump.position, cells.findIndex((cell) => cell.index === index && cell.field === field));
+        opened += 1;
+        kinds.add(card.kind);
+        scope.evaluate("closeDataJump()");
+      });
+    }
+  }
+  assert.ok(opened > 30, String(opened));
+  assert.deepEqual([...kinds].sort(), CHECKUP_KIND_LIST.filter((kind) => kind !== "dateStyle").sort());
+  // Two cells of one row in one card: the second sample opens the second cell.
+  const writing = await importRepoFile("tests/fixtures/stage3/写法不一致.csv", { language: "zh" });
+  const cells = JSON.parse(writing.evaluate('JSON.stringify(buildDataJumpItems("lookAlike", null))'));
+  const pair = cells.findIndex((cell, at) => at && cells[at - 1].index === cell.index);
+  writing.evaluate(`state.checkupCards.find((card) => card.kind === "lookAlike").places = ${JSON.stringify([cells[pair - 1], cells[pair]])}`);
+  cardEntry(writing, { checkupAction: "sample", checkupKind: "lookAlike", checkupSample: "1" });
+  assert.equal(jumpState(writing).position, pair);
+});
+
+test("v3.5.0 entries: a file row of the problem-row viewer opens the data area at that row with the viewer's category; the viewer stays as it was", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  const categories = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories)"));
+  for (const category of categories) {
+    scope.evaluate(`openProblemView(${JSON.stringify(category)})`);
+    const items = JSON.parse(scope.evaluate("JSON.stringify(state.problemView.list.items.slice(0, 50).map(({ index, line }) => [index, line]))"));
+    const html = scope.elements.get("problemRowsTable").innerHTML;
+    const buttons = [...html.matchAll(/<tr><td>(?:<button type="button" class="data-row-button" data-data-row="(\d+)" aria-label="在数据里看第 (\d+) 行">(\d+)<\/button>|([^<]*))<\/td>/g)].map((match) => (match[1] === undefined ? ["plain", match[4]] : [Number(match[1]), Number(match[2]), Number(match[3])]));
+    assert.deepEqual(buttons, items.map(([index, line]) => (index === null ? ["plain", line === null ? "—" : String(line)] : [index, line, line])), category.kind);
+    const at = items.findIndex(([index], position) => position >= Math.floor(items.length / 2) && index !== null);
+    const view = scope.evaluate("JSON.stringify(state.problemView)");
+    scope.evaluate(`handleProblemRowClick({ target: { closest: () => ({ dataset: { dataRow: "${items[at][0]}" } }) } })`);
+    const jump = jumpState(scope);
+    assert.deepEqual([jump.cardKind, jump.category, jump.items[jump.position].index, scope.evaluate("document.body.dataset.module")], [null, { kind: category.kind, ...(category.field === undefined ? {} : { field: category.field }), ...(category.key === undefined ? {} : { key: category.key }) }, items[at][0], "dataSection"], category.kind);
+    assert.equal(scope.evaluate("JSON.stringify(state.problemView)"), view);
+    assert.equal(scope.elements.get("problemRowsTable").innerHTML, html);
+  }
+  // A reading issue without an imported row keeps its plain number; "—" is never a button.
+  const warnings = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "en" });
+  warnings.evaluate('state.parseWarnings = [{ ...state.parseWarnings[0], row: 99999 }, { ...state.parseWarnings[0], row: null }]; openProblemView({ kind: "parseWarnings" })');
+  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td>99999<\/td>/);
+  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td>—<\/td>/);
+  warnings.evaluate('openProblemView({ kind: "duplicateRows" })');
+  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /aria-label="Show row \d+ in the data">/);
+  assert.ok(repoFile("script.js").includes('dom.problemRowsTable.addEventListener("click", handleProblemRowClick);'));
+});
+test("v3.5.0 entries: the places are in a light tint of their kind's color, with no less contrast than before; blue is only the current place", async () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const luminance = (color) => { const [r, g, b] = color.map((value) => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+  const tints = new Map([...css.matchAll(/\n\.data-table\[data-kind="([^"]+)"\] \{ --data-tint: (#[0-9a-f]{6}); \}/g)].map((match) => [match[1], match[2]]));
+  assert.deepEqual([...tints.keys()].sort(), [...CHECKUP_KIND_LIST].sort());
+  const plain = css.match(/\n\.data-table \{ --data-tint: (#[0-9a-f]{6}); \}/)[1];
+  for (const [kind, tint] of tints) {
+    const dot = rgb(css.split(`.sidebar-dot[data-kind="${kind}"] { background: `)[1]);
+    const percents = Array.from({ length: 16 }, (_, at) => at + 5).filter((percent) => dot.every((value, at) => Math.round(value * percent / 100 + 255 * (1 - percent / 100)) === rgb(tint)[at]));
+    assert.ok(percents.length > 0, `${kind}: ${tint} is not its color on white`);
+  }
+  // The text of a row in and out of the analysis; the tint before was #e6f0fd.
+  for (const tint of [...tints.values(), plain]) for (const text of ["#1c1c1e", "#636366"]) assert.ok(contrast(rgb(tint), rgb(text)) >= contrast(rgb("#e6f0fd"), rgb(text)), `${tint} ${text}`);
+  assert.match(css, /\n {2}--text: #1c1c1e;\n {2}--text-secondary: #636366;/);
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  const kindOf = () => scope.elements.get("dataTable").dataset.kind;
+  for (const card of JSON.parse(scope.evaluate("JSON.stringify(state.checkupCards.map((item) => item.kind))"))) {
+    cardEntry(scope, { checkupAction: "open", checkupKind: card });
+    assert.equal(kindOf(), card);
+  }
+  scope.evaluate('openDataJump({ category: state.problemCategories.find((item) => item.kind === "missing") })');
+  assert.equal(kindOf(), "missing");
+  scope.evaluate("closeDataJump()");
+  assert.equal(kindOf(), "");
+});
+
+test("v3.5.0 entries: above 640 px the bar has no room it does not need, so it is one row when everything fits", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const block = css.slice(css.indexOf("@media (min-width: 641px) {"));
+  const wide = block.slice(0, block.indexOf("\n}\n"));
+  assertInOrder(wide, [".data-jump .data-jump-note {\n    flex: 1 1 auto;\n    max-width: calc(100% - 350px);", ".data-jump .data-jump-note:empty {\n    display: none;", ".data-jump strong:not(:empty) + select {\n    width: 190px;"]);
+  // Up to 640 px as before.
+  assert.match(cssRule(css, ".data-jump-note"), /flex: 1 1 160px;/);
+  assert.match(cssRule(css, ".data-jump-buttons"), /margin-left: auto;/);
 });

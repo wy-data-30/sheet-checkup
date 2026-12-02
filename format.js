@@ -647,6 +647,16 @@ function formatDataRowNotFound(line) {
   return L(`文件里没有第 ${line} 行（可能是表头、空行或标题行）。`, `Row ${line} is not in the table (it may be the header, a blank row or a title row).`);
 }
 
+// v3.5.0 commit 4: a file row as a button that goes to it in the 数据 module.
+function formatDataRowButton(line) {
+  return L(`在数据里看第 ${line} 行`, `Show row ${line} in the data`);
+}
+
+// A card's second button, for a screen reader (the button itself says 查看).
+function formatCheckupOpenLabel(kind) {
+  return L(`查看：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `View: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
+}
+
 function formatDataRowNumberNeeded() {
   return L("请填一个行号，比如 25。", "Enter a row number, such as 25.");
 }
