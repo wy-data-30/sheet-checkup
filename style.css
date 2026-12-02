@@ -2116,6 +2116,35 @@ body.has-results .app-sidebar {
   font-size: 13px;
 }
 
+.data-go-to {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.data-go-to input {
+  width: 88px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.data-go-to button {
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.data-go-to-message {
+  color: var(--text-secondary);
+}
+
 .data-table-wrap {
   max-height: 70vh;
   overflow: auto;
@@ -2138,6 +2167,16 @@ body.has-results .app-sidebar {
 .data-table tr.is-excluded td {
   background: #f2f2f4;
   color: var(--text-secondary);
+}
+
+/* The row 跳到第 N 行 found, for a second: inset shadows, so a row cell stays opaque. */
+.data-table tr.is-flash td {
+  animation: data-row-flash 1s ease-out;
+}
+
+@keyframes data-row-flash {
+  0%, 35% { box-shadow: inset 0 0 0 100px rgba(0, 104, 224, 0.14); }
+  100% { box-shadow: inset 0 0 0 100px rgba(0, 104, 224, 0); }
 }
 
 .data-table .data-excluded-tag {
@@ -4301,6 +4340,7 @@ select:focus-visible,
   .checkup-segment:not([data-kind="clean"]):hover { transform: none; }
   .checkup-card.is-flash { animation: none; border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
   .checkup-cards .checkup-action:hover::after { transform: rotate(45deg); }
+  .data-table tr.is-flash td { animation: none; }
 
   *,
   *::before,

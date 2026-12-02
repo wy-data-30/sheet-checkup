@@ -204,6 +204,14 @@ dom.dataNextPage.addEventListener("click", () => goToDataPage("next"));
 
 dom.dataLastPage.addEventListener("click", () => goToDataPage("last"));
 
+dom.dataGoToButton.addEventListener("click", goToDataRow);
+
+dom.dataGoToRow.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  goToDataRow();
+});
+
 dom.schemaTable.addEventListener("change", (event) => {
   const select = event.target.closest("select[data-field-type]");
   if (!select) return;

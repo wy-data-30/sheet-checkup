@@ -9787,8 +9787,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // that page with these four insertions, compared byte for byte. That page was a5456b90…c12d; v3.5.0
   // commit 1 made four replacements: the navigation got 数据 (#dataSection) second, the preview's
   // <details> block went, #dataSection went in before #schemaSection, and the placeholder note's
-  // 数据预览 became “数据”里显示的值. The value below is the old page with only these four, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "2ec59fd331be0fd5824deb91bb3fe5d4da2c1be35af871754e0b7cb84f6a0c55");
+  // 数据预览 became “数据”里显示的值. That page was
+  // 2ec59fd3…0c55; commit 2 inserted one line after #dataAreaNote (.data-go-to: 跳到第 N 行), nothing else.
+  // The value below is the old page with only these, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "6026308e846d6d2769a38ad4e9847ecd693fad7a04566ce8eea78995dccac774");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14870,7 +14872,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const FRAME_IDS = ["problemRowsTableWrap", "problemRowsPager"];
   // v3.5.0: the data module took the place of the preview. The page hashes are 93dfc2a's with the seven
   // preview elements left out (the same six states, every other element byte for byte the same).
-  const DATA_IDS = ["dataSection", "dataAreaNote", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"];
+  const DATA_IDS = ["dataSection", "dataAreaNote", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage",
+    "dataGoToBefore", "dataGoToRow", "dataGoToAfter", "dataGoToButton", "dataGoToMessage"];
   const PINNED = [
     ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
     ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
@@ -16080,4 +16083,108 @@ test("v3.5.0 navigation: in its own row above 640 px each link gives 1 px of pad
   assert.match(cssRule(css, ".module-nav a"), /\n  padding: 0 12px;\n/);
   // It comes after the rule it changes.
   assert.ok(css.indexOf("\n.module-nav a {") < css.indexOf("body.has-results.nav-wrap .module-nav a {"));
+});
+// ---- v3.5.0 commit 2: 跳到第 N 行 (口径 B6) ----
+// A table the fake page can look into: querySelector() reads the cell from the table's HTML.
+function withFakeDataCells(scope) {
+  put(scope.context, "__cells", { log: [], made: new Map() });
+  scope.evaluate(`dom.dataTable.querySelector = (selector) => {
+    const match = /^td\\[data-row="(\\d+)"\\](?:\\[data-col="(\\d+)"\\])?$/.exec(selector);
+    const [, row, col = "0"] = match;
+    if (!dom.dataTable.innerHTML.includes('<td data-row="' + row + '" data-col="' + col + '"')) return null;
+    const make = (id) => ({ id, tabIndex: 0, offsetWidth: 1, classList: { set: new Set(), add(name) { this.set.add(name); __cells.log.push(id + " +" + name); }, remove(name) { this.set.delete(name); } },
+      scrollIntoView(options) { __cells.log.push(id + " scroll " + JSON.stringify(options)); }, focus(options) { __cells.log.push(id + " focus " + this.tabIndex + " " + JSON.stringify(options)); } });
+    const cell = make(row + ":" + col);
+    const tr = make("row " + row);
+    tr.cells = [make("line " + row)];
+    cell.closest = () => tr;
+    return cell;
+  }`);
+  return () => { const log = [...scope.context.__cells.log]; scope.context.__cells.log.length = 0; return log; };
+}
+
+test("v3.5.0 go to row: a file row opens its page, its row flashes and its row cell takes the focus; a row that is not there says so", async () => {
+  const scope = await importCsvFile(previewCsv(), "preview.csv");
+  const log = withFakeDataCells(scope);
+  const go = (value) => { scope.evaluate(`dom.dataGoToRow.value = ${JSON.stringify(value)}; goToDataRow()`); return [scope.evaluate("state.dataPage"), textOf(scope, "dataGoToMessage"), log()]; };
+  // Row 102 is the 101st record (the header is row 1): page 3.
+  assert.deepEqual(go("102"), [3, "", ['row 100 scroll {"block":"center","behavior":"instant"}', "row 100 +is-flash", 'line 100 focus -1 {"preventScroll":true}']]);
+  assert.match(scope.elements.get("dataTable").innerHTML, /<tbody><tr><td class="data-line">102<\/td>/);
+  assert.equal(go(" 2 ")[0], 1);
+  assert.equal(go("51")[0], 1);
+  assert.equal(go("52")[0], 2);
+  assert.equal(go("121")[0], 3);
+  // Not there: the page stays, nothing flashes; the sentence follows the language.
+  for (const value of ["1", "122", "99999"]) assert.deepEqual(go(value), [3, `文件里没有第 ${value} 行（可能是表头、空行或标题行）。`, []], value);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(textOf(scope, "dataGoToMessage"), "Row 99999 is not in the table (it may be the header, a blank row or a title row).");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  assert.equal(textOf(scope, "dataGoToMessage"), "文件里没有第 99999 行（可能是表头、空行或标题行）。");
+  // No row number: a sentence in the same place, in the language shown; nothing moves.
+  for (const value of ["abc", "1.5", "0", "-3", "00", "1e2"]) assert.deepEqual(go(value), [3, "请填一个行号，比如 25。", []], value);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(textOf(scope, "dataGoToMessage"), "Enter a row number, such as 25.");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  // Nothing written: nothing happens, an old sentence goes.
+  for (const value of ["", "  "]) assert.deepEqual(go(value), [3, "", []], value);
+  assert.equal(go("2")[1], "");
+});
+
+test("v3.5.0 go to row: the title row, blank rows and cells with line breaks are counted as the file counts them; rows without a number are never found", async () => {
+  const scope = await importCsvFile('销售报表,,\r\n编号,城市,备注\r\nR1,北京,"a\r\nb"\r\n\r\nR2,上海,c\r\n', "titled.csv");
+  const lines = JSON.parse(scope.evaluate("JSON.stringify(state.rows.map((row) => getSourceRowNumber(row)))"));
+  assert.deepEqual(lines, [3, 6]);
+  const log = withFakeDataCells(scope);
+  for (const [value, found] of [[1, false], [2, false], [3, true], [4, false], [5, false], [6, true]]) {
+    scope.evaluate(`dom.dataGoToRow.value = "${value}"; goToDataRow()`);
+    assert.equal(textOf(scope, "dataGoToMessage") === "", found, String(value));
+    assert.deepEqual(log().filter((line) => line.includes("+is-flash")), found ? [`row ${lines.indexOf(value)} +is-flash`] : [], String(value));
+  }
+  const { context, elements, evaluate } = createScriptContext();
+  put(context, "__rows", [{ 值: "a" }, { 值: "b" }]);
+  evaluate('commitTabularData(["值"], __rows, "plain.csv", beginImport()); dom.dataGoToRow.value = "1"; goToDataRow()');
+  assert.equal(elements.get("dataGoToMessage").textContent, "文件里没有第 1 行（可能是表头、空行或标题行）。");
+});
+
+test("v3.5.0 go to row: the rows' numbers are read on the first use only, not on import, and forgotten with the import", async () => {
+  const scope = await importCsvFile(previewCsv(), "preview.csv");
+  withFakeDataCells(scope);
+  assert.equal(scope.evaluate("state.dataRowIndex"), null);
+  scope.evaluate("globalThis.__lineCalls = 0; globalThis.__lineOf = getSourceRowNumber; getSourceRowNumber = (row) => { __lineCalls += 1; return __lineOf(row); }");
+  const calls = (code) => { scope.evaluate("__lineCalls = 0"); scope.evaluate(code); return scope.evaluate("__lineCalls"); };
+  // 120 rows for the numbers, 50 for the page drawn; then only the page.
+  assert.equal(calls('dom.dataGoToRow.value = "30"; goToDataRow()'), 170);
+  assert.equal(calls('dom.dataGoToRow.value = "60"; goToDataRow()'), 50);
+  assert.equal(calls('dom.dataGoToRow.value = "900"; goToDataRow()'), 0);
+  applyFilterState(scope, { category: { field: "城市", values: ["北京"] } });
+  assert.equal(calls('dom.dataGoToRow.value = "40"; goToDataRow()'), 50);
+  scope.evaluate('commitTabularData(state.fields.slice(), state.rows.slice(0, 10), "again.csv", state.activeImportId)');
+  assert.equal(scope.evaluate("state.dataRowIndex"), null);
+  scope.evaluate('dom.dataGoToRow.value = "500"; goToDataRow()');
+  assert.notEqual(textOf(scope, "dataGoToMessage"), "");
+  scope.evaluate("beginImport()");
+  assert.deepEqual([scope.evaluate("state.dataRowIndex"), textOf(scope, "dataGoToMessage"), scope.elements.get("dataGoToRow").value], [null, "", ""]);
+});
+
+test("v3.5.0 go to row: the box, its button and the words around it are static and bound; Enter works too; no flash with reduced motion", () => {
+  const html = indexHtmlSource();
+  const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="schemaSection"'));
+  assertInOrder(data, ['<p id="dataAreaNote"', '<div class="data-go-to">', '<label id="dataGoToBefore" for="dataGoToRow"></label>', '<input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off">', '<span id="dataGoToAfter"></span>',
+    '<button id="dataGoToButton" class="secondary-button" type="button">跳转</button>', '<span id="dataGoToMessage" class="data-go-to-message" role="status"></span>', '<div id="dataTableWrap"']);
+  const script = repoFile("script.js");
+  assert.ok(script.includes('dom.dataGoToButton.addEventListener("click", goToDataRow);'));
+  assert.match(script, /dom\.dataGoToRow\.addEventListener\("keydown", \(event\) => \{\s*if \(event\.key !== "Enter"\) return;\s*event\.preventDefault\(\);\s*goToDataRow\(\);\s*\}\);/);
+  const { elements, evaluate } = createScriptContext();
+  assert.deepEqual(["dataGoToBefore", "dataGoToRow", "dataGoToAfter", "dataGoToButton", "dataGoToMessage"].filter((id) => !evaluate(`Object.keys(dom).includes("${id}")`)), []);
+  evaluate('commitTabularData(["值"], [{ 值: "a" }], "plain.csv", beginImport())');
+  assert.deepEqual(["dataGoToBefore", "dataGoToAfter"].map((id) => elements.get(id).textContent), ["跳到第", "行"]);
+  evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.deepEqual(["dataGoToBefore", "dataGoToAfter"].map((id) => elements.get(id).textContent), ["Go to row", ""]);
+  assert.equal(JSON.parse(evaluate("JSON.stringify(I18N_EN)"))["data.goTo"], "Go");
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  // Inset shadows, not a background: the row cell stays opaque over the cells under it.
+  assert.match(cssRule(css, ".data-table tr.is-flash td"), /animation: data-row-flash 1s ease-out;/);
+  assert.match(css, /@keyframes data-row-flash \{\s*0%, 35% \{ box-shadow: inset 0 0 0 100px rgba\(0, 104, 224, 0\.14\); \}/);
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("@media print {")));
+  assert.match(reduced, /\.data-table tr\.is-flash td \{ animation: none; \}/);
 });

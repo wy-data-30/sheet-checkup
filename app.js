@@ -110,6 +110,9 @@ const state = {
   // v3.5.0: the 数据 module's page (1-based); renderDataArea() clamps it. An import goes back to
   // page 1; filters, field configuration and rows left out keep it (the rows stay the same).
   dataPage: 1,
+  // File row → index into the rows of the 数据 module, made when 跳到第 N 行 is first used (not on
+  // import) and forgotten with the import.
+  dataRowIndex: null,
   // listProblemCategories() as of the last renderQuality(): the 查看 buttons carry an
   // index into it.
   problemCategories: [],
@@ -219,6 +222,11 @@ const dom = {
   categoryChartInsight: document.getElementById("categoryChartInsight"),
   dateChartInsight: document.getElementById("dateChartInsight"),
   dataAreaNote: document.getElementById("dataAreaNote"),
+  dataGoToBefore: document.getElementById("dataGoToBefore"),
+  dataGoToRow: document.getElementById("dataGoToRow"),
+  dataGoToAfter: document.getElementById("dataGoToAfter"),
+  dataGoToButton: document.getElementById("dataGoToButton"),
+  dataGoToMessage: document.getElementById("dataGoToMessage"),
   dataTableWrap: document.getElementById("dataTableWrap"),
   dataTable: document.getElementById("dataTable"),
   dataPageInfo: document.getElementById("dataPageInfo"),
@@ -893,6 +901,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.categoryFilterOptions = [];
   state.categoryFilterDraftValues = new Set();
   state.dataPage = 1;
+  clearDataGoTo();
   state.problemView = null;
   state.problemViewOpener = null;
   state.schemaFilter = { query: "", kind: "all" };
@@ -2015,6 +2024,7 @@ function renderDataArea() {
   state.dataPage = page;
   const excluded = getExcludedIndexSet();
   dom.dataAreaNote.textContent = formatDataAreaNote(rows.length, excluded.size);
+  [dom.dataGoToBefore.textContent, dom.dataGoToAfter.textContent] = Lpick(DATA_GO_TO_WORDS);
   dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length);
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
   const fields = state.fields;
@@ -2035,9 +2045,56 @@ function goToDataPage(action) {
   renderDataArea();
 }
 
+// 跳到第 N 行 (口径 B6): the file row in the box. Found, its page opens, the row goes to the middle,
+// flashes for a second (as a card does) and its row cell takes the focus; not found, a sentence says
+// so, or asks for a row number. An empty box: nothing happens.
+function goToDataRow() {
+  const text = String(dom.dataGoToRow.value).trim();
+  setDataGoToMessage("");
+  if (!text) return;
+  const line = /^\d+$/.test(text) ? Number(text) : 0;
+  if (line < 1) {
+    setDataGoToMessage(() => formatDataRowNumberNeeded());
+    return;
+  }
+  if (!state.dataRowIndex) {
+    state.dataRowIndex = new Map();
+    getDataAreaRows().forEach((row, index) => {
+      const rowLine = getSourceRowNumber(row);
+      if (rowLine !== null && !state.dataRowIndex.has(rowLine)) state.dataRowIndex.set(rowLine, index);
+    });
+  }
+  const index = state.dataRowIndex.get(line);
+  if (index === undefined) {
+    setDataGoToMessage(() => formatDataRowNotFound(text));
+    return;
+  }
+  state.dataPage = Math.floor(index / ROW_TABLE_PAGE_SIZE) + 1;
+  renderDataArea();
+  const row = dom.dataTable.querySelector?.(`td[data-row="${index}"]`)?.closest("tr");
+  if (!row) return;
+  row.scrollIntoView({ block: "center", behavior: "instant" });
+  flashCheckupCard(row);
+  const lineCell = row.cells[0];
+  lineCell.tabIndex = -1;
+  lineCell.focus({ preventScroll: true });
+}
+
+function setDataGoToMessage(message) {
+  writeOneOffMessage(dom.dataGoToMessage, "data-go-to-message", message, "");
+}
+
+// A new import: the rows' numbers, the box and its sentence.
+function clearDataGoTo() {
+  state.dataRowIndex = null;
+  dom.dataGoToRow.value = "";
+  setDataGoToMessage("");
+}
+
 // Empties the 数据 module (resetAnalysisState()).
 function clearDataArea() {
   state.dataPage = 1;
+  clearDataGoTo();
   dom.dataAreaNote.textContent = "";
   dom.dataTable.innerHTML = "";
   dom.dataPageInfo.textContent = "";

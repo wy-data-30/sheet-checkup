@@ -156,6 +156,7 @@ const I18N_EN = Object.freeze({
   // v3.5.0: the 数据 module (it took the place of the first screen's data preview).
   "data.title": "Data",
   "data.tableWrap": "Data table, scrolls both ways",
+  "data.goTo": "Go",
   "pager.first": "First",
   "pager.prev": "Previous",
   "pager.next": "Next",
@@ -631,6 +632,17 @@ function formatDataAreaNote(rowCount, excludedCount) {
     `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
     `${rowCount === 1 ? "The only row of the file." : `All ${formatInteger(rowCount)} rows of the file, in file order.`} Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
   );
+}
+
+// v3.5.0 (口径 B6): the words before and after the row box, and the row that is not in the table.
+const DATA_GO_TO_WORDS = Lp(["跳到第", "行"], ["Go to row", ""]);
+
+function formatDataRowNotFound(line) {
+  return L(`文件里没有第 ${line} 行（可能是表头、空行或标题行）。`, `Row ${line} is not in the table (it may be the header, a blank row or a title row).`);
+}
+
+function formatDataRowNumberNeeded() {
+  return L("请填一个行号，比如 25。", "Enter a row number, such as 25.");
 }
 
 // v3.5.0: the 数据 table's own words, read once per draw (Lpick), never per row.
