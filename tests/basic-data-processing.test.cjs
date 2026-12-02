@@ -1152,7 +1152,7 @@ test("filtered statistics change while original quality outliers remain stable",
 
   evaluate('rebuildAnalysisFromProfiles("测试字段配置")');
   assert.equal(evaluate("getAnalysisRows().length"), 5);
-  assert.match(elements.get("previewTable").innerHTML, />100</);
+  assert.match(elements.get("dataTable").innerHTML, />100</);
 });
 
 test("processed CSV exports preserve fields, Chinese text, BOM and original rows", async () => {
@@ -1499,7 +1499,7 @@ test("the header note follows the parse-warning status too", () => {
   rows[6].pop();
   const scope = importCsvTextWithPapa(csvLines([["期中成绩"], STAGE3_GRADE_HEADER, ...rows]));
   assert.equal(scope.elements.get("statusPanel").textContent,
-    "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请核对数据预览和字段数量。表头在第 2 行，已跳过上方 1 行：「期中成绩」。");
+    "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据”里核对这几行和列数。表头在第 2 行，已跳过上方 1 行：「期中成绩」。");
 });
 
 test("reports carry the header note and a later first-row import clears it", async () => {
@@ -1704,7 +1704,7 @@ test("CSV edge files keep their errors and parse warnings", () => {
   const cases = [
     ["a,b\r\n", "status-panel error", "CSV 中没有可分析的数据。请确认文件包含表头和至少一行数据。", []],
     ["", "status-panel error", "CSV 中没有可分析的数据。请确认文件包含表头和至少一行数据。", []],
-    ["a,b\r\n1\r\n", "status-panel warning", "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请核对数据预览和字段数量。", [
+    ["a,b\r\n1\r\n", "status-panel warning", "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据”里核对这几行和列数。", [
       { row: 2, code: "TooFewFields", message: "第 2 行只有 1 列（表头有 2 列），缺少的单元格按空值处理。" }
     ]],
     ["a,b\r\n1,2,3\r\n", "status-panel error", "CSV 第 2 行的数据列多于表头，继续分析会丢失额外单元格。请补全表头或修正该行后重试。", []]
@@ -1772,13 +1772,13 @@ test("an extra cell found only after skipping title rows shows the re-parse's ow
 test("every CSV warning is counted, with thousands separators in the status", async () => {
   const shortRows = (count) => `a,b\r\n${Array.from({ length: 10 }, (_, index) => `${index},${index}`).join("\r\n")}\r\n${Array.from({ length: count }, (_, index) => String(100 + index)).join("\r\n")}\r\n`;
   const scope = await importCsvFile(shortRows(25));
-  assert.equal(scope.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 25 处疑问，涉及 25 行。请核对数据预览和字段数量。");
+  assert.equal(scope.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 25 处疑问，涉及 25 行。请在“数据”里核对这几行和列数。");
   assert.equal(scope.evaluate("state.parseWarnings.length"), 25);
   assert.equal(scope.evaluate("state.parseWarnings[24].row"), 36);
   assert.equal(reportOf(scope).report.quality.parseWarningCount, 25);
 
   const many = await importCsvFile(shortRows(1000));
-  assert.equal(many.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1,000 处疑问，涉及 1,000 行。请核对数据预览和字段数量。");
+  assert.equal(many.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1,000 处疑问，涉及 1,000 行。请在“数据”里核对这几行和列数。");
 });
 
 test("CSV warnings get no line when the line pass does not match the parsed rows", () => {
@@ -1804,7 +1804,7 @@ test("CSV warnings get no line when the line pass does not match the parsed rows
   evaluate('parseCsvText("姓名,城市\\n张三,上海\\n李四\\n", "mismatch.csv", beginImport())');
   assert.equal(evaluate("state.rows.length"), 2);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(state.parseWarnings.map((warning) => warning.row))")), [null]);
-  assert.equal(elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问。请核对数据预览和字段数量。");
+  assert.equal(elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问。请在“数据”里核对这几行和列数。");
 });
 
 test("guard: imports that skip title rows or need no error line call Papa.parse as often as before", async () => {
@@ -1852,7 +1852,7 @@ test("a one-column CSV whose header holds a semicolon, tab or bar gets one Chine
     assert.deepEqual(codedWarnings(scope), [
       [null, "UndetectableDelimiter", `整份文件只读出 1 列，但表头里有${name}。如果原文件是用${short}分隔的，请另存为逗号分隔的 CSV 后重新上传。`]
     ], name);
-    assert.equal(scope.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问。请核对数据预览和字段数量。", name);
+    assert.equal(scope.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问。请在“数据”里核对这几行和列数。", name);
   }
 });
 
@@ -2504,7 +2504,7 @@ test("placeholder previews equal a full re-profile for single keys and whole fie
   assert.equal(checked - estimated, 1);
 });
 
-test("confirmations never change the original rows, the data preview, CSV exports or duplicate rows", async () => {
+test("confirmations never change the original rows, the data area, CSV exports or duplicate rows", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const { evaluate } = orders;
   evaluate("globalThis.__rowsBefore = state.rows");
@@ -2519,11 +2519,11 @@ test("confirmations never change the original rows, the data preview, CSV export
   assert.equal(evaluate("state.placeholders.every((entry) => entry.confirmed)"), true);
   assert.equal(snapshot(), before);
   assert.equal(evaluate("state.rows === __rowsBefore"), true);
-  // The preview shows the first ten analysis rows; the last ones hold the 备注 placeholders.
-  evaluate("state.filteredRows = state.rows.slice(27); renderPreview()");
-  const preview = orders.elements.get("previewTable").innerHTML;
-  assert.ok(preview.includes("<td>N/A</td>"));
-  assert.ok(preview.includes("<td>—</td>"));
+  // The data area shows the whole file's own values, the 备注 placeholders too.
+  evaluate("renderDataArea()");
+  const shown = orders.elements.get("dataTable").innerHTML;
+  assert.match(shown, /<td data-row="\d+" data-col="\d+">N\/A<\/td>/);
+  assert.match(shown, /<td data-row="\d+" data-col="\d+">—<\/td>/);
 });
 
 test("after confirming every order placeholder, no analysis output shows N/A or a placeholder dash", async () => {
@@ -2542,7 +2542,7 @@ test("after confirming every order placeholder, no analysis output shows N/A or 
       renderCharts(); renderV2Analysis();
     `);
     // v3.4.0 commit 6: 已处理 (#checkupHandled) names the spellings treated as blank; asserted below.
-    const skipped = new Set(["previewTable", "placeholderDetails", "placeholderMessage", "checkupHandled"]);
+    const skipped = new Set(["dataTable", "placeholderDetails", "placeholderMessage", "checkupHandled"]);
     // The only dash the app writes itself here: the conversion column of types without conversion.
     const html = [...orders.elements].filter(([id]) => !skipped.has(id))
       .map(([id, element]) => `${id}:${element.innerHTML}${element.textContent}`).join("\n")
@@ -2582,7 +2582,7 @@ test("the quality page has a static placeholder subsection before the ID duplica
   const quality = html.slice(html.indexOf('id="qualitySection"'), html.indexOf('id="filterSection"'));
   const placeholderSection = quality.slice(quality.indexOf('<h3 class="subsection-title">像是空值的写法</h3>'), quality.indexOf('<h3 class="subsection-title">编号重复</h3>'));
   assertInOrder(quality, ['<h3 class="subsection-title">像是空值的写法</h3>', '<h3 class="subsection-title">编号重复</h3>']);
-  assert.ok(placeholderSection.includes("这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10、分组、筛选选项和编号重复检查。原始数据、数据预览和导出的 CSV 不变。"));
+  assert.ok(placeholderSection.includes("这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10、分组、筛选选项和编号重复检查。原始数据、“数据”里显示的值和导出的 CSV 不变。"));
   // The message sits outside the container that renderPlaceholderDetails() rewrites.
   assert.match(placeholderSection, /<div id="placeholderDetails" class="placeholder-details"><\/div>/);
   assert.match(placeholderSection, /<p id="placeholderMessage" class="placeholder-message" role="status" tabindex="-1"><\/p>/);
@@ -3404,18 +3404,18 @@ test("parse-warning lists show rows that were imported and say when there is non
   assert.equal(clean.evaluate('listProblemCategories().some((category) => category.kind === "parseWarnings")'), false);
 });
 
-// v2.6.0: the data preview pages through the analysis rows, 50 at a time, with the
+// v2.6.0 (v3.5.0: the data area, over the whole file): pages of rows, 50 at a time, with the
 // file row of each row in front.
 const PREVIEW_CITIES = ["上海", "北京", "广州"];
 const previewCsv = () => `编号,城市\r\n${Array.from({ length: 120 }, (_, index) => `R${index + 1},${PREVIEW_CITIES[index % 3]}`).join("\r\n")}\r\n`;
 // [file row, 编号] of each preview row, and the pager.
 const previewState = (scope) => ({
-  rows: [...scope.elements.get("previewTable").innerHTML.matchAll(/<tr><td>([^<]*)<\/td><td>([^<]*)<\/td>/g)].map((match) => [match[1], match[2]]),
-  info: scope.elements.get("previewPageInfo").textContent,
-  disabled: ["previewFirstPage", "previewPrevPage", "previewNextPage", "previewLastPage"].map((id) => scope.elements.get(id).disabled)
+  rows: [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr><td class="data-line">([^<]*)<\/td><td data-row="\d+" data-col="0">([^<]*)<\/td>/g)].map((match) => [match[1], match[2]]),
+  info: scope.elements.get("dataPageInfo").textContent,
+  disabled: ["dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"].map((id) => scope.elements.get(id).disabled)
 });
 
-test("the data preview shows 50 rows a page with file rows and moves between pages", async () => {
+test("the data area shows 50 rows a page with file rows and moves between pages", async () => {
   const scope = await importCsvFile(previewCsv(), "preview.csv");
   let shown = previewState(scope);
   assert.equal(shown.rows.length, 50);
@@ -3423,87 +3423,87 @@ test("the data preview shows 50 rows a page with file rows and moves between pag
   assert.deepEqual(shown.rows[49], ["51", "R50"]);
   assert.equal(shown.info, "第 1 / 3 页，共 120 行");
   assert.deepEqual(shown.disabled, [true, true, false, false]);
-  assert.match(scope.elements.get("previewTable").innerHTML, /<th>文件行号<\/th><th>编号<\/th><th>城市<\/th>/);
+  assert.match(scope.elements.get("dataTable").innerHTML, /<th class="data-line-head">行<\/th><th>编号<\/th><th>城市<\/th>/);
 
-  scope.evaluate('goToPreviewPage("next")');
+  scope.evaluate('goToDataPage("next")');
   shown = previewState(scope);
   assert.deepEqual([shown.rows[0], shown.rows[49]], [["52", "R51"], ["101", "R100"]]);
   assert.equal(shown.info, "第 2 / 3 页，共 120 行");
   assert.deepEqual(shown.disabled, [false, false, false, false]);
 
-  scope.evaluate('goToPreviewPage("last")');
+  scope.evaluate('goToDataPage("last")');
   shown = previewState(scope);
   assert.equal(shown.rows.length, 20);
   assert.deepEqual(shown.rows[19], ["121", "R120"]);
   assert.equal(shown.info, "第 3 / 3 页，共 120 行");
   assert.deepEqual(shown.disabled, [false, false, true, true]);
-  scope.evaluate('goToPreviewPage("next")');
+  scope.evaluate('goToDataPage("next")');
   assert.equal(previewState(scope).info, "第 3 / 3 页，共 120 行");
 
-  scope.evaluate('goToPreviewPage("prev")');
+  scope.evaluate('goToDataPage("prev")');
   assert.equal(previewState(scope).info, "第 2 / 3 页，共 120 行");
-  scope.evaluate('goToPreviewPage("first")');
+  scope.evaluate('goToDataPage("first")');
   assert.equal(previewState(scope).info, "第 1 / 3 页，共 120 行");
 });
 
-test("the data preview follows filters from page 1 and keeps the original file rows", async () => {
+test("the data area shows the whole file whatever the filter, and keeps the page and the original file rows", async () => {
   const scope = await importCsvFile(previewCsv(), "preview.csv");
-  // From the last page to a filter that still has two pages: page 1, not a clamped page 2.
-  scope.evaluate('goToPreviewPage("last")');
-  assert.equal(previewState(scope).info, "第 3 / 3 页，共 120 行");
-  applyFilterState(scope, { category: { field: "城市", values: ["北京", "上海"] } });
-  const twoPages = previewState(scope);
-  assert.equal(twoPages.info, "第 1 / 2 页，共 80 行");
-  assert.deepEqual(twoPages.rows[0], ["2", "R1"]);
-  assert.deepEqual(twoPages.disabled, [true, true, false, false]);
+  // From the first page, filters of 80, 40 and 0 rows: the file's row count and first row as before.
+  const first = previewState(scope);
+  assert.equal(first.info, "第 1 / 3 页，共 120 行");
+  for (const [values, kept] of [[["北京", "上海"], 80], [["北京"], 40], [[], 0]]) {
+    applyFilterState(scope, { category: { field: "城市", values } });
+    assert.equal(scope.evaluate("getAnalysisRows().length"), kept);
+    const shown = previewState(scope);
+    assert.equal(shown.info, "第 1 / 3 页，共 120 行");
+    assert.deepEqual(shown.rows[0], ["2", "R1"]);
+    assert.equal(shown.rows.length, 50);
+    assert.deepEqual(shown, first);
+  }
 
-  scope.evaluate('goToPreviewPage("last")');
-  applyFilterState(scope, { category: { field: "城市", values: ["北京"] } });
-  const shown = previewState(scope);
-  assert.equal(shown.info, "第 1 / 1 页，共 40 行");
-  assert.deepEqual(shown.rows.slice(0, 2), [["3", "R2"], ["6", "R5"]]);
-  assert.deepEqual(shown.rows[39], ["120", "R119"]);
-  assert.deepEqual(shown.disabled, [true, true, true, true]);
-
-  applyFilterState(scope, { category: { field: "城市", values: [] } });
-  assert.match(scope.elements.get("previewTable").innerHTML, /当前筛选条件下没有可预览的数据。/);
-  assert.equal(previewState(scope).info, "第 1 / 1 页，共 0 行");
-
-  // A field configuration rebuild clears the filters and goes back to page 1 too.
+  // On the last page a filter (40 rows would be one page) keeps the page and its file rows.
   applyFilterState(scope, { category: null });
-  scope.evaluate('goToPreviewPage("next")');
+  scope.evaluate('goToDataPage("last")');
+  applyFilterState(scope, { category: { field: "城市", values: ["北京"] } });
+  const last = previewState(scope);
+  assert.equal(last.info, "第 3 / 3 页，共 120 行");
+  assert.deepEqual([last.rows[0], last.rows[19]], [["102", "R101"], ["121", "R120"]]);
+  assert.deepEqual(last.disabled, [false, false, true, true]);
+
+  // A field configuration rebuild clears the filters and keeps the page too (v3.5.0).
+  scope.evaluate('goToDataPage("prev")');
   scope.evaluate('stageFieldTypeChange("城市", "ignore"); applyFieldConfiguration()');
-  assert.equal(previewState(scope).info, "第 1 / 3 页，共 120 行");
+  assert.equal(previewState(scope).info, "第 2 / 3 页，共 120 行");
 });
 
-test("renderPreview() clamps the page and works without a page in the state", () => {
+test("renderDataArea() clamps the page and works without a page in the state", () => {
   const { context, elements, evaluate } = createScriptContext();
   put(context, "__rows", Array.from({ length: 60 }, (_, index) => ({ 值: String(index) })));
   evaluate('commitTabularData(["值"], __rows, "plain.csv", beginImport())');
   for (const [page, info] of [[99, "第 2 / 2 页，共 60 行"], [0, "第 1 / 2 页，共 60 行"], [-3, "第 1 / 2 页，共 60 行"], [undefined, "第 1 / 2 页，共 60 行"], ["x", "第 1 / 2 页，共 60 行"]]) {
     put(context, "__page", page);
-    evaluate("state.previewPage = __page; renderPreview()");
-    assert.equal(elements.get("previewPageInfo").textContent, info, String(page));
+    evaluate("state.dataPage = __page; renderDataArea()");
+    assert.equal(elements.get("dataPageInfo").textContent, info, String(page));
   }
   // Rows that did not come through an import have no file row: "—".
-  assert.match(elements.get("previewTable").innerHTML, /<tr><td>—<\/td><td>0<\/td><\/tr>/);
+  assert.match(elements.get("dataTable").innerHTML, /<tr><td class="data-line">—<\/td><td data-row="0" data-col="0">0<\/td><\/tr>/);
   evaluate("beginImport()");
-  assert.equal(evaluate("state.previewPage"), 1);
+  assert.equal(evaluate("state.dataPage"), 1);
 });
 
-test("the preview heading, pager and its buttons are static in index.html and bound in script.js", () => {
+test("the data area heading, pager and its buttons are static in index.html and bound in script.js", () => {
   const html = indexHtmlSource();
-  const overview = html.slice(html.indexOf('id="overviewSection"'), html.indexOf('id="schemaSection"'));
-  assert.match(overview, /<h3 class="subsection-title">数据预览<\/h3>/);
-  assert.match(overview, /<table id="previewTable" aria-label="数据预览"><\/table>/);
-  assert.doesNotMatch(overview, /前 10 行/);
-  const ids = ["previewPageInfo", "previewFirstPage", "previewPrevPage", "previewNextPage", "previewLastPage"];
-  ids.forEach((id) => assert.match(overview, new RegExp(`id="${id}"`), id));
+  const area = html.slice(html.indexOf('id="dataSection"'), html.indexOf('id="schemaSection"'));
+  assert.match(area, /<h2 id="dataSectionTitle" tabindex="-1">数据<\/h2>/);
+  assert.match(area, /<table id="dataTable" class="data-table" aria-label="数据"><\/table>/);
+  assert.doesNotMatch(area, /前 10 行/);
+  const ids = ["dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"];
+  ids.forEach((id) => assert.match(area, new RegExp(`id="${id}"`), id));
   const { evaluate } = createScriptContext();
   assert.equal(evaluate(`${JSON.stringify(ids)}.every((id) => Object.keys(dom).includes(id))`), true);
   const script = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
-  for (const [id, action] of [["previewFirstPage", "first"], ["previewPrevPage", "prev"], ["previewNextPage", "next"], ["previewLastPage", "last"]]) {
-    assert.ok(script.includes(`dom.${id}.addEventListener("click", () => goToPreviewPage("${action}"));`), id);
+  for (const [id, action] of [["dataFirstPage", "first"], ["dataPrevPage", "prev"], ["dataNextPage", "next"], ["dataLastPage", "last"]]) {
+    assert.ok(script.includes(`dom.${id}.addEventListener("click", () => goToDataPage("${action}"));`), id);
   }
 });
 
@@ -4236,13 +4236,13 @@ test("v2.7.0 templates: templates.js, its markup, styles, startup check and repo
 test("v2.7.0 conclusions: the findings section and its navigation entries are gone, the conclusions sit in the chart cards", () => {
   const html = indexHtmlSource();
   assert.doesNotMatch(html, /insightsSection|id="insights"|主要发现|分析结论<\/a>/);
-  // v3.0.0: one navigation of exactly 8 links, in module order and without numbers; the phone
+  // v3.0.0: one navigation of exactly 8 links (v3.5.0: 9, with 数据), in module order and without numbers; the phone
   // select is gone.
   const navBlocks = [...html.matchAll(/<nav\b[^>]*>([\s\S]*?)<\/nav>/g)].map((match) => match[1]).filter((block) => /href="#\w+Section"/.test(block));
   assert.equal(navBlocks.length, 1);
   const navHrefs = [...navBlocks[0].matchAll(/<a\b[^>]*href="#(\w+)"[^>]*>([^<]*)<\/a>/g)].map((match) => match[1]);
-  assert.deepEqual(navHrefs, ["overviewSection", "schemaSection", "qualitySection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"]);
-  assert.equal((navBlocks[0].match(/<a\b/g) || []).length, 8);
+  assert.deepEqual(navHrefs, ["overviewSection", "dataSection", "schemaSection", "qualitySection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"]);
+  assert.equal((navBlocks[0].match(/<a\b/g) || []).length, 9);
   assert.doesNotMatch(navBlocks[0], /<span>\d\d<\/span>/);
   assert.doesNotMatch(html, /id="mobileSectionNav"/);
   const chartCard = (canvasId) => html.slice(html.lastIndexOf('<div class="chart-card', html.indexOf('id="' + canvasId + '"')), html.indexOf('id="' + canvasId + '"') + 400);
@@ -4795,7 +4795,7 @@ test("v2.8.0 status: the sentences follow the header note, on the warning branch
   const errors = await importStage3Fixture("公式错误.xlsx");
   assert.equal(errors.elements.get("statusPanel").textContent, "公式错误.xlsx · 公式错误 已成功载入，分析结果已生成。发现 7 个公式错误单元格，已按空值处理，详情见“数据质量”。");
   const warned = await importCsvFile("名,额\r\nA,10\r\nB\r\nC,20\r\n合计,30\r\n");
-  assert.equal(warned.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请核对数据预览和字段数量。第 5 行「合计」疑似合计行，可以在“数据质量”里设为不计入分析。");
+  assert.equal(warned.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据”里核对这几行和列数。第 5 行「合计」疑似合计行，可以在“数据质量”里设为不计入分析。");
   const many = await importCsvFile(subtotalsCsv(7));
   assert.match(many.elements.get("statusPanel").textContent, /发现 7 行疑似合计 \/ 小计（第 3、5、7、9、11 行等），可以在“数据质量”里设为不计入分析/);
   const five = await importCsvFile(subtotalsCsv(5));
@@ -6780,7 +6780,7 @@ const sampleOrdersSnapshot = (scope) => JSON.stringify({
   pills: sampleOrdersPills(scope),
   sections: SAMPLE_ORDERS_HINT_SECTIONS.map((id) => [id, sampleOrdersHidden(scope, id)]),
   details: ["suspectedTotalDetails", "formulaErrorDetails", "numberConversionDetails", "numericLookingDetails", "dateStyleDetails", "constantFieldDetails", "lookAlikeDetails",
-    "placeholderDetails", "idDuplicateDetails", "parseWarningSummary", "previewTable"].map((id) => [id, scope.elements.get(id).innerHTML]),
+    "placeholderDetails", "idDuplicateDetails", "parseWarningSummary", "dataTable"].map((id) => [id, scope.elements.get(id).innerHTML]),
   problems: problemRowCheck(scope),
   lines: JSON.parse(scope.evaluate("JSON.stringify(listProblemCategories().map((category) => listProblemRows(category).items.map((item) => item.line)))")),
   types: JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))"))
@@ -7182,7 +7182,10 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
   assert.ok(filtered.some(([id, sentence]) => id === "numericDistributionChart" && sentence === "该字段没有认得出的数字"), JSON.stringify(filtered));
   filterGuardRows(range, "组", ["C"]);
   assert.equal(range.evaluate("getAnalysisRows().length"), 0);
-  assert.match(html(range, "previewTable"), /<td>当前筛选条件下没有可预览的数据。<\/td>/);
+  // v3.5.0: the data area has no empty state: with no row left by the filter it shows the whole file.
+  assert.equal((html(range, "dataTable").match(/<td class="data-line">/g) || []).length, range.evaluate("state.rows.length"));
+  assert.ok(range.evaluate("state.rows.length") > 0 && range.evaluate("state.rows.length") <= 50);
+  assert.doesNotMatch(html(range, "dataTable"), /没有可预览/);
 
   // A filtered range with amounts but no dates: the custom analysis has no trend.
   const trend = createChartContext();
@@ -8151,11 +8154,15 @@ test("v3.0.0 F3: empty tables and lists get the shared empty-state look by a cla
   ["outlierTable", "numericStatsTable"].forEach((id) => assert.equal(has(id, "is-empty-table"), false, id));
   assert.equal(has("idDuplicateDetails", "is-empty"), false);
   assert.equal(has("placeholderDetails", "is-empty"), false);
-  // A filtered range with no rows: the preview table.
+  // A filtered range with no rows: the data area still shows all 20 rows (v3.5.0), so it is no empty table.
+  const dataLines = () => (words.elements.get("dataTable").innerHTML.match(/<td class="data-line">/g) || []).length;
   filterGuardRows(words, "组", ["没有这个值"]);
-  assert.equal(has("previewTable", "is-empty-table"), true);
+  assert.equal(words.evaluate("getAnalysisRows().length"), 0);
+  assert.equal(has("dataTable", "is-empty-table"), false);
+  assert.equal(dataLines(), 20);
   words.evaluate("clearAllFilters()");
-  assert.equal(has("previewTable", "is-empty-table"), false);
+  assert.equal(has("dataTable", "is-empty-table"), false);
+  assert.equal(dataLines(), 20);
 
   const css = repoFile("style.css");
   const shared = css.match(/\n(\.empty-state,[^{]*)\{/);
@@ -8179,16 +8186,17 @@ test("v3.0.0 overview: the five numbers are one line of text with their old labe
   assert.deepEqual(metricItems(orders)[0], ["总记录 → 当前分析", "42 → 10"]);
 });
 
-test("v3.0.0 overview: the preview sits in a closed <details> (v3.4.0) whose summary is the old 数据预览 heading", () => {
+test("v3.0.0 overview: no data preview on the first screen; the table sits in the data module after it (v3.5.0)", () => {
   const html = indexHtmlSource();
-  const overview = html.slice(html.indexOf('id="overviewSection"'), html.indexOf('id="schemaSection"'));
-  assert.doesNotMatch(overview, /preview-details" open/);
-  assertInOrder(overview, [
-    '<details class="preview-details">',
-    '<summary><h3 class="subsection-title">数据预览</h3><span id="previewSize" class="preview-size"></span></summary>',
-    '<table id="previewTable" aria-label="数据预览"></table>',
-    '<p id="previewPageInfo"',
-    "</details>"
+  const overview = html.slice(html.indexOf('id="overviewSection"'), html.indexOf('id="dataSection"'));
+  assert.doesNotMatch(overview, /preview|数据预览|<details|<table/);
+  assertInOrder(html, [
+    '<section id="overviewSection" class="section-block">',
+    '<section id="dataSection" class="section-block">',
+    '<h2 id="dataSectionTitle" tabindex="-1">数据</h2>',
+    '<table id="dataTable" class="data-table" aria-label="数据"></table>',
+    '<p id="dataPageInfo"',
+    '<section id="schemaSection" class="section-block">'
   ]);
 });
 
@@ -8282,8 +8290,10 @@ test("v3.0.0 dirty data: a truncated table cell shows its full text on hover; ch
 
 test("v3.0.0 dirty data and phones: table cells are capped and cut; the upload sample rows wrap their reason below on phones", () => {
   const css = repoFile("style.css");
-  // The tables of raw cell values: the data preview and the problem rows.
-  assert.match(css, /#previewTable td,\s*#problemRowsTable td \{[^}]*max-width: 30em;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
+  // The tables of raw cell values: the data area and the problem rows.
+  for (const selector of [".data-table td", "#problemRowsTable td"]) {
+    assert.match(cssRule(css, selector), /max-width: 30em;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/, selector);
+  }
   assert.match(css, /\.table-wrap :is\(td, th\):first-child \{[^}]*position: sticky;[^}]*left: 0;/);
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
   assert.match(phone, /\.sample-preview-table tr \{[^}]*display: grid;/);
@@ -9236,7 +9246,7 @@ test("v3.1.0 page: scope sentence, filter panel, overview, preview, sidebar and 
     notCountedHidden: isHidden(orders, "filterNotCountedItem"),
     filterMessage: textOf(orders, "filterMessage"),
     overview: htmlText(orders, "overviewCards"),
-    preview: textOf(orders, "previewPageInfo"),
+    preview: textOf(orders, "dataPageInfo"),
     // The sidebar says it once, in its 筛选 line; it has no row of its own for the rows left out.
     sidebar: textOf(orders, "sidebarFilterSummary"),
     custom: textOf(orders, "v2ResultSummary")
@@ -9250,13 +9260,18 @@ test("v3.1.0 page: scope sentence, filter panel, overview, preview, sidebar and 
   exclusionClick(orders, "duplicateRows", true);
   assert.deepEqual(view(), {
     scope: "40 行（另有 2 行不计入分析）", counts: ["42", "40", "0", "2"], notCountedHidden: false, filterMessage: "当前分析使用全部 40 行（不含不计入分析的 2 行）。",
-    overview: "总记录 → 当前分析 42 → 40 字段数 9 数值字段数 2 分类字段数 5 空值概览 0", preview: "第 1 / 1 页，共 40 行（不含不计入分析的 2 行）", sidebar: "40 行（另有 2 行不计入分析）",
+    overview: "总记录 → 当前分析 42 → 40 字段数 9 数值字段数 2 分类字段数 5 空值概览 0", preview: "第 1 / 1 页，共 42 行", sidebar: "40 行（另有 2 行不计入分析）",
     custom: "已按 品类 对 金额 进行求和，结果基于 40 行（另有 2 行不计入分析）。指标字段「金额」有 1 个值认不出是数字，已从计算中排除。"
   });
+  // v3.5.0: the rows left out are in the data area, gray and marked 不计入 (rows 21 and 44), filtered or not.
+  const grayRows = () => [...orders.elements.get("dataTable").innerHTML.matchAll(/<tr class="is-excluded"><td class="data-line">(\d+)<span class="data-excluded-tag">不计入<\/span><\/td>/g)].map((match) => match[1]);
+  assert.deepEqual(grayRows(), ["21", "44"]);
+  assert.equal((orders.elements.get("dataTable").innerHTML.match(/<td class="data-line">/g) || []).length, 42);
   orders.evaluate('dom.categoryFilterField.value = "地区"; updateCategoryFilterField(); state.categoryFilterDraftValues = new Set(["华东", "华南"]); applyFilters()');
+  assert.deepEqual(grayRows(), ["21", "44"]);
   assert.deepEqual(view(), {
     scope: "已筛选 1 项 · 17 / 40 行（另有 2 行不计入分析）", counts: ["42", "17", "23", "2"], notCountedHidden: false, filterMessage: "已应用 1 个筛选条件，保留 17 行，筛除 23 行。",
-    overview: "总记录 → 当前分析 42 → 17 字段数 9 数值字段数 2 分类字段数 5 空值概览 0", preview: "第 1 / 1 页，共 17 行", sidebar: "已筛选 1 项 · 17 / 40 行（另有 2 行不计入分析）",
+    overview: "总记录 → 当前分析 42 → 17 字段数 9 数值字段数 2 分类字段数 5 空值概览 0", preview: "第 1 / 1 页，共 42 行", sidebar: "已筛选 1 项 · 17 / 40 行（另有 2 行不计入分析）",
     custom: "已按 品类 对 金额 进行求和，结果基于当前筛选数据 17 / 40 行（另有 2 行不计入分析）。"
   });
   // A click while filtered writes the filter message again with the new numbers.
@@ -9673,7 +9688,7 @@ test("v3.1.0 wording: the new sentences use no old interface word and no space b
   const tasks = await importCsvFile(taskTableCsv(), "task-table.csv");
   for (const [name, scope] of [["sample", orders], ["region", region], ["tasks", tasks]]) {
     scope.evaluate('setRowExclusion("suspectedTotal", true); if (state.duplicateRows) setRowExclusion("duplicateRows", true)');
-    for (const id of ["qualityScopeNote", "suspectedTotalExcludedNote", "suspectedTotalMessage", "duplicateExclusionText", "duplicateExclusionMessage", "globalFilterSummary", "filterMessage", "previewPageInfo", "statusPanel", ...CONTAINS_NOTE_IDS]) {
+    for (const id of ["qualityScopeNote", "suspectedTotalExcludedNote", "suspectedTotalMessage", "duplicateExclusionText", "duplicateExclusionMessage", "globalFilterSummary", "filterMessage", "dataAreaNote", "dataPageInfo", "statusPanel", ...CONTAINS_NOTE_IDS]) {
       findOldInterfaceWords(`${name} #${id}`, textOf(scope, id), hits);
       if (HAN_SPACE_HAN.test(textOf(scope, id).replace(/「[^」]*」/g, ""))) hits.push(`${name} #${id}: a space between two Chinese characters`);
     }
@@ -9769,8 +9784,11 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #problemRowsExclusionAction). That page was 982b08a4…120f; v3.4.1 commit 3 gave the quality
   // page's aside the id #qualityAside and inserted #qualityAsideExcluded after it, and gave the problem
   // rows' table frame and pager the ids #problemRowsTableWrap and #problemRowsPager. The value below is
-  // that page with these four insertions, compared byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "a5456b900fe352c49c396bf2a7398cf13554dbeb6855d0592541d0be5feec12d");
+  // that page with these four insertions, compared byte for byte. That page was a5456b90…c12d; v3.5.0
+  // commit 1 made four replacements: the navigation got 数据 (#dataSection) second, the preview's
+  // <details> block went, #dataSection went in before #schemaSection, and the placeholder note's
+  // 数据预览 became “数据”里显示的值. The value below is the old page with only these four, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "2ec59fd331be0fd5824deb91bb3fe5d4da2c1be35af871754e0b7cb84f6a0c55");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -9964,8 +9982,11 @@ test("v3.2.0 static guard: index.html has a key for every Chinese text and attri
   assert.match(raw, /<title data-i18n="page\.title">表格体检 \| 检查 CSV、Excel 表格的数据问题<\/title>/);
   assert.match(raw, /<a class="brand" href="#mainContent" aria-label="表格体检首页" data-i18n-attr="aria-label=brand\.label">/);
   assert.match(raw, /<strong data-i18n="brand\.name">表格体检<\/strong>/);
-  const summary = raw.match(/<summary [^>]*>/)[0];
-  assert.match(summary, /data-i18n-open="收起" data-i18n-closed="展开" data-i18n-attr="data-i18n-open=details\.open data-i18n-closed=details\.closed"/);
+  // v3.5.0: the preview's 收起 / 展开 are gone; the data module's link, title and table have their keys.
+  assert.doesNotMatch(raw, /data-i18n-open|data-i18n-closed/);
+  assert.match(raw, /<a href="#dataSection" data-i18n="nav\.data">数据<\/a>/);
+  assert.match(raw, /<h2 id="dataSectionTitle" tabindex="-1" data-i18n="data\.title">数据<\/h2>/);
+  assert.match(raw, /<div id="dataTableWrap" [^>]*aria-label="数据表，可横向和纵向滚动" data-i18n-attr="aria-label=data\.tableWrap">/);
   // The same check finds a Chinese text without a key, an attribute not named and a key without English.
   const bad = i18nGuard.checkIndexHtml('<p data-i18n="hero.title">甲</p><p>乙</p><b aria-label="丙">x</b><i data-i18n="no.such">丁</i>', english);
   assert.deepEqual(bad.problems.filter((problem) => problem.line > 0).map((problem) => problem.kind), ["text without data-i18n", "attribute aria-label not in data-i18n-attr"]);
@@ -10032,9 +10053,9 @@ test("v3.2.0 language: style.css hides a marked page and shows it after 3 s with
   const css = repoFile("style.css");
   assert.match(cssRule(css, "html[data-lang-pending] body"), /visibility: hidden;\s*animation: lang-pending-reveal 0s linear 3s forwards;/);
   assert.match(css, /@keyframes lang-pending-reveal \{\s*to \{\s*visibility: visible;\s*\}\s*\}/);
-  // The preview's 收起 / 展开 come from the attributes now, so they can switch language.
-  assert.match(cssRule(css, ".preview-details > summary::after"), /content: attr\(data-i18n-open\);/);
-  assert.match(cssRule(css, ".preview-details:not([open]) > summary::after"), /content: attr\(data-i18n-closed\);/);
+  // v3.5.0: the folded preview is gone with its words; the table is shown by switching modules.
+  assert.doesNotMatch(css, /preview-details|attr\(data-i18n/);
+  assert.match(cssRule(css, ".module-stage .module-off"), /visibility: hidden;/);
   assert.doesNotMatch(css, /content: "收起"|content: "展开"/);
   const script = repoFile("script.js");
   // Removed on the way out of a failed startup check, before the notice, and after the language is set.
@@ -10097,7 +10118,8 @@ test("v3.2.0 language: the static text switches by its own text nodes and attrib
   const fields = i18nElement({ "data-i18n": "sidebar.fields" }, ["字段 ", count]);
   const choose = i18nElement({ "data-i18n": "upload.choose" }, ["\n              选择数据文件\n            "]);
   const toggle = i18nElement({ "aria-label": "文件和字段", "data-i18n-attr": "aria-label=sidebar.toggle" }, []);
-  const summary = i18nElement({ "data-i18n-open": "收起", "data-i18n-closed": "展开", "data-i18n-attr": "data-i18n-open=details.open data-i18n-closed=details.closed" }, []);
+  // Two attributes on one element (v3.5.0: the data module's words; the preview's 收起 / 展开 are gone).
+  const summary = i18nElement({ "aria-label": "数据表，可横向和纵向滚动", title: "数据", "data-i18n-attr": "aria-label=data.tableWrap title=data.title" }, []);
   const unknown = i18nElement({ "data-i18n": "no.such.key" }, ["甲"]);
   put(scope.context, "__i18nElements", [fields, choose, toggle, summary, unknown]);
   scope.evaluate("document.querySelectorAll = (selector) => selector === '[data-i18n], [data-i18n-attr]' ? __i18nElements : []");
@@ -10108,7 +10130,7 @@ test("v3.2.0 language: the static text switches by its own text nodes and attrib
   assert.equal(fields.childNodes[1], count, "the count element stays");
   assert.equal(choose.childNodes[0].nodeValue, "\n              Choose a file\n            ");
   assert.equal(toggle.attributes["aria-label"], "File and columns");
-  assert.deepEqual([summary.attributes["data-i18n-open"], summary.attributes["data-i18n-closed"]], ["Collapse", "Expand"]);
+  assert.deepEqual([summary.attributes["aria-label"], summary.attributes.title], ["Data table, scrolls both ways", "Data"]);
   assert.equal(unknown.childNodes[0].nodeValue, "甲", "a key without English keeps the Chinese");
   scope.evaluate('setInterfaceLanguage("zh")');
   assert.equal(snapshot(), chinese);
@@ -10294,7 +10316,7 @@ const FORMAT_TEXT_CALLS = [
   "formatExclusionRestored(1)", "formatExclusionRestored(3)", "formatTotalsFlaggedAgain([5])", "formatTotalsFlaggedAgain([5, 8])", "formatTotalsFlaggedAgain([null, null])",
   "formatExcludedTail(2)", "formatAnalysisScope(1, 28, 40, 2)", "formatAnalysisScope(2, 28, 40, 0)", "formatAnalysisScope(0, 40, 40, 2)", "formatAnalysisScope(0, 42, 42, 0)", "formatAnalysisScope(0, 1, 1, 0)",
   "formatAllIncludedRows(40, 2)", "formatAllIncludedRows(42, 0)", "formatDataExportExcludedNote(2)", "formatReportNoFilterText(40, 2)", "formatNoFilterMessage(40, 2)", "formatNoFilterMessage(42, 0)",
-  "formatFiltersApplied(2, 17, 23)", "formatFiltersApplied(1, 0, 40)", "formatPreviewPageInfo(1, 3, 120, 2, false)", "formatPreviewPageInfo(2, 3, 120, 2, true)",
+  "formatFiltersApplied(2, 17, 23)", "formatFiltersApplied(1, 0, 40)", "formatDataPageInfo(1, 3, 120)", "formatDataPageInfo(2, 3, 1)", "formatDataAreaNote(120, 2)", "formatDataAreaNote(120, 1)", "formatDataAreaNote(42, 0)",
   'formatCustomAnalysisScope({ groupField: "Region", metricField: "Amount", aggregateLabel: "sum", filtered: true, currentCount: 17, includedCount: 40, totalCount: 42, excludedCount: 2 })',
   'formatCustomAnalysisScope({ groupField: "Region", metricField: "Amount", aggregateLabel: "sum", filtered: false, currentCount: 40, includedCount: 40, totalCount: 42, excludedCount: 2 })',
   'formatCustomAnalysisScope({ groupField: "Region", metricField: "Amount", aggregateLabel: "sum", filtered: false, currentCount: 42, includedCount: 42, totalCount: 42, excludedCount: 0 })',
@@ -10415,7 +10437,7 @@ test("v3.2.0 format.js: the English sentences read as written", () => {
   assert.equal(en('formatCsvWarningMessage("TooFewFields", { line: 12, cellCount: 2, headerCount: 4 })'), "Row 12 has only 2 columns (the header has 4); the missing cells are treated as blank.");
   assert.equal(en('formatStandardizeAction("date")'), "Date rewritten as YYYY-MM-DD");
   assert.equal(en('formatVisibleText(" a" + String.fromCharCode(9) + "b ")'), "␣a[tab]b␣");
-  assert.equal(en("formatPreviewPageInfo(1, 1, 1, 0, false)"), "Page 1 of 1, 1 row");
+  assert.equal(en("formatDataPageInfo(1, 1, 1)"), "Page 1 of 1, 1 row");
   // Back in Chinese the same calls give the Chinese.
   scope.evaluate('setInterfaceLanguage("zh")');
   assert.equal(scope.evaluate("formatAnalysisScope(0, 42, 42, 0)"), "全部 42 行");
@@ -10586,10 +10608,10 @@ test("v3.2.0 app.js: the import message is kept as figures and written in the la
   assert.equal(status.warningCount, 1);
   assert.equal(status.affectedRows, 1);
   const chinese = textOf(scope, "statusPanel");
-  assert.equal(chinese, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请核对数据预览和字段数量。第 20 行「Total」疑似合计行，可以在“数据质量”里设为不计入分析。");
+  assert.equal(chinese, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据”里核对这几行和列数。第 20 行「Total」疑似合计行，可以在“数据质量”里设为不计入分析。");
   assert.equal(textOf(scope, "statusNoteSummary"), "orders.csv 已载入，有 2 条说明");
   scope.evaluate('setInterfaceLanguage("en"); showImportStatus(state.importStatus)');
-  assert.equal(textOf(scope, "statusPanel"), "The CSV is loaded, but there is 1 reading issue in 1 row. Check the data preview and the number of columns. Row 20 “Total” looks like a total row; you can exclude it from analysis in Data quality.");
+  assert.equal(textOf(scope, "statusPanel"), "The CSV is loaded, but there is 1 reading issue in 1 row. Check those rows and the number of columns in Data. Row 20 “Total” looks like a total row; you can exclude it from analysis in Data quality.");
   // v3.4.0: the reading warning counts as a note too: 1 + the suspected total.
   assert.equal(textOf(scope, "statusNoteSummary"), "orders.csv loaded, 2 notes");
   // Back from 换一个文件: written again, now in Chinese, byte for byte as after the import.
@@ -11155,7 +11177,7 @@ const withoutSwitches = (texts) => Object.fromEntries(Object.entries(texts).filt
 const KEPT_STATE = `JSON.stringify({
   filters: state.filters, excluded: state.excludedRows, module: document.body.dataset.module ?? null,
   problem: state.problemView && { category: state.problemView.category, page: state.problemView.page },
-  previewPage: state.previewPage, drafts: state.fieldTypeDrafts, standardized: Boolean(state.standardizedExport),
+  dataPage: state.dataPage, drafts: state.fieldTypeDrafts, standardized: Boolean(state.standardizedExport),
   custom: state.customAnalysis && { metricField: state.customAnalysis.metricField, groupField: state.customAnalysis.groupField, grouped: state.customAnalysis.grouped.map((item) => [item.name, item.sum]) },
   selects: [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate, dom.v2MetricField, dom.v2GroupField, dom.v2AggregateMethod, dom.v2DateField, dom.categoryFilterField, dom.numericFilterField, dom.dateFilterField].map((select) => select.value),
   categoryDrafts: [...state.categoryFilterDraftValues]
@@ -11164,6 +11186,11 @@ const KEPT_STATE = `JSON.stringify({
 test("v3.2.0 commit 11: Chinese → English → Chinese gives every element of the page back byte for byte and keeps the state", async () => {
   await withRecordedAttributes(async () => {
     const scope = await switchScenario("zh");
+    // v3.5.0: the scenario's rows fit one page of 50, so pages of 5 here, and the data area on page 2
+    // (on page 1 a switch that goes back to page 1 would not show).
+    scope.evaluate("getRowPage = (rowCount, page) => { const pageCount = Math.max(1, Math.ceil(rowCount / 5)); const wanted = Math.floor(Number(page)); const current = Number.isFinite(wanted) ? Math.min(Math.max(wanted, 1), pageCount) : 1; return { page: current, pageCount, start: (current - 1) * 5, end: current * 5 }; }");
+    scope.evaluate('renderProblemView(); goToDataPage("next")');
+    assert.equal(scope.evaluate("state.dataPage"), 2);
     const before = withoutSwitches(elementTexts(scope));
     const state = scope.evaluate(KEPT_STATE);
     // A browser's <select> loses its choice when its options are written again; the fake one keeps
@@ -12256,7 +12283,7 @@ test("v3.2.1 commit 2: a switch clears the filter, the rows left out, the blanks
     filters: state.filters, excluded: state.excludedRows, placeholders: state.placeholderConfirmations,
     types: state.manualFieldTypes, drafts: state.fieldTypeDrafts, inferred: Object.fromEntries(state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])),
     problems: state.problemView, standardized: state.standardizedExport, custom: state.customAnalysis,
-    module: document.body.dataset.module, previewPage: state.previewPage
+    module: document.body.dataset.module, dataPage: state.dataPage
   })`));
   assert.deepEqual(after.filters, JSON.parse(scope.evaluate("JSON.stringify(createEmptyFilterConfig())")));
   assert.deepEqual(after.excluded, { suspectedTotal: [], duplicateRows: [] });
@@ -12267,7 +12294,7 @@ test("v3.2.1 commit 2: a switch clears the filter, the rows left out, the blanks
   assert.equal(after.standardized, null);
   assert.equal(after.custom, null);
   assert.equal(after.module, "overviewSection");
-  assert.equal(after.previewPage, 1);
+  assert.equal(after.dataPage, 1);
 });
 
 test("v3.2.1 commit 2: a sheet that fails leaves the current analysis as it was, the error under the list in both languages", async () => {
@@ -13674,7 +13701,7 @@ test("v3.4.0 first screen: the number of rows that need attention, the bar and i
   assert.equal(checkupHtml(orders, "checkupTotal") + checkupHtml(orders, "checkupBar") + checkupHtml(orders, "checkupLegend"), "");
 });
 
-test("v3.4.0 first screen: 体检结果 in the navigation and the title, the range line only when it narrows, the preview folded", async () => {
+test("v3.4.0 first screen: 体检结果 in the navigation and the title, the range line only when it narrows, no preview (v3.5.0: the data module)", async () => {
   const html = indexHtmlSource();
   assert.match(html, /<a class="active" href="#overviewSection" aria-current="page">体检结果<\/a>/);
   assert.match(html, /<h2 id="overviewSectionTitle" tabindex="-1">体检结果<\/h2>/);
@@ -13686,7 +13713,12 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   assert.match(html, /<div id="overviewCards" class="metric-grid hidden"><\/div>/);
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   assert.match(checkupHtml(orders, "overviewCards"), /总记录数/);
-  assert.equal(textOf(orders, "previewSize"), "42 行 × 9 列");
+  // v3.5.0: no preview here; the data module after it has the table, with every row and column.
+  const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="dataSection"'));
+  assert.doesNotMatch(overview, /preview|数据预览|<details|<table/);
+  assert.match(html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="schemaSection"')), /<table id="dataTable" class="data-table" aria-label="数据"><\/table>/);
+  const tableSize = (scope) => [(checkupHtml(scope, "dataTable").match(/<tr/g) || []).length - 1, (checkupHtml(scope, "dataTable").match(/<th/g) || []).length - 1 - 1];
+  assert.deepEqual(tableSize(orders), [42, 9]);
   // The range line: hidden with neither a filter nor rows left out.
   const scope = () => orders.elements.get("globalFilterStatus").classList.contains("hidden");
   assert.equal(scope(), true);
@@ -13702,20 +13734,18 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   const english = JSON.parse(orders.evaluate("JSON.stringify(I18N_EN)"));
   assert.deepEqual([english["nav.overview"], english["overview.title"], english["checkup.export"], english["checkup.bar"]], ["Checkup", "Checkup", "Export checkup report", "Rows that need attention, by kind"]);
   const en = await sampleOrdersEn();
-  assert.equal(textOf(en, "previewSize"), "42 rows × 9 columns");
-  // Folded, the note is the boards' grey line with an (i) icon and a regular 看说明; the preview's
-  // word has a chevron, down while folded. Opened, the note keeps the v3.0.0 rules.
+  assert.deepEqual(tableSize(en), [42, 9]);
+  // Folded, the note is the boards' grey line with an (i) icon and a regular 看说明. Opened, the note
+  // keeps the v3.0.0 rules.
   const folded = css.slice(css.indexOf("/* v3.4.0: folded (as every import message starts)"));
   assert.match(folded, /\.status-note\.can-collapse\.is-collapsed \.status-note-bar \{[^}]*margin: -8px 0 -4px;[^}]*background: rgba\(28, 28, 30, 0\.045\);/);
   assert.match(folded, /\.status-note\.can-collapse\.is-collapsed \.status-note-bar::before \{[^}]*\n  mask: url\("data:image\/svg\+xml,[^"]*circle[^"]*"\)/);
   assert.match(folded, /\.status-note\.can-collapse\.is-collapsed \.status-note-toggle \{[^}]*font-weight: 400;/);
   assert.match(cssRule(css, ".status-note.can-collapse .status-note-bar"), /margin-top: 18px;/);
-  assert.match(cssRule(css, ".preview-details > summary::before"), /order: 1;[\s\S]*rotate\(-135deg\)/);
-  assert.match(cssRule(css, ".preview-details:not([open]) > summary::before"), /rotate\(45deg\)/);
-  // Printing opens the folded preview and keeps the bar's colours, inside the one print block.
+  assert.doesNotMatch(css, /preview-details/);
+  // Printing shows the data table's whole page and keeps the bar's colours, inside the one print block.
   const print = css.slice(css.indexOf("@media print {"));
-  assert.match(print, /details\.preview-details::details-content \{\s*content-visibility: visible;\s*\}/);
-  assert.match(print, /details\.preview-details > :not\(summary\) \{\s*display: block;\s*\}/);
+  assert.match(print, /\.data-table-wrap \{\s*max-height: none;\s*overflow: visible;\s*\}/);
   assert.match(print, /\.checkup-segment \{\s*-webkit-print-color-adjust: exact;\s*print-color-adjust: exact;\s*\}/);
 });
 
@@ -14838,13 +14868,16 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
   // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
   const FRAME_IDS = ["problemRowsTableWrap", "problemRowsPager"];
+  // v3.5.0: the data module took the place of the preview. The page hashes are 93dfc2a's with the seven
+  // preview elements left out (the same six states, every other element byte for byte the same).
+  const DATA_IDS = ["dataSection", "dataAreaNote", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"];
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "5b0e1662be7245007938d0d69a6d7a20cd881df492801bc99d59b48400dd3320", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
-    ["examples/sample-orders.csv", "treated", "c1204d2898ca5b0896689a9fb8aeacece49076cb692721637cd4099dbeda9a3a", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
-    ["examples/sample-orders.csv", "retyped", "8c85b918ff7804568529bf9aafb3e13b49ef58d8369acb8e5f7fc6289cea5206", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "f85b2074c6de62d729ed5b55c4d05314e85b2a765785d2da6a0c839322881a2c"],
-    ["examples/sample-orders-en.csv", "import", "e8393620fbbb0aa23b06827c254127f1902af53bbb58d8043b7b96f4a0dd9b29", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "ecd22b82f569398c74ea7220dc1d732957e974c08efc1328ff3925361a6a8045"],
-    ["examples/sample-orders-en.csv", "treated", "a8c1ba571cecea8b7345b11130fd0193ad80fdb0dc7a1b6c8cc3ae844cc8924c", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "feeb983f7f022c230582cb7549d7a39b254982ac2a2aced2503a596bc6ec6446"],
-    ["examples/sample-orders-en.csv", "retyped", "490b897ff37b8b0d135e1ec3e715f33cdcbdc83de5151d894ed01708e0377151", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "ef0abd01a75ef9c0ad33e9448532c90a75735bc885b1c16db7070a63de35a2fc"]
+    ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
+    ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
+    ["examples/sample-orders.csv", "retyped", "cb437c746a97b9b2f203f58839cd0047fed2183200ddd3dea378f9d577df9e34", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "f85b2074c6de62d729ed5b55c4d05314e85b2a765785d2da6a0c839322881a2c"],
+    ["examples/sample-orders-en.csv", "import", "5f11d66a6cc8164b2e876b3fbbc5e72df65ba803a4c29dd381c40545dea9fffd", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "ecd22b82f569398c74ea7220dc1d732957e974c08efc1328ff3925361a6a8045"],
+    ["examples/sample-orders-en.csv", "treated", "a2ffed58f14959ede72e364e75c54f1dbde8a13c27eda9f05d99a55c515c3789", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "feeb983f7f022c230582cb7549d7a39b254982ac2a2aced2503a596bc6ec6446"],
+    ["examples/sample-orders-en.csv", "retyped", "940f165c310dc73833a882a82684105667433f069e8bbe870ed66989e22c06a6", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "ef0abd01a75ef9c0ad33e9448532c90a75735bc885b1c16db7070a63de35a2fc"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -14853,7 +14886,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS]);
+      assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       assert.deepEqual([file, name, hashes.page, ...hashes.reports, sha(hashes.skipped.checkupCards)], PINNED[row], `${file} ${name}`);
       assert.deepEqual(NEW_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(ASIDE_IDS.map((id) => hashes.skipped[id][3]), ["", "hidden"], `${file} ${name}`);
@@ -15786,4 +15820,264 @@ test("v3.4.1 wording: every new sentence in both languages, no old words, no spa
     if (/["']|\bcategor(y|ies)\b|\bempty\b|n['’]t\b|\b1 rows\b|\bthese 1\b|\bThe 1 extra\b/i.test(ownEn)) hits.push(`English wording: ${en}`);
   }
   assert.deepEqual(hits, []);
+});
+// ---- v3.5.0 commit 1: the 数据 module (口径 A, B1–B5) ----
+// [file row, first value, 不计入 tag or "", row index] of each row on the data area's page, and its pager.
+const dataAreaState = (scope) => ({
+  rows: [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr( class="is-excluded")?><td class="data-line">([^<]*)(?:<span class="data-excluded-tag">([^<]*)<\/span>)?<\/td><td data-row="(\d+)" data-col="0">([^<]*)<\/td>/g)]
+    .map(([, excluded, line, tag, index, value]) => { assert.equal(Boolean(excluded), Boolean(tag), `row ${line}: the class and the tag go together`); return [line, value, tag || "", Number(index)]; }),
+  note: scope.elements.get("dataAreaNote").textContent,
+  info: scope.elements.get("dataPageInfo").textContent,
+  disabled: ["dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"].map((id) => scope.elements.get(id).disabled)
+});
+
+test("v3.5.0 data area: a 数据 module second in the navigation, the table in it and none on the first screen", () => {
+  const html = indexHtmlSource();
+  const hrefs = [...html.slice(html.indexOf('<nav id="moduleNav"'), html.indexOf("</nav>")).matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(hrefs, ["overviewSection", "dataSection", "schemaSection", "qualitySection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"]);
+  assert.match(html, /<a href="#dataSection">数据<\/a>/);
+  const script = repoFile("script.js");
+  assert.ok(script.includes('const MODULE_IDS = ["overviewSection", "dataSection", "schemaSection", "qualitySection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];'));
+  // The module sits between the first screen and the field configuration, as the navigation.
+  const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="schemaSection"'));
+  assert.ok(html.indexOf('<section id="overviewSection"') < html.indexOf('<section id="dataSection"'));
+  assertInOrder(data, [
+    '<section id="dataSection" class="section-block">',
+    '<h2 id="dataSectionTitle" tabindex="-1">数据</h2>',
+    '<p id="dataAreaNote" class="data-area-note"></p>',
+    '<div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0"',
+    '<table id="dataTable" class="data-table"',
+    '<p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>',
+    '<button id="dataFirstPage"', '<button id="dataPrevPage"', '<button id="dataNextPage"', '<button id="dataLastPage"'
+  ]);
+  // The first screen has no preview any more (口径 A2), and nothing of it is left on the page.
+  const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="dataSection"'));
+  assert.doesNotMatch(overview, /<table|<details|数据预览/);
+  assert.doesNotMatch(html, /previewTable|previewSize|previewPageInfo|preview-details|"preview\./);
+  const ids = ["dataAreaNote", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"];
+  const { evaluate } = createScriptContext();
+  assert.deepEqual(ids.filter((id) => !evaluate(`Object.keys(dom).includes(${JSON.stringify(id)})`)), []);
+  for (const [id, action] of [["dataFirstPage", "first"], ["dataPrevPage", "prev"], ["dataNextPage", "next"], ["dataLastPage", "last"]]) {
+    assert.ok(script.includes(`dom.${id}.addEventListener("click", () => goToDataPage("${action}"));`), id);
+  }
+  const english = JSON.parse(evaluate("JSON.stringify(I18N_EN)"));
+  assert.deepEqual([english["nav.data"], english["data.title"]], ["Data", "Data"]);
+  assert.equal(evaluate("typeof renderPreview + typeof goToPreviewPage + typeof formatPreviewSize"), "undefinedundefinedundefined");
+});
+
+test("v3.5.0 data area: every row of the file in file order, 50 a page; a filter changes nothing here", async () => {
+  const scope = await importCsvFile(previewCsv(), "preview.csv");
+  let shown = dataAreaState(scope);
+  assert.equal(shown.rows.length, 50);
+  assert.deepEqual(shown.rows[0], ["2", "R1", "", 0]);
+  assert.deepEqual(shown.rows[49], ["51", "R50", "", 49]);
+  assert.equal(shown.note, "整份文件的 120 行，按文件里的顺序。筛选不影响这里。");
+  assert.equal(shown.info, "第 1 / 3 页，共 120 行");
+  assert.deepEqual(shown.disabled, [true, true, false, false]);
+  assert.match(scope.elements.get("dataTable").innerHTML, /<thead><tr><th class="data-line-head">行<\/th><th>编号<\/th><th>城市<\/th><\/tr><\/thead>/);
+  scope.evaluate('goToDataPage("next")');
+  const pageTwo = dataAreaState(scope);
+  assert.deepEqual([pageTwo.rows[0], pageTwo.rows[49], pageTwo.info], [["52", "R51", "", 50], ["101", "R100", "", 99], "第 2 / 3 页，共 120 行"]);
+  // A filter keeps every row and the page (口径 B1, E); the analysis below it does follow the filter.
+  const before = scope.elements.get("dataTable").innerHTML;
+  applyFilterState(scope, { category: { field: "城市", values: ["北京"] } });
+  assert.equal(scope.evaluate("getAnalysisRows().length"), 40);
+  assert.deepEqual(dataAreaState(scope), pageTwo);
+  assert.equal(scope.elements.get("dataTable").innerHTML, before);
+  applyFilterState(scope, { category: { field: "城市", values: [] } });
+  assert.deepEqual(dataAreaState(scope), pageTwo);
+  scope.evaluate('goToDataPage("last")');
+  shown = dataAreaState(scope);
+  assert.deepEqual([shown.rows.length, shown.rows[19], shown.info, shown.disabled], [20, ["121", "R120", "", 119], "第 3 / 3 页，共 120 行", [false, false, true, true]]);
+  // A field configuration rebuild keeps the rows, so the page stays; a new import starts at page 1.
+  scope.evaluate('stageFieldTypeChange("城市", "ignore"); applyFieldConfiguration()');
+  assert.equal(dataAreaState(scope).info, "第 3 / 3 页，共 120 行");
+  // Rows that came without an import have no file row: "—"; one row reads as one.
+  const { context, elements, evaluate } = createScriptContext();
+  put(context, "__rows", [{ 值: "a" }]);
+  evaluate('commitTabularData(["值"], __rows, "plain.csv", beginImport())');
+  assert.match(elements.get("dataTable").innerHTML, /<tbody><tr><td class="data-line">—<\/td><td data-row="0" data-col="0">a<\/td><\/tr><\/tbody>/);
+  assert.equal(elements.get("dataAreaNote").textContent, "整份文件的 1 行，按文件里的顺序。筛选不影响这里。");
+  evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.equal(elements.get("dataAreaNote").textContent, "The only row of the file. Filters do not apply here.");
+  assert.match(elements.get("dataTable").innerHTML, /<th class="data-line-head">Row<\/th>/);
+  // The page is clamped, and a new import starts again at page 1 with nothing kept.
+  put(context, "__rows", Array.from({ length: 60 }, (_, index) => ({ 值: String(index) })));
+  evaluate('commitTabularData(["值"], __rows, "plain.csv", beginImport()); state.dataPage = 99; renderDataArea()');
+  assert.equal(elements.get("dataPageInfo").textContent, "Page 2 of 2, 60 rows");
+  assert.equal(elements.get("dataAreaNote").textContent, "All 60 rows of the file, in file order. Filters do not apply here.");
+  evaluate("beginImport()");
+  assert.deepEqual([evaluate("state.dataPage"), elements.get("dataTable").innerHTML, elements.get("dataAreaNote").textContent, elements.get("dataPageInfo").textContent], [1, "", "", ""]);
+});
+
+test("v3.5.0 data area: the rows left out stay in place, gray and marked 不计入, and the sentence counts them", async () => {
+  const orders = await clickSampleButton(sampleOrdersFetchedText());
+  const plain = dataAreaState(orders);
+  assert.equal(plain.rows.length, 42);
+  assert.equal(plain.note, "整份文件的 42 行，按文件里的顺序。筛选不影响这里。");
+  assert.equal(plain.info, "第 1 / 1 页，共 42 行");
+  const lines = orders.evaluate("JSON.stringify(state.rows.map((row) => getSourceRowNumber(row)))");
+  assert.deepEqual(plain.rows.map(([line]) => Number(line)), JSON.parse(lines));
+  exclusionClick(orders, "suspectedTotal", true);
+  exclusionClick(orders, "duplicateRows", true);
+  const left = JSON.parse(orders.evaluate("JSON.stringify([...getExcludedIndexSet()].sort((a, b) => a - b))"));
+  assert.equal(left.length, 2);
+  const shown = dataAreaState(orders);
+  assert.equal(shown.rows.length, 42);
+  assert.deepEqual(shown.rows.filter(([, , tag]) => tag).map(([, , tag, index]) => [tag, index]), left.map((index) => ["不计入", index]));
+  assert.equal(shown.note, "整份文件的 42 行，按文件里的顺序。筛选不影响这里。其中 2 行不计入分析，显示为灰色。");
+  assert.equal(shown.info, "第 1 / 1 页，共 42 行");
+  orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  const english = dataAreaState(orders);
+  assert.deepEqual(english.rows.filter(([, , tag]) => tag).map(([, , tag]) => tag), ["Excluded", "Excluded"]);
+  assert.equal(english.note, "All 42 rows of the file, in file order. Filters do not apply here. 2 rows excluded from analysis are shown in gray.");
+  orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
+  exclusionClick(orders, "duplicateRows", false);
+  assert.equal(dataAreaState(orders).note, "整份文件的 42 行，按文件里的顺序。筛选不影响这里。其中 1 行不计入分析，显示为灰色。");
+  orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.equal(dataAreaState(orders).note, "All 42 rows of the file, in file order. Filters do not apply here. 1 row excluded from analysis is shown in gray.");
+  orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
+  exclusionClick(orders, "suspectedTotal", false);
+  assert.deepEqual(dataAreaState(orders), plain);
+});
+
+test("v3.5.0 data area: one function writes a cell with data-row and data-col; the area reads its rows through getDataAreaRows()", () => {
+  const { context, elements, evaluate } = createScriptContext();
+  // A field name with quotes and brackets: the cells carry its position, never the name.
+  put(context, "__rows", [{ '名"<称>': "x<y>", 数: "1" }, { '名"<称>': " a ", 数: "&2" }]);
+  evaluate('commitTabularData([\'名"<称>\', "数"], __rows, "q.csv", beginImport())');
+  assert.equal(evaluate("getDataAreaRows() === state.rows"), true);
+  put(context, "__cellValue", 'a"<b>&');
+  assert.equal(evaluate("buildDataAreaCellHtml(7, 3, __cellValue)"), '<td data-row="7" data-col="3">a&quot;&lt;b&gt;&amp;</td>');
+  const html = elements.get("dataTable").innerHTML;
+  assert.match(html, /<th>名&quot;&lt;称&gt;<\/th><th>数<\/th>/);
+  assert.equal([...html.matchAll(/<td data-row="(\d+)" data-col="(\d+)">/g)].map((match) => `${match[1]}:${match[2]}`).join(" "), "0:0 0:1 1:0 1:1");
+  assert.match(html, /<td data-row="0" data-col="0">x&lt;y&gt;<\/td><td data-row="0" data-col="1">1<\/td>/);
+  // displayValue() as everywhere: the edge spaces are not shown.
+  assert.match(html, /<td data-row="1" data-col="0">a<\/td><td data-row="1" data-col="1">&amp;2<\/td>/);
+  assert.doesNotMatch(html, /data-field/);
+  // Every row the area shows comes through getDataAreaRows(), counted on a draw; it never reads
+  // the analysis rows.
+  evaluate("globalThis.__dataRowsCalls = 0; globalThis.__dataRowsOriginal = getDataAreaRows; getDataAreaRows = function () { globalThis.__dataRowsCalls += 1; return globalThis.__dataRowsOriginal(); }");
+  evaluate("globalThis.__analysisCalls = 0; globalThis.__analysisOriginal = getAnalysisRows; getAnalysisRows = function () { globalThis.__analysisCalls += 1; return globalThis.__analysisOriginal(); }");
+  evaluate('renderDataArea(); goToDataPage("last")');
+  assert.ok(evaluate("globalThis.__dataRowsCalls") >= 2);
+  assert.equal(evaluate("globalThis.__analysisCalls"), 0);
+});
+
+test("v3.5.0 data area: the header row and the row column stay put in a table that scrolls both ways; gray rows are opaque", () => {
+  const css = repoFile("style.css");
+  assert.match(cssRule(css, ".data-table-wrap"), /max-height: 70vh;[\s\S]*overflow: auto;/);
+  // The header row: every th of a table is sticky at the top with its own colour (v3.0.0); the row
+  // column: the first cell of every row in a .table-wrap is sticky at the left.
+  assert.match(css, /\nth \{\r?\n  position: sticky;\r?\n  top: 0;\r?\n  z-index: 2;\r?\n  background: #fafafb;/);
+  assert.match(css, /\n\.table-wrap :is\(td, th\):first-child \{\r?\n  position: sticky;\r?\n  left: 0;/);
+  assert.match(cssRule(css, ".data-table tr.is-excluded td"), /background: #f2f2f4;[\s\S]*color: var\(--text-secondary\);/);
+  assert.match(cssRule(css, ".data-table .data-excluded-tag"), /font-size: 12px;/);
+  assert.match(cssRule(css, ".data-table td"), /max-width: 30em;[\s\S]*white-space: nowrap;/);
+  // Printed, the whole page of rows shows: no scrolling box.
+  const print = css.slice(css.indexOf("@media print {"));
+  assert.match(print, /\.data-table-wrap \{\s*max-height: none;\s*overflow: visible;\s*\}/);
+});
+
+test("v3.5.0 data area: the new sentences in both languages, no old words, no space between Han characters", () => {
+  const scope = createScriptContext();
+  const sayIn = (language, call) => {
+    scope.evaluate(`setInterfaceLanguage(${JSON.stringify(language)})`);
+    return scope.evaluate(call);
+  };
+  const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
+  const pairs = [
+    ["formatDataAreaNote(12345, 0)", "整份文件的 12,345 行，按文件里的顺序。筛选不影响这里。", "All 12,345 rows of the file, in file order. Filters do not apply here."],
+    ["formatDataAreaNote(1, 0)", "整份文件的 1 行，按文件里的顺序。筛选不影响这里。", "The only row of the file. Filters do not apply here."],
+    ["formatDataAreaNote(42, 2)", "整份文件的 42 行，按文件里的顺序。筛选不影响这里。其中 2 行不计入分析，显示为灰色。", "All 42 rows of the file, in file order. Filters do not apply here. 2 rows excluded from analysis are shown in gray."],
+    ["formatDataAreaNote(42, 1)", "整份文件的 42 行，按文件里的顺序。筛选不影响这里。其中 1 行不计入分析，显示为灰色。", "All 42 rows of the file, in file order. Filters do not apply here. 1 row excluded from analysis is shown in gray."],
+    ["formatDataPageInfo(2, 3, 120)", "第 2 / 3 页，共 120 行", "Page 2 of 3, 120 rows"],
+    ["formatDataPageInfo(1, 1, 1)", "第 1 / 1 页，共 1 行", "Page 1 of 1, 1 row"]
+  ].map(([call, zh, en]) => {
+    assert.equal(sayIn("zh", call), zh, call);
+    assert.equal(sayIn("en", call), en, call);
+    return [zh, en];
+  });
+  const html = indexHtmlSource();
+  // The static guard checks that each of these has its key; here, what the words say.
+  const wrap = html.match(/<div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0" aria-label="([^"]+)">/);
+  assert.ok(wrap && /<h2 id="dataSectionTitle" tabindex="-1">数据<\/h2>/.test(html));
+  const words = (name) => JSON.parse(scope.evaluate(`JSON.stringify(${name})`));
+  pairs.push(["数据", english["data.title"]], [wrap[1], english["data.tableWrap"]], words("DATA_AREA_ROW_HEAD"), words("DATA_AREA_EXCLUDED_TAG"));
+  assert.deepEqual(pairs.slice(-3), [["数据表，可横向和纵向滚动", "Data table, scrolls both ways"], ["行", "Row"], ["不计入", "Excluded"]]);
+  const hits = [];
+  for (const [zh, en] of pairs) {
+    findOldInterfaceWords("v3.5.0", zh, hits);
+    if (/排除|剔除|移除/.test(zh)) hits.push(`排除 / 剔除 / 移除: ${zh}`);
+    if (HAN_SPACE_HAN.test(zh)) hits.push(`a space between two Chinese characters: ${zh}`);
+    if (/[A-Za-z0-9][㐀-鿿]/.test(zh)) hits.push(`no space after Latin letters or digits: ${zh}`);
+    if (/[\p{Script=Han}\u3000-\u303f\uff01-\uff0f\uff1a-\uff20]/u.test(en)) hits.push(`Chinese in the English: ${en}`);
+    if (/["']|\bcategor(y|ies)\b|\bempty\b|n['’]t\b|\b1 rows\b|\bthese 1\b/i.test(en)) hits.push(`English wording: ${en}`);
+  }
+  assert.deepEqual(hits, []);
+});
+test("v3.5.0 data area: a filter, a type change, blanks, rows left out and a language keep the page; an import and a worksheet switch go back to page 1", async () => {
+  // 120 rows with a spelling to treat as blank and five repeated rows; page 3 of 3.
+  const lines = Array.from({ length: 115 }, (_, index) => `R${index + 1},${PREVIEW_CITIES[index % 3]},${index % 10 ? index : "N/A"}`);
+  const csv = `编号,城市,数量\r\n${[...lines, ...lines.slice(0, 5)].join("\r\n")}\r\n`;
+  const scope = await importCsvFile(csv, "pages.csv");
+  scope.evaluate('goToDataPage("last")');
+  const onLast = (step) => {
+    assert.equal(scope.evaluate("state.dataPage"), 3, step);
+    assert.equal(scope.elements.get("dataPageInfo").textContent, "第 3 / 3 页，共 120 行", step);
+    assert.match(scope.elements.get("dataTable").innerHTML, /<tbody><tr><td class="data-line">102<\/td>/, step);
+  };
+  onLast("last page");
+  applyFilterState(scope, { category: { field: "城市", values: ["北京"] } });
+  onLast("filter");
+  scope.evaluate("clearAllFilters()");
+  onLast("filter cleared");
+  assert.ok(scope.evaluate("getPendingCommonPlaceholders().length") > 0);
+  scope.evaluate("confirmAllCommonPlaceholders()");
+  assert.equal(scope.evaluate("state.placeholders.every((entry) => entry.confirmed)"), true);
+  onLast("treated as blank");
+  scope.evaluate('stageFieldTypeChange("城市", "ignore"); applyFieldConfiguration()');
+  assert.equal(scope.evaluate('getFieldProfile("城市").typeKey'), "ignore");
+  onLast("type change");
+  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", true)'), true);
+  onLast("rows left out");
+  assert.equal((scope.elements.get("dataTable").innerHTML.match(/<tr class="is-excluded">/g) || []).length, 5);
+  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", false)'), true);
+  onLast("rows back");
+  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-excluded/);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual([scope.evaluate("state.dataPage"), scope.elements.get("dataPageInfo").textContent], [3, "Page 3 of 3, 120 rows"]);
+  scope.evaluate('setInterfaceLanguage("zh")');
+  onLast("language and back");
+  // A new import of as many rows: page 1, although page 3 is there too.
+  scope.evaluate('commitTabularData(state.fields.slice(), state.rows.slice(), "again.csv", beginImport())');
+  assert.deepEqual([scope.evaluate("state.dataPage"), scope.elements.get("dataPageInfo").textContent], [1, "第 1 / 3 页，共 120 行"]);
+  // commitTabularData() alone (a commit that did not come through beginImport()) goes back as well.
+  scope.evaluate('goToDataPage("last"); commitTabularData(state.fields.slice(), state.rows.slice(), "again.csv", state.activeImportId)');
+  assert.equal(scope.evaluate("state.dataPage"), 1);
+  // Another worksheet of the same file, with three pages of its own.
+  const sheets = createExcelContext();
+  const book = XLSX.utils.book_new();
+  for (const name of ["甲表", "乙表"]) {
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["编号", "城市"], ...Array.from({ length: 120 }, (_, index) => [`${name}${index + 1}`, PREVIEW_CITIES[index % 3]])]), name);
+  }
+  put(sheets.context, "__book", XLSX.write(book, { type: "array", bookType: "xlsx" }));
+  sheets.evaluate('(() => { const id = beginImport(); importExcelSheet(readExcelSheet(__book, "甲表"), "pages.xlsx", "甲表", id, { bytes: __book, fileName: "pages.xlsx", sheetNames: ["甲表", "乙表"] }); })()');
+  sheets.evaluate('goToDataPage("last")');
+  assert.equal(sheets.evaluate("state.dataPage"), 3);
+  await sheets.evaluate('switchExcelSheet("乙表", "sidebar")');
+  assert.deepEqual([sheets.evaluate("state.sourceSheetName"), sheets.evaluate("state.dataPage"), sheets.elements.get("dataPageInfo").textContent], ["乙表", 1, "第 1 / 3 页，共 120 行"]);
+  assert.match(sheets.elements.get("dataTable").innerHTML, /<td data-row="0" data-col="0">乙表1<\/td>/);
+});
+test("v3.5.0 navigation: in its own row above 640 px each link gives 1 px of padding a side; one row and the phone strip keep 12 px and their own", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  // Nine links: the English ones were up to 4 px too wide for their own row at 641–644 px.
+  const wide = css.slice(css.indexOf("@media (min-width: 641px) {"));
+  const block = wide.slice(0, wide.indexOf("\n}\n"));
+  assert.equal(block.split("\n  body.has-results.nav-wrap .module-nav a {\n    padding: 0 11px;\n  }\n").length, 2);
+  assert.equal((css.match(/nav-wrap \.module-nav a\b/g) || []).length, 1);
+  assert.match(cssRule(css, ".module-nav a"), /\n  padding: 0 12px;\n/);
+  // It comes after the rule it changes.
+  assert.ok(css.indexOf("\n.module-nav a {") < css.indexOf("body.has-results.nav-wrap .module-nav a {"));
 });

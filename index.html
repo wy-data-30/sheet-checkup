@@ -41,6 +41,7 @@
 
       <nav id="moduleNav" class="module-nav" aria-label="分析模块目录" data-i18n-attr="aria-label=nav.label">
         <a class="active" href="#overviewSection" aria-current="page" data-i18n="nav.overview">体检结果</a>
+        <a href="#dataSection" data-i18n="nav.data">数据</a>
         <a href="#schemaSection" data-i18n="nav.schema">字段配置</a>
         <a href="#qualitySection" data-i18n="nav.quality">数据质量</a>
         <a href="#filterSection" data-i18n="nav.filter">筛选</a>
@@ -246,22 +247,26 @@
           <div id="checkupOthersList" class="checkup-findings-list"></div>
         </section>
         <div id="overviewCards" class="metric-grid hidden"></div>
-        <div class="module-subsection">
-          <details class="preview-details">
-            <summary data-i18n-open="收起" data-i18n-closed="展开" data-i18n-attr="data-i18n-open=details.open data-i18n-closed=details.closed"><h3 class="subsection-title" data-i18n="preview.title">数据预览</h3><span id="previewSize" class="preview-size"></span></summary>
-            <div class="table-wrap" tabindex="0" aria-label="数据预览表，可横向滚动" data-i18n-attr="aria-label=preview.tableWrap">
-              <table id="previewTable" aria-label="数据预览" data-i18n-attr="aria-label=preview.title"></table>
-            </div>
-            <div class="row-pager">
-              <p id="previewPageInfo" class="row-pager-info" aria-live="polite"></p>
-              <div class="row-pager-buttons">
-                <button id="previewFirstPage" class="secondary-button" type="button" disabled data-i18n="pager.first">首页</button>
-                <button id="previewPrevPage" class="secondary-button" type="button" disabled data-i18n="pager.prev">上一页</button>
-                <button id="previewNextPage" class="secondary-button" type="button" disabled data-i18n="pager.next">下一页</button>
-                <button id="previewLastPage" class="secondary-button" type="button" disabled data-i18n="pager.last">末页</button>
-              </div>
-            </div>
-          </details>
+      </section>
+
+      <section id="dataSection" class="section-block">
+        <div class="section-heading">
+          <div class="section-title-line">
+            <h2 id="dataSectionTitle" tabindex="-1" data-i18n="data.title">数据</h2>
+          </div>
+        </div>
+        <p id="dataAreaNote" class="data-area-note"></p>
+        <div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0" aria-label="数据表，可横向和纵向滚动" data-i18n-attr="aria-label=data.tableWrap">
+          <table id="dataTable" class="data-table" aria-label="数据" data-i18n-attr="aria-label=data.title"></table>
+        </div>
+        <div class="row-pager">
+          <p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>
+          <div class="row-pager-buttons">
+            <button id="dataFirstPage" class="secondary-button" type="button" disabled data-i18n="pager.first">首页</button>
+            <button id="dataPrevPage" class="secondary-button" type="button" disabled data-i18n="pager.prev">上一页</button>
+            <button id="dataNextPage" class="secondary-button" type="button" disabled data-i18n="pager.next">下一页</button>
+            <button id="dataLastPage" class="secondary-button" type="button" disabled data-i18n="pager.last">末页</button>
+          </div>
         </div>
       </section>
 
@@ -388,7 +393,7 @@
         </div>
         <div id="placeholderSection" class="module-subsection">
           <h3 class="subsection-title" data-i18n="quality.placeholders">像是空值的写法</h3>
-          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10、分组、筛选选项和编号重复检查。原始数据、数据预览和导出的 CSV 不变。</p>
+          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10、分组、筛选选项和编号重复检查。原始数据、“数据”里显示的值和导出的 CSV 不变。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="placeholderDetails" class="placeholder-details"></div>
           <p id="placeholderMessage" class="placeholder-message" role="status" tabindex="-1"></p>

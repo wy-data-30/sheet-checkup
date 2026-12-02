@@ -1,7 +1,7 @@
 // 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
 // The eight modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "schemaSection", "qualitySection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];
+const MODULE_IDS = ["overviewSection", "dataSection", "schemaSection", "qualitySection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];
 
 ensureDomElementsPresent();
 
@@ -196,13 +196,13 @@ dom.excelSheetSelect.addEventListener("change", () => {
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
 });
 
-dom.previewFirstPage.addEventListener("click", () => goToPreviewPage("first"));
+dom.dataFirstPage.addEventListener("click", () => goToDataPage("first"));
 
-dom.previewPrevPage.addEventListener("click", () => goToPreviewPage("prev"));
+dom.dataPrevPage.addEventListener("click", () => goToDataPage("prev"));
 
-dom.previewNextPage.addEventListener("click", () => goToPreviewPage("next"));
+dom.dataNextPage.addEventListener("click", () => goToDataPage("next"));
 
-dom.previewLastPage.addEventListener("click", () => goToPreviewPage("last"));
+dom.dataLastPage.addEventListener("click", () => goToDataPage("last"));
 
 dom.schemaTable.addEventListener("change", (event) => {
   const select = event.target.closest("select[data-field-type]");

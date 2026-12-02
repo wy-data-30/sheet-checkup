@@ -1,4 +1,4 @@
-// 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及概览（含分页的数据预览）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染，还有写法统一的表的检查表显示和作废。
+// 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染，还有写法统一的表的检查表显示和作废。
 
 const state = {
   rows: [],
@@ -107,9 +107,9 @@ const state = {
   // Row object -> file row (Excel row, or the CSV line where the record starts),
   // set only by commitTabularData(); read it through getSourceRowNumber().
   sourceRowNumbers: new WeakMap(),
-  // Data preview page (1-based); renderPreview() clamps it. Imports, filters and
-  // field configuration go back to page 1.
-  previewPage: 1,
+  // v3.5.0: the 数据 module's page (1-based); renderDataArea() clamps it. An import goes back to
+  // page 1; filters, field configuration and rows left out keep it (the rows stay the same).
+  dataPage: 1,
   // listProblemCategories() as of the last renderQuality(): the 查看 buttons carry an
   // index into it.
   problemCategories: [],
@@ -216,15 +216,16 @@ const dom = {
   checkupToastUndo: document.getElementById("checkupToastUndo"),
   checkupHandledSection: document.getElementById("checkupHandledSection"),
   checkupHandled: document.getElementById("checkupHandled"),
-  previewSize: document.getElementById("previewSize"),
   categoryChartInsight: document.getElementById("categoryChartInsight"),
   dateChartInsight: document.getElementById("dateChartInsight"),
-  previewTable: document.getElementById("previewTable"),
-  previewPageInfo: document.getElementById("previewPageInfo"),
-  previewFirstPage: document.getElementById("previewFirstPage"),
-  previewPrevPage: document.getElementById("previewPrevPage"),
-  previewNextPage: document.getElementById("previewNextPage"),
-  previewLastPage: document.getElementById("previewLastPage"),
+  dataAreaNote: document.getElementById("dataAreaNote"),
+  dataTableWrap: document.getElementById("dataTableWrap"),
+  dataTable: document.getElementById("dataTable"),
+  dataPageInfo: document.getElementById("dataPageInfo"),
+  dataFirstPage: document.getElementById("dataFirstPage"),
+  dataPrevPage: document.getElementById("dataPrevPage"),
+  dataNextPage: document.getElementById("dataNextPage"),
+  dataLastPage: document.getElementById("dataLastPage"),
   schemaTable: document.getElementById("schemaTable"),
   schemaFilter: document.getElementById("schemaFilter"),
   schemaSearch: document.getElementById("schemaSearch"),
@@ -488,7 +489,7 @@ function rerenderForLanguage() {
 
   renderOverview();
   renderFilterCounts();
-  renderPreview();
+  renderDataArea();
   renderSchema();
   renderSidebar();
   rerenderFilterPanelForLanguage();
@@ -891,7 +892,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.filters = createEmptyFilterConfig();
   state.categoryFilterOptions = [];
   state.categoryFilterDraftValues = new Set();
-  state.previewPage = 1;
+  state.dataPage = 1;
   state.problemView = null;
   state.problemViewOpener = null;
   state.schemaFilter = { query: "", kind: "all" };
@@ -973,7 +974,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.returnModule = null;
 
   renderOverview();
-  renderPreview();
+  renderDataArea();
   renderSchema();
   renderSidebar();
   initializeFilterControls();
@@ -1076,7 +1077,6 @@ function renderOverview() {
   dom.overviewCards.innerHTML = `<p class="metric-line">${cards.map(([label, value]) => (
     `<span class="metric-item"><span class="metric-label">${escapeHtml(label)}</span> <strong class="metric-value">${typeof value === "number" ? formatInteger(value) : escapeHtml(value)}</strong></span>`
   )).join("")}</p>`;
-  dom.previewSize.textContent = formatPreviewSize(state.rows.length, state.fields.length);
   renderCheckup();
 }
 
@@ -1994,26 +1994,54 @@ function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
   `;
 }
 
-// One page of the analysis rows (they follow the filters), state.previewPage clamped.
-function renderPreview() {
-  const rows = getAnalysisRows();
-  const { page, pageCount, start, end } = getRowPage(rows.length, state.previewPage);
-  state.previewPage = page;
-  dom.previewPageInfo.textContent = formatPreviewPageInfo(page, pageCount, rows.length, countExcludedRows(), hasActiveFilters());
-  setPagerButtons([dom.previewFirstPage, dom.previewPrevPage, dom.previewNextPage, dom.previewLastPage], page, pageCount);
-  if (!rows.length) {
-    dom.previewTable.classList.add("is-empty-table");
-    dom.previewTable.innerHTML = emptyTable(L("当前筛选条件下没有可预览的数据。", "No rows to preview under the current filters."));
-    return;
-  }
-  dom.previewTable.classList.remove("is-empty-table");
-  dom.previewTable.innerHTML = buildRowTableHtml(state.fields, rows.slice(start, end).map((row) => ({ row, line: getSourceRowNumber(row) })));
+// ---- v3.5.0: the 数据 module (口径 A, B1–B5) ----
+// The rows the 数据 module shows: every row of the file, in file order, the rows left out too; no
+// filter. The one place it reads rows from (v4.0.0 will return the edited table here).
+function getDataAreaRows() {
+  return state.rows;
 }
 
-function goToPreviewPage(action) {
-  const { page, pageCount } = getRowPage(getAnalysisRows().length, state.previewPage);
-  state.previewPage = movePage(action, page, pageCount);
-  renderPreview();
+// One cell of the 数据 table: data-row is the index into state.rows, data-col the field's position in
+// state.fields (never the field's name, which may hold quotes). The value as displayed everywhere.
+function buildDataAreaCellHtml(rowIndex, colIndex, value) {
+  return `<td data-row="${rowIndex}" data-col="${colIndex}">${escapeHtml(displayValue(value))}</td>`;
+}
+
+// One page of the file's rows, state.dataPage clamped. A row left out of the analysis stays in its
+// place, gray (is-excluded) with 不计入 in its row cell. The words are picked once per draw.
+function renderDataArea() {
+  const rows = getDataAreaRows();
+  const { page, pageCount, start, end } = getRowPage(rows.length, state.dataPage);
+  state.dataPage = page;
+  const excluded = getExcludedIndexSet();
+  dom.dataAreaNote.textContent = formatDataAreaNote(rows.length, excluded.size);
+  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length);
+  setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
+  const fields = state.fields;
+  const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
+  const body = [];
+  for (let index = start; index < Math.min(end, rows.length); index += 1) {
+    const row = rows[index];
+    const line = getSourceRowNumber(row);
+    const isExcluded = excluded.has(index);
+    body.push(`<tr${isExcluded ? ' class="is-excluded"' : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field])).join("")}</tr>`);
+  }
+  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+}
+
+function goToDataPage(action) {
+  const { page, pageCount } = getRowPage(getDataAreaRows().length, state.dataPage);
+  state.dataPage = movePage(action, page, pageCount);
+  renderDataArea();
+}
+
+// Empties the 数据 module (resetAnalysisState()).
+function clearDataArea() {
+  state.dataPage = 1;
+  dom.dataAreaNote.textContent = "";
+  dom.dataTable.innerHTML = "";
+  dom.dataPageInfo.textContent = "";
+  setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }
 
 // v3.0.0 F1: the numbers of the old 查看详情 are columns now. A select whose draft differs
@@ -2914,10 +2942,9 @@ function refreshFilteredAnalysis() {
     : layer && layer.numericStats && !layer.numericStatsPartial && analysisRows.length === layer.total ? layer.numericStats
       : buildNumericStats(analysisRows);
   state.categoryStats = buildCategoryStats(analysisRows);
-  state.previewPage = 1;
+  // v3.5.0: the 数据 module shows the whole file, so a filter leaves it as it is.
   renderOverview();
   renderFilterCounts();
-  renderPreview();
   renderNumericStats();
   renderCategoryStats();
   renderCharts();
@@ -2961,9 +2988,9 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   // state.numericStats are the counted rows' statistics.
   refreshQualityLayer(state.numericStats);
   refreshCheckupSummary();
-  state.previewPage = 1;
   renderOverview();
-  renderPreview();
+  // v3.5.0: the same rows as before the rebuild, so the 数据 module keeps its page.
+  renderDataArea();
   renderSchema();
   renderSidebar();
   initializeFilterControls();
@@ -3077,6 +3104,8 @@ function refreshAfterExclusion() {
   // v3.4.1: the field table and the whole quality page follow the rows in analysis (no field draft
   // waits here: setRowExclusion() refuses then); an open viewer stays on its page.
   renderSchema();
+  // v3.5.0: the 数据 module shows the rows left out gray, on the same page.
+  renderDataArea();
   state.problemViewKeepPage = true;
   try {
     renderQuality();
@@ -4300,7 +4329,6 @@ function resetAnalysisState() {
   state.numberFormatHints = Object.create(null);
   state.headerDetection = null;
   state.sourceRowNumbers = new WeakMap();
-  state.previewPage = 1;
   state.problemCategories = [];
   state.fieldTypeDrafts = Object.create(null);
   state.pendingExcel = null;
@@ -4348,14 +4376,10 @@ function resetAnalysisState() {
   writeLanguageText(dom.returnToAnalysis, "");
   writeLanguageText(dom.reportTitle, () => L("数据分析工作区", "Analysis workspace"));
   dom.overviewCards.innerHTML = "";
-  dom.previewSize.textContent = "";
   renderCheckup();
   setChartInsight(dom.categoryChartInsight, "");
   setChartInsight(dom.dateChartInsight, "");
-  dom.previewTable.innerHTML = "";
-  dom.previewTable.classList.remove("is-empty-table");
-  dom.previewPageInfo.textContent = "";
-  setPagerButtons([dom.previewFirstPage, dom.previewPrevPage, dom.previewNextPage, dom.previewLastPage], 1, 1);
+  clearDataArea();
   dom.schemaTable.innerHTML = "";
   state.schemaFilter = { query: "", kind: "all" };
   dom.schemaSearch.value = "";
@@ -4478,8 +4502,8 @@ function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, head
   const headerNote = notes.join(L("", " "));
   const message = warningCount
     ? L(
-      `CSV 已载入，但读取时有 ${formatInteger(warningCount)} 处疑问${affectedRows ? `，涉及 ${formatInteger(affectedRows)} 行` : ""}。请核对数据预览和字段数量。${headerNote}`,
-      `The CSV is loaded, but there ${warningCount === 1 ? "is 1 reading issue" : `are ${formatInteger(warningCount)} reading issues`}${affectedRows ? ` in ${enCount(affectedRows, "row", "rows")}` : ""}. Check the data preview and the number of columns.${headerNote ? ` ${headerNote}` : ""}`
+      `CSV 已载入，但读取时有 ${formatInteger(warningCount)} 处疑问${affectedRows ? `，涉及 ${formatInteger(affectedRows)} 行` : ""}。请在“数据”里核对这几行和列数。${headerNote}`,
+      `The CSV is loaded, but there ${warningCount === 1 ? "is 1 reading issue" : `are ${formatInteger(warningCount)} reading issues`}${affectedRows ? ` in ${enCount(affectedRows, "row", "rows")}` : ""}. Check those rows and the number of columns in Data.${headerNote ? ` ${headerNote}` : ""}`
     )
     : L(`${sourceDisplayName} 已成功载入，分析结果已生成。${headerNote}`, `${sourceDisplayName} is loaded and the analysis is ready.${headerNote ? ` ${headerNote}` : ""}`);
   return {

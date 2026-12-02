@@ -2107,62 +2107,47 @@ body.has-results .app-sidebar {
   }
 }
 
-/* The data preview in a <details>, folded by default (v3.4.0): its summary is the old heading and
-   the size of the table, on a white card row. */
-.preview-details > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 14px 18px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-card);
-  background: #fff;
-  cursor: pointer;
-  list-style: none;
-}
-
-.preview-size {
+/* v3.5.0: the 数据 module. The table scrolls both ways inside its own box, so the header row (every
+   th is sticky at the top) and the row column (the first cell of a .table-wrap row is sticky at the
+   left) stay put; both have opaque backgrounds. */
+.data-area-note {
+  margin: 0 0 12px;
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+.data-table-wrap {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.data-table td {
+  max-width: 30em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-table .data-line,
+.data-table .data-line-head {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.preview-details > summary::-webkit-details-marker {
-  display: none;
+/* A row left out of the analysis: gray, the row cell too (it covers the cells under it). */
+.data-table tr.is-excluded td {
+  background: #f2f2f4;
+  color: var(--text-secondary);
 }
 
-.preview-details > summary::after {
-  color: var(--primary);
-  /* v3.2.0: the words are in index.html (data-i18n-open / data-i18n-closed), in either language. */
-  content: attr(data-i18n-open);
-  font-size: 13px;
-  margin-left: auto;
-}
-
-.preview-details:not([open]) > summary::after {
-  content: attr(data-i18n-closed);
-}
-
-/* v3.4.0: the chevron after the word (order puts the ::before last in the flex row). */
-.preview-details > summary::before {
-  order: 1;
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin: 3px 2px 0 2px;
-  border-right: 1.8px solid var(--primary);
-  border-bottom: 1.8px solid var(--primary);
-  content: "";
-  transform: translateY(-2px) rotate(-135deg);
-}
-
-.preview-details:not([open]) > summary::before {
-  transform: translateY(-2px) rotate(45deg);
-}
-
-.preview-details > summary .subsection-title {
-  margin: 0;
+.data-table .data-excluded-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(28, 28, 30, 0.08);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* Quality subsection notes: the first line, then 展开 / 收起 (the whole text stays in the page). */
@@ -2269,7 +2254,6 @@ table {
   min-width: 500px;
 }
 
-#previewTable td,
 #problemRowsTable td {
   max-width: 30em;
   overflow: hidden;
@@ -3165,6 +3149,12 @@ td.cell-problem {
     top: 0;
     z-index: 1;
     background: #fafafb;
+  }
+
+  /* v3.5.0: nine links; the navigation's own row (below 641 px the strip scrolls) needs these 18 px
+     in English. One row keeps its 12 px. */
+  body.has-results.nav-wrap .module-nav a {
+    padding: 0 11px;
   }
 
   /* v3.4.0 commit 8: an 其他发现 row stays one line of three parts: the title and the note wrap
@@ -4294,13 +4284,10 @@ select:focus-visible,
     break-inside: avoid;
   }
 
-  /* v3.4.0: the preview is folded on screen; the printout has the table, as before. */
-  details.preview-details::details-content {
-    content-visibility: visible;
-  }
-
-  details.preview-details > :not(summary) {
-    display: block;
+  /* v3.5.0: the 数据 table scrolls in its own box on screen; the printout has the whole page of rows. */
+  .data-table-wrap {
+    max-height: none;
+    overflow: visible;
   }
 
   .checkup-segment {

@@ -81,6 +81,7 @@ const I18N_EN = Object.freeze({
   "brand.name": "Sheet Checkup",
   "nav.label": "Analysis modules",
   "nav.overview": "Checkup",
+  "nav.data": "Data",
   "nav.schema": "Columns",
   "nav.quality": "Quality",
   "nav.filter": "Filter",
@@ -108,8 +109,6 @@ const I18N_EN = Object.freeze({
   "upload.encodingHint": "If unsure, keep “Detect automatically”",
   "upload.download": "Download sample CSV",
   "upload.downloadHref": "examples/sample-orders-en.csv",
-  "details.open": "Collapse",
-  "details.closed": "Expand",
   // v3.2.0 commit 9: the rest of the page.
   "status.collapse": "Collapse",
   "sheet.title": "Choose a worksheet to analyze",
@@ -154,8 +153,9 @@ const I18N_EN = Object.freeze({
   "checkup.handled": "Handled",
   "checkup.undo": "Undo",
   "quality.countNote": "Most counts here are cells; “Need attention” in Checkup counts rows, each row once.",
-  "preview.title": "Data preview",
-  "preview.tableWrap": "Data preview table, scrolls sideways",
+  // v3.5.0: the 数据 module (it took the place of the first screen's data preview).
+  "data.title": "Data",
+  "data.tableWrap": "Data table, scrolls both ways",
   "pager.first": "First",
   "pager.prev": "Previous",
   "pager.next": "Next",
@@ -197,7 +197,7 @@ const I18N_EN = Object.freeze({
   "quality.constant": "Single-value columns",
   "quality.lookAlike": "Same value, written differently",
   "quality.placeholders": "Values that may mean blank",
-  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10, groups, filter options and the duplicate ID check. The original data, the data preview and the exported CSV do not change.",
+  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10, groups, filter options and the duplicate ID check. The original data, the values shown in Data and the exported CSV do not change.",
   "quality.idDuplicates": "Duplicate IDs",
   "filter.title": "Choose the rows to analyze",
   "filter.aside": "Changes only the analysis, not the original data or data quality",
@@ -617,14 +617,25 @@ function formatFiltersApplied(activeCount, keptCount, filteredOutCount) {
   );
 }
 
-// The data preview's page line: the rows left out are named only without a filter.
-function formatPreviewPageInfo(page, pageCount, rowCount, excludedCount, filtered) {
-  const tail = excludedCount && !filtered;
+// v3.5.0: the 数据 module's page line: every row of the file (the rows left out are shown too).
+function formatDataPageInfo(page, pageCount, rowCount) {
   return L(
-    `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行${tail ? `（不含不计入分析的 ${formatInteger(excludedCount)} 行）` : ""}`,
-    `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}${tail ? ` (not counting ${enCount(excludedCount, "row", "rows")} excluded from analysis)` : ""}`
+    `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行`,
+    `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}`
   );
 }
+
+// v3.5.0 (口径 B1): the sentence above the 数据 table; the rows left out are named when there are some.
+function formatDataAreaNote(rowCount, excludedCount) {
+  return L(
+    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
+    `${rowCount === 1 ? "The only row of the file." : `All ${formatInteger(rowCount)} rows of the file, in file order.`} Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
+  );
+}
+
+// v3.5.0: the 数据 table's own words, read once per draw (Lpick), never per row.
+const DATA_AREA_ROW_HEAD = Lp("行", "Row");
+const DATA_AREA_EXCLUDED_TAG = Lp("不计入", "Excluded");
 
 // The custom analysis's first sentence; nothing left out: the v3.0.1 sentences.
 function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, filtered, currentCount, includedCount, totalCount, excludedCount }) {
@@ -1379,11 +1390,6 @@ function formatCheckupTreatUndoLabel(count) {
 function exclusionUndoLabel(kind) {
   const label = Lpick(EXCLUSION_KIND_LABELS[kind]);
   return L(`撤销：让${label}重新计入分析`, `Undo: count the ${label} in the analysis again`);
-}
-
-// 数据预览 · 42 行 × 9 列, on the folded preview.
-function formatPreviewSize(rowCount, fieldCount) {
-  return L(`${formatInteger(rowCount)} 行 × ${formatInteger(fieldCount)} 列`, `${enCount(rowCount, "row", "rows")} × ${enCount(fieldCount, "column", "columns")}`);
 }
 
 // The field table's search box (v3.0.0 F2), shown for more than 20 fields.
