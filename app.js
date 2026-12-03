@@ -141,6 +141,8 @@ const state = {
   activeFileReader: null,
   activeImportId: 0,
   charts: {},
+  // v3.5.1: true while the three charts of the charts module wait to be drawn (refreshCharts()).
+  chartsStale: false,
   sourceFileName: "",
   sourceSheetName: "",
   sourceType: "",
@@ -536,7 +538,7 @@ function rerenderForLanguage() {
   renderCategoryStats();
   populateControls({ keepChartSelections: true });
   selects.forEach((select, index) => { select.value = chosen[index]; });
-  renderCharts();
+  refreshCharts();
   renderCategoryInsight();
   state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
   setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
@@ -1017,7 +1019,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   renderNumericStats();
   renderCategoryStats();
   populateControls();
-  renderCharts();
+  refreshCharts();
   renderChartInsights();
   resetV2AnalysisState();
   clearStandardizedExport();
@@ -1988,7 +1990,7 @@ function renderTrendInsight() {
 }
 
 // Both conclusions follow the chart selects, so every path that rebuilds the selects or
-// the analysis rows calls this after populateControls() / renderCharts(); a change of one
+// the analysis rows calls this after populateControls() / refreshCharts(); a change of one
 // of the two selects only redoes its own sentence (script.js).
 function renderChartInsights() {
   renderCategoryInsight();
@@ -3258,7 +3260,7 @@ function refreshFilteredAnalysis() {
   renderFilterCounts();
   renderNumericStats();
   renderCategoryStats();
-  renderCharts();
+  refreshCharts();
   renderChartInsights();
   if (rerunV2Analysis) renderV2Analysis();
   else resetV2AnalysisState();
@@ -3312,7 +3314,7 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   renderNumericStats();
   renderCategoryStats();
   populateControls({ keepChartSelections: true });
-  renderCharts();
+  refreshCharts();
   renderChartInsights();
   resetV2AnalysisState();
   // The message is built now, in both languages, now that everything is rebuilt: it compares
@@ -4181,19 +4183,57 @@ function populateControls({ keepChartSelections = false } = {}) {
   setSelectOptions(dom.v2DateField, dateProfiles.map((profile) => profile.field), L("不选择时间字段", "No date column"), true);
 }
 
-function renderCharts() {
+// v3.5.1: the charts are only created while the charts module shows. The refresh paths call this: with
+// the module hidden the titles, the labels and the empty sentences are written as always, the old
+// charts go, and the new ones wait (state.chartsStale) for drawStaleCharts(): when the module opens
+// (showModule()), before a report takes their images, before printing.
+function refreshCharts() {
+  renderCharts({ draw: areChartsShown() });
+}
+
+// The charts module is the one left, and the results are on the page (not the upload page).
+function areChartsShown() {
+  return document.body.dataset.module === "chartsSection" && !dom.results.classList.contains("hidden");
+}
+
+function drawStaleCharts() {
+  if (state.chartsStale) renderCharts();
+}
+
+// beforeprint: every module prints. A chart just made would print its animation's first frame, so it
+// is finished at once, as the report does (captureCurrentChartImages()). Its pixels are then
+// written back: what a canvas only drew during beforeprint Chromium prints as vectors, where Chart.js's
+// clearing of the canvas takes the rest of the page with it; now it prints as a chart drawn before.
+function drawChartsForPrint() {
+  if (!state.chartsStale || dom.results.classList.contains("hidden")) return;
+  drawStaleCharts();
+  ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
+    const chart = state.charts[id];
+    if (!chart) return;
+    chart.stop();
+    chart.update("none");
+    const { canvas } = chart;
+    const context = canvas.getContext("2d");
+    if (canvas.width && canvas.height) context.putImageData(context.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
+  });
+}
+
+// draw: false writes the texts only. The chart selects call it with their event: the charts are drawn.
+function renderCharts({ draw = true } = {}) {
+  state.chartsStale = false;
   if (!window.Chart) {
     ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
       drawEmptyChart(document.getElementById(id), Lpick(CHART_LIBRARY_MISSING));
     });
     return;
   }
-  renderNumericDistributionChart();
-  renderCategoryTopChart();
-  renderDateTrendChart();
+  renderNumericDistributionChart({ draw });
+  renderCategoryTopChart({ draw });
+  renderDateTrendChart({ draw });
+  state.chartsStale = !draw;
 }
 
-function renderNumericDistributionChart() {
+function renderNumericDistributionChart({ draw = true } = {}) {
   const field = dom.numericChartField.value;
   const canvas = document.getElementById("numericDistributionChart");
   destroyChart("numericDistributionChart");
@@ -4202,8 +4242,9 @@ function renderNumericDistributionChart() {
   dom.numericChartTitle.title = dom.numericChartTitle.textContent;
   if (!field) return drawEmptyChart(canvas, L("没有可用的数值字段", "No number columns available"));
 
+  if (!fieldHasNumericData(field)) return drawEmptyChart(canvas, L("该字段没有认得出的数字", "This column has no recognized numbers"));
+  if (!draw) return;
   const values = getNumericValues(field);
-  if (!values.length) return drawEmptyChart(canvas, L("该字段没有认得出的数字", "This column has no recognized numbers"));
   const bins = buildDiscreteValueCounts(values, field) || buildHistogram(values, 10, field);
   state.charts.numericDistributionChart = new Chart(canvas, {
     type: "bar",
@@ -4219,7 +4260,7 @@ function renderNumericDistributionChart() {
   });
 }
 
-function renderCategoryTopChart() {
+function renderCategoryTopChart({ draw = true } = {}) {
   const field = dom.categoryChartField.value;
   const canvas = document.getElementById("categoryTopChart");
   destroyChart("categoryTopChart");
@@ -4228,10 +4269,12 @@ function renderCategoryTopChart() {
   dom.categoryChartTitle.title = dom.categoryChartTitle.textContent;
   if (!field) return drawEmptyChart(canvas, L("没有可用的分类字段", "No text columns available"));
 
+  const confirmedKeys = getConfirmedPlaceholderKeys(field);
+  if (!getAnalysisRows().some((row) => !isMissingOrConfirmed(row[field], confirmedKeys))) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
+  if (!draw) return;
   const counts = Array.from(countValues(field).entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, 10);
-  if (!counts.length) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
   state.charts.categoryTopChart = new Chart(canvas, {
     type: "bar",
     data: {
@@ -4246,7 +4289,7 @@ function renderCategoryTopChart() {
   });
 }
 
-function renderDateTrendChart() {
+function renderDateTrendChart({ draw = true } = {}) {
   const field = dom.dateChartField.value;
   const canvas = document.getElementById("dateTrendChart");
   destroyChart("dateTrendChart");
@@ -4270,6 +4313,7 @@ function renderDateTrendChart() {
   );
   canvas.setAttribute("aria-label", dom.dateChartTitle.textContent);
   dom.dateChartTitle.title = dom.dateChartTitle.textContent;
+  if (!draw) return;
   state.charts.dateTrendChart = new Chart(canvas, {
     type: "line",
     data: {
@@ -4607,6 +4651,7 @@ function resetAnalysisState() {
   Object.keys(state.charts).forEach((id) => destroyChart(id));
   ["numericDistributionChart", "categoryTopChart", "dateTrendChart", "v2TopGroupChart", "v2SelectedTrendChart"].forEach(clearChartEmpty);
   state.charts = {};
+  state.chartsStale = false;
   state.rows = [];
   state.excludedRows = { suspectedTotal: [], duplicateRows: [] };
   state.exclusionSourceRows = null;

@@ -383,10 +383,11 @@ test("the distribution chart re-decides per-value counts after filtering", () =>
     state.filteredRows = filterRowsByConfig(state.rows, state.filters);
     state.filterSourceRows = state.rows;
     refreshFilteredAnalysis();
+    drawStaleCharts();
   })()`);
   assert.deepEqual(scope.lastDistribution(), { labels: ["1", "2", "3", "4", "5"], data: [1, 1, 1, 1, 1] });
 
-  scope.evaluate("clearAllFilters()");
+  scope.evaluate("clearAllFilters(); drawStaleCharts()");
   const cleared = scope.lastDistribution();
   assert.equal(cleared.labels.length, 10);
   assert.equal(cleared.labels.every((label) => label.includes(" - ")), true);
@@ -7106,6 +7107,8 @@ test("v3.0.0 guard: the HTML report takes the same charts and titles after impor
   assert.deepEqual(capturedCharts(orders), five);
   // The filter reruns the open custom analysis, so all five charts stay.
   orders.evaluate(GUARD_EAST_FILTER);
+  // v3.5.1: the three charts wait for the charts module; the report draws them first.
+  orders.evaluate("drawStaleCharts()");
   assert.equal(orders.evaluate("getAnalysisRows().length"), 10);
   assert.deepEqual(capturedCharts(orders), five);
 });
@@ -11704,6 +11707,8 @@ function walkEnglishOutputs(scope, name, take) {
   const charts = withFakeCharts(scope);
   const reached = {};
   const snapshot = (operation) => {
+    // v3.5.1: the charts wait while their module is hidden; drawn here, every step's are looked at.
+    scope.evaluate("drawStaleCharts()");
     for (const [id, text] of Object.entries(elementTexts(scope))) take(`#${id}`, text, `${name} ${operation}`);
     for (const config of charts.splice(0)) take("chart", JSON.stringify([config.data.datasets.map((set) => set.label), Object.values(config.options.scales || {}).map((axis) => axis.title?.text)]), `${name} ${operation}`);
   };
@@ -11830,9 +11835,15 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
   const reached = {};
   const allowedSeen = { switches: 0, fallback: 0, blankKey: 0 };
   let outputs = 0;
+  const chartTexts = {};
   const take = (where, text, operation) => {
     outputs += 1;
     const value = String(text);
+    // v3.5.1: the chart texts with letters that were looked at, per step of the sample file.
+    if (where === "chart" && operation.startsWith(`${SAMPLE_ORDERS_EN} `) && /[A-Za-z]/.test(value)) {
+      const step = operation.slice(SAMPLE_ORDERS_EN.length + 1);
+      chartTexts[step] = (chartTexts[step] || 0) + 1;
+    }
     if (/^#(languageSwitch|sidebarLanguageSwitch)$/.test(where) && value.split(" ¦ ").includes("中文")) allowedSeen.switches += 1;
     if (value.includes(chineseLeftInEnglish.constants.fallback)) allowedSeen.fallback += 1;
     if (value.includes(chineseLeftInEnglish.constants.blankKey)) allowedSeen.blankKey += 1;
@@ -11857,6 +11868,11 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
   });
   assert.deepEqual(problems.slice(0, 15), [], `${problems.length} outputs with Chinese`);
   assert.ok(outputs > 5000, `${outputs} outputs`);
+  // v3.5.1: the steps that redo the analysis each had chart texts to look at (they draw no chart by
+  // themselves while the charts module is hidden).
+  for (const step of ["filter", "exclude", "treat as blank", "undo blank", "column applied", "columns restored", "filters cleared"]) {
+    assert.ok(chartTexts[step] > 0, `${step}: ${JSON.stringify(chartTexts)}`);
+  }
   // Every kind of problem rows was opened (its label, notes, viewer and exported file looked at).
   assert.deepEqual(Object.keys(reached).sort(), [...ALL_PROBLEM_KINDS].sort());
   assert.deepEqual(reached, {
@@ -16628,4 +16644,214 @@ test("v3.5.0 entries: above 640 px the bar has no room it does not need, so it i
   // Up to 640 px as before.
   assert.match(cssRule(css, ".data-jump-note"), /flex: 1 1 160px;/);
   assert.match(cssRule(css, ".data-jump-buttons"), /margin-left: auto;/);
+});
+
+// v3.5.1 commit 1 (口径 A): the three charts are drawn while the charts module shows; otherwise they
+// wait (state.chartsStale) and are drawn when it opens, before the report and before printing.
+const LAZY_CHART_IDS = ["numericDistributionChart", "categoryTopChart", "dateTrendChart"];
+function withCountedCharts(scope) {
+  const made = [];
+  const FakeChart = class {
+    constructor(canvas, config) {
+      this.canvas = canvas;
+      this.config = config;
+      this.data = config.data;
+      this.calls = [];
+      canvas.width = 40;
+      canvas.height = 30;
+      canvas.getContext = () => ({
+        clearRect() {},
+        getImageData: (...box) => { this.calls.push(`read ${box}`); return this; },
+        putImageData: (pixels, ...at) => { this.calls.push(`write ${pixels === this} ${at}`); }
+      });
+      this.alive = true;
+      made.push(this);
+    }
+    destroy() { this.alive = false; }
+    stop() { this.calls.push("stop"); }
+    update(mode) { this.calls.push(`update ${mode}`); }
+    // The whole config, so two reports are the same only when the charts are.
+    toBase64Image() { return `data:image/png;base64,${Buffer.from(JSON.stringify(this.config)).toString("base64")}`; }
+  };
+  scope.context.Chart = FakeChart;
+  scope.context.window.Chart = FakeChart;
+  return made;
+}
+const lazyOrders = () => {
+  const scope = createScriptContext();
+  const made = withCountedCharts(scope);
+  // Below the file's title rows (the import's header detection is not the subject here).
+  const lines = Papa.parse(readExampleCsv("sample-orders.csv"), { skipEmptyLines: true }).data;
+  const header = lines.findIndex((cells) => cells.includes("下单日期"));
+  const rows = lines.slice(header + 1).map((cells) => Object.fromEntries(lines[header].map((field, index) => [field, cells[index]])));
+  put(scope.context, "__lazyFields", lines[header]);
+  put(scope.context, "__lazyRows", rows);
+  return { scope, made, commit: () => scope.evaluate('dom.numericChartField.value = "金额"; commitTabularData(__lazyFields, __lazyRows, "sample-orders.csv", beginImport())') };
+};
+const liveConfigs = (scope) => JSON.parse(scope.evaluate(`JSON.stringify(${JSON.stringify(LAZY_CHART_IDS)}.map((id) => state.charts[id] ? state.charts[id].config : null))`));
+const lazyTitles = (scope) => ["numericChartTitle", "categoryChartTitle", "dateChartTitle"].map((id) => scope.elements.get(id).textContent);
+// What the same step shows with the charts module open all along.
+const alwaysOpen = (step) => {
+  const { scope, commit } = lazyOrders();
+  commit();
+  scope.evaluate('showModule("chartsSection")');
+  if (step) scope.evaluate(step);
+  scope.evaluate("renderCharts()");
+  return { configs: liveConfigs(scope), titles: lazyTitles(scope) };
+};
+
+test("v3.5.1 charts: an import draws none, writes the titles and labels, and leaves them stale; opening the charts draws the same three", () => {
+  const { scope, made, commit } = lazyOrders();
+  const labels = {};
+  LAZY_CHART_IDS.forEach((id) => { scope.context.document.getElementById(id).setAttribute = (name, value) => { labels[id] = [name, value]; }; });
+  commit();
+  assert.equal(made.length, 0);
+  assert.equal(scope.evaluate("state.chartsStale"), true);
+  assert.equal(lazyTitles(scope)[1], "地区 Top 10（记录数）");
+  assert.equal(lazyTitles(scope)[2], "下单日期 按月份趋势（记录数）");
+  LAZY_CHART_IDS.forEach((id, index) => assert.deepEqual(labels[id], ["aria-label", lazyTitles(scope)[index]]));
+  // Every other module leaves them alone.
+  ["dataSection", "qualitySection", "exportSection"].forEach((id) => scope.evaluate(`showModule("${id}")`));
+  assert.equal(made.length, 0);
+  scope.evaluate('showModule("chartsSection")');
+  assert.deepEqual(made.map((chart) => LAZY_CHART_IDS.find((id) => scope.context.document.getElementById(id) === chart.canvas)), LAZY_CHART_IDS);
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+  const open = alwaysOpen("");
+  assert.deepEqual(liveConfigs(scope), open.configs);
+  assert.ok(liveConfigs(scope).every(Boolean));
+  assert.deepEqual(lazyTitles(scope), open.titles);
+  // Going away and back draws nothing again.
+  scope.evaluate('showModule("overviewSection"); showModule("chartsSection")');
+  assert.equal(made.length, 3);
+});
+
+test("v3.5.1 charts: after a filter, a type change, blanks and rows left out they are stale, the old ones are gone, and opening draws the new data", () => {
+  const steps = {
+    filter: GUARD_EAST_FILTER,
+    type: 'stageFieldTypeChange("下单日期", "category"); applyFieldConfiguration()',
+    blanks: "confirmAllCommonPlaceholders()",
+    excluded: 'setRowExclusion("suspectedTotal", true)'
+  };
+  const plain = JSON.stringify(alwaysOpen("").configs);
+  let changed = 0;
+  for (const [name, step] of Object.entries(steps)) {
+    const { scope, made, commit } = lazyOrders();
+    commit();
+    scope.evaluate('showModule("chartsSection"); showModule("exportSection")');
+    assert.equal(made.length, 3, name);
+    scope.evaluate(step);
+    assert.equal(made.length, 3, name);
+    assert.equal(made.every((chart) => !chart.alive), true, name);
+    assert.deepEqual(liveConfigs(scope), [null, null, null], name);
+    assert.equal(scope.evaluate("state.chartsStale"), true, name);
+    const open = alwaysOpen(step);
+    assert.deepEqual(lazyTitles(scope), open.titles, name);
+    scope.evaluate('showModule("chartsSection")');
+    assert.equal(made.length > 3, true, name);
+    assert.deepEqual(liveConfigs(scope), open.configs, name);
+    if (JSON.stringify(open.configs) !== plain) changed += 1;
+  }
+  assert.ok(changed >= 3, `${changed} steps change the charts`);
+});
+
+test("v3.5.1 charts: on the charts module a refresh draws at once; a reset clears the mark", () => {
+  const { scope, made, commit } = lazyOrders();
+  commit();
+  scope.evaluate('showModule("chartsSection")');
+  scope.evaluate(GUARD_EAST_FILTER);
+  assert.equal(made.length, 6);
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(made.length, 9);
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+  assert.equal(made[7].config.options.scales.y.title.text, "Record count");
+  // The selects of the module draw at once (renderCharts() gets the event).
+  put(scope.context, "__event", { type: "change" });
+  scope.evaluate("renderCharts(__event)");
+  assert.equal(made.length, 12);
+  // Another module: the switch marks them, and the module shows them in the new language.
+  scope.evaluate('showModule("overviewSection"); setInterfaceLanguage("zh")');
+  assert.equal(made.length, 12);
+  assert.equal(scope.evaluate("state.chartsStale"), true);
+  scope.evaluate('showModule("chartsSection")');
+  assert.equal(made.length, 15);
+  assert.equal(made[13].config.options.scales.y.title.text, "记录数");
+  scope.evaluate('showModule("overviewSection"); setInterfaceLanguage("en")');
+  assert.equal(scope.evaluate("state.chartsStale"), true);
+  scope.evaluate("resetAnalysisState()");
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+});
+
+test("v3.5.1 charts: on the upload page the charts do not count as shown, though their module is the one left", () => {
+  const { scope, made, commit } = lazyOrders();
+  commit();
+  scope.evaluate('showModule("chartsSection"); showUploadPage(); setInterfaceLanguage("en")');
+  assert.equal(made.length, 3);
+  assert.equal(scope.evaluate("state.chartsStale"), true);
+  scope.evaluate("drawChartsForPrint()");
+  assert.equal(made.length, 3);
+  scope.evaluate("returnToAnalysis()");
+  assert.equal(made.length, 6);
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+});
+
+test("v3.5.1 charts: a report exported without opening the charts, from the first screen or the export module, is the one exported after opening them", () => {
+  const exported = (before, action) => {
+    const { scope, made, commit } = lazyOrders();
+    commit();
+    const files = [];
+    put(scope.context, "__files", files);
+    scope.evaluate(`downloadUtf8TextFile = (content, name) => __files.push(content); state.analysisCompletedAt = new Date(2026, 11, 3, 8); buildReportFileName = () => "r.html"; { const real = buildReportData; buildReportData = () => real(new Date(2026, 11, 3, 9)); }`);
+    scope.evaluate(before);
+    const drawn = made.length;
+    scope.evaluate(action);
+    assert.equal(files.length, 1);
+    assert.equal(made.length, 3);
+    assert.equal(scope.evaluate("state.chartsStale"), false);
+    return { drawn, html: files[0] };
+  };
+  const opened = exported('showModule("chartsSection"); showModule("exportSection")', "exportHtmlReport()");
+  assert.equal(opened.drawn, 3);
+  assert.equal((opened.html.match(/<img[^>]*src="data:image\/png;base64,/g) || []).length, 3);
+  for (const [before, action] of [["", "exportCheckupReport()"], ['showModule("exportSection")', "exportHtmlReport()"]]) {
+    const direct = exported(before, action);
+    assert.equal(direct.drawn, 0);
+    assert.equal(direct.html, opened.html);
+  }
+});
+
+test("v3.5.1 charts: before printing the waiting charts are drawn in full, without animation, and their pixels written back (no vectors), once", () => {
+  const { scope, made, commit } = lazyOrders();
+  scope.evaluate("drawChartsForPrint()");
+  assert.equal(made.length, 0);
+  commit();
+  scope.evaluate("drawChartsForPrint()");
+  assert.equal(made.length, 3);
+  made.forEach((chart) => assert.deepEqual(chart.calls, ["stop", "update none", "read 0,0,40,30", "write true 0,0"]));
+  assert.deepEqual(liveConfigs(scope), alwaysOpen("").configs);
+  scope.evaluate("drawChartsForPrint()");
+  assert.equal(made.length, 3);
+  assert.match(repoFile("script.js"), /\nwindow\.addEventListener\("beforeprint", drawChartsForPrint\);/);
+});
+
+test("v3.5.1 charts: without Chart.js, and without a column to draw, the sentences are there before the charts module opens", () => {
+  const missing = createScriptContext();
+  withChartCanvasIds(missing);
+  commitGuardRows(missing, ["名称", "金额"], Array.from({ length: 20 }, (_, index) => ({ 名称: `n${index % 3}`, 金额: String(index) })), "a.csv");
+  LAZY_CHART_IDS.forEach((id) => assert.deepEqual(chartEmpty(missing, id), { text: "图表组件加载失败，请刷新页面重试", hidden: false }, id));
+  assert.equal(missing.evaluate("state.chartsStale"), false);
+  const scope = createScriptContext();
+  withChartCanvasIds(scope);
+  const made = withCountedCharts(scope);
+  commitGuardRows(scope, ["日期", "金额", "组"], Array.from({ length: 30 }, (_, index) => ({
+    日期: index < 25 ? `2025-01-${String(index + 1).padStart(2, "0")}` : "", 金额: index < 25 ? String(100 + index * 10) : "", 组: index < 25 ? "A" : "B"
+  })), "range.csv");
+  scope.evaluate('dom.numericChartField.value = "金额"');
+  filterGuardRows(scope, "组", ["B"]);
+  assert.equal(made.length, 0);
+  assert.deepEqual(chartEmpty(scope, "numericDistributionChart"), { text: "该字段没有认得出的数字", hidden: false });
+  assert.deepEqual(chartEmpty(scope, "categoryTopChart"), { text: "", hidden: true });
+  assert.deepEqual(chartEmpty(scope, "dateTrendChart"), { text: "该字段没有认得出的日期", hidden: false });
+  scope.evaluate('dom.categoryChartField.value = "组"; showModule("chartsSection")');
+  assert.equal(made.length, 1);
 });

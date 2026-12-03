@@ -479,6 +479,8 @@ function exportAnalysisReport() {
 
   try {
     const exportedAt = new Date();
+    // v3.5.1: charts still waiting for the charts module are drawn, so the report has their images.
+    drawStaleCharts();
     const reportData = buildReportData(exportedAt);
     const content = buildHtmlReport(reportData, captureCurrentChartImages());
     const fileName = buildReportFileName("html", exportedAt);
