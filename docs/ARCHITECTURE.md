@@ -1,4 +1,4 @@
-# 表格体检 v3.5.0 架构说明
+# 表格体检 v3.5.1 架构说明
 
 本文描述当前发布版本的实际实现，而不是未来目标架构。它面向维护者，用于理解状态、导入、分析、渲染和导出之间的关系。
 
@@ -140,7 +140,7 @@ flowchart LR
 | 换工作表（v3.2.1） | `keptExcel` | `null`，或工作表多于一张的 Excel 文件的 `{ bytes, fileName, sheetNames }`（`bytes` 是 `readFileAsArrayBuffer()` 读到的 ArrayBuffer），供换工作表。不由 `commitTabularData()` 写，由 `importExcelSheet(…, kept)` 在提交前写；换表时先拿在局部变量里，`beginImport()` 清掉旧分析后再放回。`resetAnalysisState()` 清空；单表 Excel 和 CSV 从来没有（见“换工作表（v3.2.1）”） |
 | 标准化导出（v2.10.0） | `standardizedExport` | `null`，或 `buildStandardizedExport()` 的结果（每列计数、按行再按字段排的四个平行数组、合计）。只由“检查会改哪些格”（`checkStandardizedExport()`）写入；`commitTabularData()`、`rebuildAnalysisFromProfiles()`、`resetAnalysisState()` 经 `clearStandardizedExport()` 清成 `null` 并收起面板，筛选不改它（见“标准化导出（v2.10.0）”） |
 | 来源与完成状态 | `sourceFileName`, `sourceSheetName`, `sourceType`, `analysisCompletedAt` | 报告元信息和导出门禁 |
-| 图表与筛选 UI | `charts`, `categoryFilterOptions`, `categoryFilterDraftValues` | Chart 实例及分类筛选草稿 |
+| 图表与筛选 UI | `charts`, `chartsStale`, `categoryFilterOptions`, `categoryFilterDraftValues` | Chart 实例；图表模块的三张图还等着画（v3.5.1，`resetAnalysisState()` 清空，见“Visualization”）；分类筛选草稿 |
 
 **主要函数**
 
@@ -846,6 +846,15 @@ Excel 公式算出错误的格，`sheet_to_json` 读成 `null` 或 `""`，导入
 | 公共配置 | `chartOptions()` |
 | 生命周期 | `destroyChart()`, `drawEmptyChart()` |
 
+**打开时再画（v3.5.1）**：图表模块的三张图只在看得见时（`areChartsShown()`：当前模块是图表，且不在上传页）才创建实例。
+
+- 导入、筛选、重建、不计入分析、切换语言都调 `refreshCharts()`：看得见就照旧画；看不见时 `renderCharts({ draw: false })` 只写标题、`aria-label` 和空状态的句子，销毁旧实例，记 `state.chartsStale = true`。图表结论和 `populateControls()` 的时机不变。
+- 过期的图由 `drawStaleCharts()` 补画：`showModule()` 切到图表模块后、导出报告取图前（`report.js`）、`beforeprint`（`drawChartsForPrint()`）。改图表下拉时本来就看得见，立即画。
+- 打印补画后停掉动画，再把像素写回画布一次（`putImageData`）：`beforeprint` 里刚画的画布会被 Chromium 按矢量打印，Chart.js 清画布的那一步会盖掉同页文字。在上传页打印不补画。
+- 看不见的模块用 `visibility: hidden`，所以没打开图表就导出报告时补画的尺寸也对，图片和打开过再导出逐字节相同。
+- 自定义分析的图不动（点了才画）。
+- 开销（Edge，和 ed5f9ae 交替各 5 次取中位数）：示例导入 340 → 265 ms，10 万行 × 20 列导入 8682 → 7818 ms、改字段类型 2976 → 2367 ms、不计入分析 1832 → 1730 ms；没打开过图表时导出报告多 381 ms（674 → 1055 ms），再导出不变。
+
 所有实例以 canvas ID 为键保存在 `state.charts`。基础 renderer 会在重建前调用 `destroyChart(id)`；V2 由其控制器先销毁旧实例。新数据导入时 `resetAnalysisState()` 销毁全部图表。
 
 **输入 / 输出**
@@ -1169,7 +1178,7 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 - **什么时候算**：`refreshCheckupSummary()` 在提交、重建（字段配置、按空值处理 / 撤销）和不计入分析 / 撤销后重算，结果存在 `state.checkupSummary` / `checkupCards` / `checkupOthers` / `checkupChecked` / `checkupHandled`（只存数字、行号和单元格的值，不存句子）；筛选只重画不重算（体检不随筛选变），切换语言只重拼句子。
 - **大数字和比例条**：“N 行需要处理”（52 px / 700，行高 56 px；640 px 以下 40 px / 行高 44 px，和比例条、图例、按钮上下排，按钮占满卡片底部），“导出体检报告”就是现有的 HTML 报告。**比例条归类规则**：一行属于几类就记几类；只属于一类的行画那一类的颜色（`onlyRows`）；属于两类及以上的行全部画进一段深灰（#48484A，`multiRows`），不拆给任何一类；没有问题的行（计入分析的行 − N）最后一段浅灰；各段相加 = 计入分析的行（`total`）。每段 `flex-grow` 为行数、最小 6 px，所以段宽只大致和行数成比例。彩色段点了滚到它的卡片，深灰段滚到第一张有重叠的卡片，浅灰段不可点；段不进 Tab 顺序（只给鼠标），`role="group"` 有 aria-label，每段 `title` / `aria-label` 是“类别 N 行”；打印保留颜色。N = 0 时没有比例条，写“没有发现需要处理的问题 · N 行都检查过”，下面是“查过的项目”（R21）和两个按钮（查看统计、去看图表）。
 - **卡片**（`buildCheckupCardData()` 只取数字，`buildCheckupCards()` 拼句子）：类别名（h4）、行数、小样（行号 + 原值）、“影响统计结果”、一句说明、“其中 K 行还有别的问题”、底部一个操作。操作：整行重复“多出来的 N 行不计入分析”（`setRowExclusion()`），v3.4.1 起疑似合计“这一行 / 这 N 行不计入分析”（I）；像是空值的写法“按空值处理（N 处）”（`confirmAllCommonPlaceholders()`）；日期写法混用和只有首尾空格的写法不一样“导出写法统一的表”（跳到导出页做检查；门禁不通过时焦点放到门禁说明上，因为检查按钮是禁用的）；其余“查看”（R12：一类只涉及一个字段且查看区列的正是这些行时写“查看这一行 / 查看这 N 行”，几个字段时写“查看「金额」等 N 列”，打开第一个字段；v3.5.0 起文字不变、改为打开数据区，停在这张卡片的第一处）。v3.5.0 起操作不是“查看”的卡片左边多一个“查看”，小样的行号也可以点（见“数据区（v3.5.0）”）。日期卡“其余 N 行写成 X 这样”的 N 是主写法的真实个数（R11）。
-- **其他发现**（`buildCheckupOtherData()`，和质量页一样按计入的行算，v3.4.1）：编号重复、整列为空、空值（不含整列为空的列）、“无 / -”一档、偏大或偏小、写着合计但对不上（R7，见“疑似合计 / 小计行”）、整列只有一个值、像是数字的文本列、单位冲突，顺序固定。每一行点了跳到质量页对应的小节并聚焦小节标题。N > 0 时标题旁写“不计入上面的 N 行”。v3.4.0 时和已不计入分析的行有关的几条补半句，v3.4.1 起排除的行不在任何一条里，半句已删。质量页顶上一直有一句“这里多数按格数算；体检结果的“需要处理”按行数算，同一行有几处问题只算一次。”（R8 D）。
+- **其他发现**（`buildCheckupOtherData()`，和质量页一样按计入的行算，v3.4.1）：编号重复、整列为空、空值（不含整列为空的列）、“无 / -”一档、偏大或偏小、写着合计但对不上（R7，见“疑似合计 / 小计行”）、整列只有一个值、像是数字的文本列、单位冲突，顺序固定。每一行点了打开数据区（v3.5.1，见“数据区（v3.5.0）”；之前跳到质量页对应的小节）。N > 0 时标题旁写“不计入上面的 N 行”。v3.4.0 时和已不计入分析的行有关的几条补半句，v3.4.1 起排除的行不在任何一条里，半句已删。质量页顶上一直有一句“这里多数按格数算；体检结果的“需要处理”按行数算，同一行有几处问题只算一次。”（R8 D）。
 - **提示条和已处理（G）**：首屏的操作（卡片按钮、已处理的撤销、提示条的撤销）只说最后一次操作，带“撤销”（撤销就是做相反的操作），例如“第 21 行（重复的那一行）不再计入分析，第 20 行保留。需要处理的行从 11 变成 9。”；`role="status"`，焦点不动（R16）；切换语言时重写；新导入、换工作表、切到别的模块、做下一个操作时消失。提示条空的时候高度为 0 但留在页面里，`role="status"` 在写入前已经存在。“已处理”由状态画：不计入分析的两类各一行、已按空值处理的写法一行（每种写法只列一次），各有撤销按钮，aria-label 说撤销什么。有字段草稿时，首屏的不计入分析、按空值处理、导出体检报告都把拒绝句写在提示条里：`setRowExclusion()` 和 `updatePlaceholderConfirmations()` 有可选的 `setMessage`（后者还有 `focus`，首屏不把焦点移进隐藏的质量页），默认和以前逐字节相同；导出体检报告在 `app.js` 先查草稿（`report.js` 不改）。不加确认框（v3.1.0 起一键 + 可撤销）。
 - **侧栏圆点（H）**：有问题的字段后面每类一个色点，顺序和颜色同卡片；整行重复画在第一个字段，疑似合计和读取时有疑问没有字段、不画；aria-label 是类别名。点不收缩，长字段名截成省略号，200 列的表不撑破侧栏。
 - **默认收起**：载入说明（见“界面渲染”的状态栏）。v3.4.0 和 v3.4.1 还有收起的数据预览，v3.5.0 搬成数据区。
@@ -1183,8 +1192,11 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 
 - **表**（`renderDataArea()`）：全部行，按文件里的顺序，每页 50 行，不跟筛选。不计入分析的行留在原处，整行灰（`is-excluded`），行号格带小标“不计入 / Excluded”。`data-row` 是 `state.rows` 的下标，`data-col` 是字段在 `state.fields` 里的位置（不用字段名，字段名可能含引号）。表在自己的框里横竖滚动（70vh），表头和行号列 `position: sticky`、有底色；打印时不限高，只印当前那一页的行。
 - **跳到第 N 行**（`goToDataRow()`）：填文件行号。对照表 `state.dataRowIndex` 第一次用时才建，导入时不建。空着点不做事；不是正整数写“请填一个行号，比如 25。”；没有这一行写“文件里没有第 N 行（可能是表头、空行或标题行）。”。找到的行闪一秒（减少动态效果时不闪），行号格得到焦点。
-- **一处**：从卡片进入时是这张卡片的格（`state.checkupSummary` 那一类的 `cells`，契约 28），从质量页进入时是 `listProblemRows(category)` 里有下标的行；按行、再按列排序，不另写判断（`buildDataJumpItems()`）。疑似合计、整行重复、读取有疑问是整行一处。处数和行数不同时位置后面写行数：“第 1 / 11 处（10 行）”。卡片的格和质量页那一类的行口径不同（例如认不出的卡片不含待确认的 N/A），两边的处数可以不同。
-- **逐处跳转条**（`state.dataJump = { cardKind, category, items, rowCount, marks, position, wanted, notes }`）：圆点、类别名、下拉（从卡片进入时最前面是“这张卡片的全部”，后面是 `state.problemCategories`）、列名、位置、说明（照抄 `listProblemRows()` 的 note，显示时才取，按类别存着）。到头时按钮禁用、不循环。“回到体检结果”回到那张卡片并亮一秒；× 关掉条，表不动。640 px 以上放得下就是一行，放不下时说明和按钮到第二行。
+- **一处**：从卡片进入时是这张卡片的格（`state.checkupSummary` 那一类的 `cells`，契约 28），从质量页进入时是 `listProblemRows(category)` 里有下标的行；从其他发现进入见下面两条（v3.5.1）。按行、再按列排序，不另写判断（`buildDataJumpItems()`）。疑似合计、整行重复、读取有疑问是整行一处。处数和行数不同时位置后面写行数：“第 1 / 11 处（10 行）”。卡片的格和质量页那一类的行口径不同（例如认不出的卡片不含待确认的 N/A），两边的处数可以不同。
+- **从其他发现进入，有格的 5 类**（v3.5.1，`openDataJump({ finding })`）：编号重复、空值、像是空值的写法、偏大或偏小是这条发现对应的质量页类别（`dataJumpFindingCategories()`）的 `listProblemRows()` 并集，同一格只算一次；写着合计或小计没有对应的类别，是这条发现的那几行，整行一处。格数和发现里写的数相同（编号重复写的是值的个数，比的是行数）。空值的列、写着合计的行由 `buildCheckupOtherData()` 写进发现（`fields`、`indexes`），不在别处重算。条上写短名（`CHECKUP_FINDING_NAMES`）、灰点，下拉第一项是“这条发现的全部”，写着合计或小计只有这一项。
+- **从其他发现进入，整列的 4 类**（v3.5.1，`DATA_JUMP_COLUMN_KINDS`）：整列为空、整列只有一个值、像是数字的文本列、几种单位没有格可以逐处跳，`jump.columns` 是它的列（按列的顺序），`items` 为空。表停在当前页，这一列横向滚进来，列头蓝色描边并得到焦点（`th.is-current-column`），这一列的格浅灰（`td.is-problem-column`）。条上的标题和说明是当前这一列单独成一条发现时的写法（`dataJumpColumnWords()`）；几列时有“‹ 上一列 / 下一列 ›”和“第 1 / 3 列”，只有一列时都没有，没有内容的位置（列名、第几列）连间距一起收掉；没有下拉。重建后这条发现没有了写“这一条已经没有了。”。
+- **回到体检结果**：从其他发现进入时回到那一条并亮一秒，已经没有了就停在首屏顶部。
+- **逐处跳转条**（`state.dataJump = { cardKind, finding, category, columns, items, rowCount, marks, position, wanted, notes }`，`finding` 是 `{ kind, field }`，因为重建会换掉发现对象）：圆点、类别名、下拉（从卡片进入时最前面是“这张卡片的全部”，后面是 `state.problemCategories`）、列名、位置、说明（照抄 `listProblemRows()` 的 note，显示时才取，按类别存着）。到头时按钮禁用、不循环。“回到体检结果”回到那张卡片并亮一秒；× 关掉条，表不动。640 px 以上放得下就是一行，放不下时说明和按钮到第二行。
 - **颜色**：表上带 `data-kind`，同一类的格或整行是这一类颜色（圆点的颜色）的浅底 `--data-tint`，不透明，文字对比度不低于 #e6f0fd 上的；没有颜色的类别（空值、偏大或偏小、编号重复）是浅灰。主色蓝只用在当前这一处的描边上。类别颜色是写在各条规则里的值、没有变量，测试核对浅底由圆点颜色算出。
 - **定位**（`locateDataJump()`）：翻到那一页，这一格在表格中间、横向滚进来，再把页面停在条的位置（只滚到视口中间会让条上的按钮滑到顶栏下面），格得到焦点，`#dataJumpLive` 读出行、列、值和位置。
 - **入口**：卡片的“查看”（主按钮，或左边的次要按钮 `data-checkup-action="open"`）、小样行号（`data-checkup-action="sample"`，卡片数据里和 `samples` 平行的 `places` 记着 `{ index, field }`；日期写法混用的小样没有行号）、查看区的文件行号（见“问题行”）。

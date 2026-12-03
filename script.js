@@ -187,6 +187,9 @@ if (typeof ResizeObserver === "function" && document.querySelector?.(".app-heade
   navFitObserver.observe(document.getElementById("moduleNav"));
 }
 
+// v3.5.1: the printout has every module, the charts too.
+window.addEventListener("beforeprint", drawChartsForPrint);
+
 // The switches are disabled while a worksheet waits to be chosen: follow the list's panel.
 if (typeof MutationObserver === "function") {
   new MutationObserver(syncLanguageSwitches).observe(dom.sheetSelectionPanel, { attributes: true, attributeFilter: ["class"] });
@@ -300,7 +303,8 @@ updateExportButtons();
 // v3.0.0: one module at a time. The others get .module-off (visibility: hidden, laid out in
 // place, see style.css) and inert, never display: none or .hidden: a chart drawn while its
 // module is hidden must keep its size, and captureCurrentChartImages() skips anything inside
-// .hidden. Switching only shows and hides; it recalculates and redraws nothing.
+// .hidden. Switching only shows and hides; it recalculates nothing, and draws only the charts that
+// waited for their module (v3.5.1).
 // quiet: only the classes (resets). hash: false keeps the address (imports).
 function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (!MODULE_IDS.includes(sectionId)) return;
@@ -326,6 +330,7 @@ function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (hash) window.history.replaceState(null, "", `#${sectionId}`);
   window.scrollTo({ top: 0, behavior: "instant" });
   document.getElementById(`${sectionId}Title`).focus({ preventScroll: true });
+  if (areChartsShown()) drawStaleCharts();
 }
 
 function setupResultNavigation() {

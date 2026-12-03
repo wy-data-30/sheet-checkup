@@ -383,10 +383,11 @@ test("the distribution chart re-decides per-value counts after filtering", () =>
     state.filteredRows = filterRowsByConfig(state.rows, state.filters);
     state.filterSourceRows = state.rows;
     refreshFilteredAnalysis();
+    drawStaleCharts();
   })()`);
   assert.deepEqual(scope.lastDistribution(), { labels: ["1", "2", "3", "4", "5"], data: [1, 1, 1, 1, 1] });
 
-  scope.evaluate("clearAllFilters()");
+  scope.evaluate("clearAllFilters(); drawStaleCharts()");
   const cleared = scope.lastDistribution();
   assert.equal(cleared.labels.length, 10);
   assert.equal(cleared.labels.every((label) => label.includes(" - ")), true);
@@ -7106,6 +7107,8 @@ test("v3.0.0 guard: the HTML report takes the same charts and titles after impor
   assert.deepEqual(capturedCharts(orders), five);
   // The filter reruns the open custom analysis, so all five charts stay.
   orders.evaluate(GUARD_EAST_FILTER);
+  // v3.5.1: the three charts wait for the charts module; the report draws them first.
+  orders.evaluate("drawStaleCharts()");
   assert.equal(orders.evaluate("getAnalysisRows().length"), 10);
   assert.deepEqual(capturedCharts(orders), five);
 });
@@ -11704,6 +11707,8 @@ function walkEnglishOutputs(scope, name, take) {
   const charts = withFakeCharts(scope);
   const reached = {};
   const snapshot = (operation) => {
+    // v3.5.1: the charts wait while their module is hidden; drawn here, every step's are looked at.
+    scope.evaluate("drawStaleCharts()");
     for (const [id, text] of Object.entries(elementTexts(scope))) take(`#${id}`, text, `${name} ${operation}`);
     for (const config of charts.splice(0)) take("chart", JSON.stringify([config.data.datasets.map((set) => set.label), Object.values(config.options.scales || {}).map((axis) => axis.title?.text)]), `${name} ${operation}`);
   };
@@ -11830,9 +11835,15 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
   const reached = {};
   const allowedSeen = { switches: 0, fallback: 0, blankKey: 0 };
   let outputs = 0;
+  const chartTexts = {};
   const take = (where, text, operation) => {
     outputs += 1;
     const value = String(text);
+    // v3.5.1: the chart texts with letters that were looked at, per step of the sample file.
+    if (where === "chart" && operation.startsWith(`${SAMPLE_ORDERS_EN} `) && /[A-Za-z]/.test(value)) {
+      const step = operation.slice(SAMPLE_ORDERS_EN.length + 1);
+      chartTexts[step] = (chartTexts[step] || 0) + 1;
+    }
     if (/^#(languageSwitch|sidebarLanguageSwitch)$/.test(where) && value.split(" ¦ ").includes("中文")) allowedSeen.switches += 1;
     if (value.includes(chineseLeftInEnglish.constants.fallback)) allowedSeen.fallback += 1;
     if (value.includes(chineseLeftInEnglish.constants.blankKey)) allowedSeen.blankKey += 1;
@@ -11857,6 +11868,11 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
   });
   assert.deepEqual(problems.slice(0, 15), [], `${problems.length} outputs with Chinese`);
   assert.ok(outputs > 5000, `${outputs} outputs`);
+  // v3.5.1: the steps that redo the analysis each had chart texts to look at (they draw no chart by
+  // themselves while the charts module is hidden).
+  for (const step of ["filter", "exclude", "treat as blank", "undo blank", "column applied", "columns restored", "filters cleared"]) {
+    assert.ok(chartTexts[step] > 0, `${step}: ${JSON.stringify(chartTexts)}`);
+  }
   // Every kind of problem rows was opened (its label, notes, viewer and exported file looked at).
   assert.deepEqual(Object.keys(reached).sort(), [...ALL_PROBLEM_KINDS].sort());
   assert.deepEqual(reached, {
@@ -14076,21 +14092,19 @@ test("v3.4.0 also noticed: rows left out of the analysis are in no finding", asy
   assert.equal(findingsOf(orders).some((line) => line.includes("不计入分析")), false);
 });
 
-test("v3.4.0 also noticed: each finding goes to its subsection of the quality page", async () => {
-  const html = indexHtmlSource();
-  const targets = JSON.parse(createScriptContext().evaluate("JSON.stringify(CHECKUP_FINDING_TARGETS)"));
-  assert.deepEqual(Object.keys(targets), ["idDuplicate", "emptyColumns", "blanks", "maybe", "outliers", "labelMismatch", "constant", "numericLooking", "unitConflict"]);
-  for (const [kind, id] of Object.entries(targets)) {
-    // The element sits in a quality subsection with its own title before it.
-    const at = html.indexOf(`id="${id}"`);
-    assert.ok(at > html.indexOf('<section id="qualitySection"') && at < html.indexOf('<section id="filterSection"'), kind);
-    const before = html.slice(0, at);
-    const start = Math.max(before.lastIndexOf('class="module-subsection'), before.lastIndexOf("<div>"));
-    assert.match(html.slice(start, at), /<h3[^>]*class="subsection-title"/, kind);
-  }
+test("v3.4.0 also noticed: each finding goes to the data module (v3.5.1)", async () => {
+  const kinds = JSON.parse(createScriptContext().evaluate("JSON.stringify([Object.keys(CHECKUP_FINDING_NAMES), [...DATA_JUMP_COLUMN_KINDS], Object.keys(CHECKUP_FINDING_TAG_OF)])"));
+  assert.deepEqual(kinds.slice(0, 2), [["idDuplicate", "blanks", "maybe", "outliers", "labelMismatch"], ["emptyColumns", "constant", "numericLooking", "unitConflict"]]);
+  assert.deepEqual([...kinds[2]].sort(), [...kinds[0], ...kinds[1]].sort(), "all nine kinds");
   const messy = await importCheckupFixture("messy.csv");
   messy.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "5" } }) } })`);
-  assert.equal(messy.context.document.body.dataset.module, "qualitySection");
+  assert.equal(messy.context.document.body.dataset.module, "dataSection");
+  assert.deepEqual([jumpState(messy).items.length, jumpBar(messy).kind], [5, "写着合计或小计"]);
+  assert.equal(messy.evaluate("state.checkupOthers[1].kind"), "emptyColumns");
+  messy.evaluate('showModule("overviewSection")');
+  messy.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "1" } }) } })`);
+  assert.equal(messy.context.document.body.dataset.module, "dataSection");
+  assert.equal(jumpBar(messy).kind, "「备注」整列为空");
   assert.match(repoFile("script.js"), /dom\.checkupOthersList\.addEventListener\("click", handleCheckupFindingClick\);/);
   // Phones: two lines each, the tag left out (F7).
   assert.match(repoFile("style.css"), /@media \(max-width: 640px\) \{[\s\S]*?\.checkup-findings-list \.checkup-finding \{\s*flex-direction: column;/);
@@ -16628,4 +16642,624 @@ test("v3.5.0 entries: above 640 px the bar has no room it does not need, so it i
   // Up to 640 px as before.
   assert.match(cssRule(css, ".data-jump-note"), /flex: 1 1 160px;/);
   assert.match(cssRule(css, ".data-jump-buttons"), /margin-left: auto;/);
+});
+
+// v3.5.1 commit 1 (口径 A): the three charts are drawn while the charts module shows; otherwise they
+// wait (state.chartsStale) and are drawn when it opens, before the report and before printing.
+const LAZY_CHART_IDS = ["numericDistributionChart", "categoryTopChart", "dateTrendChart"];
+function withCountedCharts(scope) {
+  const made = [];
+  const FakeChart = class {
+    constructor(canvas, config) {
+      this.canvas = canvas;
+      this.config = config;
+      this.data = config.data;
+      this.calls = [];
+      canvas.width = 40;
+      canvas.height = 30;
+      canvas.getContext = () => ({
+        clearRect() {},
+        getImageData: (...box) => { this.calls.push(`read ${box}`); return this; },
+        putImageData: (pixels, ...at) => { this.calls.push(`write ${pixels === this} ${at}`); }
+      });
+      this.alive = true;
+      made.push(this);
+    }
+    destroy() { this.alive = false; }
+    stop() { this.calls.push("stop"); }
+    update(mode) { this.calls.push(`update ${mode}`); }
+    // The whole config, so two reports are the same only when the charts are.
+    toBase64Image() { return `data:image/png;base64,${Buffer.from(JSON.stringify(this.config)).toString("base64")}`; }
+  };
+  scope.context.Chart = FakeChart;
+  scope.context.window.Chart = FakeChart;
+  return made;
+}
+const lazyOrders = () => {
+  const scope = createScriptContext();
+  const made = withCountedCharts(scope);
+  // Below the file's title rows (the import's header detection is not the subject here).
+  const lines = Papa.parse(readExampleCsv("sample-orders.csv"), { skipEmptyLines: true }).data;
+  const header = lines.findIndex((cells) => cells.includes("下单日期"));
+  const rows = lines.slice(header + 1).map((cells) => Object.fromEntries(lines[header].map((field, index) => [field, cells[index]])));
+  put(scope.context, "__lazyFields", lines[header]);
+  put(scope.context, "__lazyRows", rows);
+  return { scope, made, commit: () => scope.evaluate('dom.numericChartField.value = "金额"; commitTabularData(__lazyFields, __lazyRows, "sample-orders.csv", beginImport())') };
+};
+const liveConfigs = (scope) => JSON.parse(scope.evaluate(`JSON.stringify(${JSON.stringify(LAZY_CHART_IDS)}.map((id) => state.charts[id] ? state.charts[id].config : null))`));
+const lazyTitles = (scope) => ["numericChartTitle", "categoryChartTitle", "dateChartTitle"].map((id) => scope.elements.get(id).textContent);
+// What the same step shows with the charts module open all along.
+const alwaysOpen = (step) => {
+  const { scope, commit } = lazyOrders();
+  commit();
+  scope.evaluate('showModule("chartsSection")');
+  if (step) scope.evaluate(step);
+  scope.evaluate("renderCharts()");
+  return { configs: liveConfigs(scope), titles: lazyTitles(scope) };
+};
+
+test("v3.5.1 charts: an import draws none, writes the titles and labels, and leaves them stale; opening the charts draws the same three", () => {
+  const { scope, made, commit } = lazyOrders();
+  const labels = {};
+  LAZY_CHART_IDS.forEach((id) => { scope.context.document.getElementById(id).setAttribute = (name, value) => { labels[id] = [name, value]; }; });
+  commit();
+  assert.equal(made.length, 0);
+  assert.equal(scope.evaluate("state.chartsStale"), true);
+  assert.equal(lazyTitles(scope)[1], "地区 Top 10（记录数）");
+  assert.equal(lazyTitles(scope)[2], "下单日期 按月份趋势（记录数）");
+  LAZY_CHART_IDS.forEach((id, index) => assert.deepEqual(labels[id], ["aria-label", lazyTitles(scope)[index]]));
+  // Every other module leaves them alone.
+  ["dataSection", "qualitySection", "exportSection"].forEach((id) => scope.evaluate(`showModule("${id}")`));
+  assert.equal(made.length, 0);
+  scope.evaluate('showModule("chartsSection")');
+  assert.deepEqual(made.map((chart) => LAZY_CHART_IDS.find((id) => scope.context.document.getElementById(id) === chart.canvas)), LAZY_CHART_IDS);
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+  const open = alwaysOpen("");
+  assert.deepEqual(liveConfigs(scope), open.configs);
+  assert.ok(liveConfigs(scope).every(Boolean));
+  assert.deepEqual(lazyTitles(scope), open.titles);
+  // Going away and back draws nothing again.
+  scope.evaluate('showModule("overviewSection"); showModule("chartsSection")');
+  assert.equal(made.length, 3);
+});
+
+test("v3.5.1 charts: after a filter, a type change, blanks and rows left out they are stale, the old ones are gone, and opening draws the new data", () => {
+  const steps = {
+    filter: GUARD_EAST_FILTER,
+    type: 'stageFieldTypeChange("下单日期", "category"); applyFieldConfiguration()',
+    blanks: "confirmAllCommonPlaceholders()",
+    excluded: 'setRowExclusion("suspectedTotal", true)'
+  };
+  const plain = JSON.stringify(alwaysOpen("").configs);
+  let changed = 0;
+  for (const [name, step] of Object.entries(steps)) {
+    const { scope, made, commit } = lazyOrders();
+    commit();
+    scope.evaluate('showModule("chartsSection"); showModule("exportSection")');
+    assert.equal(made.length, 3, name);
+    scope.evaluate(step);
+    assert.equal(made.length, 3, name);
+    assert.equal(made.every((chart) => !chart.alive), true, name);
+    assert.deepEqual(liveConfigs(scope), [null, null, null], name);
+    assert.equal(scope.evaluate("state.chartsStale"), true, name);
+    const open = alwaysOpen(step);
+    assert.deepEqual(lazyTitles(scope), open.titles, name);
+    scope.evaluate('showModule("chartsSection")');
+    assert.equal(made.length > 3, true, name);
+    assert.deepEqual(liveConfigs(scope), open.configs, name);
+    if (JSON.stringify(open.configs) !== plain) changed += 1;
+  }
+  assert.ok(changed >= 3, `${changed} steps change the charts`);
+});
+
+test("v3.5.1 charts: on the charts module a refresh draws at once; a reset clears the mark", () => {
+  const { scope, made, commit } = lazyOrders();
+  commit();
+  scope.evaluate('showModule("chartsSection")');
+  scope.evaluate(GUARD_EAST_FILTER);
+  assert.equal(made.length, 6);
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(made.length, 9);
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+  assert.equal(made[7].config.options.scales.y.title.text, "Record count");
+  // The selects of the module draw at once (renderCharts() gets the event).
+  put(scope.context, "__event", { type: "change" });
+  scope.evaluate("renderCharts(__event)");
+  assert.equal(made.length, 12);
+  // Another module: the switch marks them, and the module shows them in the new language.
+  scope.evaluate('showModule("overviewSection"); setInterfaceLanguage("zh")');
+  assert.equal(made.length, 12);
+  assert.equal(scope.evaluate("state.chartsStale"), true);
+  scope.evaluate('showModule("chartsSection")');
+  assert.equal(made.length, 15);
+  assert.equal(made[13].config.options.scales.y.title.text, "记录数");
+  scope.evaluate('showModule("overviewSection"); setInterfaceLanguage("en")');
+  assert.equal(scope.evaluate("state.chartsStale"), true);
+  scope.evaluate("resetAnalysisState()");
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+});
+
+test("v3.5.1 charts: on the upload page the charts do not count as shown, though their module is the one left", () => {
+  const { scope, made, commit } = lazyOrders();
+  commit();
+  scope.evaluate('showModule("chartsSection"); showUploadPage(); setInterfaceLanguage("en")');
+  assert.equal(made.length, 3);
+  assert.equal(scope.evaluate("state.chartsStale"), true);
+  scope.evaluate("drawChartsForPrint()");
+  assert.equal(made.length, 3);
+  scope.evaluate("returnToAnalysis()");
+  assert.equal(made.length, 6);
+  assert.equal(scope.evaluate("state.chartsStale"), false);
+});
+
+test("v3.5.1 charts: a report exported without opening the charts, from the first screen or the export module, is the one exported after opening them", () => {
+  const exported = (before, action) => {
+    const { scope, made, commit } = lazyOrders();
+    commit();
+    const files = [];
+    put(scope.context, "__files", files);
+    scope.evaluate(`downloadUtf8TextFile = (content, name) => __files.push(content); state.analysisCompletedAt = new Date(2026, 11, 3, 8); buildReportFileName = () => "r.html"; { const real = buildReportData; buildReportData = () => real(new Date(2026, 11, 3, 9)); }`);
+    scope.evaluate(before);
+    const drawn = made.length;
+    scope.evaluate(action);
+    assert.equal(files.length, 1);
+    assert.equal(made.length, 3);
+    assert.equal(scope.evaluate("state.chartsStale"), false);
+    return { drawn, html: files[0] };
+  };
+  const opened = exported('showModule("chartsSection"); showModule("exportSection")', "exportHtmlReport()");
+  assert.equal(opened.drawn, 3);
+  assert.equal((opened.html.match(/<img[^>]*src="data:image\/png;base64,/g) || []).length, 3);
+  for (const [before, action] of [["", "exportCheckupReport()"], ['showModule("exportSection")', "exportHtmlReport()"]]) {
+    const direct = exported(before, action);
+    assert.equal(direct.drawn, 0);
+    assert.equal(direct.html, opened.html);
+  }
+});
+
+test("v3.5.1 charts: before printing the waiting charts are drawn in full, without animation, and their pixels written back (no vectors), once", () => {
+  const { scope, made, commit } = lazyOrders();
+  scope.evaluate("drawChartsForPrint()");
+  assert.equal(made.length, 0);
+  commit();
+  scope.evaluate("drawChartsForPrint()");
+  assert.equal(made.length, 3);
+  made.forEach((chart) => assert.deepEqual(chart.calls, ["stop", "update none", "read 0,0,40,30", "write true 0,0"]));
+  assert.deepEqual(liveConfigs(scope), alwaysOpen("").configs);
+  scope.evaluate("drawChartsForPrint()");
+  assert.equal(made.length, 3);
+  assert.match(repoFile("script.js"), /\nwindow\.addEventListener\("beforeprint", drawChartsForPrint\);/);
+});
+
+test("v3.5.1 charts: without Chart.js, and without a column to draw, the sentences are there before the charts module opens", () => {
+  const missing = createScriptContext();
+  withChartCanvasIds(missing);
+  commitGuardRows(missing, ["名称", "金额"], Array.from({ length: 20 }, (_, index) => ({ 名称: `n${index % 3}`, 金额: String(index) })), "a.csv");
+  LAZY_CHART_IDS.forEach((id) => assert.deepEqual(chartEmpty(missing, id), { text: "图表组件加载失败，请刷新页面重试", hidden: false }, id));
+  assert.equal(missing.evaluate("state.chartsStale"), false);
+  const scope = createScriptContext();
+  withChartCanvasIds(scope);
+  const made = withCountedCharts(scope);
+  commitGuardRows(scope, ["日期", "金额", "组"], Array.from({ length: 30 }, (_, index) => ({
+    日期: index < 25 ? `2025-01-${String(index + 1).padStart(2, "0")}` : "", 金额: index < 25 ? String(100 + index * 10) : "", 组: index < 25 ? "A" : "B"
+  })), "range.csv");
+  scope.evaluate('dom.numericChartField.value = "金额"');
+  filterGuardRows(scope, "组", ["B"]);
+  assert.equal(made.length, 0);
+  assert.deepEqual(chartEmpty(scope, "numericDistributionChart"), { text: "该字段没有认得出的数字", hidden: false });
+  assert.deepEqual(chartEmpty(scope, "categoryTopChart"), { text: "", hidden: true });
+  assert.deepEqual(chartEmpty(scope, "dateTrendChart"), { text: "该字段没有认得出的日期", hidden: false });
+  scope.evaluate('dom.categoryChartField.value = "组"; showModule("chartsSection")');
+  assert.equal(made.length, 1);
+});
+// ---- v3.5.1 commit 2: the findings with places open the bar of the data module (口径 B) ----
+const clickFinding = (scope, kind) => {
+  const position = scope.evaluate(`state.checkupOthers.findIndex((item) => item.kind === ${JSON.stringify(kind)})`);
+  scope.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "${position}" } }) } })`);
+  return position;
+};
+const jumpOptions = (scope) => [...scope.elements.get("dataJumpCategory").innerHTML.matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map(([, value, selected, text]) => [value, Boolean(selected), text]);
+// What a finding says it has, and its places worked out from the quality lists (口径 B1), nothing of the bar's code.
+const findingPlaces = (scope, position) => {
+  const finding = JSON.parse(scope.evaluate(`JSON.stringify(state.checkupOthers[${position}])`));
+  const list = (category) => JSON.parse(scope.evaluate(`JSON.stringify(listProblemRows(${JSON.stringify(category)}).items.map((item) => item.index))`)).map((index) => [index, category.field]);
+  const sum = (items) => items.reduce((total, item) => total + item.count, 0);
+  const total = new Set(JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotals.map((item) => item.index))")));
+  const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
+  const of = {
+    idDuplicate: () => [JSON.parse(scope.evaluate(`JSON.stringify(qualityOf("idDuplicateRowIndexes").get(${JSON.stringify(finding.field)}).length)`)), list({ kind: "idDuplicate", field: finding.field })],
+    blanks: () => [finding.count, JSON.parse(scope.evaluate("JSON.stringify(getQualityProfiles().filter((profile) => profile.missingCount > 0 && !(profile.typeKey !== 'ignore' && profile.missingCount === getQualityRowCount())).map((profile) => profile.field))")).flatMap((field) => list({ kind: "missing", field }))],
+    maybe: () => [sum(finding.entries), finding.entries.flatMap(({ field, key }) => list({ kind: "placeholder", field, key }))],
+    outliers: () => [sum(finding.parts), finding.parts.flatMap(({ field }) => list({ kind: "outlier", field }))],
+    labelMismatch: () => [finding.count, JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotalLabelIndexes)")).filter((index) => !total.has(index)).map((index) => [index, null])]
+  }[finding.kind];
+  if (!of) return null;
+  const [count, cells] = of();
+  const unique = [...new Map(cells.map((cell) => [JSON.stringify(cell), cell])).values()];
+  return { kind: finding.kind, count, cells: unique.sort((a, b) => a[0] - b[0] || fields.indexOf(a[1]) - fields.indexOf(b[1])) };
+};
+
+test("v3.5.1 findings: every finding with places opens the bar at as many cells as it says, in row then column order, with nothing left out and with rows left out", async () => {
+  const seen = {};
+  for (const file of JUMP_FILES) {
+    const scope = await importRepoFile(file, { language: "zh" });
+    for (const step of ["", "left out"]) {
+      if (step) scope.evaluate('["suspectedTotal", "duplicateRows"].forEach((kind) => setRowExclusion(kind, true))');
+      const count = scope.evaluate("(state.checkupOthers || []).length");
+      for (let position = 0; position < count; position += 1) {
+        const expected = findingPlaces(scope, position);
+        if (!expected) continue;
+        const where = `${file} ${step} ${expected.kind}`;
+        seen[expected.kind] = (seen[expected.kind] || 0) + 1;
+        assert.equal(expected.cells.length, expected.count, where);
+        scope.evaluate('showModule("overviewSection")');
+        scope.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "${position}" } }) } })`);
+        assert.equal(scope.context.document.body.dataset.module, "dataSection", where);
+        const jump = jumpState(scope);
+        assert.deepEqual(jump.items.map(({ index, field }) => [index, field]), expected.cells, where);
+        const rows = new Set(expected.cells.map(([index]) => index)).size;
+        assert.equal(jumpBar(scope).position, `第 1 / ${expected.count} 处${rows === expected.count ? "" : `（${rows} 行）`}`, where);
+        if (expected.cells.length > 1) {
+          scope.evaluate("stepDataJump(1)");
+          const [index, field] = expected.cells[1];
+          assert.deepEqual(markedCells(scope).current, [`${index}:${field === null ? "row" : scope.evaluate(`state.fields.indexOf(${JSON.stringify(field)})`)}`], where);
+        }
+      }
+    }
+  }
+  assert.deepEqual(Object.keys(seen).sort(), ["blanks", "idDuplicate", "labelMismatch", "maybe", "outliers"]);
+});
+
+test("v3.5.1 findings: an entirely blank column is not in 空值, an ignored column with blanks is; a cell is one place", async () => {
+  const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  clickFinding(messy, "blanks");
+  assert.equal(jumpState(messy).items.length, 23);
+  assert.equal(jumpState(messy).items.some((item) => item.field === "备注"), false);
+  const fields = JSON.parse(messy.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks").fields)'));
+  assert.equal(fields.includes("备注"), false);
+  messy.evaluate('stageFieldTypeChange("备注", "ignore"); applyFieldConfiguration()');
+  const now = JSON.parse(messy.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks"))'));
+  assert.equal(now.fields.includes("备注"), true, "an ignored column is counted as blanks, not as entirely blank");
+  assert.deepEqual([jumpState(messy).items.length, now.count], [23 + messy.evaluate("state.rows.length"), 23 + messy.evaluate("state.rows.length")]);
+  // The same category twice in a finding: each cell once.
+  messy.evaluate('globalThis.__twice = state.checkupOthers.find((item) => item.kind === "blanks"); __twice.fields.push(__twice.fields[0])');
+  assert.equal(messy.evaluate('buildDataJumpItems(null, null, __twice).length'), now.count);
+});
+
+test("v3.5.1 findings: several spellings of 像是空值的写法 in several columns are one finding's places; a possible total is not one of 写着合计或小计", async () => {
+  const rows = Array.from({ length: 24 }, (_, index) => [`n${index % 4}`, index === 3 || index === 9 ? "无" : index === 5 ? "-" : `p${index % 3}`, index === 5 ? "无" : `q${index % 5}`]);
+  const scope = await importCsvFile(csvOfRows(["名称", "备注", "说明"], rows), "maybe.csv");
+  assert.equal(scope.evaluate('state.checkupOthers.find((item) => item.kind === "maybe").entries.length'), 3);
+  clickFinding(scope, "maybe");
+  assert.deepEqual(jumpState(scope).items.map(({ index, field }) => [index, field]), [[3, "备注"], [5, "备注"], [5, "说明"], [9, "备注"]]);
+  assert.equal(jumpBar(scope).position, "第 1 / 4 处（3 行）");
+  const labels = [["甲", 10], ["乙", 20], ["合计", 30], ["A小计", 999], ["B小计", 998], ["丙", 5]];
+  const totals = await importCsvFile(csvOfRows(["名称", "金额"], labels), "labels.csv");
+  assert.equal(totals.evaluate("state.suspectedTotals.length"), 1);
+  clickFinding(totals, "labelMismatch");
+  assert.deepEqual(jumpState(totals).items, [{ index: 3, field: null }, { index: 4, field: null }]);
+});
+
+test("v3.5.1 findings: the bar has the finding's short name, a dot of no kind and 这条发现的全部 first; the select goes to a category and back", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  const names = { idDuplicate: ["编号重复", "Duplicate IDs"], blanks: ["空值", "Blanks"], maybe: ["像是空值的写法", "Values that may mean blank"], outliers: ["偏大或偏小", "Unusually high or low"], labelMismatch: ["写着合计或小计", "Labelled as totals"] };
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.entries(CHECKUP_FINDING_NAMES).map(([kind, words]) => [kind, words]))")).map(([kind, words]) => [kind, words.zh ?? words[0], words.en ?? words[1]]), Object.entries(names).map(([kind, [zh, en]]) => [kind, zh, en]));
+  const labels = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories.map(formatProblemCategoryLabel))"));
+  for (const kind of JSON.parse(scope.evaluate("JSON.stringify(state.checkupOthers.map((item) => item.kind))")).filter((kind) => names[kind])) {
+    clickFinding(scope, kind);
+    assert.equal(jumpBar(scope).kind, names[kind][0]);
+    assert.deepEqual([isHidden(scope, "dataJumpDot"), scope.elements.get("dataJumpDot").dataset.kind, scope.elements.get("dataTable").dataset.kind], [false, "", kind]);
+    assert.deepEqual(jumpOptions(scope), [["", true, "这条发现的全部"], ...(kind === "labelMismatch" ? [] : labels.map((label, index) => [String(index), false, label]))], kind);
+    assert.equal(isHidden(scope, "dataJumpExclusion"), true);
+  }
+  // A whole row: no column, no quality list to take a note from.
+  clickFinding(scope, "labelMismatch");
+  assert.deepEqual([jumpBar(scope).field, jumpBar(scope).note], ["", ""]);
+  assert.ok(jumpState(scope).items.every((item) => item.field === null));
+  assert.match(jumpBar(scope).live, /^第 \d+ 行，第 1 \/ 5 处$/);
+  const labelPage = Math.floor(jumpState(scope).items[0].index / 50);
+  assert.deepEqual(markedCells(scope).all, jumpState(scope).items.filter((item) => Math.floor(item.index / 50) === labelPage).map((item) => `${item.index}:row`));
+  // The notes are the problem-row viewer's.
+  clickFinding(scope, "outliers");
+  const { index, field } = jumpState(scope).items[0];
+  const note = scope.evaluate(`listProblemRows({ kind: "outlier", field: ${JSON.stringify(field)} }).items.find((item) => item.index === ${index}).note`);
+  assert.ok(note);
+  assert.equal(jumpBar(scope).note, note);
+  // To a category with a card, and back to the finding.
+  clickFinding(scope, "blanks");
+  const at = labels.findIndex((label) => label.startsWith("认不出的数字或日期 · 金额"));
+  scope.evaluate(`selectDataJumpCategory("${at}")`);
+  assert.deepEqual([jumpState(scope).items.length, jumpBar(scope).kind, scope.elements.get("dataTable").dataset.kind, scope.elements.get("dataJumpDot").dataset.kind], [23, "", "conversion", "conversion"]);
+  assert.deepEqual(jumpOptions(scope).filter(([, selected]) => selected), [[String(at), true, labels[at]]]);
+  assert.equal(jumpOptions(scope)[0][2], "这条发现的全部");
+  scope.evaluate('selectDataJumpCategory("")');
+  assert.deepEqual([jumpState(scope).items.length, jumpBar(scope).kind], [23, "空值"]);
+  assert.ok(jumpState(scope).items.every((item) => item.field !== "金额" || scope.evaluate(`isMissing(state.rows[${item.index}]["金额"])`)));
+  // A category without a card has no dot, as before.
+  scope.evaluate(`selectDataJumpCategory("${labels.findIndex((label) => label.startsWith("空值"))}")`);
+  assert.equal(isHidden(scope, "dataJumpDot"), true);
+  // 编号重复 is a finding's kind and a category's: the dot is the finding's only.
+  clickFinding(scope, "idDuplicate");
+  assert.equal(isHidden(scope, "dataJumpDot"), false);
+  scope.evaluate(`selectDataJumpCategory(String(state.problemCategories.findIndex((item) => item.kind === "idDuplicate")))`);
+  assert.deepEqual([isHidden(scope, "dataJumpDot"), jumpBar(scope).kind], [true, ""]);
+  clickFinding(scope, "blanks");
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual([jumpBar(scope).kind, jumpOptions(scope)[0]], ["Blanks", ["", true, "Everything in this finding"]]);
+  // A card's bar still says 这张卡片的全部, a category's has neither.
+  scope.evaluate('setInterfaceLanguage("zh")');
+  openCard(scope, "conversion");
+  assert.equal(jumpOptions(scope)[0][2], "这张卡片的全部");
+  scope.evaluate("openDataJump({ category: state.problemCategories[0] })");
+  assert.equal(jumpOptions(scope).length, labels.length);
+  // The dot of no kind is gray; a kind's color still wins.
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(cssRule(css, ".sidebar-dot"), /background: #8e8e93;/);
+  assert.ok(css.indexOf("\n.sidebar-dot {") < css.indexOf('\n.sidebar-dot[data-kind="suspectedTotal"]'));
+});
+
+test("v3.5.1 findings: 回到体检结果 goes to the finding and flashes it, also from a category; to the top when it is gone", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  scope.evaluate('globalThis.__back = []; flashCheckupCard = (line) => __back.push(line.id); dom.checkupOthersList.querySelector = (selector) => ({ id: selector, scrollIntoView(options) { __back.push(JSON.stringify(options)); } })');
+  const back = () => { scope.evaluate("__back.length = 0; backFromDataJump()"); return JSON.parse(scope.evaluate("JSON.stringify([...__back, document.body.dataset.module])")); };
+  for (const kind of ["idDuplicate", "blanks", "outliers", "labelMismatch"]) {
+    const position = clickFinding(scope, kind);
+    const expected = ['{"block":"start"}', `[data-checkup-finding="${position}"]`, "overviewSection"];
+    assert.deepEqual(back(), expected, kind);
+  }
+  const position = clickFinding(scope, "blanks");
+  scope.evaluate('selectDataJumpCategory("1")');
+  assert.deepEqual(back(), ['{"block":"start"}', `[data-checkup-finding="${position}"]`, "overviewSection"]);
+  // Its place among the findings changed: the finding, not the place. 编号重复 is first and goes.
+  clickFinding(scope, "outliers");
+  const before = scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "outliers")');
+  scope.evaluate('stageFieldTypeChange("订单号", "ignore"); applyFieldConfiguration()');
+  const after = scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "outliers")');
+  assert.notEqual(after, before);
+  assert.deepEqual(back(), ['{"block":"start"}', `[data-checkup-finding="${after}"]`, "overviewSection"]);
+  // Gone: the top.
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  clickFinding(scope, "idDuplicate");
+  scope.evaluate('stageFieldTypeChange("订单号", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual([jumpState(scope).items.length, jumpBar(scope).kind, jumpBar(scope).position], [0, "编号重复", "这一类都处理了。"]);
+  assert.deepEqual(back(), ["overviewSection"]);
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(cssRule(css, ".checkup-findings-list .checkup-finding"), /scroll-margin-top: 72px;/);
+  assert.match(cssRule(css, ".checkup-findings-list .checkup-finding.is-flash"), /animation: checkup-finding-flash 1s ease-out;/);
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("@media print {")));
+  assert.match(reduced, /\.checkup-findings-list \.checkup-finding\.is-flash \{ animation: none; box-shadow: inset 0 0 0 3px rgba\(0, 104, 224, 0\.28\); \}/);
+});
+
+test("v3.5.1 findings: a rebuild and rows left out take the places again at the same ordinal; a filter and a language take nothing again; an import closes the bar", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh", count: ["buildDataJumpItems"] });
+  clickFinding(scope, "blanks");
+  for (let i = 0; i < 20; i += 1) scope.evaluate("stepDataJump(1)");
+  const original = jumpState(scope);
+  assert.equal(original.position, 20);
+  scope.calls();
+  applyFilterState(scope, { category: { field: "门店", values: [] } });
+  scope.evaluate('clearAllFilters(); setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
+  assert.equal(scope.calls().buildDataJumpItems, 0);
+  assert.deepEqual(jumpState(scope), original);
+  // Treated as blank: more of them; undone: as before, at the same ordinal.
+  scope.evaluate("confirmAllCommonPlaceholders()");
+  assert.equal(scope.calls().buildDataJumpItems, 1);
+  const finding = () => JSON.parse(scope.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks"))'));
+  assert.ok(finding().count > 23);
+  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position], [finding().count, 20]);
+  scope.evaluate("restoreAutomaticFieldTypes(); state.placeholders.filter((item) => item.confirmed).forEach((item) => undoPlaceholderConfirmation(item.field, item.key))");
+  assert.deepEqual(jumpState(scope), original);
+  // Rows left out: fewer; brought back: the same.
+  scope.calls();
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(scope.calls().buildDataJumpItems, 1);
+  assert.deepEqual([jumpState(scope).items.length, findingPlaces(scope, scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "blanks")')).count], [finding().count, finding().count]);
+  scope.evaluate('setRowExclusion("duplicateRows", false)');
+  assert.deepEqual(jumpState(scope), original);
+  const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  clickFinding(orders, "blanks");
+  assert.equal(jumpState(orders).items.length, 6);
+  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual([jumpState(orders).items, jumpBar(orders).kind, jumpBar(orders).position, jumpBar(orders).note], [[], "空值", "这一类都处理了。", ""]);
+  assert.deepEqual(["dataJumpDot", "dataJumpCategory", "dataJumpPrev", "dataJumpNext", "dataJumpBack"].map((id) => isHidden(orders, id)), [false, true, true, true, false]);
+  orders.evaluate('setRowExclusion("suspectedTotal", false)');
+  assert.equal(jumpState(orders).items.length, 6);
+  orders.evaluate("beginImport()");
+  assert.deepEqual([jumpState(orders), isHidden(orders, "dataJumpBar")], [null, true]);
+});
+// ---- v3.5.1 commit 3: the findings about whole columns (口径 B2) ----
+// Every kind of whole-column finding: 备注 and 附注 blank, 来源 and 币种 of one value, 评分 mostly numbers, 重量 and 长度 of several units.
+const COLUMN_FIELDS = ["名称", "来源", "备注", "评分", "重量", "币种", "长度", "附注"];
+const wholeColumnRows = (count = 60) => Array.from({ length: count }, (_, index) => ({
+  名称: `n${index % 7}`, 来源: "网站", 备注: "", 评分: index % 10 < 7 ? String(100 + index) : `x${index % 10}`,
+  重量: index % 2 ? `${10 + index}kg` : `${10 + index}吨`, 币种: index < 5 ? "" : "CNY", 长度: index % 2 ? `${10 + index}cm` : `${10 + index}mm`, 附注: ""
+}));
+function commitWholeColumns(rows = wholeColumnRows()) {
+  const scope = createScriptContext();
+  scope.evaluate("document.body.dataset.module = document.body.dataset.module || ''");
+  commitRows(scope, COLUMN_FIELDS, rows, "columns.csv");
+  put(scope.context, "__heads", []);
+  scope.evaluate(`dom.dataJumpBar.scrollIntoView = (options) => { __heads.push("bar scroll " + JSON.stringify(options)); };
+    dom.dataTable.querySelector = (selector) => {
+      if (selector !== "th.is-current-column" || !dom.dataTable.innerHTML.includes('<th class="is-current-column">')) return null;
+      return { tabIndex: 0, scrollIntoView(options) { __heads.push("head scroll " + JSON.stringify(options)); }, focus(options) { __heads.push("head focus " + this.tabIndex + " " + JSON.stringify(options)); } };
+    }`);
+  return scope;
+}
+const columnJump = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.dataJump && { columns: state.dataJump.columns, items: state.dataJump.items, position: state.dataJump.position })"));
+const markedColumn = (scope) => {
+  const html = scope.elements.get("dataTable").innerHTML;
+  return {
+    heads: [...html.matchAll(/<th class="is-current-column">([^<]*)<\/th>/g)].map(([, name]) => name),
+    cells: [...new Set([...html.matchAll(/data-col="(\d+)" class="is-problem-column">/g)].map(([, column]) => Number(column)))],
+    count: (html.match(/class="is-problem-column"/g) || []).length
+  };
+};
+const shownSteps = (scope) => ["dataJumpPrev", "dataJumpNext"].map((id) => [isHidden(scope, id), textOf(scope, id), scope.elements.get(id).disabled]);
+
+test("v3.5.1 columns: each kind of finding about whole columns opens the data module on the page it was on, at its column, marked and in view", () => {
+  const scope = commitWholeColumns();
+  const expected = { emptyColumns: ["备注", "附注"], constant: ["来源", "币种"], numericLooking: ["评分"], unitConflict: ["重量", "长度"] };
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.checkupOthers.map((item) => item.kind).filter((kind) => DATA_JUMP_COLUMN_KINDS.has(kind)))")), Object.keys(expected));
+  scope.evaluate("state.dataPage = 2; renderDataArea()");
+  for (const [kind, columns] of Object.entries(expected)) {
+    scope.evaluate('showModule("overviewSection"); __heads.length = 0');
+    clickFinding(scope, kind);
+    assert.equal(scope.context.document.body.dataset.module, "dataSection", kind);
+    assert.equal(scope.evaluate("state.dataPage"), 2, "the page stays");
+    assert.deepEqual(columnJump(scope), { columns, items: [], position: 0 }, kind);
+    assert.deepEqual(markedColumn(scope), { heads: [columns[0]], cells: [COLUMN_FIELDS.indexOf(columns[0])], count: 10 }, kind);
+    assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(__heads)")), ['head scroll {"block":"nearest","inline":"center","behavior":"instant"}', 'bar scroll {"block":"start","behavior":"instant"}', 'head focus -1 {"preventScroll":true}'], kind);
+    assert.deepEqual([isHidden(scope, "dataJumpBar"), isHidden(scope, "dataJumpDot"), scope.elements.get("dataJumpDot").dataset.kind, isHidden(scope, "dataJumpCategory"), isHidden(scope, "dataJumpExclusion")], [false, false, "", true, true], kind);
+    assert.equal(isHidden(scope, "dataJumpPrev"), columns.length === 1, kind);
+    assert.equal(isHidden(scope, "dataJumpNext"), columns.length === 1, kind);
+    assert.deepEqual([isHidden(scope, "dataJumpBack"), isHidden(scope, "dataJumpClose")], [false, false]);
+  }
+  assert.equal(/CHECKUP_FINDING_TARGETS|scrollIntoView\?\.\(\{ block: "start" \}\)/.test(repoFile("app.js")), false, "no finding goes to the quality page");
+});
+
+test("v3.5.1 columns: the bar says the title and note the column it is on has alone, with several columns its ordinal; in both languages", () => {
+  const scope = commitWholeColumns();
+  const bar = () => { const { kind, field, position, note, live } = jumpBar(scope); return [kind, field, position, note, live]; };
+  clickFinding(scope, "emptyColumns");
+  assert.deepEqual(bar(), ["「备注」整列为空", "", "第 1 / 2 列", "· 60 行都没有填", "「备注」整列为空，第 1 / 2 列"]);
+  assert.deepEqual(shownSteps(scope), [[false, "‹ 上一列", true], [false, "下一列 ›", false]]);
+  scope.evaluate("stepDataJump(1)");
+  assert.deepEqual(bar(), ["「附注」整列为空", "", "第 2 / 2 列", "· 60 行都没有填", "「附注」整列为空，第 2 / 2 列"]);
+  assert.deepEqual(shownSteps(scope), [[false, "‹ 上一列", false], [false, "下一列 ›", true]]);
+  assert.deepEqual(markedColumn(scope).heads, ["附注"]);
+  scope.evaluate("stepDataJump(1)");
+  assert.equal(columnJump(scope).position, 1, "no wrapping around");
+  scope.evaluate("stepDataJump(-1); stepDataJump(-1)");
+  assert.equal(columnJump(scope).position, 0);
+  clickFinding(scope, "constant");
+  assert.deepEqual(bar(), ["「来源」整列只有一个值「网站」", "", "第 1 / 2 列", "· 每一行都一样", "「来源」整列只有一个值「网站」，第 1 / 2 列"]);
+  scope.evaluate("stepDataJump(1)");
+  assert.deepEqual(bar(), ["「币种」整列只有一个值「CNY」", "", "第 2 / 2 列", "· 另有 5 行是空值", "「币种」整列只有一个值「CNY」，第 2 / 2 列"]);
+  scope.evaluate("stepDataJump(-1)");
+  assert.deepEqual(bar().slice(0, 4), ["「来源」整列只有一个值「网站」", "", "第 1 / 2 列", "· 每一行都一样"]);
+  clickFinding(scope, "numericLooking");
+  assert.deepEqual(bar(), ["「评分」大多是数字，但按文本算", "", "", "· 60 个值里有 42 个能读成数字", "「评分」大多是数字，但按文本算，第 1 / 1 列"]);
+  clickFinding(scope, "unitConflict");
+  assert.deepEqual(bar(), ["「重量」里有几种单位", "", "第 1 / 2 列", "· 吨、kg，没有按单位读取", "「重量」里有几种单位，第 1 / 2 列"]);
+  scope.evaluate('setInterfaceLanguage("en"); stepDataJump(1)');
+  assert.deepEqual(bar(), ["“长度” mixes units", "", "Column 2 of 2", "· mm, cm, so no unit is applied", "“长度” mixes units, column 2 of 2"]);
+  assert.deepEqual(shownSteps(scope), [[false, "‹ Previous", false], [false, "Next ›", true]]);
+  clickFinding(scope, "emptyColumns");
+  assert.deepEqual([bar()[0], bar()[4]], ["“备注” is blank in every row", "“备注” is blank in every row, column 1 of 2"]);
+  // Places again: the buttons say so again, in the language.
+  clickFinding(scope, "blanks");
+  assert.deepEqual(shownSteps(scope).map(([hidden, text]) => [hidden, text]), [[false, "‹ Previous"], [false, "Next ›"]]);
+  scope.evaluate('setInterfaceLanguage("zh")');
+  assert.deepEqual(shownSteps(scope).map(([, text]) => text), ["‹ 上一处", "下一处 ›"]);
+  // 下面的空值不算它 is only on the first screen.
+  assert.match(scope.elements.get("checkupOthersList").innerHTML, /60 行都没有填，下面的空值不算这些列/);
+});
+
+test("v3.5.1 columns: one column only, and the title row of messy.csv", async () => {
+  const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  clickFinding(messy, "emptyColumns");
+  const { kind, field, position, note, live } = jumpBar(messy);
+  assert.deepEqual([kind, field, position, note, live], ["「备注」整列为空", "", "", "· 298 行都没有填", "「备注」整列为空，第 1 / 1 列"]);
+  assert.deepEqual(markedColumn(messy), { heads: ["备注"], cells: [6], count: 50 });
+  messy.evaluate('setInterfaceLanguage("en")');
+  assert.equal(jumpBar(messy).kind, "“备注” is blank in every row");
+  messy.evaluate("stepDataJump(1); stepDataJump(-1)");
+  assert.equal(columnJump(messy).position, 0);
+});
+
+test("v3.5.1 columns: over columns the words the bar does not have take no room; over places they are as they were", () => {
+  const scope = commitWholeColumns();
+  // [the column's name hidden, the ordinal hidden]
+  const words = () => ["dataJumpField", "dataJumpPosition"].map((id) => isHidden(scope, id));
+  clickFinding(scope, "numericLooking");
+  assert.deepEqual([jumpBar(scope).field, jumpBar(scope).position, ...words()], ["", "", true, true]);
+  scope.evaluate('setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
+  assert.deepEqual(words(), [true, true]);
+  clickFinding(scope, "emptyColumns");
+  assert.deepEqual(words(), [true, false]);
+  scope.evaluate('stageFieldTypeChange("附注", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual([columnJump(scope).columns.length, ...words()], [1, true, true]);
+  // The finding gone: its sentence is in the ordinal's place.
+  scope.evaluate('stageFieldTypeChange("备注", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual([jumpBar(scope).position, ...words()], ["这一条已经没有了。", true, false]);
+  scope.evaluate("restoreAutomaticFieldTypes(); closeDataJump()");
+  clickFinding(scope, "numericLooking");
+  clickFinding(scope, "blanks");
+  assert.equal(jumpBar(scope).field, "「币种」");
+  assert.deepEqual(words(), [false, false]);
+  // Whole rows have no column: as before, the words stay in their place.
+  const twice = commitWholeColumns([...wholeColumnRows(), wholeColumnRows()[0]]);
+  clickFinding(twice, "numericLooking");
+  assert.equal(twice.evaluate('openDataJump({ cardKind: "duplicateRows" })'), true);
+  assert.deepEqual([textOf(twice, "dataJumpField"), isHidden(twice, "dataJumpField"), isHidden(twice, "dataJumpPosition")], ["", false, false]);
+});
+
+test("v3.5.1 columns: 回到体检结果 goes to the finding and flashes it; × closes; pages keep the column marked", () => {
+  const scope = commitWholeColumns();
+  scope.evaluate('globalThis.__back = []; flashCheckupCard = (line) => __back.push(line.id); dom.checkupOthersList.querySelector = (selector) => ({ id: selector, scrollIntoView(options) { __back.push(JSON.stringify(options)); } })');
+  const position = clickFinding(scope, "constant");
+  scope.evaluate("stepDataJump(1); backFromDataJump()");
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([...__back, document.body.dataset.module])")), ['{"block":"start"}', `[data-checkup-finding="${position}"]`, "overviewSection"]);
+  clickFinding(scope, "constant");
+  scope.evaluate('goToDataPage("next")');
+  assert.equal(scope.evaluate("state.dataPage"), 2);
+  assert.deepEqual(markedColumn(scope), { heads: ["来源"], cells: [1], count: 10 });
+  scope.evaluate("closeDataJump()");
+  assert.deepEqual([columnJump(scope), isHidden(scope, "dataJumpBar"), markedColumn(scope).heads, markedColumn(scope).count], [null, true, [], 0]);
+});
+
+test("v3.5.1 columns: a rebuild and rows left out take the columns again at the same ordinal, or say 这一条已经没有了; a filter and a language take nothing again; an import closes the bar", () => {
+  const scope = commitWholeColumns();
+  scope.evaluate("globalThis.__taken = 0; { const real = takeDataJumpItems; takeDataJumpItems = (jump) => { __taken += 1; return real(jump); }; }");
+  clickFinding(scope, "emptyColumns");
+  scope.evaluate("stepDataJump(1); __taken = 0");
+  applyFilterState(scope, { category: { field: "名称", values: ["n1"] } });
+  scope.evaluate('clearAllFilters(); setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
+  assert.deepEqual([scope.evaluate("__taken"), columnJump(scope).position, columnJump(scope).columns], [0, 1, ["备注", "附注"]]);
+  // 附注 ignored: the last one left; back: the ordinal again.
+  scope.evaluate('stageFieldTypeChange("附注", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual([columnJump(scope).columns, columnJump(scope).position, jumpBar(scope).kind, isHidden(scope, "dataJumpNext"), markedColumn(scope).heads], [["备注"], 0, "「备注」整列为空", true, ["备注"]]);
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  assert.deepEqual([columnJump(scope).columns, columnJump(scope).position, markedColumn(scope).heads], [["备注", "附注"], 1, ["附注"]]);
+  // Both: the finding is gone.
+  scope.evaluate('["备注", "附注"].forEach((field) => stageFieldTypeChange(field, "ignore")); applyFieldConfiguration()');
+  assert.deepEqual([columnJump(scope).columns, jumpBar(scope).kind, jumpBar(scope).field, jumpBar(scope).position, jumpBar(scope).note], [[], "", "", "这一条已经没有了。", ""]);
+  assert.deepEqual(["dataJumpBar", "dataJumpDot", "dataJumpCategory", "dataJumpPrev", "dataJumpNext", "dataJumpBack", "dataJumpClose"].map((id) => isHidden(scope, id)), [false, true, true, true, true, false, false]);
+  assert.deepEqual([markedColumn(scope).heads, markedColumn(scope).count], [[], 0]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(jumpBar(scope).position, "This finding is gone.");
+  scope.evaluate('setInterfaceLanguage("zh"); backFromDataJump()');
+  assert.equal(scope.context.document.body.dataset.module, "overviewSection");
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  assert.deepEqual([columnJump(scope).columns, columnJump(scope).position], [["备注", "附注"], 1]);
+  // Rows left out: the columns are taken again (the duplicate rows here; the last row differs from all).
+  const doubled = wholeColumnRows().map((row, index) => (index === 59 ? { ...row, 来源: "电话" } : row));
+  doubled.push({ ...doubled[59] });
+  const other = commitWholeColumns(doubled);
+  assert.equal(other.evaluate('state.checkupOthers.some((item) => item.kind === "constant")'), true);
+  clickFinding(other, "constant");
+  assert.deepEqual(columnJump(other).columns, ["币种"]);
+  other.evaluate("globalThis.__taken = 0; { const real = takeDataJumpItems; takeDataJumpItems = (jump) => { __taken += 1; return real(jump); }; }");
+  assert.equal(other.evaluate('setRowExclusion("duplicateRows", true)'), true);
+  assert.equal(other.evaluate("__taken"), 1);
+  assert.deepEqual(columnJump(other).columns, ["币种"]);
+  other.evaluate("beginImport()");
+  assert.deepEqual([columnJump(other), isHidden(other, "dataJumpBar")], [null, true]);
+});
+
+test("v3.5.1 columns: the head has the blue outline, the column the gray of no kind; a long title wraps; the new words are in both languages", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(cssRule(css, ".data-table th.is-current-column"), /box-shadow: inset 0 0 0 2px var\(--primary\);/);
+  assert.match(cssRule(css, ".data-table td.is-problem-column"), /background: var\(--data-tint\);/);
+  assert.match(cssRule(css, ".data-jump strong"), /min-width: 0;[\s\S]*overflow-wrap: anywhere;/);
+  const scope = createScriptContext();
+  assert.deepEqual(JSON.parse(scope.evaluate('(() => { const read = () => [Lpick(DATA_JUMP_STEPS), Lpick(DATA_JUMP_COLUMN_STEPS), Lpick(DATA_JUMP_FINDING_GONE), formatDataJumpColumn(1, 3)]; const zh = read(); setInterfaceLanguage("en"); return JSON.stringify([zh, read()]); })()')), [
+    [["‹ 上一处", "下一处 ›"], ["‹ 上一列", "下一列 ›"], "这一条已经没有了。", "第 1 / 3 列"],
+    [["‹ Previous", "Next ›"], ["‹ Previous", "Next ›"], "This finding is gone.", "Column 1 of 3"]
+  ]);
+  // The static buttons say the same.
+  assert.match(indexHtmlSource(), />‹ 上一处<\/button>[\s\S]*?>下一处 ›<\/button>/);
+  assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify([I18N_EN["data.jumpPrev"], I18N_EN["data.jumpNext"]])')), ["‹ Previous", "Next ›"]);
 });

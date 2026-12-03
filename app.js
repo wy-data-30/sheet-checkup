@@ -141,6 +141,8 @@ const state = {
   activeFileReader: null,
   activeImportId: 0,
   charts: {},
+  // v3.5.1: true while the three charts of the charts module wait to be drawn (refreshCharts()).
+  chartsStale: false,
   sourceFileName: "",
   sourceSheetName: "",
   sourceType: "",
@@ -536,7 +538,7 @@ function rerenderForLanguage() {
   renderCategoryStats();
   populateControls({ keepChartSelections: true });
   selects.forEach((select, index) => { select.value = chosen[index]; });
-  renderCharts();
+  refreshCharts();
   renderCategoryInsight();
   state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
   setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
@@ -1017,7 +1019,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   renderNumericStats();
   renderCategoryStats();
   populateControls();
-  renderCharts();
+  refreshCharts();
   renderChartInsights();
   resetV2AnalysisState();
   clearStandardizedExport();
@@ -1572,6 +1574,7 @@ function buildCheckupOtherData() {
     findings.push({
       kind: "blanks",
       count: blankCount,
+      fields: blankProfiles.map((profile) => profile.field),
       totalLines: onTotals.cells === blankCount ? onTotals.withBlanks.sort((a, b) => a - b).map(checkupLineOf).filter((line) => line !== null) : null,
       top
     });
@@ -1613,7 +1616,7 @@ function buildCheckupOtherData() {
   const checked = state.profiles.some((profile) => profile.typeKey === "numeric");
   const unmatched = checked ? (state.suspectedTotalLabelIndexes || []).filter((index) => !totalSet.has(index)).sort((a, b) => a - b) : [];
   if (unmatched.length) {
-    findings.push({ kind: "labelMismatch", count: unmatched.length, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT) });
+    findings.push({ kind: "labelMismatch", count: unmatched.length, indexes: unmatched, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT) });
   }
   if (qualityOf("constantFields").length) {
     findings.push({ kind: "constant", fields: qualityOf("constantFields").map((item) => ({ field: item.field, value: item.value, missingCount: item.missingCount })) });
@@ -1641,13 +1644,6 @@ function buildCheckupCheckedData(summary) {
   };
 }
 
-// Where each finding goes on the quality page: the element its subsection holds.
-const CHECKUP_FINDING_TARGETS = Object.freeze({
-  idDuplicate: "idDuplicateDetails", emptyColumns: "qualityTable", blanks: "qualityTable", maybe: "placeholderDetails",
-  outliers: "outlierTable", labelMismatch: "suspectedTotalDetails", constant: "constantFieldDetails",
-  numericLooking: "numericLookingDetails", unitConflict: "numberConversionDetails"
-});
-
 function renderCheckupOthers(summary) {
   const findings = summary ? state.checkupOthers || [] : [];
   dom.checkupOthers.classList.toggle("hidden", !findings.length);
@@ -1671,23 +1667,12 @@ function renderCheckupChecked(summary) {
   )).join("") : "";
 }
 
-// A finding goes to its subsection of the quality page: scrolled to the top, its title focused.
+// v3.5.1: a finding opens the bar of the 数据 module, at its places or its columns.
 function handleCheckupFindingClick(event) {
   const button = event.target.closest("button[data-checkup-finding]");
   if (!button) return;
   const finding = (state.checkupOthers || [])[Number(button.dataset.checkupFinding)];
-  if (!finding) return;
-  showModule("qualitySection");
-  let element = document.getElementById(CHECKUP_FINDING_TARGETS[finding.kind]);
-  let heading = null;
-  while (element && !heading) {
-    heading = element.querySelector?.(".subsection-title") || null;
-    if (!heading) element = element.parentElement;
-  }
-  if (!heading) return;
-  if (!heading.hasAttribute?.("tabindex")) heading.setAttribute("tabindex", "-1");
-  (element || heading).scrollIntoView?.({ block: "start" });
-  heading.focus({ preventScroll: true });
+  if (finding) openDataJump({ finding });
 }
 
 // ---- v3.4.0 commit 6: card actions, the toast and 已处理 (G) ----
@@ -1988,7 +1973,7 @@ function renderTrendInsight() {
 }
 
 // Both conclusions follow the chart selects, so every path that rebuilds the selects or
-// the analysis rows calls this after populateControls() / renderCharts(); a change of one
+// the analysis rows calls this after populateControls() / refreshCharts(); a change of one
 // of the two selects only redoes its own sentence (script.js).
 function renderChartInsights() {
   renderCategoryInsight();
@@ -2082,6 +2067,8 @@ function renderDataArea() {
   const body = [];
   const jump = state.dataJump;
   const current = jump ? jump.items[jump.position] : null;
+  // A bar over columns: the one it is on.
+  const currentColumn = jump && jump.columns ? jump.columns[jump.position] : undefined;
   // The kind picks the color of the places (style.css), the dot's of the bar and the card.
   dom.dataTable.dataset.kind = jump ? dataJumpKind(jump) : "";
   for (let index = start; index < Math.min(end, rows.length); index += 1) {
@@ -2092,10 +2079,10 @@ function renderDataArea() {
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
     const classes = [isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
-    const markOf = (field) => (marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
+    const markOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
     body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field))).join("")}</tr>`);
   }
-  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th${field === currentColumn ? ' class="is-current-column"' : ""}>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
 }
 
 function goToDataPage(action) {
@@ -2154,22 +2141,70 @@ function clearDataGoTo() {
 // The kinds whose place is a whole row.
 const DATA_JUMP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
 
+// The finding a bar was opened from, as it is now: the same kind (and ID column), or null.
+function findDataJumpFinding(jump) {
+  return jump.finding ? (state.checkupOthers || []).find((item) => item.kind === jump.finding.kind && item.field === jump.finding.field) || null : null;
+}
+
+// v3.5.1: the findings about whole columns (口径 B2) have no places; the bar goes over their columns.
+const DATA_JUMP_COLUMN_KINDS = new Set(["emptyColumns", "constant", "numericLooking", "unitConflict"]);
+
+// The columns such a finding names, in the order of the columns.
+function listDataJumpColumns(finding) {
+  const named = new Set((finding?.fields || finding?.items || []).map((entry) => entry.field ?? entry));
+  return state.fields.filter((field) => named.has(field));
+}
+
+// The words of one of its columns: those a finding of that column alone has.
+function dataJumpColumnWords(finding, field) {
+  const one = (list) => list && list.filter((entry) => (entry.field ?? entry) === field);
+  // blanksBelow: the note's 下面的空值不算它 is about the first screen's list.
+  return CHECKUP_FINDING_WORDS[finding.kind]({ ...finding, fields: one(finding.fields), items: one(finding.items), blanksBelow: false });
+}
+
+// The quality categories a finding's cells are in (口径 B1), none for 写着合计或小计, which is rows.
+function dataJumpFindingCategories(finding) {
+  switch (finding?.kind) {
+    case "idDuplicate": return [{ kind: "idDuplicate", field: finding.field }];
+    case "blanks": return finding.fields.map((field) => ({ kind: "missing", field }));
+    case "maybe": return finding.entries.map(({ field, key }) => ({ kind: "placeholder", field, key }));
+    case "outliers": return finding.parts.map(({ field }) => ({ kind: "outlier", field }));
+    default: return [];
+  }
+}
+
+// The rows a category's quality list has (listProblemRows()), with the cell that list points at. A
+// whole row is one place, however many entries it has.
+function listDataJumpCategoryItems(category) {
+  const list = listProblemRows(category);
+  const wholeRow = DATA_JUMP_ROW_KINDS.has(category.kind);
+  const field = !wholeRow && HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
+  const seen = new Set();
+  return (list ? list.items : []).filter((item) => {
+    if (item.index === null || seen.has(item.index)) return false;
+    seen.add(item.index);
+    return true;
+  }).map((item) => ({ index: item.index, field: wholeRow ? null : item.highlightField ?? field }));
+}
+
 // The places of a bar, in row order, then in the order of the columns: everything on a card is the
 // cells the checkup counted (state.checkupSummary, contract 28; a whole-row kind's cells have no
-// field); a category is the rows its quality list has (listProblemRows()), with the cell that list
-// points at. A whole row is one place, however many entries it has.
-function buildDataJumpItems(cardKind, category) {
+// field); a category is listDataJumpCategoryItems(); v3.5.1: a finding is all of its categories', each
+// cell once, or its rows.
+function buildDataJumpItems(cardKind, category, finding = null) {
   let items;
   if (category) {
-    const list = listProblemRows(category);
-    const wholeRow = DATA_JUMP_ROW_KINDS.has(category.kind);
-    const field = !wholeRow && HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
+    items = listDataJumpCategoryItems(category);
+  } else if (finding) {
     const seen = new Set();
-    items = (list ? list.items : []).filter((item) => {
-      if (item.index === null || seen.has(item.index)) return false;
-      seen.add(item.index);
-      return true;
-    }).map((item) => ({ index: item.index, field: wholeRow ? null : item.highlightField ?? field }));
+    items = finding.kind === "labelMismatch"
+      ? finding.indexes.map((index) => ({ index, field: null }))
+      : dataJumpFindingCategories(finding).flatMap(listDataJumpCategoryItems).filter((item) => {
+        const key = JSON.stringify([item.index, item.field]);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
   } else {
     items = (state.checkupSummary?.kinds.find((item) => item.kind === cardKind)?.cells || []).map(({ index, field }) => ({ index, field }));
   }
@@ -2177,9 +2212,10 @@ function buildDataJumpItems(cardKind, category) {
   return items.sort((a, b) => a.index - b.index || (columns.get(a.field) ?? -1) - (columns.get(b.field) ?? -1));
 }
 
-// The places of state.dataJump from its card or category, with their marks, and its position.
+// The places of state.dataJump from its card, finding or category, with their marks, and its position.
 function takeDataJumpItems(jump) {
-  jump.items = buildDataJumpItems(jump.cardKind, jump.category);
+  jump.columns = jump.finding && DATA_JUMP_COLUMN_KINDS.has(jump.finding.kind) ? listDataJumpColumns(findDataJumpFinding(jump)) : null;
+  jump.items = jump.columns ? [] : buildDataJumpItems(jump.cardKind, jump.category, findDataJumpFinding(jump));
   jump.marks = new Map();
   jump.items.forEach(({ index, field }) => {
     if (field === null) jump.marks.set(index, null);
@@ -2187,7 +2223,7 @@ function takeDataJumpItems(jump) {
     else jump.marks.set(index, new Set([field]));
   });
   jump.rowCount = jump.marks.size;
-  jump.position = Math.max(0, Math.min(jump.wanted, jump.items.length - 1));
+  jump.position = Math.max(0, Math.min(jump.wanted, (jump.columns || jump.items).length - 1));
   jump.notes = null;
 }
 
@@ -2196,12 +2232,12 @@ function refreshDataJump() {
   if (state.dataJump) takeDataJumpItems(state.dataJump);
 }
 
-// Opens the bar in the 数据 module: everything on a card (cardKind), or a problem category; at the
-// place of index (and field) when given, else the first. False, with nothing changed, without a place.
-function openDataJump({ cardKind = null, category = null, index = null, field } = {}) {
-  const jump = { cardKind, category: category && { kind: category.kind, field: category.field, key: category.key }, wanted: 0 };
+// Opens the bar in the 数据 module: everything on a card (cardKind) or in a finding of 其他发现 (kept as
+// its kind and ID column: a rebuild makes the findings again), or a problem category; at the place of index (and field) when given, else the first. False, with nothing changed, without a place.
+function openDataJump({ cardKind = null, finding = null, category = null, index = null, field } = {}) {
+  const jump = { cardKind, finding: finding && { kind: finding.kind, field: finding.field }, category: category && { kind: category.kind, field: category.field, key: category.key }, wanted: 0 };
   takeDataJumpItems(jump);
-  if (!jump.items.length) return false;
+  if (!(jump.columns || jump.items).length) return false;
   if (index !== null) {
     const at = jump.items.findIndex((item) => item.index === index && (field === undefined || item.field === field || item.field === null));
     jump.wanted = Math.max(0, at);
@@ -2214,16 +2250,17 @@ function openDataJump({ cardKind = null, category = null, index = null, field } 
   return true;
 }
 
-// The kind the bar is about now.
+// The kind the bar is about now. A finding's own kinds have no color.
 function dataJumpKind(jump) {
-  return jump.category ? jump.category.kind : jump.cardKind;
+  if (jump.category) return jump.category.kind;
+  return jump.finding ? jump.finding.kind : jump.cardKind;
 }
 
 // The note the problem-row viewer has for a place (the group of a repeated row, why a row was read with
 // a question): from the category's own list, listed once per category and language, when shown.
 function dataJumpNote(jump, item) {
-  const category = jump.category || state.problemCategories.find((entry) => entry.kind === jump.cardKind
-    && (DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(state.rows[item.index][item.field])))));
+  const listed = jump.finding ? dataJumpFindingCategories(findDataJumpFinding(jump)) : state.problemCategories.filter((entry) => entry.kind === jump.cardKind);
+  const category = jump.category || listed.find((entry) => DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(state.rows[item.index][item.field]))));
   if (!category) return "";
   if (!jump.notes) jump.notes = new Map();
   const id = JSON.stringify([category.kind, category.field, category.key]);
@@ -2242,24 +2279,34 @@ function renderDataJump() {
   const jump = state.dataJump;
   dom.dataJumpBar.classList.toggle("hidden", !jump);
   const item = jump ? jump.items[jump.position] : null;
+  const columnFinding = jump && jump.columns ? findDataJumpFinding(jump) : null;
+  const columnCount = columnFinding ? jump.columns.length : 0;
   const kind = jump ? dataJumpKind(jump) : null;
-  const cardName = kind && CHECKUP_KIND_NAMES[kind];
-  dom.dataJumpDot.classList.toggle("hidden", !cardName);
+  const findingName = jump && jump.finding && !jump.category ? CHECKUP_FINDING_NAMES[kind] : null;
+  const cardName = kind && !findingName && CHECKUP_KIND_NAMES[kind];
+  dom.dataJumpDot.classList.toggle("hidden", !cardName && !findingName && !columnCount);
   dom.dataJumpDot.dataset.kind = cardName ? kind : "";
-  const showName = Boolean(jump) && (!item || !jump.category);
-  dom.dataJumpKind.textContent = showName ? Lpick(cardName || DATA_JUMP_KIND_NAMES[kind]) : "";
-  [dom.dataJumpCategory, dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item));
+  const showName = Boolean(jump) && !jump.columns && (!item || !jump.category);
+  const columnWords = columnCount ? dataJumpColumnWords(columnFinding, jump.columns[jump.position]) : null;
+  dom.dataJumpKind.textContent = showName ? Lpick(findingName || cardName || DATA_JUMP_KIND_NAMES[kind]) : columnWords ? columnWords.title : "";
+  dom.dataJumpCategory.classList.toggle("hidden", !item);
+  [dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item && columnCount < 2));
+  if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
+  const whole = jump && jump.finding ? DATA_JUMP_WHOLE_FINDING : DATA_JUMP_WHOLE_CARD;
   dom.dataJumpCategory.innerHTML = item
-    ? (jump.cardKind ? `<option value=""${chosen < 0 ? " selected" : ""}>${escapeHtml(Lpick(DATA_JUMP_WHOLE_CARD))}</option>` : "")
-      + state.problemCategories.map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
+    ? (jump.cardKind || jump.finding ? `<option value=""${chosen < 0 ? " selected" : ""}>${escapeHtml(Lpick(whole))}</option>` : "")
+      + (jump.finding && jump.finding.kind === "labelMismatch" ? [] : state.problemCategories).map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
     : "";
   dom.dataJumpCategory.value = item && chosen >= 0 ? String(chosen) : "";
   dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
-  dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
-  dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : "";
-  dom.dataJumpPrev.disabled = !item || jump.position === 0;
-  dom.dataJumpNext.disabled = !item || jump.position === jump.items.length - 1;
+  if (jump && jump.columns) dom.dataJumpPosition.textContent = columnCount > 1 ? formatDataJumpColumn(jump.position + 1, columnCount) : columnCount ? "" : Lpick(DATA_JUMP_FINDING_GONE);
+  else dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
+  // Over columns the title has the column's name: what has no words takes no room in the bar either.
+  [dom.dataJumpField, dom.dataJumpPosition].forEach((element) => element.classList.toggle("hidden", Boolean(jump && jump.columns) && !element.textContent));
+  dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : columnWords ? `· ${columnWords.note}` : "";
+  dom.dataJumpPrev.disabled = !(item || columnCount) || jump.position === 0;
+  dom.dataJumpNext.disabled = !(item || columnCount) || jump.position === (jump.columns || jump.items).length - 1;
   renderExclusionStrip(dom.dataJumpExclusion, dom.dataJumpExclusionText, dom.dataJumpExclusionAction, kind, "data");
   if (!jump) dom.dataJumpLive.textContent = "";
 }
@@ -2268,6 +2315,10 @@ function renderDataJump() {
 // and the words for a screen reader.
 function locateDataJump() {
   const jump = state.dataJump;
+  if (jump && jump.columns) {
+    locateDataJumpColumn(jump);
+    return;
+  }
   const item = jump && jump.items[jump.position];
   if (!item) return;
   state.dataPage = Math.floor(item.index / ROW_TABLE_PAGE_SIZE) + 1;
@@ -2287,29 +2338,53 @@ function locateDataJump() {
   cell.focus({ preventScroll: true });
 }
 
-// 上一处 / 下一处: -1 or 1; no wrapping around.
+// To the bar's column: the page stays, its head in view and focused.
+function locateDataJumpColumn(jump) {
+  const finding = findDataJumpFinding(jump);
+  if (!finding) return;
+  renderDataArea();
+  renderDataJump();
+  dom.dataJumpLive.textContent = formatDataJumpColumnLive(dataJumpColumnWords(finding, jump.columns[jump.position]).title, jump.position + 1, jump.columns.length);
+  const head = dom.dataTable.querySelector?.("th.is-current-column");
+  if (!head) return;
+  head.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+  dom.dataJumpBar.scrollIntoView({ block: "start", behavior: "instant" });
+  head.tabIndex = -1;
+  head.focus({ preventScroll: true });
+}
+
+// 上一处 / 下一处 (上一列 / 下一列): -1 or 1; no wrapping around.
 function stepDataJump(step) {
   const jump = state.dataJump;
-  if (!jump || !jump.items[jump.position + step]) return;
+  if (!jump || (jump.columns || jump.items)[jump.position + step] === undefined) return;
   jump.position += step;
   jump.wanted = jump.position;
   locateDataJump();
 }
 
-// The bar's category select: "" is everything on the card, else an index into state.problemCategories.
+// The bar's category select: "" is everything on the card or in the finding, else an index into state.problemCategories.
 function selectDataJumpCategory(value) {
   const jump = state.dataJump;
   if (!jump) return;
   const category = value === "" ? null : state.problemCategories[Number(value)];
-  if (value === "" ? !jump.cardKind : !category) return;
-  openDataJump({ cardKind: jump.cardKind, category });
+  if (value === "" ? !jump.cardKind && !jump.finding : !category) return;
+  openDataJump({ cardKind: jump.cardKind, finding: jump.finding, category });
 }
 
-// 回到体检结果: the first screen, at the kind's card, flashing; at its top when the card is not there.
+// 回到体检结果: the first screen, at the kind's card or the finding, flashing; at its top when that is
+// not there.
 function backFromDataJump() {
   const jump = state.dataJump;
   const kind = jump && (jump.cardKind || dataJumpKind(jump));
   showModule("overviewSection");
+  if (jump && jump.finding) {
+    const position = (state.checkupOthers || []).indexOf(findDataJumpFinding(jump));
+    const line = position < 0 ? null : dom.checkupOthersList.querySelector?.(`[data-checkup-finding="${position}"]`);
+    if (!line) return;
+    line.scrollIntoView({ block: "start" });
+    flashCheckupCard(line);
+    return;
+  }
   const card = kind && state.checkupSummary?.kinds.some((item) => item.kind === kind) ? document.getElementById(`checkupCard-${kind}`) : null;
   if (!card) return;
   card.scrollIntoView({ block: "start" });
@@ -3258,7 +3333,7 @@ function refreshFilteredAnalysis() {
   renderFilterCounts();
   renderNumericStats();
   renderCategoryStats();
-  renderCharts();
+  refreshCharts();
   renderChartInsights();
   if (rerunV2Analysis) renderV2Analysis();
   else resetV2AnalysisState();
@@ -3312,7 +3387,7 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   renderNumericStats();
   renderCategoryStats();
   populateControls({ keepChartSelections: true });
-  renderCharts();
+  refreshCharts();
   renderChartInsights();
   resetV2AnalysisState();
   // The message is built now, in both languages, now that everything is rebuilt: it compares
@@ -4181,19 +4256,57 @@ function populateControls({ keepChartSelections = false } = {}) {
   setSelectOptions(dom.v2DateField, dateProfiles.map((profile) => profile.field), L("不选择时间字段", "No date column"), true);
 }
 
-function renderCharts() {
+// v3.5.1: the charts are only created while the charts module shows. The refresh paths call this: with
+// the module hidden the titles, the labels and the empty sentences are written as always, the old
+// charts go, and the new ones wait (state.chartsStale) for drawStaleCharts(): when the module opens
+// (showModule()), before a report takes their images, before printing.
+function refreshCharts() {
+  renderCharts({ draw: areChartsShown() });
+}
+
+// The charts module is the one left, and the results are on the page (not the upload page).
+function areChartsShown() {
+  return document.body.dataset.module === "chartsSection" && !dom.results.classList.contains("hidden");
+}
+
+function drawStaleCharts() {
+  if (state.chartsStale) renderCharts();
+}
+
+// beforeprint: every module prints. A chart just made would print its animation's first frame, so it
+// is finished at once, as the report does (captureCurrentChartImages()). Its pixels are then
+// written back: what a canvas only drew during beforeprint Chromium prints as vectors, where Chart.js's
+// clearing of the canvas takes the rest of the page with it; now it prints as a chart drawn before.
+function drawChartsForPrint() {
+  if (!state.chartsStale || dom.results.classList.contains("hidden")) return;
+  drawStaleCharts();
+  ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
+    const chart = state.charts[id];
+    if (!chart) return;
+    chart.stop();
+    chart.update("none");
+    const { canvas } = chart;
+    const context = canvas.getContext("2d");
+    if (canvas.width && canvas.height) context.putImageData(context.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
+  });
+}
+
+// draw: false writes the texts only. The chart selects call it with their event: the charts are drawn.
+function renderCharts({ draw = true } = {}) {
+  state.chartsStale = false;
   if (!window.Chart) {
     ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
       drawEmptyChart(document.getElementById(id), Lpick(CHART_LIBRARY_MISSING));
     });
     return;
   }
-  renderNumericDistributionChart();
-  renderCategoryTopChart();
-  renderDateTrendChart();
+  renderNumericDistributionChart({ draw });
+  renderCategoryTopChart({ draw });
+  renderDateTrendChart({ draw });
+  state.chartsStale = !draw;
 }
 
-function renderNumericDistributionChart() {
+function renderNumericDistributionChart({ draw = true } = {}) {
   const field = dom.numericChartField.value;
   const canvas = document.getElementById("numericDistributionChart");
   destroyChart("numericDistributionChart");
@@ -4202,8 +4315,9 @@ function renderNumericDistributionChart() {
   dom.numericChartTitle.title = dom.numericChartTitle.textContent;
   if (!field) return drawEmptyChart(canvas, L("没有可用的数值字段", "No number columns available"));
 
+  if (!fieldHasNumericData(field)) return drawEmptyChart(canvas, L("该字段没有认得出的数字", "This column has no recognized numbers"));
+  if (!draw) return;
   const values = getNumericValues(field);
-  if (!values.length) return drawEmptyChart(canvas, L("该字段没有认得出的数字", "This column has no recognized numbers"));
   const bins = buildDiscreteValueCounts(values, field) || buildHistogram(values, 10, field);
   state.charts.numericDistributionChart = new Chart(canvas, {
     type: "bar",
@@ -4219,7 +4333,7 @@ function renderNumericDistributionChart() {
   });
 }
 
-function renderCategoryTopChart() {
+function renderCategoryTopChart({ draw = true } = {}) {
   const field = dom.categoryChartField.value;
   const canvas = document.getElementById("categoryTopChart");
   destroyChart("categoryTopChart");
@@ -4228,10 +4342,12 @@ function renderCategoryTopChart() {
   dom.categoryChartTitle.title = dom.categoryChartTitle.textContent;
   if (!field) return drawEmptyChart(canvas, L("没有可用的分类字段", "No text columns available"));
 
+  const confirmedKeys = getConfirmedPlaceholderKeys(field);
+  if (!getAnalysisRows().some((row) => !isMissingOrConfirmed(row[field], confirmedKeys))) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
+  if (!draw) return;
   const counts = Array.from(countValues(field).entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, 10);
-  if (!counts.length) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
   state.charts.categoryTopChart = new Chart(canvas, {
     type: "bar",
     data: {
@@ -4246,7 +4362,7 @@ function renderCategoryTopChart() {
   });
 }
 
-function renderDateTrendChart() {
+function renderDateTrendChart({ draw = true } = {}) {
   const field = dom.dateChartField.value;
   const canvas = document.getElementById("dateTrendChart");
   destroyChart("dateTrendChart");
@@ -4270,6 +4386,7 @@ function renderDateTrendChart() {
   );
   canvas.setAttribute("aria-label", dom.dateChartTitle.textContent);
   dom.dateChartTitle.title = dom.dateChartTitle.textContent;
+  if (!draw) return;
   state.charts.dateTrendChart = new Chart(canvas, {
     type: "line",
     data: {
@@ -4607,6 +4724,7 @@ function resetAnalysisState() {
   Object.keys(state.charts).forEach((id) => destroyChart(id));
   ["numericDistributionChart", "categoryTopChart", "dateTrendChart", "v2TopGroupChart", "v2SelectedTrendChart"].forEach(clearChartEmpty);
   state.charts = {};
+  state.chartsStale = false;
   state.rows = [];
   state.excludedRows = { suspectedTotal: [], duplicateRows: [] };
   state.exclusionSourceRows = null;

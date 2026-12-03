@@ -173,7 +173,9 @@ function buildTrendFromRows(dateField, valueGetter, aggregate) {
 }
 
 function fieldHasNumericData(field, rows = getAnalysisRows()) {
-  return getNumericValues(field, rows).length > 0;
+  // v3.5.1: up to the first number only (getNumericValues() reads the whole column).
+  const parseNumber = getFieldNumberParser(field);
+  return rows.some((row) => parseNumber(row[field]) !== null);
 }
 
 function fieldHasDateData(field, rows = getAnalysisRows()) {

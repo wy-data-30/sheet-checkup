@@ -1215,6 +1215,7 @@ body.has-results .app-sidebar {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: #8e8e93;
 }
 
 .sidebar-dot[data-kind="suspectedTotal"] { background: #5856d6; }
@@ -1717,6 +1718,17 @@ body.has-results .app-sidebar {
   font-weight: 400;
   text-align: left;
   white-space: normal;
+  scroll-margin-top: 72px;
+}
+
+/* v3.5.1: 回到体检结果 flashes the finding (inside: the list cuts what is outside it). */
+.checkup-findings-list .checkup-finding.is-flash {
+  animation: checkup-finding-flash 1s ease-out;
+}
+
+@keyframes checkup-finding-flash {
+  0%, 35% { box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
+  100% { box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0); }
 }
 
 .checkup-findings-list .checkup-finding:hover {
@@ -2223,7 +2235,9 @@ body.has-results .app-sidebar {
 }
 
 .data-jump strong {
+  min-width: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .data-jump select {
@@ -2303,6 +2317,15 @@ body.has-results .app-sidebar {
 .data-table td.is-problem,
 .data-table tr.is-problem-row td {
   background: var(--data-tint);
+}
+
+/* v3.5.1: the column a bar over columns is on. */
+.data-table td.is-problem-column {
+  background: var(--data-tint);
+}
+
+.data-table th.is-current-column {
+  box-shadow: inset 0 0 0 2px var(--primary);
 }
 
 .data-table td.is-current {
@@ -4501,6 +4524,7 @@ select:focus-visible,
   .checkup-card.is-flash { animation: none; border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
   .checkup-cards .checkup-action:hover::after { transform: rotate(45deg); }
   .data-table tr.is-flash td { animation: none; }
+  .checkup-findings-list .checkup-finding.is-flash { animation: none; box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
 
   *,
   *::before,

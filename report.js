@@ -479,6 +479,8 @@ function exportAnalysisReport() {
 
   try {
     const exportedAt = new Date();
+    // v3.5.1: charts still waiting for the charts module are drawn, so the report has their images.
+    drawStaleCharts();
     const reportData = buildReportData(exportedAt);
     const content = buildHtmlReport(reportData, captureCurrentChartImages());
     const fileName = buildReportFileName("html", exportedAt);
@@ -596,7 +598,7 @@ function buildReportData(now = new Date()) {
   }));
 
   return {
-    version: "v3.5.0",
+    version: "v3.5.1",
     fileName: getReportSourceFileName(),
     sheetName: state.sourceSheetName || "",
     sourceType: state.sourceType || (state.sourceSheetName ? "excel" : "csv"),
@@ -902,7 +904,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v3.5.0",
+    version: reportData.version || "v3.5.1",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Snapshots from before v2.2.0 have no header detection.
