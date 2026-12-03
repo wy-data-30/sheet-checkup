@@ -673,6 +673,20 @@ const CHECKUP_FINDING_NAMES = Object.freeze({
   outliers: Lp("偏大或偏小", "Unusually high or low"),
   labelMismatch: Lp("写着合计或小计", "Labelled as totals")
 });
+// The bar's two buttons, and over the columns of a finding about whole columns.
+const DATA_JUMP_STEPS = Lp(["‹ 上一处", "下一处 ›"], ["‹ Previous", "Next ›"]);
+const DATA_JUMP_COLUMN_STEPS = Lp(["‹ 上一列", "下一列 ›"], ["‹ Previous column", "Next column ›"]);
+const DATA_JUMP_FINDING_GONE = Lp("这一条已经没有了。", "This finding is gone.");
+
+function formatDataJumpColumn(position, count) {
+  return L(`第 ${formatInteger(position)} / ${formatInteger(count)} 列`, `Column ${formatInteger(position)} of ${formatInteger(count)}`);
+}
+
+// What a screen reader says at a column.
+function formatDataJumpColumnLive(title, position, count) {
+  return L(`${title}，第 ${formatInteger(position)} / ${formatInteger(count)} 列`, `${title}, column ${formatInteger(position)} of ${formatInteger(count)}`);
+}
+
 const DATA_JUMP_HANDLED = Lp("这一类都处理了。", "All of these are handled.");
 // The quality page's kinds without a card.
 const DATA_JUMP_KIND_NAMES = Object.freeze({

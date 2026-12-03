@@ -1644,11 +1644,6 @@ function buildCheckupCheckedData(summary) {
   };
 }
 
-// Where each finding about whole columns goes on the quality page: the element its subsection holds.
-const CHECKUP_FINDING_TARGETS = Object.freeze({
-  emptyColumns: "qualityTable", constant: "constantFieldDetails", numericLooking: "numericLookingDetails", unitConflict: "numberConversionDetails"
-});
-
 function renderCheckupOthers(summary) {
   const findings = summary ? state.checkupOthers || [] : [];
   dom.checkupOthers.classList.toggle("hidden", !findings.length);
@@ -1672,28 +1667,12 @@ function renderCheckupChecked(summary) {
   )).join("") : "";
 }
 
-// v3.5.1: a finding with places opens the bar of the 数据 module; one about whole columns goes to its
-// subsection of the quality page: scrolled to the top, its title focused.
+// v3.5.1: a finding opens the bar of the 数据 module, at its places or its columns.
 function handleCheckupFindingClick(event) {
   const button = event.target.closest("button[data-checkup-finding]");
   if (!button) return;
   const finding = (state.checkupOthers || [])[Number(button.dataset.checkupFinding)];
-  if (!finding) return;
-  if (CHECKUP_FINDING_NAMES[finding.kind]) {
-    openDataJump({ finding });
-    return;
-  }
-  showModule("qualitySection");
-  let element = document.getElementById(CHECKUP_FINDING_TARGETS[finding.kind]);
-  let heading = null;
-  while (element && !heading) {
-    heading = element.querySelector?.(".subsection-title") || null;
-    if (!heading) element = element.parentElement;
-  }
-  if (!heading) return;
-  if (!heading.hasAttribute?.("tabindex")) heading.setAttribute("tabindex", "-1");
-  (element || heading).scrollIntoView?.({ block: "start" });
-  heading.focus({ preventScroll: true });
+  if (finding) openDataJump({ finding });
 }
 
 // ---- v3.4.0 commit 6: card actions, the toast and 已处理 (G) ----
@@ -2088,6 +2067,8 @@ function renderDataArea() {
   const body = [];
   const jump = state.dataJump;
   const current = jump ? jump.items[jump.position] : null;
+  // A bar over columns: the one it is on.
+  const currentColumn = jump && jump.columns ? jump.columns[jump.position] : undefined;
   // The kind picks the color of the places (style.css), the dot's of the bar and the card.
   dom.dataTable.dataset.kind = jump ? dataJumpKind(jump) : "";
   for (let index = start; index < Math.min(end, rows.length); index += 1) {
@@ -2098,10 +2079,10 @@ function renderDataArea() {
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
     const classes = [isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
-    const markOf = (field) => (marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
+    const markOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
     body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field))).join("")}</tr>`);
   }
-  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th${field === currentColumn ? ' class="is-current-column"' : ""}>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
 }
 
 function goToDataPage(action) {
@@ -2165,6 +2146,22 @@ function findDataJumpFinding(jump) {
   return jump.finding ? (state.checkupOthers || []).find((item) => item.kind === jump.finding.kind && item.field === jump.finding.field) || null : null;
 }
 
+// v3.5.1: the findings about whole columns (口径 B2) have no places; the bar goes over their columns.
+const DATA_JUMP_COLUMN_KINDS = new Set(["emptyColumns", "constant", "numericLooking", "unitConflict"]);
+
+// The columns such a finding names, in the order of the columns.
+function listDataJumpColumns(finding) {
+  const named = new Set((finding?.fields || finding?.items || []).map((entry) => entry.field ?? entry));
+  return state.fields.filter((field) => named.has(field));
+}
+
+// The words of such a finding; of one of its columns (the title a finding of that column alone has).
+function dataJumpColumnWords(finding, field = null) {
+  const one = (list) => (list && field !== null ? list.filter((entry) => (entry.field ?? entry) === field) : list);
+  // blanksBelow: the note's 下面的空值不算它 is about the first screen's list.
+  return CHECKUP_FINDING_WORDS[finding.kind]({ ...finding, fields: one(finding.fields), items: one(finding.items), blanksBelow: false });
+}
+
 // The quality categories a finding's cells are in (口径 B1), none for 写着合计或小计, which is rows.
 function dataJumpFindingCategories(finding) {
   switch (finding?.kind) {
@@ -2217,7 +2214,8 @@ function buildDataJumpItems(cardKind, category, finding = null) {
 
 // The places of state.dataJump from its card, finding or category, with their marks, and its position.
 function takeDataJumpItems(jump) {
-  jump.items = buildDataJumpItems(jump.cardKind, jump.category, findDataJumpFinding(jump));
+  jump.columns = jump.finding && DATA_JUMP_COLUMN_KINDS.has(jump.finding.kind) ? listDataJumpColumns(findDataJumpFinding(jump)) : null;
+  jump.items = jump.columns ? [] : buildDataJumpItems(jump.cardKind, jump.category, findDataJumpFinding(jump));
   jump.marks = new Map();
   jump.items.forEach(({ index, field }) => {
     if (field === null) jump.marks.set(index, null);
@@ -2225,7 +2223,7 @@ function takeDataJumpItems(jump) {
     else jump.marks.set(index, new Set([field]));
   });
   jump.rowCount = jump.marks.size;
-  jump.position = Math.max(0, Math.min(jump.wanted, jump.items.length - 1));
+  jump.position = Math.max(0, Math.min(jump.wanted, (jump.columns || jump.items).length - 1));
   jump.notes = null;
 }
 
@@ -2239,7 +2237,7 @@ function refreshDataJump() {
 function openDataJump({ cardKind = null, finding = null, category = null, index = null, field } = {}) {
   const jump = { cardKind, finding: finding && { kind: finding.kind, field: finding.field }, category: category && { kind: category.kind, field: category.field, key: category.key }, wanted: 0 };
   takeDataJumpItems(jump);
-  if (!jump.items.length) return false;
+  if (!(jump.columns || jump.items).length) return false;
   if (index !== null) {
     const at = jump.items.findIndex((item) => item.index === index && (field === undefined || item.field === field || item.field === null));
     jump.wanted = Math.max(0, at);
@@ -2281,14 +2279,19 @@ function renderDataJump() {
   const jump = state.dataJump;
   dom.dataJumpBar.classList.toggle("hidden", !jump);
   const item = jump ? jump.items[jump.position] : null;
+  const columnFinding = jump && jump.columns ? findDataJumpFinding(jump) : null;
+  const columnCount = columnFinding ? jump.columns.length : 0;
   const kind = jump ? dataJumpKind(jump) : null;
   const findingName = jump && jump.finding && !jump.category ? CHECKUP_FINDING_NAMES[kind] : null;
   const cardName = kind && !findingName && CHECKUP_KIND_NAMES[kind];
-  dom.dataJumpDot.classList.toggle("hidden", !cardName && !findingName);
+  dom.dataJumpDot.classList.toggle("hidden", !cardName && !findingName && !columnCount);
   dom.dataJumpDot.dataset.kind = cardName ? kind : "";
-  const showName = Boolean(jump) && (!item || !jump.category);
-  dom.dataJumpKind.textContent = showName ? Lpick(findingName || cardName || DATA_JUMP_KIND_NAMES[kind]) : "";
-  [dom.dataJumpCategory, dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item));
+  const showName = Boolean(jump) && !jump.columns && (!item || !jump.category);
+  const columnWords = columnCount ? dataJumpColumnWords(columnFinding) : null;
+  dom.dataJumpKind.textContent = showName ? Lpick(findingName || cardName || DATA_JUMP_KIND_NAMES[kind]) : columnWords ? columnWords.title : "";
+  dom.dataJumpCategory.classList.toggle("hidden", !item);
+  [dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item && columnCount < 2));
+  if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
   const whole = jump && jump.finding ? DATA_JUMP_WHOLE_FINDING : DATA_JUMP_WHOLE_CARD;
   dom.dataJumpCategory.innerHTML = item
@@ -2296,11 +2299,13 @@ function renderDataJump() {
       + (jump.finding && jump.finding.kind === "labelMismatch" ? [] : state.problemCategories).map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
     : "";
   dom.dataJumpCategory.value = item && chosen >= 0 ? String(chosen) : "";
-  dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
-  dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
-  dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : "";
-  dom.dataJumpPrev.disabled = !item || jump.position === 0;
-  dom.dataJumpNext.disabled = !item || jump.position === jump.items.length - 1;
+  const shownField = columnCount > 1 ? jump.columns[jump.position] : item ? item.field : null;
+  dom.dataJumpField.textContent = shownField !== null ? L(`「${shownField}」`, `“${shownField}”`) : "";
+  if (jump && jump.columns) dom.dataJumpPosition.textContent = columnCount > 1 ? formatDataJumpColumn(jump.position + 1, columnCount) : columnCount ? "" : Lpick(DATA_JUMP_FINDING_GONE);
+  else dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
+  dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : columnWords ? `· ${columnWords.note}` : "";
+  dom.dataJumpPrev.disabled = !(item || columnCount) || jump.position === 0;
+  dom.dataJumpNext.disabled = !(item || columnCount) || jump.position === (jump.columns || jump.items).length - 1;
   renderExclusionStrip(dom.dataJumpExclusion, dom.dataJumpExclusionText, dom.dataJumpExclusionAction, kind, "data");
   if (!jump) dom.dataJumpLive.textContent = "";
 }
@@ -2309,6 +2314,10 @@ function renderDataJump() {
 // and the words for a screen reader.
 function locateDataJump() {
   const jump = state.dataJump;
+  if (jump && jump.columns) {
+    locateDataJumpColumn(jump);
+    return;
+  }
   const item = jump && jump.items[jump.position];
   if (!item) return;
   state.dataPage = Math.floor(item.index / ROW_TABLE_PAGE_SIZE) + 1;
@@ -2328,10 +2337,25 @@ function locateDataJump() {
   cell.focus({ preventScroll: true });
 }
 
-// 上一处 / 下一处: -1 or 1; no wrapping around.
+// To the bar's column: the page stays, its head in view and focused.
+function locateDataJumpColumn(jump) {
+  const finding = findDataJumpFinding(jump);
+  if (!finding) return;
+  renderDataArea();
+  renderDataJump();
+  dom.dataJumpLive.textContent = formatDataJumpColumnLive(dataJumpColumnWords(finding, jump.columns[jump.position]).title, jump.position + 1, jump.columns.length);
+  const head = dom.dataTable.querySelector?.("th.is-current-column");
+  if (!head) return;
+  head.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+  dom.dataJumpBar.scrollIntoView({ block: "start", behavior: "instant" });
+  head.tabIndex = -1;
+  head.focus({ preventScroll: true });
+}
+
+// 上一处 / 下一处 (上一列 / 下一列): -1 or 1; no wrapping around.
 function stepDataJump(step) {
   const jump = state.dataJump;
-  if (!jump || !jump.items[jump.position + step]) return;
+  if (!jump || (jump.columns || jump.items)[jump.position + step] === undefined) return;
   jump.position += step;
   jump.wanted = jump.position;
   locateDataJump();
