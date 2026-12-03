@@ -62,9 +62,9 @@ test("very long Chinese field names and emoji survive profiling and HTML escapin
   installDataset(context, evaluate, rows, [field]);
   context.__qaField = field;
 
-  evaluate("renderPreview(); renderSchema()");
+  evaluate("renderDataArea(); renderSchema()");
   assert.equal(evaluate("state.profiles[0].field === __qaField"), true);
-  assert.match(elements.get("previewTable").innerHTML, /上海😀/);
+  assert.match(elements.get("dataTable").innerHTML, /上海😀/);
   assert.match(elements.get("schemaTable").innerHTML, /字段&lt;script&gt;/);
   assert.doesNotMatch(elements.get("schemaTable").innerHTML, /字段<script>/);
 });
@@ -82,8 +82,8 @@ test("comma, quote, newline, Chinese and emoji values survive analysis input", (
   evaluate('handleParsedData(__qaResult, "quoted.csv", __qaImportId)');
 
   assert.equal(evaluate('state.rows[0]["描述"]'), value);
-  assert.match(elements.get("previewTable").innerHTML, /&quot;重点客户&quot;/);
-  assert.match(elements.get("previewTable").innerHTML, /第二行😀/);
+  assert.match(elements.get("dataTable").innerHTML, /&quot;重点客户&quot;/);
+  assert.match(elements.get("dataTable").innerHTML, /第二行😀/);
 });
 
 test("UTF-8, GBK and GB18030 decode Chinese and supplementary characters", () => {

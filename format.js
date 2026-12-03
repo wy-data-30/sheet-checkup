@@ -81,6 +81,7 @@ const I18N_EN = Object.freeze({
   "brand.name": "Sheet Checkup",
   "nav.label": "Analysis modules",
   "nav.overview": "Checkup",
+  "nav.data": "Data",
   "nav.schema": "Columns",
   "nav.quality": "Quality",
   "nav.filter": "Filter",
@@ -108,8 +109,6 @@ const I18N_EN = Object.freeze({
   "upload.encodingHint": "If unsure, keep “Detect automatically”",
   "upload.download": "Download sample CSV",
   "upload.downloadHref": "examples/sample-orders-en.csv",
-  "details.open": "Collapse",
-  "details.closed": "Expand",
   // v3.2.0 commit 9: the rest of the page.
   "status.collapse": "Collapse",
   "sheet.title": "Choose a worksheet to analyze",
@@ -154,8 +153,16 @@ const I18N_EN = Object.freeze({
   "checkup.handled": "Handled",
   "checkup.undo": "Undo",
   "quality.countNote": "Most counts here are cells; “Need attention” in Checkup counts rows, each row once.",
-  "preview.title": "Data preview",
-  "preview.tableWrap": "Data preview table, scrolls sideways",
+  // v3.5.0: the 数据 module (it took the place of the first screen's data preview).
+  "data.title": "Data",
+  "data.tableWrap": "Data table, scrolls both ways",
+  "data.goTo": "Go",
+  "data.jump": "One place at a time",
+  "data.jumpCategory": "Kind of problem",
+  "data.jumpPrev": "‹ Previous",
+  "data.jumpNext": "Next ›",
+  "data.jumpBack": "Back to Checkup",
+  "data.jumpClose": "Close",
   "pager.first": "First",
   "pager.prev": "Previous",
   "pager.next": "Next",
@@ -197,7 +204,7 @@ const I18N_EN = Object.freeze({
   "quality.constant": "Single-value columns",
   "quality.lookAlike": "Same value, written differently",
   "quality.placeholders": "Values that may mean blank",
-  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10, groups, filter options and the duplicate ID check. The original data, the data preview and the exported CSV do not change.",
+  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10, groups, filter options and the duplicate ID check. The original data, the values shown in Data and the exported CSV do not change.",
   "quality.idDuplicates": "Duplicate IDs",
   "filter.title": "Choose the rows to analyze",
   "filter.aside": "Changes only the analysis, not the original data or data quality",
@@ -617,14 +624,72 @@ function formatFiltersApplied(activeCount, keptCount, filteredOutCount) {
   );
 }
 
-// The data preview's page line: the rows left out are named only without a filter.
-function formatPreviewPageInfo(page, pageCount, rowCount, excludedCount, filtered) {
-  const tail = excludedCount && !filtered;
+// v3.5.0: the 数据 module's page line: every row of the file (the rows left out are shown too).
+function formatDataPageInfo(page, pageCount, rowCount) {
   return L(
-    `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行${tail ? `（不含不计入分析的 ${formatInteger(excludedCount)} 行）` : ""}`,
-    `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}${tail ? ` (not counting ${enCount(excludedCount, "row", "rows")} excluded from analysis)` : ""}`
+    `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行`,
+    `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}`
   );
 }
+
+// v3.5.0 (口径 B1): the sentence above the 数据 table; the rows left out are named when there are some.
+function formatDataAreaNote(rowCount, excludedCount) {
+  return L(
+    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
+    `${rowCount === 1 ? "The only row of the file." : `All ${formatInteger(rowCount)} rows of the file, in file order.`} Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
+  );
+}
+
+// v3.5.0 (口径 B6): the words before and after the row box, and the row that is not in the table.
+const DATA_GO_TO_WORDS = Lp(["跳到第", "行"], ["Go to row", ""]);
+
+function formatDataRowNotFound(line) {
+  return L(`文件里没有第 ${line} 行（可能是表头、空行或标题行）。`, `Row ${line} is not in the table (it may be the header, a blank row or a title row).`);
+}
+
+// v3.5.0 commit 4: a file row as a button that goes to it in the 数据 module.
+function formatDataRowButton(line) {
+  return L(`在数据里看第 ${line} 行`, `Show row ${line} in the data`);
+}
+
+// A card's second button, for a screen reader (the button itself says 查看).
+function formatCheckupOpenLabel(kind) {
+  return L(`查看：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `View: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
+}
+
+function formatDataRowNumberNeeded() {
+  return L("请填一个行号，比如 25。", "Enter a row number, such as 25.");
+}
+
+// v3.5.0 commit 3 (口径 C): the bar that goes from one place of a kind to the next. A place is a cell
+// (a row for the kinds of whole rows); the rows are named when they are not as many.
+const DATA_JUMP_WHOLE_CARD = Lp("这张卡片的全部", "Everything on this card");
+const DATA_JUMP_HANDLED = Lp("这一类都处理了。", "All of these are handled.");
+// The quality page's kinds without a card.
+const DATA_JUMP_KIND_NAMES = Object.freeze({
+  missing: Lp("空值", "Blanks"),
+  outlier: Lp("偏大或偏小的值", "Unusually high or low values"),
+  idDuplicate: Lp("编号重复", "Duplicate IDs")
+});
+
+function formatDataJumpPosition(position, count, rowCount) {
+  return L(
+    `第 ${formatInteger(position)} / ${formatInteger(count)} 处${rowCount === count ? "" : `（${formatInteger(rowCount)} 行）`}`,
+    `${formatInteger(position)} of ${formatInteger(count)}${rowCount === count ? "" : ` (${enCount(rowCount, "row", "rows")})`}`
+  );
+}
+
+// What a screen reader says at a place; field is null for a whole row.
+function formatDataJumpLive(line, field, value, position, count) {
+  return L(
+    `${line === null ? "没有行号的一行" : `第 ${line} 行`}${field === null ? "" : `「${field}」：${value || "（空值）"}`}，第 ${formatInteger(position)} / ${formatInteger(count)} 处`,
+    `${line === null ? "A row without a number" : `Row ${line}`}${field === null ? "" : `, “${field}”: ${value || "(Blank)"}`}, ${formatInteger(position)} of ${formatInteger(count)}`
+  );
+}
+
+// v3.5.0: the 数据 table's own words, read once per draw (Lpick), never per row.
+const DATA_AREA_ROW_HEAD = Lp("行", "Row");
+const DATA_AREA_EXCLUDED_TAG = Lp("不计入", "Excluded");
 
 // The custom analysis's first sentence; nothing left out: the v3.0.1 sentences.
 function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, filtered, currentCount, includedCount, totalCount, excludedCount }) {
@@ -1379,11 +1444,6 @@ function formatCheckupTreatUndoLabel(count) {
 function exclusionUndoLabel(kind) {
   const label = Lpick(EXCLUSION_KIND_LABELS[kind]);
   return L(`撤销：让${label}重新计入分析`, `Undo: count the ${label} in the analysis again`);
-}
-
-// 数据预览 · 42 行 × 9 列, on the folded preview.
-function formatPreviewSize(rowCount, fieldCount) {
-  return L(`${formatInteger(rowCount)} 行 × ${formatInteger(fieldCount)} 列`, `${enCount(rowCount, "row", "rows")} × ${enCount(fieldCount, "column", "columns")}`);
 }
 
 // The field table's search box (v3.0.0 F2), shown for more than 20 fields.

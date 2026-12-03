@@ -16,7 +16,7 @@
       if (language === "en") document.documentElement.setAttribute("data-lang-pending", "");
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=3.4.1">
+  <link rel="stylesheet" href="style.css?v=3.5.0">
   <script src="vendor/papaparse-5.4.1.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"></script>
   <script src="vendor/chart-4.4.1.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"></script>
   <script src="vendor/xlsx-0.20.3.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"></script>
@@ -41,6 +41,7 @@
 
       <nav id="moduleNav" class="module-nav" aria-label="分析模块目录" data-i18n-attr="aria-label=nav.label">
         <a class="active" href="#overviewSection" aria-current="page" data-i18n="nav.overview">体检结果</a>
+        <a href="#dataSection" data-i18n="nav.data">数据</a>
         <a href="#schemaSection" data-i18n="nav.schema">字段配置</a>
         <a href="#qualitySection" data-i18n="nav.quality">数据质量</a>
         <a href="#filterSection" data-i18n="nav.filter">筛选</a>
@@ -246,22 +247,44 @@
           <div id="checkupOthersList" class="checkup-findings-list"></div>
         </section>
         <div id="overviewCards" class="metric-grid hidden"></div>
-        <div class="module-subsection">
-          <details class="preview-details">
-            <summary data-i18n-open="收起" data-i18n-closed="展开" data-i18n-attr="data-i18n-open=details.open data-i18n-closed=details.closed"><h3 class="subsection-title" data-i18n="preview.title">数据预览</h3><span id="previewSize" class="preview-size"></span></summary>
-            <div class="table-wrap" tabindex="0" aria-label="数据预览表，可横向滚动" data-i18n-attr="aria-label=preview.tableWrap">
-              <table id="previewTable" aria-label="数据预览" data-i18n-attr="aria-label=preview.title"></table>
-            </div>
-            <div class="row-pager">
-              <p id="previewPageInfo" class="row-pager-info" aria-live="polite"></p>
-              <div class="row-pager-buttons">
-                <button id="previewFirstPage" class="secondary-button" type="button" disabled data-i18n="pager.first">首页</button>
-                <button id="previewPrevPage" class="secondary-button" type="button" disabled data-i18n="pager.prev">上一页</button>
-                <button id="previewNextPage" class="secondary-button" type="button" disabled data-i18n="pager.next">下一页</button>
-                <button id="previewLastPage" class="secondary-button" type="button" disabled data-i18n="pager.last">末页</button>
-              </div>
-            </div>
-          </details>
+      </section>
+
+      <section id="dataSection" class="section-block">
+        <div class="section-heading">
+          <div class="section-title-line">
+            <h2 id="dataSectionTitle" tabindex="-1" data-i18n="data.title">数据</h2>
+          </div>
+        </div>
+        <p id="dataAreaNote" class="data-area-note"></p>
+        <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span></div>
+        <div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看" data-i18n-attr="aria-label=data.jump">
+          <span id="dataJumpDot" class="sidebar-dot" aria-hidden="true"></span>
+          <strong id="dataJumpKind"></strong>
+          <select id="dataJumpCategory" aria-label="问题类别" data-i18n-attr="aria-label=data.jumpCategory"></select>
+          <span id="dataJumpField"></span>
+          <span id="dataJumpPosition" class="data-jump-position"></span>
+          <span id="dataJumpNote" class="data-jump-note"></span>
+          <span class="data-jump-buttons">
+            <button id="dataJumpPrev" class="secondary-button" type="button" data-i18n="data.jumpPrev">‹ 上一处</button>
+            <button id="dataJumpNext" class="secondary-button" type="button" data-i18n="data.jumpNext">下一处 ›</button>
+            <button id="dataJumpBack" class="secondary-button" type="button" data-i18n="data.jumpBack">回到体检结果</button>
+            <button id="dataJumpClose" class="secondary-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=data.jumpClose">×</button>
+          </span>
+        </div>
+        <div id="dataJumpExclusion" class="problem-rows-exclusion hidden"><p id="dataJumpExclusionText"></p><span id="dataJumpExclusionAction"></span></div>
+        <p id="dataJumpMessage" class="data-jump-message" role="status"></p>
+        <p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>
+        <div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0" aria-label="数据表，可横向和纵向滚动" data-i18n-attr="aria-label=data.tableWrap">
+          <table id="dataTable" class="data-table" aria-label="数据" data-i18n-attr="aria-label=data.title"></table>
+        </div>
+        <div class="row-pager">
+          <p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>
+          <div class="row-pager-buttons">
+            <button id="dataFirstPage" class="secondary-button" type="button" disabled data-i18n="pager.first">首页</button>
+            <button id="dataPrevPage" class="secondary-button" type="button" disabled data-i18n="pager.prev">上一页</button>
+            <button id="dataNextPage" class="secondary-button" type="button" disabled data-i18n="pager.next">下一页</button>
+            <button id="dataLastPage" class="secondary-button" type="button" disabled data-i18n="pager.last">末页</button>
+          </div>
         </div>
       </section>
 
@@ -388,7 +411,7 @@
         </div>
         <div id="placeholderSection" class="module-subsection">
           <h3 class="subsection-title" data-i18n="quality.placeholders">像是空值的写法</h3>
-          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10、分组、筛选选项和编号重复检查。原始数据、数据预览和导出的 CSV 不变。</p>
+          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10、分组、筛选选项和编号重复检查。原始数据、“数据”里显示的值和导出的 CSV 不变。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="placeholderDetails" class="placeholder-details"></div>
           <p id="placeholderMessage" class="placeholder-message" role="status" tabindex="-1"></p>
@@ -689,14 +712,14 @@
     <p><a class="footer-github-link" href="https://github.com/wy-data-30/sheet-checkup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8a9.2 9.2 0 0 0-2.9 17.9c.5.1.6-.2.6-.5v-1.8c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 0 1.6 1 1.6 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.7-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.7s.8-.3 2.8 1a9.5 9.5 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1a3.6 3.6 0 0 1 .1 2.7 3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.8v2.7c0 .4.2.7.7.5A9.2 9.2 0 0 0 12 2.8Z" fill="currentColor"/></svg><span data-i18n="footer.github">GitHub 仓库</span></a></p>
   </footer>
 
-  <script src="parsing.js?v=3.4.1"></script>
-  <script src="profiling.js?v=3.4.1"></script>
-  <script src="format.js?v=3.4.1"></script>
-  <script src="stats.js?v=3.4.1"></script>
-  <script src="quality.js?v=3.4.1"></script>
-  <script src="app.js?v=3.4.1"></script>
-  <script src="importer.js?v=3.4.1"></script>
-  <script src="report.js?v=3.4.1"></script>
-  <script src="script.js?v=3.4.1"></script>
+  <script src="parsing.js?v=3.5.0"></script>
+  <script src="profiling.js?v=3.5.0"></script>
+  <script src="format.js?v=3.5.0"></script>
+  <script src="stats.js?v=3.5.0"></script>
+  <script src="quality.js?v=3.5.0"></script>
+  <script src="app.js?v=3.5.0"></script>
+  <script src="importer.js?v=3.5.0"></script>
+  <script src="report.js?v=3.5.0"></script>
+  <script src="script.js?v=3.5.0"></script>
 </body>
 </html>

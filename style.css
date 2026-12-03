@@ -2079,6 +2079,64 @@ body.has-results .app-sidebar {
   white-space: normal;
 }
 
+/* v3.5.0: a card's second button (查看, to the left) and the row numbers that open the 数据 module. */
+.checkup-card-foot {
+  display: flex;
+  border-top: 1px solid rgba(28, 28, 30, 0.07);
+}
+
+.checkup-cards .checkup-card-foot .checkup-action {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-top: 0;
+  border-left: 1px solid rgba(28, 28, 30, 0.07);
+}
+
+.checkup-cards .checkup-open-data {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px 0 18px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.checkup-cards .checkup-open-data:hover {
+  background: #f5f9ff;
+  color: var(--primary);
+}
+
+.checkup-cards button.checkup-sample-line,
+.data-row-button {
+  min-height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.checkup-cards button.checkup-sample-line {
+  font-weight: 400;
+}
+
+.data-row-button {
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkup-cards button.checkup-sample-line:hover,
+.data-row-button:hover {
+  background: rgba(0, 104, 224, 0.08);
+  color: var(--primary);
+}
+
 .checkup-cards .checkup-action:hover {
   background: #f5f9ff;
   color: var(--primary);
@@ -2107,62 +2165,172 @@ body.has-results .app-sidebar {
   }
 }
 
-/* The data preview in a <details>, folded by default (v3.4.0): its summary is the old heading and
-   the size of the table, on a white card row. */
-.preview-details > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 14px 18px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-card);
-  background: #fff;
-  cursor: pointer;
-  list-style: none;
-}
-
-.preview-size {
+/* v3.5.0: the 数据 module. The table scrolls both ways inside its own box, so the header row (every
+   th is sticky at the top) and the row column (the first cell of a .table-wrap row is sticky at the
+   left) stay put; both have opaque backgrounds. */
+.data-area-note {
+  margin: 0 0 12px;
   color: var(--text-secondary);
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 
-.preview-details > summary::-webkit-details-marker {
+.data-go-to {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.data-go-to input {
+  width: 88px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.data-go-to button {
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.data-go-to-message {
+  color: var(--text-secondary);
+}
+
+/* v3.5.0 commit 3: the bar from one place of a kind to the next. */
+.data-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+}
+
+.data-jump.hidden,
+.data-jump .hidden {
   display: none;
 }
 
-.preview-details > summary::after {
-  color: var(--primary);
-  /* v3.2.0: the words are in index.html (data-i18n-open / data-i18n-closed), in either language. */
-  content: attr(data-i18n-open);
-  font-size: 13px;
+.data-jump strong {
+  font-weight: 600;
+}
+
+.data-jump select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.data-jump-position {
+  font-variant-numeric: tabular-nums;
+}
+
+.data-jump-note {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.data-jump-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-left: auto;
 }
 
-.preview-details:not([open]) > summary::after {
-  content: attr(data-i18n-closed);
+.data-jump-buttons button {
+  min-height: 30px;
+  font-size: 13px;
 }
 
-/* v3.4.0: the chevron after the word (order puts the ::before last in the flex row). */
-.preview-details > summary::before {
-  order: 1;
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin: 3px 2px 0 2px;
-  border-right: 1.8px solid var(--primary);
-  border-bottom: 1.8px solid var(--primary);
-  content: "";
-  transform: translateY(-2px) rotate(-135deg);
+.data-jump-message {
+  margin: 0 0 12px;
+  font-size: 13px;
 }
 
-.preview-details:not([open]) > summary::before {
-  transform: translateY(-2px) rotate(45deg);
+.data-jump-message:empty {
+  display: none;
 }
 
-.preview-details > summary .subsection-title {
-  margin: 0;
+.data-table-wrap {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.data-table td {
+  max-width: 30em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-table .data-line,
+.data-table .data-line-head {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A row left out of the analysis: gray, the row cell too (it covers the cells under it). */
+.data-table tr.is-excluded td {
+  background: #f2f2f4;
+  color: var(--text-secondary);
+}
+
+/* The open bar's places, the cells or rows of its kind: a light tint of the kind's color (the dot's,
+   9 to 13 percent on white, as light as keeps the text's contrast), opaque because the row cell covers
+   others; a kind without a color is gray. The primary blue is only the place the bar is on. */
+.data-table { --data-tint: #f1f1f1; }
+.data-table[data-kind="suspectedTotal"] { --data-tint: #eeeefb; }
+.data-table[data-kind="duplicateRows"] { --data-tint: #f6ecfb; }
+.data-table[data-kind="formulaError"] { --data-tint: #faede8; }
+.data-table[data-kind="conversion"] { --data-tint: #ffeaee; }
+.data-table[data-kind="placeholder"] { --data-tint: #e5f2f4; }
+.data-table[data-kind="dateStyle"] { --data-tint: #f6f0e6; }
+.data-table[data-kind="lookAlike"] { --data-tint: #e4f3e8; }
+.data-table[data-kind="parseWarnings"] { --data-tint: #f3efea; }
+
+.data-table td.is-problem,
+.data-table tr.is-problem-row td {
+  background: var(--data-tint);
+}
+
+.data-table td.is-current {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.data-table tr.is-current-row td {
+  box-shadow: inset 0 2px 0 var(--primary), inset 0 -2px 0 var(--primary);
+}
+
+/* The row 跳到第 N 行 found, for a second: inset shadows, so a row cell stays opaque. */
+.data-table tr.is-flash td {
+  animation: data-row-flash 1s ease-out;
+}
+
+@keyframes data-row-flash {
+  0%, 35% { box-shadow: inset 0 0 0 100px rgba(0, 104, 224, 0.14); }
+  100% { box-shadow: inset 0 0 0 100px rgba(0, 104, 224, 0); }
+}
+
+.data-table .data-excluded-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(28, 28, 30, 0.08);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* Quality subsection notes: the first line, then 展开 / 收起 (the whole text stays in the page). */
@@ -2269,7 +2437,6 @@ table {
   min-width: 500px;
 }
 
-#previewTable td,
 #problemRowsTable td {
   max-width: 30em;
   overflow: hidden;
@@ -3165,6 +3332,28 @@ td.cell-problem {
     top: 0;
     z-index: 1;
     background: #fafafb;
+  }
+
+  /* v3.5.0: the bar is one row when everything fits; else the note and the buttons go to a second one
+     (the note leaves the buttons their room there). Next to the card's name the select only has to
+     show 这张卡片的全部. */
+  .data-jump .data-jump-note {
+    flex: 1 1 auto;
+    max-width: calc(100% - 350px);
+  }
+
+  .data-jump .data-jump-note:empty {
+    display: none;
+  }
+
+  .data-jump strong:not(:empty) + select {
+    width: 190px;
+  }
+
+  /* v3.5.0: nine links; the navigation's own row (below 641 px the strip scrolls) needs these 18 px
+     in English. One row keeps its 12 px. */
+  body.has-results.nav-wrap .module-nav a {
+    padding: 0 11px;
   }
 
   /* v3.4.0 commit 8: an 其他发现 row stays one line of three parts: the title and the note wrap
@@ -4294,13 +4483,10 @@ select:focus-visible,
     break-inside: avoid;
   }
 
-  /* v3.4.0: the preview is folded on screen; the printout has the table, as before. */
-  details.preview-details::details-content {
-    content-visibility: visible;
-  }
-
-  details.preview-details > :not(summary) {
-    display: block;
+  /* v3.5.0: the 数据 table scrolls in its own box on screen; the printout has the whole page of rows. */
+  .data-table-wrap {
+    max-height: none;
+    overflow: visible;
   }
 
   .checkup-segment {
@@ -4314,6 +4500,7 @@ select:focus-visible,
   .checkup-segment:not([data-kind="clean"]):hover { transform: none; }
   .checkup-card.is-flash { animation: none; border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
   .checkup-cards .checkup-action:hover::after { transform: rotate(45deg); }
+  .data-table tr.is-flash td { animation: none; }
 
   *,
   *::before,
