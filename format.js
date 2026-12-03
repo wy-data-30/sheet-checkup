@@ -675,7 +675,7 @@ const CHECKUP_FINDING_NAMES = Object.freeze({
 });
 // The bar's two buttons, and over the columns of a finding about whole columns.
 const DATA_JUMP_STEPS = Lp(["‹ 上一处", "下一处 ›"], ["‹ Previous", "Next ›"]);
-const DATA_JUMP_COLUMN_STEPS = Lp(["‹ 上一列", "下一列 ›"], ["‹ Previous column", "Next column ›"]);
+const DATA_JUMP_COLUMN_STEPS = Lp(["‹ 上一列", "下一列 ›"], ["‹ Previous", "Next ›"]);
 const DATA_JUMP_FINDING_GONE = Lp("这一条已经没有了。", "This finding is gone.");
 
 function formatDataJumpColumn(position, count) {

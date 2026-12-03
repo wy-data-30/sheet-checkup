@@ -2155,9 +2155,9 @@ function listDataJumpColumns(finding) {
   return state.fields.filter((field) => named.has(field));
 }
 
-// The words of such a finding; of one of its columns (the title a finding of that column alone has).
-function dataJumpColumnWords(finding, field = null) {
-  const one = (list) => (list && field !== null ? list.filter((entry) => (entry.field ?? entry) === field) : list);
+// The words of one of its columns: those a finding of that column alone has.
+function dataJumpColumnWords(finding, field) {
+  const one = (list) => list && list.filter((entry) => (entry.field ?? entry) === field);
   // blanksBelow: the note's 下面的空值不算它 is about the first screen's list.
   return CHECKUP_FINDING_WORDS[finding.kind]({ ...finding, fields: one(finding.fields), items: one(finding.items), blanksBelow: false });
 }
@@ -2287,7 +2287,7 @@ function renderDataJump() {
   dom.dataJumpDot.classList.toggle("hidden", !cardName && !findingName && !columnCount);
   dom.dataJumpDot.dataset.kind = cardName ? kind : "";
   const showName = Boolean(jump) && !jump.columns && (!item || !jump.category);
-  const columnWords = columnCount ? dataJumpColumnWords(columnFinding) : null;
+  const columnWords = columnCount ? dataJumpColumnWords(columnFinding, jump.columns[jump.position]) : null;
   dom.dataJumpKind.textContent = showName ? Lpick(findingName || cardName || DATA_JUMP_KIND_NAMES[kind]) : columnWords ? columnWords.title : "";
   dom.dataJumpCategory.classList.toggle("hidden", !item);
   [dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item && columnCount < 2));
@@ -2299,10 +2299,11 @@ function renderDataJump() {
       + (jump.finding && jump.finding.kind === "labelMismatch" ? [] : state.problemCategories).map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
     : "";
   dom.dataJumpCategory.value = item && chosen >= 0 ? String(chosen) : "";
-  const shownField = columnCount > 1 ? jump.columns[jump.position] : item ? item.field : null;
-  dom.dataJumpField.textContent = shownField !== null ? L(`「${shownField}」`, `“${shownField}”`) : "";
+  dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
   if (jump && jump.columns) dom.dataJumpPosition.textContent = columnCount > 1 ? formatDataJumpColumn(jump.position + 1, columnCount) : columnCount ? "" : Lpick(DATA_JUMP_FINDING_GONE);
   else dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
+  // Over columns the title has the column's name: what has no words takes no room in the bar either.
+  [dom.dataJumpField, dom.dataJumpPosition].forEach((element) => element.classList.toggle("hidden", Boolean(jump && jump.columns) && !element.textContent));
   dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : columnWords ? `· ${columnWords.note}` : "";
   dom.dataJumpPrev.disabled = !(item || columnCount) || jump.position === 0;
   dom.dataJumpNext.disabled = !(item || columnCount) || jump.position === (jump.columns || jump.items).length - 1;

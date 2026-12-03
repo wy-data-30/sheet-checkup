@@ -17119,14 +17119,14 @@ test("v3.5.1 columns: each kind of finding about whole columns opens the data mo
   assert.equal(/CHECKUP_FINDING_TARGETS|scrollIntoView\?\.\(\{ block: "start" \}\)/.test(repoFile("app.js")), false, "no finding goes to the quality page");
 });
 
-test("v3.5.1 columns: the bar says the finding's title and note, with several columns the one it is on and its ordinal; in both languages", () => {
+test("v3.5.1 columns: the bar says the title and note the column it is on has alone, with several columns its ordinal; in both languages", () => {
   const scope = commitWholeColumns();
   const bar = () => { const { kind, field, position, note, live } = jumpBar(scope); return [kind, field, position, note, live]; };
   clickFinding(scope, "emptyColumns");
-  assert.deepEqual(bar(), ["「备注」「附注」整列为空", "「备注」", "第 1 / 2 列", "· 60 行都没有填", "「备注」整列为空，第 1 / 2 列"]);
+  assert.deepEqual(bar(), ["「备注」整列为空", "", "第 1 / 2 列", "· 60 行都没有填", "「备注」整列为空，第 1 / 2 列"]);
   assert.deepEqual(shownSteps(scope), [[false, "‹ 上一列", true], [false, "下一列 ›", false]]);
   scope.evaluate("stepDataJump(1)");
-  assert.deepEqual(bar(), ["「备注」「附注」整列为空", "「附注」", "第 2 / 2 列", "· 60 行都没有填", "「附注」整列为空，第 2 / 2 列"]);
+  assert.deepEqual(bar(), ["「附注」整列为空", "", "第 2 / 2 列", "· 60 行都没有填", "「附注」整列为空，第 2 / 2 列"]);
   assert.deepEqual(shownSteps(scope), [[false, "‹ 上一列", false], [false, "下一列 ›", true]]);
   assert.deepEqual(markedColumn(scope).heads, ["附注"]);
   scope.evaluate("stepDataJump(1)");
@@ -17134,17 +17134,20 @@ test("v3.5.1 columns: the bar says the finding's title and note, with several co
   scope.evaluate("stepDataJump(-1); stepDataJump(-1)");
   assert.equal(columnJump(scope).position, 0);
   clickFinding(scope, "constant");
-  assert.deepEqual(bar(), ["2 列整列只有一个值", "「来源」", "第 1 / 2 列", "· 「来源」「币种」", "「来源」整列只有一个值「网站」，第 1 / 2 列"]);
+  assert.deepEqual(bar(), ["「来源」整列只有一个值「网站」", "", "第 1 / 2 列", "· 每一行都一样", "「来源」整列只有一个值「网站」，第 1 / 2 列"]);
+  scope.evaluate("stepDataJump(1)");
+  assert.deepEqual(bar(), ["「币种」整列只有一个值「CNY」", "", "第 2 / 2 列", "· 另有 5 行是空值", "「币种」整列只有一个值「CNY」，第 2 / 2 列"]);
+  scope.evaluate("stepDataJump(-1)");
+  assert.deepEqual(bar().slice(0, 4), ["「来源」整列只有一个值「网站」", "", "第 1 / 2 列", "· 每一行都一样"]);
   clickFinding(scope, "numericLooking");
   assert.deepEqual(bar(), ["「评分」大多是数字，但按文本算", "", "", "· 60 个值里有 42 个能读成数字", "「评分」大多是数字，但按文本算，第 1 / 1 列"]);
   clickFinding(scope, "unitConflict");
-  assert.deepEqual(bar().slice(0, 3), ["2 列里有几种单位", "「重量」", "第 1 / 2 列"]);
-  assert.equal(bar()[4], "「重量」里有几种单位，第 1 / 2 列");
+  assert.deepEqual(bar(), ["「重量」里有几种单位", "", "第 1 / 2 列", "· 吨、kg，没有按单位读取", "「重量」里有几种单位，第 1 / 2 列"]);
   scope.evaluate('setInterfaceLanguage("en"); stepDataJump(1)');
-  assert.deepEqual(bar(), ["2 columns mix units", "“长度”", "Column 2 of 2", "· “重量” and “长度”", "“长度” mixes units, column 2 of 2"]);
-  assert.deepEqual(shownSteps(scope), [[false, "‹ Previous column", false], [false, "Next column ›", true]]);
+  assert.deepEqual(bar(), ["“长度” mixes units", "", "Column 2 of 2", "· mm, cm, so no unit is applied", "“长度” mixes units, column 2 of 2"]);
+  assert.deepEqual(shownSteps(scope), [[false, "‹ Previous", false], [false, "Next ›", true]]);
   clickFinding(scope, "emptyColumns");
-  assert.deepEqual([bar()[0], bar()[4]], ["“备注” and “附注” are blank in every row", "“备注” is blank in every row, column 1 of 2"]);
+  assert.deepEqual([bar()[0], bar()[4]], ["“备注” is blank in every row", "“备注” is blank in every row, column 1 of 2"]);
   // Places again: the buttons say so again, in the language.
   clickFinding(scope, "blanks");
   assert.deepEqual(shownSteps(scope).map(([hidden, text]) => [hidden, text]), [[false, "‹ Previous"], [false, "Next ›"]]);
@@ -17164,6 +17167,33 @@ test("v3.5.1 columns: one column only, and the title row of messy.csv", async ()
   assert.equal(jumpBar(messy).kind, "“备注” is blank in every row");
   messy.evaluate("stepDataJump(1); stepDataJump(-1)");
   assert.equal(columnJump(messy).position, 0);
+});
+
+test("v3.5.1 columns: over columns the words the bar does not have take no room; over places they are as they were", () => {
+  const scope = commitWholeColumns();
+  // [the column's name hidden, the ordinal hidden]
+  const words = () => ["dataJumpField", "dataJumpPosition"].map((id) => isHidden(scope, id));
+  clickFinding(scope, "numericLooking");
+  assert.deepEqual([jumpBar(scope).field, jumpBar(scope).position, ...words()], ["", "", true, true]);
+  scope.evaluate('setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
+  assert.deepEqual(words(), [true, true]);
+  clickFinding(scope, "emptyColumns");
+  assert.deepEqual(words(), [true, false]);
+  scope.evaluate('stageFieldTypeChange("附注", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual([columnJump(scope).columns.length, ...words()], [1, true, true]);
+  // The finding gone: its sentence is in the ordinal's place.
+  scope.evaluate('stageFieldTypeChange("备注", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual([jumpBar(scope).position, ...words()], ["这一条已经没有了。", true, false]);
+  scope.evaluate("restoreAutomaticFieldTypes(); closeDataJump()");
+  clickFinding(scope, "numericLooking");
+  clickFinding(scope, "blanks");
+  assert.equal(jumpBar(scope).field, "「币种」");
+  assert.deepEqual(words(), [false, false]);
+  // Whole rows have no column: as before, the words stay in their place.
+  const twice = commitWholeColumns([...wholeColumnRows(), wholeColumnRows()[0]]);
+  clickFinding(twice, "numericLooking");
+  assert.equal(twice.evaluate('openDataJump({ cardKind: "duplicateRows" })'), true);
+  assert.deepEqual([textOf(twice, "dataJumpField"), isHidden(twice, "dataJumpField"), isHidden(twice, "dataJumpPosition")], ["", false, false]);
 });
 
 test("v3.5.1 columns: 回到体检结果 goes to the finding and flashes it; × closes; pages keep the column marked", () => {
@@ -17227,7 +17257,7 @@ test("v3.5.1 columns: the head has the blue outline, the column the gray of no k
   const scope = createScriptContext();
   assert.deepEqual(JSON.parse(scope.evaluate('(() => { const read = () => [Lpick(DATA_JUMP_STEPS), Lpick(DATA_JUMP_COLUMN_STEPS), Lpick(DATA_JUMP_FINDING_GONE), formatDataJumpColumn(1, 3)]; const zh = read(); setInterfaceLanguage("en"); return JSON.stringify([zh, read()]); })()')), [
     [["‹ 上一处", "下一处 ›"], ["‹ 上一列", "下一列 ›"], "这一条已经没有了。", "第 1 / 3 列"],
-    [["‹ Previous", "Next ›"], ["‹ Previous column", "Next column ›"], "This finding is gone.", "Column 1 of 3"]
+    [["‹ Previous", "Next ›"], ["‹ Previous", "Next ›"], "This finding is gone.", "Column 1 of 3"]
   ]);
   // The static buttons say the same.
   assert.match(indexHtmlSource(), />‹ 上一处<\/button>[\s\S]*?>下一处 ›<\/button>/);
