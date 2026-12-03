@@ -1574,6 +1574,7 @@ function buildCheckupOtherData() {
     findings.push({
       kind: "blanks",
       count: blankCount,
+      fields: blankProfiles.map((profile) => profile.field),
       totalLines: onTotals.cells === blankCount ? onTotals.withBlanks.sort((a, b) => a - b).map(checkupLineOf).filter((line) => line !== null) : null,
       top
     });
@@ -1615,7 +1616,7 @@ function buildCheckupOtherData() {
   const checked = state.profiles.some((profile) => profile.typeKey === "numeric");
   const unmatched = checked ? (state.suspectedTotalLabelIndexes || []).filter((index) => !totalSet.has(index)).sort((a, b) => a - b) : [];
   if (unmatched.length) {
-    findings.push({ kind: "labelMismatch", count: unmatched.length, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT) });
+    findings.push({ kind: "labelMismatch", count: unmatched.length, indexes: unmatched, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT) });
   }
   if (qualityOf("constantFields").length) {
     findings.push({ kind: "constant", fields: qualityOf("constantFields").map((item) => ({ field: item.field, value: item.value, missingCount: item.missingCount })) });
@@ -1643,11 +1644,9 @@ function buildCheckupCheckedData(summary) {
   };
 }
 
-// Where each finding goes on the quality page: the element its subsection holds.
+// Where each finding about whole columns goes on the quality page: the element its subsection holds.
 const CHECKUP_FINDING_TARGETS = Object.freeze({
-  idDuplicate: "idDuplicateDetails", emptyColumns: "qualityTable", blanks: "qualityTable", maybe: "placeholderDetails",
-  outliers: "outlierTable", labelMismatch: "suspectedTotalDetails", constant: "constantFieldDetails",
-  numericLooking: "numericLookingDetails", unitConflict: "numberConversionDetails"
+  emptyColumns: "qualityTable", constant: "constantFieldDetails", numericLooking: "numericLookingDetails", unitConflict: "numberConversionDetails"
 });
 
 function renderCheckupOthers(summary) {
@@ -1673,12 +1672,17 @@ function renderCheckupChecked(summary) {
   )).join("") : "";
 }
 
-// A finding goes to its subsection of the quality page: scrolled to the top, its title focused.
+// v3.5.1: a finding with places opens the bar of the 数据 module; one about whole columns goes to its
+// subsection of the quality page: scrolled to the top, its title focused.
 function handleCheckupFindingClick(event) {
   const button = event.target.closest("button[data-checkup-finding]");
   if (!button) return;
   const finding = (state.checkupOthers || [])[Number(button.dataset.checkupFinding)];
   if (!finding) return;
+  if (CHECKUP_FINDING_NAMES[finding.kind]) {
+    openDataJump({ finding });
+    return;
+  }
   showModule("qualitySection");
   let element = document.getElementById(CHECKUP_FINDING_TARGETS[finding.kind]);
   let heading = null;
@@ -2156,22 +2160,54 @@ function clearDataGoTo() {
 // The kinds whose place is a whole row.
 const DATA_JUMP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
 
+// The finding a bar was opened from, as it is now: the same kind (and ID column), or null.
+function findDataJumpFinding(jump) {
+  return jump.finding ? (state.checkupOthers || []).find((item) => item.kind === jump.finding.kind && item.field === jump.finding.field) || null : null;
+}
+
+// The quality categories a finding's cells are in (口径 B1), none for 写着合计或小计, which is rows.
+function dataJumpFindingCategories(finding) {
+  switch (finding?.kind) {
+    case "idDuplicate": return [{ kind: "idDuplicate", field: finding.field }];
+    case "blanks": return finding.fields.map((field) => ({ kind: "missing", field }));
+    case "maybe": return finding.entries.map(({ field, key }) => ({ kind: "placeholder", field, key }));
+    case "outliers": return finding.parts.map(({ field }) => ({ kind: "outlier", field }));
+    default: return [];
+  }
+}
+
+// The rows a category's quality list has (listProblemRows()), with the cell that list points at. A
+// whole row is one place, however many entries it has.
+function listDataJumpCategoryItems(category) {
+  const list = listProblemRows(category);
+  const wholeRow = DATA_JUMP_ROW_KINDS.has(category.kind);
+  const field = !wholeRow && HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
+  const seen = new Set();
+  return (list ? list.items : []).filter((item) => {
+    if (item.index === null || seen.has(item.index)) return false;
+    seen.add(item.index);
+    return true;
+  }).map((item) => ({ index: item.index, field: wholeRow ? null : item.highlightField ?? field }));
+}
+
 // The places of a bar, in row order, then in the order of the columns: everything on a card is the
 // cells the checkup counted (state.checkupSummary, contract 28; a whole-row kind's cells have no
-// field); a category is the rows its quality list has (listProblemRows()), with the cell that list
-// points at. A whole row is one place, however many entries it has.
-function buildDataJumpItems(cardKind, category) {
+// field); a category is listDataJumpCategoryItems(); v3.5.1: a finding is all of its categories', each
+// cell once, or its rows.
+function buildDataJumpItems(cardKind, category, finding = null) {
   let items;
   if (category) {
-    const list = listProblemRows(category);
-    const wholeRow = DATA_JUMP_ROW_KINDS.has(category.kind);
-    const field = !wholeRow && HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
+    items = listDataJumpCategoryItems(category);
+  } else if (finding) {
     const seen = new Set();
-    items = (list ? list.items : []).filter((item) => {
-      if (item.index === null || seen.has(item.index)) return false;
-      seen.add(item.index);
-      return true;
-    }).map((item) => ({ index: item.index, field: wholeRow ? null : item.highlightField ?? field }));
+    items = finding.kind === "labelMismatch"
+      ? finding.indexes.map((index) => ({ index, field: null }))
+      : dataJumpFindingCategories(finding).flatMap(listDataJumpCategoryItems).filter((item) => {
+        const key = JSON.stringify([item.index, item.field]);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
   } else {
     items = (state.checkupSummary?.kinds.find((item) => item.kind === cardKind)?.cells || []).map(({ index, field }) => ({ index, field }));
   }
@@ -2179,9 +2215,9 @@ function buildDataJumpItems(cardKind, category) {
   return items.sort((a, b) => a.index - b.index || (columns.get(a.field) ?? -1) - (columns.get(b.field) ?? -1));
 }
 
-// The places of state.dataJump from its card or category, with their marks, and its position.
+// The places of state.dataJump from its card, finding or category, with their marks, and its position.
 function takeDataJumpItems(jump) {
-  jump.items = buildDataJumpItems(jump.cardKind, jump.category);
+  jump.items = buildDataJumpItems(jump.cardKind, jump.category, findDataJumpFinding(jump));
   jump.marks = new Map();
   jump.items.forEach(({ index, field }) => {
     if (field === null) jump.marks.set(index, null);
@@ -2198,10 +2234,10 @@ function refreshDataJump() {
   if (state.dataJump) takeDataJumpItems(state.dataJump);
 }
 
-// Opens the bar in the 数据 module: everything on a card (cardKind), or a problem category; at the
-// place of index (and field) when given, else the first. False, with nothing changed, without a place.
-function openDataJump({ cardKind = null, category = null, index = null, field } = {}) {
-  const jump = { cardKind, category: category && { kind: category.kind, field: category.field, key: category.key }, wanted: 0 };
+// Opens the bar in the 数据 module: everything on a card (cardKind) or in a finding of 其他发现 (kept as
+// its kind and ID column: a rebuild makes the findings again), or a problem category; at the place of index (and field) when given, else the first. False, with nothing changed, without a place.
+function openDataJump({ cardKind = null, finding = null, category = null, index = null, field } = {}) {
+  const jump = { cardKind, finding: finding && { kind: finding.kind, field: finding.field }, category: category && { kind: category.kind, field: category.field, key: category.key }, wanted: 0 };
   takeDataJumpItems(jump);
   if (!jump.items.length) return false;
   if (index !== null) {
@@ -2216,16 +2252,17 @@ function openDataJump({ cardKind = null, category = null, index = null, field } 
   return true;
 }
 
-// The kind the bar is about now.
+// The kind the bar is about now. A finding's own kinds have no color.
 function dataJumpKind(jump) {
-  return jump.category ? jump.category.kind : jump.cardKind;
+  if (jump.category) return jump.category.kind;
+  return jump.finding ? jump.finding.kind : jump.cardKind;
 }
 
 // The note the problem-row viewer has for a place (the group of a repeated row, why a row was read with
 // a question): from the category's own list, listed once per category and language, when shown.
 function dataJumpNote(jump, item) {
-  const category = jump.category || state.problemCategories.find((entry) => entry.kind === jump.cardKind
-    && (DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(state.rows[item.index][item.field])))));
+  const listed = jump.finding ? dataJumpFindingCategories(findDataJumpFinding(jump)) : state.problemCategories.filter((entry) => entry.kind === jump.cardKind);
+  const category = jump.category || listed.find((entry) => DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(state.rows[item.index][item.field]))));
   if (!category) return "";
   if (!jump.notes) jump.notes = new Map();
   const id = JSON.stringify([category.kind, category.field, category.key]);
@@ -2245,16 +2282,18 @@ function renderDataJump() {
   dom.dataJumpBar.classList.toggle("hidden", !jump);
   const item = jump ? jump.items[jump.position] : null;
   const kind = jump ? dataJumpKind(jump) : null;
-  const cardName = kind && CHECKUP_KIND_NAMES[kind];
-  dom.dataJumpDot.classList.toggle("hidden", !cardName);
+  const findingName = jump && jump.finding && !jump.category ? CHECKUP_FINDING_NAMES[kind] : null;
+  const cardName = kind && !findingName && CHECKUP_KIND_NAMES[kind];
+  dom.dataJumpDot.classList.toggle("hidden", !cardName && !findingName);
   dom.dataJumpDot.dataset.kind = cardName ? kind : "";
   const showName = Boolean(jump) && (!item || !jump.category);
-  dom.dataJumpKind.textContent = showName ? Lpick(cardName || DATA_JUMP_KIND_NAMES[kind]) : "";
+  dom.dataJumpKind.textContent = showName ? Lpick(findingName || cardName || DATA_JUMP_KIND_NAMES[kind]) : "";
   [dom.dataJumpCategory, dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item));
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
+  const whole = jump && jump.finding ? DATA_JUMP_WHOLE_FINDING : DATA_JUMP_WHOLE_CARD;
   dom.dataJumpCategory.innerHTML = item
-    ? (jump.cardKind ? `<option value=""${chosen < 0 ? " selected" : ""}>${escapeHtml(Lpick(DATA_JUMP_WHOLE_CARD))}</option>` : "")
-      + state.problemCategories.map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
+    ? (jump.cardKind || jump.finding ? `<option value=""${chosen < 0 ? " selected" : ""}>${escapeHtml(Lpick(whole))}</option>` : "")
+      + (jump.finding && jump.finding.kind === "labelMismatch" ? [] : state.problemCategories).map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
     : "";
   dom.dataJumpCategory.value = item && chosen >= 0 ? String(chosen) : "";
   dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
@@ -2298,20 +2337,29 @@ function stepDataJump(step) {
   locateDataJump();
 }
 
-// The bar's category select: "" is everything on the card, else an index into state.problemCategories.
+// The bar's category select: "" is everything on the card or in the finding, else an index into state.problemCategories.
 function selectDataJumpCategory(value) {
   const jump = state.dataJump;
   if (!jump) return;
   const category = value === "" ? null : state.problemCategories[Number(value)];
-  if (value === "" ? !jump.cardKind : !category) return;
-  openDataJump({ cardKind: jump.cardKind, category });
+  if (value === "" ? !jump.cardKind && !jump.finding : !category) return;
+  openDataJump({ cardKind: jump.cardKind, finding: jump.finding, category });
 }
 
-// 回到体检结果: the first screen, at the kind's card, flashing; at its top when the card is not there.
+// 回到体检结果: the first screen, at the kind's card or the finding, flashing; at its top when that is
+// not there.
 function backFromDataJump() {
   const jump = state.dataJump;
   const kind = jump && (jump.cardKind || dataJumpKind(jump));
   showModule("overviewSection");
+  if (jump && jump.finding) {
+    const position = (state.checkupOthers || []).indexOf(findDataJumpFinding(jump));
+    const line = position < 0 ? null : dom.checkupOthersList.querySelector?.(`[data-checkup-finding="${position}"]`);
+    if (!line) return;
+    line.scrollIntoView({ block: "start" });
+    flashCheckupCard(line);
+    return;
+  }
   const card = kind && state.checkupSummary?.kinds.some((item) => item.kind === kind) ? document.getElementById(`checkupCard-${kind}`) : null;
   if (!card) return;
   card.scrollIntoView({ block: "start" });

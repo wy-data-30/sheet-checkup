@@ -14092,10 +14092,11 @@ test("v3.4.0 also noticed: rows left out of the analysis are in no finding", asy
   assert.equal(findingsOf(orders).some((line) => line.includes("不计入分析")), false);
 });
 
-test("v3.4.0 also noticed: each finding goes to its subsection of the quality page", async () => {
+test("v3.4.0 also noticed: each finding goes to the data module (with places, v3.5.1) or to its subsection of the quality page", async () => {
   const html = indexHtmlSource();
   const targets = JSON.parse(createScriptContext().evaluate("JSON.stringify(CHECKUP_FINDING_TARGETS)"));
-  assert.deepEqual(Object.keys(targets), ["idDuplicate", "emptyColumns", "blanks", "maybe", "outliers", "labelMismatch", "constant", "numericLooking", "unitConflict"]);
+  assert.deepEqual(Object.keys(targets), ["emptyColumns", "constant", "numericLooking", "unitConflict"]);
+  assert.deepEqual(JSON.parse(createScriptContext().evaluate("JSON.stringify(Object.keys(CHECKUP_FINDING_NAMES))")), ["idDuplicate", "blanks", "maybe", "outliers", "labelMismatch"]);
   for (const [kind, id] of Object.entries(targets)) {
     // The element sits in a quality subsection with its own title before it.
     const at = html.indexOf(`id="${id}"`);
@@ -14106,6 +14107,10 @@ test("v3.4.0 also noticed: each finding goes to its subsection of the quality pa
   }
   const messy = await importCheckupFixture("messy.csv");
   messy.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "5" } }) } })`);
+  assert.equal(messy.context.document.body.dataset.module, "dataSection");
+  assert.deepEqual([jumpState(messy).items.length, jumpBar(messy).kind], [5, "写着合计或小计"]);
+  assert.equal(messy.evaluate("state.checkupOthers[1].kind"), "emptyColumns");
+  messy.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "1" } }) } })`);
   assert.equal(messy.context.document.body.dataset.module, "qualitySection");
   assert.match(repoFile("script.js"), /dom\.checkupOthersList\.addEventListener\("click", handleCheckupFindingClick\);/);
   // Phones: two lines each, the tag left out (F7).
@@ -16854,4 +16859,219 @@ test("v3.5.1 charts: without Chart.js, and without a column to draw, the sentenc
   assert.deepEqual(chartEmpty(scope, "dateTrendChart"), { text: "该字段没有认得出的日期", hidden: false });
   scope.evaluate('dom.categoryChartField.value = "组"; showModule("chartsSection")');
   assert.equal(made.length, 1);
+});
+// ---- v3.5.1 commit 2: the findings with places open the bar of the data module (口径 B) ----
+const clickFinding = (scope, kind) => {
+  const position = scope.evaluate(`state.checkupOthers.findIndex((item) => item.kind === ${JSON.stringify(kind)})`);
+  scope.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "${position}" } }) } })`);
+  return position;
+};
+const jumpOptions = (scope) => [...scope.elements.get("dataJumpCategory").innerHTML.matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map(([, value, selected, text]) => [value, Boolean(selected), text]);
+// What a finding says it has, and its places worked out from the quality lists (口径 B1), nothing of the bar's code.
+const findingPlaces = (scope, position) => {
+  const finding = JSON.parse(scope.evaluate(`JSON.stringify(state.checkupOthers[${position}])`));
+  const list = (category) => JSON.parse(scope.evaluate(`JSON.stringify(listProblemRows(${JSON.stringify(category)}).items.map((item) => item.index))`)).map((index) => [index, category.field]);
+  const sum = (items) => items.reduce((total, item) => total + item.count, 0);
+  const total = new Set(JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotals.map((item) => item.index))")));
+  const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
+  const of = {
+    idDuplicate: () => [JSON.parse(scope.evaluate(`JSON.stringify(qualityOf("idDuplicateRowIndexes").get(${JSON.stringify(finding.field)}).length)`)), list({ kind: "idDuplicate", field: finding.field })],
+    blanks: () => [finding.count, JSON.parse(scope.evaluate("JSON.stringify(getQualityProfiles().filter((profile) => profile.missingCount > 0 && !(profile.typeKey !== 'ignore' && profile.missingCount === getQualityRowCount())).map((profile) => profile.field))")).flatMap((field) => list({ kind: "missing", field }))],
+    maybe: () => [sum(finding.entries), finding.entries.flatMap(({ field, key }) => list({ kind: "placeholder", field, key }))],
+    outliers: () => [sum(finding.parts), finding.parts.flatMap(({ field }) => list({ kind: "outlier", field }))],
+    labelMismatch: () => [finding.count, JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotalLabelIndexes)")).filter((index) => !total.has(index)).map((index) => [index, null])]
+  }[finding.kind];
+  if (!of) return null;
+  const [count, cells] = of();
+  const unique = [...new Map(cells.map((cell) => [JSON.stringify(cell), cell])).values()];
+  return { kind: finding.kind, count, cells: unique.sort((a, b) => a[0] - b[0] || fields.indexOf(a[1]) - fields.indexOf(b[1])) };
+};
+
+test("v3.5.1 findings: every finding with places opens the bar at as many cells as it says, in row then column order, with nothing left out and with rows left out", async () => {
+  const seen = {};
+  for (const file of JUMP_FILES) {
+    const scope = await importRepoFile(file, { language: "zh" });
+    for (const step of ["", "left out"]) {
+      if (step) scope.evaluate('["suspectedTotal", "duplicateRows"].forEach((kind) => setRowExclusion(kind, true))');
+      const count = scope.evaluate("(state.checkupOthers || []).length");
+      for (let position = 0; position < count; position += 1) {
+        const expected = findingPlaces(scope, position);
+        if (!expected) continue;
+        const where = `${file} ${step} ${expected.kind}`;
+        seen[expected.kind] = (seen[expected.kind] || 0) + 1;
+        assert.equal(expected.cells.length, expected.count, where);
+        scope.evaluate('showModule("overviewSection")');
+        scope.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "${position}" } }) } })`);
+        assert.equal(scope.context.document.body.dataset.module, "dataSection", where);
+        const jump = jumpState(scope);
+        assert.deepEqual(jump.items.map(({ index, field }) => [index, field]), expected.cells, where);
+        const rows = new Set(expected.cells.map(([index]) => index)).size;
+        assert.equal(jumpBar(scope).position, `第 1 / ${expected.count} 处${rows === expected.count ? "" : `（${rows} 行）`}`, where);
+        if (expected.cells.length > 1) {
+          scope.evaluate("stepDataJump(1)");
+          const [index, field] = expected.cells[1];
+          assert.deepEqual(markedCells(scope).current, [`${index}:${field === null ? "row" : scope.evaluate(`state.fields.indexOf(${JSON.stringify(field)})`)}`], where);
+        }
+      }
+    }
+  }
+  assert.deepEqual(Object.keys(seen).sort(), ["blanks", "idDuplicate", "labelMismatch", "maybe", "outliers"]);
+});
+
+test("v3.5.1 findings: an entirely blank column is not in 空值, an ignored column with blanks is; a cell is one place", async () => {
+  const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  clickFinding(messy, "blanks");
+  assert.equal(jumpState(messy).items.length, 23);
+  assert.equal(jumpState(messy).items.some((item) => item.field === "备注"), false);
+  const fields = JSON.parse(messy.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks").fields)'));
+  assert.equal(fields.includes("备注"), false);
+  messy.evaluate('stageFieldTypeChange("备注", "ignore"); applyFieldConfiguration()');
+  const now = JSON.parse(messy.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks"))'));
+  assert.equal(now.fields.includes("备注"), true, "an ignored column is counted as blanks, not as entirely blank");
+  assert.deepEqual([jumpState(messy).items.length, now.count], [23 + messy.evaluate("state.rows.length"), 23 + messy.evaluate("state.rows.length")]);
+  // The same category twice in a finding: each cell once.
+  messy.evaluate('globalThis.__twice = state.checkupOthers.find((item) => item.kind === "blanks"); __twice.fields.push(__twice.fields[0])');
+  assert.equal(messy.evaluate('buildDataJumpItems(null, null, __twice).length'), now.count);
+});
+
+test("v3.5.1 findings: several spellings of 像是空值的写法 in several columns are one finding's places; a possible total is not one of 写着合计或小计", async () => {
+  const rows = Array.from({ length: 24 }, (_, index) => [`n${index % 4}`, index === 3 || index === 9 ? "无" : index === 5 ? "-" : `p${index % 3}`, index === 5 ? "无" : `q${index % 5}`]);
+  const scope = await importCsvFile(csvOfRows(["名称", "备注", "说明"], rows), "maybe.csv");
+  assert.equal(scope.evaluate('state.checkupOthers.find((item) => item.kind === "maybe").entries.length'), 3);
+  clickFinding(scope, "maybe");
+  assert.deepEqual(jumpState(scope).items.map(({ index, field }) => [index, field]), [[3, "备注"], [5, "备注"], [5, "说明"], [9, "备注"]]);
+  assert.equal(jumpBar(scope).position, "第 1 / 4 处（3 行）");
+  const labels = [["甲", 10], ["乙", 20], ["合计", 30], ["A小计", 999], ["B小计", 998], ["丙", 5]];
+  const totals = await importCsvFile(csvOfRows(["名称", "金额"], labels), "labels.csv");
+  assert.equal(totals.evaluate("state.suspectedTotals.length"), 1);
+  clickFinding(totals, "labelMismatch");
+  assert.deepEqual(jumpState(totals).items, [{ index: 3, field: null }, { index: 4, field: null }]);
+});
+
+test("v3.5.1 findings: the bar has the finding's short name, a dot of no kind and 这条发现的全部 first; the select goes to a category and back", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  const names = { idDuplicate: ["编号重复", "Duplicate IDs"], blanks: ["空值", "Blanks"], maybe: ["像是空值的写法", "Values that may mean blank"], outliers: ["偏大或偏小", "Unusually high or low"], labelMismatch: ["写着合计或小计", "Labelled as totals"] };
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.entries(CHECKUP_FINDING_NAMES).map(([kind, words]) => [kind, words]))")).map(([kind, words]) => [kind, words.zh ?? words[0], words.en ?? words[1]]), Object.entries(names).map(([kind, [zh, en]]) => [kind, zh, en]));
+  const labels = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories.map(formatProblemCategoryLabel))"));
+  for (const kind of JSON.parse(scope.evaluate("JSON.stringify(state.checkupOthers.map((item) => item.kind))")).filter((kind) => names[kind])) {
+    clickFinding(scope, kind);
+    assert.equal(jumpBar(scope).kind, names[kind][0]);
+    assert.deepEqual([isHidden(scope, "dataJumpDot"), scope.elements.get("dataJumpDot").dataset.kind, scope.elements.get("dataTable").dataset.kind], [false, "", kind]);
+    assert.deepEqual(jumpOptions(scope), [["", true, "这条发现的全部"], ...(kind === "labelMismatch" ? [] : labels.map((label, index) => [String(index), false, label]))], kind);
+    assert.equal(isHidden(scope, "dataJumpExclusion"), true);
+  }
+  // A whole row: no column, no quality list to take a note from.
+  clickFinding(scope, "labelMismatch");
+  assert.deepEqual([jumpBar(scope).field, jumpBar(scope).note], ["", ""]);
+  assert.ok(jumpState(scope).items.every((item) => item.field === null));
+  assert.match(jumpBar(scope).live, /^第 \d+ 行，第 1 \/ 5 处$/);
+  const labelPage = Math.floor(jumpState(scope).items[0].index / 50);
+  assert.deepEqual(markedCells(scope).all, jumpState(scope).items.filter((item) => Math.floor(item.index / 50) === labelPage).map((item) => `${item.index}:row`));
+  // The notes are the problem-row viewer's.
+  clickFinding(scope, "outliers");
+  const { index, field } = jumpState(scope).items[0];
+  const note = scope.evaluate(`listProblemRows({ kind: "outlier", field: ${JSON.stringify(field)} }).items.find((item) => item.index === ${index}).note`);
+  assert.ok(note);
+  assert.equal(jumpBar(scope).note, note);
+  // To a category with a card, and back to the finding.
+  clickFinding(scope, "blanks");
+  const at = labels.findIndex((label) => label.startsWith("认不出的数字或日期 · 金额"));
+  scope.evaluate(`selectDataJumpCategory("${at}")`);
+  assert.deepEqual([jumpState(scope).items.length, jumpBar(scope).kind, scope.elements.get("dataTable").dataset.kind, scope.elements.get("dataJumpDot").dataset.kind], [23, "", "conversion", "conversion"]);
+  assert.deepEqual(jumpOptions(scope).filter(([, selected]) => selected), [[String(at), true, labels[at]]]);
+  assert.equal(jumpOptions(scope)[0][2], "这条发现的全部");
+  scope.evaluate('selectDataJumpCategory("")');
+  assert.deepEqual([jumpState(scope).items.length, jumpBar(scope).kind], [23, "空值"]);
+  assert.ok(jumpState(scope).items.every((item) => item.field !== "金额" || scope.evaluate(`isMissing(state.rows[${item.index}]["金额"])`)));
+  // A category without a card has no dot, as before.
+  scope.evaluate(`selectDataJumpCategory("${labels.findIndex((label) => label.startsWith("空值"))}")`);
+  assert.equal(isHidden(scope, "dataJumpDot"), true);
+  // 编号重复 is a finding's kind and a category's: the dot is the finding's only.
+  clickFinding(scope, "idDuplicate");
+  assert.equal(isHidden(scope, "dataJumpDot"), false);
+  scope.evaluate(`selectDataJumpCategory(String(state.problemCategories.findIndex((item) => item.kind === "idDuplicate")))`);
+  assert.deepEqual([isHidden(scope, "dataJumpDot"), jumpBar(scope).kind], [true, ""]);
+  clickFinding(scope, "blanks");
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual([jumpBar(scope).kind, jumpOptions(scope)[0]], ["Blanks", ["", true, "Everything in this finding"]]);
+  // A card's bar still says 这张卡片的全部, a category's has neither.
+  scope.evaluate('setInterfaceLanguage("zh")');
+  openCard(scope, "conversion");
+  assert.equal(jumpOptions(scope)[0][2], "这张卡片的全部");
+  scope.evaluate("openDataJump({ category: state.problemCategories[0] })");
+  assert.equal(jumpOptions(scope).length, labels.length);
+  // The dot of no kind is gray; a kind's color still wins.
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(cssRule(css, ".sidebar-dot"), /background: #8e8e93;/);
+  assert.ok(css.indexOf("\n.sidebar-dot {") < css.indexOf('\n.sidebar-dot[data-kind="suspectedTotal"]'));
+});
+
+test("v3.5.1 findings: 回到体检结果 goes to the finding and flashes it, also from a category; to the top when it is gone", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  scope.evaluate('globalThis.__back = []; flashCheckupCard = (line) => __back.push(line.id); dom.checkupOthersList.querySelector = (selector) => ({ id: selector, scrollIntoView(options) { __back.push(JSON.stringify(options)); } })');
+  const back = () => { scope.evaluate("__back.length = 0; backFromDataJump()"); return JSON.parse(scope.evaluate("JSON.stringify([...__back, document.body.dataset.module])")); };
+  for (const kind of ["idDuplicate", "blanks", "outliers", "labelMismatch"]) {
+    const position = clickFinding(scope, kind);
+    const expected = ['{"block":"start"}', `[data-checkup-finding="${position}"]`, "overviewSection"];
+    assert.deepEqual(back(), expected, kind);
+  }
+  const position = clickFinding(scope, "blanks");
+  scope.evaluate('selectDataJumpCategory("1")');
+  assert.deepEqual(back(), ['{"block":"start"}', `[data-checkup-finding="${position}"]`, "overviewSection"]);
+  // Its place among the findings changed: the finding, not the place. 编号重复 is first and goes.
+  clickFinding(scope, "outliers");
+  const before = scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "outliers")');
+  scope.evaluate('stageFieldTypeChange("订单号", "ignore"); applyFieldConfiguration()');
+  const after = scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "outliers")');
+  assert.notEqual(after, before);
+  assert.deepEqual(back(), ['{"block":"start"}', `[data-checkup-finding="${after}"]`, "overviewSection"]);
+  // Gone: the top.
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  clickFinding(scope, "idDuplicate");
+  scope.evaluate('stageFieldTypeChange("订单号", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual([jumpState(scope).items.length, jumpBar(scope).kind, jumpBar(scope).position], [0, "编号重复", "这一类都处理了。"]);
+  assert.deepEqual(back(), ["overviewSection"]);
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(cssRule(css, ".checkup-findings-list .checkup-finding"), /scroll-margin-top: 72px;/);
+  assert.match(cssRule(css, ".checkup-findings-list .checkup-finding.is-flash"), /animation: checkup-finding-flash 1s ease-out;/);
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("@media print {")));
+  assert.match(reduced, /\.checkup-findings-list \.checkup-finding\.is-flash \{ animation: none; box-shadow: inset 0 0 0 3px rgba\(0, 104, 224, 0\.28\); \}/);
+});
+
+test("v3.5.1 findings: a rebuild and rows left out take the places again at the same ordinal; a filter and a language take nothing again; an import closes the bar", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh", count: ["buildDataJumpItems"] });
+  clickFinding(scope, "blanks");
+  for (let i = 0; i < 20; i += 1) scope.evaluate("stepDataJump(1)");
+  const original = jumpState(scope);
+  assert.equal(original.position, 20);
+  scope.calls();
+  applyFilterState(scope, { category: { field: "门店", values: [] } });
+  scope.evaluate('clearAllFilters(); setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
+  assert.equal(scope.calls().buildDataJumpItems, 0);
+  assert.deepEqual(jumpState(scope), original);
+  // Treated as blank: more of them; undone: as before, at the same ordinal.
+  scope.evaluate("confirmAllCommonPlaceholders()");
+  assert.equal(scope.calls().buildDataJumpItems, 1);
+  const finding = () => JSON.parse(scope.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks"))'));
+  assert.ok(finding().count > 23);
+  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position], [finding().count, 20]);
+  scope.evaluate("restoreAutomaticFieldTypes(); state.placeholders.filter((item) => item.confirmed).forEach((item) => undoPlaceholderConfirmation(item.field, item.key))");
+  assert.deepEqual(jumpState(scope), original);
+  // Rows left out: fewer; brought back: the same.
+  scope.calls();
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(scope.calls().buildDataJumpItems, 1);
+  assert.deepEqual([jumpState(scope).items.length, findingPlaces(scope, scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "blanks")')).count], [finding().count, finding().count]);
+  scope.evaluate('setRowExclusion("duplicateRows", false)');
+  assert.deepEqual(jumpState(scope), original);
+  const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  clickFinding(orders, "blanks");
+  assert.equal(jumpState(orders).items.length, 6);
+  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual([jumpState(orders).items, jumpBar(orders).kind, jumpBar(orders).position, jumpBar(orders).note], [[], "空值", "这一类都处理了。", ""]);
+  assert.deepEqual(["dataJumpDot", "dataJumpCategory", "dataJumpPrev", "dataJumpNext", "dataJumpBack"].map((id) => isHidden(orders, id)), [false, true, true, true, false]);
+  orders.evaluate('setRowExclusion("suspectedTotal", false)');
+  assert.equal(jumpState(orders).items.length, 6);
+  orders.evaluate("beginImport()");
+  assert.deepEqual([jumpState(orders), isHidden(orders, "dataJumpBar")], [null, true]);
 });

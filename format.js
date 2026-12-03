@@ -664,6 +664,15 @@ function formatDataRowNumberNeeded() {
 // v3.5.0 commit 3 (口径 C): the bar that goes from one place of a kind to the next. A place is a cell
 // (a row for the kinds of whole rows); the rows are named when they are not as many.
 const DATA_JUMP_WHOLE_CARD = Lp("这张卡片的全部", "Everything on this card");
+// v3.5.1: opened from a finding of 其他发现; the findings with places, as the bar names them.
+const DATA_JUMP_WHOLE_FINDING = Lp("这条发现的全部", "Everything in this finding");
+const CHECKUP_FINDING_NAMES = Object.freeze({
+  idDuplicate: Lp("编号重复", "Duplicate IDs"),
+  blanks: Lp("空值", "Blanks"),
+  maybe: Lp("像是空值的写法", "Values that may mean blank"),
+  outliers: Lp("偏大或偏小", "Unusually high or low"),
+  labelMismatch: Lp("写着合计或小计", "Labelled as totals")
+});
 const DATA_JUMP_HANDLED = Lp("这一类都处理了。", "All of these are handled.");
 // The quality page's kinds without a card.
 const DATA_JUMP_KIND_NAMES = Object.freeze({
