@@ -635,7 +635,7 @@ function buildReportData(now = new Date()) {
         row: warning.row ?? "",
         message: formatParseWarning(warning)
       })),
-      missingByField: getQualityProfiles().map((profile) => ({
+      missingByField: getQualityProfiles().filter((profile) => !isFieldDropped(profile.field)).map((profile) => ({
         field: profile.field,
         type: fieldTypeLabel(profile.typeKey),
         missingCount: profile.missingCount,

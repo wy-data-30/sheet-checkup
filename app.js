@@ -921,6 +921,12 @@ function refreshRowScans() {
   const duplicateRowGroups = [];
   state.duplicateRows = countDuplicateRows(rows, fields, duplicateRowGroups);
   state.duplicateRowGroups = duplicateRowGroups;
+  // v4.0.0 (D1): a deleted row is in no group; a group left with one row is none.
+  const deleted = getAppliedDeletedRows();
+  if (deleted.size) {
+    state.duplicateRowGroups = duplicateRowGroups.map((group) => group.filter((index) => !deleted.has(index))).filter((group) => group.length > 1).sort((a, b) => a[0] - b[0]);
+    state.duplicateRows = state.duplicateRowGroups.reduce((sum, group) => sum + group.length - 1, 0);
+  }
   state.totalLabelRows = findTotalLabelRows(rows, fields);
   state.formulaErrors = state.sourceHasFormulaErrors ? buildFormulaErrorSummary(rows, fields, (row) => state.sourceFormulaErrors.get(row), getSourceRowNumber) : [];
 }
@@ -1014,7 +1020,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.suspectedTotalLabelCount = totalCheck.labelRowCount;
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
   refreshFormatConsistency();
-  state.totalMissing = state.profiles.reduce((sum, profile) => sum + profile.missingCount, 0);
+  state.totalMissing = sumCountedMissing(state.profiles);
   // No filter yet: the analysis rows are the original rows, so one calculation serves both.
   // The two share one array; nothing may modify it in place.
   state.qualitySortedNumbers = new WeakMap();
@@ -1591,7 +1597,7 @@ function buildCheckupOtherData() {
   });
   // 整列为空 and 空值 (the blanks of the other columns), as the quality page counts them.
   const emptyFields = qualityProfiles.filter((profile) => profile.typeKey !== "ignore" && rowTotal > 0 && profile.missingCount === rowTotal).map((profile) => profile.field);
-  const blankProfiles = qualityProfiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field));
+  const blankProfiles = qualityProfiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field) && !isFieldDropped(profile.field));
   const blankCount = blankProfiles.reduce((sum, profile) => sum + profile.missingCount, 0);
   if (emptyFields.length) findings.push({ kind: "emptyColumns", fields: emptyFields, rows: rowTotal, blanksBelow: blankCount > 0 });
   if (blankCount) {
@@ -2078,7 +2084,7 @@ function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
 // The rows the 数据 module shows: every row of the file, in file order, the rows left out too; no
 // filter. The one place it reads rows from (v4.0.0 will return the edited table here).
 function getDataAreaRows() {
-  return state.rows;
+  return getCurrentTable().rows;
 }
 
 // One cell of the 数据 table: data-row is the index into state.rows, data-col the field's position in
@@ -2617,7 +2623,8 @@ function getDraftTypeKey(profile) {
 function stageFieldTypeChange(field, typeKey) {
   if (!Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, typeKey)) return;
   const profile = state.profiles.find((item) => item.field === field);
-  if (!profile) return;
+  // v4.0.0: a removed column takes no draft (it reads as "ignore" until it is restored).
+  if (!profile || isFieldDropped(field)) return;
 
   state.fieldTypeDrafts[field] = typeKey;
   updateSchemaDraftRow(field, typeKey);
@@ -2712,6 +2719,8 @@ function restoreAutomaticFieldTypes() {
     state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])
   );
   state.manualFieldTypes = Object.create(null);
+  // v4.0.0: a removed column stays "ignore".
+  state.profiles.forEach(applyDroppedFieldType);
   rebuildAnalysisFromProfiles(() => L("已恢复自动识别，统计、图表和分析结论已重新计算。", "Detected types restored; stats, charts and summaries are recalculated."));
 }
 
@@ -2719,9 +2728,10 @@ function hasFieldConfigDraftChanges() {
   return state.profiles.some((profile) => getDraftTypeKey(profile) !== profile.typeKey);
 }
 
+// v4.0.0: a removed column never lights 恢复自动识别 up (its "ignore" is not the user's type).
 function hasAutomaticTypeDifferences() {
-  if (Object.keys(state.manualFieldTypes).length) return true;
-  return state.profiles.some((profile) => (
+  if (Object.keys(state.manualFieldTypes).some((field) => !isFieldDropped(field))) return true;
+  return state.profiles.some((profile) => !isFieldDropped(profile.field) && (
     profile.typeKey !== profile.inferredTypeKey
       || getDraftTypeKey(profile) !== profile.inferredTypeKey
   ));
@@ -2799,7 +2809,7 @@ function previewPlaceholderConfirmation(field, keys) {
     state.placeholderPreviews.set(profile, memo);
   }
   if (!memo.results.has(memoKey)) {
-    memo.results.set(memoKey, estimateConfirmedProfile(profile, state.rows, currentKeys, nextKeys, state.numberFormatHints[field], manual));
+    memo.results.set(memoKey, estimateConfirmedProfile(profile, state.rows, currentKeys, nextKeys, state.numberFormatHints[field], manual, state.baseDateOrders[field] || ""));
   }
   const whole = memo.results.get(memoKey);
   const layer = getQualityLayer();
@@ -2916,7 +2926,7 @@ function updatePlaceholderConfirmations(keysByField, message, { setMessage = set
   });
   state.placeholderConfirmations = confirmations;
   fields.forEach(rebuildConfirmedFieldProfile);
-  state.totalMissing = state.profiles.reduce((sum, profile) => sum + profile.missingCount, 0);
+  state.totalMissing = sumCountedMissing(state.profiles);
   rebuildAnalysisFromProfiles(message, setMessage);
   if (focus) dom.placeholderMessage.focus();
   return true;
@@ -2926,7 +2936,8 @@ function updatePlaceholderConfirmations(keysByField, message, { setMessage = set
 // takes the new automatic type. Its draft follows, so nothing is left unapplied.
 function rebuildConfirmedFieldProfile(field) {
   const index = state.profiles.findIndex((profile) => profile.field === field);
-  const profile = buildColumnProfile(field, state.rows, state.numberFormatHints[field], getConfirmedPlaceholderKeys(field));
+  // v4.0.0 (D4): a date column of the import keeps its order.
+  const profile = buildColumnProfile(field, state.rows, state.numberFormatHints[field], getConfirmedPlaceholderKeys(field), state.baseDateOrders[field] || "");
   const manualTypeKey = state.manualFieldTypes[field];
   if (manualTypeKey) {
     profile.typeKey = manualTypeKey;
@@ -2934,6 +2945,7 @@ function rebuildConfirmedFieldProfile(field) {
     profile.conversionFailureCount = profile.conversionFailuresByType[manualTypeKey] || 0;
     profile.conversionFailureSamples = [...(profile.conversionFailureSamplesByType[manualTypeKey] || [])];
   }
+  applyDroppedFieldType(profile);
   state.profiles[index] = profile;
   state.fieldTypeDrafts[field] = profile.typeKey;
 }
@@ -2956,13 +2968,18 @@ function getIncludedRows() {
 }
 
 // Every left-out row of the current rows, both kinds together (a row of both counts once).
+// v4.0.0: the deleted rows too (spec 3.2), as the checks read them; they are left out of every
+// calculation like the rows left out of the analysis.
 function getExcludedIndexSet() {
   if (state.exclusionSourceRows !== state.rows) return new Set();
-  return new Set([...state.excludedRows.suspectedTotal, ...state.excludedRows.duplicateRows]);
+  const deleted = getAppliedDeletedRows();
+  return new Set([...state.excludedRows.suspectedTotal, ...state.excludedRows.duplicateRows, ...deleted]);
 }
 
+// The rows left out of the analysis, without the deleted ones (v4.0.0, spec 3.2: countDeletedRows()
+// counts those; a row both deleted and left out is deleted).
 function countExcludedRows() {
-  return state.rows.length - getIncludedRows().length;
+  return state.rows.length - getIncludedRows().length - countDeletedRows();
 }
 
 // state.includedRows from state.excludedRows: state.rows itself (the same array) when nothing
@@ -3406,6 +3423,8 @@ function rebuildQualityFromProfiles(setExclusions) {
 function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置已更新。", "Column settings updated."), setMessage = setFieldConfigMessage) {
   const hadFilters = hasActiveFilters();
   const exclusionChanges = rebuildQualityFromProfiles(intersectExcludedTotals);
+  // v4.0.0 (D2): a rebuild says its own sentences about the totals.
+  state.excludedAgain = null;
   state.analysisCompletedAt = null;
   updateExportButtons();
   resetFilterState();
@@ -3483,7 +3502,8 @@ function listRepeatedRowIndexes() {
 
 // The rows a kind's button leaves out now: every suspected total, or every repeated row.
 function listExclusionCandidates(kind) {
-  if (kind === "suspectedTotal") return state.suspectedTotals.map((item) => item.index);
+  // v4.0.0 (R32): a deleted row is no candidate (the repeated rows' groups have none already).
+  if (kind === "suspectedTotal") return state.suspectedTotals.map((item) => item.index).filter((index) => !getAppliedDeletedRows().has(index));
   if (kind === "duplicateRows") return listRepeatedRowIndexes();
   return [];
 }
@@ -3508,6 +3528,8 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
   // Left out again by the user: no longer a total the rebuild brought back.
   if (kind === "suspectedTotal" && on) indexes.forEach((index) => state.restoredTotalRows.delete(index));
   rememberRowExclusion(kind, on);
+  // v4.0.0 (D2): the sentence of the last change is over once the user decides on the kind.
+  state.excludedAgain = null;
   rebuildIncludedRows();
   const excludedAfter = getExcludedIndexSet();
   state.lastExclusion = {
@@ -3627,6 +3649,8 @@ function intersectExcludedTotals() {
   const flaggedAgain = [...state.restoredTotalRows].filter((index) => current.has(index)).sort((a, b) => a - b);
   flaggedAgain.forEach((index) => state.restoredTotalRows.delete(index));
   restored.forEach((index) => state.restoredTotalRows.add(index));
+  // v4.0.0 (spec 3.1): a total the rebuild brings back is no longer asked to be left out.
+  restored.forEach((index) => state.userExcluded.suspectedTotal.delete(index));
   state.excludedRows = { ...state.excludedRows, suspectedTotal: kept };
   rebuildIncludedRows();
   return { restored: restored.length, flaggedAgain: flaggedAgain.map((index) => getSourceRowNumber(state.rows[index])) };
@@ -3678,7 +3702,7 @@ function renderQuality() {
       </tr>
     </thead>
     <tbody>
-      ${qualityProfiles.map((profile) => `
+      ${qualityProfiles.filter((profile) => !isFieldDropped(profile.field)).map((profile) => `
         <tr>
           <td>${escapeHtml(profile.field)}</td>
           <td>${escapeHtml(fieldTypeLabel(profile.typeKey))}</td>
@@ -3809,7 +3833,7 @@ function renderSuspectedTotalDetails() {
   dom.suspectedTotalSection.classList.toggle("is-excluded", excludedCount > 0);
   dom.suspectedTotalExcludedNote.classList.toggle("hidden", excludedCount === 0);
   dom.suspectedTotalExcludedNote.textContent = excludedCount ? formatSuspectedTotalExcludedNote(excludedCount) : "";
-  const exclusionButton = state.suspectedTotals.length ? exclusionToggleButton("suspectedTotal", excludedCount > 0) : "";
+  const exclusionButton = state.suspectedTotals.length ? exclusionToggleButton("suspectedTotal", excludedCount > 0) + excludedAgainButton("suspectedTotal") : "";
   const notes = formatSuspectedTotalExtras(getSuspectedTotalExtras(), state.suspectedTotals.length);
   renderRowNoteSection(
     dom.suspectedTotalSection,
@@ -3849,7 +3873,14 @@ function renderExclusionControls() {
   dom.duplicateExclusionText.textContent = !state.duplicateRows ? ""
     : duplicateExcluded ? formatDuplicateExcludedNote(duplicateExcluded)
       : hasCleanIdField() ? formatDuplicateIncludedNote(state.duplicateRows) : Lpick(NO_ID_DUPLICATE_NOTE);
-  dom.duplicateExclusionAction.innerHTML = state.duplicateRows ? exclusionToggleButton("duplicateRows", duplicateExcluded > 0) : "";
+  dom.duplicateExclusionAction.innerHTML = state.duplicateRows ? exclusionToggleButton("duplicateRows", duplicateExcluded > 0) + excludedAgainButton("duplicateRows") : "";
+}
+
+// v4.0.0 (D5): 仍要计入, while rows of the kind are left out again after a change of the data.
+function excludedAgainButton(kind) {
+  const rows = state.excludedAgain && state.excludedAgain[kind];
+  if (!rows || !rows.length) return "";
+  return ` <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${kind}" data-exclusion-again="true">${L("仍要计入", "Count them anyway")}</button>`;
 }
 
 function getExclusionMessageElement(kind) {
@@ -3871,6 +3902,14 @@ function handleExclusionClick(event) {
   const button = event.target.closest("button[data-exclusion-kind]");
   if (!button) return;
   const kind = button.dataset.exclusionKind;
+  // v4.0.0 (D5): 仍要计入. The message goes to the kind's section, as the toggle's.
+  if (button.dataset.exclusionAgain === "true") {
+    if (countExcludedAgainAnyway(kind)) {
+      const container = kind === "duplicateRows" ? dom.duplicateExclusionAction : dom.suspectedTotalDetails;
+      container.querySelector?.("button[data-exclusion-kind]")?.focus?.();
+    }
+    return;
+  }
   // v3.4.1 (I): from the viewer's strip the viewer stays where it is; the message and a refusal are
   // the viewer's (R9), and the focus goes to the strip's new button.
   if (button.dataset.exclusionPlace === "viewer") {

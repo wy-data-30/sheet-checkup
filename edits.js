@@ -192,13 +192,202 @@ function applyStepToEdits(step, forward) {
   return { rows, fields };
 }
 
-// After a step, an undo or a redo: the version, then the new rows array (only the rows touched are
-// new objects) stamped as the rows the left-out rows belong to.
+// After a step, an undo or a redo: the version, then the sixth refresh path (v4.0.0 ②b).
 function finishTableStep(touched) {
   state.dataVersion += 1;
   touched.fields.forEach((field) => state.columnVersions.set(field, (state.columnVersions.get(field) || 0) + 1));
-  replaceEditedRows(touched.rows);
+  recheckEditedTable(touched.rows, touched.fields);
+}
+
+// The reading warnings of the edited table (F): those of the import but for the rows with a changed cell.
+function listEditedParseWarnings() {
+  if (!state.cellEdits.size) return state.baseParseWarnings;
+  const editedLines = new Set();
+  state.cellEdits.forEach((edits, index) => {
+    const line = getSourceRowNumber(state.baseRows[index]);
+    if (line !== null && line !== undefined) editedLines.add(line);
+  });
+  return state.baseParseWarnings.filter((warning) => warning.row === null || warning.row === undefined || !editedLines.has(warning.row));
+}
+
+// v4.0.0 ②b: the sixth refresh path, after a step, an undo or a redo. Its order is the contract
+// (spec, section 4): the stamp comes before anything reads the counted rows; the whole-file statistics
+// are built once; the filters stay. rowsTouched: the rows whose cells changed; fieldsTouched: the
+// columns changed, removed or restored.
+function recheckEditedTable(rowsTouched, fieldsTouched) {
+  // The rows left out by kind before this change, for D2.
+  const excludedBefore = state.exclusionSourceRows === state.rows
+    ? { suspectedTotal: new Set(state.excludedRows.suspectedTotal), duplicateRows: new Set(state.excludedRows.duplicateRows) }
+    : { suspectedTotal: new Set(), duplicateRows: new Set() };
+  // 1. The steps checked; a new array with new objects for the rows touched only; the reading warnings.
+  state.checkedSteps = listEffectiveStepIds();
+  replaceEditedRows(rowsTouched);
+  state.parseWarnings = listEditedParseWarnings();
+  // 2. Stamped at once: the left-out rows are those of this array from here on.
   state.exclusionSourceRows = state.rows;
+  // 3. The columns touched: their scans, their profiles (a manual type and the blanks confirmed stay; a
+  // removed column is "ignore"; a date column keeps the order it had at import, D4), the blanks.
+  fieldsTouched.forEach((field) => {
+    ["dateStyles", "writings", "dateStyleRows", "lookAlikeRows", "placeholderCells"].forEach((name) => state.formatScans[name].delete(field));
+    rebuildConfirmedFieldProfile(field);
+  });
+  state.totalMissing = sumCountedMissing(state.profiles);
+  // 4. Whole rows: the repeated rows (without the deleted ones), the total labels, the formula errors.
+  refreshRowScans();
+  state.repeatedRowSource = null;
+  state.qualityLayerCache = null;
+  // 5. The quality results of the profiles; the rows left out are what the user asked for and still a
+  // candidate (R1), set once for both kinds.
+  rebuildQualityFromProfiles(() => {
+    state.excludedRows = { suspectedTotal: listRememberedExclusions("suspectedTotal"), duplicateRows: listRememberedExclusions("duplicateRows") };
+    rebuildIncludedRows();
+    return null;
+  });
+  // D2: rows the user had left out that are left out again by this change.
+  const again = {};
+  ["suspectedTotal", "duplicateRows"].forEach((kind) => {
+    const rows = state.excludedRows[kind].filter((index) => !excludedBefore[kind].has(index));
+    if (rows.length) again[kind] = rows;
+  });
+  state.excludedAgain = Object.keys(again).length ? again : null;
+  setDataExportStatus("");
+  // 6. The filters again over the counted rows; a condition whose column has another type now goes.
+  dropFiltersOfOtherTypes();
+  const included = refilterIncludedRows();
+  // 7. The whole file's statistics once, the quality layer, the checkup.
+  state.qualitySortedNumbers = new WeakMap();
+  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
+  refreshQualityLayer();
+  refreshCheckupSummary();
+  // 8. The filter panel, the statistics and the charts; the chart selects kept (R25).
+  refreshFilterPanelForIncludedRows();
+  // populateControls() picks the default chart column from state.categoryStats, so they come first.
+  state.categoryStats = buildCategoryStats(getAnalysisRows());
+  const chosen = saveChartSelections();
+  populateControls({ keepChartSelections: true });
+  restoreChartSelections(chosen);
+  refreshFilteredAnalysis();
+  const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
+  const keptCount = state.filteredRows.length;
+  const excludedCount = countExcludedRows();
+  setFilterMessage(() => (activeCount
+    ? formatFiltersApplied(activeCount, keptCount, included.length - keptCount)
+    : formatNoFilterMessage(included.length, excludedCount)), activeCount && !keptCount ? "warning" : "");
+  // 9. Drawn again: the field table, the bar, the 数据 module, the quality page on its page, the sidebar.
+  state.lastExclusion = null;
+  setExclusionMessage("suspectedTotal", "");
+  setExclusionMessage("duplicateRows", "");
+  renderSchema();
+  refreshDataJump();
+  renderDataArea();
+  state.problemViewKeepPage = true;
+  try {
+    renderQuality();
+  } finally {
+    state.problemViewKeepPage = false;
+  }
+  renderDataJump();
+  renderSidebar();
+  updateFieldConfigActions();
+  showExcludedAgain();
+}
+
+// What the user asked to leave out of a kind and is still a candidate now (R1, R32).
+function listRememberedExclusions(kind) {
+  const candidates = new Set(listExclusionCandidates(kind));
+  return [...state.userExcluded[kind]].filter((index) => candidates.has(index)).sort((a, b) => a - b);
+}
+
+// A filter condition stays while its column has the type it filters by (②c says so in a sentence).
+function dropFiltersOfOtherTypes() {
+  const filters = { ...state.filters };
+  let changed = false;
+  ["category", "numeric", "date"].forEach((kind) => {
+    if (!filters[kind]) return;
+    const profile = state.profiles.find((item) => item.field === filters[kind].field);
+    if (profile && profile.typeKey === kind) return;
+    filters[kind] = null;
+    changed = true;
+  });
+  if (changed) state.filters = filters;
+}
+
+// D2 / D5: the sentence of the rows left out again, in each kind's message of the quality page, with
+// 仍要计入 next to the kind's button (renderQuality() draws it from state.excludedAgain).
+function showExcludedAgain() {
+  const again = state.excludedAgain;
+  ["suspectedTotal", "duplicateRows"].forEach((kind) => {
+    const rows = again && again[kind];
+    if (!rows) return;
+    const lines = rows.map((index) => getSourceRowNumber(state.rows[index]));
+    setExclusionMessage(kind, () => formatExcludedAgain(kind, lines), "warning");
+  });
+}
+
+// 仍要计入 (D5): the rows of a kind left out again are no longer asked for; the fifth refresh path,
+// not a step. Refused while column drafts wait, as 不计入分析 is.
+function countExcludedAgainAnyway(kind, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
+  const left = new Set(state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : []);
+  const rows = ((state.excludedAgain && state.excludedAgain[kind]) || []).filter((index) => left.has(index));
+  if (!rows.length) return false;
+  if (hasFieldConfigDraftChanges()) {
+    setMessage(() => Lpick(EXCLUSION_DRAFT_REFUSAL), "warning");
+    return false;
+  }
+  rows.forEach((index) => state.userExcluded[kind].delete(index));
+  const rest = { ...state.excludedAgain };
+  delete rest[kind];
+  state.excludedAgain = Object.keys(rest).length ? rest : null;
+  const countedBefore = getIncludedRows().length;
+  state.excludedRows = { ...state.excludedRows, [kind]: listRememberedExclusions(kind) };
+  rebuildIncludedRows();
+  const exclusion = { kind, on: false, rows: rows.length, changed: rows.length, before: countedBefore, after: getIncludedRows().length };
+  state.lastExclusion = exclusion;
+  refreshAfterExclusion();
+  setMessage(() => formatExclusionMessage(exclusion), "success");
+  return true;
+}
+
+// D2: “第 40 行又和别的行重复，你之前选了不计入，所以没有计入分析。” lines: the file rows (null when unknown).
+function formatExcludedAgain(kind, lines) {
+  const named = formatExclusionLines(lines);
+  const subject = named ? `${named.charAt(0).toUpperCase()}${named.slice(1)}` : enCount(lines.length, "row", "rows");
+  const one = lines.length === 1;
+  if (kind === "duplicateRows") {
+    return L(
+      `${named || `有 ${formatInteger(lines.length)} 行`}又和别的行重复，你之前选了不计入，所以没有计入分析。`,
+      one
+        ? `${subject} is a duplicate of another row again; you chose to leave it out before, so it is not counted in the analysis.`
+        : `${subject} are duplicates of other rows again; you chose to leave them out before, so they are not counted in the analysis.`
+    );
+  }
+  return L(
+    `${named || `有 ${formatInteger(lines.length)} 行`}又被认作疑似合计行，你之前选了不计入，所以没有计入分析。`,
+    one
+      ? `${subject} looks like a total row again; you chose to leave it out before, so it is not counted in the analysis.`
+      : `${subject} look like total rows again; you chose to leave them out before, so they are not counted in the analysis.`
+  );
+}
+
+// v4.0.0 (spec 3.3): a removed column, as the checks read it (the copy of the last check while changes wait).
+function isFieldDropped(field) {
+  return getAppliedDroppedFields().has(field);
+}
+
+// The blanks of every column but the removed ones.
+function sumCountedMissing(profiles) {
+  return profiles.reduce((sum, profile) => sum + (isFieldDropped(profile.field) ? 0 : profile.missingCount), 0);
+}
+
+// A removed column reads as "ignore" wherever its type is set (its profile, 恢复自动识别); no manual type
+// is written for it (contract 17), and its draft follows so nothing waits to be applied.
+function applyDroppedFieldType(profile) {
+  if (!isFieldDropped(profile.field)) return;
+  profile.typeKey = "ignore";
+  profile.type = FIELD_TYPE_LABELS.ignore[0];
+  profile.conversionFailureCount = 0;
+  profile.conversionFailureSamples = [];
+  state.fieldTypeDrafts[profile.field] = "ignore";
 }
 
 function replaceEditedRows(rowsTouched) {
@@ -212,6 +401,11 @@ function replaceEditedRows(rowsTouched) {
 // of the last check while changes wait).
 function getAppliedDeletedRows() {
   return state.recheckPending ? state.recheckPending.deleted : state.deletedRows;
+}
+
+// The deleted rows out of the counted rows now (none before the counted rows are made from this array).
+function countDeletedRows() {
+  return getIncludedRows() === state.rows ? 0 : getAppliedDeletedRows().size;
 }
 
 function getAppliedDroppedFields() {

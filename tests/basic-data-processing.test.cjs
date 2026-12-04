@@ -17621,3 +17621,290 @@ test("v4.0.0 ②a: the chart and custom analysis selects come back only when not
   scope.evaluate("rerenderForLanguage()");
   assert.deepEqual(v400Json(scope, "__v400Calls"), ["saveChartSelections", "populateControls", "restoreChartSelections"]);
 });
+
+// ---- v4.0.0 ②b: the sixth refresh path (recheckEditedTable) and the rules of a change ----
+
+// Rows 0 and 2 are the same, rows 1 and 4 are the same (the review's table "dup").
+const V402_DUP = ["a,b", "1,x", "2,y", "1,x", "3,z", "2,y"].join("\n");
+const v402Excluded = (scope) => v400Json(scope, "({ ex: state.excludedRows.duplicateRows, counted: getIncludedRows().length, asked: [...state.userExcluded.duplicateRows].sort((a, b) => a - b) })");
+
+test("v4.0.0 ②b: undoing two steps across a left-out duplicate brings it back as left out (S10); changing the data never changes what was asked", async () => {
+  const { evaluate } = await importCsvFile(V402_DUP, "dup.csv");
+  const scope = { evaluate };
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "w" }] })');
+  assert.deepEqual(v400Json(scope, "state.duplicateRowGroups"), [[0, 2], [1, 4]], "the edited rows are the same again");
+  assert.equal(evaluate('setRowExclusion("duplicateRows", true)'), true);
+  assert.deepEqual(v402Excluded(scope), { ex: [2, 4], counted: 3, asked: [2, 4] });
+  evaluate("undoTableStep()");
+  assert.deepEqual(v402Excluded(scope), { ex: [4], counted: 4, asked: [2, 4] }, "row 2 is no duplicate for now");
+  assert.equal(evaluate("state.excludedAgain"), null);
+  evaluate("undoTableStep()");
+  assert.deepEqual(v402Excluded(scope), { ex: [2, 4], counted: 3, asked: [2, 4] }, "the user left it out: it does not come back to the analysis");
+  assert.deepEqual(v400Json(scope, "state.excludedAgain"), { duplicateRows: [2] });
+  evaluate("redoTableStep()");
+  assert.deepEqual(v402Excluded(scope), { ex: [4], counted: 4, asked: [2, 4] });
+  // The counted rows follow the stamped array at once.
+  assert.equal(evaluate("state.exclusionSourceRows === state.rows"), true);
+  assert.equal(evaluate("state.filteredRows.length"), 4);
+});
+
+test("v4.0.0 ②b: a row that was never left out stays counted when it becomes a duplicate; an undone 不计入分析 does not come back (directed g, l)", async () => {
+  let { evaluate } = await importCsvFile("a,b\n1,x\n1,x\n2,y\n3,z", "t.csv");
+  evaluate('setRowExclusion("duplicateRows", true)');
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 3, field: "a", value: "2" }, { index: 3, field: "b", value: "y" }] })');
+  assert.deepEqual(v400Json({ evaluate }, "state.duplicateRowGroups"), [[0, 1], [2, 3]]);
+  assert.deepEqual(v400Json({ evaluate }, "state.excludedRows.duplicateRows"), [1], "l: the new duplicate stays in");
+  assert.equal(evaluate("getIncludedRows().length"), 3);
+  assert.equal(evaluate("state.excludedAgain"), null, "no sentence for a row the user never left out");
+
+  ({ evaluate } = await importCsvFile("a,b\n1,x\n1,x\n2,y\n2,y", "t.csv"));
+  evaluate('setRowExclusion("duplicateRows", true)');
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "b", value: "w" }] })');
+  assert.deepEqual(v400Json({ evaluate }, "state.excludedRows.duplicateRows"), [3]);
+  assert.equal(evaluate('setRowExclusion("duplicateRows", false)'), true);
+  evaluate("undoTableStep()");
+  assert.deepEqual(v400Json({ evaluate }, "state.excludedRows.duplicateRows"), [], "g: the rows are nobody's");
+  assert.equal(evaluate("getIncludedRows().length"), 4);
+});
+
+test("v4.0.0 ②b: a deleted row is left out and in no duplicate group; deleting a group's first row makes the next one its first (D1)", async () => {
+  const { evaluate } = await importCsvFile("a,b\n1,x\n2,y\n1,x\n3,z\n4,w\n1,x\n2,y", "t.csv");
+  const scope = { evaluate };
+  assert.deepEqual(v400Json(scope, "state.duplicateRowGroups"), [[0, 2, 5], [1, 6]]);
+  evaluate('applyTableStep({ kind: "deleteRows", rows: [0, 1] })');
+  assert.deepEqual(v400Json(scope, "state.duplicateRowGroups"), [[2, 5]]);
+  assert.equal(evaluate("state.duplicateRows"), 1);
+  assert.deepEqual(v400Json(scope, "listExclusionCandidates('duplicateRows')"), [5]);
+  assert.deepEqual(v400Json(scope, "[...getExcludedIndexSet()].sort((a, b) => a - b)"), [0, 1]);
+  assert.equal(evaluate("getIncludedRows().length"), 5);
+  assert.equal(evaluate("getAnalysisRows().length"), 5);
+  assert.equal(evaluate("countExcludedRows()"), 0, "a deleted row is no row left out");
+  assert.match(evaluate("dom.qualitySummary.innerHTML"), /重复行[^<]*<\/span>\s*<strong>1<|重复行：1|重复行 1/);
+  evaluate("undoTableStep()");
+  assert.deepEqual(v400Json(scope, "state.duplicateRowGroups"), [[0, 2, 5], [1, 6]]);
+  assert.equal(evaluate("state.duplicateRows"), 3);
+  assert.equal(evaluate("getIncludedRows().length"), 7);
+});
+
+test("v4.0.0 ②b: 不计入分析 never remembers a deleted row (R32); the deleted total is no candidate", async () => {
+  let { evaluate } = await importCsvFile(V402_DUP, "dup.csv");
+  const scope = () => ({ evaluate });
+  evaluate('applyTableStep({ kind: "deleteRows", rows: [4] })');
+  assert.deepEqual(v400Json(scope(), "listExclusionCandidates('duplicateRows')"), [2]);
+  evaluate('setRowExclusion("duplicateRows", true)');
+  assert.deepEqual(v402Excluded(scope()), { ex: [2], counted: 3, asked: [2] });
+  evaluate("undoTableStep()");
+  assert.deepEqual(v402Excluded(scope()), { ex: [2], counted: 4, asked: [2] }, "the row brought back was never asked for");
+  assert.equal(evaluate("state.excludedAgain"), null);
+
+  ({ evaluate } = await importCsvFile("地区,金额\n东,10\n西,20\n南,30\n合计,60", "t.csv"));
+  assert.deepEqual(v400Json(scope(), "listExclusionCandidates('suspectedTotal')"), [3]);
+  evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
+  assert.deepEqual(v400Json(scope(), "listExclusionCandidates('suspectedTotal')"), [], "D3: still found, but deleted");
+  assert.deepEqual(v400Json(scope(), "state.suspectedTotals.map((item) => item.index)"), [3]);
+  assert.equal(evaluate('setRowExclusion("suspectedTotal", true)'), false);
+  assert.deepEqual(v400Json(scope(), "[...state.userExcluded.suspectedTotal]"), []);
+  evaluate("undoTableStep()");
+  assert.deepEqual(v400Json(scope(), "state.excludedRows.suspectedTotal"), []);
+  assert.equal(evaluate("getIncludedRows().length"), 4);
+});
+
+test("v4.0.0 ②b: rows left out again by a change get a sentence and 仍要计入 (D2, D5), in both languages; 仍要计入 forgets only them", async () => {
+  const { evaluate, context } = await importCsvFile(V402_DUP, "dup.csv");
+  const scope = { evaluate };
+  evaluate('setRowExclusion("duplicateRows", true)');
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
+  assert.equal(evaluate("dom.duplicateExclusionMessage.textContent"), "", "a row no longer repeated says nothing");
+  evaluate("undoTableStep()");
+  assert.deepEqual(v400Json(scope, "state.excludedAgain"), { duplicateRows: [2] });
+  assert.equal(evaluate("dom.duplicateExclusionMessage.textContent"), "第 4 行又和别的行重复，你之前选了不计入，所以没有计入分析。");
+  assert.equal(evaluate('dom.duplicateExclusionMessage.classList.contains("hidden")'), false);
+  const button = /<button[^>]*data-exclusion-again="true"[^>]*>仍要计入<\/button>/;
+  assert.match(evaluate("dom.duplicateExclusionAction.innerHTML"), button);
+  evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.equal(evaluate("dom.duplicateExclusionMessage.textContent"), "Row 4 is a duplicate of another row again; you chose to leave it out before, so it is not counted in the analysis.");
+  assert.match(evaluate("dom.duplicateExclusionAction.innerHTML"), /data-exclusion-again="true"[^>]*>Count them anyway<\/button>/);
+  evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
+  // Refused while column drafts wait, as 不计入分析 is.
+  evaluate('stageFieldTypeChange("a", "category")');
+  assert.equal(evaluate('countExcludedAgainAnyway("duplicateRows")'), false);
+  assert.deepEqual(v402Excluded(scope), { ex: [2, 4], counted: 3, asked: [2, 4] });
+  evaluate('state.fieldTypeDrafts = Object.fromEntries(state.profiles.map((profile) => [profile.field, profile.typeKey]))');
+  assert.equal(evaluate("hasFieldConfigDraftChanges()"), false);
+  // Clicked: through the quality page's delegated click.
+  put(context, "__againButton", { dataset: { exclusionKind: "duplicateRows", exclusionAgain: "true" } });
+  evaluate("handleExclusionClick({ target: { closest: () => __againButton } })");
+  assert.deepEqual(v402Excluded(scope), { ex: [4], counted: 4, asked: [4] }, "only row 2 is forgotten");
+  assert.equal(evaluate("state.excludedAgain"), null);
+  assert.equal(evaluate("dom.duplicateExclusionMessage.textContent"), "已撤销：1 行重复的行重新计入分析，参与分析的行 3 → 4。");
+  assert.doesNotMatch(evaluate("dom.duplicateExclusionAction.innerHTML"), /data-exclusion-again/);
+  assert.equal(evaluate("state.editPosition"), 0, "not a step: the undo above is still where it was");
+  assert.equal(evaluate("state.editSteps.length"), 1);
+});
+
+test("v4.0.0 ②b: the sentence of rows left out again ends when the user decides on the kind or a rebuild comes; 仍要计入 then does nothing", async () => {
+  for (const after of ['setRowExclusion("duplicateRows", false)', 'stageFieldTypeChange("a", "category"); applyFieldConfiguration()']) {
+    const { evaluate } = await importCsvFile(V402_DUP, "dup.csv");
+    evaluate('setRowExclusion("duplicateRows", true)');
+    evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
+    evaluate("undoTableStep()");
+    assert.deepEqual(v400Json({ evaluate }, "state.excludedAgain"), { duplicateRows: [2] });
+    evaluate(after);
+    assert.equal(evaluate("state.excludedAgain"), null, after);
+    assert.doesNotMatch(evaluate("dom.duplicateExclusionAction.innerHTML"), /data-exclusion-again/, after);
+    const before = evaluate("JSON.stringify([state.excludedRows, [...state.userExcluded.duplicateRows], dom.duplicateExclusionMessage.textContent])");
+    assert.equal(evaluate('countExcludedAgainAnyway("duplicateRows")'), false, after);
+    assert.equal(evaluate("JSON.stringify([state.excludedRows, [...state.userExcluded.duplicateRows], dom.duplicateExclusionMessage.textContent])"), before, after);
+  }
+});
+
+const V402_E1 = "日期,金额\n" + ["13/01/2025", "05/02/2025", "06/03/2025", "07/04/2025", "08/05/2025", "09/06/2025"].map((d, i) => `${d},${i + 1}`).join("\n");
+
+test("v4.0.0 ②b: a date column read day first keeps its order when one cell is changed to month first (D4, the review's E1)", async () => {
+  const { evaluate } = await importCsvFile(V402_E1, "e1.csv");
+  const scope = { evaluate };
+  const read = () => v400Json(scope, "({ type: getFieldProfile('日期').typeKey, order: getFieldProfile('日期').dateStrategy.order, failures: getFieldProfile('日期').conversionFailureCount, dates: state.rows.map((row) => { const d = parseFieldDate('日期', row['日期']); return d ? d.toISOString().slice(0, 10) : null; }) })");
+  assert.deepEqual(read(), { type: "date", order: "dmy", failures: 0, dates: ["2025-01-13", "2025-02-05", "2025-03-06", "2025-04-07", "2025-05-08", "2025-06-09"] });
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "日期", value: "01/13/2025" }] })');
+  assert.deepEqual(read(), { type: "date", order: "dmy", failures: 1, dates: [null, "2025-02-05", "2025-03-06", "2025-04-07", "2025-05-08", "2025-06-09"] }, "the other rows are not read month first");
+  // The rebuild of the column settings keeps it too.
+  evaluate('stageFieldTypeChange("金额", "category"); applyFieldConfiguration()');
+  assert.deepEqual(read(), { type: "date", order: "dmy", failures: 1, dates: [null, "2025-02-05", "2025-03-06", "2025-04-07", "2025-05-08", "2025-06-09"] });
+  evaluate("undoTableStep()");
+  assert.deepEqual(read(), { type: "date", order: "dmy", failures: 0, dates: ["2025-01-13", "2025-02-05", "2025-03-06", "2025-04-07", "2025-05-08", "2025-06-09"] });
+  assert.equal(evaluate("'keptOrder' in getFieldProfile('日期').dateStrategy"), false, "the import's own order carries no mark");
+});
+
+test("v4.0.0 ②b: a column that was no date column at import infers its order when it becomes one (D4)", async () => {
+  const { evaluate } = await importCsvFile("日期,金额\n" + ["x", "y", "z", "u", "v", "w"].map((d, i) => `${d},${i + 1}`).join("\n"), "t.csv");
+  assert.equal(evaluate("getFieldProfile('日期').typeKey"), "category");
+  evaluate('applyTableStep({ kind: "cells", cells: ["01/13/2025", "02/05/2025", "03/06/2025", "04/07/2025", "05/08/2025", "06/09/2025"].map((value, index) => ({ index, field: "日期", value })) })');
+  assert.equal(evaluate("getFieldProfile('日期').typeKey"), "date");
+  assert.equal(evaluate("getFieldProfile('日期').dateStrategy.order"), "mdy");
+  assert.equal(evaluate("parseFieldDate('日期', '02/05/2025').toISOString().slice(0, 10)"), "2025-02-05");
+});
+
+test("v4.0.0 ②b: a removed column reads as ignore, counts no blanks, gives no blank finding and lights no 恢复自动识别 (R28)", async () => {
+  const { evaluate } = await importCsvFile("编号,空列,备注,国家\n" + Array.from({ length: 20 }, (_, i) => `${i + 1},,${i % 2 ? "" : "x" + i},中国`).join("\n"), "e3.csv");
+  const scope = { evaluate };
+  const look = () => v400Json(scope, "({ total: state.totalMissing, layer: qualityOf('totalMissing'), others: state.checkupOthers.map((item) => [item.kind, (item.fields || []).map((f) => f.field || f)]), restore: hasAutomaticTypeDifferences(), manual: Object.keys(state.manualFieldTypes || {}), types: state.profiles.map((p) => p.typeKey), drafts: hasFieldConfigDraftChanges() })");
+  const before = look();
+  assert.equal(before.total, 30);
+  assert.ok(JSON.stringify(before.others).includes("空列"), JSON.stringify(before.others));
+  evaluate('applyTableStep({ kind: "dropField", field: "空列" })');
+  const after = look();
+  assert.equal(after.total, 10);
+  assert.equal(after.layer, 10);
+  assert.ok(!JSON.stringify(after.others).includes("空列"), JSON.stringify(after.others));
+  assert.equal(after.restore, false);
+  assert.deepEqual(after.manual, []);
+  assert.equal(after.types[1], "ignore");
+  assert.equal(after.drafts, false, "nothing waits to be applied");
+  assert.doesNotMatch(evaluate("dom.qualityTable.innerHTML"), /空列/);
+  assert.match(evaluate("dom.qualitySummary.innerHTML"), /10/);
+  // 恢复自动识别 itself keeps the column ignored.
+  evaluate("restoreAutomaticFieldTypes()");
+  assert.equal(evaluate("getFieldProfile('空列').typeKey"), "ignore");
+  evaluate("undoTableStep()");
+  assert.deepEqual(look(), before);
+});
+
+test("v4.0.0 ②b: a row with a changed cell gives no reading warning (F); undone, the warning is back", async () => {
+  const { evaluate } = await importCsvFile("a,b,c\n1,x,1\n2,y\n3,z,3\n4,w,4", "t.csv");
+  const warned = () => v400Json({ evaluate }, "state.parseWarnings.map((warning) => warning.row)");
+  assert.deepEqual(warned(), [3]);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "q" }] })');
+  assert.deepEqual(warned(), [3], "another row changed: the warning stays");
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "b", value: "y2" }] })');
+  assert.deepEqual(warned(), []);
+  assert.deepEqual(v400Json({ evaluate }, "state.baseParseWarnings.map((warning) => warning.row)"), [3]);
+  assert.equal(evaluate("qualityOf('parseWarnings').length"), 0, "the quality layer reads it");  evaluate("undoTableStep()");
+  assert.deepEqual(warned(), [3]);
+});
+
+test("v4.0.0 ②b: in an Excel date column a text cell changed to a date is a date cell, and the column reads it (R7, directed i)", async () => {
+  const worksheet = XLSX.utils.aoa_to_sheet([["日", "值"], [45000, 1], [45001, 2], ["x", 3], [45003, 4], [45004, 5], [45005, 6]]);
+  for (const row of [2, 3, 5, 6, 7]) worksheet["A" + row].z = "yyyy-mm-dd";
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "S");
+  const { evaluate } = await importWorkbookFile(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }), "d.xlsx");
+  assert.equal(evaluate("getFieldProfile('日').typeKey"), "date");
+  assert.equal(evaluate("getFieldProfile('日').conversionFailureCount"), 1);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "日", value: "2025-01-05" }] })');
+  assert.equal(evaluate("Boolean(state.sourceDateCells.get(state.rows[2]) && state.sourceDateCells.get(state.rows[2])['日'])"), true);
+  assert.equal(evaluate("getFieldProfile('日').conversionFailureCount"), 0);
+});
+
+test("v4.0.0 ②b: the 数据 module reads getCurrentTable(); a change keeps its page and draws the changed cell (directed j, m, o)", async () => {
+  let { evaluate } = await importCsvFile("a,b\n1,x\n2,y", "t.csv");
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "改" }] })');
+  assert.equal(evaluate("getCurrentTable().rows[0].b"), "改");
+  assert.equal(evaluate("getDataAreaRows() === getCurrentTable().rows"), true);
+  ({ evaluate } = await importCsvFile("a,b\n" + Array.from({ length: 250 }, (_, i) => `${i},x${i}`).join("\n"), "t.csv"));
+  evaluate('state.dataPage = 2; renderDataArea(); showModule("dataSection")');
+  assert.doesNotMatch(evaluate("dom.dataTable.innerHTML"), /改/);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 60, field: "b", value: "改" }] })');
+  assert.equal(evaluate("state.dataPage"), 2);
+  assert.match(evaluate("dom.dataTable.innerHTML"), /data-row="60" data-col="1"[^>]*>改</);
+});
+
+test("v4.0.0 ②b: the filter message follows the language after a change (directed p)", async () => {
+  const { evaluate } = await importCsvFile("a,b\n1,x\n2,y\n3,z", "t.csv");
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "改" }] })');
+  const zh = evaluate("dom.filterMessage.textContent");
+  assert.equal(zh, "尚未应用筛选，当前分析使用全部记录。");
+  evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.notEqual(evaluate("dom.filterMessage.textContent"), zh);
+  assert.doesNotMatch(evaluate("dom.filterMessage.textContent"), /[\u4e00-\u9fff]/);
+});
+
+test("v4.0.0 ②b: a place repaired by a change leaves the jump bar, which stays at its number (directed n, q)", async () => {
+  const { evaluate } = await importCsvFile("a,b\n" + Array.from({ length: 30 }, (_, i) => (i % 5 === 2 ? "约" + i : i) + ",x" + i).join("\n"), "t.csv");
+  evaluate('showModule("dataSection"); openDataJump({ cardKind: "conversion" })');
+  assert.equal(evaluate("state.dataJump.items.length"), 6);
+  evaluate("stepDataJump(1); stepDataJump(1)");
+  const here = evaluate("state.dataJump.items[state.dataJump.position].index");
+  evaluate(`applyTableStep({ kind: "cells", cells: [{ index: ${here}, field: "a", value: "5" }] })`);
+  assert.equal(evaluate("state.dataJump.items.length"), 5);
+  assert.equal(evaluate("state.dataJump.position"), 2);
+  assert.equal(evaluate(`state.dataJump.marks.has(${here})`), false);
+});
+
+test("v4.0.0 ②b: a filter condition goes when its column is removed or no longer has its type", async () => {
+  const { evaluate } = await importCsvFile("城市,金额\n北京,1\n上海,2\n北京,3\n广州,4\n上海,5", "t.csv");
+  assert.equal(evaluate("getFieldProfile('城市').typeKey"), "category");
+  evaluate("state.filters = { category: { field: '城市', values: ['北京'] }, numeric: null, date: null }; state.filteredRows = filterRowsByConfig(getIncludedRows(), state.filters); state.filterSourceRows = getIncludedRows(); refreshFilteredAnalysis();");
+  assert.equal(evaluate("getAnalysisRows().length"), 2);
+  evaluate('applyTableStep({ kind: "dropField", field: "城市" })');
+  assert.equal(evaluate("state.filters.category"), null, "the removed column filters no more");
+  assert.equal(evaluate("getAnalysisRows().length"), 5);
+});
+
+test("v4.0.0 ②b: a total a rebuild brought back is no longer asked to be left out; a later change leaves it counted", async () => {
+  const { evaluate } = await importCsvFile("名称,金额\n甲,10\n乙,20\n丙,30\n合计,60", "t.csv");
+  assert.deepEqual(v400Json({ evaluate }, "state.suspectedTotals.map((item) => item.index)"), [3]);
+  assert.equal(evaluate('setRowExclusion("suspectedTotal", true)'), true);
+  evaluate("stageFieldTypeChange('金额', 'category'); applyFieldConfiguration();");
+  assert.deepEqual(v400Json({ evaluate }, "state.suspectedTotals.map((item) => item.index)"), [], "no total without a number to check");
+  assert.deepEqual(v400Json({ evaluate }, "[...state.userExcluded.suspectedTotal]"), []);
+  evaluate("stageFieldTypeChange('金额', 'numeric'); applyFieldConfiguration();");
+  assert.deepEqual(v400Json({ evaluate }, "state.suspectedTotals.map((item) => item.index)"), [3]);
+  assert.deepEqual(v400Json({ evaluate }, "state.excludedRows.suspectedTotal"), []);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "名称", value: "丁" }] })');
+  assert.deepEqual(v400Json({ evaluate }, "state.excludedRows.suspectedTotal"), [], "a change does not leave the total out again");
+  assert.equal(evaluate("getIncludedRows().length"), 4);
+});
+
+test("v4.0.0 ②b: a changed cell that held a formula error is no formula error any more; undone, it is back", async () => {
+  const worksheet = XLSX.utils.aoa_to_sheet([["名称", "金额"], ["甲", 1], ["乙", 2], ["丙", 3]]);
+  worksheet.B3 = { t: "e", v: 7 };
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "S");
+  const { evaluate } = await importWorkbookFile(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }), "f.xlsx");
+  assert.deepEqual(v400Json({ evaluate }, "qualityOf('formulaErrors').map((item) => [item.field, item.count])"), [["金额", 1]]);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "金额", value: "2" }] })');
+  assert.deepEqual(v400Json({ evaluate }, "qualityOf('formulaErrors')"), [], "the changed cell is no error");
+  evaluate("undoTableStep()");
+  assert.deepEqual(v400Json({ evaluate }, "qualityOf('formulaErrors').map((item) => [item.field, item.count])"), [["金额", 1]]);
+});
