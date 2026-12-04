@@ -18,6 +18,33 @@ const state = {
   // What the last setRowExclusion() did, for its message: { kind, on, rows, changed, before,
   // after }, or null.
   lastExclusion: null,
+  // v4.0.0: the editing layer (edits.js). baseRows: the rows as imported, never changed; state.rows is
+  // the edited table. cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
+  // differ from the import); deletedRows, droppedFields: Sets; userExcluded: the rows the user asked to
+  // leave out, by kind; editSteps / editPosition: the steps and how many are in effect (editStepSerial
+  // numbers them); dataVersion / columnVersions: +1 per step, undo or redo; baseDateOrders: each date
+  // column's day / month order at import (D4); recheckPending: null (changes waiting, v4.0.0 ⑦);
+  // checkedSteps: the step ids in effect at the last check; exportedFingerprint: at the last export of
+  // the cleaned table; sourceColumns: for v4.3.0. resetEditState() clears them, every commit replaces them.
+  baseRows: [],
+  baseParseWarnings: [],
+  cellEdits: new Map(),
+  deletedRows: new Set(),
+  droppedFields: new Set(),
+  userExcluded: { suspectedTotal: new Set(), duplicateRows: new Set() },
+  editSteps: [],
+  editPosition: 0,
+  editStepSerial: 0,
+  dataVersion: 0,
+  columnVersions: new Map(),
+  baseDateOrders: Object.create(null),
+  recheckPending: null,
+  checkedSteps: "",
+  exportedFingerprint: null,
+  sourceColumns: null,
+  sourceHasFormulaErrors: false,
+  dateCellFields: new Set(),
+  excludedAgain: null,
   filteredRows: null,
   filterSourceRows: null,
   fields: [],
@@ -961,6 +988,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.fieldTypeDrafts = Object.fromEntries(
     state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])
   );
+  // v4.0.0: the rows as imported, for the editing layer (edits.js).
+  initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
   const duplicateRowGroups = [];
   state.duplicateRows = countDuplicateRows(rows, fields, duplicateRowGroups);
   state.duplicateRowGroups = duplicateRowGroups;
@@ -3460,6 +3489,7 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
   state.excludedRows = { ...state.excludedRows, [kind]: on ? [...indexes] : [] };
   // Left out again by the user: no longer a total the rebuild brought back.
   if (kind === "suspectedTotal" && on) indexes.forEach((index) => state.restoredTotalRows.delete(index));
+  rememberRowExclusion(kind, on);
   rebuildIncludedRows();
   const excludedAfter = getExcludedIndexSet();
   state.lastExclusion = {
@@ -4733,6 +4763,7 @@ function resetAnalysisState() {
   state.repeatedRowSource = null;
   state.restoredTotalRows = new Set();
   state.lastExclusion = null;
+  resetEditState();
   state.filteredRows = null;
   state.filterSourceRows = null;
   state.fields = [];

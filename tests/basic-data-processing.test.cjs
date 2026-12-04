@@ -4230,7 +4230,7 @@ test("v2.7.0 templates: templates.js, its markup, styles, startup check and repo
   ]);
   // The startup check names one representative function per remaining app script.
   assert.deepEqual([...repoFile("script.js").matchAll(/\["([a-z]+\.js)", typeof /g)].map((match) => match[1]), [
-    "parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "importer.js", "report.js"
+    "parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "importer.js", "report.js"
   ]);
 });
 
@@ -9754,12 +9754,12 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const withoutAdditions = stripI18nAttributes(raw)
     .replace(/ {2}<!-- v3\.2\.0: the one script[\s\S]*?<\/script>\n/, "")
     .replace(/\n\s*<button id="(?:languageSwitch|sidebarLanguageSwitch)"[^>]*>English<\/button>/g, "");
-  // The ten cache parameters (?v=x.y.z of style.css and the nine scripts) are written as ?v=VERSION
+  // The eleven cache parameters (?v=x.y.z of style.css and the ten scripts) are written as ?v=VERSION
   // before hashing, as the report hash blanks the version: a release changes them and nothing else,
   // and the version itself is pinned place by place by the version test (data-processing). So a
-  // release stays 17 places, and this hash still sees every other character of the page.
+  // release stays 18 places, and this hash still sees every other character of the page.
   const cacheParameters = withoutAdditions.match(/\?v=\d+\.\d+\.\d+"/g) || [];
-  assert.equal(cacheParameters.length, 10);
+  assert.equal(cacheParameters.length, 11);
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // sha256 of index.html at 1001bb9 with LF line endings was 75fc338d…46851. Commit 10 changed the
   // Chinese page on purpose: the note above statistics / charts / custom analysis moved out of the
@@ -9794,7 +9794,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // 2ec59fd3…0c55; commit 2 inserted one line after #dataAreaNote (.data-go-to: 跳到第 N 行), nothing else.
   // That page was 6026308e…c774; commit 3 inserted one block before #dataTableWrap (#dataJumpBar to
   // #dataJumpLive), nothing else. The value below is the old page with only these, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "6523fe2a53d5ff4fe199caf17be0219220ad9d17da5562b9f5755fb0ab463b81");
+  // That page was 6523fe2a…3b81; v4.0.0 ①a only inserted one line, the <script> of edits.js between
+  // app.js and importer.js. The value below is the old page with this line, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "c86c7c70e27edc89df3b4d7d4fa500b38d8545542cbd986e164469cc053ce639");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -9958,7 +9960,7 @@ test("v3.2.0 static guard: rules 1 and 2 in every script (no Chinese outside L()
   const whitelist = i18nWhitelist();
   // Commit 9: the list of finished files (commits 5–8 added them one by one) is gone.
   assert.equal("I18N_DONE_FILES" in i18nGuard, false);
-  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 9);
+  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 10);
   for (const file of i18nGuard.APP_SCRIPT_NAMES) {
     const { problems } = i18nGuard.checkScriptTokens(file, i18nGuard.lex(repoFile(file)), whitelist);
     assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.decl} ${problem.kind}: ${problem.text}`), [], file);
@@ -17262,4 +17264,206 @@ test("v3.5.1 columns: the head has the blue outline, the column the gray of no k
   // The static buttons say the same.
   assert.match(indexHtmlSource(), />‹ 上一处<\/button>[\s\S]*?>下一处 ›<\/button>/);
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify([I18N_EN["data.jumpPrev"], I18N_EN["data.jumpNext"]])')), ["‹ Previous", "Next ›"]);
+});
+
+// ---- v4.0.0 ①a: the editing layer (edits.js); no refresh path yet ----
+
+function v400Commit(scope, fields, rows, { rowNumbers = null, formulaErrors = null, dateCells = null, warnings = [] } = {}) {
+  put(scope.context, "__v400Args", [fields, rows, "t.csv", null, warnings, "", null, null, rowNumbers, formulaErrors, dateCells]);
+  scope.evaluate("(() => { const a = __v400Args; a[3] = beginImport(); commitTabularData(...a); })()");
+}
+
+function v400Json(scope, expression) {
+  return JSON.parse(scope.evaluate(`JSON.stringify(${expression})`));
+}
+
+const V400_FIELDS = ["编号", "城市", "金额"];
+const v400Rows = () => [
+  { 编号: "1", 城市: "上海", 金额: "10" },
+  { 编号: "2", 城市: "北京", 金额: "20" },
+  { 编号: "3", 城市: "上海", 金额: "30" },
+  { 编号: "4", 城市: "广州", 金额: "40" }
+];
+
+test("v4.0.0 ①a: a cell step makes a new row object for that row only; the imported rows never change", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Rows(), { rowNumbers: [2, 3, 4, 5] });
+  const hash = () => crypto.createHash("sha256").update(scope.evaluate("JSON.stringify(state.baseRows)")).digest("hex");
+  const before = hash();
+  assert.equal(scope.evaluate("state.baseRows === state.rows"), true);
+  const step = v400Json(scope, 'applyTableStep({ kind: "cells", cells: [{ index: 1, field: "金额", value: "25" }] })');
+  assert.deepEqual(step, { kind: "cells", source: "typed", rule: null, cells: [{ index: 1, field: "金额", after: "25" }], id: 1 });
+  assert.equal(scope.evaluate("state.rows === state.baseRows"), false, "a new array");
+  assert.deepEqual(v400Json(scope, "state.rows.map((row, i) => row === state.baseRows[i])"), [true, false, true, true]);
+  assert.deepEqual(v400Json(scope, "state.rows[1]"), { 编号: "2", 城市: "北京", 金额: "25" });
+  assert.equal(scope.evaluate("getSourceRowNumber(state.rows[1])"), 3, "the new row keeps its file row");
+  assert.equal(scope.evaluate("state.exclusionSourceRows === state.rows"), true, "stamped");
+  assert.equal(scope.evaluate("state.baseRows[1].金额"), "20");
+  assert.equal(hash(), before);
+  assert.equal(scope.evaluate("state.dataVersion"), 1);
+  // The edited table equals the edited rows committed afresh.
+  const fresh = createScriptContext();
+  v400Commit(fresh, V400_FIELDS, v400Json(scope, "state.rows"));
+  assert.deepEqual(v400Json(scope, "state.rows"), v400Json(fresh, "state.rows"));
+  // Undone: the very objects of the import again.
+  assert.equal(scope.evaluate("undoTableStep()"), true);
+  assert.deepEqual(v400Json(scope, "state.rows.map((row, i) => row === state.baseRows[i])"), [true, true, true, true]);
+  assert.equal(scope.evaluate("state.cellEdits.size"), 0);
+  assert.equal(hash(), before);
+  assert.equal(scope.evaluate("redoTableStep()"), true);
+  assert.equal(scope.evaluate("state.rows[1].金额"), "25");
+  assert.equal(scope.evaluate("state.dataVersion"), 3);
+});
+
+test("v4.0.0 ①a: undoing every step, in any order of kinds, gives back the import's own row objects", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Rows());
+  scope.evaluate(`(() => {
+    applyTableStep({ kind: "cells", cells: [{ index: 0, field: "城市", value: "南京" }, { index: 2, field: "金额", value: "31" }] });
+    applyTableStep({ kind: "deleteRows", rows: [3, 1] });
+    applyTableStep({ kind: "cells", cells: [{ index: 0, field: "城市", value: "杭州" }] });
+    applyTableStep({ kind: "dropField", field: "编号" });
+    applyTableStep({ kind: "cells", cells: [{ index: 2, field: "金额", value: "30" }] });
+  })()`);
+  assert.deepEqual(v400Json(scope, "[...state.cellEdits].map(([i, e]) => [i, { ...e }])"), [[0, { 城市: "杭州" }]]);
+  assert.deepEqual(v400Json(scope, "[...state.deletedRows]"), [1, 3]);
+  assert.deepEqual(v400Json(scope, "[...state.droppedFields]"), ["编号"]);
+  assert.deepEqual(v400Json(scope, "state.editSteps.map((step) => step.id)"), [1, 2, 3, 4, 5]);
+  while (scope.evaluate("undoTableStep()"));
+  assert.equal(scope.evaluate("state.editPosition"), 0);
+  assert.equal(scope.evaluate("state.rows.every((row, i) => row === state.baseRows[i])"), true);
+  assert.deepEqual(v400Json(scope, "[state.cellEdits.size, state.deletedRows.size, state.droppedFields.size]"), [0, 0, 0]);
+  assert.deepEqual(v400Json(scope, "state.baseRows"), v400Rows());
+  assert.equal(scope.evaluate("undoTableStep()"), false, "nothing left to undo");
+  // A new step drops the undone ones; ids keep counting up.
+  scope.evaluate("redoTableStep(); redoTableStep()");
+  scope.evaluate('applyTableStep({ kind: "restoreRows", rows: [1] })');
+  assert.deepEqual(v400Json(scope, "state.editSteps.map((step) => [step.id, step.kind])"), [[1, "cells"], [2, "deleteRows"], [6, "restoreRows"]]);
+  assert.equal(scope.evaluate("redoTableStep()"), false);
+  assert.deepEqual(v400Json(scope, "[...state.deletedRows]"), [3]);
+});
+
+test("v4.0.0 ①a: the same text is no step; the imported text again is no change kept, except in a formula error cell", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Rows(), { formulaErrors: [null, { 金额: "#DIV/0!" }, null, null] });
+  assert.equal(scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "金额", value: "10" }] })'), null);
+  assert.equal(scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [] })'), null);
+  assert.equal(scope.evaluate('applyTableStep({ kind: "restoreRows", rows: [0] })'), null, "not deleted");
+  assert.equal(scope.evaluate('applyTableStep({ kind: "restoreField", field: "金额" })'), null, "not removed");
+  assert.equal(scope.evaluate("state.editSteps.length"), 0);
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "金额", value: "11" }] })');
+  const back = v400Json(scope, 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "金额", value: "10" }] })');
+  assert.deepEqual(back.cells, [{ index: 0, field: "金额", before: "11" }], "after is undefined: the imported text");
+  assert.equal(scope.evaluate("state.cellEdits.has(0)"), false);
+  assert.equal(scope.evaluate("state.rows[0] === state.baseRows[0]"), true);
+  // The formula error cell reads "" but its imported text was the error's: writing it is a change.
+  const error = scope.evaluate("state.baseRows[1].金额");
+  put(scope.context, "__v400Error", error);
+  assert.ok(scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "金额", value: __v400Error }] })'));
+  assert.equal(scope.evaluate('state.cellEdits.get(1)["金额"]'), String(error));
+  assert.equal(scope.evaluate("state.sourceFormulaErrors.get(state.rows[1])"), undefined, "the changed cell is no formula error any more");
+});
+
+test("v4.0.0 ①a: refused while column drafts wait, and in a removed column; nothing changes", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Rows());
+  scope.evaluate('stageFieldTypeChange("金额", "category")');
+  assert.equal(scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "城市", value: "x" }] })'), null);
+  assert.match(scope.elements.get("fieldConfigMessage").textContent, /字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。/);
+  scope.evaluate('stageFieldTypeChange("金额", state.profiles.find((p) => p.field === "金额").typeKey)');
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "城市", value: "x" }] })');
+  scope.evaluate('stageFieldTypeChange("金额", "category")');
+  assert.equal(scope.evaluate("undoTableStep()"), false);
+  assert.equal(scope.evaluate("state.rows[0].城市"), "x");
+  scope.evaluate('stageFieldTypeChange("金额", state.profiles.find((p) => p.field === "金额").typeKey)');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "金额" })');
+  const steps = scope.evaluate("state.editSteps.length");
+  assert.equal(scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "城市", value: "y" }, { index: 1, field: "金额", value: "9" }] })'), null);
+  assert.equal(scope.evaluate("state.rows[1].城市"), "北京", "a step with a removed column's cell is refused whole");
+  assert.equal(scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 9, field: "城市", value: "y" }] })'), null, "no such row");
+  assert.equal(scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "国家", value: "y" }] })'), null, "no such column");
+  assert.equal(scope.evaluate("state.editSteps.length"), steps);
+});
+
+test("v4.0.0 ①a: cellEdits keeps one Object.create(null) per row, so a column called __proto__ can change and be undone", () => {
+  const scope = createScriptContext();
+  const fields = ["__proto__", "toString", "值"];
+  put(scope.context, "__v400Proto", fields);
+  scope.evaluate(`(() => {
+    const rows = [0, 1].map((i) => { const row = {}; __v400Proto.forEach((f) => Object.defineProperty(row, f, { value: "v" + i, enumerable: true, writable: true, configurable: true })); return row; });
+    commitTabularData(__v400Proto, rows, "t.csv", beginImport());
+  })()`);
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "__proto__", value: "新" }, { index: 0, field: "toString", value: "改" }] })');
+  assert.equal(scope.evaluate("Object.getPrototypeOf(state.cellEdits.get(0))"), null);
+  assert.deepEqual(v400Json(scope, "Object.keys(state.cellEdits.get(0))"), ["__proto__", "toString"]);
+  assert.equal(scope.evaluate('Object.getOwnPropertyDescriptor(state.rows[0], "__proto__").value'), "新");
+  assert.equal(scope.evaluate("typeof state.rows[0].toString"), "string");
+  assert.equal(scope.evaluate("Object.getPrototypeOf(state.baseRows[0]) === Object.prototype"), true);
+  scope.evaluate("undoTableStep()");
+  assert.equal(scope.evaluate("state.cellEdits.size"), 0);
+  assert.equal(scope.evaluate("state.rows[0] === state.baseRows[0]"), true);
+  assert.equal(scope.evaluate('Object.getOwnPropertyDescriptor(state.rows[0], "__proto__").value'), "v0");
+});
+
+test("v4.0.0 ①a: a new row object carries the formula errors and date cells of the cells not changed; a date-cell column makes a changed valid date a date cell (R7)", () => {
+  const scope = createExcelContext();
+  const buffer = buildXlsxBuffer([{ name: "S", rows: [["日", "值", "备注"], [new Date(Date.UTC(2025, 0, 2)), 1, "a"], ["待定", 2, "b"], [new Date(Date.UTC(2025, 0, 4)), 3, "c"]], formats: { A2: "yyyy-mm-dd", A3: "yyyy-mm-dd", A4: "yyyy-mm-dd" } }]);
+  importXlsxSheet(scope.context, scope.evaluate, buffer, "S");
+  assert.deepEqual(v400Json(scope, "[...state.dateCellFields]"), ["日"]);
+  assert.equal(scope.evaluate("Boolean(state.sourceDateCells.get(state.rows[1]))"), false, "the text cell is no date cell");
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "日", value: "2025-01-05" }, { index: 0, field: "备注", value: "改" }, { index: 2, field: "日", value: "1900-02-28" }] })');
+  assert.deepEqual(v400Json(scope, "state.sourceDateCells.get(state.rows[1])"), { 日: true }, "R7: by column");
+  assert.deepEqual(v400Json(scope, "state.sourceDateCells.get(state.rows[0])"), { 日: true }, "the cell not changed keeps its mark");
+  assert.equal(scope.evaluate("state.sourceDateCells.get(state.rows[2])"), undefined, "before 1900-03-01: text");
+  assert.deepEqual(v400Json(scope, "state.rows.map((row) => getSourceRowNumber(row))"), [2, 3, 4]);
+  assert.equal(scope.evaluate("isEditDateText('2025-02-29')"), false);
+  assert.equal(scope.evaluate("isEditDateText('2024-02-29')"), true);
+  assert.equal(scope.evaluate("isEditDateText('1900-03-01')"), true);
+});
+
+test("v4.0.0 ①a: getCurrentTable() is the edited table; its checked view is the same while nothing waits", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Rows());
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "城市", value: "苏州" }] }); applyTableStep({ kind: "deleteRows", rows: [0] }); applyTableStep({ kind: "dropField", field: "编号" })');
+  assert.deepEqual(v400Json(scope, `(() => { const t = getCurrentTable(); return {
+    rows: t.rows === state.rows, fields: t.fields, version: t.version,
+    deleted: [0, 1].map(t.isDeleted), dropped: ["编号", "城市"].map(t.isDropped),
+    edited: [t.isEdited(2, "城市"), t.isEdited(2, "金额"), t.isEdited(1, "城市")], original: t.originalOf(2, "城市"),
+    checked: [t.checked.isDeleted(0), t.checked.isDeleted(1), t.checked.isDropped("编号"), t.checked.isDropped("城市")] }; })()`), {
+    rows: true, fields: V400_FIELDS, version: 3, deleted: [true, false], dropped: [true, false],
+    edited: [true, false, false], original: "上海", checked: [true, false, true, false]
+  });
+});
+
+test("v4.0.0 ①a: 不计入分析 remembers the rows it left out, by kind; 撤销 forgets the kind; the edit state is replaced on every commit and cleared on reset", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, ["a", "b"], [{ a: "1", b: "x" }, { a: "1", b: "x" }, { a: "2", b: "y" }, { a: "2", b: "y" }, { a: "3", b: "z" }]);
+  assert.deepEqual(v400Json(scope, "[...state.userExcluded.duplicateRows]"), []);
+  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", true)'), true);
+  assert.deepEqual(v400Json(scope, "[...state.userExcluded.duplicateRows]"), [1, 3]);
+  assert.deepEqual(v400Json(scope, "[...state.userExcluded.suspectedTotal]"), []);
+  scope.evaluate('stageFieldTypeChange("a", "category")');
+  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", false)'), false, "refused: drafts wait");
+  assert.deepEqual(v400Json(scope, "[...state.userExcluded.duplicateRows]"), [1, 3], "a refusal keeps the memory");
+  scope.evaluate('stageFieldTypeChange("a", state.profiles[0].typeKey)');
+  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", false)'), true);
+  assert.deepEqual(v400Json(scope, "[...state.userExcluded.duplicateRows]"), []);
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 4, field: "b", value: "w" }] })');
+  const first = scope.evaluate("state.baseRows");
+  v400Commit(scope, ["a"], [{ a: "9" }]);
+  assert.equal(scope.evaluate("state.baseRows") === first, false);
+  assert.deepEqual(v400Json(scope, "[state.editSteps.length, state.editPosition, state.cellEdits.size, state.dataVersion, state.checkedSteps, state.recheckPending]"), [0, 0, 0, 0, "", null]);
+  scope.evaluate("resetAnalysisState()");
+  assert.deepEqual(v400Json(scope, "[state.baseRows.length, state.baseParseWarnings.length, state.deletedRows.size, state.droppedFields.size, state.userExcluded.suspectedTotal.size, state.userExcluded.duplicateRows.size, Object.keys(state.baseDateOrders).length, state.exportedFingerprint, state.sourceColumns]"), [0, 0, 0, 0, 0, 0, 0, null, null]);
+});
+
+test("v4.0.0 ①a: the date order of every date column is kept at import (D4); edits.js loads between app.js and importer.js", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, ["日", "日2", "名"], [
+    { 日: "13/01/2025", 日2: "01/13/2025", 名: "a" }, { 日: "02/03/2025", 日2: "02/03/2025", 名: "b" },
+    { 日: "14/01/2025", 日2: "01/14/2025", 名: "c" }, { 日: "15/01/2025", 日2: "01/15/2025", 名: "d" }
+  ]);
+  assert.deepEqual(v400Json(scope, "state.baseDateOrders"), { 日: "dmy", 日2: "mdy" });
+  const { APP_SCRIPT_FILES } = require("./test-context.cjs");
+  assert.deepEqual(APP_SCRIPT_FILES.slice(5, 8), ["app.js", "edits.js", "importer.js"]);
 });

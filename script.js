@@ -19,6 +19,7 @@ function ensureDomElementsPresent() {
     ["stats.js", typeof buildNumericStats],
     ["quality.js", typeof countDuplicateRows],
     ["app.js", typeof commitTabularData],
+    ["edits.js", typeof applyTableStep],
     ["importer.js", typeof parseDataFile],
     ["report.js", typeof buildReportData]
   ].filter(([, type]) => type !== "function").map(([file]) => file);
