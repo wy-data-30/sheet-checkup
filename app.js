@@ -562,7 +562,7 @@ function rerenderForLanguage() {
   }
   renderNumericStats();
   renderCategoryStats();
-  populateControls({ keepChartSelections: true });
+  populateControls({ keepChartSelections: true, rowsWithData: getIncludedRows() });
   restoreChartSelections(chosen);
   refreshCharts();
   renderCategoryInsight();
@@ -3017,21 +3017,32 @@ const FILTER_NONE_LABELS = Object.freeze({
   date: Lp("不筛选日期字段", "Don’t filter by date")
 });
 
-function initializeFilterControls() {
-  const categoryFields = getProfilesByType("category").map((profile) => profile.field);
-  const numericFields = getProfilesByType("numeric")
-    .filter((profile) => fieldHasNumericData(profile.field, getIncludedRows()))
-    .map((profile) => profile.field);
-  const dateFields = getProfilesByType("date")
-    .filter((profile) => fieldHasDateData(profile.field, getIncludedRows()))
-    .map((profile) => profile.field);
+// The columns each filter select offers: the text columns, and the number and date columns with data in
+// the counted rows.
+function listFilterFieldChoices() {
+  return {
+    category: getProfilesByType("category").map((profile) => profile.field),
+    numeric: getProfilesByType("numeric")
+      .filter((profile) => fieldHasNumericData(profile.field, getIncludedRows()))
+      .map((profile) => profile.field),
+    date: getProfilesByType("date")
+      .filter((profile) => fieldHasDateData(profile.field, getIncludedRows()))
+      .map((profile) => profile.field)
+  };
+}
 
+// The three filter selects with these choices (their values are the callers').
+function writeFilterFieldSelects({ category: categoryFields, numeric: numericFields, date: dateFields }) {
   setSelectOptions(dom.categoryFilterField, categoryFields, Lpick(FILTER_NONE_LABELS.category), true);
   setSelectOptions(dom.numericFilterField, numericFields, Lpick(FILTER_NONE_LABELS.numeric), true);
   setSelectOptions(dom.dateFilterField, dateFields, Lpick(FILTER_NONE_LABELS.date), true);
   dom.categoryFilterField.disabled = categoryFields.length === 0;
   dom.numericFilterField.disabled = numericFields.length === 0;
   dom.dateFilterField.disabled = dateFields.length === 0;
+}
+
+function initializeFilterControls() {
+  writeFilterFieldSelects(listFilterFieldChoices());
   dom.categoryFilterField.value = "";
   dom.numericFilterField.value = "";
   dom.dateFilterField.value = "";
@@ -4345,12 +4356,15 @@ function selectHasOption(select, value) {
   return String(select.innerHTML || "").includes(`<option value="${escapeHtml(value)}">`);
 }
 
-function populateControls({ keepChartSelections = false } = {}) {
+// rowsWithData: the rows that tell whether a number or date column has data to offer. v4.0.0 (D7 乙): a
+// change of the data and a change of language pass the counted rows, so a filter never takes a column
+// away; the import and the rebuilds have no filter and pass none (the analysis rows).
+function populateControls({ keepChartSelections = false, rowsWithData = getAnalysisRows() } = {}) {
   const numericProfiles = getProfilesByType("numeric")
-    .filter((profile) => fieldHasNumericData(profile.field));
+    .filter((profile) => fieldHasNumericData(profile.field, rowsWithData));
   const categoryProfiles = getProfilesByType("category");
   const dateProfiles = getProfilesByType("date")
-    .filter((profile) => fieldHasDateData(profile.field));
+    .filter((profile) => fieldHasDateData(profile.field, rowsWithData));
   const numericFields = numericProfiles.map((profile) => profile.field);
   const previousDateChartMetric = dom.dateChartMetric.value;
   const previousDateChartAggregate = dom.dateChartAggregate.value;

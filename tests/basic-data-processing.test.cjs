@@ -17908,3 +17908,206 @@ test("v4.0.0 ②b: a changed cell that held a formula error is no formula error 
   evaluate("undoTableStep()");
   assert.deepEqual(v400Json({ evaluate }, "qualityOf('formulaErrors').map((item) => [item.field, item.count])"), [["金额", 1]]);
 });
+
+// v4.0.0 ②c: the filters and the charts after a change of the data (spec 3.8, 3.9; D7 乙).
+const V402C_SPLIT = "类别,金额,日期,城市\n" + [["A", "", "", "北京"], ["A", "", "", "上海"], ["B", "10", "2025-01-05", "北京"], ["B", "20", "2025-02-05", "上海"], ["A", "", "", "北京"], ["B", "30", "2025-03-05", "广州"]].map((row) => row.join(",")).join("\n");
+const v402cFilter = (evaluate, filters) => evaluate(`(() => { state.filters = { category: null, numeric: null, date: null, ...${JSON.stringify(filters)} }; state.filteredRows = filterRowsByConfig(getIncludedRows(), state.filters); state.filterSourceRows = getIncludedRows(); refreshFilteredAnalysis(); })()`);
+const v402cOptions = (evaluate, id) => evaluate(`[${["金额", "日期", "数量", "城市", "部门", "数"].map((f) => JSON.stringify(f)).join(",")}].filter((f) => selectHasOption(dom.${id}, f)).join()`);
+
+test("v4.0.0 ②c: after a change the chart selects list the columns with data in the counted rows, filtered or not (D7 乙)", async () => {
+  const { evaluate } = await importCsvFile(V402C_SPLIT, "t.csv");
+  v402cFilter(evaluate, { category: { field: "类别", values: ["A"] } });
+  assert.equal(evaluate("getAnalysisRows().length"), 3);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "城市", value: "深圳" }] })');
+  assert.equal(v402cOptions(evaluate, "numericChartField"), "金额");
+  assert.equal(v402cOptions(evaluate, "dateChartField"), "日期");
+  assert.equal(v402cOptions(evaluate, "dateChartMetric"), "金额");
+  assert.equal(v402cOptions(evaluate, "v2MetricField"), "金额");
+  evaluate("clearAllFilters()");
+  assert.equal(v402cOptions(evaluate, "numericChartField"), "金额", "clearing the filters keeps them");
+  assert.equal(v402cOptions(evaluate, "dateChartField"), "日期");
+  assert.equal(v402cOptions(evaluate, "dateChartMetric"), "金额");
+});
+
+test("v4.0.0 ②c: a change of language lists the columns with data in the counted rows, filtered or not (D7 乙)", async () => {
+  const { evaluate } = await importCsvFile(V402C_SPLIT, "t.csv");
+  v402cFilter(evaluate, { category: { field: "类别", values: ["A"] } });
+  evaluate("setInterfaceLanguage('en'); rerenderForLanguage();");
+  assert.equal(v402cOptions(evaluate, "numericChartField"), "金额");
+  assert.equal(v402cOptions(evaluate, "dateChartField"), "日期");
+  assert.equal(v402cOptions(evaluate, "dateChartMetric"), "金额");
+  evaluate("setInterfaceLanguage('zh'); rerenderForLanguage(); clearAllFilters();");
+  assert.equal(v402cOptions(evaluate, "numericChartField"), "金额");
+  assert.equal(v402cOptions(evaluate, "dateChartField"), "日期");
+  assert.equal(v402cOptions(evaluate, "dateChartMetric"), "金额");
+});
+
+test("v4.0.0 ②c: a change keeps the filters; a date filter keeps its rows when one cell is written month first (the review's E1)", async () => {
+  const { evaluate } = await importCsvFile(V402_E1, "t.csv");
+  v402cFilter(evaluate, { date: { field: "日期", start: "2025-02-01", end: "2025-03-31" } });
+  assert.deepEqual(v400Json({ evaluate }, "getAnalysisRows().map((row) => row['日期'])"), ["05/02/2025", "06/03/2025"]);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "日期", value: "01/13/2025" }] })');
+  assert.deepEqual(v400Json({ evaluate }, "state.filters.date"), { field: "日期", start: "2025-02-01", end: "2025-03-31" });
+  assert.deepEqual(v400Json({ evaluate }, "getAnalysisRows().map((row) => row['日期'])"), ["05/02/2025", "06/03/2025"]);
+});
+
+test("v4.0.0 ②c: a change that leaves no row of a chosen value keeps the condition and says so; the panel's draft follows the applied filter (the review's E8)", async () => {
+  const { evaluate } = await importCsvFile("城市,金额\n北京,1\n上海,2\n广州,3\n北京,4", "t.csv");
+  evaluate("(() => { dom.categoryFilterField.value = '城市'; updateCategoryFilterField(); state.categoryFilterDraftValues = new Set(['广州']); applyFilters(); })()");
+  assert.equal(evaluate("getAnalysisRows().length"), 1);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "城市", value: "深圳" }] })');
+  assert.deepEqual(v400Json({ evaluate }, "state.filters.category"), { field: "城市", values: ["广州"] }, "the condition stays");
+  assert.equal(evaluate("getAnalysisRows().length"), 0);
+  assert.ok(evaluate("dom.filterMessage.textContent").includes("「城市」里已经没有「广州」。"), evaluate("dom.filterMessage.textContent"));
+  evaluate("setInterfaceLanguage('en'); rerenderForLanguage();");
+  assert.ok(evaluate("dom.filterMessage.textContent").includes("“城市” no longer has “广州”."), evaluate("dom.filterMessage.textContent"));
+  evaluate("setInterfaceLanguage('zh'); rerenderForLanguage();");
+  evaluate("undoTableStep()");
+  assert.equal(evaluate("getAnalysisRows().length"), 1);
+  assert.deepEqual(v400Json({ evaluate }, "[...state.categoryFilterDraftValues]"), ["广州"], "the draft follows the applied values");
+  assert.equal(evaluate("dom.filterMessage.textContent").includes("已经没有"), false);
+  // Applying the panel again keeps the same filter.
+  evaluate("applyFilters()");
+  assert.deepEqual(v400Json({ evaluate }, "state.filters.category"), { field: "城市", values: ["广州"] });
+});
+
+test("v4.0.0 ②c: when the columns change type the three filter selects are made again and keep what they still can (the review's E9)", async () => {
+  const { evaluate } = await importCsvFile("城市,数,部门\n北京,a,甲\n上海,b,乙\n广州,c,甲\n北京,d,乙\n天津,e,甲", "t.csv");
+  evaluate("(() => { dom.categoryFilterField.value = '部门'; updateCategoryFilterField(); state.categoryFilterDraftValues = new Set(['乙']); renderCategoryFilterValues(); })()");
+  assert.equal(v402cOptions(evaluate, "categoryFilterField"), "城市,部门,数");
+  assert.equal(v402cOptions(evaluate, "numericFilterField"), "");
+  evaluate("applyTableStep({ kind: 'cells', cells: [0, 1, 2, 3, 4].map((index) => ({ index, field: '数', value: String(index + 1) })) })");
+  assert.equal(evaluate("getFieldProfile('数').typeKey"), "numeric");
+  assert.equal(v402cOptions(evaluate, "numericFilterField"), "数");
+  assert.equal(v402cOptions(evaluate, "categoryFilterField"), "城市,部门");
+  assert.equal(evaluate("dom.categoryFilterField.value"), "部门", "the column chosen in the panel stays");
+  assert.deepEqual(v400Json({ evaluate }, "[...state.categoryFilterDraftValues]"), ["乙"], "and its draft");
+  assert.equal(evaluate("dom.numericFilterField.disabled"), false);
+});
+
+test("v4.0.0 ②c: a condition whose column changes type goes with a sentence and does not come back (R24); a removed column's too", async () => {
+  let { evaluate } = await importCsvFile("城市,数\n北京,a\n上海,b\n广州,c\n北京,d\n天津,e", "t.csv");
+  v402cFilter(evaluate, { category: { field: "数", values: ["a", "b"] } });
+  assert.equal(evaluate("getAnalysisRows().length"), 2);
+  evaluate("applyTableStep({ kind: 'cells', cells: [0, 1, 2, 3, 4].map((index) => ({ index, field: '数', value: String(index + 1) })) })");
+  assert.equal(evaluate("state.filters.category"), null);
+  assert.equal(evaluate("getAnalysisRows().length"), 5);
+  assert.ok(evaluate("dom.filterMessage.textContent").includes("「数」现在按数字读了，按它的筛选已去掉。"), evaluate("dom.filterMessage.textContent"));
+  evaluate("setInterfaceLanguage('en'); rerenderForLanguage();");
+  assert.ok(evaluate("dom.filterMessage.textContent").includes("“数” is now read as numbers; its filter is removed."), evaluate("dom.filterMessage.textContent"));
+  evaluate("setInterfaceLanguage('zh'); rerenderForLanguage();");
+  evaluate("undoTableStep()");
+  assert.equal(evaluate("getFieldProfile('数').typeKey"), "category");
+  assert.equal(evaluate("state.filters.category"), null, "R24: it does not come back");
+
+  ({ evaluate } = await importCsvFile("城市,金额\n北京,1\n上海,2\n广州,3", "t.csv"));
+  v402cFilter(evaluate, { category: { field: "城市", values: ["北京"] }, numeric: { field: "金额", min: 1, max: 2 } });
+  evaluate('applyTableStep({ kind: "dropField", field: "城市" })');
+  assert.equal(evaluate("state.filters.category"), null);
+  assert.deepEqual(v400Json({ evaluate }, "state.filters.numeric"), { field: "金额", min: 1, max: 2 }, "only that condition goes");
+  assert.ok(evaluate("dom.filterMessage.textContent").includes("「城市」这一列已去掉，按它的筛选也去掉了。"), evaluate("dom.filterMessage.textContent"));
+  evaluate("setInterfaceLanguage('en'); rerenderForLanguage();");
+  assert.ok(evaluate("dom.filterMessage.textContent").includes("“城市” was removed, and its filter with it."), evaluate("dom.filterMessage.textContent"));
+});
+
+test("v4.0.0 ②c: a change keeps the chart and breakdown choices that are still options and works the breakdown out again; its metric removed, it asks again (ui4)", async () => {
+  const text = "日期,入职,城市,部门,金额,数量\n" + Array.from({ length: 40 }, (_, i) => `2025-${String(i % 12 + 1).padStart(2, "0")}-03,2024-0${i % 9 + 1}-05,${i % 3 ? "北京" : "上海"},${i % 2 ? "甲" : "乙"},${i * 3 + 1},${i + 2}`).join("\n");
+  const { evaluate } = await importCsvFile(text, "two.csv");
+  evaluate("(() => { dom.numericChartField.value = '数量'; dom.dateChartField.value = '入职'; dom.categoryChartField.value = '部门'; dom.dateChartMetric.value = '数量'; dom.dateChartAggregate.value = 'sum'; dom.v2MetricField.value = '金额'; dom.v2GroupField.value = '城市'; dom.v2AggregateMethod.value = 'avg'; dom.v2DateField.value = '入职'; dom.v2AnalysisResults.classList.remove('hidden'); renderV2Analysis(); })()");
+  assert.deepEqual(v400Json({ evaluate }, "state.customAnalysis.grouped.map((g) => g.name)").sort(), ["上海", "北京"]);
+  const chosen = "['numericChartField', 'dateChartField', 'categoryChartField', 'dateChartMetric', 'dateChartAggregate', 'v2MetricField', 'v2GroupField', 'v2AggregateMethod', 'v2DateField'].map((id) => dom[id].value).join()";
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "城市", value: "深圳" }] })');
+  assert.equal(evaluate(chosen), "数量,入职,部门,数量,sum,金额,城市,avg,入职");
+  assert.deepEqual(v400Json({ evaluate }, "state.customAnalysis.grouped.map((g) => g.name)").sort(), ["上海", "北京", "深圳"], "worked out on the new rows");
+  assert.equal(evaluate("dom.v2AnalysisResults.classList.contains('hidden')"), false);
+  evaluate('applyTableStep({ kind: "dropField", field: "金额" })');
+  // The fake DOM keeps a select's value when its options change; a page goes to the first option
+  // (请选择数值字段): the browser run (ui4) reads that prompt.
+  assert.equal(evaluate("selectHasOption(dom.v2MetricField, '金额')"), false);
+  assert.equal(evaluate("state.customAnalysis"), null);
+  assert.equal(evaluate("dom.v2AnalysisResults.classList.contains('hidden')"), true);
+  assert.equal(evaluate("dom.numericChartField.value"), "数量", "the other choices stay");
+});
+
+// The addendum: places only a break showed CI could not see.
+const V402C_BLANKS = "编号,备注,金额\n1,,10\n2,x,20\n3,,30\n3,,30\n4,,40";
+
+test("v4.0.0 ②c: a removed column's blanks are in no quality layer total, report line or problem row kind (B3, B9, B12)", async () => {
+  const { evaluate } = await importCsvFile(V402C_BLANKS, "t.csv");
+  assert.equal(evaluate('setRowExclusion("duplicateRows", true)'), true);
+  assert.equal(evaluate("getQualityLayer().totalMissing"), 3);
+  evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
+  assert.equal(evaluate("state.totalMissing"), 0);
+  assert.equal(evaluate("getQualityLayer().totalMissing"), 0, "B3: the layer counts no blank of the removed column");
+  const report = v400Json({ evaluate }, "(() => { const data = buildReportData(new Date()); return { total: data.quality.totalMissing, fields: data.quality.missingByField.map((item) => item.field) }; })()");
+  assert.equal(report.total, 0);
+  assert.equal(report.fields.includes("备注"), false, "B9: the report lists no blanks of it");
+  assert.deepEqual(v400Json({ evaluate }, "listProblemCategories().filter((item) => item.kind === 'missing').map((item) => item.field)"), [], "B12");
+});
+
+test("v4.0.0 ②c: a column given a type by hand and then removed lights no 恢复自动识别 (B10)", async () => {
+  const { evaluate } = await importCsvFile("名称,金额,数量\n甲,1,5\n乙,2,6\n丙,3,7", "t.csv");
+  evaluate("stageFieldTypeChange('金额', 'category'); applyFieldConfiguration();");
+  assert.equal(evaluate("hasAutomaticTypeDifferences()"), true);
+  evaluate('applyTableStep({ kind: "dropField", field: "金额" })');
+  assert.equal(evaluate("hasAutomaticTypeDifferences()"), false);
+  evaluate("undoTableStep()");
+  assert.equal(evaluate("hasAutomaticTypeDifferences()"), true);
+});
+
+test("v4.0.0 ②c: in a year-named date column whose order the change would turn, the 按空值处理 preview is what confirming gives (B11)", async () => {
+  const text = "年份,金额\n" + ["13/01/2025", "05/02/2025", "06/03/2025", "07/04/2025", "08/05/2025", "09/06/2025", "N/A"].map((d, i) => `${d},${i + 1}`).join("\n");
+  const { evaluate } = await importCsvFile(text, "t.csv");
+  assert.equal(evaluate("getFieldProfile('年份').typeKey"), "date");
+  assert.equal(evaluate("getFieldProfile('年份').dateStrategy.order"), "dmy");
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "年份", value: "01/13/2025" }] })');
+  assert.equal(evaluate("getFieldProfile('年份').dateStrategy.keptOrder"), true, "the values now would read month first");
+  assert.equal(evaluate("getFieldProfile('年份').typeKey"), "category", "5 dates of 7 values");
+  assert.deepEqual(v400Json({ evaluate }, "state.placeholders.map((entry) => [entry.field, entry.key])"), [["年份", "N/A"]]);
+  const preview = v400Json({ evaluate }, "(() => { const p = previewPlaceholderConfirmation('年份', ['N/A']); return [p.typeKey, p.missingCount, p.conversionFailureCount]; })()");
+  evaluate("confirmAllCommonPlaceholders()");
+  const actual = v400Json({ evaluate }, "(() => { const p = getFieldProfile('年份'); return [p.typeKey, p.missingCount, p.conversionFailureCount]; })()");
+  assert.deepEqual(actual, ["date", 1, 1], "the month-first cell is no date under the kept order");
+  assert.deepEqual(preview, actual);
+});
+
+test("v4.0.0 ②c: a change keeps the filters, the manual types and the chart choices; the touched column's scans and the total labels are made again (filters-cleared, f, s, b, c)", async () => {
+  let { evaluate } = await importCsvFile("城市,金额,数量,日期\n北京,1,5,2025-01-02\n上海,2,6,2025-01-03\n北京,3,7,2025/01/04\n广州,4,8,2025-01-05\n合计,10,26,2025-01-06", "t.csv");
+  v402cFilter(evaluate, { category: { field: "城市", values: ["北京", "上海"] } });
+  evaluate("(() => { dom.numericChartField.value = '数量'; })()");
+  evaluate("stageFieldTypeChange('数量', 'category'); applyFieldConfiguration();");
+  v402cFilter(evaluate, { category: { field: "城市", values: ["北京", "上海"] } });
+  evaluate("(() => { dom.numericChartField.value = '金额'; dom.dateChartMetric.value = '金额'; })()");
+  assert.equal(evaluate("state.dateStyles.length"), 1);
+  assert.deepEqual(v400Json({ evaluate }, "state.totalLabelRows.map((item) => item.index)"), [4]);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "日期", value: "2025-01-04" }, { index: 3, field: "数量", value: "9" }, { index: 4, field: "城市", value: "深圳" }] })');
+  assert.deepEqual(v400Json({ evaluate }, "state.filters.category"), { field: "城市", values: ["北京", "上海"] }, "filters-cleared");
+  assert.equal(evaluate("getAnalysisRows().length"), 3);
+  assert.equal(evaluate("getFieldProfile('数量').typeKey"), "category", "f: the manual type stays");
+  assert.equal(evaluate("state.manualFieldTypes['数量']"), "category");
+  assert.equal(evaluate("dom.dateChartMetric.value"), "金额", "s: the chart choice stays");
+  assert.equal(evaluate("state.dateStyles.length"), 0, "b: the date column's scan is made again");
+  assert.deepEqual(v400Json({ evaluate }, "state.totalLabelRows"), [], "c: the total labels are found again");
+});
+
+test("v4.0.0 ②c: the filter sentences of a change are a warning; a value only deleted rows have is gone; a remade panel keeps its number column, whose inputs take the new range (c11, c12)", async () => {
+  let { evaluate } = await importCsvFile("城市,数\n北京,a\n上海,b\n广州,c\n北京,d\n天津,e", "t.csv");
+  v402cFilter(evaluate, { category: { field: "数", values: ["a", "b"] } });
+  evaluate("applyTableStep({ kind: 'cells', cells: [0, 1, 2, 3, 4].map((index) => ({ index, field: '数', value: String(index + 1) })) })");
+  assert.equal(evaluate("dom.filterMessage.className"), "filter-message warning", "c11: a condition that went is a warning");
+
+  ({ evaluate } = await importCsvFile("城市,金额\n北京,1\n上海,2\n广州,3\n北京,4", "t.csv"));
+  v402cFilter(evaluate, { category: { field: "城市", values: ["北京", "广州"] } });
+  evaluate('applyTableStep({ kind: "deleteRows", rows: [2] })');
+  assert.deepEqual(v400Json({ evaluate }, "state.filters.category"), { field: "城市", values: ["北京", "广州"] });
+  assert.ok(evaluate("dom.filterMessage.textContent").includes("「城市」里已经没有「广州」。"), "c12: " + evaluate("dom.filterMessage.textContent"));
+  assert.equal(evaluate("dom.filterMessage.className"), "filter-message warning");
+
+  ({ evaluate } = await importCsvFile("城市,数,金额\n北京,a,1\n上海,b,2\n广州,c,3\n北京,d,4\n天津,e,5", "t.csv"));
+  evaluate("(() => { dom.numericFilterField.value = '金额'; updateNumericFilterField(); dom.numericFilterMin.value = '2'; dom.numericFilterMax.value = '3'; })()");
+  evaluate("applyTableStep({ kind: 'cells', cells: [0, 1, 2, 3, 4].map((index) => ({ index, field: '数', value: String(index + 1) })) })");
+  assert.equal(v402cOptions(evaluate, "numericFilterField"), "金额,数", "the selects were made again");
+  assert.equal(evaluate("dom.numericFilterField.value"), "金额");
+  // No condition applied on 金额: its inputs take the counted rows' range, as after leaving rows out.
+  assert.equal(evaluate("dom.numericFilterMin.value + '..' + dom.numericFilterMax.value"), "1..5");
+});
