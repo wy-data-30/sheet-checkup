@@ -913,6 +913,19 @@ function refreshFormatConsistency() {
   state.lookAlikes = buildLookAlikeSummary(state.rows, state.profiles, state.formatScans);
 }
 
+// v4.0.0 ①b: the scans of whole rows (repeated rows, total labels, the formula error summary), from
+// state.rows and state.fields. The import calls it once; the edited table (②b) calls it again. The
+// formula errors are summed only when the import had any (state.sourceHasFormulaErrors).
+function refreshRowScans() {
+  const rows = state.rows;
+  const fields = state.fields;
+  const duplicateRowGroups = [];
+  state.duplicateRows = countDuplicateRows(rows, fields, duplicateRowGroups);
+  state.duplicateRowGroups = duplicateRowGroups;
+  state.totalLabelRows = findTotalLabelRows(rows, fields);
+  state.formulaErrors = state.sourceHasFormulaErrors ? buildFormulaErrorSummary(rows, fields, (row) => state.sourceFormulaErrors.get(row), getSourceRowNumber) : [];
+}
+
 // headerDetection is { headerRowNumber, skippedRows: [{ rowNumber, cells }] } from the
 // importer when title rows were skipped above the header, otherwise null.
 // rowNumbers[i] is the file row of rows[i]; null when the import could not tell.
@@ -990,21 +1003,17 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   );
   // v4.0.0: the rows as imported, for the editing layer (edits.js).
   initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
-  const duplicateRowGroups = [];
-  state.duplicateRows = countDuplicateRows(rows, fields, duplicateRowGroups);
-  state.duplicateRowGroups = duplicateRowGroups;
+  refreshRowScans();
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
   state.qualityLayer = null;
   state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
   state.placeholders = buildPlaceholderSummary(rows, fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
-  state.totalLabelRows = findTotalLabelRows(rows, fields);
   const totalCheck = checkSuspectedTotals(rows, fields, state.profiles, getSourceRowNumber, state.totalLabelRows);
   state.suspectedTotals = totalCheck.totals;
   state.suspectedTotalLabelCount = totalCheck.labelRowCount;
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
-  state.formulaErrors = hasFormulaErrors ? buildFormulaErrorSummary(rows, fields, (row) => state.sourceFormulaErrors.get(row), getSourceRowNumber) : [];
   refreshFormatConsistency();
   state.totalMissing = state.profiles.reduce((sum, profile) => sum + profile.missingCount, 0);
   // No filter yet: the analysis rows are the original rows, so one calculation serves both.

@@ -17467,3 +17467,56 @@ test("v4.0.0 ①a: the date order of every date column is kept at import (D4); e
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
   assert.deepEqual(APP_SCRIPT_FILES.slice(5, 8), ["app.js", "edits.js", "importer.js"]);
 });
+
+// ---- v4.0.0 ①b: refreshRowScans(), the scans of whole rows, out of commitTabularData() ----
+
+test("v4.0.0 ①b: an import runs the three row scans through refreshRowScans(), each exactly once", () => {
+  const scope = createScriptContext();
+  assert.equal(scope.evaluate("typeof refreshRowScans"), "function");
+  scope.evaluate(`(() => {
+    globalThis.__v400Calls = [];
+    for (const name of ["refreshRowScans", "countDuplicateRows", "findTotalLabelRows", "buildFormulaErrorSummary"]) {
+      const original = globalThis[name];
+      globalThis[name] = function (...args) { __v400Calls.push(name); return original.apply(this, args); };
+    }
+  })()`);
+  const rows = [
+    { 编号: "1", 城市: "上海", 金额: "10" },
+    { 编号: "1", 城市: "上海", 金额: "10" },
+    { 编号: "2", 城市: "#DIV/0!", 金额: "20" },
+    { 编号: "合计", 城市: "", 金额: "40" }
+  ];
+  v400Commit(scope, V400_FIELDS, rows, { formulaErrors: [null, null, { 城市: "#DIV/0!" }, null] });
+  assert.deepEqual(v400Json(scope, "__v400Calls"), ["refreshRowScans", "countDuplicateRows", "findTotalLabelRows", "buildFormulaErrorSummary"]);
+  // Without formula errors the summary is not built, as before.
+  scope.evaluate("__v400Calls.length = 0");
+  v400Commit(scope, V400_FIELDS, v400Rows());
+  assert.deepEqual(v400Json(scope, "__v400Calls"), ["refreshRowScans", "countDuplicateRows", "findTotalLabelRows"]);
+  assert.deepEqual(v400Json(scope, "state.formulaErrors"), []);
+});
+
+test("v4.0.0 ①b: refreshRowScans() reads state.rows and state.fields and gives what the import gave", () => {
+  const scope = createScriptContext();
+  const rows = [
+    { 编号: "1", 城市: "上海", 金额: "10" },
+    { 编号: "1", 城市: "上海", 金额: "10" },
+    { 编号: "2", 城市: "#N/A", 金额: "20" },
+    { 编号: "1", 城市: "上海", 金额: "10" },
+    { 编号: "小计", 城市: "", 金额: "30" },
+    { 编号: "合计", 城市: "", 金额: "60" }
+  ];
+  v400Commit(scope, V400_FIELDS, rows, { rowNumbers: [2, 3, 4, 5, 6, 7], formulaErrors: [null, null, { 城市: "#N/A" }, null, null, null] });
+  const scans = "({ duplicateRows: state.duplicateRows, duplicateRowGroups: state.duplicateRowGroups, totalLabelRows: state.totalLabelRows, formulaErrors: state.formulaErrors })";
+  const imported = v400Json(scope, scans);
+  assert.equal(imported.duplicateRows, 2);
+  assert.deepEqual(imported.duplicateRowGroups, [[0, 1, 3]]);
+  assert.deepEqual(imported.totalLabelRows.map((item) => [item.index, item.field, item.label]), [[4, "编号", "小计"], [5, "编号", "合计"]]);
+  assert.deepEqual(imported.formulaErrors.map((item) => [item.field, item.count]), [["城市", 1]]);
+  // Cleared, then scanned again from the state: the same values, new arrays.
+  scope.evaluate("state.duplicateRows = -1; state.duplicateRowGroups = null; state.totalLabelRows = null; state.formulaErrors = null; refreshRowScans()");
+  assert.deepEqual(v400Json(scope, scans), imported);
+  // It reads state.rows, not the import's array: a row object swapped in is what it scans.
+  scope.evaluate('state.rows = state.rows.slice(); state.rows[3] = { 编号: "9", 城市: "南京", 金额: "10" }; refreshRowScans()');
+  assert.equal(scope.evaluate("state.duplicateRows"), 1);
+  assert.deepEqual(v400Json(scope, "state.duplicateRowGroups"), [[0, 1]]);
+});
