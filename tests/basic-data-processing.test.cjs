@@ -17520,3 +17520,104 @@ test("v4.0.0 ①b: refreshRowScans() reads state.rows and state.fields and gives
   assert.equal(scope.evaluate("state.duplicateRows"), 1);
   assert.deepEqual(v400Json(scope, "state.duplicateRowGroups"), [[0, 1]]);
 });
+
+// ---- v4.0.0 ②a: small functions out of the rebuild, the fifth trigger and the language switch ----
+
+function v400Wrap(scope, names) {
+  scope.evaluate(`(() => {
+    globalThis.__v400Calls = [];
+    for (const name of ${JSON.stringify(names)}) {
+      const original = globalThis[name];
+      globalThis[name] = function (...args) { __v400Calls.push(name); return original.apply(this, args); };
+    }
+  })()`);
+}
+
+const v400Totals = () => [
+  { 编号: "1", 城市: "上海", 金额: "10" },
+  { 编号: "2", 城市: "北京", 金额: "20" },
+  { 编号: "2", 城市: "北京", 金额: "20" },
+  { 编号: "3", 城市: "上海", 金额: "30" },
+  { 编号: "合计", 城市: "", 金额: "80" }
+];
+
+test("v4.0.0 ②a: the rebuild takes its quality results from rebuildQualityFromProfiles(intersectExcludedTotals)", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Totals());
+  assert.equal(scope.evaluate("typeof rebuildQualityFromProfiles"), "function");
+  scope.evaluate(`(() => {
+    globalThis.__v400Args = [];
+    const original = rebuildQualityFromProfiles;
+    globalThis.rebuildQualityFromProfiles = function (setExclusions) { __v400Args.push(setExclusions === intersectExcludedTotals); return original.call(this, setExclusions); };
+  })()`);
+  scope.evaluate('setRowExclusion("suspectedTotal", true)');
+  scope.evaluate('stageFieldTypeChange("城市", "ignore"); applyFieldConfiguration()');
+  assert.deepEqual(v400Json(scope, "__v400Args"), [true]);
+  assert.deepEqual(v400Json(scope, "state.excludedRows.suspectedTotal"), [4], "the total is still suspected and stays out");
+});
+
+test("v4.0.0 ②a: rebuildQualityFromProfiles() calls setExclusions once the totals are new, returns its result, draws nothing", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Totals());
+  scope.evaluate('state.suspectedTotals = []; state.placeholders = null; state.idDuplicates = null; state.filters = { category: { field: "城市", values: ["上海"] }, numeric: null, date: null }');
+  scope.evaluate("globalThis.__v400Filters = state.filters; globalThis.__v400Done = state.analysisCompletedAt");
+  v400Wrap(scope, ["refreshFormatConsistency", "clearStandardizedExport", "renderQuality", "renderSchema", "populateControls", "resetFilterState"]);
+  const result = v400Json(scope, `rebuildQualityFromProfiles(() => {
+    __v400Calls.push("setExclusions:" + state.suspectedTotals.map((item) => item.index).join(","));
+    return { marker: 7 };
+  })`);
+  assert.deepEqual(result, { marker: 7 });
+  assert.deepEqual(v400Json(scope, "__v400Calls"), ["setExclusions:4", "refreshFormatConsistency", "clearStandardizedExport"]);
+  assert.equal(scope.evaluate("state.filters === __v400Filters"), true, "the filters stay");
+  assert.equal(scope.evaluate("state.analysisCompletedAt === __v400Done"), true);
+  assert.equal(scope.evaluate("Array.isArray(state.placeholders) && state.idDuplicates !== null"), true);
+});
+
+test("v4.0.0 ②a: refilterIncludedRows() filters the counted rows again; the fifth trigger goes through it", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Totals());
+  assert.equal(scope.evaluate("typeof refilterIncludedRows"), "function");
+  scope.evaluate('state.excludedRows = { suspectedTotal: [4], duplicateRows: [2] }; rebuildIncludedRows()');
+  scope.evaluate('state.filters = { category: { field: "城市", values: ["北京"] }, numeric: null, date: null }');
+  const returned = scope.evaluate("refilterIncludedRows() === getIncludedRows()");
+  assert.equal(returned, true);
+  assert.equal(scope.evaluate("state.filterSourceRows === getIncludedRows()"), true);
+  assert.deepEqual(v400Json(scope, "state.filteredRows.map((row) => state.rows.indexOf(row))"), [1]);
+  // No filter: a copy of the counted rows, not the same array.
+  scope.evaluate("state.filters = createEmptyFilterConfig(); refilterIncludedRows()");
+  assert.deepEqual(v400Json(scope, "state.filteredRows.map((row) => state.rows.indexOf(row))"), [0, 1, 3]);
+  assert.equal(scope.evaluate("state.filteredRows !== getIncludedRows()"), true);
+  v400Wrap(scope, ["refilterIncludedRows", "refreshFilterPanelForIncludedRows", "refreshFilteredAnalysis"]);
+  scope.evaluate('setRowExclusion("duplicateRows", false)');
+  assert.deepEqual(v400Json(scope, "__v400Calls"), ["refilterIncludedRows", "refreshFilterPanelForIncludedRows", "refreshFilteredAnalysis"]);
+  assert.deepEqual(v400Json(scope, "state.filteredRows.map((row) => state.rows.indexOf(row))"), [0, 1, 2, 3]);
+});
+
+test("v4.0.0 ②a: the chart and custom analysis selects come back only when not empty and still an option (R25)", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Rows());
+  assert.equal(scope.evaluate("typeof saveChartSelections"), "function");
+  assert.deepEqual(v400Json(scope, "listChartSelects().map((select) => Object.keys(dom).find((key) => dom[key] === select))"),
+    ["numericChartField", "categoryChartField", "dateChartField", "dateChartMetric", "dateChartAggregate", "v2MetricField", "v2GroupField", "v2AggregateMethod", "v2DateField"]);
+  scope.evaluate('setSelectOptions(dom.v2MetricField, ["金额", "数<量>"], "请选择数值字段"); setSelectOptions(dom.v2GroupField, ["城市"], "请选择分类字段")');
+  scope.evaluate('dom.v2MetricField.value = "数<量>"; dom.v2GroupField.value = "城市"');
+  const saved = v400Json(scope, "saveChartSelections()");
+  assert.deepEqual(saved.slice(5, 7), ["数<量>", "城市"]);
+  // The metric's options no longer have it; the group select was emptied by the user.
+  scope.evaluate('setSelectOptions(dom.v2MetricField, ["金额"], "请选择数值字段"); dom.v2MetricField.value = "金额"; dom.v2GroupField.value = "其他"');
+  put(scope.context, "__v400Saved", [...saved.slice(0, 6), "", ...saved.slice(7)]);
+  scope.evaluate("restoreChartSelections(__v400Saved)");
+  assert.equal(scope.evaluate("dom.v2MetricField.value"), "金额", "not an option any more: left as it was");
+  assert.equal(scope.evaluate("dom.v2GroupField.value"), "其他", "empty: not put back");
+  put(scope.context, "__v400Saved", saved);
+  scope.evaluate('setSelectOptions(dom.v2MetricField, ["金额", "数<量>"], "请选择数值字段"); restoreChartSelections(__v400Saved)');
+  assert.equal(scope.evaluate("dom.v2MetricField.value"), "数<量>");
+  assert.equal(scope.evaluate("dom.v2GroupField.value"), "城市");
+  // A select of a page: its options decide.
+  assert.equal(scope.evaluate('selectHasOption({ options: [{ value: "a" }, { value: "b" }], innerHTML: "" }, "b")'), true);
+  assert.equal(scope.evaluate('selectHasOption({ options: [{ value: "a" }], innerHTML: \'<option value="b">b</option>\' }, "b")'), false);
+  // The language switch goes through them, once each.
+  v400Wrap(scope, ["saveChartSelections", "restoreChartSelections", "populateControls"]);
+  scope.evaluate("rerenderForLanguage()");
+  assert.deepEqual(v400Json(scope, "__v400Calls"), ["saveChartSelections", "populateControls", "restoreChartSelections"]);
+});

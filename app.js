@@ -542,8 +542,7 @@ function rerenderForLanguage() {
   rewriteStatusMessage();
   rewriteLanguageTexts();
   if (!state.rows.length || !state.analysisCompletedAt) return;
-  const selects = [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate, dom.v2MetricField, dom.v2GroupField, dom.v2AggregateMethod, dom.v2DateField];
-  const chosen = selects.map((select) => select.value);
+  const chosen = saveChartSelections();
   const problemPage = state.problemView ? state.problemView.page : null;
 
   renderOverview();
@@ -564,7 +563,7 @@ function rerenderForLanguage() {
   renderNumericStats();
   renderCategoryStats();
   populateControls({ keepChartSelections: true });
-  selects.forEach((select, index) => { select.value = chosen[index]; });
+  restoreChartSelections(chosen);
   refreshCharts();
   renderCategoryInsight();
   state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
@@ -3379,12 +3378,12 @@ function refreshFilteredAnalysis() {
   updateExportButtons();
 }
 
-// setMessage shows the outcome: the field configuration area by default, the
-// placeholder subsection for placeholder confirmations. fieldConfigMessage is a text or a
-// function called once everything is rebuilt. "已清除现有筛选条件。" only when a filter was
-// applied before (v3.1.0).
-function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置已更新。", "Column settings updated."), setMessage = setFieldConfigMessage) {
-  const hadFilters = hasActiveFilters();
+// v4.0.0 ②a: the quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
+// duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the
+// rows left out (setExclusions, called once the totals are known; the rebuild passes
+// intersectExcludedTotals, the edited table its own), the format consistency, and the standardized
+// table made stale. Returns what setExclusions returned. Draws nothing and leaves the filters.
+function rebuildQualityFromProfiles(setExclusions) {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
   state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
@@ -3394,9 +3393,19 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   state.suspectedTotals = totalCheck.totals;
   state.suspectedTotalLabelCount = totalCheck.labelRowCount;
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
-  const exclusionChanges = intersectExcludedTotals();
+  const exclusionChanges = setExclusions();
   refreshFormatConsistency();
   clearStandardizedExport();
+  return exclusionChanges;
+}
+
+// setMessage shows the outcome: the field configuration area by default, the
+// placeholder subsection for placeholder confirmations. fieldConfigMessage is a text or a
+// function called once everything is rebuilt. "已清除现有筛选条件。" only when a filter was
+// applied before (v3.1.0).
+function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置已更新。", "Column settings updated."), setMessage = setFieldConfigMessage) {
+  const hadFilters = hasActiveFilters();
+  const exclusionChanges = rebuildQualityFromProfiles(intersectExcludedTotals);
   state.analysisCompletedAt = null;
   updateExportButtons();
   resetFilterState();
@@ -3514,13 +3523,20 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
   return true;
 }
 
+// v4.0.0 ②a: the applied filters again over the counted rows, out of refreshAfterExclusion(); the
+// edited table (②b) calls it too. Returns the counted rows.
+function refilterIncludedRows() {
+  const included = getIncludedRows();
+  state.filteredRows = hasActiveFilters() ? filterRowsByConfig(included, state.filters) : included.slice();
+  state.filterSourceRows = included;
+  return included;
+}
+
 // The applied filters again from the new counted rows, the filter panel, then the analysis.
 function refreshAfterExclusion() {
   refreshQualityLayer();
   refreshCheckupSummary();
-  const included = getIncludedRows();
-  state.filteredRows = hasActiveFilters() ? filterRowsByConfig(included, state.filters) : included.slice();
-  state.filterSourceRows = included;
+  const included = refilterIncludedRows();
   refreshFilterPanelForIncludedRows();
   refreshFilteredAnalysis();
   const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
@@ -4266,6 +4282,30 @@ function renderCategoryStats() {
 // concentrated). A field-configuration rebuild keeps the chosen trend metric while it is
 // still a numeric field with data, and the chosen category field while it is still a
 // category field.
+// v4.0.0 ②a: the selects of the three charts and of the custom analysis, kept over a redraw
+// (rerenderForLanguage(); the edited table in ②c). Put back only a value that is not empty and is still
+// one of the select's options; anything else stays as populateControls() left it (R25).
+function listChartSelects() {
+  return [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate, dom.v2MetricField, dom.v2GroupField, dom.v2AggregateMethod, dom.v2DateField];
+}
+
+function saveChartSelections() {
+  return listChartSelects().map((select) => select.value);
+}
+
+function restoreChartSelections(saved) {
+  listChartSelects().forEach((select, index) => {
+    const value = saved[index];
+    if (value && selectHasOption(select, value)) select.value = value;
+  });
+}
+
+// A page's select lists its options; otherwise (the tests' elements) the options setSelectOptions() wrote.
+function selectHasOption(select, value) {
+  if (select.options && select.options.length) return Array.from(select.options).some((option) => option.value === value);
+  return String(select.innerHTML || "").includes(`<option value="${escapeHtml(value)}">`);
+}
+
 function populateControls({ keepChartSelections = false } = {}) {
   const numericProfiles = getProfilesByType("numeric")
     .filter((profile) => fieldHasNumericData(profile.field));
