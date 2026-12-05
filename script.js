@@ -239,6 +239,22 @@ dom.dataCellEditor.addEventListener("blur", handleDataCellEditorBlur);
 
 dom.dataEditNotice.addEventListener("click", handleDataEditNoticeClick);
 
+// v4.0.0 ④ (spec 5.1, R41, R44): undo and redo, their keys anywhere in the 数据 module, the list of the
+// changes (a line shows its cell; Esc or a press elsewhere closes it).
+dom.dataUndo.addEventListener("click", () => moveDataStep(-1, dom.dataUndo));
+
+dom.dataRedo.addEventListener("click", () => moveDataStep(1, dom.dataRedo));
+
+dom.dataSection.addEventListener("keydown", handleDataSectionKeydown);
+
+dom.dataChanges.addEventListener("click", () => toggleDataChangeList());
+
+dom.dataChangeList.addEventListener("click", handleDataChangeListClick);
+
+dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
+
+window.addEventListener("pointerdown", handleDataChangeListOutside);
+
 dom.dataJumpBack.addEventListener("click", backFromDataJump);
 
 dom.dataJumpClose.addEventListener("click", closeDataJump);

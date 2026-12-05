@@ -268,6 +268,13 @@ const dom = {
   dataGoToAfter: document.getElementById("dataGoToAfter"),
   dataGoToButton: document.getElementById("dataGoToButton"),
   dataGoToMessage: document.getElementById("dataGoToMessage"),
+  // v4.0.0 ④: the module (its keys), undo, redo, the changes' button and their list.
+  dataSection: document.getElementById("dataSection"),
+  dataUndo: document.getElementById("dataUndo"),
+  dataRedo: document.getElementById("dataRedo"),
+  dataChanges: document.getElementById("dataChanges"),
+  dataChangeList: document.getElementById("dataChangeList"),
+  dataChangeItems: document.getElementById("dataChangeItems"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
   dataJumpKind: document.getElementById("dataJumpKind"),
@@ -2163,6 +2170,7 @@ function renderDataArea() {
   dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th${field === currentColumn ? ' class="is-current-column"' : ""}>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
   paintDataCellSelection({ focus: hadFocus });
   renderDataEditNotice();
+  renderDataEditBar();
 }
 
 function goToDataPage(action) {
@@ -2532,6 +2540,137 @@ function handleDataEditNoticeClick(event) {
   dom.dataTableWrap.focus?.();
 }
 
+// ---- v4.0.0 ④: undo, redo and the list of the changes (spec 5.1, R18, R41, R44) ----
+// How many changes the table has now, the N of “改动 N 处” (R18): the cells changed, the rows deleted,
+// the columns removed, as the change list will list them (⑧); the rows left out of the analysis have
+// their own undo and are not counted here.
+function countTableChanges() {
+  let cells = 0;
+  state.cellEdits.forEach((edits) => {
+    cells += Object.keys(edits).length;
+  });
+  return cells + state.deletedRows.size + state.droppedFields.size;
+}
+
+// The bar on the 数据 module's first line, drawn with the table: undo and redo gray when there is
+// nothing to undo or redo; “改动 N 处 ›” only with a change. An open list is drawn again; with no
+// change it closes.
+function renderDataEditBar() {
+  dom.dataUndo.disabled = !state.editPosition;
+  dom.dataRedo.disabled = state.editPosition >= state.editSteps.length;
+  const count = countTableChanges();
+  dom.dataChanges.textContent = count ? formatDataChangeCount(count) : "";
+  dom.dataChanges.classList.toggle("hidden", !count);
+  if (!count) toggleDataChangeList(false);
+  else if (!dom.dataChangeList.classList.contains("hidden")) renderDataChangeList();
+}
+
+// A step as the list says it: one cell with what it showed before and after (the imported text when
+// the step has none), several cells by their number, rows by the first one's file row number, a column.
+function describeTableStep(step) {
+  const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? null;
+  if (step.kind === "cells") {
+    if (step.cells.length > 1) return { kind: "cells", count: step.cells.length };
+    const { index, field, before, after } = step.cells[0];
+    const original = describeDataCellOriginal(index, field).text;
+    return { kind: "cell", line: lineOf(index), field, before: before === undefined ? original : before, after: after === undefined ? original : after };
+  }
+  if (step.kind === "deleteRows" || step.kind === "restoreRows") return { kind: step.kind, line: lineOf(step.rows[0]), count: step.rows.length };
+  return { kind: step.kind, field: step.field };
+}
+
+// The list, newest first; an undone step gray with （已撤销）. Each line is a button that shows its
+// cell, row or column (R44); data-step is the step's place in state.editSteps.
+function renderDataChangeList() {
+  const items = [];
+  for (let position = state.editSteps.length - 1; position >= 0; position -= 1) {
+    const undone = position >= state.editPosition;
+    items.push(`<li${undone ? ' class="is-undone"' : ""}><button type="button" class="data-change-item" data-step="${position}">${escapeHtml(formatDataChange(describeTableStep(state.editSteps[position]), undone))}</button></li>`);
+  }
+  dom.dataChangeItems.innerHTML = items.join("");
+}
+
+// Opens (open: true) or closes the list; with no argument, the other way.
+function toggleDataChangeList(open = dom.dataChangeList.classList.contains("hidden")) {
+  if (open) renderDataChangeList();
+  else dom.dataChangeItems.innerHTML = "";
+  dom.dataChangeList.classList.toggle("hidden", !open);
+  dom.dataChanges.setAttribute("aria-expanded", String(open));
+}
+
+// The cell a step is about, selected and in view: its (first) cell; a row's cell in the selected column;
+// a column's cell in the selected row (or the page's first). Only a jump: nothing is undone (R44).
+function showTableStep(step, { focus = true } = {}) {
+  const at = state.dataCell;
+  let row;
+  let col;
+  if (step.kind === "cells") {
+    row = step.cells[0].index;
+    col = state.fields.indexOf(step.cells[0].field);
+  } else if (step.kind === "deleteRows" || step.kind === "restoreRows") {
+    row = step.rows[0];
+    col = at ? at.col : 0;
+  } else {
+    row = at ? at.row : (Math.max(1, state.dataPage || 1) - 1) * ROW_TABLE_PAGE_SIZE;
+    col = state.fields.indexOf(step.field);
+  }
+  selectDataCell(row, Math.max(0, col), { focus });
+}
+
+// Undo (direction -1) or redo (1), from the bar (button: the one pressed) or a key. An open editor is
+// done first. Then the cell of the step is selected and in view (R41); from the bar the focus stays on
+// the button, unless it turned gray: then it goes to the cell. Refused while column drafts wait.
+function moveDataStep(direction, button = null) {
+  finishDataCellEdit();
+  const step = direction < 0 ? state.editSteps[state.editPosition - 1] : state.editSteps[state.editPosition];
+  if (!step) return false;
+  if (!(direction < 0 ? undoTableStep() : redoTableStep())) {
+    if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    return false;
+  }
+  setDataEditMessage("");
+  showTableStep(step, { focus: !button || button.disabled });
+  return true;
+}
+
+// Ctrl+Z / ⌘Z undo, Ctrl+Y / ⌘⇧Z (and Ctrl+Shift+Z) redo, anywhere in the 数据 module but in a box one
+// types in (the selected cell's input is not one: it is the table's).
+function handleDataSectionKeydown(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || isComposingKey(event)) return false;
+  const key = String(event.key).toLowerCase();
+  const direction = key === "z" ? (event.shiftKey ? 1 : -1) : key === "y" && !event.shiftKey ? 1 : 0;
+  if (!direction) return false;
+  const target = event.target;
+  if (target !== dom.dataCellInput && target.closest?.("input, textarea, select, [contenteditable]")) return false;
+  event.preventDefault();
+  moveDataStep(direction);
+  return true;
+}
+
+// A line of the list: the list closes, the step's cell is shown.
+function handleDataChangeListClick(event) {
+  const button = event.target.closest?.("button[data-step]");
+  if (!button) return;
+  const step = state.editSteps[Number(button.dataset.step)];
+  toggleDataChangeList(false);
+  if (step) showTableStep(step);
+}
+
+// Esc in the list closes it, the focus back on its button.
+function handleDataChangeListKeydown(event) {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  toggleDataChangeList(false);
+  dom.dataChanges.focus?.();
+}
+
+// A press anywhere but the list and its button closes the list.
+function handleDataChangeListOutside(event) {
+  if (dom.dataChangeList.classList.contains("hidden")) return;
+  if (event.target.closest?.("#dataChangeList, #dataChanges")) return;
+  toggleDataChangeList(false);
+}
+
 // ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
 // The kinds whose place is a whole row.
 const DATA_JUMP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
@@ -2861,6 +3000,8 @@ function clearDataArea() {
   paintDataCellSelection();
   renderDataEditNotice();
   setDataEditMessage("");
+  // ④: the bar gray, the changes' button and its list gone.
+  renderDataEditBar();
   dom.dataPageInfo.textContent = "";
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }

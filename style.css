@@ -2215,6 +2215,84 @@ body.has-results .app-sidebar {
   color: var(--text-secondary);
 }
 
+/* v4.0.0 ④: undo, redo and the changes at the right of the go-to line; the list under it. */
+.data-go-to {
+  position: relative;
+}
+
+.data-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.data-edit-bar button {
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.data-edit-bar .hidden,
+.data-change-list.hidden {
+  display: none;
+}
+
+.data-change-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  margin-top: 4px;
+  padding: 4px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.data-change-items {
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.data-change-item {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.data-change-item:hover {
+  border-color: transparent;
+  background: var(--fill);
+  color: var(--text);
+}
+
+.data-change-items .is-undone .data-change-item {
+  color: var(--text-secondary);
+}
+
+.data-change-note {
+  margin: 4px 0 0;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 /* v3.5.0 commit 3: the bar from one place of a kind to the next. */
 .data-jump {
   display: flex;

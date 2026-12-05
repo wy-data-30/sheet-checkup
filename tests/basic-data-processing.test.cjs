@@ -9798,9 +9798,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // app.js and importer.js. That page was c86c7c70…e639; v4.0.0 ③ only inserted three lines after
   // #dataJumpLive: #dataEditNotice, #dataEditMessage and #dataCellHolder (with #dataCellInput and
   // #dataCellEditor). That page was cf8a4249…be0; v4.0.0 ③b only moved #dataEditMessage from after
-  // #dataEditNotice into the pager row, after #dataPageInfo. The value below is the old page with this,
-  // byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "399e0cef5ce6cd98ae21f714744fa9fe3d8018e7e70aa0d11e40088ccf9036d7");
+  // #dataEditNotice into the pager row, after #dataPageInfo. That page was 399e0cef…36d7; v4.0.0 ④ only
+  // inserted #dataEditBar (#dataUndo, #dataRedo, #dataChanges) and #dataChangeList at the end of the go-to
+  // line, before its </div>. The value below is the old page with this, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "fcf6a5729a6110911a1226028ddd2284fa1d6e019b0fc846bce96428d64c72f3");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14906,6 +14907,9 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     "dataJumpExclusion", "dataJumpExclusionText", "dataJumpExclusionAction", "dataJumpMessage", "dataJumpLive"];
   // v4.0.0 ③: the five elements of editing a cell, all empty here (the notice hidden); every other element as pinned.
   const EDIT_IDS = ["dataEditNotice", "dataEditMessage", "dataCellHolder", "dataCellInput", "dataCellEditor"];
+  // v4.0.0 ④: the bar and the list of the changes; no change here, so the changes' button and the list
+  // are hidden and empty, undo and redo gray.
+  const BAR_IDS = ["dataUndo", "dataRedo", "dataChanges", "dataChangeList", "dataChangeItems"];
   const PINNED = [
     ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
     ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
@@ -14921,7 +14925,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -14933,6 +14937,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(ASIDE_IDS.map((id) => hashes.skipped[id][3]), ["", "hidden"], `${file} ${name}`);
       assert.deepEqual(FRAME_IDS.map((id) => hashes.skipped[id][3]), ["", ""], `${file} ${name}`);
       assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
+      assert.deepEqual(BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
+      assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([dom.dataUndo.disabled, dom.dataRedo.disabled])")), [true, true], `${file} ${name}`);
       row += 1;
     }
   }
@@ -18537,4 +18543,206 @@ test("v4.0.0 ③b: the editor's line is in the pager row under the table and tak
   const css = repoFile("style.css");
   assert.match(css, /\.data-edit-message:empty \{\s*display: none;\s*\}/);
   assert.doesNotMatch(css, /\.data-edit-message \{\s*min-height/);
+});
+
+// ---- v4.0.0 ④: undo, redo, their keys and the list of the changes ----
+// The bar as the page shows it: [undo gray, redo gray, the changes' button hidden, its text, the list hidden].
+const v404Bar = (scope) => v403(scope, '[dom.dataUndo.disabled, dom.dataRedo.disabled, dom.dataChanges.classList.contains("hidden"), dom.dataChanges.textContent, dom.dataChangeList.classList.contains("hidden")]');
+// The list's lines: [the text, gray (undone)], newest first.
+const v404Lines = (scope) => [...scope.elements.get("dataChangeItems").innerHTML.matchAll(/<li( class="is-undone")?><button type="button" class="data-change-item" data-step="(\d+)">([^<]*)<\/button><\/li>/g)].map(([, undone, step, text]) => [Number(step), text, Boolean(undone)]);
+// aria-expanded of the changes' button (the fake page keeps no attributes).
+const v404Expanded = (scope) => { put(scope.context, "__expanded", []); scope.evaluate('dom.dataChanges.setAttribute = (name, value) => { if (name === "aria-expanded") __expanded.push(value); }'); return () => scope.context.__expanded.slice(-1)[0]; };
+const v404Change = (cells) => `applyTableStep({ kind: "cells", cells: ${JSON.stringify(cells)} })`;
+
+test("v4.0.0 ④: undo and redo are gray when there is nothing to undo or redo; 改动 N 处 only with a change, N the cells, rows and columns changed now", async () => {
+  const scope = await v403Open();
+  assert.deepEqual(v404Bar(scope), [true, true, true, "", true]);
+  scope.evaluate(v404Change([{ index: 0, field: "b", value: "x2" }]));
+  assert.deepEqual(v404Bar(scope), [false, true, false, "改动 1 处 ›", true]);
+  // One step of two cells counts two; a row deleted and a column removed one each (R18).
+  scope.evaluate(v404Change([{ index: 1, field: "a", value: "20" }, { index: 2, field: "a", value: "30" }]));
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [4] }); applyTableStep({ kind: "dropField", field: "b" })');
+  assert.deepEqual(v404Bar(scope), [false, true, false, "改动 5 处 ›", true]);
+  // A cell changed back to its imported text is no change any more.
+  scope.evaluate(v404Change([{ index: 1, field: "a", value: "2" }]));
+  assert.equal(v404Bar(scope)[3], "改动 4 处 ›");
+  // Rows left out of the analysis have their own undo: not counted.
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(v404Bar(scope)[3], "改动 4 处 ›");
+  // Undo all: redo only, the button gone; a redo brings both back; a new change drops what was undone.
+  scope.evaluate("while (state.editPosition) undoTableStep()");
+  assert.deepEqual(v404Bar(scope), [true, false, true, "", true]);
+  scope.evaluate("redoTableStep()");
+  assert.deepEqual(v404Bar(scope), [false, false, false, "改动 1 处 ›", true]);
+  scope.evaluate(v404Change([{ index: 4, field: "a", value: "50" }]));
+  assert.deepEqual(v404Bar(scope), [false, true, false, "改动 2 处 ›", true]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(v404Bar(scope)[3], "2 changes ›");
+  scope.evaluate("undoTableStep()");
+  assert.equal(v404Bar(scope)[3], "1 change ›");
+  // A new file, the list open: all gray and gone again.
+  scope.evaluate("toggleDataChangeList()");
+  commitGuardRows(scope, ["城市"], Array.from({ length: 12 }, (_, index) => ({ 城市: index % 2 ? "上海" : "北京" })), "b.csv");
+  assert.deepEqual(v404Bar(scope), [true, true, true, "", true]);
+  assert.equal(textOf(scope, "dataChangeItems"), "");
+});
+
+test("v4.0.0 ④ (R41): undo and redo select the cell of the step and bring it into view; from the bar the focus stays on the button until it turns gray, then goes to the cell", async () => {
+  const scope = await v403Open();
+  const log = withFakeDataCells(scope);
+  scope.evaluate(v404Change([{ index: 0, field: "b", value: "x2" }]) + "; " + v404Change([{ index: 3, field: "a", value: "40" }]) + "; selectDataCell(1, 1)");
+  log();
+  scope.context.__cells.focused = null;
+  // Undo from the bar: the cell of the step undone (row 3, a); undo is not gray yet, the focus stays.
+  assert.equal(scope.evaluate("moveDataStep(-1, dom.dataUndo)"), true);
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.evaluate("state.rows[3].a"), scope.context.__cells.focused], [{ row: 3, col: 0 }, "4", null]);
+  assert.ok(log().includes('3:0 scroll {"block":"nearest","inline":"nearest","behavior":"instant"}'));
+  // The last undo turns it gray: the focus goes to the cell.
+  assert.equal(scope.evaluate("moveDataStep(-1, dom.dataUndo)"), true);
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.evaluate("state.rows[0].b"), scope.evaluate("dom.dataUndo.disabled"), scope.context.__cells.focused], [{ row: 0, col: 1 }, "x", true, "dataCellInput"]);
+  assert.equal(scope.evaluate("moveDataStep(-1, dom.dataUndo)"), false);
+  // Redo from the bar the same way: row 0 first (focus stays), then row 3 (redo gray: the cell).
+  scope.context.__cells.focused = null;
+  scope.evaluate("selectDataCell(4, 0, { focus: false })");
+  assert.equal(scope.evaluate("moveDataStep(1, dom.dataRedo)"), true);
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.context.__cells.focused], [{ row: 0, col: 1 }, null]);
+  assert.equal(scope.evaluate("moveDataStep(1, dom.dataRedo)"), true);
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.evaluate("state.rows[3].a"), scope.context.__cells.focused], [{ row: 3, col: 0 }, "40", "dataCellInput"]);
+  // A key: the cell takes the focus at once.
+  scope.context.__cells.focused = null;
+  assert.equal(scope.evaluate("moveDataStep(-1)"), true);
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.context.__cells.focused], [{ row: 3, col: 0 }, "dataCellInput"]);
+  // A row step selects its row in the selected column; a column step its column in the selected row.
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [2] }); applyTableStep({ kind: "dropField", field: "a" }); selectDataCell(4, 1)');
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual(v403(scope, "state.dataCell"), { row: 4, col: 0 });
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual(v403(scope, "state.dataCell"), { row: 2, col: 0 });
+  // An open editor is done first, then undone: the text typed is the step undone.
+  scope.evaluate('startDataCellEdit(1, 1); dom.dataCellEditor.value = "yy"; moveDataStep(-1)');
+  assert.deepEqual([scope.evaluate("state.dataCellEdit"), v403(scope, "state.rows[1].b"), scope.evaluate("state.editSteps.length - state.editPosition")], [null, " y ", 1]);
+});
+
+test("v4.0.0 ④: while column drafts wait, undo and redo are refused with the sentence in the 数据 module", async () => {
+  const scope = await v403Open();
+  scope.evaluate(v404Change([{ index: 0, field: "b", value: "x2" }]));
+  scope.evaluate('stageFieldTypeChange("a", "category")');
+  assert.equal(scope.evaluate("moveDataStep(-1, dom.dataUndo)"), false);
+  assert.deepEqual([scope.evaluate("state.editPosition"), v403(scope, "state.rows[0].b")], [1, "x2"]);
+  assert.equal(textOf(scope, "dataEditMessage"), "字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。");
+});
+
+test("v4.0.0 ④ (spec 5.1): Ctrl+Z / ⌘Z undo, Ctrl+Y / ⌘⇧Z / Ctrl+Shift+Z redo, only in the 数据 module and not in a box one types in", async () => {
+  const scope = await v403Open();
+  scope.evaluate(v404Change([{ index: 0, field: "b", value: "x2" }]));
+  put(scope.context, "__box", { closest: (selector) => (selector.includes("input") ? {} : null) });
+  put(scope.context, "__button", { closest: () => null });
+  const key = (key, more, target = "dom.dataCellInput") => {
+    let prevented = false;
+    put(scope.context, "__prevent", () => { prevented = true; });
+    const taken = scope.evaluate(`handleDataSectionKeydown({ key: ${JSON.stringify(key)}, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ${more ? `${more}, ` : ""}target: ${target}, preventDefault: __prevent })`);
+    return [taken, prevented, scope.evaluate("state.editPosition")];
+  };
+  assert.deepEqual(key("z", "ctrlKey: true"), [true, true, 0]);
+  assert.deepEqual(key("y", "ctrlKey: true"), [true, true, 1]);
+  assert.deepEqual(key("z", "metaKey: true"), [true, true, 0]);
+  assert.deepEqual(key("Z", "metaKey: true, shiftKey: true"), [true, true, 1]);
+  assert.deepEqual(key("z", "ctrlKey: true", "__button"), [true, true, 0]);
+  assert.deepEqual(key("Z", "ctrlKey: true, shiftKey: true", "__button"), [true, true, 1]);
+  // Not taken: a box one types in (the go-to box, the editor), no Ctrl or ⌘, with Alt, while composing, other keys.
+  for (const [k, more, target] of [["z", "ctrlKey: true", "__box"], ["z", "", "dom.dataCellInput"], ["z", "ctrlKey: true, altKey: true", "dom.dataCellInput"], ["z", "ctrlKey: true, isComposing: true", "dom.dataCellInput"], ["z", "ctrlKey: true, keyCode: 229", "dom.dataCellInput"], ["x", "ctrlKey: true", "dom.dataCellInput"], ["y", "ctrlKey: true, shiftKey: true", "dom.dataCellInput"]]) {
+    assert.deepEqual(key(k, more, target), [false, false, 1], `${k} ${more} ${target}`);
+  }
+  // The keys reach the module's handler: the cell's input does not take Ctrl / ⌘ keys.
+  assert.equal(scope.evaluate('handleDataCellInputKeydown({ key: "z", ctrlKey: true, preventDefault() {} })'), false);
+  const script = repoFile("script.js");
+  assert.ok(script.includes('dom.dataSection.addEventListener("keydown", handleDataSectionKeydown);'));
+  assert.ok(script.includes('dom.dataUndo.addEventListener("click", () => moveDataStep(-1, dom.dataUndo));'));
+  assert.ok(script.includes('dom.dataRedo.addEventListener("click", () => moveDataStep(1, dom.dataRedo));'));
+});
+
+test("v4.0.0 ④ (R18, R44): the list of the changes, newest first, one line a step, undone ones gray with （已撤销）, in both languages", async () => {
+  const scope = await v403Open("a,b,c<d\n1,x,\n2, y ,\n3,,\n4,\"p\nq\",\n5,v,", [0, 1]);
+  scope.evaluate([
+    v404Change([{ index: 0, field: "b", value: "x2" }]),
+    v404Change([{ index: 2, field: "b", value: "z" }]),
+    v404Change([{ index: 3, field: "b", value: "p q" }]),
+    v404Change([{ index: 1, field: "a", value: "" }]),
+    v404Change([{ index: 0, field: "c<d", value: "1&2" }, { index: 1, field: "c<d", value: "3" }]),
+    v404Change([{ index: 4, field: "b", value: "长".repeat(61) }]),
+    'applyTableStep({ kind: "deleteRows", rows: [4] })',
+    'applyTableStep({ kind: "restoreRows", rows: [4] })',
+    'applyTableStep({ kind: "deleteRows", rows: [1, 3] })',
+    'applyTableStep({ kind: "dropField", field: "c<d" })',
+    'applyTableStep({ kind: "restoreField", field: "c<d" })',
+    "undoTableStep(); undoTableStep()"
+  ].join("; "));
+  const expanded = v404Expanded(scope);
+  scope.evaluate("toggleDataChangeList()");
+  assert.deepEqual([scope.evaluate('dom.dataChangeList.classList.contains("hidden")'), expanded()], [false, "true"]);
+  // File rows: the header is row 1, the cell with a line break takes rows 5 and 6, so the last record is row 7.
+  const zh = [
+    [10, "恢复「c&lt;d」（已撤销）", true],
+    [9, "去掉「c&lt;d」（已撤销）", true],
+    [8, "删除 2 行", false],
+    [7, "恢复第 7 行", false],
+    [6, "删除第 7 行", false],
+    [5, `第 7 行「b」v → ${"长".repeat(60)}…`, false],
+    [4, "改了 2 格", false],
+    [3, "第 3 行「a」2 → （空值）", false],
+    [2, "第 5 行「b」p↵q → p q", false],
+    [1, "第 4 行「b」（空值） → z", false],
+    [0, "第 2 行「b」x → x2", false]
+  ];
+  assert.deepEqual(v404Lines(scope), zh);
+  assert.equal((scope.elements.get("dataChangeItems").innerHTML.match(/<li/g) || []).length, 11);
+  // Switching the language draws the open list again.
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual(v404Lines(scope).map(([, text]) => text), [
+    "Restored “c&lt;d” (undone)", "Removed “c&lt;d” (undone)", "Deleted 2 rows", "Restored row 7", "Deleted row 7",
+    `Row 7, “b”: v → ${"长".repeat(60)}…`, "Changed 2 cells", "Row 3, “a”: 2 → (Blank)", "Row 5, “b”: p↵q → p q", "Row 4, “b”: (Blank) → z", "Row 2, “b”: x → x2"
+  ]);
+  // The texts of the list as format.js gives them: a surrogate pair is never cut.
+  assert.equal(scope.evaluate(`formatDataChangeText(${JSON.stringify("😀".repeat(61))})`), `${"😀".repeat(60)}…`);
+  assert.equal(scope.evaluate('formatDataChangeText("a\\r\\nb\\rc\\nd")'), "a↵b↵c↵d");
+});
+
+test("v4.0.0 ④ (R44): a line of the list shows its cell, row or column and undoes nothing; Esc or a press elsewhere closes the list", async () => {
+  const scope = await v403Open();
+  withFakeDataCells(scope);
+  scope.evaluate(v404Change([{ index: 3, field: "b", value: "pq" }]) + '; applyTableStep({ kind: "deleteRows", rows: [4] }); selectDataCell(0, 0); toggleDataChangeList()');
+  const click = (step) => scope.evaluate(`handleDataChangeListClick({ target: { closest: () => ({ dataset: { step: "${step}" } }) } })`);
+  click(0);
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.evaluate('dom.dataChangeList.classList.contains("hidden")'), scope.evaluate("state.editPosition"), scope.context.__cells.focused], [{ row: 3, col: 1 }, true, 2, "dataCellInput"]);
+  scope.evaluate("toggleDataChangeList()");
+  click(1);
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.evaluate("state.editPosition")], [{ row: 4, col: 1 }, 2]);
+  // Esc: closed, the focus back on the button.
+  const expanded = v404Expanded(scope);
+  put(scope.context, "__focus", []);
+  scope.evaluate('dom.dataChanges.focus = () => __focus.push("dataChanges"); toggleDataChangeList()');
+  scope.evaluate('handleDataChangeListKeydown({ key: "Escape", preventDefault() {} })');
+  assert.deepEqual([scope.evaluate('dom.dataChangeList.classList.contains("hidden")'), scope.context.__focus, expanded()], [true, ["dataChanges"], "false"]);
+  // A press in the list or on its button keeps it; anywhere else closes it.
+  scope.evaluate("toggleDataChangeList()");
+  scope.evaluate('handleDataChangeListOutside({ target: { closest: (selector) => (selector === "#dataChangeList, #dataChanges" ? {} : null) } })');
+  assert.equal(scope.evaluate('dom.dataChangeList.classList.contains("hidden")'), false);
+  scope.evaluate("handleDataChangeListOutside({ target: { closest: () => null } })");
+  assert.deepEqual([scope.evaluate('dom.dataChangeList.classList.contains("hidden")'), textOf(scope, "dataChangeItems")], [true, ""]);
+  // Undo everything: the button and the list go.
+  scope.evaluate("toggleDataChangeList(); undoTableStep(); undoTableStep()");
+  assert.deepEqual(v404Bar(scope), [true, false, true, "", true]);
+  const script = repoFile("script.js");
+  for (const line of ['dom.dataChanges.addEventListener("click", () => toggleDataChangeList());', 'dom.dataChangeList.addEventListener("click", handleDataChangeListClick);', 'dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);', 'window.addEventListener("pointerdown", handleDataChangeListOutside);']) {
+    assert.ok(script.includes(line), line);
+  }
+});
+
+test("v4.0.0 ④: the bar is at the right of the go-to line, the list under it with its sentence; their English", () => {
+  const html = indexHtmlSource();
+  assert.match(html, /<div class="data-go-to">.*<span id="dataGoToMessage" class="data-go-to-message" role="status"><\/span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动"><button id="dataUndo" class="secondary-button" type="button" disabled>↶ 撤销<\/button><button id="dataRedo" class="secondary-button" type="button" disabled>↷ 重做<\/button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"><\/button><\/span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表"><ol id="dataChangeItems" class="data-change-items"><\/ol><p class="data-change-note">只在这个页面里，刷新或换文件会丢。<\/p><\/div><\/div>/);
+  const css = repoFile("style.css");
+  assert.match(css, /\.data-edit-bar \{[^}]*margin-left: auto;/);
+  assert.match(css, /\.data-change-list \{[^}]*position: absolute;[^}]*top: 100%;[^}]*right: 0;[^}]*width: min\(420px, 100%\);/);
+  assert.match(css, /\.data-go-to \{\s*position: relative;\s*\}/);
 });

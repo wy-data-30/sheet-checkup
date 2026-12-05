@@ -163,6 +163,12 @@ const I18N_EN = Object.freeze({
   "data.jumpNext": "Next ›",
   "data.jumpBack": "Back to Checkup",
   "data.jumpClose": "Close",
+  // v4.0.0 ④: the bar of undo, redo and the changes, and the list of the changes.
+  "data.editBar": "Changes",
+  "data.undo": "↶ Undo",
+  "data.redo": "↷ Redo",
+  "data.changeList": "Change list",
+  "data.changeNote": "Only on this page; refreshing or opening another file loses these changes.",
   "pager.first": "First",
   "pager.prev": "Previous",
   "pager.next": "Next",
@@ -734,6 +740,44 @@ function formatDataEditHint(jump, multiline) {
     `回车 改好并到下一${jump ? "处" : "行"} · Esc 取消${multiline ? " · Alt+回车 换行" : ""}`,
     `Enter to save and go to the next ${jump ? "one" : "row"} · Esc to cancel${multiline ? " · Alt+Enter for a new line" : ""}`
   );
+}
+
+// v4.0.0 ④: the bar's button that opens the list of the changes: “改动 2 处 ›”.
+function formatDataChangeCount(count) {
+  return L(`改动 ${formatInteger(count)} 处 ›`, `${enCount(count, "change", "changes")} ›`);
+}
+
+// A text in the list of the changes: a blank “（空值）”, a line break ↵, a long text cut at 60 characters
+// (by code point, never in a surrogate pair) with “…”.
+function formatDataChangeText(text) {
+  if (text === "") return L("（空值）", "(Blank)");
+  const chars = Array.from(text.replace(/\r\n|\r|\n/g, "↵"));
+  return chars.length > 60 ? `${chars.slice(0, 60).join("")}…` : chars.join("");
+}
+
+// One step of the list of the changes. change: { kind, line, field, before, after, count } from
+// describeTableStep(): one cell “第 24 行「金额」约300 → 300”, several “改了 100 格”, rows “删除第 28 行” /
+// “删除 3 行”, “恢复第 28 行”, a column “去掉「备注」” / “恢复「备注」”. undone: “（已撤销）” after it.
+function formatDataChange({ kind, line, field, before, after, count }, undone) {
+  let text;
+  if (kind === "cell") {
+    const was = formatDataChangeText(before);
+    const now = formatDataChangeText(after);
+    text = L(
+      `${line === null ? "没有行号的一行" : `第 ${line} 行`}「${field}」${was} → ${now}`,
+      `${line === null ? "A row without a number" : `Row ${line}`}, “${field}”: ${was} → ${now}`
+    );
+  } else if (kind === "cells") {
+    text = L(`改了 ${formatInteger(count)} 格`, `Changed ${enCount(count, "cell", "cells")}`);
+  } else if (kind === "deleteRows" || kind === "restoreRows") {
+    const deleting = kind === "deleteRows";
+    text = count > 1
+      ? L(`${deleting ? "删除" : "恢复"} ${formatInteger(count)} 行`, `${deleting ? "Deleted" : "Restored"} ${enCount(count, "row", "rows")}`)
+      : L(`${deleting ? "删除" : "恢复"}${line === null ? "没有行号的一行" : `第 ${line} 行`}`, `${deleting ? "Deleted" : "Restored"} ${line === null ? "a row without a number" : `row ${line}`}`);
+  } else {
+    text = L(`${kind === "dropField" ? "去掉" : "恢复"}「${field}」`, `${kind === "dropField" ? "Removed" : "Restored"} “${field}”`);
+  }
+  return undone ? `${text}${L("（已撤销）", " (undone)")}` : text;
 }
 
 // A cell of a removed column (v4.0.0 ⑥ removes columns).
