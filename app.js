@@ -2342,15 +2342,17 @@ function cancelDataCellEdit() {
 
 // The editor's text as a change, then where the selection goes. how: "enter", "tab", "shifttab" or
 // "blur" (another cell clicked, a page, a module or the language changed: the text is kept). Text equal
-// to what the cell had is no step. Returns the step or null.
+// to what the cell had is no step; ③b: a box of lines gives \r\n and \r as \n, so both are compared
+// with \n (a change is written with \n, as the export writes every line break). Returns the step or null.
 function commitDataCellEdit(how = "blur") {
   const edit = state.dataCellEdit;
   if (!edit) return null;
   state.dataCellEdit = null;
   setDataEditMessage("");
   const value = String(dom.dataCellEditor.value);
-  const step = value === edit.start ? null : applyTableStep({ kind: "cells", cells: [{ index: edit.row, field: edit.field, value }] });
-  if (value !== edit.start && !step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+  const same = value.replace(/\r\n?/g, "\n") === edit.start.replace(/\r\n?/g, "\n");
+  const step = same ? null : applyTableStep({ kind: "cells", cells: [{ index: edit.row, field: edit.field, value }] });
+  if (!same && !step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
   renderDataArea();
   if (how === "blur") return step;
   if (how === "tab" || how === "shifttab") {

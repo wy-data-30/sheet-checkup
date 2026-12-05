@@ -9797,8 +9797,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // That page was 6523fe2a…3b81; v4.0.0 ①a only inserted one line, the <script> of edits.js between
   // app.js and importer.js. That page was c86c7c70…e639; v4.0.0 ③ only inserted three lines after
   // #dataJumpLive: #dataEditNotice, #dataEditMessage and #dataCellHolder (with #dataCellInput and
-  // #dataCellEditor). The value below is the old page with these, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "cf8a42497102bfec009d3b467d907052f0dc2fb86b46163af16d70e7e24c0be0");
+  // #dataCellEditor). That page was cf8a4249…be0; v4.0.0 ③b only moved #dataEditMessage from after
+  // #dataEditNotice into the pager row, after #dataPageInfo. The value below is the old page with this,
+  // byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "399e0cef5ce6cd98ae21f714744fa9fe3d8018e7e70aa0d11e40088ccf9036d7");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -18473,4 +18475,66 @@ test("v4.0.0 ③ (X3): a change that leaves a number or date column without data
   assert.deepEqual(selects(), [["城市", false], ["", true], ["", true]]);
   evaluate("undoTableStep()");
   assert.deepEqual(selects(), [["城市", false], ["数", false], ["日期", false]]);
+});
+
+// ---- v4.0.0 ③b: the fixes after ③ ----
+
+test("v4.0.0 ③b: a cell with \\r\\n or \\r, opened and closed as the browser gives its text (\\n), is no step; a real change is one, written with \\n", async () => {
+  const scope = await v403Open("a,b\n1,\"a\r\nb\"\n2,\"a\rb\"\n3,x", [0, 1]);
+  put(scope.context, "__key", v403Key);
+  assert.deepEqual(v403(scope, "state.rows.map((row) => row.b)"), ["a\r\nb", "a\rb", "x"]);
+  for (const [row, how] of [[0, "Enter"], [1, "Enter"], [0, "blur"], [1, "blur"]]) {
+    scope.evaluate(`startDataCellEdit(${row}, 1); dom.dataCellEditor.value = "a\\nb"`);
+    if (how === "Enter") scope.evaluate('handleDataCellEditorKeydown(__key("Enter"))');
+    else scope.evaluate("finishDataCellEdit()");
+    assert.deepEqual([v403Steps(scope), scope.evaluate("state.cellEdits.size")], [0, 0], `${row} ${how}`);
+  }
+  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-edited/);
+  scope.evaluate('startDataCellEdit(0, 1); dom.dataCellEditor.value = "a\\nc"; handleDataCellEditorKeydown(__key("Enter"))');
+  assert.deepEqual([v403Steps(scope), v403(scope, "state.rows[0].b")], [1, "a\nc"]);
+});
+
+test("v4.0.0 ③b (Y1): a changed cell whose text had \", < and & says so in its title, escaped; the table keeps its cells", async () => {
+  const scope = await importCsvFile('a,b\n1,"x""<b>&y"\n2,z', "t.csv");
+  scope.evaluate('showModule("dataSection"); applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "q" }] })');
+  const html = scope.elements.get("dataTable").innerHTML;
+  assert.ok(html.includes('<td data-row="0" data-col="1" class="is-edited" title="原来是：x&quot;&lt;b&gt;&amp;y">q</td>'), html);
+  assert.equal((html.match(/<td/g) || []).length, 6);
+  assert.doesNotMatch(html, /<b>/);
+});
+
+test("v4.0.0 ③b (Y4): a changed formula error cell of an Excel file says the error it had, with （公式错误）, in both languages", async () => {
+  const scope = await importWorkbookFile(buildErrorWorkbook([["名", "说明"], ["A", { e: 42 }], ["B", "好"]]));
+  scope.evaluate('showModule("dataSection"); applyTableStep({ kind: "cells", cells: [{ index: 0, field: "说明", value: "补" }] })');
+  assert.match(scope.elements.get("dataTable").innerHTML, /<td data-row="0" data-col="1" class="is-edited" title="原来是：#N\/A（公式错误）">补<\/td>/);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.match(scope.elements.get("dataTable").innerHTML, /title="Was: #N\/A \(formula error\)">补<\/td>/);
+});
+
+test("v4.0.0 ③b (Y5): a changed cell opens with its new text, not the imported one; closed unchanged, no step", async () => {
+  const scope = await v403Open();
+  put(scope.context, "__key", v403Key);
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "x2" }] })');
+  scope.evaluate("startDataCellEdit(0, 1)");
+  assert.equal(scope.evaluate("dom.dataCellEditor.value"), "x2");
+  scope.evaluate('handleDataCellEditorKeydown(__key("Enter"))');
+  scope.evaluate("startDataCellEdit(0, 1); finishDataCellEdit()");
+  assert.deepEqual([v403Steps(scope), v403(scope, "state.rows[0].b")], [1, "x2"]);
+});
+
+test("v4.0.0 ③b: the 数据 table's row column takes only the width it needs (width: 1%), so it never covers the cells on a narrow screen", () => {
+  const css = repoFile("style.css");
+  const rule = css.match(/\.data-table \.data-line,\s*\.data-table \.data-line-head \{([^}]*)\}/);
+  assert.ok(rule, "the rule of the row column");
+  assert.match(rule[1], /\bwidth: 1%;/);
+});
+
+test("v4.0.0 ③b: the editor's line is in the pager row under the table and takes no room while empty, so the table never moves", () => {
+  const html = indexHtmlSource();
+  const pager = html.match(/<div class="row-pager">\s*<p id="dataPageInfo"[^>]*><\/p>\s*<p id="dataEditMessage" class="data-edit-message" role="status"><\/p>\s*<div class="row-pager-buttons">/);
+  assert.ok(pager, "#dataEditMessage between #dataPageInfo and the buttons");
+  assert.equal((html.match(/id="dataEditMessage"/g) || []).length, 1);
+  const css = repoFile("style.css");
+  assert.match(css, /\.data-edit-message:empty \{\s*display: none;\s*\}/);
+  assert.doesNotMatch(css, /\.data-edit-message \{\s*min-height/);
 });
