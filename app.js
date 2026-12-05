@@ -45,6 +45,12 @@ const state = {
   sourceHasFormulaErrors: false,
   dateCellFields: new Set(),
   excludedAgain: null,
+  // v4.0.0 ③: the 数据 module's selected cell and open editor, the line over its table (what the last
+  // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
+  dataCell: null,
+  dataCellEdit: null,
+  dataEditNotice: null,
+  dataJumpStepTaken: false,
   filteredRows: null,
   filterSourceRows: null,
   fields: [],
@@ -279,6 +285,13 @@ const dom = {
   dataJumpMessage: document.getElementById("dataJumpMessage"),
   dataJumpLive: document.getElementById("dataJumpLive"),
   dataTableWrap: document.getElementById("dataTableWrap"),
+  // v4.0.0 ③: the line over the table, a refusal or the editor's keys, the selected cell's input and
+  // the editor (both wait in their holder while no cell of the page drawn is selected).
+  dataEditNotice: document.getElementById("dataEditNotice"),
+  dataEditMessage: document.getElementById("dataEditMessage"),
+  dataCellHolder: document.getElementById("dataCellHolder"),
+  dataCellInput: document.getElementById("dataCellInput"),
+  dataCellEditor: document.getElementById("dataCellEditor"),
   dataTable: document.getElementById("dataTable"),
   dataPageInfo: document.getElementById("dataPageInfo"),
   dataFirstPage: document.getElementById("dataFirstPage"),
@@ -651,6 +664,8 @@ function announceLanguageSwitch() {
 // The switch: the other language, written into the address as ?lang= (the #module stays).
 function switchInterfaceLanguage() {
   if (isLanguageSwitchLocked()) return;
+  // v4.0.0 ③: an open editor's text is kept before the words change.
+  finishDataCellEdit();
   setInterfaceLanguage(currentLanguage === "en" ? "zh" : "en");
   announceLanguageSwitch();
   if (window.location && window.history && typeof URL === "function") {
@@ -2089,9 +2104,22 @@ function getDataAreaRows() {
 
 // One cell of the 数据 table: data-row is the index into state.rows, data-col the field's position in
 // state.fields (never the field's name, which may hold quotes). The value as displayed everywhere.
-// mark: the classes of a place of the open bar, or "".
-function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "") {
-  return `<td data-row="${rowIndex}" data-col="${colIndex}"${mark ? ` class="${mark}"` : ""}>${escapeHtml(displayValue(value))}</td>`;
+// mark: the classes of a place of the open bar, or "". was (v4.0.0 ③): the text the cell had at import
+// when it was changed (a formula error's with its note), else undefined: a small blue triangle and
+// “原来是：…” (a blank one “（空值）”) on hover.
+function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "", was = undefined) {
+  const classes = [mark, was === undefined ? "" : "is-edited"].filter(Boolean).join(" ");
+  const title = was === undefined ? "" : ` title="${escapeHtml(formatDataCellWas(was))}"`;
+  return `<td data-row="${rowIndex}" data-col="${colIndex}"${classes ? ` class="${classes}"` : ""}${title}>${escapeHtml(displayValue(value))}</td>`;
+}
+
+// What a changed cell had at import, for its title: the text, “（空值）” for a blank, the error of a
+// formula error cell with “（公式错误）”.
+function describeDataCellOriginal(index, field) {
+  const errors = state.sourceFormulaErrors.get(state.baseRows[index]);
+  if (errors && errors[field]) return { text: String(errors[field]), formulaError: true };
+  const original = state.baseRows[index][field];
+  return { text: original === null || original === undefined ? "" : String(original), formulaError: false };
 }
 
 // One page of the file's rows, state.dataPage clamped. A row left out of the analysis stays in its
@@ -2123,12 +2151,23 @@ function renderDataArea() {
     const isCurrent = Boolean(current) && current.index === index;
     const classes = [isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
     const markOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field))).join("")}</tr>`);
+    // v4.0.0 ③: a changed cell says what it was.
+    const edited = state.cellEdits.get(index);
+    const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field))).join("")}</tr>`);
   }
+  // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
+  // into the new ones, with the focus they had.
+  const focused = document.activeElement;
+  const hadFocus = Boolean(focused) && (focused === dom.dataCellInput || focused === dom.dataCellEditor);
   dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th${field === currentColumn ? ' class="is-current-column"' : ""}>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+  paintDataCellSelection({ focus: hadFocus });
+  renderDataEditNotice();
 }
 
 function goToDataPage(action) {
+  // v4.0.0 ③: another page keeps an open editor's text.
+  finishDataCellEdit();
   const { page, pageCount } = getRowPage(getDataAreaRows().length, state.dataPage);
   state.dataPage = movePage(action, page, pageCount);
   renderDataArea();
@@ -2178,6 +2217,317 @@ function clearDataGoTo() {
   state.dataRowIndex = null;
   dom.dataGoToRow.value = "";
   setDataGoToMessage("");
+}
+
+// ---- v4.0.0 ③: changing cells in the 数据 module (spec 5.1, R23, R27, R31) ----
+// state.dataCell: the selected cell { row, col } (row: index into state.rows, col: the field's
+// position), or null. state.dataCellEdit: the open editor { row, col, field, start }, or null. The
+// selected cell holds #dataCellInput, an input no one sees that takes the keys and an IME's
+// composition (R27); typing there opens #dataCellEditor in the cell.
+
+function getDataCellElement(row, col) {
+  return dom.dataTable.querySelector?.(`td[data-row="${row}"][data-col="${col}"]`) || null;
+}
+
+// The selection on the page drawn: the cell's outline, the input or the open editor in it. Off the
+// page (or none), the two wait in their holder.
+function paintDataCellSelection({ focus = false } = {}) {
+  dom.dataTable.querySelectorAll?.("td.is-selected").forEach((cell) => cell.classList.remove("is-selected"));
+  const at = state.dataCell;
+  const cell = at ? getDataCellElement(at.row, at.col) : null;
+  if (!cell) {
+    dom.dataCellHolder.append?.(dom.dataCellInput, dom.dataCellEditor);
+    return;
+  }
+  cell.classList.add("is-selected");
+  const edit = state.dataCellEdit;
+  if (edit && edit.row === at.row && edit.col === at.col) {
+    dom.dataCellHolder.append?.(dom.dataCellInput);
+    // The cell keeps the width it had with its text and the editor takes its inner width, both in px
+    // (a percentage would still widen the column): the column does not move.
+    const width = cell.getBoundingClientRect ? cell.getBoundingClientRect().width : cell.offsetWidth;
+    if (width && cell.style) {
+      const style = typeof getComputedStyle === "function" ? getComputedStyle(cell) : null;
+      const sides = style ? ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0) : 0;
+      const inner = width - sides;
+      cell.style.width = cell.style.minWidth = cell.style.maxWidth = `${width}px`;
+      if (dom.dataCellEditor.style) dom.dataCellEditor.style.width = `${Math.max(0, inner)}px`;
+    }
+    cell.textContent = "";
+    cell.append?.(dom.dataCellEditor);
+    if (focus) dom.dataCellEditor.focus?.({ preventScroll: true });
+    return;
+  }
+  dom.dataCellHolder.append?.(dom.dataCellEditor);
+  cell.append?.(dom.dataCellInput);
+  const row = getDataAreaRows()[at.row];
+  dom.dataCellInput.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(row), state.fields[at.col], displayValue(row[state.fields[at.col]])));
+  if (focus) dom.dataCellInput.focus?.({ preventScroll: true });
+}
+
+// Selects a cell (clamped to the table), on its page, in view; focus: the input takes the focus.
+function selectDataCell(row, col, { focus = true } = {}) {
+  const rows = getDataAreaRows();
+  if (!rows.length || !state.fields.length) return;
+  const at = { row: Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(state.fields.length - 1, col)) };
+  state.dataCell = at;
+  const page = Math.floor(at.row / ROW_TABLE_PAGE_SIZE) + 1;
+  if (page !== state.dataPage) {
+    state.dataPage = page;
+    renderDataArea();
+  }
+  paintDataCellSelection({ focus });
+  const cell = getDataCellElement(at.row, at.col);
+  if (!cell) return;
+  // The head and the row column stay over the cells (sticky): the box's scroll padding keeps the cell
+  // out from under them.
+  const head = dom.dataTable.tHead;
+  const line = cell.closest?.("tr")?.cells?.[0];
+  if (dom.dataTableWrap.style) dom.dataTableWrap.style.scrollPadding = `${head ? head.offsetHeight : 0}px 0 0 ${line ? line.offsetWidth : 0}px`;
+  cell.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
+}
+
+// Why a cell cannot be changed now, as a function of the language, or null: column drafts wait (the
+// words of ensureFieldConfigurationApplied(), here where the user is), the column was removed.
+function getDataCellRefusal(field) {
+  if (hasFieldConfigDraftChanges()) return () => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT);
+  if (state.droppedFields.has(field)) return () => formatDataCellDropped(field);
+  return null;
+}
+
+// Opens the editor on a cell: its text as it is (spaces at the ends kept), or typed (what was typed on
+// the selected cell, the editor then holds that), the caret at the end. Refused with a sentence in the
+// 数据 module.
+function startDataCellEdit(row, col, typed) {
+  const field = state.fields[col];
+  const rows = getDataAreaRows();
+  if (!rows[row] || field === undefined) return false;
+  const refusal = getDataCellRefusal(field);
+  if (refusal) {
+    setDataEditMessage(refusal, "warning");
+    return false;
+  }
+  if (state.dataCellEdit) finishDataCellEdit();
+  const value = rows[row][field];
+  const start = value === null || value === undefined ? "" : String(value);
+  state.dataCellEdit = { row, col, field, start };
+  dom.dataCellEditor.value = typed === undefined ? start : typed;
+  sizeDataCellEditor();
+  dom.dataCellEditor.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(rows[row]), field, null));
+  setDataEditMessage(() => formatDataEditHint(Boolean(state.dataJump && !state.dataJump.columns), /[\r\n]/.test(dom.dataCellEditor.value)));
+  selectDataCell(row, col, { focus: false });
+  paintDataCellSelection({ focus: true });
+  // The caret after the text, nothing selected: a key adds to the text, it never replaces it.
+  const end = dom.dataCellEditor.value.length;
+  dom.dataCellEditor.setSelectionRange?.(end, end);
+  return true;
+}
+
+// A text with a line break gets a box of as many lines (up to 6), else one line.
+function sizeDataCellEditor() {
+  const lines = String(dom.dataCellEditor.value).split(/\r\n|\r|\n/).length;
+  dom.dataCellEditor.rows = Math.min(6, lines);
+  dom.dataCellEditor.classList.toggle("is-multiline", lines > 1);
+}
+
+// Esc: the editor closes, nothing changes, the cell stays selected.
+function cancelDataCellEdit() {
+  const edit = state.dataCellEdit;
+  if (!edit) return;
+  state.dataCellEdit = null;
+  setDataEditMessage("");
+  renderDataArea();
+  selectDataCell(edit.row, edit.col);
+}
+
+// The editor's text as a change, then where the selection goes. how: "enter", "tab", "shifttab" or
+// "blur" (another cell clicked, a page, a module or the language changed: the text is kept). Text equal
+// to what the cell had is no step. Returns the step or null.
+function commitDataCellEdit(how = "blur") {
+  const edit = state.dataCellEdit;
+  if (!edit) return null;
+  state.dataCellEdit = null;
+  setDataEditMessage("");
+  const value = String(dom.dataCellEditor.value);
+  const step = value === edit.start ? null : applyTableStep({ kind: "cells", cells: [{ index: edit.row, field: edit.field, value }] });
+  if (value !== edit.start && !step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+  renderDataArea();
+  if (how === "blur") return step;
+  if (how === "tab" || how === "shifttab") {
+    selectDataCell(edit.row, edit.col + (how === "tab" ? 1 : -1));
+    return step;
+  }
+  moveAfterDataCellEdit(edit.row, edit.col);
+  return step;
+}
+
+// Enter (spec 5.1, R31): with a bar over places, to the first place after the cell (the cell's own
+// place, still a problem, stays in the list behind); else, or with none after it, to the next row.
+function moveAfterDataCellEdit(row, col) {
+  const jump = state.dataJump;
+  if (jump && !jump.columns && jump.items.length) {
+    const columns = new Map(state.fields.map((field, column) => [field, column]));
+    const next = jump.items.findIndex((item) => item.index > row || (item.index === row && (columns.get(item.field) ?? -1) > col));
+    if (next >= 0) {
+      jump.position = next;
+      jump.wanted = next;
+      setDataJumpAnchor(jump);
+      locateDataJump();
+      return;
+    }
+  }
+  selectDataCell(row + 1, col);
+}
+
+// Any way out of the editor that keeps its text (a page, a module, the language): one call each.
+function finishDataCellEdit() {
+  return state.dataCellEdit ? commitDataCellEdit("blur") : null;
+}
+
+// Delete / Backspace on the selected cell: the cell blank, one step.
+function clearDataCell(row, col) {
+  const field = state.fields[col];
+  const refusal = getDataCellRefusal(field);
+  if (refusal) {
+    setDataEditMessage(refusal, "warning");
+    return null;
+  }
+  setDataEditMessage("");
+  const step = applyTableStep({ kind: "cells", cells: [{ index: row, field, value: "" }] });
+  selectDataCell(row, col);
+  return step;
+}
+
+function setDataEditMessage(message, tone = "") {
+  writeOneOffMessage(dom.dataEditMessage, "data-edit-message", message, tone);
+}
+
+// An IME is composing: Enter picks a word, Tab and Esc are its own (R23).
+function isComposingKey(event) {
+  return Boolean(event.isComposing) || event.keyCode === 229;
+}
+
+// Keys on the selected cell's input. Returns true when the key was taken.
+function handleDataCellInputKeydown(event) {
+  const at = state.dataCell;
+  if (!at || state.dataCellEdit || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+  const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
+  if (move) {
+    event.preventDefault();
+    selectDataCell(at.row + move[0], at.col + move[1]);
+    return true;
+  }
+  if (event.key === "Enter" || event.key === "F2") {
+    event.preventDefault();
+    startDataCellEdit(at.row, at.col);
+    return true;
+  }
+  if (event.key === "Delete" || event.key === "Backspace") {
+    event.preventDefault();
+    clearDataCell(at.row, at.col);
+    return true;
+  }
+  return false;
+}
+
+// What reached the input (typed, or what a composition ended with): the editor opens with it.
+function takeDataCellInput(text) {
+  const at = state.dataCell;
+  dom.dataCellInput.value = "";
+  if (!at || state.dataCellEdit || !text) return false;
+  return startDataCellEdit(at.row, at.col, text);
+}
+
+// Keys in the editor. Returns true when the key was taken.
+function handleDataCellEditorKeydown(event) {
+  if (!state.dataCellEdit || isComposingKey(event)) return false;
+  if (event.key === "Enter" && event.altKey) {
+    // R49: a line break in the cell (any box).
+    event.preventDefault();
+    const editor = dom.dataCellEditor;
+    if (editor.setRangeText) editor.setRangeText("\n", editor.selectionStart, editor.selectionEnd, "end");
+    else editor.value = `${editor.value}\n`;
+    sizeDataCellEditor();
+    return true;
+  }
+  if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    commitDataCellEdit("enter");
+    return true;
+  }
+  if (event.key === "Tab") {
+    event.preventDefault();
+    commitDataCellEdit(event.shiftKey ? "shifttab" : "tab");
+    return true;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    cancelDataCellEdit();
+    return true;
+  }
+  return false;
+}
+
+// A press on a cell (pointerdown, before any blur): an open editor elsewhere is done, the cell selected.
+function handleDataTablePointerDown(event) {
+  if (event.target.closest?.("#dataCellEditor")) return;
+  const cell = event.target.closest?.("td[data-row]");
+  if (!cell) return;
+  event.preventDefault();
+  finishDataCellEdit();
+  selectDataCell(Number(cell.dataset.row), Number(cell.dataset.col));
+}
+
+function handleDataTableDoubleClick(event) {
+  const cell = event.target.closest?.("td[data-row]");
+  if (!cell || event.target.closest?.("#dataCellEditor")) return;
+  startDataCellEdit(Number(cell.dataset.row), Number(cell.dataset.col));
+}
+
+// The editor lost the focus to anything else: its text is kept (a removal by a draw is not a blur).
+function handleDataCellEditorBlur() {
+  if (state.dataCellEdit && dom.dataCellEditor.isConnected !== false) commitDataCellEdit("blur");
+}
+
+// R31: 上一处 / 下一处 pressed while the editor is open: the change is done and the bar stays at the
+// place it is at after it; the click that follows takes no further step (stepDataJump()).
+function handleDataJumpStepPointerDown() {
+  if (!state.dataCellEdit) return;
+  commitDataCellEdit("blur");
+  state.dataJumpStepTaken = true;
+}
+
+// v4.0.0 ③ (spec 5.3): the line over the table says what the last change did: a column read another
+// way now; rows left out again (D2) with 仍要计入; after 仍要计入, the rows counted again.
+function renderDataEditNotice() {
+  const notice = state.dataEditNotice;
+  const parts = [];
+  if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading))}</span>`));
+  if (notice && notice.again) {
+    ["suspectedTotal", "duplicateRows"].forEach((kind) => {
+      const rows = state.excludedAgain && state.excludedAgain[kind];
+      if (!rows || !rows.length) return;
+      const lines = rows.map((index) => getSourceRowNumber(state.rows[index]));
+      parts.push(`<span>${escapeHtml(formatExcludedAgain(kind, lines))}</span> <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${kind}" data-exclusion-again="true">${escapeHtml(L("仍要计入", "Count them anyway"))}</button>`);
+    });
+  }
+  if (notice && notice.counted) parts.push(`<span>${escapeHtml(formatCountedAgain(notice.counted))}</span>`);
+  dom.dataEditNotice.innerHTML = parts.join(" ");
+  dom.dataEditNotice.classList.toggle("hidden", !parts.length);
+}
+
+// 仍要计入 on the line over the table: the rows of the kind counted again, said on the same line.
+function handleDataEditNoticeClick(event) {
+  const button = event.target.closest?.("button[data-exclusion-again]");
+  if (!button) return;
+  const kind = button.dataset.exclusionKind;
+  const done = countExcludedAgainAnyway(kind, (message, tone) => {
+    if (tone === "warning") setDataEditMessage(message, tone);
+  });
+  if (!done) return;
+  // countExcludedAgainAnyway() wrote the rows counted again into state.dataEditNotice.
+  renderDataEditNotice();
+  dom.dataTableWrap.focus?.();
 }
 
 // ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
@@ -2267,10 +2617,29 @@ function takeDataJumpItems(jump) {
   });
   jump.rowCount = jump.marks.size;
   jump.position = Math.max(0, Math.min(jump.wanted, (jump.columns || jump.items).length - 1));
+  // v4.0.0 ③ (R31): taken again (a change of the data, a rebuild, rows left out or brought back), a bar
+  // over places stays at its cell when that is still a place, else at the first place after it (the
+  // last when none is), never at its old ordinal. A bar over columns keeps its ordinal.
+  if (jump.anchor && !jump.columns && jump.items.length) {
+    const columns = new Map(state.fields.map((field, column) => [field, column]));
+    const order = (item) => [item.index, columns.get(item.field) ?? -1];
+    const [row, column] = order(jump.anchor);
+    const at = jump.items.findIndex((item) => { const [r, c] = order(item); return r > row || (r === row && c >= column); });
+    jump.position = at < 0 ? jump.items.length - 1 : at;
+    jump.wanted = jump.position;
+  }
+  setDataJumpAnchor(jump);
   jump.notes = null;
 }
 
-// After a rebuild or rows left out or brought back: the places again, the same ordinal.
+// The cell of the place a bar over places is at (R31), or null.
+function setDataJumpAnchor(jump) {
+  const item = jump.columns ? null : jump.items[jump.position];
+  jump.anchor = item ? { index: item.index, field: item.field } : jump.anchor || null;
+}
+
+// After a rebuild, rows left out or brought back, or a change of the data: the places again; over
+// places at the same cell or the first after it (R31), over columns the same ordinal.
 function refreshDataJump() {
   if (state.dataJump) takeDataJumpItems(state.dataJump);
 }
@@ -2285,6 +2654,7 @@ function openDataJump({ cardKind = null, finding = null, category = null, index 
     const at = jump.items.findIndex((item) => item.index === index && (field === undefined || item.field === field || item.field === null));
     jump.wanted = Math.max(0, at);
     jump.position = jump.wanted;
+    setDataJumpAnchor(jump);
   }
   state.dataJump = jump;
   setDataJumpMessage("");
@@ -2365,6 +2735,8 @@ function locateDataJump() {
   const item = jump && jump.items[jump.position];
   if (!item) return;
   state.dataPage = Math.floor(item.index / ROW_TABLE_PAGE_SIZE) + 1;
+  // v4.0.0 ③: a place in a cell is the selected cell (drawn so), so typing there changes it.
+  if (item.field !== null) state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
   renderDataArea();
   renderDataJump();
   const row = getDataAreaRows()[item.index];
@@ -2377,6 +2749,11 @@ function locateDataJump() {
   // (centring alone takes them under the top bar); the table is 70vh high, so the place stays in view.
   cell.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   dom.dataJumpBar.scrollIntoView({ block: "start", behavior: "instant" });
+  // v4.0.0 ③: the selected cell's input takes the focus (R27), not the cell.
+  if (item.field !== null) {
+    dom.dataCellInput.focus?.({ preventScroll: true });
+    return;
+  }
   cell.tabIndex = -1;
   cell.focus({ preventScroll: true });
 }
@@ -2398,10 +2775,18 @@ function locateDataJumpColumn(jump) {
 
 // 上一处 / 下一处 (上一列 / 下一列): -1 or 1; no wrapping around.
 function stepDataJump(step) {
+  // v4.0.0 ③ (R31): the press already finished a change; this click takes no step, it shows the place
+  // the bar is at after the change (selected, focused, said), as a step would.
+  if (state.dataJumpStepTaken) {
+    state.dataJumpStepTaken = false;
+    locateDataJump();
+    return;
+  }
   const jump = state.dataJump;
   if (!jump || (jump.columns || jump.items)[jump.position + step] === undefined) return;
   jump.position += step;
   jump.wanted = jump.position;
+  setDataJumpAnchor(jump);
   locateDataJump();
 }
 
@@ -2469,6 +2854,11 @@ function clearDataArea() {
   clearDataJump();
   dom.dataAreaNote.textContent = "";
   dom.dataTable.innerHTML = "";
+  // v4.0.0 ③: the input and the editor go back to their holder, the line over the table and the
+  // editor's line go (resetEditState() has cleared their states).
+  paintDataCellSelection();
+  renderDataEditNotice();
+  setDataEditMessage("");
   dom.dataPageInfo.textContent = "";
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }
@@ -2771,11 +3161,8 @@ function setFieldConfigMessage(message, tone = "") {
 // actionLabel: what was refused, [中文, English] (an Lp pair), or a text.
 function ensureFieldConfigurationApplied(actionLabel) {
   if (!hasFieldConfigDraftChanges()) return true;
-  const action = (index) => (Array.isArray(actionLabel) ? actionLabel[index] : actionLabel);
-  setFieldConfigMessage(() => L(
-    `字段配置有未应用的修改。请先点击“应用字段配置”，再${action(0)}。`,
-    `Column settings have changes that are not applied. Click “Apply column settings” first, then ${action(1)}.`
-  ), "warning");
+  const action = Array.isArray(actionLabel) ? actionLabel : [actionLabel, actionLabel];
+  setFieldConfigMessage(() => formatFieldConfigDraftRefusal(action), "warning");
   return false;
 }
 

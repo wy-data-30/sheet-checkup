@@ -210,9 +210,34 @@ dom.dataLastPage.addEventListener("click", () => goToDataPage("last"));
 
 dom.dataGoToButton.addEventListener("click", goToDataRow);
 
+// v4.0.0 ③ (R31): pressed while a cell is being changed, the change is done and no further step taken.
+[dom.dataJumpPrev, dom.dataJumpNext].forEach((button) => button.addEventListener("pointerdown", handleDataJumpStepPointerDown));
+
 dom.dataJumpPrev.addEventListener("click", () => stepDataJump(-1));
 
 dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));
+
+// v4.0.0 ③: a cell selected by a press (before the editor's blur), changed by a double click, by typing
+// or an IME's composition on its input (R27), by Enter / F2; Delete / Backspace clears it.
+dom.dataTable.addEventListener("mousedown", handleDataTablePointerDown);
+
+dom.dataTable.addEventListener("dblclick", handleDataTableDoubleClick);
+
+dom.dataCellInput.addEventListener("keydown", handleDataCellInputKeydown);
+
+dom.dataCellInput.addEventListener("input", (event) => {
+  if (!event.isComposing) takeDataCellInput(dom.dataCellInput.value);
+});
+
+dom.dataCellInput.addEventListener("compositionend", () => takeDataCellInput(dom.dataCellInput.value));
+
+dom.dataCellEditor.addEventListener("keydown", handleDataCellEditorKeydown);
+
+dom.dataCellEditor.addEventListener("input", sizeDataCellEditor);
+
+dom.dataCellEditor.addEventListener("blur", handleDataCellEditorBlur);
+
+dom.dataEditNotice.addEventListener("click", handleDataEditNoticeClick);
 
 dom.dataJumpBack.addEventListener("click", backFromDataJump);
 
@@ -309,6 +334,8 @@ updateExportButtons();
 // quiet: only the classes (resets). hash: false keeps the address (imports).
 function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (!MODULE_IDS.includes(sectionId)) return;
+  // v4.0.0 ③: another module keeps an open editor's text.
+  finishDataCellEdit();
   // style.css shows the import message only on the first module.
   document.body.dataset.module = sectionId;
   // v3.4.0 commit 6: the checkup's toast is about the first screen; another module ends it.

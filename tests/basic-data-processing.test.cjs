@@ -9795,8 +9795,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // That page was 6026308e…c774; commit 3 inserted one block before #dataTableWrap (#dataJumpBar to
   // #dataJumpLive), nothing else. The value below is the old page with only these, byte for byte.
   // That page was 6523fe2a…3b81; v4.0.0 ①a only inserted one line, the <script> of edits.js between
-  // app.js and importer.js. The value below is the old page with this line, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "c86c7c70e27edc89df3b4d7d4fa500b38d8545542cbd986e164469cc053ce639");
+  // app.js and importer.js. That page was c86c7c70…e639; v4.0.0 ③ only inserted three lines after
+  // #dataJumpLive: #dataEditNotice, #dataEditMessage and #dataCellHolder (with #dataCellInput and
+  // #dataCellEditor). The value below is the old page with these, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "cf8a42497102bfec009d3b467d907052f0dc2fb86b46163af16d70e7e24c0be0");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14900,6 +14902,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     "dataGoToBefore", "dataGoToRow", "dataGoToAfter", "dataGoToButton", "dataGoToMessage",
     "dataJumpBar", "dataJumpDot", "dataJumpKind", "dataJumpCategory", "dataJumpField", "dataJumpPosition", "dataJumpNote", "dataJumpPrev", "dataJumpNext", "dataJumpBack", "dataJumpClose",
     "dataJumpExclusion", "dataJumpExclusionText", "dataJumpExclusionAction", "dataJumpMessage", "dataJumpLive"];
+  // v4.0.0 ③: the five elements of editing a cell, all empty here (the notice hidden); every other element as pinned.
+  const EDIT_IDS = ["dataEditNotice", "dataEditMessage", "dataCellHolder", "dataCellInput", "dataCellEditor"];
   const PINNED = [
     ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
     ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
@@ -14915,7 +14919,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -14926,6 +14930,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(NEW_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(ASIDE_IDS.map((id) => hashes.skipped[id][3]), ["", "hidden"], `${file} ${name}`);
       assert.deepEqual(FRAME_IDS.map((id) => hashes.skipped[id][3]), ["", ""], `${file} ${name}`);
+      assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
       row += 1;
     }
   }
@@ -16118,8 +16123,15 @@ test("v3.5.0 navigation: in its own row above 640 px each link gives 1 px of pad
 // ---- v3.5.0 commit 2: 跳到第 N 行 (口径 B6) ----
 // A table the fake page can look into: querySelector() reads the cell from the table's HTML.
 function withFakeDataCells(scope) {
-  put(scope.context, "__cells", { log: [], made: new Map() });
+  put(scope.context, "__cells", { log: [], made: new Map(), parent: new Map(), focused: null, label: null });
   scope.evaluate('dom.dataJumpBar.scrollIntoView = (options) => { __cells.log.push("bar scroll " + JSON.stringify(options)); }');
+  // v4.0.0 ③: where the input and the editor are put, which of them has the focus and the input's
+  // aria-label are kept apart from the log, so the log is as before.
+  scope.evaluate(`dom.dataCellHolder.append = (...nodes) => nodes.forEach((node) => __cells.parent.set(node, "holder"));
+    dom.dataCellInput.focus = () => { __cells.focused = "dataCellInput"; };
+    dom.dataCellEditor.focus = () => { __cells.focused = "dataCellEditor"; };
+    dom.dataCellInput.setAttribute = (name, value) => { if (name === "aria-label") __cells.label = String(value); };
+    dom.dataCellEditor.setSelectionRange = (start, end) => { __cells.caret = [start, end]; };`);
   scope.evaluate(`dom.dataTable.querySelector = (selector) => {
     const match = /^td\\[data-row="(\\d+)"\\](?:\\[data-col="(\\d+)"\\])?$/.exec(selector);
     const [, row, col = "0"] = match;
@@ -16130,6 +16142,7 @@ function withFakeDataCells(scope) {
     const tr = make("row " + row);
     tr.cells = [make("line " + row)];
     cell.closest = () => tr;
+    cell.append = (...nodes) => nodes.forEach((node) => __cells.parent.set(node, cell.id));
     return cell;
   }`);
   return () => { const log = [...scope.context.__cells.log]; scope.context.__cells.log.length = 0; return log; };
@@ -16278,8 +16291,13 @@ test("v3.5.0 jump: previous and next stop at the ends, open the place's page, ma
     assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.disabled], [false, "同一个值，写法不一样", `「${field}」`, `第 ${at + 1} / 11 处（10 行）`, [at === 0, at === 10]]);
     assert.deepEqual(markedCells(scope).current, [place]);
     assert.deepEqual(markedCells(scope).all, items.map((item) => `${item.index}:${fields.indexOf(item.field)}`));
-    assert.deepEqual(log(), [`${place} scroll {"block":"center","inline":"center","behavior":"instant"}`, 'bar scroll {"block":"start","behavior":"instant"}', `${place} focus -1 {"preventScroll":true}`]);
+    // v4.0.0 ③: the place is the selected cell, and the focus is on the selected cell's input, put in that very cell
+    // (before, the cell itself took the focus).
     const [line, value] = JSON.parse(scope.evaluate(`JSON.stringify([getSourceRowNumber(state.rows[${index}]), displayValue(state.rows[${index}][${JSON.stringify(field)}])])`));
+    assert.deepEqual(log(), [`${place} +is-selected`, `${place} scroll {"block":"center","inline":"center","behavior":"instant"}`, 'bar scroll {"block":"start","behavior":"instant"}']);
+    assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(state.dataCell)")), scope.context.__cells.focused, scope.evaluate("__cells.parent.get(dom.dataCellInput)"), scope.context.__cells.label],
+      [{ row: index, col: fields.indexOf(field) }, "dataCellInput", place, `第 ${line} 行「${field}」：${value || "（空值）"}`]);
+    scope.context.__cells.focused = null;
     assert.equal(bar.live, `第 ${line} 行「${field}」：${value || "（空值）"}，第 ${at + 1} / 11 处`);
     assert.equal(bar.note, scope.evaluate(`listProblemRows({ kind: "lookAlike", field: ${JSON.stringify(field)} }).items.find((item) => item.index === ${index}).note`));
     scope.evaluate("stepDataJump(1)");
@@ -16436,11 +16454,11 @@ test("v3.5.0 jump: the problem-row viewer's strip is as it was, byte for byte", 
   assert.deepEqual(strip(), [true, "", ""]);
 });
 
-test("v3.5.0 jump: a rebuild takes the places again and keeps the ordinal, or the last one; a filter and a language take nothing again; imports close the bar", async () => {
+test("v3.5.0 jump: a rebuild takes the places again and stays at the place it was at, or the first one after it (v4.0.0, R31); a filter and a language take nothing again; imports close the bar", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh", count: ["buildDataJumpItems"] });
   openCard(scope, "conversion");
   for (let i = 0; i < 20; i += 1) scope.evaluate("stepDataJump(1)");
-  assert.deepEqual([jumpState(scope).position, jumpState(scope).items.length], [20, 22]);
+  assert.deepEqual([jumpState(scope).position, jumpState(scope).items.length, jumpState(scope).items[20]], [20, 22, { index: 263, field: "日期" }]);
   scope.calls();
   // A filter: the same bar, no place taken again.
   const before = JSON.stringify([jumpState(scope), jumpBar(scope), scope.evaluate("state.dataPage"), scope.elements.get("dataTable").innerHTML]);
@@ -16455,15 +16473,15 @@ test("v3.5.0 jump: a rebuild takes the places again and keeps the ordinal, or th
   scope.evaluate('setInterfaceLanguage("zh")');
   assert.equal(JSON.stringify([jumpState(scope), jumpBar(scope), scope.evaluate("state.dataPage"), scope.elements.get("dataTable").innerHTML]), before);
   assert.equal(scope.calls().buildDataJumpItems, 0);
-  // A type change that leaves 8 of the 22: the last one, the page as it was, the 金额 cells unmarked.
+  // A type change that leaves 8 of the 22 (the 日期 ones): the same place, row 263 日期, now 7th of 8 (v4.0.0, R31; before, the 8th by the ordinal); the page as it was, the 金额 cells unmarked.
   const page = scope.evaluate("state.dataPage");
   scope.evaluate('stageFieldTypeChange("金额", "category"); applyFieldConfiguration()');
   assert.equal(scope.calls().buildDataJumpItems, 1);
-  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position, jumpBar(scope).position, scope.evaluate("state.dataPage")], [8, 7, "第 8 / 8 处", page]);
+  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position, jumpState(scope).items[jumpState(scope).position], jumpBar(scope).position, scope.evaluate("state.dataPage")], [8, 6, { index: 263, field: "日期" }, "第 7 / 8 处", page]);
   assert.ok(jumpState(scope).items.every((item) => item.field === "日期"));
-  // Back to the automatic types: the ordinal the user was at.
+  // Back to the automatic types: still row 263 日期, the 21st of 22 again.
   scope.evaluate("restoreAutomaticFieldTypes()");
-  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position], [22, 20]);
+  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position, jumpState(scope).items[20]], [22, 20, { index: 263, field: "日期" }]);
   // Treated as blank: the placeholder card has none left.
   openCard(scope, "placeholder");
   scope.evaluate("confirmAllCommonPlaceholders()");
@@ -17033,23 +17051,23 @@ test("v3.5.1 findings: 回到体检结果 goes to the finding and flashes it, al
   assert.match(reduced, /\.checkup-findings-list \.checkup-finding\.is-flash \{ animation: none; box-shadow: inset 0 0 0 3px rgba\(0, 104, 224, 0\.28\); \}/);
 });
 
-test("v3.5.1 findings: a rebuild and rows left out take the places again at the same ordinal; a filter and a language take nothing again; an import closes the bar", async () => {
+test("v3.5.1 findings: a rebuild and rows left out take the places again at the same place, or the first one after it (v4.0.0, R31); a filter and a language take nothing again; an import closes the bar", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh", count: ["buildDataJumpItems"] });
   clickFinding(scope, "blanks");
   for (let i = 0; i < 20; i += 1) scope.evaluate("stepDataJump(1)");
   const original = jumpState(scope);
-  assert.equal(original.position, 20);
+  assert.deepEqual([original.position, original.items.length, original.items[20]], [20, 23, { index: 297, field: "品类" }]);
   scope.calls();
   applyFilterState(scope, { category: { field: "门店", values: [] } });
   scope.evaluate('clearAllFilters(); setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
   assert.equal(scope.calls().buildDataJumpItems, 0);
   assert.deepEqual(jumpState(scope), original);
-  // Treated as blank: more of them; undone: as before, at the same ordinal.
+  // Treated as blank: 9 more of them, all before row 297, so the same place is now the 30th (v4.0.0, R31; before, the 21st by the ordinal, row 266 订单号); undone: as before.
   scope.evaluate("confirmAllCommonPlaceholders()");
   assert.equal(scope.calls().buildDataJumpItems, 1);
   const finding = () => JSON.parse(scope.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks"))'));
   assert.ok(finding().count > 23);
-  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position], [finding().count, 20]);
+  assert.deepEqual([jumpState(scope).items.length, finding().count, jumpState(scope).position, jumpState(scope).items[29]], [32, 32, 29, { index: 297, field: "品类" }]);
   scope.evaluate("restoreAutomaticFieldTypes(); state.placeholders.filter((item) => item.confirmed).forEach((item) => undoPlaceholderConfirmation(item.field, item.key))");
   assert.deepEqual(jumpState(scope), original);
   // Rows left out: fewer; brought back: the same.
@@ -17069,6 +17087,46 @@ test("v3.5.1 findings: a rebuild and rows left out take the places again at the 
   assert.equal(jumpState(orders).items.length, 6);
   orders.evaluate("beginImport()");
   assert.deepEqual([jumpState(orders), isHidden(orders, "dataJumpBar")], [null, true]);
+});
+// Only the shared paths (stepDataJump), so 091f2c2, which kept the ordinal, passes it too.
+test("v4.0.0 jump (R31): when a rebuild or rows left out leave the places as they were, the place kept is the one at the same ordinal", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  for (const [open, change, undo] of [
+    [() => clickFinding(scope, "blanks"), 'setRowExclusion("duplicateRows", true)', 'setRowExclusion("duplicateRows", false)'],
+    [() => openCard(scope, "conversion"), 'stageFieldTypeChange("门店", "category"); applyFieldConfiguration()', "restoreAutomaticFieldTypes()"]
+  ]) {
+    open();
+    const items = jumpState(scope).items;
+    assert.ok(items.length > 20);
+    for (let position = 0; position < items.length; position += 1) {
+      assert.equal(jumpState(scope).position, position);
+      for (const step of [change, undo]) {
+        scope.evaluate(step);
+        assert.deepEqual([jumpState(scope).items, jumpState(scope).position], [items, position], `${step} at ${position}`);
+      }
+      scope.evaluate("stepDataJump(1)");
+    }
+  }
+});
+test("v4.0.0 jump (R31): a rebuild that takes the place away goes to the first place after it, or to the last one when none is after it", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  openCard(scope, "conversion");
+  const items = jumpState(scope).items;
+  // The 20th place is row 256 金额; with 金额 as text the places are the 日期 ones, and the first after it is row 263.
+  assert.deepEqual(items[19], { index: 256, field: "金额" });
+  for (let i = 0; i < 19; i += 1) scope.evaluate("stepDataJump(1)");
+  scope.evaluate('stageFieldTypeChange("金额", "category"); applyFieldConfiguration()');
+  const left = jumpState(scope).items;
+  assert.deepEqual([left.length, jumpState(scope).position, left[jumpState(scope).position]], [8, 6, { index: 263, field: "日期" }]);
+  // Back: the place it was taken to, row 263 日期, the 21st.
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  assert.deepEqual([jumpState(scope).position, jumpState(scope).items[20]], [20, { index: 263, field: "日期" }]);
+  // With 日期 as text from the last place (row 285 日期), none is after it: the last 金额 place, row 256.
+  scope.evaluate("stepDataJump(1)");
+  assert.deepEqual(jumpState(scope).items[jumpState(scope).position], { index: 285, field: "日期" });
+  scope.evaluate('stageFieldTypeChange("日期", "category"); applyFieldConfiguration()');
+  const amounts = jumpState(scope).items;
+  assert.deepEqual([amounts.length, jumpState(scope).position, amounts[amounts.length - 1]], [14, 13, { index: 256, field: "金额" }]);
 });
 // ---- v3.5.1 commit 3: the findings about whole columns (口径 B2) ----
 // Every kind of whole-column finding: 备注 and 附注 blank, 来源 and 币种 of one value, 评分 mostly numbers, 重量 and 长度 of several units.
@@ -18110,4 +18168,309 @@ test("v4.0.0 ②c: the filter sentences of a change are a warning; a value only 
   assert.equal(evaluate("dom.numericFilterField.value"), "金额");
   // No condition applied on 金额: its inputs take the counted rows' range, as after leaving rows out.
   assert.equal(evaluate("dom.numericFilterMin.value + '..' + dom.numericFilterMax.value"), "1..5");
+});
+
+// ---- v4.0.0 ③: changing a cell in the 数据 module ----
+const V403_TABLE = "a,b\n1,x\n2, y \n3,\n4,\"p\nq\"\n5,v";
+const v403Key = (key, more = {}) => ({ key, preventDefault() {}, ...more });
+// A table, the 数据 module, the cell selected (fake cells: the input and the editor have a place).
+async function v403Open(text = V403_TABLE, cell = [0, 1]) {
+  const scope = await importCsvFile(text, "t.csv");
+  withFakeDataCells(scope);
+  scope.evaluate(`showModule("dataSection"); selectDataCell(${cell[0]}, ${cell[1]})`);
+  return scope;
+}
+const v403 = (scope, expression) => JSON.parse(scope.evaluate(`JSON.stringify(${expression})`));
+const v403Steps = (scope) => scope.evaluate("state.editSteps.length");
+
+test("v4.0.0 ③: while an IME composes, no key is taken on the cell or in the editor (R23); its end opens the editor with the text", async () => {
+  const scope = await v403Open();
+  put(scope.context, "__key", v403Key);
+  for (const composing of ["isComposing: true", "keyCode: 229"]) {
+    for (const key of ["Enter", "F2", "Delete", "Backspace", "ArrowDown", "ArrowRight"]) {
+      assert.equal(scope.evaluate(`handleDataCellInputKeydown(__key(${JSON.stringify(key)}, { ${composing} }))`), false, `${composing} ${key}`);
+    }
+  }
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.evaluate("state.dataCellEdit"), v403Steps(scope)], [{ row: 0, col: 1 }, null, 0]);
+  // The composition's text, as compositionend gives it: the editor opens on the cell with it.
+  scope.evaluate('dom.dataCellInput.value = "北京"; takeDataCellInput(dom.dataCellInput.value)');
+  assert.deepEqual([v403(scope, "state.dataCellEdit"), scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellInput.value")], [{ row: 0, col: 1, field: "b", start: "x" }, "北京", ""]);
+  for (const composing of ["isComposing: true", "keyCode: 229"]) {
+    for (const key of ["Enter", "Tab", "Escape"]) {
+      assert.equal(scope.evaluate(`handleDataCellEditorKeydown(__key(${JSON.stringify(key)}, { ${composing} }))`), false, `${composing} ${key}`);
+    }
+  }
+  assert.deepEqual([scope.evaluate("Boolean(state.dataCellEdit)"), v403Steps(scope)], [true, 0]);
+  // Then Enter, not composing: the change, the next row (no bar).
+  assert.equal(scope.evaluate('handleDataCellEditorKeydown(__key("Enter"))'), true);
+  assert.deepEqual([scope.evaluate("state.rows[0].b"), v403Steps(scope), v403(scope, "state.dataCell"), scope.evaluate("state.dataCellEdit")], ["北京", 1, { row: 1, col: 1 }, null]);
+  // script.js: what is typed reaches the editor only when no composition is going on; compositionend brings the rest.
+  const script = fs.readFileSync(path.join(REPO_ROOT, "script.js"), "utf8").replace(/\r\n/g, "\n");
+  assert.ok(script.includes('dom.dataCellInput.addEventListener("input", (event) => {\n  if (!event.isComposing) takeDataCellInput(dom.dataCellInput.value);\n});'));
+  assert.ok(script.includes('dom.dataCellInput.addEventListener("compositionend", () => takeDataCellInput(dom.dataCellInput.value));'));
+  assert.ok(script.includes('dom.dataCellInput.addEventListener("keydown", handleDataCellInputKeydown);'));
+  assert.ok(script.includes('dom.dataCellEditor.addEventListener("keydown", handleDataCellEditorKeydown);'));
+});
+
+test("v4.0.0 ③: Delete and Backspace make the selected cell blank, one step each; a blank cell is no step; the selection stays", async () => {
+  const scope = await v403Open(V403_TABLE, [0, 0]);
+  put(scope.context, "__key", v403Key);
+  assert.equal(scope.evaluate('handleDataCellInputKeydown(__key("Delete"))'), true);
+  assert.deepEqual([scope.evaluate("state.rows[0].a"), v403Steps(scope), v403(scope, "state.dataCell"), scope.evaluate("state.dataCellEdit")], ["", 1, { row: 0, col: 0 }, null]);
+  scope.evaluate('handleDataCellInputKeydown(__key("ArrowDown")); handleDataCellInputKeydown(__key("Backspace"))');
+  assert.deepEqual([scope.evaluate("state.rows[1].a"), v403Steps(scope), v403(scope, "state.dataCell")], ["", 2, { row: 1, col: 0 }]);
+  // Row 3's b is blank already.
+  scope.evaluate("selectDataCell(2, 1)");
+  scope.evaluate('handleDataCellInputKeydown(__key("Delete"))');
+  assert.equal(v403Steps(scope), 2);
+  // One undo gives one cell back.
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual([scope.evaluate("state.rows[0].a"), scope.evaluate("state.rows[1].a")], ["", "2"]);
+});
+
+test("v4.0.0 ③: the editor holds the cell's text as it is; the same text is no step; Esc changes nothing; Tab goes right; a line break gets a box of lines", async () => {
+  const scope = await v403Open(V403_TABLE, [1, 1]);
+  put(scope.context, "__key", v403Key);
+  // Enter opens the editor with the spaces at the ends.
+  assert.equal(scope.evaluate('handleDataCellInputKeydown(__key("Enter"))'), true);
+  assert.deepEqual([scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellEditor.rows"), scope.evaluate('dom.dataCellEditor.classList.contains("is-multiline")')], [" y ", 1, false]);
+  // The caret after the text, nothing selected (a key adds to it); typed text too.
+  assert.deepEqual(v403(scope, "__cells.caret"), [3, 3]);
+  assert.equal(textOf(scope, "dataEditMessage"), "回车 改好并到下一行 · Esc 取消");
+  // The same text: no step, by Enter or by a press elsewhere.
+  scope.evaluate('handleDataCellEditorKeydown(__key("Enter"))');
+  assert.deepEqual([v403Steps(scope), v403(scope, "state.dataCell"), textOf(scope, "dataEditMessage")], [0, { row: 2, col: 1 }, ""]);
+  scope.evaluate("startDataCellEdit(1, 1); finishDataCellEdit()");
+  assert.equal(v403Steps(scope), 0);
+  // Another text, then Esc: nothing changes, the cell stays selected.
+  scope.evaluate('startDataCellEdit(1, 1); dom.dataCellEditor.value = "z"; handleDataCellEditorKeydown(__key("Escape"))');
+  assert.deepEqual([scope.evaluate("state.rows[1].b"), v403Steps(scope), v403(scope, "state.dataCell"), scope.evaluate("state.dataCellEdit")], [" y ", 0, { row: 1, col: 1 }, null]);
+  // Tab: the change, then the cell to the right; Shift+Tab to the left.
+  scope.evaluate('selectDataCell(1, 0); startDataCellEdit(1, 0); dom.dataCellEditor.value = "20"; handleDataCellEditorKeydown(__key("Tab"))');
+  assert.deepEqual([scope.evaluate("state.rows[1].a"), v403Steps(scope), v403(scope, "state.dataCell")], ["20", 1, { row: 1, col: 1 }]);
+  scope.evaluate('startDataCellEdit(1, 1); dom.dataCellEditor.value = "y"; handleDataCellEditorKeydown(__key("Tab", { shiftKey: true }))');
+  assert.deepEqual([scope.evaluate("state.rows[1].b"), v403Steps(scope), v403(scope, "state.dataCell")], ["y", 2, { row: 1, col: 0 }]);
+  // A text with a line break: two lines, and Alt+回车 in the hint; Alt+Enter adds a line, no change yet.
+  scope.evaluate("startDataCellEdit(3, 1)");
+  assert.deepEqual([scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellEditor.rows"), scope.evaluate('dom.dataCellEditor.classList.contains("is-multiline")')], ["p\nq", 2, true]);
+  assert.equal(textOf(scope, "dataEditMessage"), "回车 改好并到下一行 · Esc 取消 · Alt+回车 换行");
+  assert.equal(scope.evaluate('handleDataCellEditorKeydown(__key("Enter", { altKey: true }))'), true);
+  assert.deepEqual([scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellEditor.rows"), v403Steps(scope)], ["p\nq\n", 3, 2]);
+  scope.evaluate('handleDataCellEditorKeydown(__key("Enter"))');
+  assert.deepEqual([scope.evaluate("state.rows[3].b"), v403Steps(scope)], ["p\nq\n", 3]);
+  // A one-line cell gets Alt+Enter too (R49).
+  scope.evaluate('startDataCellEdit(4, 1); handleDataCellEditorKeydown(__key("Enter", { altKey: true }))');
+  assert.deepEqual([scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellEditor.rows")], ["v\n", 2]);
+  scope.evaluate('handleDataCellEditorKeydown(__key("Escape"))');
+  // In English.
+  scope.evaluate('setInterfaceLanguage("en"); startDataCellEdit(3, 1)');
+  assert.equal(textOf(scope, "dataEditMessage"), "Enter to save and go to the next row · Esc to cancel · Alt+Enter for a new line");
+});
+
+test("v4.0.0 ③: a press on another cell, another page, another module or the language keeps the editor's text as a change", async () => {
+  const rows = Array.from({ length: 60 }, (_, index) => `${index},w${index}`).join("\n");
+  for (const [name, code] of [
+    ["press", "put"],
+    ["page", 'goToDataPage("next")'],
+    ["module", 'showModule("schemaSection")'],
+    ["language", "switchInterfaceLanguage()"]
+  ]) {
+    const scope = await v403Open(`a,b\n${rows}`, [3, 1]);
+    scope.evaluate('startDataCellEdit(3, 1); dom.dataCellEditor.value = "kept"');
+    if (code === "put") {
+      put(scope.context, "__press", { target: { closest: (selector) => (selector === "td[data-row]" ? { dataset: { row: "7", col: "0" } } : null) }, preventDefault() {} });
+      scope.evaluate("handleDataTablePointerDown(__press)");
+    } else {
+      scope.evaluate(code);
+    }
+    assert.deepEqual([scope.evaluate("state.rows[3].b"), v403Steps(scope), scope.evaluate("state.dataCellEdit")], ["kept", 1, null], name);
+    if (code === "put") assert.deepEqual(v403(scope, "state.dataCell"), { row: 7, col: 0 });
+  }
+});
+
+test("v4.0.0 ③: Enter with the bar goes to the first place after the cell (R31): a repaired place does not make it skip one, an earlier place either; a press elsewhere stays", async () => {
+  const fresh = async () => {
+    const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+    withFakeDataCells(scope);
+    put(scope.context, "__key", v403Key);
+    scope.evaluate('showModule("dataSection")');
+    openCard(scope, "conversion");
+    return scope;
+  };
+  const fix = (field) => (field === "日期" ? "2025-01-01" : "100");
+  const at = (scope) => { const jump = jumpState(scope); return jump.items[jump.position]; };
+  let scope = await fresh();
+  const items = jumpState(scope).items;
+  assert.equal(items.length, 22);
+  const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
+  const edit = (item, value, key = "Enter") => scope.evaluate(`startDataCellEdit(${item.index}, ${fields.indexOf(item.field)}); dom.dataCellEditor.value = ${JSON.stringify(value)}; handleDataCellEditorKeydown(__key(${JSON.stringify(key)}))`);
+  // At the 4th place, repaired: the 5th one is next, now the 4th of 21.
+  for (let i = 0; i < 3; i += 1) scope.evaluate("stepDataJump(1)");
+  edit(items[3], fix(items[3].field));
+  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position, at(scope), v403(scope, "state.dataCell")], [21, 3, items[4], { row: items[4].index, col: fields.indexOf(items[4].field) }]);
+  assert.equal(jumpBar(scope).position, "第 4 / 21 处");
+  // Not repaired (still no number): it stays in the list behind, the next one is next.
+  edit(items[4], "约5");
+  assert.deepEqual([jumpState(scope).items.length, at(scope)], [21, items[5]]);
+  // At the 9th place the user repairs the 3rd: the 4th is next (now the 3rd of 20), none skipped.
+  for (let i = 0; i < 4; i += 1) scope.evaluate("stepDataJump(1)");
+  assert.deepEqual(at(scope), items[9]);
+  edit(items[2], fix(items[2].field));
+  assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position, at(scope)], [20, 2, items[4]]);
+  // A press elsewhere (blur) on the place it is at, repaired: the bar stays where it was, the first place after it.
+  scope.evaluate("stepDataJump(1)");
+  assert.deepEqual(at(scope), items[5]);
+  scope.evaluate(`startDataCellEdit(${items[5].index}, ${fields.indexOf(items[5].field)}); dom.dataCellEditor.value = ${JSON.stringify(fix(items[5].field))}; finishDataCellEdit()`);
+  assert.deepEqual([jumpState(scope).items.length, at(scope)], [19, items[6]]);
+  // 下一处 pressed while editing (R31): the change, and that is the step; the click after it takes none.
+  scope.evaluate(`startDataCellEdit(${items[6].index}, ${fields.indexOf(items[6].field)}); dom.dataCellEditor.value = ${JSON.stringify(fix(items[6].field))}`);
+  scope.evaluate("handleDataJumpStepPointerDown(); stepDataJump(1)");
+  assert.deepEqual([jumpState(scope).items.length, at(scope), scope.evaluate("state.dataJumpStepTaken")], [18, items[7], false]);
+  // The swallowed click shows that place as a step would: selected, its input focused.
+  assert.deepEqual([v403(scope, "state.dataCell"), scope.context.__cells.focused], [{ row: items[7].index, col: fields.indexOf(items[7].field) }, "dataCellInput"]);
+  scope.evaluate("stepDataJump(1)");
+  assert.deepEqual(at(scope), items[8], "the next click steps again");
+  // The last place repaired by Enter: no place after it, the next row.
+  scope = await fresh();
+  const last = items[21];
+  scope.evaluate(`openDataJump({ cardKind: "conversion", index: ${last.index}, field: ${JSON.stringify(last.field)} })`);
+  scope.evaluate(`startDataCellEdit(${last.index}, ${fields.indexOf(last.field)}); dom.dataCellEditor.value = ${JSON.stringify(fix(last.field))}; handleDataCellEditorKeydown(__key("Enter"))`);
+  assert.deepEqual(v403(scope, "state.dataCell"), { row: last.index + 1, col: fields.indexOf(last.field) });
+  // With the bar, the hint says 下一处.
+  scope.evaluate(`startDataCellEdit(${items[0].index}, ${fields.indexOf(items[0].field)})`);
+  assert.equal(textOf(scope, "dataEditMessage"), "回车 改好并到下一处 · Esc 取消");
+});
+
+test("v4.0.0 ③: while column drafts wait, a cell is not changed, with the words of 应用字段配置, in the 数据 module; a removed column's cells neither", async () => {
+  const scope = await v403Open();
+  put(scope.context, "__key", v403Key);
+  scope.evaluate('stageFieldTypeChange("a", "category")');
+  const refusal = "字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。";
+  for (const code of ["startDataCellEdit(0, 1)", 'takeDataCellInput("z")', 'handleDataCellInputKeydown(__key("Delete"))', 'handleDataCellInputKeydown(__key("Enter"))']) {
+    scope.evaluate('setDataEditMessage("")');
+    scope.evaluate(code);
+    assert.deepEqual([scope.evaluate("state.dataCellEdit"), v403Steps(scope), scope.evaluate("state.rows[0].b"), textOf(scope, "dataEditMessage")], [null, 0, "x", refusal], code);
+  }
+  // The same words as ensureFieldConfigurationApplied() of the other actions.
+  assert.equal(scope.evaluate("formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT)"), refusal);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(textOf(scope, "dataEditMessage"), "Column settings have changes that are not applied. Click “Apply column settings” first, then change the data.");
+  scope.evaluate('setInterfaceLanguage("zh"); state.fieldTypeDrafts = Object.fromEntries(state.profiles.map((profile) => [profile.field, profile.typeKey]))');
+  // A removed column.
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "b" })');
+  const steps = v403Steps(scope);
+  for (const code of ["startDataCellEdit(0, 1)", 'selectDataCell(0, 1); handleDataCellInputKeydown(__key("Delete"))']) {
+    scope.evaluate('setDataEditMessage("")');
+    scope.evaluate(code);
+    assert.deepEqual([scope.evaluate("state.dataCellEdit"), v403Steps(scope), textOf(scope, "dataEditMessage")], [null, steps, "「b」这一列已去掉，恢复这一列后才能改。"], code);
+  }
+  // Column a still can be changed.
+  assert.equal(scope.evaluate("startDataCellEdit(0, 0)"), true);
+});
+
+test("v4.0.0 ③: a changed cell has the triangle and says what it was; a blank one says （空值）; undone, neither", async () => {
+  const scope = await v403Open();
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "x2" }, { index: 2, field: "b", value: "new" }] })');
+  const html = scope.elements.get("dataTable").innerHTML;
+  assert.ok(html.includes('<td data-row="0" data-col="1" class="is-edited" title="原来是：x">x2</td>'), html.slice(0, 600));
+  assert.ok(html.includes('<td data-row="2" data-col="1" class="is-edited" title="原来是：（空值）">new</td>'));
+  assert.ok(html.includes('<td data-row="0" data-col="0">1</td>'));
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.ok(scope.elements.get("dataTable").innerHTML.includes('title="Was: (Blank)"'));
+  scope.evaluate("undoTableStep()");
+  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-edited|title=/);
+});
+
+test("v4.0.0 ③: the selected cell's input is named for a screen reader, and named again when the selection, the cell or the language changes", async () => {
+  const scope = await v403Open(V403_TABLE, [0, 0]);
+  put(scope.context, "__key", v403Key);
+  const label = () => scope.context.__cells.label;
+  const inside = () => scope.evaluate("__cells.parent.get(dom.dataCellInput)");
+  assert.deepEqual([label(), inside()], ["第 2 行「a」：1", "0:0"]);
+  scope.evaluate('handleDataCellInputKeydown(__key("ArrowRight"))');
+  assert.deepEqual([label(), inside()], ["第 2 行「b」：x", "0:1"]);
+  scope.evaluate('handleDataCellInputKeydown(__key("ArrowDown")); handleDataCellInputKeydown(__key("ArrowDown"))');
+  assert.deepEqual([label(), inside()], ["第 4 行「b」：（空值）", "2:1"]);
+  scope.evaluate('takeDataCellInput("满"); handleDataCellEditorKeydown(__key("Escape"))');
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "满" }] })');
+  assert.equal(label(), "第 4 行「b」：满");
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(label(), "Row 4, “b”: 满");
+  scope.evaluate("undoTableStep()");
+  assert.equal(label(), "Row 4, “b”: (Blank)");
+  // The editor is named without the text, which it holds itself.
+  assert.equal(scope.evaluate("formatDataCellLabel(4, \"b\", null)"), "Row 4, “b”");
+});
+
+test("v4.0.0 ③: the line over the table says a column is read another way now, and only after the change that did it; in both languages", async () => {
+  const { evaluate } = await importCsvFile("城市,数\n北京,a\n上海,b\n广州,c\n北京,d\n天津,e", "t.csv");
+  const notice = () => [evaluate("dom.dataEditNotice.textContent"), evaluate('dom.dataEditNotice.classList.contains("hidden")')];
+  assert.deepEqual(notice(), ["", true]);
+  evaluate("applyTableStep({ kind: 'cells', cells: [0, 1, 2, 3, 4].map((index) => ({ index, field: '数', value: String(index + 1) })) })");
+  assert.equal(evaluate("dom.dataEditNotice.innerHTML"), "<span>「数」现在按数字读了。</span>");
+  assert.equal(notice()[1], false);
+  evaluate('setInterfaceLanguage("en")');
+  assert.equal(evaluate("dom.dataEditNotice.innerHTML"), "<span>“数” is now read as numbers.</span>");
+  evaluate('setInterfaceLanguage("zh")');
+  // A change that reads nothing another way: the line goes.
+  evaluate("applyTableStep({ kind: 'cells', cells: [{ index: 0, field: '城市', value: '深圳' }] })");
+  assert.deepEqual(notice(), ["", true]);
+  // Undone twice: 数 is text again.
+  evaluate("undoTableStep(); undoTableStep()");
+  assert.equal(evaluate("dom.dataEditNotice.innerHTML"), "<span>「数」现在按文字读了。</span>");
+  // A removed column is not “read another way”.
+  evaluate("applyTableStep({ kind: 'dropField', field: '数' })");
+  assert.deepEqual(notice(), ["", true]);
+});
+
+test("v4.0.0 ③: rows left out again by a change are said over the table with 仍要计入 (D2); after it, 已恢复计入 N 行; both languages", async () => {
+  const { evaluate, context } = await importCsvFile(V402_DUP, "dup.csv");
+  evaluate('setRowExclusion("duplicateRows", true)');
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
+  evaluate("undoTableStep()");
+  const again = evaluate("formatExcludedAgain('duplicateRows', [4])");
+  assert.equal(again, "第 4 行又和别的行重复，你之前选了不计入，所以没有计入分析。");
+  assert.equal(evaluate("dom.dataEditNotice.innerHTML"), `<span>${again}</span> <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-again="true">仍要计入</button>`);
+  evaluate('setInterfaceLanguage("en")');
+  assert.match(evaluate("dom.dataEditNotice.innerHTML"), /^<span>Row 4 is a duplicate of another row again; [^<]+<\/span> <button [^>]+>Count them anyway<\/button>$/);
+  evaluate('setInterfaceLanguage("zh")');
+  put(context, "__againButton", { dataset: { exclusionKind: "duplicateRows", exclusionAgain: "true" } });
+  evaluate("handleDataEditNoticeClick({ target: { closest: () => __againButton } })");
+  assert.equal(evaluate("dom.dataEditNotice.innerHTML"), "<span>已恢复计入 1 行重复的行，参与分析的行 3 → 4。</span>");
+  evaluate('setInterfaceLanguage("en")');
+  assert.equal(evaluate("dom.dataEditNotice.innerHTML"), "<span>1 duplicate row counts in the analysis again; rows in analysis 3 → 4.</span>");
+  evaluate('setInterfaceLanguage("zh")');
+  // The next change replaces the line.
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "q" }] })');
+  assert.equal(evaluate('dom.dataEditNotice.classList.contains("hidden")'), true);
+});
+
+test("v4.0.0 ③: another import, or a failed one, takes away the line over the table, the editor's line and the open editor (contract 5)", async () => {
+  for (const next of ["new file", "failed import"]) {
+    const scope = await importCsvFile(V402_DUP, "dup.csv");
+    withFakeDataCells(scope);
+    scope.evaluate('showModule("dataSection"); setRowExclusion("duplicateRows", true)');
+    scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
+    scope.evaluate("undoTableStep()");
+    scope.evaluate("selectDataCell(0, 1); startDataCellEdit(0, 1)");
+    // Before: the line over the table, the editor's line and the editor in the cell.
+    assert.deepEqual([scope.evaluate('dom.dataEditNotice.classList.contains("hidden")'), textOf(scope, "dataEditMessage") !== "", scope.context.__cells.parent.get(scope.evaluate("dom.dataCellEditor"))], [false, true, "0:1"], next);
+    if (next === "new file") commitGuardRows(scope, ["城市"], Array.from({ length: 12 }, (_, index) => ({ 城市: index % 2 ? "上海" : "北京" })), "b.csv");
+    else scope.evaluate('beginImport(); showError("文件中没有可分析的数据。", state.activeImportId)');
+    assert.deepEqual([
+      scope.evaluate('dom.dataEditNotice.classList.contains("hidden")'), scope.evaluate("dom.dataEditNotice.innerHTML"), textOf(scope, "dataEditMessage"),
+      ["dataCellInput", "dataCellEditor"].map((id) => scope.context.__cells.parent.get(scope.evaluate(`dom.${id}`))), scope.evaluate("state.dataCellEdit")
+    ], [true, "", "", ["holder", "holder"], null], next);
+  }
+});
+
+test("v4.0.0 ③ (X3): a change that leaves a number or date column without data in the counted rows makes the filter selects again, though the text columns stay", async () => {
+  const { evaluate } = await importCsvFile("城市,数,日期\n北京,1,2025-01-02\n上海,2,2025-01-03\n广州,,\n天津,,\n深圳,,", "t.csv");
+  const selects = () => ["categoryFilterField", "numericFilterField", "dateFilterField"].map((id) => [v402cOptions(evaluate, id), evaluate(`dom.${id}.disabled`)]);
+  assert.deepEqual(selects(), [["城市", false], ["数", false], ["日期", false]]);
+  evaluate('applyTableStep({ kind: "deleteRows", rows: [0, 1] })');
+  assert.deepEqual(v400Json({ evaluate }, "state.profiles.map((profile) => profile.typeKey)"), ["category", "numeric", "date"]);
+  assert.deepEqual(selects(), [["城市", false], ["", true], ["", true]]);
+  evaluate("undoTableStep()");
+  assert.deepEqual(selects(), [["城市", false], ["数", false], ["日期", false]]);
 });

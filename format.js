@@ -710,6 +710,63 @@ function formatDataJumpLive(line, field, value, position, count) {
   );
 }
 
+// v4.0.0 ③: the selected cell's input, for a screen reader: “第 24 行「金额」：约300”, a blank one “…：（空值）”;
+// value null (the open editor, whose text is read as it is typed): “第 24 行「金额」”.
+function formatDataCellLabel(line, field, value) {
+  return L(
+    `${line === null ? "没有行号的一行" : `第 ${line} 行`}「${field}」${value === null ? "" : `：${value || "（空值）"}`}`,
+    `${line === null ? "A row without a number" : `Row ${line}`}, “${field}”${value === null ? "" : `: ${value || "(Blank)"}`}`
+  );
+}
+
+// A changed cell's title: “原来是：约300”, a blank one “原来是：（空值）”.
+function formatDataCellWas({ text, formulaError }) {
+  return L(
+    `原来是：${formulaError ? `${text}（公式错误）` : text || "（空值）"}`,
+    `Was: ${formulaError ? `${text} (formula error)` : text || "(Blank)"}`
+  );
+}
+
+// Under the bar while a cell is being changed. jump: a bar over places is open; multiline: the text has
+// a line break.
+function formatDataEditHint(jump, multiline) {
+  return L(
+    `回车 改好并到下一${jump ? "处" : "行"} · Esc 取消${multiline ? " · Alt+回车 换行" : ""}`,
+    `Enter to save and go to the next ${jump ? "one" : "row"} · Esc to cancel${multiline ? " · Alt+Enter for a new line" : ""}`
+  );
+}
+
+// A cell of a removed column (v4.0.0 ⑥ removes columns).
+function formatDataCellDropped(field) {
+  return L(`「${field}」这一列已去掉，恢复这一列后才能改。`, `“${field}” was removed; restore the column to change it.`);
+}
+
+// The refusal of ensureFieldConfigurationApplied(); action: Lp("改数据", "change the data") and the like.
+function formatFieldConfigDraftRefusal(action) {
+  return L(
+    `字段配置有未应用的修改。请先点击“应用字段配置”，再${action[0]}。`,
+    `Column settings have changes that are not applied. Click “Apply column settings” first, then ${action[1]}.`
+  );
+}
+
+// The line over the 数据 table: “「金额」现在按数字读了。”
+function formatDataReadingChanged({ field, typeKey }) {
+  if (typeKey === "numeric") return L(`「${field}」现在按数字读了。`, `“${field}” is now read as numbers.`);
+  if (typeKey === "date") return L(`「${field}」现在按日期读了。`, `“${field}” is now read as dates.`);
+  if (typeKey === "category") return L(`「${field}」现在按文字读了。`, `“${field}” is now read as text.`);
+  if (typeKey === "id") return L(`「${field}」现在是 ID 列了。`, `“${field}” is now an ID column.`);
+  return L(`「${field}」现在不参与分析了。`, `“${field}” is no longer analyzed.`);
+}
+
+// After 仍要计入: “已恢复计入 1 行疑似合计行，参与分析的行 297 → 298。”
+function formatCountedAgain({ kind, rows, before, after }) {
+  const [one, many] = EXCLUSION_KIND_NOUNS[kind];
+  return L(
+    `已恢复计入 ${formatInteger(rows)} 行${EXCLUSION_KIND_LABELS[kind][0]}，参与分析的行 ${formatInteger(before)} → ${formatInteger(after)}。`,
+    `${enCount(rows, one, many)} ${rows === 1 ? "counts" : "count"} in the analysis again; rows in analysis ${formatInteger(before)} → ${formatInteger(after)}.`
+  );
+}
+
 // v3.5.0: the 数据 table's own words, read once per draw (Lpick), never per row.
 const DATA_AREA_ROW_HEAD = Lp("行", "Row");
 const DATA_AREA_EXCLUDED_TAG = Lp("不计入", "Excluded");

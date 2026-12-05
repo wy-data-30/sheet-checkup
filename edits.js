@@ -25,6 +25,10 @@ function resetEditState() {
   state.sourceHasFormulaErrors = false;
   state.dateCellFields = new Set();
   state.excludedAgain = null;
+  state.dataCell = null;
+  state.dataCellEdit = null;
+  state.dataEditNotice = null;
+  state.dataJumpStepTaken = false;
 }
 
 // On commit, after the profiles: the rows as imported, their reading warnings, whether the import
@@ -217,6 +221,9 @@ function listEditedParseWarnings() {
 function recheckEditedTable(rowsTouched, fieldsTouched) {
   // ②c: the columns the filter selects offer before this change (they are made again when these change).
   const filterChoicesBefore = listFilterFieldChoices();
+  // ③: how each column touched was read before, for the line over the 数据 table.
+  const typesBefore = new Map([...fieldsTouched].map((field) => [field, getFieldProfile(field)?.typeKey]));
+  const droppedBefore = new Set(state.droppedFields);
   // The rows left out by kind before this change, for D2.
   const excludedBefore = state.exclusionSourceRows === state.rows
     ? { suspectedTotal: new Set(state.excludedRows.suspectedTotal), duplicateRows: new Set(state.excludedRows.duplicateRows) }
@@ -252,6 +259,12 @@ function recheckEditedTable(rowsTouched, fieldsTouched) {
     if (rows.length) again[kind] = rows;
   });
   state.excludedAgain = Object.keys(again).length ? again : null;
+  // ③ (spec 5.3): the line over the 数据 table says what this change did, and only this one: the
+  // columns read another way now (not one removed or brought back), the rows left out again (D2).
+  const readings = [...fieldsTouched]
+    .filter((field) => !droppedBefore.has(field) && !state.droppedFields.has(field) && getFieldProfile(field)?.typeKey !== typesBefore.get(field))
+    .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey }));
+  state.dataEditNotice = readings.length || state.excludedAgain ? { readings, again: Boolean(state.excludedAgain), counted: null } : null;
   setDataExportStatus("");
   // 6. The filters again over the counted rows; a condition whose column has another type now goes.
   const droppedFilters = dropFiltersOfOtherTypes();
@@ -285,6 +298,7 @@ function recheckEditedTable(rowsTouched, fieldsTouched) {
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
   renderSchema();
+  // ③ (R31): the bar stays at its cell, or the first place after it.
   refreshDataJump();
   renderDataArea();
   state.problemViewKeepPage = true;
@@ -415,6 +429,8 @@ function countExcludedAgainAnyway(kind, setMessage = (message, tone) => setExclu
   rebuildIncludedRows();
   const exclusion = { kind, on: false, rows: rows.length, changed: rows.length, before: countedBefore, after: getIncludedRows().length };
   state.lastExclusion = exclusion;
+  // ③: the line over the 数据 table says so too (the rows of the other kind left out again stay on it).
+  state.dataEditNotice = { readings: state.dataEditNotice ? state.dataEditNotice.readings : [], again: Boolean(state.excludedAgain), counted: { kind, rows: rows.length, before: countedBefore, after: exclusion.after } };
   refreshAfterExclusion();
   setMessage(() => formatExclusionMessage(exclusion), "success");
   return true;
