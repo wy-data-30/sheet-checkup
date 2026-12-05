@@ -163,6 +163,7 @@ const I18N_EN = Object.freeze({
   "data.jumpNext": "Next ›",
   "data.jumpBack": "Back to Checkup",
   "data.jumpClose": "Close",
+  "data.recheck": "Check again",
   // v4.0.0 ④: the bar of undo, redo and the changes, and the list of the changes.
   "data.editBar": "Changes",
   "data.undo": "↶ Undo",
@@ -781,6 +782,18 @@ function formatDataChange({ kind, line, field, before, after, count }, undone, f
   }
   return undone ? `${text}${L("（已撤销）", " (undone)")}` : text;
 }
+
+// v4.0.0 ⑦: the strip under the bar while changes wait, its words while they are checked, the sentence
+// after a press that checked them first, and the go-to bar's half sentence.
+function formatDataRecheckWaiting(count) {
+  return L(
+    `有 ${formatInteger(count)} 处改动还没重新体检。体检结果、质量页和逐处跳转还是改之前的。`,
+    `${enCount(count, "change has", "changes have")} not been checked again. The checkup, the quality page and the step-by-step view still show the table as it was.`
+  );
+}
+const DATA_RECHECKING = Lp("正在重新体检…", "Checking again…");
+const DATA_RECHECKED = Lp("刚才的改动已经重新体检，数字可能变了，请再确认一次。", "The recent changes have been checked again, and the numbers may have changed. Please confirm once more.");
+const DATA_JUMP_NOT_RECHECKED = Lp("（还没重新体检）", " (not checked again yet)");
 
 // A cell of a removed column (v4.0.0 ⑥ removes columns).
 function formatDataCellDropped(field) {

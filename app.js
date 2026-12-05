@@ -290,6 +290,10 @@ const dom = {
   dataColumnMenu: document.getElementById("dataColumnMenu"),
   dataColumnMenuAction: document.getElementById("dataColumnMenuAction"),
   dataColumnMenuNote: document.getElementById("dataColumnMenuNote"),
+  dataRecheck: document.getElementById("dataRecheck"),
+  dataRecheckText: document.getElementById("dataRecheckText"),
+  dataRecheckButton: document.getElementById("dataRecheckButton"),
+  dataRecheckMessage: document.getElementById("dataRecheckMessage"),
   dataJumpDropColumn: document.getElementById("dataJumpDropColumn"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
@@ -591,6 +595,7 @@ function rerenderForLanguage() {
   // v3.5.0: the bar's words only (its categories were listed again just now); no place is taken again.
   if (state.dataJump) state.dataJump.notes = null;
   renderDataJump();
+  renderDataRecheck();
   // renderQuality() lists the open category again (refreshProblemView()) and goes to page 1.
   if (state.problemView && problemPage !== null) {
     state.problemView.page = problemPage;
@@ -3239,6 +3244,8 @@ function renderDataJump() {
   dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
   if (jump && jump.columns) dom.dataJumpPosition.textContent = columnCount > 1 ? formatDataJumpColumn(jump.position + 1, columnCount) : columnCount ? "" : Lpick(DATA_JUMP_FINDING_GONE);
   else dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
+  // ⑦: while changes wait the bar still goes through the last check's places, and says so.
+  if (jump && state.recheckPending) dom.dataJumpPosition.textContent += Lpick(DATA_JUMP_NOT_RECHECKED);
   // Over columns the title has the column's name: what has no words takes no room in the bar either.
   [dom.dataJumpField, dom.dataJumpPosition].forEach((element) => element.classList.toggle("hidden", Boolean(jump && jump.columns) && !element.textContent));
   dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : columnWords ? `· ${columnWords.note}` : "";
@@ -3371,6 +3378,26 @@ function handleDataJumpExclusionClick(event) {
   else dom.dataJumpExclusionAction.querySelector?.("button[data-exclusion-kind]")?.focus?.();
 }
 
+// v4.0.0 ⑦: the strip under the bar while changes wait (正在重新体检… while they are checked).
+function renderDataRecheck() {
+  const pending = state.recheckPending;
+  const running = Boolean(pending) && state.recheckRunning === pending;
+  dom.dataRecheck.classList.toggle("hidden", !pending);
+  dom.dataRecheckText.textContent = !pending ? "" : running ? Lpick(DATA_RECHECKING) : formatDataRecheckWaiting(countWaitingChanges());
+  dom.dataRecheckButton.disabled = running;
+}
+
+// The sentence after a check that a press started (cleared by the next change or press).
+function setDataRecheckMessage(message, tone = "") {
+  writeOneOffMessage(dom.dataRecheckMessage, "data-recheck-message", message, tone);
+}
+
+// 重新体检 on the strip: the check; the focus goes to the table, as the strip goes.
+function handleDataRecheckClick() {
+  setDataRecheckMessage("");
+  startRecheck(() => dom.dataTableWrap.focus({ preventScroll: true }));
+}
+
 // Empties the 数据 module (resetAnalysisState()).
 function clearDataArea() {
   state.dataPage = 1;
@@ -3389,6 +3416,9 @@ function clearDataArea() {
   closeDataRowMenu({ focus: false });
   // ⑥: and the column menu.
   closeDataColumnMenu({ focus: false });
+  // ⑦: no strip, no sentence of a check.
+  renderDataRecheck();
+  setDataRecheckMessage("");
   dom.dataPageInfo.textContent = "";
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }
@@ -3543,6 +3573,7 @@ function getDraftTypeKey(profile) {
 }
 
 function stageFieldTypeChange(field, typeKey) {
+  if (!recheckBeforeAction()) return;
   if (!Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, typeKey)) return;
   const profile = state.profiles.find((item) => item.field === field);
   // v4.0.0: a removed column takes no draft (it reads as "ignore" until it is restored).
@@ -3630,6 +3661,7 @@ function applyFieldConfiguration() {
 }
 
 function restoreAutomaticFieldTypes() {
+  if (!recheckBeforeAction()) return;
   if (!state.rows.length) return;
   state.profiles.forEach((profile) => {
     profile.typeKey = profile.inferredTypeKey;
@@ -3828,6 +3860,7 @@ function confirmAllCommonPlaceholders(options = {}) {
 // first screen's toast when the checkup calls), and focus says whether #placeholderMessage takes the
 // focus (not from the first screen: it is in a hidden module).
 function updatePlaceholderConfirmations(keysByField, message, { setMessage = setPlaceholderMessage, focus = true } = {}) {
+  if (!recheckBeforeAction()) return false;
   if (!state.rows.length) return false;
   if (!ensureFieldConfigurationApplied(DRAFT_ACTION_PLACEHOLDERS)) {
     setMessage(() => L(
@@ -4175,6 +4208,7 @@ function filterRowsByConfig(rows, filters) {
 }
 
 function applyFilters() {
+  if (!recheckBeforeAction()) return;
   if (!state.rows.length) return;
   if (!ensureFieldConfigurationApplied(DRAFT_ACTION_FILTERS)) {
     setFilterMessage(() => L("字段配置有未应用的修改，请先应用字段配置。", "Column settings have changes that are not applied; apply them first."), "warning");
@@ -4444,6 +4478,7 @@ function listExclusionCandidates(kind) {
 // (message, tone) writes the refusal; the quality page's section by default, the first screen's
 // toast when the checkup calls (as rebuildAnalysisFromProfiles() takes its setMessage).
 function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
+  if (!recheckBeforeAction()) return false;
   if (!state.rows.length || !Object.prototype.hasOwnProperty.call(state.excludedRows, kind)) return false;
   if (hasFieldConfigDraftChanges()) {
     setMessage(() => Lpick(EXCLUSION_DRAFT_REFUSAL), "warning");

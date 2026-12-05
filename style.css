@@ -2481,6 +2481,27 @@ body.has-results .app-sidebar {
   line-height: 20px;
 }
 
+/* ⑦: the strip while changes wait, and the sentence after a check a press started. */
+.data-recheck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-recheck-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-recheck-message:not(:empty) {
+  margin-bottom: 12px;
+}
+
 /* ③b: the line of the editor's keys is in the pager row under the table: empty, it takes no room;
    shown, only what is under the table moves, never the table. */
 .data-edit-message {

@@ -93,6 +93,7 @@ function renderDataExportSummary() {
 }
 
 function exportProcessedCsv(mode) {
+  if (!recheckBeforeAction()) return;
   if (!canExportProcessedData()) {
     setDataExportStatus(() => L("请先上传并解析有效的数据文件。", "Upload and read a valid data file first."), "warning");
     return;
@@ -203,6 +204,7 @@ function buildProblemRowsFileName(category, now = new Date()) {
 
 // "导出这一类": the open category, every row, as a UTF-8 CSV with BOM.
 function exportProblemRows() {
+  if (!recheckBeforeAction()) return;
   const view = state.problemView;
   if (!canExportProcessedData() || !view) {
     setProblemRowsExportStatus(() => L("请先打开一类问题行。", "Open a category of problem rows first."), "warning");
@@ -389,6 +391,7 @@ function buildStandardizedFileName(kind, now = new Date(), truncatedTo = 0) {
 
 // 导出标准化 CSV / 导出改动清单: from the result of the last check, never computed again.
 function exportStandardizedData(kind, limit = STANDARDIZED_CHANGE_LIMIT) {
+  if (!recheckBeforeAction()) return;
   const result = state.standardizedExport;
   if (!result || !canCheckStandardizedExport()) {
     setStandardizedExportStatus(() => L("请先点“检查会改哪些格”。", "Click “Check which cells will change” first."), "warning");
@@ -422,6 +425,7 @@ function exportStandardizedData(kind, limit = STANDARDIZED_CHANGE_LIMIT) {
 
 // 检查标准化改动: computed here only, never on a refresh path.
 function checkStandardizedExport() {
+  if (!recheckBeforeAction()) return;
   if (!canCheckStandardizedExport()) {
     updateExportButtons();
     return;
@@ -457,6 +461,7 @@ function exportHtmlReport() {
 
 // v3.2.0: one report, HTML (the Markdown report is gone).
 function exportAnalysisReport() {
+  if (!recheckBeforeAction()) return;
   if (!canExportReport()) {
     if (state.rows.length && hasFieldConfigDraftChanges()) {
       ensureFieldConfigurationApplied(DRAFT_ACTION_REPORT);

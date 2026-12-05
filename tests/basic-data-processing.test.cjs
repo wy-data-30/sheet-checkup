@@ -9803,9 +9803,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // line, before its </div>. That page was fcf6a572…72f3; v4.0.0 ⑤ only inserted one line after the 数据
   // table's box: #dataRowMenu (#dataRowMenuAction, #dataRowMenuNote). That page was a916c6f1…dbb5;
   // v4.0.0 ⑥ only inserted #dataColumnMenu (#dataColumnMenuAction, #dataColumnMenuNote) after #dataRowMenu
-  // and #dataJumpDropColumn before #dataJumpBack, a line each. The value below is the old page with
-  // these, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "15d84feb52af383971a31aff9fd53c73b9ba38edba26911d6153ca25ddc2c497");
+  // and #dataJumpDropColumn before #dataJumpBack, a line each. That page was 15d84feb…c497; v4.0.0 ⑦ only
+  // inserted two lines before #dataJumpBar: #dataRecheck (#dataRecheckText, #dataRecheckButton) and
+  // #dataRecheckMessage. The value below is the old page with these, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "e977bcb9c6ef115f21f6bd12faf5519cf0fd382206f2c15860d99e2a8722fd48");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14918,6 +14919,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const ROW_MENU_IDS = ["dataRowMenu", "dataRowMenuAction", "dataRowMenuNote"];
   // v4.0.0 ⑥: a column's menu, closed (hidden) and empty here; the bar's 去掉这一列, hidden and empty.
   const COLUMN_MENU_IDS = ["dataColumnMenu", "dataColumnMenuAction", "dataColumnMenuNote", "dataJumpDropColumn"];
+  // v4.0.0 ⑦: the strip of the changes waiting (hidden: nothing waits here) and the sentence after a check (empty).
+  const RECHECK_IDS = ["dataRecheck", "dataRecheckText", "dataRecheckButton", "dataRecheckMessage"];
   const PINNED = [
     ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
     ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
@@ -14933,7 +14936,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -14949,6 +14952,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([dom.dataUndo.disabled, dom.dataRedo.disabled])")), [true, true], `${file} ${name}`);
       assert.deepEqual(ROW_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(COLUMN_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null]], `${file} ${name}`);
+      assert.deepEqual(RECHECK_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       row += 1;
     }
   }
@@ -19330,4 +19334,260 @@ test("v4.0.0 D8: a total left out, deleted, a rebuild that makes it no total, re
   assert.deepEqual(v403(scope, '[state.suspectedTotals.map((item) => item.index), state.excludedRows.suspectedTotal, getExcludedIndexSet().has(3), state.excludedAgain]'),
     [[], [], false, null]);
   assert.deepEqual([scope.evaluate("dom.dataEditNotice.innerHTML"), scope.evaluate('dom.dataEditNotice.classList.contains("hidden")')], ["", true]);
+});
+
+// ---- v4.0.0 ⑦: changes waiting on a large table (spec 4 “攒着改”, 5.7; R14, R33) ----
+
+// A table of n rows and 20 columns (n × 20 cells).
+const v407Wide = (n) => ["k," + Array.from({ length: 19 }, (_, i) => `f${i + 1}`).join(","), ...Array.from({ length: n }, (_, r) => [r, ...Array.from({ length: 19 }, (_, i) => (r * 7 + i) % 13)].join(","))].join("\n");
+// A small table whose changes wait, as on a table of more than 200,000 cells: a repeated row (row 5 is
+// row 2), N/A twice in c, blanks in c.
+const V407_TABLE = "a,b,c\n1,x,N/A\n2,y,\n3,z,\n1,x,N/A\n5,v,7\n";
+async function v407Open(text = V407_TABLE, cell = [0, 1]) {
+  const scope = await v403Open(text, cell);
+  scope.evaluate("shouldBatchEdits = () => true");
+  return scope;
+}
+// Another file into the same page.
+async function v407Import(scope, text) {
+  const bytes = Buffer.from(text, "utf8");
+  put(scope.context, "__csvFile", { name: "u.csv", size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) });
+  await scope.evaluate("parseDataFile(__csvFile)");
+}
+// The check started by a press runs after a frame and a timer.
+const v407Frame = () => new Promise((resolve) => setTimeout(resolve, 20));
+const v407Strip = (scope) => v403(scope, '[dom.dataRecheck.classList.contains("hidden"), dom.dataRecheckText.textContent, dom.dataRecheckButton.disabled, dom.dataRecheckMessage.textContent]');
+const V407_WAITING = (n) => `有 ${n} 处改动还没重新体检。体检结果、质量页和逐处跳转还是改之前的。`;
+const V407_RECHECKED = "刚才的改动已经重新体检，数字可能变了，请再确认一次。";
+
+test("v4.0.0 ⑦ (spec 5.7, R14): more than 200,000 cells keep the changes waiting, state.rows not replaced; 200,000 are checked at once", async () => {
+  const at = await importCsvFile(v407Wide(10000), "t.csv");
+  assert.equal(at.evaluate("shouldBatchEdits()"), false);
+  at.evaluate('globalThis.__rows = state.rows; applyTableStep({ kind: "cells", cells: [{ index: 0, field: "f1", value: "q" }] })');
+  assert.deepEqual(v403(at, "[state.recheckPending, state.rows === __rows, state.rows[0].f1, state.checkedSteps]"), [null, false, "q", "1"]);
+  const over = await importCsvFile(v407Wide(10001), "t.csv");
+  assert.equal(over.evaluate("shouldBatchEdits()"), true);
+  over.evaluate('globalThis.__rows = state.rows; globalThis.__row = state.rows[0]; applyTableStep({ kind: "cells", cells: [{ index: 0, field: "f1", value: "q" }] })');
+  assert.deepEqual(v403(over, "[Boolean(state.recheckPending), state.rows === __rows, state.rows[0] === __row, getCurrentTable().rows[0].f1, getCurrentTable().rows[1] === state.rows[1], state.checkedSteps]"), [true, true, true, "q", true, ""]);
+  over.evaluate("recheckPendingChanges()");
+  assert.deepEqual(v403(over, "[state.recheckPending, state.rows === __rows, state.rows[0].f1, state.checkedSteps]"), [null, false, "q", "1"]);
+});
+
+test("v4.0.0 ⑦ (R33 ① ⑨): while changes wait the checks read the deleted rows and removed columns of the last check; getCurrentTable() shows the change and its checked view the last check", async () => {
+  const scope = await v407Open();
+  scope.evaluate([
+    'globalThis.__rows = state.rows; globalThis.__counted = getIncludedRows().length; globalThis.__type = getFieldProfile("c").typeKey',
+    v404Change([{ index: 1, field: "b", value: "w" }]),
+    'applyTableStep({ kind: "deleteRows", rows: [2] })',
+    'applyTableStep({ kind: "dropField", field: "c" })'
+  ].join("; "));
+  assert.deepEqual(v403(scope, `[state.rows === __rows, state.rows[1].b, getCurrentTable().rows[1].b, getCurrentTable().rows[0] === state.rows[0],
+    getExcludedIndexSet().has(2), getIncludedRows().length === __counted, countDeletedRows(),
+    isFieldDropped("c"), getFieldProfile("c").typeKey === __type,
+    getCurrentTable().isDeleted(2), getCurrentTable().checked.isDeleted(2), getCurrentTable().isDropped("c"), getCurrentTable().checked.isDropped("c"),
+    [...state.recheckPending.deleted], [...state.recheckPending.dropped], [...state.recheckPending.rows], [...state.recheckPending.fields].sort()]`),
+  [true, "y", "w", true, false, true, 0, false, true, true, false, true, false, [], [], [1], ["b", "c"]]);
+  scope.evaluate("recheckPendingChanges()");
+  assert.deepEqual(v403(scope, `[state.recheckPending, state.rows === __rows, state.rows[1].b, getExcludedIndexSet().has(2), countDeletedRows(), isFieldDropped("c"), getFieldProfile("c").typeKey,
+    getCurrentTable().checked.isDeleted(2), getCurrentTable().checked.isDropped("c"), state.checkedSteps]`),
+  [null, false, "w", true, 1, true, "ignore", true, true, "1,2,3"]);
+});
+
+test("v4.0.0 ⑦ (R33 ③ ⑤): 还没重新体检 only on the strip under the bar (N places) and in the go-to bar's half sentence; 下一处 goes on through the last check's list; both languages", async () => {
+  const scope = await v407Open();
+  assert.deepEqual(v407Strip(scope), [true, "", false, ""]);
+  const category = v403(scope, 'state.problemCategories.map((c) => ({ kind: c.kind, field: c.field, key: c.key })).find((c) => c.field === "c")');
+  put(scope.context, "__category", category);
+  assert.equal(scope.evaluate("openDataJump({ cardKind: null, category: __category })"), true);
+  const items = v403(scope, "state.dataJump.items.map((item) => item.index)");
+  const position = scope.evaluate("dom.dataJumpPosition.textContent");
+  // The same cell twice is one place; a row deleted, a column removed: three; the column back: two.
+  scope.evaluate([v404Change([{ index: 1, field: "c", value: "8" }]), v404Change([{ index: 1, field: "c", value: "9" }])].join("; "));
+  assert.deepEqual(v407Strip(scope), [false, V407_WAITING(1), false, ""]);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [4] }); applyTableStep({ kind: "dropField", field: "a" })');
+  assert.deepEqual(v407Strip(scope), [false, V407_WAITING(3), false, ""]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(v407Strip(scope), [false, V407_WAITING(2), false, ""]);
+  assert.equal(scope.evaluate("dom.dataJumpPosition.textContent"), `${position}（还没重新体检）`);
+  // Only these two say it: no other element of the page.
+  const saying = [...scope.elements.entries()].filter(([, el]) => String(el.textContent).includes("还没重新体检") || String(el.innerHTML).includes("还没重新体检")).map(([id]) => id).sort();
+  assert.deepEqual(saying, ["dataJumpPosition", "dataRecheckText"]);
+  // The bar goes on through the old list: the blank filled is still a place.
+  scope.evaluate("stepDataJump(1)");
+  assert.deepEqual([v403(scope, "state.dataJump.items.map((item) => item.index)"), scope.evaluate("state.dataJump.position")], [items, 1]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual(v407Strip(scope), [false, "2 changes have not been checked again. The checkup, the quality page and the step-by-step view still show the table as it was.", false, ""]);
+  assert.match(scope.evaluate("dom.dataJumpPosition.textContent"), / \(not checked again yet\)$/);
+  scope.evaluate('undoTableStep(); setInterfaceLanguage("zh")');
+  assert.deepEqual(v407Strip(scope), [false, V407_WAITING(1), false, ""]);
+  assert.equal(scope.evaluate("formatDataRecheckWaiting(1)"), V407_WAITING(1));
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(scope.evaluate("formatDataRecheckWaiting(1)"), "1 change has not been checked again. The checkup, the quality page and the step-by-step view still show the table as it was.");
+  scope.evaluate('setInterfaceLanguage("zh"); recheckPendingChanges()');
+  assert.deepEqual(v407Strip(scope), [true, "", false, ""]);
+  assert.doesNotMatch(scope.evaluate("dom.dataJumpPosition.textContent"), /还没重新体检/);
+});
+
+test("v4.0.0 ⑦ (R33 ③ ④): leaving the 数据 module while changes wait checks them (正在重新体检…, a frame), stays, and asks to confirm again; a language switch and the pages do not check", async () => {
+  const scope = await v407Open();
+  scope.evaluate(v404Change([{ index: 1, field: "c", value: "8" }]));
+  scope.evaluate('setInterfaceLanguage("en"); setInterfaceLanguage("zh"); goToDataPage("next"); goToDataPage("first")');
+  assert.equal(scope.evaluate("Boolean(state.recheckPending)"), true);
+  scope.evaluate('showModule("qualitySection")');
+  assert.deepEqual([scope.evaluate("document.body.dataset.module"), ...v407Strip(scope), scope.evaluate("Boolean(state.recheckPending)")], ["dataSection", false, "正在重新体检…", true, "", true]);
+  // A second press while it runs starts nothing more.
+  scope.evaluate('showModule("statisticsSection")');
+  await v407Frame();
+  assert.deepEqual([scope.evaluate("document.body.dataset.module"), ...v407Strip(scope), scope.evaluate("state.recheckPending"), scope.evaluate("state.rows[1].c"), scope.evaluate("state.checkedSteps")],
+    ["dataSection", true, "", false, V407_RECHECKED, null, "8", "1"]);
+  // Nothing waits: the press goes; the sentence stays until the next change, in the language shown.
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(scope.evaluate("dom.dataRecheckMessage.textContent"), "The recent changes have been checked again, and the numbers may have changed. Please confirm once more.");
+  scope.evaluate('setInterfaceLanguage("zh"); showModule("qualitySection")');
+  assert.equal(scope.evaluate("document.body.dataset.module"), "qualitySection");
+  scope.evaluate('showModule("dataSection"); ' + v404Change([{ index: 1, field: "c", value: "9" }]));
+  assert.equal(scope.evaluate("dom.dataRecheckMessage.textContent"), "");
+});
+
+test("v4.0.0 ⑦ (R33 ② ④ ⑧): 不计入分析, 按空值处理, a column draft, 恢复自动识别, 应用筛选, every export and printing check waiting changes first; the press is not carried out", async () => {
+  const scope = await v407Open();
+  const downloads = [];
+  put(scope.context, "__downloads", downloads);
+  scope.evaluate("downloadUtf8TextFile = (content, fileName) => { __downloads.push(fileName); }");
+  let value = 0;
+  const wait = () => scope.evaluate(v404Change([{ index: 2, field: "b", value: `w${value += 1}` }]));
+  const actions = [
+    ["setRowExclusion", 'setRowExclusion("duplicateRows", true)', "state.excludedRows.duplicateRows.length"],
+    ["confirmAllCommonPlaceholders", "confirmAllCommonPlaceholders()", "getConfirmedPlaceholderKeys(\"c\").length"],
+    ["undoPlaceholderConfirmation", 'undoPlaceholderConfirmation("c", getConfirmedPlaceholderKeys("c")[0])', "getConfirmedPlaceholderKeys(\"c\").length"],
+    ["stageFieldTypeChange", 'stageFieldTypeChange("a", "category")', 'state.fieldTypeDrafts.a || ""'],
+    ["restoreAutomaticFieldTypes", "restoreAutomaticFieldTypes()", 'state.fieldTypeDrafts.a || ""'],
+    ["applyFilters", '(() => { dom.categoryFilterField.value = "b"; updateCategoryFilterField(); state.categoryFilterDraftValues = new Set(["x"]); applyFilters(); })()', "Boolean(state.filters.category)"],
+    ["exportProcessedCsv", 'exportProcessedCsv("filtered")', "__downloads.length"],
+    ["checkStandardizedExport", "checkStandardizedExport()", "Boolean(state.standardizedExport)"],
+    // A change voids the last 检查会改哪些格 (the check rebuilds the quality results): checked again before the second press.
+    ["exportStandardizedData", 'exportStandardizedData("data")', "__downloads.length", 'checkStandardizedExport(); exportStandardizedData("data")'],
+    ["exportHtmlReport", "exportHtmlReport()", "__downloads.length"],
+    ["exportCheckupReport", "exportCheckupReport()", "__downloads.length"]
+  ];
+  for (const [name, code, effect, again = code] of actions) {
+    wait();
+    const before = scope.evaluate(effect);
+    scope.evaluate(code);
+    assert.deepEqual([name, scope.evaluate(effect), scope.evaluate("Boolean(state.recheckPending && state.recheckRunning === state.recheckPending)")], [name, before, true]);
+    await v407Frame();
+    assert.deepEqual([name, scope.evaluate(effect), ...v407Strip(scope)], [name, before, true, "", false, V407_RECHECKED]);
+    // Nothing waits now: the same press is carried out.
+    scope.evaluate(again);
+    assert.notDeepEqual([name, scope.evaluate(effect)], [name, before]);
+    if (name === "stageFieldTypeChange" || name === "restoreAutomaticFieldTypes") scope.evaluate("applyFieldConfiguration()");
+    if (name === "applyFilters") scope.evaluate("clearAllFilters()");
+  }
+  // 导出这一类: the problem rows of a category.
+  assert.equal(scope.evaluate("openProblemView(state.problemCategories[0])"), true);
+  wait();
+  const before = downloads.length;
+  scope.evaluate("exportProblemRows()");
+  await v407Frame();
+  assert.deepEqual([downloads.length, scope.evaluate("state.recheckPending"), scope.evaluate("dom.dataRecheckMessage.textContent")], [before, null, V407_RECHECKED]);
+  scope.evaluate("exportProblemRows()");
+  assert.equal(downloads.length, before + 1);
+  // Printing cannot wait: the changes are checked at once, then said.
+  wait();
+  scope.evaluate("setDataRecheckMessage(''); recheckBeforePrint()");
+  assert.deepEqual([scope.evaluate("state.recheckPending"), scope.evaluate("state.rows[2].b"), scope.evaluate("dom.dataRecheckMessage.textContent")], [null, `w${value}`, V407_RECHECKED]);
+});
+
+test("v4.0.0 ⑦ (R33 ⑥): the steps of the last check are empty at import and kept by each check; undo or redo back to them ends the wait; a check whose changes went or whose file changed does nothing", async () => {
+  const scope = await v407Open();
+  assert.equal(scope.evaluate("state.checkedSteps"), "");
+  scope.evaluate(v404Change([{ index: 1, field: "c", value: "8" }]));
+  assert.deepEqual(v403(scope, "[state.checkedSteps, Boolean(state.recheckPending)]"), ["", true]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual([...v403(scope, "[state.checkedSteps, state.recheckPending, state.rows[1].c, getCurrentTable().rows[1].c]"), ...v407Strip(scope)], ["", null, "", "", true, "", false, ""]);
+  scope.evaluate("redoTableStep(); recheckPendingChanges()");
+  assert.deepEqual(v403(scope, "[state.checkedSteps, state.recheckPending]"), ["1", null]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(v403(scope, "[Boolean(state.recheckPending), countWaitingChanges()]"), [true, 1]);
+  scope.evaluate("redoTableStep()");
+  assert.deepEqual(v403(scope, "[state.recheckPending, state.rows[1].c]"), [null, "8"]);
+  // A press started a check; undone before its frame: nothing is checked, nothing said.
+  scope.evaluate(v404Change([{ index: 1, field: "c", value: "9" }]));
+  scope.evaluate('globalThis.__rows = state.rows; showModule("qualitySection"); undoTableStep()');
+  await v407Frame();
+  assert.deepEqual([...v403(scope, "[state.recheckPending, state.recheckRunning, state.rows === __rows, state.checkedSteps]"), ...v407Strip(scope)], [null, null, true, "1", true, "", false, ""]);
+  // Another file before its frame: nothing.
+  scope.evaluate(v404Change([{ index: 1, field: "c", value: "9" }]));
+  scope.evaluate('showModule("qualitySection")');
+  await v407Import(scope, "a,b\n1,2\n");
+  await v407Frame();
+  assert.deepEqual([...v403(scope, "[state.recheckPending, state.recheckRunning, state.checkedSteps, state.rows.length]"), ...v407Strip(scope)], [null, null, "", 1, true, "", false, ""]);
+});
+
+test("v4.0.0 ⑦ (D8 ⑦ 1): N counts what differs from the last check by value; a cell typed back to its text ends the wait without a check, as an undo back does", async () => {
+  const scope = await v407Open();
+  scope.evaluate('globalThis.__rows = state.rows; ' + v404Change([{ index: 1, field: "b", value: "w" }]));
+  assert.deepEqual(v407Strip(scope), [false, V407_WAITING(1), false, ""]);
+  // Typed again: a cell changed twice, another row deleted and restored: one place, the cell.
+  scope.evaluate([v404Change([{ index: 1, field: "b", value: "w2" }]), 'applyTableStep({ kind: "deleteRows", rows: [3] })', 'applyTableStep({ kind: "restoreRows", rows: [3] })'].join("; "));
+  assert.deepEqual([v407Strip(scope), scope.evaluate("state.editSteps.length")], [[false, V407_WAITING(1), false, ""], 4]);
+  // Typed back to the imported text: a fifth step, nothing differs, nothing waits; nothing was checked again.
+  scope.evaluate(v404Change([{ index: 1, field: "b", value: "y" }]));
+  assert.deepEqual([...v403(scope, "[state.recheckPending, state.rows === __rows, state.editSteps.length, state.checkedSteps, getCurrentTable().rows[1].b]"), ...v407Strip(scope)], [null, true, 5, "1,2,3,4,5", "y", true, "", false, ""]);
+  // A column removed and restored by two new steps is one more round of the same.
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "a" })');
+  assert.deepEqual(v407Strip(scope), [false, V407_WAITING(1), false, ""]);
+  scope.evaluate('applyTableStep({ kind: "restoreField", field: "a" })');
+  assert.deepEqual([scope.evaluate("state.recheckPending"), scope.evaluate("state.rows === __rows"), ...v407Strip(scope)], [null, true, true, "", false, ""]);
+});
+
+test("v4.0.0 ⑦ (R33 ⑦, contract 5): resetAnalysisState() clears the changes waiting, the check running and the steps of the last check, and the strip and its sentence go", async () => {
+  const scope = await v407Open();
+  scope.evaluate(v404Change([{ index: 1, field: "c", value: "8" }]) + '; showModule("qualitySection")');
+  scope.evaluate('setDataRecheckMessage("x")');
+  scope.evaluate("resetAnalysisState()");
+  assert.deepEqual([...v403(scope, "[state.recheckPending, state.recheckRunning, state.checkedSteps]"), ...v407Strip(scope)], [null, null, "", true, "", false, ""]);
+  await v407Frame();
+  assert.deepEqual(v407Strip(scope), [true, "", false, ""]);
+});
+
+test("v4.0.0 ⑦: 重新体检 on the strip checks once (正在重新体检…, gray, a frame), then the strip goes and the focus is on the table", async () => {
+  const scope = await v407Open();
+  put(scope.context, "__focus", []);
+  scope.evaluate('dom.dataTableWrap.focus = () => __focus.push("dataTableWrap")');
+  scope.evaluate([v404Change([{ index: 1, field: "c", value: "8" }]), 'applyTableStep({ kind: "deleteRows", rows: [4] })'].join("; "));
+  scope.evaluate("handleDataRecheckClick(); handleDataRecheckClick()");
+  assert.deepEqual(v407Strip(scope), [false, "正在重新体检…", true, ""]);
+  // A change while it runs is checked with the others.
+  scope.evaluate(v404Change([{ index: 2, field: "c", value: "6" }]));
+  assert.deepEqual(v407Strip(scope), [false, "正在重新体检…", true, ""]);
+  await v407Frame();
+  assert.deepEqual([...v403(scope, '[state.recheckPending, state.rows[1].c, state.rows[2].c, countDeletedRows(), state.checkedSteps]'), ...v407Strip(scope), scope.context.__focus], [null, "8", "6", 1, "1,2,3", true, "", false, "", ["dataTableWrap"]]);
+});
+
+test("v4.0.0 ⑦: the strip under the go-to line, before the go-to bar, with 重新体检 and its English; the sentence's line; printing checks before the charts are drawn", () => {
+  const html = indexHtmlSource().replace(/\r\n/g, "\n");
+  assertInOrder(html, ['<div class="data-go-to">', '<div id="dataRecheck" class="data-recheck hidden"><span id="dataRecheckText"></span><button id="dataRecheckButton" class="secondary-button" type="button">重新体检</button></div>', '<p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>', '<div id="dataJumpBar"']);
+  const scope = createScriptContext();
+  assert.equal(scope.evaluate('I18N_EN["data.recheck"]'), "Check again");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(css, /\.data-recheck \{\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 12px;\n  margin: 0 0 12px;\n  font-size: 13px;\n  line-height: 20px;\n\}/);
+  assert.match(css, /\.data-recheck-message \{\n  margin: 0;\n  font-size: 13px;\n  line-height: 20px;\n\}/);
+  const js = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
+  assertInOrder(js, ['window.addEventListener("beforeprint", recheckBeforePrint);', 'window.addEventListener("beforeprint", drawChartsForPrint);']);
+  assert.match(js, /dom\.dataRecheckButton\.addEventListener\("click", handleDataRecheckClick\);/);
+});
+
+test("v4.0.0 ⑦ (D8 ⑦ 1): while changes wait, a formula error cell typed over with its own text is one place (no error now), and typed back to it no place", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, V400_FIELDS, v400Rows(), { formulaErrors: [null, { 金额: "#DIV/0!" }, null, null] });
+  scope.evaluate("shouldBatchEdits = () => true");
+  put(scope.context, "__v407Error", scope.evaluate("state.baseRows[1].金额"));
+  // The text the cell shows (its value) is the same; only the mark differs: one place, the strip says so.
+  assert.equal(scope.evaluate("String(state.rows[1].金额) === String(__v407Error)"), true);
+  assert.ok(scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "金额", value: __v407Error }] })'));
+  assert.deepEqual([scope.evaluate("Boolean(state.recheckPending)"), scope.evaluate("countWaitingChanges()"), ...v407Strip(scope)], [true, 1, false, V407_WAITING(1), false, ""]);
+  // Undone: the mark is back, nothing differs, nothing waits.
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual([scope.evaluate("state.recheckPending"), ...v407Strip(scope)], [null, true, "", false, ""]);
 });

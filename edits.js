@@ -19,6 +19,7 @@ function resetEditState() {
   state.columnVersions = new Map();
   state.baseDateOrders = Object.create(null);
   state.recheckPending = null;
+  state.recheckRunning = null;
   state.checkedSteps = "";
   state.exportedFingerprint = null;
   state.sourceColumns = null;
@@ -115,6 +116,7 @@ function applyTableStep(input) {
   state.editStepSerial += 1;
   step.id = state.editStepSerial;
   // A new change drops the steps undone.
+  holdTableChanges();
   state.editSteps.length = state.editPosition;
   state.editSteps.push(step);
   state.editPosition += 1;
@@ -157,6 +159,7 @@ function buildTableStep(input) {
 
 function undoTableStep() {
   if (!state.editPosition || !ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return false;
+  holdTableChanges();
   state.editPosition -= 1;
   finishTableStep(applyStepToEdits(state.editSteps[state.editPosition], false));
   return true;
@@ -164,6 +167,7 @@ function undoTableStep() {
 
 function redoTableStep() {
   if (state.editPosition >= state.editSteps.length || !ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return false;
+  holdTableChanges();
   state.editPosition += 1;
   finishTableStep(applyStepToEdits(state.editSteps[state.editPosition - 1], true));
   return true;
@@ -200,11 +204,129 @@ function applyStepToEdits(step, forward) {
   return { rows, fields };
 }
 
-// After a step, an undo or a redo: the version, then the sixth refresh path (v4.0.0 ②b).
+// After a step, an undo or a redo: the version, then the sixth refresh path (v4.0.0 ②b); while changes
+// wait (⑦), only what they touched is kept, and only the 数据 module is drawn again. When nothing
+// differs from the last check any more (back at its steps, R33 ⑥, or a cell typed back), nothing waits:
+// the steps now count as checked.
 function finishTableStep(touched) {
   state.dataVersion += 1;
   touched.fields.forEach((field) => state.columnVersions.set(field, (state.columnVersions.get(field) || 0) + 1));
-  recheckEditedTable(touched.rows, touched.fields);
+  // The sentence after a check is about the changes before this one.
+  setDataRecheckMessage("");
+  const pending = state.recheckPending;
+  if (!pending) {
+    recheckEditedTable(touched.rows, touched.fields);
+    return;
+  }
+  touched.rows.forEach((index) => pending.rows.add(index));
+  touched.fields.forEach((field) => pending.fields.add(field));
+  if (!countWaitingChanges()) {
+    state.checkedSteps = listEffectiveStepIds();
+    state.recheckPending = null;
+    state.recheckRunning = null;
+  }
+  // The line over the table was about the last change checked.
+  state.dataEditNotice = null;
+  renderDataEditNotice();
+  renderDataArea();
+  renderDataJump();
+  renderDataRecheck();
+}
+
+// v4.0.0 ⑦ (spec 5.7): a table of more than this many cells (rows × columns) keeps its changes waiting.
+const EDIT_BATCH_CELLS = 200000;
+
+function shouldBatchEdits() {
+  return state.baseRows.length * state.fields.length > EDIT_BATCH_CELLS;
+}
+
+// Before a step, an undo or a redo: on a large table the first change that waits takes copies of the
+// deleted rows and the removed columns of the last check. rows / fields: what the waiting changes
+// touched, for the check; view: the edited table drawn from them (getWaitingRows()).
+function holdTableChanges() {
+  if (state.recheckPending || !shouldBatchEdits()) return;
+  state.recheckPending = {
+    rows: new Set(),
+    fields: new Set(),
+    deleted: new Set(state.deletedRows),
+    dropped: new Set(state.droppedFields),
+    view: null
+  };
+}
+
+// The edited table while changes wait: state.rows with the rows the waiting changes touched made again
+// (once a version).
+function getWaitingRows() {
+  const pending = state.recheckPending;
+  if (pending.view && pending.view.version === state.dataVersion) return pending.view.rows;
+  const rows = state.rows.slice();
+  pending.rows.forEach((index) => { rows[index] = buildEditedRow(index); });
+  pending.view = { version: state.dataVersion, rows };
+  return rows;
+}
+
+// The places that differ from the last check (the strip's N; D8 ⑦ 1): the cells whose value now is not
+// the value then (a formula error cell typed over with its own text differs too: it is no error now),
+// the rows deleted or restored, the columns removed or restored since.
+function countWaitingChanges() {
+  const pending = state.recheckPending;
+  if (!pending) return 0;
+  const rows = getWaitingRows();
+  let count = 0;
+  pending.rows.forEach((index) => {
+    const was = state.rows[index];
+    const now = rows[index];
+    if (was === now) return;
+    const wasErrors = state.sourceFormulaErrors.get(was) || {};
+    const nowErrors = state.sourceFormulaErrors.get(now) || {};
+    state.fields.forEach((field) => {
+      if (was[field] !== now[field] || Boolean(wasErrors[field]) !== Boolean(nowErrors[field])) count += 1;
+    });
+  });
+  const apart = (a, b) => [...a].filter((item) => !b.has(item)).length + [...b].filter((item) => !a.has(item)).length;
+  return count + apart(state.deletedRows, pending.deleted) + apart(state.droppedFields, pending.dropped);
+}
+
+// 重新体检: steps 1–9 of the sixth refresh path once, over what the waiting changes touched.
+function recheckPendingChanges() {
+  const pending = state.recheckPending;
+  if (!pending) return false;
+  recheckEditedTable(pending.rows, pending.fields);
+  return true;
+}
+
+// 正在重新体检… on the strip, a frame given to the page, then the check if it is still the same changes
+// of the same file; after(): what the press that started it does next.
+function startRecheck(after) {
+  const pending = state.recheckPending;
+  if (!pending || state.recheckRunning === pending) return;
+  state.recheckRunning = pending;
+  const rows = state.baseRows;
+  renderDataRecheck();
+  window.requestAnimationFrame(() => setTimeout(() => {
+    if (state.baseRows !== rows || state.recheckPending !== pending) {
+      if (state.recheckRunning === pending) state.recheckRunning = null;
+      renderDataRecheck();
+      return;
+    }
+    recheckPendingChanges();
+    after();
+  }, 0));
+}
+
+// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, 按空值处理, a column
+// draft, 应用筛选, the exports) while changes wait checks them first by itself, and this press is not
+// carried out: the page stays, its numbers new, and says so. Returns true when nothing waits.
+function recheckBeforeAction() {
+  if (!state.recheckPending) return true;
+  startRecheck(() => setDataRecheckMessage(() => Lpick(DATA_RECHECKED)));
+  return false;
+}
+
+// Printing cannot wait for a frame nor be stopped: the changes are checked at once, then said.
+function recheckBeforePrint() {
+  if (!recheckPendingChanges()) return;
+  setDataRecheckMessage(() => Lpick(DATA_RECHECKED));
 }
 
 // The reading warnings of the edited table (F): those of the import but for the rows with a changed cell.
@@ -227,13 +349,15 @@ function recheckEditedTable(rowsTouched, fieldsTouched) {
   const filterChoicesBefore = listFilterFieldChoices();
   // ③: how each column touched was read before, for the line over the 数据 table.
   const typesBefore = new Map([...fieldsTouched].map((field) => [field, getFieldProfile(field)?.typeKey]));
-  const droppedBefore = new Set(state.droppedFields);
+  const droppedBefore = new Set(getAppliedDroppedFields());
   // The rows left out by kind before this change, for D2.
   const excludedBefore = state.exclusionSourceRows === state.rows
     ? { suspectedTotal: new Set(state.excludedRows.suspectedTotal), duplicateRows: new Set(state.excludedRows.duplicateRows) }
     : { suspectedTotal: new Set(), duplicateRows: new Set() };
   // 1. The steps checked; a new array with new objects for the rows touched only; the reading warnings.
   state.checkedSteps = listEffectiveStepIds();
+  state.recheckPending = null;
+  state.recheckRunning = null;
   replaceEditedRows(rowsTouched);
   state.parseWarnings = listEditedParseWarnings();
   // 2. Stamped at once: the left-out rows are those of this array from here on.
@@ -312,6 +436,7 @@ function recheckEditedTable(rowsTouched, fieldsTouched) {
     state.problemViewKeepPage = false;
   }
   renderDataJump();
+  renderDataRecheck();
   renderSidebar();
   updateFieldConfigActions();
   showExcludedAgain();
@@ -508,7 +633,7 @@ function getAppliedDroppedFields() {
 function getCurrentTable() {
   const applied = { deleted: getAppliedDeletedRows(), dropped: getAppliedDroppedFields() };
   return {
-    rows: state.rows,
+    rows: state.recheckPending ? getWaitingRows() : state.rows,
     fields: state.fields,
     version: state.dataVersion,
     isDeleted: (index) => state.deletedRows.has(index),

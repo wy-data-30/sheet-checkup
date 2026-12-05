@@ -189,6 +189,8 @@ if (typeof ResizeObserver === "function" && document.querySelector?.(".app-heade
 }
 
 // v3.5.1: the printout has every module, the charts too.
+// v4.0.0 ⑦: waiting changes are checked before anything prints (first, so the charts are the new ones).
+window.addEventListener("beforeprint", recheckBeforePrint);
 window.addEventListener("beforeprint", drawChartsForPrint);
 
 // The switches are disabled while a worksheet waits to be chosen: follow the list's panel.
@@ -281,6 +283,9 @@ dom.dataColumnMenu.addEventListener("keydown", handleDataColumnMenuKeydown);
 window.addEventListener("pointerdown", handleDataColumnMenuOutside);
 
 dom.dataJumpDropColumn.addEventListener("click", dropDataJumpColumn);
+
+// v4.0.0 ⑦: 重新体检 on the strip.
+dom.dataRecheckButton.addEventListener("click", handleDataRecheckClick);
 
 dom.dataJumpBack.addEventListener("click", backFromDataJump);
 
@@ -379,6 +384,8 @@ function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (!MODULE_IDS.includes(sectionId)) return;
   // v4.0.0 ③: another module keeps an open editor's text.
   finishDataCellEdit();
+  // ⑦ (R33 ③④): leaving the 数据 module while changes wait checks them first; this press stays here.
+  if (!quiet && document.body.dataset.module === "dataSection" && sectionId !== "dataSection" && !recheckBeforeAction()) return;
   // style.css shows the import message only on the first module.
   document.body.dataset.module = sectionId;
   // v3.4.0 commit 6: the checkup's toast is about the first screen; another module ends it.
