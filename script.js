@@ -255,6 +255,20 @@ dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
 
 window.addEventListener("pointerdown", handleDataChangeListOutside);
 
+// v4.0.0 ⑤ (spec 5.1): a row cell's menu by a click, Enter or Space; its item deletes or restores the
+// row; Esc or a press elsewhere closes it.
+dom.dataTable.addEventListener("click", handleDataLineClick);
+
+dom.dataTable.addEventListener("keydown", handleDataLineKeydown);
+
+dom.dataRowMenuAction.addEventListener("click", applyDataRowMenu);
+
+dom.dataRowMenu.addEventListener("keydown", handleDataRowMenuKeydown);
+
+dom.dataTableWrap.addEventListener("scroll", handleDataTableScroll);
+
+window.addEventListener("pointerdown", handleDataRowMenuOutside);
+
 dom.dataJumpBack.addEventListener("click", backFromDataJump);
 
 dom.dataJumpClose.addEventListener("click", closeDataJump);

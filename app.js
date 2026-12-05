@@ -51,6 +51,10 @@ const state = {
   dataCellEdit: null,
   dataEditNotice: null,
   dataJumpStepTaken: false,
+  // ⑤: the row (index into state.rows) whose menu is open, or null; a press on a row cell that already
+  // opened its menu (the editor was open), so the click that follows does not close it again.
+  dataRowMenu: null,
+  dataRowMenuTaken: false,
   filteredRows: null,
   filterSourceRows: null,
   fields: [],
@@ -275,6 +279,10 @@ const dom = {
   dataChanges: document.getElementById("dataChanges"),
   dataChangeList: document.getElementById("dataChangeList"),
   dataChangeItems: document.getElementById("dataChangeItems"),
+  // ⑤: a row's menu, its item and its note.
+  dataRowMenu: document.getElementById("dataRowMenu"),
+  dataRowMenuAction: document.getElementById("dataRowMenuAction"),
+  dataRowMenuNote: document.getElementById("dataRowMenuNote"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
   dataJumpKind: document.getElementById("dataJumpKind"),
@@ -2136,12 +2144,24 @@ function renderDataArea() {
   const { page, pageCount, start, end } = getRowPage(rows.length, state.dataPage);
   state.dataPage = page;
   const excluded = getExcludedIndexSet();
-  dom.dataAreaNote.textContent = formatDataAreaNote(rows.length, excluded.size);
+  // ⑤: a deleted row is said and drawn as deleted, never as left out (a row both deleted and left out is
+  // deleted, spec 3.2).
+  const table = getCurrentTable();
+  let deletedCount = 0;
+  let excludedCount = 0;
+  excluded.forEach((index) => {
+    if (!table.isDeleted(index)) excludedCount += 1;
+  });
+  for (let index = 0; index < rows.length; index += 1) {
+    if (table.isDeleted(index)) deletedCount += 1;
+  }
+  dom.dataAreaNote.textContent = formatDataAreaNote(rows.length, excludedCount, deletedCount);
   [dom.dataGoToBefore.textContent, dom.dataGoToAfter.textContent] = Lpick(DATA_GO_TO_WORDS);
   dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length);
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
+  const deletedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
   const body = [];
   const jump = state.dataJump;
   const current = jump ? jump.items[jump.position] : null;
@@ -2152,16 +2172,17 @@ function renderDataArea() {
   for (let index = start; index < Math.min(end, rows.length); index += 1) {
     const row = rows[index];
     const line = getSourceRowNumber(row);
-    const isExcluded = excluded.has(index);
+    const isDeleted = table.isDeleted(index);
+    const isExcluded = !isDeleted && excluded.has(index);
     // The open bar's places: whole rows (null) or fields; the place it is on has an outline.
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
-    const classes = [isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
     const markOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
     // v4.0.0 ③: a changed cell says what it was.
     const edited = state.cellEdits.get(index);
     const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field))).join("")}</tr>`);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field))).join("")}</tr>`);
   }
   // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
@@ -2171,6 +2192,15 @@ function renderDataArea() {
   paintDataCellSelection({ focus: hadFocus });
   renderDataEditNotice();
   renderDataEditBar();
+  // ⑤: the row cells open the row's menu; an open menu follows its row (drawn again, or closed when the
+  // row is not on this page).
+  markDataLineCells();
+  if (state.dataRowMenu !== null) {
+    if (getDataLineCell(state.dataRowMenu)) {
+      renderDataRowMenu();
+      placeDataRowMenu();
+    } else closeDataRowMenu({ focus: false });
+  }
 }
 
 function goToDataPage(action) {
@@ -2481,6 +2511,17 @@ function handleDataCellEditorKeydown(event) {
 // A press on a cell (pointerdown, before any blur): an open editor elsewhere is done, the cell selected.
 function handleDataTablePointerDown(event) {
   if (event.target.closest?.("#dataCellEditor")) return;
+  // ⑤: a press on a row cell while the editor is open: the row is taken now (the draw that ends the edit
+  // takes the cell away before its click), the change is done, then the row's menu opens as always.
+  state.dataRowMenuTaken = false;
+  const line = event.target.closest?.("td.data-line");
+  if (line && state.dataCellEdit) {
+    const index = getDataLineRow(line);
+    event.preventDefault();
+    finishDataCellEdit();
+    if (index !== null && openDataRowMenu(index)) state.dataRowMenuTaken = true;
+    return;
+  }
   const cell = event.target.closest?.("td[data-row]");
   if (!cell) return;
   event.preventDefault();
@@ -2669,6 +2710,143 @@ function handleDataChangeListOutside(event) {
   if (dom.dataChangeList.classList.contains("hidden")) return;
   if (event.target.closest?.("#dataChangeList, #dataChanges")) return;
   toggleDataChangeList(false);
+}
+
+// ---- v4.0.0 ⑤: deleting and restoring a row (spec 5.1 删除行, D3) ----
+// A row cell opens the row's menu (#dataRowMenu): 删除这一行 with its note, or 恢复这一行 on a deleted
+// row. The row stays in its place, gray and struck through, with 已删除 by its number.
+
+// The row (index into state.rows) of a row cell: that of the cells beside it, or null.
+function getDataLineRow(cell) {
+  const next = cell && cell.parentElement && cell.parentElement.querySelector ? cell.parentElement.querySelector("td[data-row]") : null;
+  return next ? Number(next.dataset.row) : null;
+}
+
+// The row cell of a row on the page drawn, or null.
+function getDataLineCell(index) {
+  const cell = getDataCellElement(index, 0);
+  const row = cell && cell.closest ? cell.closest("tr") : null;
+  return row && row.cells ? row.cells[0] : null;
+}
+
+// The row cells take the focus and say they open a menu (set on the cells drawn: the table's HTML stays
+// as it was).
+function markDataLineCells() {
+  dom.dataTable.querySelectorAll?.("tbody td.data-line").forEach((cell) => {
+    cell.tabIndex = 0;
+    cell.setAttribute("aria-haspopup", "menu");
+    cell.setAttribute("aria-expanded", String(state.dataRowMenu !== null && getDataLineRow(cell) === state.dataRowMenu));
+  });
+}
+
+// The menu's words for its row: 恢复这一行 on a deleted row, else 删除这一行 and its note (D3).
+function renderDataRowMenu() {
+  const index = state.dataRowMenu;
+  if (index === null) return;
+  const deleted = getCurrentTable().isDeleted(index);
+  dom.dataRowMenuAction.textContent = Lpick(deleted ? DATA_ROW_RESTORE : DATA_ROW_DELETE);
+  dom.dataRowMenuNote.textContent = deleted ? "" : Lpick(DATA_ROW_DELETE_NOTE);
+  dom.dataRowMenuNote.classList.toggle("hidden", deleted);
+  dom.dataRowMenu.setAttribute("aria-label", formatDataRowMenuLabel(getSourceRowNumber(getDataAreaRows()[index]) ?? null));
+}
+
+// Under the row cell, inside the module's width.
+function placeDataRowMenu() {
+  const cell = getDataLineCell(state.dataRowMenu);
+  const menu = dom.dataRowMenu;
+  const parent = menu.offsetParent;
+  if (!cell || !parent || !cell.getBoundingClientRect || !menu.style) return;
+  const at = cell.getBoundingClientRect();
+  const box = parent.getBoundingClientRect();
+  const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${at.bottom - box.top + 2}px`;
+}
+
+// Opens the menu of a row on the page drawn; the focus goes to its item.
+function openDataRowMenu(index, { focus = true } = {}) {
+  if (!getDataAreaRows()[index] || !getDataLineCell(index)) return false;
+  state.dataRowMenu = index;
+  renderDataRowMenu();
+  dom.dataRowMenu.classList.remove("hidden");
+  placeDataRowMenu();
+  markDataLineCells();
+  if (focus) dom.dataRowMenuAction.focus?.({ preventScroll: true });
+  return true;
+}
+
+// Closes the menu; focus: the focus goes back to its row cell.
+function closeDataRowMenu({ focus = true } = {}) {
+  const index = state.dataRowMenu;
+  state.dataRowMenu = null;
+  dom.dataRowMenu.classList.add("hidden");
+  dom.dataRowMenuAction.textContent = "";
+  dom.dataRowMenuNote.textContent = "";
+  markDataLineCells();
+  if (focus && index !== null) getDataLineCell(index)?.focus?.({ preventScroll: true });
+}
+
+// The menu's item: the row deleted, or restored, one step (undo takes it back). The focus goes back to
+// the row cell. Refused while column drafts wait, with the words of the refusal.
+function applyDataRowMenu() {
+  const index = state.dataRowMenu;
+  if (index === null) return null;
+  const deleting = !getCurrentTable().isDeleted(index);
+  closeDataRowMenu({ focus: false });
+  setDataEditMessage("");
+  const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows: [index] });
+  if (!step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+  renderDataArea();
+  getDataLineCell(index)?.focus?.({ preventScroll: true });
+  return step;
+}
+
+// A click on a row cell: its menu opens, or closes when it is open. A click whose press already opened
+// the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
+function handleDataLineClick(event) {
+  const cell = event.target.closest?.("td.data-line");
+  if (!cell) return false;
+  if (state.dataRowMenuTaken) {
+    state.dataRowMenuTaken = false;
+    return false;
+  }
+  const index = getDataLineRow(cell);
+  if (index === null) return false;
+  if (state.dataRowMenu === index) closeDataRowMenu();
+  else openDataRowMenu(index);
+  return true;
+}
+
+// Enter or Space on a row cell opens its menu.
+function handleDataLineKeydown(event) {
+  const cell = event.target.closest?.("td.data-line");
+  if (!cell || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  if (event.key !== "Enter" && event.key !== " ") return false;
+  const index = getDataLineRow(cell);
+  if (index === null) return false;
+  event.preventDefault();
+  return openDataRowMenu(index);
+}
+
+// Esc in the menu: it closes, the focus back on the row cell.
+function handleDataRowMenuKeydown(event) {
+  if (event.key !== "Escape" || state.dataRowMenu === null) return false;
+  event.preventDefault();
+  closeDataRowMenu();
+  return true;
+}
+
+// The table scrolled in its box: an open menu stays under its row cell.
+function handleDataTableScroll() {
+  if (state.dataRowMenu !== null) placeDataRowMenu();
+}
+
+// A press anywhere but the menu and the row cells closes it (a row cell's click opens or closes it).
+function handleDataRowMenuOutside(event) {
+  // (A pointerdown comes before the table's mousedown: the press that opens a menu finds it closed.)
+  if (state.dataRowMenu === null) return;
+  if (event.target.closest?.("#dataRowMenu, #dataTable td.data-line")) return;
+  closeDataRowMenu({ focus: false });
 }
 
 // ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
@@ -3002,6 +3180,8 @@ function clearDataArea() {
   setDataEditMessage("");
   // ④: the bar gray, the changes' button and its list gone.
   renderDataEditBar();
+  // ⑤: the row menu closed (resetEditState() has forgotten its row).
+  closeDataRowMenu({ focus: false });
   dom.dataPageInfo.textContent = "";
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }

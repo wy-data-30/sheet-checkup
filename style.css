@@ -2503,6 +2503,66 @@ body.has-results .app-sidebar {
   font-weight: 600;
 }
 
+/* v4.0.0 ⑤: a deleted row stays in its place, gray and its cells struck through (the row cell keeps
+   its number and 已删除 readable); a row cell opens the row's menu. */
+.data-table tr.is-deleted td {
+  background: #f2f2f4;
+  color: var(--text-secondary);
+}
+
+.data-table tr.is-deleted td:not(.data-line) {
+  text-decoration: line-through;
+}
+
+.data-table tbody td.data-line {
+  cursor: pointer;
+}
+
+.data-table tbody td.data-line:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* The row menu, under its row cell (placeDataRowMenu()), as the change list looks. */
+.data-row-menu {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 48px));
+  padding: 4px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.data-row-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.data-row-menu-item:hover,
+.data-row-menu-item:focus-visible {
+  background: var(--fill);
+}
+
+.data-row-menu-note {
+  margin: 0;
+  padding: 0 8px 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 /* Quality subsection notes: the first line, then 展开 / 收起 (the whole text stays in the page). */
 /* Only notes of more than one sentence have the button; script.js marks them is-clamped. */
 #qualitySection .section-note.is-clamped:not(.is-expanded) {

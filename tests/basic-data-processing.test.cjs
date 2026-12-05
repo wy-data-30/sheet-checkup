@@ -9800,8 +9800,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #dataCellEditor). That page was cf8a4249…be0; v4.0.0 ③b only moved #dataEditMessage from after
   // #dataEditNotice into the pager row, after #dataPageInfo. That page was 399e0cef…36d7; v4.0.0 ④ only
   // inserted #dataEditBar (#dataUndo, #dataRedo, #dataChanges) and #dataChangeList at the end of the go-to
-  // line, before its </div>. The value below is the old page with this, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "fcf6a5729a6110911a1226028ddd2284fa1d6e019b0fc846bce96428d64c72f3");
+  // line, before its </div>. That page was fcf6a572…72f3; v4.0.0 ⑤ only inserted one line after the 数据
+  // table's box: #dataRowMenu (#dataRowMenuAction, #dataRowMenuNote). The value below is the old page
+  // with this, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "a916c6f1e91b2035a6c3b3bae8b7a5da3855b758f4e45f4373e047648004dbb5");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14910,6 +14912,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // v4.0.0 ④: the bar and the list of the changes; no change here, so the changes' button and the list
   // are hidden and empty, undo and redo gray.
   const BAR_IDS = ["dataUndo", "dataRedo", "dataChanges", "dataChangeList", "dataChangeItems"];
+  // v4.0.0 ⑤: a row's menu, closed (hidden) and empty here.
+  const ROW_MENU_IDS = ["dataRowMenu", "dataRowMenuAction", "dataRowMenuNote"];
   const PINNED = [
     ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
     ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
@@ -14925,7 +14929,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -14939,6 +14943,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
       assert.deepEqual(BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([dom.dataUndo.disabled, dom.dataRedo.disabled])")), [true, true], `${file} ${name}`);
+      assert.deepEqual(ROW_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       row += 1;
     }
   }
@@ -15918,7 +15923,7 @@ test("v3.5.0 data area: every row of the file in file order, 50 a page; a filter
   assert.equal(shown.rows.length, 50);
   assert.deepEqual(shown.rows[0], ["2", "R1", "", 0]);
   assert.deepEqual(shown.rows[49], ["51", "R50", "", 49]);
-  assert.equal(shown.note, "整份文件的 120 行，按文件里的顺序。筛选不影响这里。");
+  assert.equal(shown.note, "整份文件的 120 行，按文件里的顺序。点一格就能改，筛选不影响这里。");
   assert.equal(shown.info, "第 1 / 3 页，共 120 行");
   assert.deepEqual(shown.disabled, [true, true, false, false]);
   assert.match(scope.elements.get("dataTable").innerHTML, /<thead><tr><th class="data-line-head">行<\/th><th>编号<\/th><th>城市<\/th><\/tr><\/thead>/);
@@ -15944,15 +15949,15 @@ test("v3.5.0 data area: every row of the file in file order, 50 a page; a filter
   put(context, "__rows", [{ 值: "a" }]);
   evaluate('commitTabularData(["值"], __rows, "plain.csv", beginImport())');
   assert.match(elements.get("dataTable").innerHTML, /<tbody><tr><td class="data-line">—<\/td><td data-row="0" data-col="0">a<\/td><\/tr><\/tbody>/);
-  assert.equal(elements.get("dataAreaNote").textContent, "整份文件的 1 行，按文件里的顺序。筛选不影响这里。");
+  assert.equal(elements.get("dataAreaNote").textContent, "整份文件的 1 行，按文件里的顺序。点一格就能改，筛选不影响这里。");
   evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.equal(elements.get("dataAreaNote").textContent, "The only row of the file. Filters do not apply here.");
+  assert.equal(elements.get("dataAreaNote").textContent, "The only row of the file. Click a cell to change it; filters do not apply here.");
   assert.match(elements.get("dataTable").innerHTML, /<th class="data-line-head">Row<\/th>/);
   // The page is clamped, and a new import starts again at page 1 with nothing kept.
   put(context, "__rows", Array.from({ length: 60 }, (_, index) => ({ 值: String(index) })));
   evaluate('commitTabularData(["值"], __rows, "plain.csv", beginImport()); state.dataPage = 99; renderDataArea()');
   assert.equal(elements.get("dataPageInfo").textContent, "Page 2 of 2, 60 rows");
-  assert.equal(elements.get("dataAreaNote").textContent, "All 60 rows of the file, in file order. Filters do not apply here.");
+  assert.equal(elements.get("dataAreaNote").textContent, "All 60 rows of the file, in file order. Click a cell to change it; filters do not apply here.");
   evaluate("beginImport()");
   assert.deepEqual([evaluate("state.dataPage"), elements.get("dataTable").innerHTML, elements.get("dataAreaNote").textContent, elements.get("dataPageInfo").textContent], [1, "", "", ""]);
 });
@@ -15961,7 +15966,7 @@ test("v3.5.0 data area: the rows left out stay in place, gray and marked 不计�
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const plain = dataAreaState(orders);
   assert.equal(plain.rows.length, 42);
-  assert.equal(plain.note, "整份文件的 42 行，按文件里的顺序。筛选不影响这里。");
+  assert.equal(plain.note, "整份文件的 42 行，按文件里的顺序。点一格就能改，筛选不影响这里。");
   assert.equal(plain.info, "第 1 / 1 页，共 42 行");
   const lines = orders.evaluate("JSON.stringify(state.rows.map((row) => getSourceRowNumber(row)))");
   assert.deepEqual(plain.rows.map(([line]) => Number(line)), JSON.parse(lines));
@@ -15972,17 +15977,17 @@ test("v3.5.0 data area: the rows left out stay in place, gray and marked 不计�
   const shown = dataAreaState(orders);
   assert.equal(shown.rows.length, 42);
   assert.deepEqual(shown.rows.filter(([, , tag]) => tag).map(([, , tag, index]) => [tag, index]), left.map((index) => ["不计入", index]));
-  assert.equal(shown.note, "整份文件的 42 行，按文件里的顺序。筛选不影响这里。其中 2 行不计入分析，显示为灰色。");
+  assert.equal(shown.note, "整份文件的 42 行，按文件里的顺序。点一格就能改，筛选不影响这里。其中 2 行不计入分析，显示为灰色。");
   assert.equal(shown.info, "第 1 / 1 页，共 42 行");
   orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
   const english = dataAreaState(orders);
   assert.deepEqual(english.rows.filter(([, , tag]) => tag).map(([, , tag]) => tag), ["Excluded", "Excluded"]);
-  assert.equal(english.note, "All 42 rows of the file, in file order. Filters do not apply here. 2 rows excluded from analysis are shown in gray.");
+  assert.equal(english.note, "All 42 rows of the file, in file order. Click a cell to change it; filters do not apply here. 2 rows excluded from analysis are shown in gray.");
   orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
   exclusionClick(orders, "duplicateRows", false);
-  assert.equal(dataAreaState(orders).note, "整份文件的 42 行，按文件里的顺序。筛选不影响这里。其中 1 行不计入分析，显示为灰色。");
+  assert.equal(dataAreaState(orders).note, "整份文件的 42 行，按文件里的顺序。点一格就能改，筛选不影响这里。其中 1 行不计入分析，显示为灰色。");
   orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.equal(dataAreaState(orders).note, "All 42 rows of the file, in file order. Filters do not apply here. 1 row excluded from analysis is shown in gray.");
+  assert.equal(dataAreaState(orders).note, "All 42 rows of the file, in file order. Click a cell to change it; filters do not apply here. 1 row excluded from analysis is shown in gray.");
   orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
   exclusionClick(orders, "suspectedTotal", false);
   assert.deepEqual(dataAreaState(orders), plain);
@@ -16035,10 +16040,10 @@ test("v3.5.0 data area: the new sentences in both languages, no old words, no sp
   };
   const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
   const pairs = [
-    ["formatDataAreaNote(12345, 0)", "整份文件的 12,345 行，按文件里的顺序。筛选不影响这里。", "All 12,345 rows of the file, in file order. Filters do not apply here."],
-    ["formatDataAreaNote(1, 0)", "整份文件的 1 行，按文件里的顺序。筛选不影响这里。", "The only row of the file. Filters do not apply here."],
-    ["formatDataAreaNote(42, 2)", "整份文件的 42 行，按文件里的顺序。筛选不影响这里。其中 2 行不计入分析，显示为灰色。", "All 42 rows of the file, in file order. Filters do not apply here. 2 rows excluded from analysis are shown in gray."],
-    ["formatDataAreaNote(42, 1)", "整份文件的 42 行，按文件里的顺序。筛选不影响这里。其中 1 行不计入分析，显示为灰色。", "All 42 rows of the file, in file order. Filters do not apply here. 1 row excluded from analysis is shown in gray."],
+    ["formatDataAreaNote(12345, 0)", "整份文件的 12,345 行，按文件里的顺序。点一格就能改，筛选不影响这里。", "All 12,345 rows of the file, in file order. Click a cell to change it; filters do not apply here."],
+    ["formatDataAreaNote(1, 0)", "整份文件的 1 行，按文件里的顺序。点一格就能改，筛选不影响这里。", "The only row of the file. Click a cell to change it; filters do not apply here."],
+    ["formatDataAreaNote(42, 2)", "整份文件的 42 行，按文件里的顺序。点一格就能改，筛选不影响这里。其中 2 行不计入分析，显示为灰色。", "All 42 rows of the file, in file order. Click a cell to change it; filters do not apply here. 2 rows excluded from analysis are shown in gray."],
+    ["formatDataAreaNote(42, 1)", "整份文件的 42 行，按文件里的顺序。点一格就能改，筛选不影响这里。其中 1 行不计入分析，显示为灰色。", "All 42 rows of the file, in file order. Click a cell to change it; filters do not apply here. 1 row excluded from analysis is shown in gray."],
     ["formatDataPageInfo(2, 3, 120)", "第 2 / 3 页，共 120 行", "Page 2 of 3, 120 rows"],
     ["formatDataPageInfo(1, 1, 1)", "第 1 / 1 页，共 1 行", "Page 1 of 1, 1 row"]
   ].map(([call, zh, en]) => {
@@ -18745,4 +18750,261 @@ test("v4.0.0 ④: the bar is at the right of the go-to line, the list under it w
   assert.match(css, /\.data-edit-bar \{[^}]*margin-left: auto;/);
   assert.match(css, /\.data-change-list \{[^}]*position: absolute;[^}]*top: 100%;[^}]*right: 0;[^}]*width: min\(420px, 100%\);/);
   assert.match(css, /\.data-go-to \{\s*position: relative;\s*\}/);
+});
+
+// ---- v4.0.0 ⑤: deleting and restoring a row from its row cell's menu ----
+// [row index, file row, the row's classes, its tag] of each row on the 数据 module's page.
+const v405Rows = (scope) => [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr(?: class="([^"]*)")?><td class="data-line">([^<]*)(?:<span class="data-excluded-tag">([^<]*)<\/span>)?<\/td><td data-row="(\d+)"/g)]
+  .map(([, classes = "", line, tag = "", index]) => [Number(index), line, classes, tag]);
+// The menu: [hidden, its row, its item, its note, the note hidden].
+const v405Menu = (scope) => v403(scope, '[dom.dataRowMenu.classList.contains("hidden"), state.dataRowMenu, dom.dataRowMenuAction.textContent, dom.dataRowMenuNote.textContent, dom.dataRowMenuNote.classList.contains("hidden")]');
+// A row cell as an event's target: closest() finds it, the cells beside it say its row.
+const v405Line = (row) => `{ closest: (selector) => (selector === "td.data-line" ? { parentElement: { querySelector: () => ({ dataset: { row: "${row}" } }) } } : null) }`;
+const V405_DUP = "k,v\na,1\nb,2\na,1\nc,3\nb,2\nd,4";
+const V405_NOTE = "导出时不要，分析里也不算；随时能恢复。删掉的行还会参与判断每一列是什么类型。";
+
+test("v4.0.0 ⑤ (spec 5.1): a deleted row stays in its place, gray, struck through, 已删除 by its number; the note says the deleted rows stay and are not exported, and that a cell can be changed", async () => {
+  const scope = await v403Open();
+  const note = () => textOf(scope, "dataAreaNote");
+  assert.equal(note(), "整份文件的 5 行，按文件里的顺序。点一格就能改，筛选不影响这里。");
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [2] })');
+  assert.deepEqual(v405Rows(scope), [[0, "2", "", ""], [1, "3", "", ""], [2, "4", "is-deleted", "已删除"], [3, "5", "", ""], [4, "7", "", ""]]);
+  assert.equal(note(), "整份文件的 5 行，按文件里的顺序；删掉的 1 行留在原处，导出时不要。点一格就能改，筛选不影响这里。");
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual(v405Rows(scope)[2], [2, "4", "is-deleted", "Deleted"]);
+  assert.equal(note(), "All 5 rows of the file, in file order; 1 deleted row stays in place and is left out of the export. Click a cell to change it; filters do not apply here.");
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0, 4] })');
+  assert.equal(note(), "All 5 rows of the file, in file order; 3 deleted rows stay in place and are left out of the export. Click a cell to change it; filters do not apply here.");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  assert.equal(note(), "整份文件的 5 行，按文件里的顺序；删掉的 3 行留在原处，导出时不要。点一格就能改，筛选不影响这里。");
+  // Undone: nothing deleted, the half about them goes.
+  scope.evaluate("undoTableStep(); undoTableStep()");
+  assert.deepEqual(v405Rows(scope).map((row) => row[2]), ["", "", "", "", ""]);
+  assert.equal(note(), "整份文件的 5 行，按文件里的顺序。点一格就能改，筛选不影响这里。");
+  assert.equal(scope.evaluate("formatDataAreaNote(1, 0, 1)"), "整份文件的 1 行，按文件里的顺序；删掉的 1 行留在原处，导出时不要。点一格就能改，筛选不影响这里。");
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(scope.evaluate("formatDataAreaNote(1, 0, 1)"), "The only row of the file; 1 deleted row stays in place and is left out of the export. Click a cell to change it; filters do not apply here.");
+  assert.equal(scope.evaluate("formatDataAreaNote(12345, 2, 1234)"), "All 12,345 rows of the file, in file order; 1,234 deleted rows stay in place and are left out of the export. Click a cell to change it; filters do not apply here. 2 rows excluded from analysis are shown in gray.");
+});
+
+test("v4.0.0 ⑤ (spec 3.2): a total left out, then deleted, is deleted: 已删除, not 不计入, and the note counts it once, as deleted; undone, 不计入 again", async () => {
+  const scope = await v403Open("名称,金额\na,1\nb,2\nc,3\n合计,6", [0, 0]);
+  scope.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual(v405Rows(scope)[3], [3, "5", "is-excluded", "不计入"]);
+  assert.equal(textOf(scope, "dataAreaNote"), "整份文件的 4 行，按文件里的顺序。点一格就能改，筛选不影响这里。其中 1 行不计入分析，显示为灰色。");
+  // D3: the deleted total is still found; deleted, it is no candidate to leave out (spec 3.1), still not counted.
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
+  assert.deepEqual([scope.evaluate("state.suspectedTotals.length"), scope.evaluate("[...state.excludedRows.suspectedTotal].join()"), scope.evaluate("getIncludedRows().length")], [1, "", 3]);
+  assert.deepEqual(v405Rows(scope)[3], [3, "5", "is-deleted", "已删除"]);
+  assert.equal(textOf(scope, "dataAreaNote"), "整份文件的 4 行，按文件里的顺序；删掉的 1 行留在原处，导出时不要。点一格就能改，筛选不影响这里。");
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(v405Rows(scope)[3], [3, "5", "is-excluded", "不计入"]);
+});
+
+test("v4.0.0 ⑤ (spec 5.1, D3): a row cell's menu: 删除这一行 with its note, or 恢复这一行 on a deleted row; its item is one step, the focus back on the row cell", async () => {
+  const scope = await v403Open();
+  const log = withFakeDataCells(scope);
+  put(scope.context, "__menuLabel", []);
+  scope.evaluate('dom.dataRowMenu.setAttribute = (name, value) => { if (name === "aria-label") __menuLabel.push(value); }');
+  assert.deepEqual(v405Menu(scope), [true, null, "", "", false]);
+  assert.equal(scope.evaluate("openDataRowMenu(1, { focus: false })"), true);
+  assert.deepEqual(v405Menu(scope), [false, 1, "删除这一行", V405_NOTE, false]);
+  assert.equal(scope.context.__menuLabel.slice(-1)[0], "第 3 行");
+  // The language: the open menu is drawn again.
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual(v405Menu(scope), [false, 1, "Delete this row", "Left out of the export and the analysis; you can restore it at any time. A deleted row still counts when the type of each column is worked out.", false]);
+  assert.equal(scope.context.__menuLabel.slice(-1)[0], "Row 3");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  log();
+  // The item: the row deleted, one step; the menu closed and empty; the focus back on the row cell.
+  assert.equal(scope.evaluate("Boolean(applyDataRowMenu())"), true);
+  assert.deepEqual([v403(scope, "state.editSteps.map((step) => [step.kind, step.rows])"), v403(scope, "[...state.deletedRows]")], [[["deleteRows", [1]]], [1]]);
+  assert.deepEqual(v405Menu(scope), [true, null, "", "", false]);
+  assert.ok(log().includes('line 1 focus 0 {"preventScroll":true}'));
+  assert.deepEqual(v405Rows(scope)[1], [1, "3", "is-deleted", "已删除"]);
+  // A deleted row's menu restores it (no note), one step more.
+  scope.evaluate("openDataRowMenu(1, { focus: false })");
+  assert.deepEqual(v405Menu(scope), [false, 1, "恢复这一行", "", true]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(v405Menu(scope)[2], "Restore this row");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  scope.evaluate("applyDataRowMenu()");
+  assert.deepEqual([v403(scope, "state.editSteps.map((step) => step.kind)"), v403(scope, "[...state.deletedRows]"), v405Rows(scope)[1]], [["deleteRows", "restoreRows"], [], [1, "3", "", ""]]);
+  // Undo and redo take the steps back and forth, as any step.
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual(v405Rows(scope)[1], [1, "3", "is-deleted", "已删除"]);
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual(v405Rows(scope)[1], [1, "3", "", ""]);
+  scope.evaluate("moveDataStep(1)");
+  assert.deepEqual(v405Rows(scope)[1], [1, "3", "is-deleted", "已删除"]);
+  // Opened with the focus: on the item.
+  put(scope.context, "__itemFocus", 0);
+  scope.evaluate("dom.dataRowMenuAction.focus = () => { __itemFocus += 1; }; openDataRowMenu(0)");
+  assert.equal(scope.context.__itemFocus, 1);
+  // A row not on the page drawn has no menu.
+  scope.evaluate("closeDataRowMenu({ focus: false })");
+  assert.equal(scope.evaluate("openDataRowMenu(99)"), false);
+  assert.equal(v405Menu(scope)[0], true);
+});
+
+test("v4.0.0 ⑤: the menu by a click, Enter or Space on a row cell; Esc back to the row cell; a press elsewhere closes it; while the editor is open the press takes the row, the change is done, then the menu opens", async () => {
+  const scope = await v403Open();
+  const log = withFakeDataCells(scope);
+  const click = (row) => scope.evaluate(`handleDataLineClick({ target: ${v405Line(row)} })`);
+  assert.equal(click(3), true);
+  assert.deepEqual(v405Menu(scope).slice(0, 3), [false, 3, "删除这一行"]);
+  // The same row cell again closes it; another row's opens that row's.
+  assert.equal(click(3), true);
+  assert.deepEqual(v405Menu(scope).slice(0, 2), [true, null]);
+  click(3);
+  click(0);
+  assert.deepEqual(v405Menu(scope).slice(0, 2), [false, 0]);
+  // Not a row cell: nothing.
+  assert.equal(scope.evaluate("handleDataLineClick({ target: { closest: () => null } })"), false);
+  // Enter or Space; not with a modifier, while composing, another key, or elsewhere.
+  scope.evaluate("closeDataRowMenu({ focus: false })");
+  const key = (k, more = "", target = v405Line(2)) => {
+    let prevented = false;
+    put(scope.context, "__prevent", () => { prevented = true; });
+    const taken = scope.evaluate(`handleDataLineKeydown({ key: ${JSON.stringify(k)}, ${more ? `${more}, ` : ""}target: ${target}, preventDefault: __prevent })`);
+    const open = scope.evaluate("state.dataRowMenu");
+    scope.evaluate("closeDataRowMenu({ focus: false })");
+    return [taken, prevented, open];
+  };
+  assert.deepEqual(key("Enter"), [true, true, 2]);
+  assert.deepEqual(key(" "), [true, true, 2]);
+  for (const [k, more] of [["Enter", "ctrlKey: true"], ["Enter", "metaKey: true"], ["Enter", "altKey: true"], ["Enter", "shiftKey: true"], [" ", "isComposing: true"], ["Enter", "keyCode: 229"], ["a", ""], ["Delete", ""]]) {
+    assert.deepEqual(key(k, more), [false, false, null], `${k} ${more}`);
+  }
+  assert.deepEqual(key("Enter", "", "{ closest: () => null }"), [false, false, null]);
+  // Esc in the menu: closed, the focus back on its row cell; other keys stay.
+  scope.evaluate("openDataRowMenu(2, { focus: false })");
+  log();
+  assert.equal(scope.evaluate('handleDataRowMenuKeydown({ key: "Tab", preventDefault() {} })'), false);
+  assert.equal(v405Menu(scope)[0], false);
+  assert.equal(scope.evaluate('handleDataRowMenuKeydown({ key: "Escape", preventDefault() {} })'), true);
+  assert.deepEqual([v405Menu(scope).slice(0, 2), log()], [[true, null], ['line 2 focus 0 {"preventScroll":true}']]);
+  // A press in the menu or on a row cell keeps it (the cell's click decides); anywhere else closes it, the focus left alone.
+  scope.evaluate("openDataRowMenu(2, { focus: false })");
+  scope.evaluate('handleDataRowMenuOutside({ target: { closest: (selector) => (selector === "#dataRowMenu, #dataTable td.data-line" ? {} : null) } })');
+  assert.equal(v405Menu(scope)[0], false);
+  log();
+  scope.evaluate("handleDataRowMenuOutside({ target: { closest: () => null } })");
+  assert.deepEqual([v405Menu(scope).slice(0, 2), log()], [[true, null], []]);
+  // The editor open: the press on row 4's cell is the row; the change is done, the menu opens on that row,
+  // and the click that follows (on the cell drawn again) does not close it.
+  scope.evaluate('startDataCellEdit(0, 1); dom.dataCellEditor.value = "x9"');
+  let prevented = false;
+  put(scope.context, "__prevent", () => { prevented = true; });
+  scope.evaluate(`handleDataTablePointerDown({ target: ${v405Line(4)}, preventDefault: __prevent })`);
+  assert.deepEqual([prevented, scope.evaluate("state.dataCellEdit"), v403(scope, "state.rows[0].b"), v405Menu(scope).slice(0, 3), scope.evaluate("state.dataRowMenuTaken")], [true, null, "x9", [false, 4, "删除这一行"], true]);
+  assert.equal(click(4), false);
+  assert.deepEqual([v405Menu(scope).slice(0, 2), scope.evaluate("state.dataRowMenuTaken")], [[false, 4], false]);
+  // Without an editor a press on a row cell does nothing (its click opens the menu), and forgets a taken press.
+  scope.evaluate("closeDataRowMenu({ focus: false }); state.dataRowMenuTaken = true");
+  prevented = false;
+  scope.evaluate(`handleDataTablePointerDown({ target: ${v405Line(1)}, preventDefault: __prevent })`);
+  assert.deepEqual([prevented, scope.evaluate("state.dataRowMenuTaken"), v405Menu(scope)[0]], [false, false, true]);
+  const script = repoFile("script.js");
+  for (const line of ['dom.dataTable.addEventListener("click", handleDataLineClick);', 'dom.dataTable.addEventListener("keydown", handleDataLineKeydown);', 'dom.dataRowMenuAction.addEventListener("click", applyDataRowMenu);', 'dom.dataRowMenu.addEventListener("keydown", handleDataRowMenuKeydown);', 'window.addEventListener("pointerdown", handleDataRowMenuOutside);', 'dom.dataTableWrap.addEventListener("scroll", handleDataTableScroll);']) {
+    assert.ok(script.includes(line), line);
+  }
+});
+
+test("v4.0.0 ⑤: the row cells take the focus and say they open a menu; an open menu closes with its page, a new file or a refusal, and a deleted row's cells can still be changed", async () => {
+  const scope = await v403Open();
+  withFakeDataCells(scope);
+  // The row cells drawn: focusable, aria-haspopup, aria-expanded true on the open menu's row only.
+  put(scope.context, "__lines", []);
+  scope.evaluate(`dom.dataTable.querySelectorAll = (selector) => (selector === "tbody td.data-line" ? __lines : []);
+    for (const row of [0, 1]) __lines.push({ row, tabIndex: -1, attrs: {}, setAttribute(name, value) { this.attrs[name] = value; }, parentElement: { querySelector: () => ({ dataset: { row: String(row) } }) } });`);
+  scope.evaluate("renderDataArea()");
+  assert.deepEqual(v403(scope, "__lines.map((cell) => [cell.tabIndex, cell.attrs])"), [[0, { "aria-haspopup": "menu", "aria-expanded": "false" }], [0, { "aria-haspopup": "menu", "aria-expanded": "false" }]]);
+  scope.evaluate("openDataRowMenu(1, { focus: false })");
+  assert.deepEqual(v403(scope, '__lines.map((cell) => cell.attrs["aria-expanded"])'), ["false", "true"]);
+  scope.evaluate("closeDataRowMenu({ focus: false })");
+  assert.deepEqual(v403(scope, '__lines.map((cell) => cell.attrs["aria-expanded"])'), ["false", "false"]);
+  scope.evaluate("delete dom.dataTable.querySelectorAll");
+  // A deleted row's cell is changed as any other; the row stays deleted.
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [2] })');
+  assert.equal(scope.evaluate("startDataCellEdit(2, 1)"), true);
+  scope.evaluate('dom.dataCellEditor.value = "w"; commitDataCellEdit("enter")');
+  assert.deepEqual([v403(scope, "state.rows[2].b"), v403(scope, "[...state.deletedRows]"), v405Rows(scope)[2]], ["w", [2], [2, "4", "is-deleted", "已删除"]]);
+  assert.match(scope.elements.get("dataTable").innerHTML, /<tr class="is-deleted"><td class="data-line">4<span class="data-excluded-tag">已删除<\/span><\/td><td data-row="2" data-col="0">3<\/td><td data-row="2" data-col="1" class="is-edited" title="原来是：（空值）">w<\/td><\/tr>/);
+  // A new file: the menu closed, its row forgotten.
+  scope.evaluate("openDataRowMenu(0, { focus: false })");
+  commitGuardRows(scope, ["城市"], Array.from({ length: 12 }, (_, index) => ({ 城市: index % 2 ? "上海" : "北京" })), "b.csv");
+  assert.deepEqual(v405Menu(scope), [true, null, "", "", false]);
+  // Another page: the menu of a row not on it closes.
+  const big = await importCsvFile(previewCsv(), "preview.csv");
+  withFakeDataCells(big);
+  big.evaluate('showModule("dataSection"); openDataRowMenu(3, { focus: false })');
+  assert.deepEqual(v405Menu(big).slice(0, 2), [false, 3]);
+  big.evaluate('goToDataPage("next")');
+  assert.deepEqual([big.evaluate("state.dataPage"), v405Menu(big).slice(0, 2)], [2, [true, null]]);
+  // While column drafts wait the item is refused, with the sentence in the module; nothing deleted.
+  big.evaluate('stageFieldTypeChange(state.fields[0], "category"); openDataRowMenu(50, { focus: false })');
+  assert.equal(big.evaluate("applyDataRowMenu()"), null);
+  assert.deepEqual([v403(big, "[...state.deletedRows]"), textOf(big, "dataEditMessage"), v405Menu(big)[0]], [[], "字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。", true]);
+});
+
+test("v4.0.0 ⑤ (S10, D1, D2): delete, leave out, undo and restore in turns; what is counted follows what the user asked, the module draws each row as it is", async () => {
+  const scope = await v403Open(V405_DUP, [0, 0]);
+  withFakeDataCells(scope);
+  const viaMenu = (row) => scope.evaluate(`openDataRowMenu(${row}, { focus: false }); Boolean(applyDataRowMenu())`);
+  const shown = () => v405Rows(scope).map(([index, , classes, tag]) => `${index}${classes ? `:${classes}` : ""}${tag ? `:${tag}` : ""}`).join(" ");
+  const counted = () => scope.evaluate("getIncludedRows().length");
+  // S10's order with deletes: two rows deleted from their menus, the extra repeated rows left out, both deletes undone.
+  assert.equal(viaMenu(5), true);
+  assert.equal(viaMenu(3), true);
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.deepEqual([shown(), counted()], ["0 1 2:is-excluded:不计入 3:is-deleted:已删除 4:is-excluded:不计入 5:is-deleted:已删除", 2]);
+  scope.evaluate("moveDataStep(-1); moveDataStep(-1)");
+  // The rows the user left out stay out.
+  assert.deepEqual([shown(), counted()], ["0 1 2:is-excluded:不计入 3 4:is-excluded:不计入 5", 4]);
+  // D1: row 0 deleted, row 2 is no longer repeated and counts again; restored from its menu, row 2 is left out again (D2).
+  viaMenu(0);
+  assert.deepEqual([shown(), counted()], ["0:is-deleted:已删除 1 2 3 4:is-excluded:不计入 5", 4]);
+  viaMenu(0);
+  assert.deepEqual([shown(), counted()], ["0 1 2:is-excluded:不计入 3 4:is-excluded:不计入 5", 4]);
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual([shown(), counted()], ["0:is-deleted:已删除 1 2 3 4:is-excluded:不计入 5", 4]);
+  // The rows left out counted again: undo and redo leave that alone.
+  scope.evaluate('setRowExclusion("duplicateRows", false); moveDataStep(-1)');
+  assert.deepEqual([shown(), counted()], ["0 1 2 3 4 5", 6]);
+  scope.evaluate("moveDataStep(1)");
+  assert.deepEqual([shown(), counted()], ["0:is-deleted:已删除 1 2 3 4 5", 5]);
+  assert.equal(textOf(scope, "dataAreaNote"), "整份文件的 6 行，按文件里的顺序；删掉的 1 行留在原处，导出时不要。点一格就能改，筛选不影响这里。");
+});
+
+test("v4.0.0 ⑤: a row deleted under the bar over places: the bar stays at the place after it (R31), its count follows; undone, it is back", async () => {
+  const scope = await v403Open(V405_DUP, [0, 0]);
+  withFakeDataCells(scope);
+  const bar = () => [v403(scope, "state.dataJump.items.map((item) => item.index)"), scope.evaluate("state.dataJump.position"), textOf(scope, "dataJumpPosition")];
+  assert.equal(scope.evaluate('openDataJump({ cardKind: "duplicateRows" })'), true);
+  assert.deepEqual(bar(), [[0, 1, 2, 4], 0, "第 1 / 4 处"]);
+  // The bar on row 2; row 2 deleted from its menu: its group is gone (D1), the bar at the first place after
+  // it, row 4.
+  scope.evaluate("stepDataJump(1); stepDataJump(1)");
+  assert.deepEqual(bar(), [[0, 1, 2, 4], 2, "第 3 / 4 处"]);
+  scope.evaluate("openDataRowMenu(2, { focus: false }); applyDataRowMenu()");
+  assert.deepEqual(bar(), [[1, 4], 1, "第 2 / 2 处"]);
+  // Undone: the places are back; the bar stays at row 4, where it is.
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual(bar(), [[0, 1, 2, 4], 3, "第 4 / 4 处"]);
+  // The bar on the last place, its row deleted: no place after it, the bar at the last one (row 2).
+  scope.evaluate("openDataRowMenu(4, { focus: false }); applyDataRowMenu()");
+  assert.deepEqual(bar(), [[0, 2], 1, "第 2 / 2 处"]);
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual(bar(), [[0, 1, 2, 4], 2, "第 3 / 4 处"]);
+});
+
+test("v4.0.0 ⑤: the row menu is under the table's box, closed, with its item and note; deleted rows struck through but their row cell; the menu as the change list looks", () => {
+  const html = indexHtmlSource();
+  assert.match(html, /<table id="dataTable" class="data-table" aria-label="数据"><\/table>\r?\n {8}<\/div>\r?\n {8}<div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"><\/button><p id="dataRowMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n/);
+  const css = repoFile("style.css");
+  assert.match(css, /\.data-table tr\.is-deleted td \{\s*background: #f2f2f4;\s*color: var\(--text-secondary\);\s*\}/);
+  assert.match(css, /\.data-table tr\.is-deleted td:not\(\.data-line\) \{\s*text-decoration: line-through;\s*\}/);
+  assert.match(css, /\.data-table tbody td\.data-line:focus-visible \{\s*outline: 2px solid var\(--primary\);/);
+  assert.match(css, /\.data-row-menu \{[^}]*position: absolute;[^}]*z-index: 20;[^}]*background: var\(--panel\);/);
 });

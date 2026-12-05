@@ -639,10 +639,12 @@ function formatDataPageInfo(page, pageCount, rowCount) {
 }
 
 // v3.5.0 (口径 B1): the sentence above the 数据 table; the rows left out are named when there are some.
-function formatDataAreaNote(rowCount, excludedCount) {
+// v4.0.0 ⑤ (spec 5.1): a cell can be changed; the deleted rows (when there are some) stay in place and
+// are not exported. excludedCount: the rows left out and not deleted.
+function formatDataAreaNote(rowCount, excludedCount, deletedCount = 0) {
   return L(
-    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
-    `${rowCount === 1 ? "The only row of the file." : `All ${formatInteger(rowCount)} rows of the file, in file order.`} Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
+    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改，筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
+    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
   );
 }
 
@@ -814,6 +816,20 @@ function formatCountedAgain({ kind, rows, before, after }) {
 // v3.5.0: the 数据 table's own words, read once per draw (Lpick), never per row.
 const DATA_AREA_ROW_HEAD = Lp("行", "Row");
 const DATA_AREA_EXCLUDED_TAG = Lp("不计入", "Excluded");
+
+// v4.0.0 ⑤ (spec 5.1, 5.6, D3): a deleted row's tag, and the row menu's words.
+const DATA_AREA_DELETED_TAG = Lp("已删除", "Deleted");
+const DATA_ROW_DELETE = Lp("删除这一行", "Delete this row");
+const DATA_ROW_RESTORE = Lp("恢复这一行", "Restore this row");
+const DATA_ROW_DELETE_NOTE = Lp(
+  "导出时不要，分析里也不算；随时能恢复。删掉的行还会参与判断每一列是什么类型。",
+  "Left out of the export and the analysis; you can restore it at any time. A deleted row still counts when the type of each column is worked out."
+);
+
+// The row menu's name, for a screen reader.
+function formatDataRowMenuLabel(line) {
+  return line === null ? L("没有行号的一行", "A row without a file row number") : L(`第 ${line} 行`, `Row ${line}`);
+}
 
 // The custom analysis's first sentence; nothing left out: the v3.0.1 sentences.
 function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, filtered, currentCount, includedCount, totalCount, excludedCount }) {

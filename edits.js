@@ -29,6 +29,8 @@ function resetEditState() {
   state.dataCellEdit = null;
   state.dataEditNotice = null;
   state.dataJumpStepTaken = false;
+  state.dataRowMenu = null;
+  state.dataRowMenuTaken = false;
 }
 
 // On commit, after the profiles: the rows as imported, their reading warnings, whether the import
