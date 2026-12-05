@@ -2523,6 +2523,35 @@ body.has-results .app-sidebar {
   outline-offset: -2px;
 }
 
+/* v4.0.0 ⑥: a removed column stays in its place, its cells striped light gray, its name struck through;
+   a column name opens the column's menu (the same look as the row menu). */
+.data-table td.is-dropped {
+  background: repeating-linear-gradient(135deg, #f6f6f8 0, #f6f6f8 6px, #ececf0 6px, #ececf0 12px);
+  color: var(--text-secondary);
+}
+
+.data-table th.is-dropped {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.data-table thead th:not(.data-line-head) {
+  cursor: pointer;
+}
+
+.data-table thead th:not(.data-line-head):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* The field table: the note by a removed column's gray select. */
+.schema-dropped-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 /* The row menu, under its row cell (placeDataRowMenu()), as the change list looks. */
 .data-row-menu {
   position: absolute;

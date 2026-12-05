@@ -31,6 +31,8 @@ function resetEditState() {
   state.dataJumpStepTaken = false;
   state.dataRowMenu = null;
   state.dataRowMenuTaken = false;
+  state.dataColumnMenu = null;
+  state.dataColumnMenuTaken = false;
 }
 
 // On commit, after the profiles: the rows as imported, their reading warnings, whether the import

@@ -55,6 +55,9 @@ const state = {
   // opened its menu (the editor was open), so the click that follows does not close it again.
   dataRowMenu: null,
   dataRowMenuTaken: false,
+  // ⑥: the column (position in state.fields) whose menu is open, or null; taken as the row's.
+  dataColumnMenu: null,
+  dataColumnMenuTaken: false,
   filteredRows: null,
   filterSourceRows: null,
   fields: [],
@@ -283,6 +286,11 @@ const dom = {
   dataRowMenu: document.getElementById("dataRowMenu"),
   dataRowMenuAction: document.getElementById("dataRowMenuAction"),
   dataRowMenuNote: document.getElementById("dataRowMenuNote"),
+  // ⑥: a column name's menu, its item and its note; the bar's 去掉这一列.
+  dataColumnMenu: document.getElementById("dataColumnMenu"),
+  dataColumnMenuAction: document.getElementById("dataColumnMenuAction"),
+  dataColumnMenuNote: document.getElementById("dataColumnMenuNote"),
+  dataJumpDropColumn: document.getElementById("dataJumpDropColumn"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
   dataJumpKind: document.getElementById("dataJumpKind"),
@@ -2169,6 +2177,7 @@ function renderDataArea() {
   const currentColumn = jump && jump.columns ? jump.columns[jump.position] : undefined;
   // The kind picks the color of the places (style.css), the dot's of the bar and the card.
   dom.dataTable.dataset.kind = jump ? dataJumpKind(jump) : "";
+  const dropped = new Set(fields.filter((field) => table.isDropped(field)));
   for (let index = start; index < Math.min(end, rows.length); index += 1) {
     const row = rows[index];
     const line = getSourceRowNumber(row);
@@ -2178,7 +2187,9 @@ function renderDataArea() {
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
     const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
-    const markOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
+    const placeOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
+    // ⑥: a removed column's cells are striped (is-dropped) and cannot be changed.
+    const markOf = (field) => [placeOf(field), dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
     // v4.0.0 ③: a changed cell says what it was.
     const edited = state.cellEdits.get(index);
     const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
@@ -2188,7 +2199,10 @@ function renderDataArea() {
   // into the new ones, with the focus they had.
   const focused = document.activeElement;
   const hadFocus = Boolean(focused) && (focused === dom.dataCellInput || focused === dom.dataCellEditor);
-  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th${field === currentColumn ? ' class="is-current-column"' : ""}>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => {
+    const classes = [field === currentColumn ? "is-current-column" : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
+    return `<th${classes ? ` class="${classes}"` : ""}>${escapeHtml(field)}</th>`;
+  }).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
   paintDataCellSelection({ focus: hadFocus });
   renderDataEditNotice();
   renderDataEditBar();
@@ -2200,6 +2214,14 @@ function renderDataArea() {
       renderDataRowMenu();
       placeDataRowMenu();
     } else closeDataRowMenu({ focus: false });
+  }
+  // ⑥: the column names open the column's menu; an open one follows its column.
+  markDataHeadCells();
+  if (state.dataColumnMenu !== null) {
+    if (getDataHeadCell(state.dataColumnMenu)) {
+      renderDataColumnMenu();
+      placeDataColumnMenu();
+    } else closeDataColumnMenu({ focus: false });
   }
 }
 
@@ -2522,6 +2544,16 @@ function handleDataTablePointerDown(event) {
     if (index !== null && openDataRowMenu(index)) state.dataRowMenuTaken = true;
     return;
   }
+  // ⑥: the same for a column name.
+  state.dataColumnMenuTaken = false;
+  const head = event.target.closest?.(DATA_HEAD_SELECTOR);
+  if (head && state.dataCellEdit) {
+    const column = getDataHeadColumn(head);
+    event.preventDefault();
+    finishDataCellEdit();
+    if (column !== null && openDataColumnMenu(column)) state.dataColumnMenuTaken = true;
+    return;
+  }
   const cell = event.target.closest?.("td[data-row]");
   if (!cell) return;
   event.preventDefault();
@@ -2621,12 +2653,17 @@ function describeTableStep(step) {
 }
 
 // The list, newest first; an undone step gray with （已撤销）. Each line is a button that shows its
-// cell, row or column (R44); data-step is the step's place in state.editSteps.
+// cell, row or column (R44); data-step is the step's place in state.editSteps. A line cut at 60 characters
+// has its whole text as its title and aria-label.
 function renderDataChangeList() {
   const items = [];
   for (let position = state.editSteps.length - 1; position >= 0; position -= 1) {
     const undone = position >= state.editPosition;
-    items.push(`<li${undone ? ' class="is-undone"' : ""}><button type="button" class="data-change-item" data-step="${position}">${escapeHtml(formatDataChange(describeTableStep(state.editSteps[position]), undone))}</button></li>`);
+    const change = describeTableStep(state.editSteps[position]);
+    const text = formatDataChange(change, undone);
+    const whole = formatDataChange(change, undone, true);
+    const named = whole === text ? "" : ` title="${escapeHtml(whole)}" aria-label="${escapeHtml(whole)}"`;
+    items.push(`<li${undone ? ' class="is-undone"' : ""}><button type="button" class="data-change-item" data-step="${position}"${named}>${escapeHtml(text)}</button></li>`);
   }
   dom.dataChangeItems.innerHTML = items.join("");
 }
@@ -2766,6 +2803,8 @@ function placeDataRowMenu() {
 // Opens the menu of a row on the page drawn; the focus goes to its item.
 function openDataRowMenu(index, { focus = true } = {}) {
   if (!getDataAreaRows()[index] || !getDataLineCell(index)) return false;
+  // ⑥: one menu at a time.
+  if (state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
   state.dataRowMenu = index;
   renderDataRowMenu();
   dom.dataRowMenu.classList.remove("hidden");
@@ -2839,6 +2878,8 @@ function handleDataRowMenuKeydown(event) {
 // The table scrolled in its box: an open menu stays under its row cell.
 function handleDataTableScroll() {
   if (state.dataRowMenu !== null) placeDataRowMenu();
+  // ⑥: and an open column menu under its column name.
+  if (state.dataColumnMenu !== null) placeDataColumnMenu();
 }
 
 // A press anywhere but the menu and the row cells closes it (a row cell's click opens or closes it).
@@ -2847,6 +2888,164 @@ function handleDataRowMenuOutside(event) {
   if (state.dataRowMenu === null) return;
   if (event.target.closest?.("#dataRowMenu, #dataTable td.data-line")) return;
   closeDataRowMenu({ focus: false });
+}
+
+// ---- v4.0.0 ⑥: removing and restoring a column (spec 5.1 去掉列, 3.3, 5.4) ----
+// A column name opens the column's menu (#dataColumnMenu): 去掉这一列 with its note, or 恢复这一列 on a
+// removed column. The column stays in its place, striped, its name struck through; its cells cannot be
+// changed. The bar of 整列为空 / 整列只有一个值 has 去掉这一列 too.
+const DATA_HEAD_SELECTOR = "thead th:not(.data-line-head)";
+
+// The column (position in state.fields) of a column name, or null.
+function getDataHeadColumn(head) {
+  const column = head ? head.cellIndex - 1 : NaN;
+  return Number.isInteger(column) && column >= 0 && column < state.fields.length ? column : null;
+}
+
+// The name cell of a column in the table drawn, or null.
+function getDataHeadCell(column) {
+  const cells = dom.dataTable.tHead && dom.dataTable.tHead.rows && dom.dataTable.tHead.rows[0] ? dom.dataTable.tHead.rows[0].cells : null;
+  return cells ? cells[column + 1] || null : null;
+}
+
+// The column names take the focus and say they open a menu (set on the cells drawn).
+function markDataHeadCells() {
+  dom.dataTable.querySelectorAll?.(DATA_HEAD_SELECTOR).forEach((head) => {
+    head.tabIndex = 0;
+    head.setAttribute("aria-haspopup", "menu");
+    head.setAttribute("aria-expanded", String(state.dataColumnMenu !== null && getDataHeadColumn(head) === state.dataColumnMenu));
+  });
+}
+
+// The menu's words for its column: 恢复这一列 on a removed column, else 去掉这一列 and its note.
+function renderDataColumnMenu() {
+  const field = state.fields[state.dataColumnMenu];
+  if (field === undefined) return;
+  const dropped = getCurrentTable().isDropped(field);
+  dom.dataColumnMenuAction.textContent = Lpick(dropped ? DATA_COLUMN_RESTORE : DATA_COLUMN_DROP);
+  dom.dataColumnMenuNote.textContent = dropped ? "" : Lpick(DATA_COLUMN_DROP_NOTE);
+  dom.dataColumnMenuNote.classList.toggle("hidden", dropped);
+  dom.dataColumnMenu.setAttribute("aria-label", formatDataColumnMenuLabel(field));
+}
+
+// Under the column name, inside the module's width.
+function placeDataColumnMenu() {
+  const head = getDataHeadCell(state.dataColumnMenu);
+  const menu = dom.dataColumnMenu;
+  const parent = menu.offsetParent;
+  if (!head || !parent || !head.getBoundingClientRect || !menu.style) return;
+  const at = head.getBoundingClientRect();
+  const box = parent.getBoundingClientRect();
+  const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${at.bottom - box.top + 2}px`;
+}
+
+// Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item.
+function openDataColumnMenu(column, { focus = true } = {}) {
+  if (state.fields[column] === undefined || !getDataHeadCell(column)) return false;
+  if (state.dataRowMenu !== null) closeDataRowMenu({ focus: false });
+  state.dataColumnMenu = column;
+  renderDataColumnMenu();
+  dom.dataColumnMenu.classList.remove("hidden");
+  placeDataColumnMenu();
+  markDataHeadCells();
+  if (focus) dom.dataColumnMenuAction.focus?.({ preventScroll: true });
+  return true;
+}
+
+// Closes the menu; focus: the focus goes back to its column name.
+function closeDataColumnMenu({ focus = true } = {}) {
+  const column = state.dataColumnMenu;
+  state.dataColumnMenu = null;
+  dom.dataColumnMenu.classList.add("hidden");
+  dom.dataColumnMenuAction.textContent = "";
+  dom.dataColumnMenuNote.textContent = "";
+  markDataHeadCells();
+  if (focus && column !== null) getDataHeadCell(column)?.focus?.({ preventScroll: true });
+}
+
+// One step: the column removed, or restored. Refused while column drafts wait: say: where the refusal
+// is said (the 数据 module's line, or the bar's). Returns the step, or null.
+function toggleDataColumn(field, say = setDataEditMessage) {
+  const removing = !getCurrentTable().isDropped(field);
+  say("");
+  const step = applyTableStep({ kind: removing ? "dropField" : "restoreField", field });
+  if (!step && hasFieldConfigDraftChanges()) say(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+  return step;
+}
+
+// The menu's item: one step; the focus goes back to the column name.
+function applyDataColumnMenu() {
+  const column = state.dataColumnMenu;
+  if (column === null) return null;
+  closeDataColumnMenu({ focus: false });
+  const step = toggleDataColumn(state.fields[column]);
+  renderDataArea();
+  getDataHeadCell(column)?.focus?.({ preventScroll: true });
+  return step;
+}
+
+// A click on a column name: its menu opens, or closes when it is open. A click whose press already
+// opened the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
+function handleDataHeadClick(event) {
+  const head = event.target.closest?.(DATA_HEAD_SELECTOR);
+  if (!head) return false;
+  if (state.dataColumnMenuTaken) {
+    state.dataColumnMenuTaken = false;
+    return false;
+  }
+  const column = getDataHeadColumn(head);
+  if (column === null) return false;
+  if (state.dataColumnMenu === column) closeDataColumnMenu();
+  else openDataColumnMenu(column);
+  return true;
+}
+
+// Enter or Space on a column name opens its menu.
+function handleDataHeadKeydown(event) {
+  const head = event.target.closest?.(DATA_HEAD_SELECTOR);
+  if (!head || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  if (event.key !== "Enter" && event.key !== " ") return false;
+  const column = getDataHeadColumn(head);
+  if (column === null) return false;
+  event.preventDefault();
+  return openDataColumnMenu(column);
+}
+
+// Esc in the menu: it closes, the focus back on the column name.
+function handleDataColumnMenuKeydown(event) {
+  if (event.key !== "Escape" || state.dataColumnMenu === null) return false;
+  event.preventDefault();
+  closeDataColumnMenu();
+  return true;
+}
+
+// A press anywhere but the menu and the column names closes it.
+function handleDataColumnMenuOutside(event) {
+  if (state.dataColumnMenu === null) return;
+  if (event.target.closest?.("#dataColumnMenu, #dataTable thead th")) return;
+  closeDataColumnMenu({ focus: false });
+}
+
+// The bar's 去掉这一列 (整列为空, 整列只有一个值): the column it is on removed, one step. The finding
+// then has one column less; with none left the bar says 这一条已经没有了。, read out too.
+function dropDataJumpColumn() {
+  const jump = state.dataJump;
+  const field = jump && jump.columns ? jump.columns[jump.position] : undefined;
+  if (field === undefined || !DATA_JUMP_DROP_KINDS.has(jump.finding.kind)) return null;
+  finishDataCellEdit();
+  const step = toggleDataColumn(field, setDataJumpMessage);
+  if (!step) return null;
+  if (state.dataJump !== jump) return step;
+  if (jump.columns.length) {
+    locateDataJump();
+    return step;
+  }
+  renderDataJump();
+  dom.dataJumpLive.textContent = Lpick(DATA_JUMP_FINDING_GONE);
+  dom.dataJumpBack.focus?.({ preventScroll: true });
+  return step;
 }
 
 // ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
@@ -2860,6 +3059,8 @@ function findDataJumpFinding(jump) {
 
 // v3.5.1: the findings about whole columns (口径 B2) have no places; the bar goes over their columns.
 const DATA_JUMP_COLUMN_KINDS = new Set(["emptyColumns", "constant", "numericLooking", "unitConflict"]);
+// v4.0.0 ⑥ (spec 5.1): those whose bar offers 去掉这一列.
+const DATA_JUMP_DROP_KINDS = new Set(["emptyColumns", "constant"]);
 
 // The columns such a finding names, in the order of the columns.
 function listDataJumpColumns(finding) {
@@ -3023,6 +3224,10 @@ function renderDataJump() {
   dom.dataJumpKind.textContent = showName ? Lpick(findingName || cardName || DATA_JUMP_KIND_NAMES[kind]) : columnWords ? columnWords.title : "";
   dom.dataJumpCategory.classList.toggle("hidden", !item);
   [dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item && columnCount < 2));
+  // v4.0.0 ⑥: 去掉这一列 on the bar of 整列为空 / 整列只有一个值 while it has a column.
+  const offersDrop = columnCount > 0 && DATA_JUMP_DROP_KINDS.has(kind);
+  dom.dataJumpDropColumn.classList.toggle("hidden", !offersDrop);
+  dom.dataJumpDropColumn.textContent = offersDrop ? Lpick(DATA_COLUMN_DROP) : "";
   if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
   const whole = jump && jump.finding ? DATA_JUMP_WHOLE_FINDING : DATA_JUMP_WHOLE_CARD;
@@ -3182,6 +3387,8 @@ function clearDataArea() {
   renderDataEditBar();
   // ⑤: the row menu closed (resetEditState() has forgotten its row).
   closeDataRowMenu({ focus: false });
+  // ⑥: and the column menu.
+  closeDataColumnMenu({ focus: false });
   dom.dataPageInfo.textContent = "";
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }
@@ -3210,16 +3417,18 @@ function renderSchema() {
         const requiresConversion = draftTypeKey === "numeric" || draftTypeKey === "date";
         const exampleText = profile.sampleValues.join(Lpick(LIST_SEPARATOR)) || "—";
         const failureLabel = formatSchemaFailureLabel(profile.field, failureCount, requiresConversion);
+        // v4.0.0 ⑥ (spec 5.4): a column removed in the 数据 module is 忽略, its select gray, a note by it.
+        const dropped = isFieldDropped(profile.field);
         return `
           <tr>
             <td><span class="field-name" title="${escapeHtml(profile.field)}">${escapeHtml(profile.field)}</span></td>
             <td><span class="type-badge ${profile.inferredTypeKey}">${escapeHtml(fieldTypeLabel(profile.inferredTypeKey))}</span></td>
             <td>
-              <select class="schema-type-select${draftTypeKey !== profile.typeKey ? " is-changed" : ""}" data-field-type="${escapeHtml(profile.field)}" aria-label="${escapeHtml(L(`调整 ${profile.field} 的字段类型`, `Change the type of ${profile.field}`))}">
+              <select class="schema-type-select${draftTypeKey !== profile.typeKey ? " is-changed" : ""}" data-field-type="${escapeHtml(profile.field)}" aria-label="${escapeHtml(L(`调整 ${profile.field} 的字段类型`, `Change the type of ${profile.field}`))}"${dropped ? " disabled" : ""}>
                 ${Object.entries(FIELD_TYPE_LABELS).map(([typeKey, label]) => `
                   <option value="${typeKey}"${draftTypeKey === typeKey ? " selected" : ""}>${escapeHtml(Lpick(label))}</option>
                 `).join("")}
-              </select>
+              </select>${dropped ? `<span class="schema-dropped-note">${escapeHtml(Lpick(SCHEMA_DROPPED_NOTE))}</span>` : ""}
             </td>
             <td class="num">${formatInteger(profile.nonMissingCount)}</td>
             <td class="num">${formatInteger(profile.uniqueCount)}</td>

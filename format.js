@@ -750,21 +750,21 @@ function formatDataChangeCount(count) {
 }
 
 // A text in the list of the changes: a blank “（空值）”, a line break ↵, a long text cut at 60 characters
-// (by code point, never in a surrogate pair) with “…”.
-function formatDataChangeText(text) {
+// (by code point, never in a surrogate pair) with “…”; full: not cut (the cut line's title and aria-label).
+function formatDataChangeText(text, full = false) {
   if (text === "") return L("（空值）", "(Blank)");
   const chars = Array.from(text.replace(/\r\n|\r|\n/g, "↵"));
-  return chars.length > 60 ? `${chars.slice(0, 60).join("")}…` : chars.join("");
+  return !full && chars.length > 60 ? `${chars.slice(0, 60).join("")}…` : chars.join("");
 }
 
 // One step of the list of the changes. change: { kind, line, field, before, after, count } from
 // describeTableStep(): one cell “第 24 行「金额」约300 → 300”, several “改了 100 格”, rows “删除第 28 行” /
 // “删除 3 行”, “恢复第 28 行”, a column “去掉「备注」” / “恢复「备注」”. undone: “（已撤销）” after it.
-function formatDataChange({ kind, line, field, before, after, count }, undone) {
+function formatDataChange({ kind, line, field, before, after, count }, undone, full = false) {
   let text;
   if (kind === "cell") {
-    const was = formatDataChangeText(before);
-    const now = formatDataChangeText(after);
+    const was = formatDataChangeText(before, full);
+    const now = formatDataChangeText(after, full);
     text = L(
       `${line === null ? "没有行号的一行" : `第 ${line} 行`}「${field}」${was} → ${now}`,
       `${line === null ? "A row without a number" : `Row ${line}`}, “${field}”: ${was} → ${now}`
@@ -830,6 +830,22 @@ const DATA_ROW_DELETE_NOTE = Lp(
 function formatDataRowMenuLabel(line) {
   return line === null ? L("没有行号的一行", "A row without a file row number") : L(`第 ${line} 行`, `Row ${line}`);
 }
+
+// v4.0.0 ⑥ (spec 5.1 去掉列, 3.3): a column name's menu, and the bar of 整列为空 / 整列只有一个值.
+const DATA_COLUMN_DROP = Lp("去掉这一列", "Remove this column");
+const DATA_COLUMN_RESTORE = Lp("恢复这一列", "Restore this column");
+const DATA_COLUMN_DROP_NOTE = Lp(
+  "导出时不要；分析里当作“忽略”；整行重复仍按所有列判断。",
+  "Left out of the export; the analysis treats it as “Ignored”; duplicate rows are still found by all columns."
+);
+
+// The column menu's name, for a screen reader.
+function formatDataColumnMenuLabel(field) {
+  return L(`「${field}」这一列`, `Column “${field}”`);
+}
+
+// The field table: a column removed in the 数据 module, by its type select.
+const SCHEMA_DROPPED_NOTE = Lp("在“数据”里去掉了", "Removed in Data");
 
 // The custom analysis's first sentence; nothing left out: the v3.0.1 sentences.
 function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, filtered, currentCount, includedCount, totalCount, excludedCount }) {

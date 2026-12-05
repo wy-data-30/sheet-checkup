@@ -9801,9 +9801,11 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #dataEditNotice into the pager row, after #dataPageInfo. That page was 399e0cef…36d7; v4.0.0 ④ only
   // inserted #dataEditBar (#dataUndo, #dataRedo, #dataChanges) and #dataChangeList at the end of the go-to
   // line, before its </div>. That page was fcf6a572…72f3; v4.0.0 ⑤ only inserted one line after the 数据
-  // table's box: #dataRowMenu (#dataRowMenuAction, #dataRowMenuNote). The value below is the old page
-  // with this, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "a916c6f1e91b2035a6c3b3bae8b7a5da3855b758f4e45f4373e047648004dbb5");
+  // table's box: #dataRowMenu (#dataRowMenuAction, #dataRowMenuNote). That page was a916c6f1…dbb5;
+  // v4.0.0 ⑥ only inserted #dataColumnMenu (#dataColumnMenuAction, #dataColumnMenuNote) after #dataRowMenu
+  // and #dataJumpDropColumn before #dataJumpBack, a line each. The value below is the old page with
+  // these, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "15d84feb52af383971a31aff9fd53c73b9ba38edba26911d6153ca25ddc2c497");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14914,6 +14916,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const BAR_IDS = ["dataUndo", "dataRedo", "dataChanges", "dataChangeList", "dataChangeItems"];
   // v4.0.0 ⑤: a row's menu, closed (hidden) and empty here.
   const ROW_MENU_IDS = ["dataRowMenu", "dataRowMenuAction", "dataRowMenuNote"];
+  // v4.0.0 ⑥: a column's menu, closed (hidden) and empty here; the bar's 去掉这一列, hidden and empty.
+  const COLUMN_MENU_IDS = ["dataColumnMenu", "dataColumnMenuAction", "dataColumnMenuNote", "dataJumpDropColumn"];
   const PINNED = [
     ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
     ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
@@ -14929,7 +14933,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -14944,6 +14948,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([dom.dataUndo.disabled, dom.dataRedo.disabled])")), [true, true], `${file} ${name}`);
       assert.deepEqual(ROW_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
+      assert.deepEqual(COLUMN_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null]], `${file} ${name}`);
       row += 1;
     }
   }
@@ -18554,7 +18559,8 @@ test("v4.0.0 ③b: the editor's line is in the pager row under the table and tak
 // The bar as the page shows it: [undo gray, redo gray, the changes' button hidden, its text, the list hidden].
 const v404Bar = (scope) => v403(scope, '[dom.dataUndo.disabled, dom.dataRedo.disabled, dom.dataChanges.classList.contains("hidden"), dom.dataChanges.textContent, dom.dataChangeList.classList.contains("hidden")]');
 // The list's lines: [the text, gray (undone)], newest first.
-const v404Lines = (scope) => [...scope.elements.get("dataChangeItems").innerHTML.matchAll(/<li( class="is-undone")?><button type="button" class="data-change-item" data-step="(\d+)">([^<]*)<\/button><\/li>/g)].map(([, undone, step, text]) => [Number(step), text, Boolean(undone)]);
+// ⑥: a line cut at 60 characters also has title and aria-label (checked by v406Named), skipped here.
+const v404Lines = (scope) => [...scope.elements.get("dataChangeItems").innerHTML.matchAll(/<li( class="is-undone")?><button type="button" class="data-change-item" data-step="(\d+)"(?: title="[^"]*" aria-label="[^"]*")?>([^<]*)<\/button><\/li>/g)].map(([, undone, step, text]) => [Number(step), text, Boolean(undone)]);
 // aria-expanded of the changes' button (the fake page keeps no attributes).
 const v404Expanded = (scope) => { put(scope.context, "__expanded", []); scope.evaluate('dom.dataChanges.setAttribute = (name, value) => { if (name === "aria-expanded") __expanded.push(value); }'); return () => scope.context.__expanded.slice(-1)[0]; };
 const v404Change = (cells) => `applyTableStep({ kind: "cells", cells: ${JSON.stringify(cells)} })`;
@@ -19007,4 +19013,321 @@ test("v4.0.0 ⑤: the row menu is under the table's box, closed, with its item a
   assert.match(css, /\.data-table tr\.is-deleted td:not\(\.data-line\) \{\s*text-decoration: line-through;\s*\}/);
   assert.match(css, /\.data-table tbody td\.data-line:focus-visible \{\s*outline: 2px solid var\(--primary\);/);
   assert.match(css, /\.data-row-menu \{[^}]*position: absolute;[^}]*z-index: 20;[^}]*background: var\(--panel\);/);
+});
+
+// ---- v4.0.0 ⑥: removing and restoring a column from its name's menu, and from the bar ----
+// The menu: [hidden, its column, its item, its note, the note hidden].
+const v406Menu = (scope) => v403(scope, '[dom.dataColumnMenu.classList.contains("hidden"), state.dataColumnMenu, dom.dataColumnMenuAction.textContent, dom.dataColumnMenuNote.textContent, dom.dataColumnMenuNote.classList.contains("hidden")]');
+// The names drawn, as fakes: the table's head row, the row column's name first, then a name a column
+// (cellIndex as a browser's), each focus logged.
+const v406Heads = (scope) => scope.evaluate(`dom.dataTable.tHead = { rows: [{ cells: [{ cellIndex: 0 }].concat(state.fields.map((field, column) => ({ cellIndex: column + 1, focus(options) { __cells.log.push("head " + column + " focus " + JSON.stringify(options)); } }))) }] }`);
+// A column name as an event's target.
+const v406Head = (column) => `{ closest: (selector) => (selector === "thead th:not(.data-line-head)" ? { cellIndex: ${column + 1} } : null) }`;
+const V406_NOTE = "导出时不要；分析里当作“忽略”；整行重复仍按所有列判断。";
+const V406_NOTE_EN = "Left out of the export; the analysis treats it as “Ignored”; duplicate rows are still found by all columns.";
+
+test("v4.0.0 ⑥ (spec 5.1, 3.3): a column name's menu: 去掉这一列 with its note, or 恢复这一列 on a removed column; its item is one step, the focus back on the name; the column striped, its name struck through, its cells not changed", async () => {
+  const scope = await v403Open();
+  const log = withFakeDataCells(scope);
+  v406Heads(scope);
+  put(scope.context, "__menuLabel", []);
+  scope.evaluate('dom.dataColumnMenu.setAttribute = (name, value) => { if (name === "aria-label") __menuLabel.push(value); }');
+  assert.deepEqual(v406Menu(scope), [true, null, "", "", false]);
+  assert.equal(scope.evaluate("openDataColumnMenu(1, { focus: false })"), true);
+  assert.deepEqual(v406Menu(scope), [false, 1, "去掉这一列", V406_NOTE, false]);
+  assert.equal(scope.context.__menuLabel.slice(-1)[0], "「b」这一列");
+  // The language: the open menu is drawn again.
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual(v406Menu(scope), [false, 1, "Remove this column", V406_NOTE_EN, false]);
+  assert.equal(scope.context.__menuLabel.slice(-1)[0], "Column “b”");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  log();
+  // The item: the column removed, one step; the menu closed and empty; the focus back on the name.
+  assert.equal(scope.evaluate("Boolean(applyDataColumnMenu())"), true);
+  assert.deepEqual([v403(scope, "state.editSteps.map((step) => [step.kind, step.field])"), v403(scope, "[...state.droppedFields]"), v403(scope, "getFieldProfile('b').typeKey")], [[["dropField", "b"]], ["b"], "ignore"]);
+  assert.deepEqual(v406Menu(scope), [true, null, "", "", false]);
+  assert.ok(log().includes('head 1 focus {"preventScroll":true}'));
+  // Drawn: the name struck through (is-dropped), every cell of the column striped; the other column as it was.
+  const html = () => scope.elements.get("dataTable").innerHTML;
+  assert.match(html(), /<thead><tr><th class="data-line-head">行<\/th><th>a<\/th><th class="is-dropped">b<\/th><\/tr><\/thead>/);
+  assert.equal((html().match(/<td data-row="\d+" data-col="1" class="is-dropped">/g) || []).length, 5);
+  assert.match(html(), /<td data-row="0" data-col="0">1<\/td><td data-row="0" data-col="1" class="is-dropped">x<\/td>/);
+  assert.equal((html().match(/data-col="0" class=/g) || []).length, 0);
+  // Its cells cannot be changed: not from the module, not at the one way in.
+  assert.equal(scope.evaluate("startDataCellEdit(0, 1)"), false);
+  assert.equal(textOf(scope, "dataEditMessage"), "「b」这一列已去掉，恢复这一列后才能改。");
+  assert.equal(scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "z" }] })'), null);
+  // A removed column's menu restores it (no note), one step more.
+  scope.evaluate("openDataColumnMenu(1, { focus: false })");
+  assert.deepEqual(v406Menu(scope), [false, 1, "恢复这一列", "", true]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(v406Menu(scope)[2], "Restore this column");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  scope.evaluate("applyDataColumnMenu()");
+  assert.deepEqual([v403(scope, "state.editSteps.map((step) => step.kind)"), v403(scope, "[...state.droppedFields]"), html().includes("is-dropped")], [["dropField", "restoreField"], [], false]);
+  assert.match(html(), /<th class="data-line-head">行<\/th><th>a<\/th><th>b<\/th>/);
+  // Undo and redo take the steps back and forth, as any step.
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual([v403(scope, "[...state.droppedFields]"), html().includes('<th class="is-dropped">b</th>')], [["b"], true]);
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual([v403(scope, "[...state.droppedFields]"), html().includes("is-dropped")], [[], false]);
+  scope.evaluate("moveDataStep(1)");
+  assert.deepEqual(v403(scope, "[...state.droppedFields]"), ["b"]);
+  // Opened with the focus: on the item.
+  put(scope.context, "__itemFocus", 0);
+  scope.evaluate("dom.dataColumnMenuAction.focus = () => { __itemFocus += 1; }; openDataColumnMenu(0)");
+  assert.equal(scope.context.__itemFocus, 1);
+  // One menu at a time: a row's menu closes the column's, and the other way round.
+  scope.evaluate("openDataRowMenu(2, { focus: false })");
+  assert.deepEqual([v406Menu(scope).slice(0, 2), scope.evaluate("state.dataRowMenu")], [[true, null], 2]);
+  scope.evaluate("openDataColumnMenu(0, { focus: false })");
+  assert.deepEqual([v406Menu(scope).slice(0, 2), scope.evaluate("state.dataRowMenu"), scope.evaluate('dom.dataRowMenu.classList.contains("hidden")')], [[false, 0], null, true]);
+  // A column that is not there, or a table without its names drawn: no menu.
+  scope.evaluate("closeDataColumnMenu({ focus: false })");
+  assert.equal(scope.evaluate("openDataColumnMenu(2)"), false);
+  scope.evaluate("dom.dataTable.tHead = null");
+  assert.equal(scope.evaluate("openDataColumnMenu(0)"), false);
+  assert.equal(v406Menu(scope)[0], true);
+});
+
+test("v4.0.0 ⑥: the menu by a click, Enter or Space on a column name; Esc back to the name; a press elsewhere closes it; while the editor is open the press takes the column, the change is done, then the menu opens", async () => {
+  const scope = await v403Open();
+  const log = withFakeDataCells(scope);
+  v406Heads(scope);
+  const click = (column) => scope.evaluate(`handleDataHeadClick({ target: ${v406Head(column)} })`);
+  assert.equal(click(1), true);
+  assert.deepEqual(v406Menu(scope).slice(0, 3), [false, 1, "去掉这一列"]);
+  // The same name again closes it; another's opens that column's.
+  assert.equal(click(1), true);
+  assert.deepEqual(v406Menu(scope).slice(0, 2), [true, null]);
+  click(1);
+  click(0);
+  assert.deepEqual(v406Menu(scope).slice(0, 2), [false, 0]);
+  // Not a column name (the row column's name has no menu): nothing.
+  assert.equal(scope.evaluate("handleDataHeadClick({ target: { closest: () => null } })"), false);
+  assert.equal(scope.evaluate(`handleDataHeadClick({ target: ${v406Head(-1)} })`), false);
+  // Enter or Space; not with a modifier, while composing, another key, or elsewhere.
+  scope.evaluate("closeDataColumnMenu({ focus: false })");
+  const key = (k, more = "", target = v406Head(1)) => {
+    let prevented = false;
+    put(scope.context, "__prevent", () => { prevented = true; });
+    const taken = scope.evaluate(`handleDataHeadKeydown({ key: ${JSON.stringify(k)}, ${more ? `${more}, ` : ""}target: ${target}, preventDefault: __prevent })`);
+    const open = scope.evaluate("state.dataColumnMenu");
+    scope.evaluate("closeDataColumnMenu({ focus: false })");
+    return [taken, prevented, open];
+  };
+  assert.deepEqual(key("Enter"), [true, true, 1]);
+  assert.deepEqual(key(" "), [true, true, 1]);
+  for (const [k, more] of [["Enter", "ctrlKey: true"], ["Enter", "metaKey: true"], ["Enter", "altKey: true"], ["Enter", "shiftKey: true"], [" ", "isComposing: true"], ["Enter", "keyCode: 229"], ["a", ""], ["Delete", ""]]) {
+    assert.deepEqual(key(k, more), [false, false, null], `${k} ${more}`);
+  }
+  assert.deepEqual(key("Enter", "", "{ closest: () => null }"), [false, false, null]);
+  // Esc in the menu: closed, the focus back on its name; other keys stay.
+  scope.evaluate("openDataColumnMenu(1, { focus: false })");
+  log();
+  assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "Tab", preventDefault() {} })'), false);
+  assert.equal(v406Menu(scope)[0], false);
+  assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "Escape", preventDefault() {} })'), true);
+  assert.deepEqual([v406Menu(scope).slice(0, 2), log()], [[true, null], ['head 1 focus {"preventScroll":true}']]);
+  // A press in the menu or on a column name keeps it (the name's click decides); anywhere else closes it, the focus left alone.
+  scope.evaluate("openDataColumnMenu(1, { focus: false })");
+  scope.evaluate('handleDataColumnMenuOutside({ target: { closest: (selector) => (selector === "#dataColumnMenu, #dataTable thead th" ? {} : null) } })');
+  assert.equal(v406Menu(scope)[0], false);
+  log();
+  scope.evaluate("handleDataColumnMenuOutside({ target: { closest: () => null } })");
+  assert.deepEqual([v406Menu(scope).slice(0, 2), log()], [[true, null], []]);
+  // The editor open: the press on b's name is the column; the change is done, the menu opens on that column,
+  // and the click that follows does not close it.
+  scope.evaluate('startDataCellEdit(0, 1); dom.dataCellEditor.value = "x9"');
+  let prevented = false;
+  put(scope.context, "__prevent", () => { prevented = true; });
+  scope.evaluate(`handleDataTablePointerDown({ target: ${v406Head(1)}, preventDefault: __prevent })`);
+  assert.deepEqual([prevented, scope.evaluate("state.dataCellEdit"), v403(scope, "state.rows[0].b"), v406Menu(scope).slice(0, 3), scope.evaluate("state.dataColumnMenuTaken")], [true, null, "x9", [false, 1, "去掉这一列"], true]);
+  assert.equal(click(1), false);
+  assert.deepEqual([v406Menu(scope).slice(0, 2), scope.evaluate("state.dataColumnMenuTaken")], [[false, 1], false]);
+  // Without an editor a press on a name does nothing (its click opens the menu), and forgets a taken press.
+  scope.evaluate("closeDataColumnMenu({ focus: false }); state.dataColumnMenuTaken = true");
+  prevented = false;
+  scope.evaluate(`handleDataTablePointerDown({ target: ${v406Head(0)}, preventDefault: __prevent })`);
+  assert.deepEqual([prevented, scope.evaluate("state.dataColumnMenuTaken"), v406Menu(scope)[0]], [false, false, true]);
+  const script = repoFile("script.js");
+  for (const line of ['dom.dataTable.addEventListener("click", handleDataHeadClick);', 'dom.dataTable.addEventListener("keydown", handleDataHeadKeydown);', 'dom.dataColumnMenuAction.addEventListener("click", applyDataColumnMenu);', 'dom.dataColumnMenu.addEventListener("keydown", handleDataColumnMenuKeydown);', 'window.addEventListener("pointerdown", handleDataColumnMenuOutside);', 'dom.dataJumpDropColumn.addEventListener("click", dropDataJumpColumn);']) {
+    assert.ok(script.includes(line), line);
+  }
+});
+
+test("v4.0.0 ⑥: the column names take the focus and say they open a menu; an open menu follows a draw, closes with a new file, and its item is refused while column drafts wait", async () => {
+  const scope = await v403Open();
+  withFakeDataCells(scope);
+  v406Heads(scope);
+  put(scope.context, "__names", []);
+  scope.evaluate(`dom.dataTable.querySelectorAll = (selector) => (selector === "thead th:not(.data-line-head)" ? __names : []);
+    for (const column of [0, 1]) __names.push({ cellIndex: column + 1, tabIndex: -1, attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } });`);
+  scope.evaluate("renderDataArea()");
+  assert.deepEqual(v403(scope, "__names.map((head) => [head.tabIndex, head.attrs])"), [[0, { "aria-haspopup": "menu", "aria-expanded": "false" }], [0, { "aria-haspopup": "menu", "aria-expanded": "false" }]]);
+  scope.evaluate("openDataColumnMenu(1, { focus: false })");
+  assert.deepEqual(v403(scope, '__names.map((head) => head.attrs["aria-expanded"])'), ["false", "true"]);
+  // Another page: the names are still there, the menu stays.
+  scope.evaluate("renderDataArea()");
+  assert.deepEqual(v406Menu(scope).slice(0, 3), [false, 1, "去掉这一列"]);
+  scope.evaluate("closeDataColumnMenu({ focus: false })");
+  assert.deepEqual(v403(scope, '__names.map((head) => head.attrs["aria-expanded"])'), ["false", "false"]);
+  scope.evaluate("delete dom.dataTable.querySelectorAll");
+  // Column drafts wait: the item is refused, said in the 数据 module; nothing removed; the menu closed.
+  scope.evaluate('stageFieldTypeChange("a", "category"); openDataColumnMenu(0, { focus: false })');
+  assert.equal(scope.evaluate("applyDataColumnMenu()"), null);
+  assert.deepEqual([textOf(scope, "dataEditMessage"), v403(scope, "[...state.droppedFields]"), v403(scope, "state.editSteps.length"), v406Menu(scope)[0]], ["字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。", [], 0, true]);
+  // A new file (the drafts go with the old one): the menu closed, its column forgotten.
+  scope.evaluate("openDataColumnMenu(0, { focus: false })");
+  commitGuardRows(scope, ["城市"], Array.from({ length: 12 }, (_, index) => ({ 城市: index % 2 ? "上海" : "北京" })), "b.csv");
+  assert.deepEqual(v406Menu(scope), [true, null, "", "", false]);
+});
+
+test("v4.0.0 ⑥ (spec 5.4): the field table shows a removed column as 忽略, its select gray, 在“数据”里去掉了 by it; restored, as before", async () => {
+  const scope = await v403Open();
+  const schema = () => scope.elements.get("schemaTable").innerHTML;
+  const select = (field) => schema().match(new RegExp(`<select class="schema-type-select[^"]*" data-field-type="${field}"[^>]*>[\\s\\S]*?</select>(<span class="schema-dropped-note">[^<]*</span>)?`))[0];
+  const before = select("b");
+  assert.ok(!/disabled|schema-dropped-note/.test(schema()));
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "b" })');
+  assert.match(select("b"), /aria-label="调整 b 的字段类型" disabled>/);
+  assert.match(select("b"), /<option value="ignore" selected>忽略<\/option>/);
+  assert.match(select("b"), /<\/select><span class="schema-dropped-note">在“数据”里去掉了<\/span>$/);
+  assert.ok(!/disabled|schema-dropped-note/.test(select("a")));
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.match(select("b"), /<option value="ignore" selected>Ignored<\/option>[\s\S]*<\/select><span class="schema-dropped-note">Removed in Data<\/span>$/);
+  scope.evaluate('setInterfaceLanguage("zh")');
+  // Undone: the select as it was, byte for byte.
+  scope.evaluate("undoTableStep()");
+  assert.equal(select("b"), before);
+  assert.ok(!/disabled|schema-dropped-note/.test(schema()));
+});
+
+test("v4.0.0 ⑥ (spec 5.1, 5.2): the bar of 整列为空 and 整列只有一个值 offers 去掉这一列; the column it is on goes, the bar moves to the next; with none left 这一条已经没有了。, read out; undone, the column is back on the bar", () => {
+  const scope = commitWholeColumns();
+  const drop = () => [isHidden(scope, "dataJumpDropColumn"), textOf(scope, "dataJumpDropColumn")];
+  const bar = () => { const { kind, position, live } = jumpBar(scope); return [kind, position, live]; };
+  clickFinding(scope, "emptyColumns");
+  assert.deepEqual([columnJump(scope).columns, drop()], [["备注", "附注"], [false, "去掉这一列"]]);
+  // 备注 removed: one step; the bar on 附注, the only column left.
+  scope.evaluate("dropDataJumpColumn()");
+  assert.deepEqual([v403(scope, "state.editSteps.map((step) => [step.kind, step.field])"), columnJump(scope).columns, columnJump(scope).position], [[["dropField", "备注"]], ["附注"], 0]);
+  assert.deepEqual(bar(), ["「附注」整列为空", "", "「附注」整列为空，第 1 / 1 列"]);
+  assert.deepEqual(drop(), [false, "去掉这一列"]);
+  assert.deepEqual(markedColumn(scope).heads, ["附注"]);
+  // 附注 removed: the finding is gone; the bar says so, and so does the screen reader; no button left.
+  scope.evaluate("dropDataJumpColumn()");
+  assert.deepEqual([columnJump(scope).columns, bar(), drop()], [[], ["", "这一条已经没有了。", "这一条已经没有了。"], [true, ""]]);
+  assert.deepEqual(["dataJumpPrev", "dataJumpNext"].map((id) => isHidden(scope, id)), [true, true]);
+  assert.equal(scope.evaluate("state.checkupOthers.some((item) => item.kind === 'emptyColumns')"), false);
+  assert.equal(scope.evaluate("dropDataJumpColumn()"), null);
+  // Undone: 附注 is blank again, the bar on it with its button.
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual([columnJump(scope).columns, drop()], [["附注"], [false, "去掉这一列"]]);
+  // 整列只有一个值 offers it too; the other two whole-column findings do not.
+  clickFinding(scope, "constant");
+  assert.deepEqual(drop(), [false, "去掉这一列"]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual(drop(), [false, "Remove this column"]);
+  scope.evaluate('setInterfaceLanguage("zh")');
+  scope.evaluate("stepDataJump(1); dropDataJumpColumn()");
+  assert.deepEqual([v403(scope, "[...state.droppedFields]"), columnJump(scope).columns], [["备注", "币种"], ["来源"]]);
+  for (const kind of ["numericLooking", "unitConflict"]) {
+    clickFinding(scope, kind);
+    assert.deepEqual(drop(), [true, ""], kind);
+    assert.equal(scope.evaluate("dropDataJumpColumn()"), null, kind);
+  }
+  // Over places (a card, a category): no button.
+  clickFinding(scope, "blanks");
+  assert.deepEqual(drop(), [true, ""]);
+  // Column drafts wait: refused, said on the bar; nothing removed.
+  clickFinding(scope, "constant");
+  scope.evaluate('stageFieldTypeChange("名称", "id")');
+  const steps = scope.evaluate("state.editSteps.length");
+  assert.equal(scope.evaluate("dropDataJumpColumn()"), null);
+  assert.deepEqual([textOf(scope, "dataJumpMessage"), scope.evaluate("state.editSteps.length"), columnJump(scope).columns], ["字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。", steps, ["来源"]]);
+});
+
+test("v4.0.0 ⑥: the column menu after the row menu, the bar's button before 回到体检结果; a removed column striped, its name struck through; the names focusable", () => {
+  const html = indexHtmlSource();
+  assert.match(html, /<p id="dataRowMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n {8}<div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"><\/button><p id="dataColumnMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n/);
+  assert.match(html, /<button id="dataJumpNext"[^>]*>[^<]*<\/button>\r?\n {12}<button id="dataJumpDropColumn" class="secondary-button hidden" type="button"><\/button>\r?\n {12}<button id="dataJumpBack"/);
+  const css = repoFile("style.css");
+  assert.match(css, /\.data-table td\.is-dropped \{\s*background: repeating-linear-gradient\(135deg, #f6f6f8 0, #f6f6f8 6px, #ececf0 6px, #ececf0 12px\);\s*color: var\(--text-secondary\);\s*\}/);
+  assert.match(css, /\.data-table th\.is-dropped \{\s*color: var\(--text-secondary\);\s*text-decoration: line-through;\s*\}/);
+  assert.match(css, /\.data-table thead th:not\(\.data-line-head\):focus-visible \{\s*outline: 2px solid var\(--primary\);/);
+  assert.match(css, /\.schema-dropped-note \{[^}]*font-size: 12px;/);
+});
+
+// v4.0.0 ⑥ (asked after ④): a line of the list cut at 60 characters has its whole text as title and aria-label.
+const v406Named = (scope) => [...scope.elements.get("dataChangeItems").innerHTML.matchAll(/<button type="button" class="data-change-item" data-step="(\d+)"( title="([^"]*)" aria-label="([^"]*)")?>([^<]*)<\/button>/g)].map(([, step, named, title, label, text]) => [Number(step), named ? [title, label] : null, text]);
+
+test("v4.0.0 ⑥: a line of the list cut at 60 characters has its whole text as title and aria-label; a line not cut has neither; both languages", async () => {
+  const scope = await v403Open("a,b,c\n1,x,\n2,y,\n3,z,", [0, 1]);
+  const long = "长".repeat(59) + "<&\"'";
+  const sixty = "长".repeat(60);
+  scope.evaluate([
+    v404Change([{ index: 0, field: "a", value: long }]),
+    v404Change([{ index: 1, field: "b", value: sixty }]),
+    v404Change([{ index: 2, field: "c", value: "短" }]),
+    v404Change([{ index: 0, field: "a", value: "1" }]),
+    "undoTableStep()"
+  ].join("; "));
+  scope.evaluate("toggleDataChangeList(true)");
+  const esc = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  const cut = "长".repeat(59) + "<…";
+  // Step 3 (undone) changes back the long text: cut, with （已撤销） in both texts; step 0 cut; steps 1 and 2 are not cut.
+  const whole3 = `第 2 行「a」${long} → 1（已撤销）`, whole0 = `第 2 行「a」1 → ${long}`;
+  assert.deepEqual(v406Named(scope), [
+    [3, [esc(whole3), esc(whole3)], esc(`第 2 行「a」${cut} → 1（已撤销）`)],
+    [2, null, "第 4 行「c」（空值） → 短"],
+    [1, null, esc(`第 3 行「b」y → ${sixty}`)],
+    [0, [esc(whole0), esc(whole0)], esc(`第 2 行「a」1 → ${cut}`)]
+  ]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  const en0 = `Row 2, “a”: 1 → ${long}`;
+  assert.deepEqual(v406Named(scope)[3], [0, [esc(en0), esc(en0)], esc(`Row 2, “a”: 1 → ${cut}`)]);
+  assert.equal(v406Named(scope)[1][1], null);
+  // The text not cut, as format.js gives it.
+  assert.equal(scope.evaluate(`formatDataChangeText(${JSON.stringify("😀".repeat(61))}, true)`), "😀".repeat(61));
+  assert.equal(scope.evaluate(`formatDataChangeText("", true)`), "(Blank)");
+  assert.equal(scope.evaluate('formatDataChangeText("a\\nb", true)'), "a↵b");
+});
+
+// ---- v4.0.0 D8: a total left out, deleted, a rebuild, then restored ----
+
+// 合计 on row 5 is the sum of 金额 (and of 数量); 备注 has words. Left out, then deleted (step 1), then a
+// type change rebuilds (the deleted row is not a left-out row in effect, so the rebuild does not touch the
+// user's memory of it), then the row is restored.
+const D8_TABLE = "名称,数量,金额,备注\na,1,10,x\nb,2,20,y\nc,3,30,z\n合计,6,60,w\n";
+async function d8Run(retypes) {
+  const scope = await v403Open(D8_TABLE, [0, 1]);
+  assert.deepEqual(v403(scope, 'state.suspectedTotals.map((item) => item.index)'), [3]);
+  assert.equal(scope.evaluate('setRowExclusion("suspectedTotal", true)'), true);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
+  assert.deepEqual(v403(scope, "[[...state.userExcluded.suspectedTotal], state.excludedRows.suspectedTotal, countDeletedRows()]"), [[3], [], 1]);
+  for (const [field, typeKey] of retypes) {
+    put(scope.context, "__retype", [field, typeKey]);
+    scope.evaluate("stageFieldTypeChange(__retype[0], __retype[1]); applyFieldConfiguration()");
+    assert.deepEqual(v403(scope, "[[...state.userExcluded.suspectedTotal], getFieldProfile(__retype[0]).typeKey]"), [[3], typeKey]);
+  }
+  scope.evaluate('applyTableStep({ kind: "restoreRows", rows: [3] })');
+  return scope;
+}
+
+test("v4.0.0 D8: a total left out, deleted, a rebuild that keeps it a total, restored: left out again, with the D2 sentence and 仍要计入", async () => {
+  const scope = await d8Run([["备注", "ignore"]]);
+  assert.deepEqual(v403(scope, '[state.suspectedTotals.map((item) => item.index), state.excludedRows.suspectedTotal, getExcludedIndexSet().has(3), countDeletedRows(), state.excludedAgain]'),
+    [[3], [3], true, 0, { suspectedTotal: [3] }]);
+  const again = scope.evaluate("formatExcludedAgain('suspectedTotal', [5])");
+  assert.match(again, /第 5 行/);
+  assert.equal(scope.evaluate('dom.dataEditNotice.classList.contains("hidden")'), false);
+  assert.equal(scope.evaluate("dom.dataEditNotice.innerHTML"), `<span>${again}</span> <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="suspectedTotal" data-exclusion-again="true">仍要计入</button>`);
+});
+
+test("v4.0.0 D8: a total left out, deleted, a rebuild that makes it no total, restored: counted, no sentence", async () => {
+  const scope = await d8Run([["金额", "category"], ["数量", "category"]]);
+  assert.deepEqual(v403(scope, '[state.suspectedTotals.map((item) => item.index), state.excludedRows.suspectedTotal, getExcludedIndexSet().has(3), state.excludedAgain]'),
+    [[], [], false, null]);
+  assert.deepEqual([scope.evaluate("dom.dataEditNotice.innerHTML"), scope.evaluate('dom.dataEditNotice.classList.contains("hidden")')], ["", true]);
 });

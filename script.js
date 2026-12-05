@@ -269,6 +269,19 @@ dom.dataTableWrap.addEventListener("scroll", handleDataTableScroll);
 
 window.addEventListener("pointerdown", handleDataRowMenuOutside);
 
+// v4.0.0 ⑥ (spec 5.1): a column name's menu, as a row cell's; the bar's 去掉这一列.
+dom.dataTable.addEventListener("click", handleDataHeadClick);
+
+dom.dataTable.addEventListener("keydown", handleDataHeadKeydown);
+
+dom.dataColumnMenuAction.addEventListener("click", applyDataColumnMenu);
+
+dom.dataColumnMenu.addEventListener("keydown", handleDataColumnMenuKeydown);
+
+window.addEventListener("pointerdown", handleDataColumnMenuOutside);
+
+dom.dataJumpDropColumn.addEventListener("click", dropDataJumpColumn);
+
 dom.dataJumpBack.addEventListener("click", backFromDataJump);
 
 dom.dataJumpClose.addEventListener("click", closeDataJump);
