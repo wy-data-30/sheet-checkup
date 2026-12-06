@@ -302,6 +302,9 @@ test("public current version markers agree on v4.0.0", () => {
     .map((match) => ({ file: match[1], version: match[2] }));
   assert.deepEqual(appScriptVersions.map(({ file }) => file), APP_SCRIPT_FILES);
   appScriptVersions.forEach(({ file, version }) => assert.equal(version, packageVersion, file));
+  // The title of docs/ARCHITECTURE.md is one of the release's version sites too.
+  const architectureTitle = fs.readFileSync(path.join(root, "docs", "ARCHITECTURE.md"), "utf8").split(/\r?\n/, 1)[0];
+  assert.equal(architectureTitle, `# 表格体检 v${packageVersion} 架构说明`);
 });
 
 test("numeric parsing handles common tabular formats safely", () => {
