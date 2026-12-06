@@ -298,8 +298,12 @@ function excelNumberFormatOf(text, strategy, percentColumn) {
   }
   head = head.replace(/[+-]/g, "");
   const percent = /%\s*$/.test(tail);
-  // A column read as percent at import (an Excel percent format) keeps 0.##% for a number without % (R8).
-  if (!percent && percentColumn) return "0.##%";
+  // A number without % in a column read as percent at import (an Excel percent format, R8): 0%, 0.0%,
+  // 0.00% … as the number × 100 needs, at most 4 decimals.
+  if (!percent && percentColumn) {
+    const places = Math.min(4, Math.max(0, (number[2] || "").replace(/0+$/, "").length - 2));
+    return places ? `0.${"0".repeat(places)}%` : "0%";
+  }
   if (percent) tail = tail.replace(/\s*%\s*$/, "");
   const decimals = number[2] ? `.${"0".repeat(number[2].length)}` : "";
   const quote = (literal) => (literal ? `"${literal.replace(/"/g, "")}"` : "");
@@ -307,6 +311,19 @@ function excelNumberFormatOf(text, strategy, percentColumn) {
   const shown = `${quote(head)}${core}${quote(tail)}`;
   if (bracketed) return `${shown};(${shown})`;
   return shown === "0" ? undefined : shown;
+}
+
+// The significant digits of a number's text: its digits before an exponent, without the leading zeros
+// (sign, thousands separators, currency, units and % are not digits; the decimals' trailing zeros count).
+// Excel keeps 15: a number cell of more would change its last digits.
+const EXCEL_SIGNIFICANT_DIGITS = 15;
+function countExcelSignificantDigits(text, strategy) {
+  const raw = strategy && strategy.fullwidth ? toHalfwidthNumberText(text) : text;
+  const at = raw.search(/\d/);
+  if (at < 0) return 0;
+  const exponent = raw.slice(at).search(/[eE][+-]?\d/);
+  const mantissa = exponent < 0 ? raw : raw.slice(0, at + exponent);
+  return mantissa.replace(/\D/g, "").replace(/^0+/, "").length;
 }
 
 // The day number Excel keeps for a YYYY-MM-DD from 1900-03-01 on.
@@ -326,7 +343,7 @@ function toExcelCellText(text) {
 const EXCEL_ERROR_CODE_OF = new Map(Object.entries(EXCEL_ERROR_CODES).map(([code, text]) => [text, Number(code)]));
 
 // One writer per column: a number cell for a text the page reads as a number in a number column
-// (the number it sums, D6), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column (R8),
+// (the number it sums, D6; more than 15 significant digits stay text, as written), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column (R8),
 // otherwise null (a text cell).
 function buildCleanedColumnWriters(fields) {
   return fields.map((field) => {
@@ -339,7 +356,7 @@ function buildCleanedColumnWriters(fields) {
       return (text) => {
         if (isMissingOrConfirmed(text, keys)) return null;
         const value = parse(text);
-        if (value === null) return null;
+        if (value === null || countExcelSignificantDigits(text, profile.numberStrategy) > EXCEL_SIGNIFICANT_DIGITS) return null;
         const format = excelNumberFormatOf(text, profile.numberStrategy, percentColumn);
         return format ? { t: "n", v: value, z: format } : { t: "n", v: value };
       };
@@ -370,32 +387,96 @@ function findCleanedXlsxProblem(table) {
 // ASCII taken as 3) is added for the texts.
 const CLEANED_XLSX_WARN_BYTES = 20 * 1024 * 1024;
 const CLEANED_XLSX_WARN_CELLS = 2000000;
-function isCleanedXlsxLarge(table) {
-  const cellCount = table.cells.length * table.fields.length;
-  if (cellCount >= CLEANED_XLSX_WARN_CELLS) return true;
+// Above about 5 MB 正在生成… says the file takes a few seconds.
+const CLEANED_XLSX_SLOW_BYTES = 5 * 1024 * 1024;
+// The rough size; counting stops once it is past stopAbove.
+function estimateCleanedXlsxBytes(table, stopAbove = Infinity) {
   let bytes = 0;
   for (const texts of table.cells) {
     for (const text of texts) bytes += 10 + (/[^\x00-\x7F]/.test(text) ? text.length * 3 : text.length) / 4;
-    if (bytes > CLEANED_XLSX_WARN_BYTES) return true;
+    if (bytes > stopAbove) return bytes;
   }
-  return false;
+  return bytes;
+}
+function isCleanedXlsxLarge(table) {
+  const cellCount = table.cells.length * table.fields.length;
+  if (cellCount >= CLEANED_XLSX_WARN_CELLS) return true;
+  return estimateCleanedXlsxBytes(table, CLEANED_XLSX_WARN_BYTES) > CLEANED_XLSX_WARN_BYTES;
 }
 
-// The sheet: the column names, then the rows; a blank cell is not written.
+// Column widths in characters (!cols wch): the widest of the column name and its cells as Excel shows
+// them, plus 2, from 8 to 50. A character of East Asian width counts 2; a text by its longest line; a
+// date cell is yyyy-mm-dd, 10; a number cell by its format.
+const EXCEL_COLUMN_MIN_WIDTH = 8;
+const EXCEL_COLUMN_MAX_WIDTH = 50;
+const EXCEL_WIDE_RANGES = Object.freeze([
+  [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf], [0xac00, 0xd7a3],
+  [0xf900, 0xfaff], [0xfe30, 0xfe4f], [0xff00, 0xff60], [0xffe0, 0xffe6], [0x1f300, 0x1f64f], [0x1f900, 0x1f9ff], [0x20000, 0x3fffd]
+]);
+const isExcelWideCodePoint = (point) => EXCEL_WIDE_RANGES.some(([from, to]) => point >= from && point <= to);
+function measureExcelText(text) {
+  let widest = 0;
+  for (const line of text.split(/\r\n?|\n/)) {
+    let width = 0;
+    if (/^[\x00-ჿ]*$/.test(line)) width = line.length;
+    else for (const character of line) width += isExcelWideCodePoint(character.codePointAt(0)) ? 2 : 1;
+    if (width > widest) widest = width;
+  }
+  return widest;
+}
+
+// One column's width: take(text) for a text or error cell, number(cell) for a number or date cell, then
+// wch. A number cell's shown length grows with its size for a given format and sign, so per format, sign
+// and power of ten only the largest is formatted; General shows an integer under 10^11 as its digits, any
+// other number in General is formatted.
+function createColumnWidthCounter() {
+  let widest = 0;
+  const largest = new Map();
+  const full = () => widest + 2 >= EXCEL_COLUMN_MAX_WIDTH;
+  const take = (width) => { if (width > widest) widest = width; };
+  return {
+    text(text) { if (!full()) take(measureExcelText(text)); },
+    number(cell) {
+      if (full()) return;
+      if (cell.z === "yyyy-mm-dd") take(10);
+      else if (!cell.z && Number.isInteger(cell.v) && Math.abs(cell.v) < 1e11) take(String(cell.v).length);
+      else if (!cell.z) take(XLSX.SSF.format("General", cell.v).length);
+      else {
+        const key = `${cell.v < 0 ? "-" : "+"}${cell.v === 0 ? 0 : Math.floor(Math.log10(Math.abs(cell.v)))} ${cell.z}`;
+        const seen = largest.get(key);
+        if (!seen || Math.abs(cell.v) > Math.abs(seen.v)) largest.set(key, cell);
+      }
+    },
+    wch() {
+      largest.forEach((cell) => take(XLSX.SSF.format(cell.z, cell.v).length));
+      return Math.min(EXCEL_COLUMN_MAX_WIDTH, Math.max(EXCEL_COLUMN_MIN_WIDTH, widest + 2));
+    }
+  };
+}
+
+// The sheet: the column names, then the rows; a blank cell is not written; the column widths.
 function buildCleanedSheet(table) {
   const sheet = {};
   const encode = XLSX.utils.encode_cell;
   const writers = buildCleanedColumnWriters(table.fields);
-  table.fields.forEach((field, c) => { sheet[encode({ r: 0, c })] = { t: "s", v: toExcelCellText(field) }; });
+  const widths = table.fields.map(() => createColumnWidthCounter());
+  table.fields.forEach((field, c) => {
+    sheet[encode({ r: 0, c })] = { t: "s", v: toExcelCellText(field) };
+    widths[c].text(field);
+  });
   table.cells.forEach((texts, r) => {
     const errors = state.sourceHasFormulaErrors ? state.sourceFormulaErrors.get(table.rows[r]) : null;
     texts.forEach((text, c) => {
       if (text === "") return;
       const error = errors && errors[table.fields[c]] ? EXCEL_ERROR_CODE_OF.get(text) : undefined;
-      sheet[encode({ r: r + 1, c })] = error !== undefined ? { t: "e", v: error } : writers[c](text) || { t: "s", v: toExcelCellText(text) };
+      const cell = error !== undefined ? { t: "e", v: error } : writers[c](text) || { t: "s", v: toExcelCellText(text) };
+      sheet[encode({ r: r + 1, c })] = cell;
+      if (cell.t === "n") widths[c].number(cell);
+      else widths[c].text(text);
     });
   });
   sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: table.cells.length, c: Math.max(0, table.fields.length - 1) } });
+  sheet["!cols"] = widths.map((counter) => ({ wch: counter.wch() }));
   return sheet;
 }
 
@@ -459,7 +540,8 @@ function exportCleanedTable(format, { confirmed = false } = {}) {
     setDataExportStatus(() => L("这张表很大，建议导出 CSV。仍要导出 Excel 可以点下面的按钮。", "This table is large; CSV is the better choice. To export Excel anyway, use the button below."), "warning");
     return;
   }
-  setDataExportStatus(() => L("正在生成…", "Creating the file…"), "loading");
+  const slow = estimateCleanedXlsxBytes(table, CLEANED_XLSX_SLOW_BYTES) > CLEANED_XLSX_SLOW_BYTES;
+  setDataExportStatus(() => (slow ? L("正在生成…大表要几秒。", "Creating the file… A large table takes a few seconds.") : L("正在生成…", "Creating the file…")), "loading");
   [dom.exportCleanedCsv, dom.exportCleanedXlsx].forEach((button) => { button.disabled = true; });
   window.requestAnimationFrame(() => setTimeout(() => {
     const same = state.baseRows === key.base && getIncludedRows() === key.rows && state.dataVersion === key.version && state.profiles === key.profiles;
@@ -490,7 +572,8 @@ const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值"
 
 // The change list (spec 6.2): each changed cell, deleted row, row left out of the analysis and
 // removed column, by file row then column (a row's own lines first), the removed columns last. A
-// blank original is “（空值）”, a formula error's “#N/A（公式错误）”; a row without a file row is “—”.
+// blank original or a cell changed to blank is “（空值）”, a formula error's “#N/A（公式错误）”; a row
+// without a file row is “—”.
 // Lines of cells: [file row, field, original, changed to, how].
 function listEditChanges() {
   const column = new Map(state.fields.map((field, position) => [field, position]));
@@ -504,7 +587,7 @@ function listEditChanges() {
   state.cellEdits.forEach((edits, index) => Object.keys(edits).forEach((field) => {
     const { text, formulaError } = describeDataCellOriginal(index, field);
     const original = formulaError ? L(`${text}（公式错误）`, `${text} (formula error)`) : text || L("（空值）", "(Blank)");
-    entries.push([index, column.get(field), [lineOf(index), field, original, edits[field], L("改了这一格", "Cell changed")]]);
+    entries.push([index, column.get(field), [lineOf(index), field, original, edits[field] || L("（空值）", "(Blank)"), L("改了这一格", "Cell changed")]]);
   }));
   state.fields.forEach((field, position) => {
     if (state.droppedFields.has(field)) entries.push([Infinity, position, ["—", field, "", "", L("去掉这一列", "Column removed")]]);

@@ -19747,11 +19747,11 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
   assert.deepEqual(v408Status(scope), [`已导出整理好的表 12 行：${file.fileName}`, "inline-status success"]);
   // The formats alone.
   const format = (text, percent = false) => scope.evaluate(`excelNumberFormatOf(${JSON.stringify(text)}, null, ${percent}) ?? null`);
-  assert.deepEqual(["300", "12.50", "1,234", "-1,234.5", "15.5%", "€12", "12 €", "USD 200", "$-", "0.15", "15%"].map((text, i) => format(text, i >= 9)),
-    [null, "0.00", "#,##0", "#,##0.0", "0.0%", '"€"0', '0" €"', '"USD "0', null, "0.##%", "0%"]);
+  assert.deepEqual(["300", "12.50", "1,234", "-1,234.5", "15.5%", "€12", "12 €", "USD 200", "$-", "0.15", "15%", "0.155", "0.10", "1", "0.0000123", "0.1500"].map((text, i) => format(text, i >= 9)),
+    [null, "0.00", "#,##0", "#,##0.0", "0.0%", '"€"0', '0" €"', '"USD "0', null, "0%", "0%", "0.0%", "0%", "0%", "0.0000%", "0%"]);
 });
 
-test("v4.0.0 ⑧ (R8, D6, R43): an Excel percent column keeps 0.##% for its numbers, a date column of the import writes its dates as dates, a formula error not changed is that error; read again the numbers, texts, errors and types are the same", async () => {
+test("v4.0.0 ⑧ (R8, D6, R43): an Excel percent column writes its numbers as percents, a date column of the import writes its dates as dates, a formula error not changed is that error; read again the numbers, texts, errors and types are the same", async () => {
   const scope = createExcelContext();
   const sheet = XLSX.utils.aoa_to_sheet([["名称", "比例", "日期", "金额"], ["a", 0.15, new Date(Date.UTC(2025, 0, 3)), 10], ["b", 0.2, new Date(Date.UTC(2025, 0, 4)), 20], ["c", 0.25, new Date(Date.UTC(2025, 0, 5)), 30]], { cellDates: true });
   ["B2", "B3", "B4"].forEach((address) => { sheet[address].z = "0%"; });
@@ -19768,8 +19768,8 @@ test("v4.0.0 ⑧ (R8, D6, R43): an Excel percent column keeps 0.##% for its numb
   const cells = v408Sheet(file.bytes).cells.filter(([address]) => !/1$/.test(address) || address.length > 2);
   assert.deepEqual(cells.filter(([address]) => /^[BCD][2-4]$/.test(address)), [
     ["B2", "n", 0.3, "0%"], ["C2", "n", 45660, "yyyy-mm-dd"], ["D2", "n", 10, null],
-    ["B3", "n", 0.2, "0.##%"], ["C3", "n", 45661, "yyyy-mm-dd"], ["D3", "e", 7, null],
-    ["B4", "n", 0.25, "0.##%"], ["C4", "n", 45689, "yyyy-mm-dd"], ["D4", "n", 30, null]
+    ["B3", "n", 0.2, "0%"], ["C3", "n", 45661, "yyyy-mm-dd"], ["D3", "e", 7, null],
+    ["B4", "n", 0.25, "0%"], ["C4", "n", 45689, "yyyy-mm-dd"], ["D4", "n", 30, null]
   ]);
   // Read again: the same numbers, the same texts.
   const back = createExcelContext();
@@ -20034,4 +20034,176 @@ test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export page co
   assert.deepEqual(page(), ["6", "6", ["编号", "金额", "日期", "备注", "城市"], "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。"]);
   scope.evaluate("recheckPendingChanges()");
   assert.deepEqual(page(), ["5", "5", ["编号", "金额", "日期", "城市"], "“数据”里改过的表：去掉了 1 列，不含删掉的 1 行。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。"]);
+});
+
+// ---- v4.0.0 ⑧b: what the user saw in Excel and the answers to ⑧'s questions ----
+
+// The widths of an xlsx's first sheet, in characters (!cols wch), by column.
+const v408bWidths = (bytes) => {
+  const book = XLSX.read(bytes, { type: "buffer", cellStyles: true });
+  return (book.Sheets[book.SheetNames[0]]["!cols"] || []).map((column) => column && column.wch);
+};
+
+test("v4.0.0 ⑧b: Excel's column widths follow the cells: the widest of the column name and the texts as shown (East Asian characters 2, a date 10, a number by its format, a text by its longest line), plus 2, from 8 to 50", async () => {
+  const long = "x".repeat(80);
+  const scope = await importCsvFile([
+    "日期,长说明,金额,名,中文名称很长的列,Amount,多行,数",
+    `2025-01-03,${long},"5,400 USD",a,甲,"1,234,567.50","""ab\nabcdefghijkl""",15000`,
+    "2025-01-04,短,\"12 USD\",b,乙,3,c,-1.5万",
+    "2025-01-05,中文说明一共十个汉字吧,\"7 USD\",c,丙,4.25,d,1"
+  ].join("\n"), "宽.csv");
+  assert.deepEqual(v403(scope, '["日期", "金额", "Amount", "数"].map((f) => getFieldProfile(f).typeKey)'), ["date", "numeric", "numeric", "numeric"]);
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  const widths = v408bWidths(file.bytes);
+  // 日期: 2025-01-03 is 10 → 12; 长说明: 80 letters → 50; 金额: "5,400 USD" is 9 → 11; 名: 8 at least;
+  // 中文名称很长的列: 8 characters × 2 → 18; Amount: 1,234,567.50 → 14; 多行: the lines "ab and
+  // abcdefghijkl" (the quotes are part of the text), the longest 13 → 15; 数: -15000 in General → 8.
+  assert.deepEqual(widths, [12, 50, 11, 8, 18, 14, 15, 8]);
+  assert.ok(widths[0] >= 10);
+  // The texts behind them, as Excel shows them.
+  const sheet = XLSX.read(file.bytes, { type: "buffer", cellNF: true }).Sheets.Sheet1;
+  assert.deepEqual([XLSX.SSF.format(sheet.C2.z, sheet.C2.v), XLSX.SSF.format(sheet.F2.z, sheet.F2.v), XLSX.SSF.format(sheet.H3.z || "General", sheet.H3.v)], ["5,400 USD", "1,234,567.50", "-15000"]);
+  // Twenty 汉字 are 40 → 42; twenty-five are 50 → 50.
+  scope.evaluate(v404Change([{ index: 1, field: "名", value: "汉".repeat(20) }, { index: 2, field: "中文名称很长的列", value: "汉".repeat(25) }]));
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  assert.deepEqual(v408bWidths((await downloads())[1].bytes).slice(3, 5), [42, 50]);
+  // The width alone: half and full width, an emoji, a line break.
+  assert.deepEqual(["abc", "表格", "ＡＢ", "a😀", "ab\nabcd", "", "한글"].map((text) => scope.evaluate(`measureExcelText(${JSON.stringify(text)})`)), [3, 4, 4, 3, 4, 0, 4]);
+});
+
+test("v4.0.0 ⑧b: Excel's column widths of a number column by the shown number: the widest per magnitude and sign, a negative's brackets, a percent, General past 11 digits; the user's two files: a date column and a 5,400 USD column fit", async () => {
+  const scope = await importCsvFile([
+    "k,a,b,c,d",
+    "1,(1200),9.99,\"$999,999\",123456789012",
+    "2,(98),0.5,\"$1,000,000\",5",
+    "3,7,99.99,\"$12\",-7"
+  ].join("\n"), "数宽.csv");
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  // a: (1200) → 6 → 8; b: 99.99 → 5 → 8; c: $1,000,000 → 10 → 12; d: 123456789012 in General is
+  // 1.23457E+11 → 11 → 13.
+  assert.deepEqual(v408bWidths(file.bytes), [8, 8, 8, 12, 13]);
+  const big = await importCsvFile(["k,金额,日期", ...Array.from({ length: 30 }, (_, i) => `${i},"${((i + 1) * 123456).toLocaleString("en-US")}.25",2025-01-${String(i + 1).padStart(2, "0")}`)].join("\n"), "多.csv");
+  const more = v408Downloads(big);
+  big.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  // 3,703,680.25 is the widest: 12 → 14; the dates 10 → 12.
+  assert.deepEqual(v408bWidths((await more())[0].bytes), [8, 14, 12]);
+});
+
+test("v4.0.0 ⑧b: a number with more than 15 significant digits is written to Excel as text, as written (sign, thousands separators, currency, % and leading zeros not counted; the trailing zeros of the decimals counted); 15 digits stay numbers", async () => {
+  const scope = await importCsvFile([
+    "编号,金额",
+    "A1,12345678901234567",
+    "A2,1234567890123.4567",
+    "A3,123456789012345",
+    "A4,\"$1,234,567,890,123.45\"",
+    "A5,0.000123456789012345",
+    "A6,-12345678901234.50",
+    "A7,\"1,234,567,890,123,456\"",
+    "A8,12.34567890123456%",
+    "A9,-1234567890123.45",
+    "A10,1234567890123456万",
+    "A11,300"
+  ].join("\n"), "长数.csv");
+  assert.equal(scope.evaluate('getFieldProfile("金额").typeKey'), "numeric");
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  const cells = v408Sheet(file.bytes).cells.filter(([address]) => /^B([2-9]|1[0-2])$/.test(address)).map(([, t, v]) => [t, v]);
+  assert.deepEqual(cells, [
+    ["s", "12345678901234567"], ["s", "1234567890123.4567"], ["n", 123456789012345], ["n", 1234567890123.45], ["n", 0.000123456789012345],
+    ["s", "-12345678901234.50"], ["s", "1,234,567,890,123,456"], ["s", "12.34567890123456%"], ["n", -1234567890123.45], ["s", "1234567890123456万"], ["n", 300]
+  ]);
+  assert.deepEqual(["12345678901234567", "1234567890123.4567", "123456789012345", "$1,234,567,890,123.45", "0.000123456789012345", "-12345678901234.50", "00012345678901234", "1.234567890123456e5", "１２３４５６７８９０１２３４５"].map((text) => scope.evaluate(`countExcelSignificantDigits(${JSON.stringify(text)}, { fullwidth: true })`)), [17, 17, 15, 15, 15, 16, 14, 16, 15]);
+  // Read again: the texts as written, the column still numbers; the CSV is as before.
+  const back = createExcelContext();
+  importXlsxSheet(back.context, back.evaluate, file.bytes, "Sheet1");
+  assert.deepEqual(v403(back, "state.rows.map((row) => row.金额)").slice(0, 2), ["12345678901234567", "1234567890123.4567"]);
+  assert.equal(back.evaluate('getFieldProfile("金额").typeKey'), "numeric");
+  scope.evaluate('exportCleanedTable("csv")');
+  assert.deepEqual(v408Csv((await downloads())[1]).slice(1, 3).map((row) => row[1]), ["12345678901234567", "1234567890123.4567"]);
+});
+
+test("v4.0.0 ⑧b (R8): a number without % in a column Excel had as percent: 0%, 0.0%, 0.00% … as the number × 100 needs, at most 4 decimals; with % the text's own decimals", async () => {
+  const scope = createExcelContext();
+  const values = [0.15, 0.155, 0.1234, 1, 0.000001, 0.0000123, 0.5];
+  const sheet = XLSX.utils.aoa_to_sheet([["名称", "比例"], ...values.map((value, i) => [`r${i}`, value])]);
+  values.forEach((value, i) => { sheet[`B${i + 2}`].z = "0%"; });
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, "S");
+  importXlsxSheet(scope.context, scope.evaluate, XLSX.write(book, { type: "array", bookType: "xlsx" }), "S");
+  assert.equal(scope.evaluate("state.numberFormatHints.比例"), "percent");
+  scope.evaluate(v404Change([{ index: 6, field: "比例", value: "12.50%" }]));
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  const formats = v408Sheet(file.bytes).cells.filter(([address]) => /^B[2-8]$/.test(address)).map(([, t, v, z]) => [v, z]);
+  assert.deepEqual(formats, [[0.15, "0%"], [0.155, "0.0%"], [0.1234, "0.00%"], [1, "0%"], [0.000001, "0.0000%"], [0.0000123, "0.0000%"], [0.125, "0.00%"]]);
+  const sheetBack = XLSX.read(file.bytes, { type: "buffer", cellNF: true }).Sheets.Sheet1;
+  assert.deepEqual(["B2", "B3", "B4", "B5"].map((address) => XLSX.SSF.format(sheetBack[address].z, sheetBack[address].v)), ["15%", "15.5%", "12.34%", "100%"]);
+});
+
+test("v4.0.0 ⑧b (spec 6.2): the change list writes （空值） for a cell changed to blank, as for a blank original; English (Blank)", async () => {
+  const scope = await importCsvFile(V408_TABLE, "订单.csv");
+  scope.evaluate(v404Change([{ index: 0, field: "备注", value: "" }, { index: 2, field: "备注", value: "x" }]));
+  assert.deepEqual(v403(scope, "listEditChanges()"), [[2, "备注", "a", "（空值）", "改了这一格"], [4, "备注", "（空值）", "x", "改了这一格"]]);
+  const downloads = v408Downloads(scope);
+  scope.evaluate("exportEditChanges()");
+  assert.deepEqual(v408Csv((await downloads())[0])[1], ["2", "备注", "a", "（空值）", "改了这一格"]);
+  switchLanguage(scope, "en");
+  assert.deepEqual(v403(scope, "listEditChanges()")[0], [2, "备注", "a", "(Blank)", "Cell changed"]);
+});
+
+test("v4.0.0 ⑧b: above about 5 MB 正在生成… says 大表要几秒。; 5 MB and under as before; English; the estimate's 5 MB edge", async () => {
+  const scope = await importCsvFile(V408_TABLE, "订单.csv");
+  const fake = (text) => `estimateCleanedXlsxBytes({ fields: ["f"], cells: Array.from({ length: 1000 }, () => [${JSON.stringify(text)}]) })`;
+  // 1,000 cells of 20,931 letters are 5,242,750 bytes, of 20,932 letters 5,243,000; 5 MB is 5,242,880.
+  assert.deepEqual([scope.evaluate(fake("a".repeat(20931))), scope.evaluate(fake("a".repeat(20932)))], [5242750, 5243000]);
+  const downloads = v408Downloads(scope);
+  for (const [bytes, said] of [[5242880, "正在生成…"], [5242881, "正在生成…大表要几秒。"]]) {
+    scope.evaluate(`estimateCleanedXlsxBytes = () => ${bytes}`);
+    scope.evaluate('exportCleanedTable("xlsx")');
+    assert.deepEqual(v408Status(scope), [said, "inline-status loading"]);
+    if (bytes > 5242880) {
+      switchLanguage(scope, "en");
+      assert.equal(v408Status(scope)[0], "Creating the file… A large table takes a few seconds.");
+      switchLanguage(scope, "zh");
+    }
+    await v408Frame();
+  }
+  assert.equal((await downloads()).length, 2);
+});
+
+test("v4.0.0 ⑧b: a percent column's width by its largest number as shown (100.0000% wider than 51.2345% of the same format); full-width digits counted for the 15 digits", async () => {
+  const scope = createExcelContext();
+  const sheet = XLSX.utils.aoa_to_sheet([["n", "p"], ["a", 0.512345], ["b", 0.99999999]]);
+  ["B2", "B3"].forEach((address) => { sheet[address].z = "0%"; });
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, "S");
+  importXlsxSheet(scope.context, scope.evaluate, XLSX.write(book, { type: "array", bookType: "xlsx" }), "S");
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  const back = XLSX.read(file.bytes, { type: "buffer", cellNF: true }).Sheets.Sheet1;
+  // Both 0.0000%: 51.2345% (8) and 100.0000% (9, the larger of the same magnitude): 9 + 2.
+  assert.deepEqual(["B2", "B3"].map((address) => XLSX.SSF.format(back[address].z, back[address].v)), ["51.2345%", "100.0000%"]);
+  assert.deepEqual(v408bWidths(file.bytes), [8, 11]);
+  // Full-width digits: 17 of them are text, 3 a number.
+  const wide = await importCsvFile("编号,金额\nA1,１２３４５６７８９０１２３４５６７\nA2,１２３\nA3,４５\n", "全角.csv");
+  assert.equal(wide.evaluate('getFieldProfile("金额").typeKey'), "numeric");
+  const more = v408Downloads(wide);
+  wide.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const cells = v408Sheet((await more())[0].bytes).cells.filter(([address]) => /^B[2-4]$/.test(address)).map(([, t, v]) => [t, v]);
+  assert.deepEqual(cells, [["s", "１２３４５６７８９０１２３４５６７"], ["n", 123], ["n", 45]]);
 });
