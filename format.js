@@ -98,7 +98,7 @@ const I18N_EN = Object.freeze({
   "sidebar.header": "Header",
   "sidebar.placeholders": "Treated as blank",
   "sidebar.changes": "Changes",
-  "leave.export": "Export the cleaned table first",
+  "leave.export": "Export the cleaned table (CSV) first",
   "leave.continue": "Discard and continue",
   "leave.cancel": "Cancel",
   "privacy.sidebar": "Your file is processed only in this browser on this computer and is never uploaded.",

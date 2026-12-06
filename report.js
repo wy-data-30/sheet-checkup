@@ -328,6 +328,9 @@ function countExcelSignificantDigits(text, strategy) {
   return mantissa.replace(/\D/g, "").replace(/^0+/, "").length;
 }
 
+// A text under 16 characters once its spaces are out cannot have more than 15 digits: not counted.
+const mayHaveManyDigits = (text) => text.length > EXCEL_SIGNIFICANT_DIGITS && text.replace(/\s/g, "").length > EXCEL_SIGNIFICANT_DIGITS;
+
 // The day number Excel keeps for a YYYY-MM-DD from 1900-03-01 on.
 function excelDateSerial(text) {
   const [year, month, day] = text.split("-").map(Number);
@@ -358,7 +361,7 @@ function buildCleanedColumnWriters(fields) {
       return (text) => {
         if (isMissingOrConfirmed(text, keys)) return null;
         const value = parse(text);
-        if (value === null || countExcelSignificantDigits(text, profile.numberStrategy) > EXCEL_SIGNIFICANT_DIGITS) return null;
+        if (value === null || (mayHaveManyDigits(text) && countExcelSignificantDigits(text, profile.numberStrategy) > EXCEL_SIGNIFICANT_DIGITS)) return null;
         const format = excelNumberFormatOf(text, profile.numberStrategy, percentColumn);
         return format ? { t: "n", v: value, z: format } : { t: "n", v: value };
       };
@@ -417,6 +420,8 @@ const EXCEL_WIDE_RANGES = Object.freeze([
 ]);
 const isExcelWideCodePoint = (point) => EXCEL_WIDE_RANGES.some(([from, to]) => point >= from && point <= to);
 function measureExcelText(text) {
+  // ASCII without a line break: its length.
+  if (!/[^\x00-\x09\x0b\x0c\x0e-\x7f]/.test(text)) return text.length;
   let widest = 0;
   for (const line of text.split(/\r\n?|\n/)) {
     let width = 0;

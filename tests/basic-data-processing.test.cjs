@@ -9811,8 +9811,11 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #dataEditBar, #dataChangeExport after the list's sentence, the cleaned table's option first in
   // .data-export-options and #exportCleanedXlsxAnyway after #dataExportStatus. That page was a1283b72…9c41;
   // v4.0.0 ⑨ only inserted the sidebar's #sidebarChangesRow (#sidebarChangesValue) after
-  // #sidebarPlaceholderRow. The value below is the old page with these, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "08d095b4c04caefc6755bd2e35b72dcea53a9f28bad9abb3317fd64305b82678");
+  // #sidebarPlaceholderRow. That page was dbb80e34…6722; v4.0.0 ⑩ only inserted the dialog #leaveDialog
+  // (#leaveDialogText, #leaveDialogMessage, #leaveDialogExport, #leaveDialogContinue, #leaveDialogCancel)
+  // after the footer. That page was 08d095b4…2678; v4.0.0 ⑩b only made the export button's text
+  // 先导出整理好的表（CSV）. The value below is the old page with these, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "15801dfa112cd22027a8f75ee229726bcd608c0607cd2f11e597aa82af2e58a5");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -20734,9 +20737,9 @@ test("v4.0.0 ⑩ (spec 5.5): leaving the page asks only with a change not export
     'dom.leaveDialogExport.addEventListener("click", exportBeforeLeaving);', 'window.addEventListener("keydown", handleLeaveDialogKeydown, true);']) assert.ok(script.includes(line), line);
   // The one sample listener (basic: clickSampleButton() checks one click listener).
   assert.equal((page.listeners.get(page.elements.get("loadSample")) || []).filter(([type]) => type === "click").length, 1);
-  assert.match(indexHtmlSource(), /<div id="leaveDialog" class="leave-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="leaveDialogText">\s*<div class="leave-dialog-box">\s*<p id="leaveDialogText" class="leave-dialog-text"><\/p>\s*<p id="leaveDialogMessage" class="leave-dialog-message" role="status" aria-live="polite"><\/p>\s*<div class="leave-dialog-actions">\s*<button id="leaveDialogExport" type="button">先导出整理好的表<\/button>\s*<button id="leaveDialogContinue" class="secondary-button" type="button">不要了，继续<\/button>\s*<button id="leaveDialogCancel" class="secondary-button" type="button">取消<\/button>/);
+  assert.match(indexHtmlSource(), /<div id="leaveDialog" class="leave-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="leaveDialogText">\s*<div class="leave-dialog-box">\s*<p id="leaveDialogText" class="leave-dialog-text"><\/p>\s*<p id="leaveDialogMessage" class="leave-dialog-message" role="status" aria-live="polite"><\/p>\s*<div class="leave-dialog-actions">\s*<button id="leaveDialogExport" type="button">先导出整理好的表（CSV）<\/button>\s*<button id="leaveDialogContinue" class="secondary-button" type="button">不要了，继续<\/button>\s*<button id="leaveDialogCancel" class="secondary-button" type="button">取消<\/button>/);
   // The buttons' English (the fake DOM has no data-i18n elements to switch: the keys are read).
-  assert.deepEqual(JSON.parse(page.evaluate('JSON.stringify(["leave.export", "leave.continue", "leave.cancel"].map((key) => I18N_EN[key]))')), ["Export the cleaned table first", "Discard and continue", "Cancel"]);
+  assert.deepEqual(JSON.parse(page.evaluate('JSON.stringify(["leave.export", "leave.continue", "leave.cancel"].map((key) => I18N_EN[key]))')), ["Export the cleaned table (CSV) first", "Discard and continue", "Cancel"]);
   const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
   assert.match(css, /@media \(max-width: 480px\) \{\s*\.leave-dialog-actions \{\s*flex-direction: column;\s*align-items: stretch;\s*\}\s*\}/);
   assert.match(css, /\.leave-dialog \{\s*position: fixed;\s*inset: 0;\s*z-index: 200;/);
@@ -20757,4 +20760,51 @@ test("v4.0.0 ⑩ (spec 5.5): while the dialog is open the rest of the page is in
   page.evaluate("answerLeaveDialog(false)");
   assert.equal(await asked, false);
   assert.deepEqual([page.evaluate("isLeaveDialogOpen()"), inert()], [false, [false, false, false, true, false]]);
+});
+
+test("v4.0.0 ⑩b: Excel's width of an ASCII text without a line break is its length, without splitting it into lines or looking up wide characters; every other text as before", async () => {
+  const scope = await importCsvFile("k,v\n1,a\n", "宽.csv");
+  const texts = ["abc", "a\tb c", "x".repeat(60), "", "~!@#$%^&*()_+{}|:<>?", "ab\nabcd", "ab\r\nabc", "ab\rabcde", "表格", "ＡＢ", "a😀", "한글", "é", "áb"];
+  const result = JSON.parse(scope.evaluate(`JSON.stringify((() => {
+    const original = String.prototype.split;
+    const split = [];
+    String.prototype.split = function (...args) { split.push(String(this)); return original.apply(this, args); };
+    try {
+      return { widths: ${JSON.stringify(texts)}.map((text) => measureExcelText(text)), split };
+    } finally {
+      String.prototype.split = original;
+    }
+  })())`));
+  assert.deepEqual(result.widths, [3, 5, 60, 0, 20, 4, 3, 5, 4, 4, 3, 4, 1, 3]);
+  // Only the texts with a line break or past ASCII are split.
+  assert.deepEqual(result.split, ["ab\nabcd", "ab\r\nabc", "ab\rabcde", "表格", "ＡＢ", "a😀", "한글", "é", "áb"]);
+});
+
+test("v4.0.0 ⑩b: a number cell under 16 characters once its spaces are out is written without counting its significant digits; a longer one is counted (more than 15 stay text, as before)", async () => {
+  const scope = await importCsvFile([
+    "k,数",
+    "1,12",
+    "2,123456789012345",
+    "3,1234567890123456",
+    "4,\"$1,234,567,890.12\"",
+    "5,-1234.5",
+    "6,\"$12,345,678,901.25\"",
+    "7,100"
+  ].join("\n"), "数.csv");
+  assert.equal(scope.evaluate('getFieldProfile("数").typeKey'), "numeric");
+  const counted = [];
+  const original = scope.context.countExcelSignificantDigits;
+  scope.context.countExcelSignificantDigits = function counting(text, strategy) { counted.push(text); return original.call(this, text, strategy); };
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  assert.deepEqual(counted, ["1234567890123456", "$1,234,567,890.12", "$12,345,678,901.25"]);
+  const cells = v408Sheet(file.bytes).cells.filter(([address]) => /^B[2-8]$/.test(address)).map(([, t, v]) => [t, v]);
+  assert.deepEqual(cells, [["n", 12], ["n", 123456789012345], ["s", "1234567890123456"], ["n", 1234567890.12], ["n", -1234.5], ["n", 12345678901.25], ["n", 100]]);
+  // The writer alone: spaces are not characters here (a number the page reads with spaces around it).
+  counted.length = 0;
+  const write = (text) => JSON.parse(scope.evaluate(`JSON.stringify(buildCleanedColumnWriters(["数"])[0](${JSON.stringify(text)}))`));
+  assert.deepEqual([write("   123456789012345   "), write("  1234567890123456 ")].map((cell) => cell && cell.t), ["n", null]);
+  assert.deepEqual(counted, ["  1234567890123456 "]);
 });
