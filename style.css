@@ -2215,6 +2215,90 @@ body.has-results .app-sidebar {
   color: var(--text-secondary);
 }
 
+/* v4.0.0 ④: undo, redo and the changes at the right of the go-to line; the list under it. */
+.data-go-to {
+  position: relative;
+}
+
+.data-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.data-edit-bar button {
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.data-edit-bar .hidden,
+.data-change-list.hidden {
+  display: none;
+}
+
+.data-change-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  margin-top: 4px;
+  padding: 4px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.data-change-items {
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.data-change-item {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.data-change-item:hover {
+  border-color: transparent;
+  background: var(--fill);
+  color: var(--text);
+}
+
+.data-change-items .is-undone .data-change-item {
+  color: var(--text-secondary);
+}
+
+.data-change-note {
+  margin: 4px 0 0;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* v4.0.0 ⑧: 导出改动清单 under the list's sentence. */
+.data-change-export {
+  display: block;
+  margin: 0 8px 2px;
+}
+
 /* v3.5.0 commit 3: the bar from one place of a kind to the next. */
 .data-jump {
   display: flex;
@@ -2289,8 +2373,11 @@ body.has-results .app-sidebar {
   white-space: nowrap;
 }
 
+/* ③b: the row column takes only the width it needs (an auto table gives its spare width by the
+   columns' content, and 不计入 made this one the widest): sticky on the left, it never covers the cells. */
 .data-table .data-line,
 .data-table .data-line-head {
+  width: 1%;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -2346,6 +2433,93 @@ body.has-results .app-sidebar {
   100% { box-shadow: inset 0 0 0 100px rgba(0, 104, 224, 0); }
 }
 
+/* v4.0.0 ③: the selected cell, a changed cell's small blue triangle (top right), the editor in its
+   cell and the input no one sees that takes the keys there (R27). */
+.data-table td.is-selected {
+  position: relative;
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.data-table tbody td.is-edited {
+  background-image: linear-gradient(225deg, var(--primary) 6px, transparent 6px);
+  background-repeat: no-repeat;
+}
+
+.data-cell-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The editor's width is the cell's inner width in px (paintDataCellSelection()), so it never widens
+   the column. */
+.data-cell-editor {
+  display: block;
+  box-sizing: border-box;
+  margin: -4px 0;
+  padding: 3px 5px;
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  font: inherit;
+  line-height: inherit;
+  resize: none;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.data-cell-editor.is-multiline {
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.data-edit-notice {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* ⑦: the strip while changes wait, and the sentence after a check a press started. */
+.data-recheck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-recheck-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-recheck-message:not(:empty) {
+  margin-bottom: 12px;
+}
+
+/* ③b: the line of the editor's keys is in the pager row under the table: empty, it takes no room;
+   shown, only what is under the table moves, never the table. */
+.data-edit-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-edit-message:empty {
+  display: none;
+}
+
 .data-table .data-excluded-tag {
   margin-left: 6px;
   padding: 1px 6px;
@@ -2354,6 +2528,99 @@ body.has-results .app-sidebar {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* v4.0.0 ⑤: a deleted row stays in its place, gray and its cells struck through (the row cell keeps
+   its number and 已删除 readable); a row cell opens the row's menu. */
+.data-table tr.is-deleted td {
+  background: #f2f2f4;
+  color: var(--text-secondary);
+}
+
+.data-table tr.is-deleted td:not(.data-line) {
+  text-decoration: line-through;
+}
+
+.data-table tbody td.data-line {
+  cursor: pointer;
+}
+
+.data-table tbody td.data-line:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* v4.0.0 ⑥: a removed column stays in its place, its cells striped light gray, its name struck through;
+   a column name opens the column's menu (the same look as the row menu). */
+.data-table td.is-dropped {
+  background: repeating-linear-gradient(135deg, #f6f6f8 0, #f6f6f8 6px, #ececf0 6px, #ececf0 12px);
+  color: var(--text-secondary);
+}
+
+.data-table th.is-dropped {
+  color: var(--text-secondary);
+}
+
+/* v4.0.0 ⑨: the name alone is struck through; 已去掉 stands by it. */
+.data-table th.is-dropped .data-dropped-name {
+  text-decoration: line-through;
+}
+
+.data-table thead th:not(.data-line-head) {
+  cursor: pointer;
+}
+
+.data-table thead th:not(.data-line-head):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* The field table: the note by a removed column's gray select. */
+.schema-dropped-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* The row menu, under its row cell (placeDataRowMenu()), as the change list looks. */
+.data-row-menu {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 48px));
+  padding: 4px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.data-row-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.data-row-menu-item:hover,
+.data-row-menu-item:focus-visible {
+  background: var(--fill);
+}
+
+.data-row-menu-note {
+  margin: 0;
+  padding: 0 8px 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 /* Quality subsection notes: the first line, then 展开 / 收起 (the whole text stays in the page). */
@@ -3862,6 +4129,20 @@ select:hover {
   min-width: 164px;
 }
 
+/* v4.0.0 ⑧: the cleaned table's two buttons, the change list's link under them. */
+.cleaned-export-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.cleaned-export-actions .text-button {
+  min-width: 0;
+}
+
+#exportCleanedXlsxAnyway {
+  margin-top: 8px;
+}
+
 .standardize-gate {
   margin-top: 6px;
   color: var(--warning);
@@ -3995,6 +4276,58 @@ select:hover {
 
 .hidden {
   display: none !important;
+}
+
+/* v4.0.0 ⑩: the dialog before another file replaces changes not exported, over the whole page (the
+   rest of the page inert while it is open). */
+.leave-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(28, 28, 30, 0.32);
+}
+
+.leave-dialog-box {
+  width: min(460px, 100%);
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow: 0 0 0 1px rgba(28, 28, 30, 0.08);
+}
+
+.leave-dialog-text {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.leave-dialog-message {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+}
+
+.leave-dialog-message:empty {
+  display: none;
+}
+
+.leave-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* A phone: the three buttons one under another. */
+@media (max-width: 480px) {
+  .leave-dialog-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 button:focus-visible,
@@ -4442,6 +4775,10 @@ select:focus-visible,
 @media print {
   body {
     background: #fff;
+  }
+
+  .leave-dialog {
+    display: none !important;
   }
 
   .module-stage .module-off {

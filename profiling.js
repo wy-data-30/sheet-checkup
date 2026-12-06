@@ -12,7 +12,10 @@ const FIELD_TYPE_LABELS = Object.freeze({
 });
 
 // confirmedKeys: placeholder keys of this field that count as missing.
-function buildColumnProfile(field, rows, numberFormatHint = "", confirmedKeys = []) {
+// v4.0.0 (D4): fixedDateOrder, the order a date column had at import ("dmy", "mdy", "none", "conflict"),
+// is kept instead of the evidence of the rows now; "" (the import, a column that was no date column)
+// infers it as before.
+function buildColumnProfile(field, rows, numberFormatHint = "", confirmedKeys = [], fixedDateOrder = "") {
   const values = rows.map((row) => row[field]);
   const nonMissingValues = values.filter((value) => !isMissingOrConfirmed(value, confirmedKeys));
   const total = rows.length;
@@ -40,7 +43,7 @@ function buildColumnProfile(field, rows, numberFormatHint = "", confirmedKeys = 
     numericValues.push(number);
     if (parseNumber !== toPlainNumber && toPlainNumber(value) === null) addNumberReading(numberReadings, value, numberStrategy);
   });
-  const dateStrategy = buildDateStrategy(field, nonMissingValues);
+  const dateStrategy = buildDateStrategy(field, nonMissingValues, fixedDateOrder);
   const dateValues = [];
   nonMissingValues.forEach((value) => {
     const date = toDate(value, dateStrategy);
@@ -212,7 +215,7 @@ function isYearFieldName(field) {
     || /(^|[_\-\s])(year|fiscal_year|calendar_year|school_year|yr|fy)([_\-\s]|$)/i.test(name);
 }
 
-function buildDateStrategy(field, values) {
+function buildDateStrategy(field, values, fixedOrder = "") {
   let dmyEvidence = 0;
   let mdyEvidence = 0;
   let yearOnlyCount = 0;
@@ -235,6 +238,11 @@ function buildDateStrategy(field, values) {
   if (dmyEvidence && mdyEvidence) order = "conflict";
   else if (dmyEvidence) order = "dmy";
   else if (mdyEvidence) order = "mdy";
+  // v4.0.0 (D4): the order of the import, kept; the evidence still counts the rows now. Marked only
+  // when it differs from the one the values now give: a value read the other way round is evidence
+  // for that order, so where none is, the strategy (and every date read with it) is as before.
+  const keptOrder = Boolean(fixedOrder) && fixedOrder !== order;
+  if (keptOrder) order = fixedOrder;
 
   const allowYearOnly = isYearFieldName(field)
     && values.length > 0
@@ -245,7 +253,8 @@ function buildDateStrategy(field, values) {
     allowYearOnly,
     granularity: allowYearOnly ? "year" : "day",
     dmyEvidence,
-    mdyEvidence
+    mdyEvidence,
+    ...(keptOrder ? { keptOrder: true } : {})
   };
 }
 

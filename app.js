@@ -18,6 +18,46 @@ const state = {
   // What the last setRowExclusion() did, for its message: { kind, on, rows, changed, before,
   // after }, or null.
   lastExclusion: null,
+  // v4.0.0: the editing layer (edits.js). baseRows: the rows as imported, never changed; state.rows is
+  // the edited table. cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
+  // differ from the import); deletedRows, droppedFields: Sets; userExcluded: the rows the user asked to
+  // leave out, by kind; editSteps / editPosition: the steps and how many are in effect (editStepSerial
+  // numbers them); dataVersion / columnVersions: +1 per step, undo or redo; baseDateOrders: each date
+  // column's day / month order at import (D4); recheckPending: null (changes waiting, v4.0.0 ⑦);
+  // checkedSteps: the step ids in effect at the last check; exportedFingerprint: at the last export of
+  // the cleaned table; sourceColumns: for v4.3.0. resetEditState() clears them, every commit replaces them.
+  baseRows: [],
+  baseParseWarnings: [],
+  cellEdits: new Map(),
+  deletedRows: new Set(),
+  droppedFields: new Set(),
+  userExcluded: { suspectedTotal: new Set(), duplicateRows: new Set() },
+  editSteps: [],
+  editPosition: 0,
+  editStepSerial: 0,
+  dataVersion: 0,
+  columnVersions: new Map(),
+  baseDateOrders: Object.create(null),
+  recheckPending: null,
+  checkedSteps: "",
+  exportedFingerprint: null,
+  sourceColumns: null,
+  sourceHasFormulaErrors: false,
+  dateCellFields: new Set(),
+  excludedAgain: null,
+  // v4.0.0 ③: the 数据 module's selected cell and open editor, the line over its table (what the last
+  // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
+  dataCell: null,
+  dataCellEdit: null,
+  dataEditNotice: null,
+  dataJumpStepTaken: false,
+  // ⑤: the row (index into state.rows) whose menu is open, or null; a press on a row cell that already
+  // opened its menu (the editor was open), so the click that follows does not close it again.
+  dataRowMenu: null,
+  dataRowMenuTaken: false,
+  // ⑥: the column (position in state.fields) whose menu is open, or null; taken as the row's.
+  dataColumnMenu: null,
+  dataColumnMenuTaken: false,
   filteredRows: null,
   filterSourceRows: null,
   fields: [],
@@ -203,6 +243,14 @@ const dom = {
   sidebarHeaderValue: document.getElementById("sidebarHeaderValue"),
   sidebarPlaceholderRow: document.getElementById("sidebarPlaceholderRow"),
   sidebarPlaceholderValue: document.getElementById("sidebarPlaceholderValue"),
+  sidebarChangesRow: document.getElementById("sidebarChangesRow"),
+  sidebarChangesValue: document.getElementById("sidebarChangesValue"),
+  leaveDialog: document.getElementById("leaveDialog"),
+  leaveDialogText: document.getElementById("leaveDialogText"),
+  leaveDialogMessage: document.getElementById("leaveDialogMessage"),
+  leaveDialogExport: document.getElementById("leaveDialogExport"),
+  leaveDialogContinue: document.getElementById("leaveDialogContinue"),
+  leaveDialogCancel: document.getElementById("leaveDialogCancel"),
   globalFilterStatus: document.getElementById("globalFilterStatus"),
   globalFilterSummary: document.getElementById("globalFilterSummary"),
   globalClearFilters: document.getElementById("globalClearFilters"),
@@ -235,6 +283,29 @@ const dom = {
   dataGoToAfter: document.getElementById("dataGoToAfter"),
   dataGoToButton: document.getElementById("dataGoToButton"),
   dataGoToMessage: document.getElementById("dataGoToMessage"),
+  // v4.0.0 ④: the module (its keys), undo, redo, the changes' button and their list.
+  dataSection: document.getElementById("dataSection"),
+  dataUndo: document.getElementById("dataUndo"),
+  dataRedo: document.getElementById("dataRedo"),
+  dataChanges: document.getElementById("dataChanges"),
+  dataChangeList: document.getElementById("dataChangeList"),
+  dataChangeItems: document.getElementById("dataChangeItems"),
+  // ⑧: 导出整理好的表 on the bar, 导出改动清单 under the list.
+  dataExportCleaned: document.getElementById("dataExportCleaned"),
+  dataChangeExport: document.getElementById("dataChangeExport"),
+  // ⑤: a row's menu, its item and its note.
+  dataRowMenu: document.getElementById("dataRowMenu"),
+  dataRowMenuAction: document.getElementById("dataRowMenuAction"),
+  dataRowMenuNote: document.getElementById("dataRowMenuNote"),
+  // ⑥: a column name's menu, its item and its note; the bar's 去掉这一列.
+  dataColumnMenu: document.getElementById("dataColumnMenu"),
+  dataColumnMenuAction: document.getElementById("dataColumnMenuAction"),
+  dataColumnMenuNote: document.getElementById("dataColumnMenuNote"),
+  dataRecheck: document.getElementById("dataRecheck"),
+  dataRecheckText: document.getElementById("dataRecheckText"),
+  dataRecheckButton: document.getElementById("dataRecheckButton"),
+  dataRecheckMessage: document.getElementById("dataRecheckMessage"),
+  dataJumpDropColumn: document.getElementById("dataJumpDropColumn"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
   dataJumpKind: document.getElementById("dataJumpKind"),
@@ -252,6 +323,13 @@ const dom = {
   dataJumpMessage: document.getElementById("dataJumpMessage"),
   dataJumpLive: document.getElementById("dataJumpLive"),
   dataTableWrap: document.getElementById("dataTableWrap"),
+  // v4.0.0 ③: the line over the table, a refusal or the editor's keys, the selected cell's input and
+  // the editor (both wait in their holder while no cell of the page drawn is selected).
+  dataEditNotice: document.getElementById("dataEditNotice"),
+  dataEditMessage: document.getElementById("dataEditMessage"),
+  dataCellHolder: document.getElementById("dataCellHolder"),
+  dataCellInput: document.getElementById("dataCellInput"),
+  dataCellEditor: document.getElementById("dataCellEditor"),
   dataTable: document.getElementById("dataTable"),
   dataPageInfo: document.getElementById("dataPageInfo"),
   dataFirstPage: document.getElementById("dataFirstPage"),
@@ -379,6 +457,16 @@ const dom = {
   dataExportOriginalAfter: document.getElementById("dataExportOriginalAfter"),
   dataExportExcludedNote: document.getElementById("dataExportExcludedNote"),
   exportFilteredCsv: document.getElementById("exportFilteredCsv"),
+  // v4.0.0 ⑧: the cleaned table's option and the change list's link.
+  cleanedExportTitle: document.getElementById("cleanedExportTitle"),
+  cleanedExportBefore: document.getElementById("cleanedExportBefore"),
+  cleanedExportCount: document.getElementById("cleanedExportCount"),
+  cleanedExportAfter: document.getElementById("cleanedExportAfter"),
+  cleanedExportNote: document.getElementById("cleanedExportNote"),
+  exportCleanedCsv: document.getElementById("exportCleanedCsv"),
+  exportCleanedXlsx: document.getElementById("exportCleanedXlsx"),
+  exportCleanedXlsxAnyway: document.getElementById("exportCleanedXlsxAnyway"),
+  exportEditChanges: document.getElementById("exportEditChanges"),
   dataExportStatus: document.getElementById("dataExportStatus"),
   checkStandardizedExport: document.getElementById("checkStandardizedExport"),
   standardizedExportGate: document.getElementById("standardizedExportGate"),
@@ -427,6 +515,141 @@ function setImportBusy(isBusy) {
   dom.confirmSheetSelection.disabled = isBusy;
   dom.dropZone.setAttribute("aria-busy", String(isBusy));
   syncLanguageSwitches();
+  // ⑩: an import began or ended while the dialog is open: it is closed and the question asked again.
+  checkLeaveDialog();
+}
+
+// ---- ⑩ (spec 5.5; R9, R34, R35): changes not exported, before another file or leaving the page ----
+// The open dialog: null, or { key (the import it was asked about), resolve, opener, inerted }. Not in
+// state: it outlives an import (resetAnalysisState()), and it holds no sentence.
+let leaveDialog = null;
+// After 先导出整理好的表, how long 已开始下载 shows before the import goes on.
+const LEAVE_EXPORT_PAUSE_MS = 800;
+
+function readLeaveDialogKey() {
+  return { importId: state.activeImportId, base: state.baseRows, kept: state.keptExcel };
+}
+
+function isLeaveDialogOpen() {
+  return Boolean(leaveDialog);
+}
+
+// Resolves true to go on (exported, or 不要了，继续), false on 取消. Without changes not exported, true
+// at once and no dialog; while one is open, false (one question at a time).
+function askBeforeReplacing() {
+  if (!hasUnexportedChanges()) return Promise.resolve(true);
+  if (leaveDialog) return Promise.resolve(false);
+  return new Promise((resolve) => openLeaveDialog(resolve));
+}
+
+function openLeaveDialog(resolve) {
+  const opener = document.activeElement || null;
+  // The whole page inert but the dialog; an element inert already (a module not shown) is left as it is.
+  const inerted = Array.from(document.body.children || []).filter((element) => element !== dom.leaveDialog && element.tagName !== "SCRIPT" && !element.inert);
+  inerted.forEach((element) => { element.inert = true; });
+  leaveDialog = { key: readLeaveDialogKey(), resolve, opener, inerted };
+  dom.leaveDialogText.textContent = formatLeaveWarning(countTableChanges());
+  dom.leaveDialogMessage.textContent = "";
+  [dom.leaveDialogExport, dom.leaveDialogContinue, dom.leaveDialogCancel].forEach((button) => { button.disabled = false; });
+  dom.leaveDialog.classList.remove("hidden");
+  dom.leaveDialogExport.focus();
+}
+
+// Closes the dialog; answer: true or false for its promise, null to give none (asked again).
+function closeLeaveDialog(answer) {
+  const open = leaveDialog;
+  if (!open) return null;
+  leaveDialog = null;
+  open.inerted.forEach((element) => { element.inert = false; });
+  dom.leaveDialog.classList.add("hidden");
+  dom.leaveDialogText.textContent = "";
+  dom.leaveDialogMessage.textContent = "";
+  if (answer === false && open.opener && typeof open.opener.focus === "function") open.opener.focus();
+  if (answer !== null) open.resolve(answer);
+  return open;
+}
+
+// The import state changed while the dialog was open (another import began or ended): closed, then
+// the same question again, for the same promise. Returns whether it did.
+function checkLeaveDialog() {
+  if (!leaveDialog) return false;
+  const key = leaveDialog.key;
+  if (key.importId === state.activeImportId && key.base === state.baseRows && key.kept === state.keptExcel) return false;
+  const open = closeLeaveDialog(null);
+  askBeforeReplacing().then(open.resolve);
+  return true;
+}
+
+function answerLeaveDialog(goOn) {
+  if (!leaveDialog || checkLeaveDialog()) return;
+  closeLeaveDialog(goOn);
+}
+
+// 先导出整理好的表: the cleaned table as CSV (the changes waiting checked first, as printing does), then
+// 已开始下载 and the import goes on. Not exported (every column removed, or the export failed): said, and
+// the dialog stays.
+function exportBeforeLeaving() {
+  if (!leaveDialog || checkLeaveDialog()) return;
+  if (state.recheckPending) recheckPendingChanges();
+  exportCleanedTable("csv");
+  if (hasUnexportedChanges()) {
+    dom.leaveDialogMessage.textContent = Lpick(LEAVE_EXPORT_FAILED);
+    return;
+  }
+  dom.leaveDialogMessage.textContent = Lpick(LEAVE_EXPORT_STARTED);
+  [dom.leaveDialogExport, dom.leaveDialogContinue, dom.leaveDialogCancel].forEach((button) => { button.disabled = true; });
+  const open = leaveDialog;
+  setTimeout(() => {
+    if (leaveDialog === open) closeLeaveDialog(true);
+  }, LEAVE_EXPORT_PAUSE_MS);
+}
+
+// Esc is 取消; Tab and Shift+Tab go round the dialog's buttons (from outside it, to its first). Taken
+// on the whole page (window, capturing) before anything else, as a click behind the dialog moves the focus out of it.
+function handleLeaveDialogKeydown(event) {
+  if (!leaveDialog) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation?.();
+    answerLeaveDialog(false);
+    return;
+  }
+  if (event.key !== "Tab") return;
+  event.stopPropagation?.();
+  const buttons = [dom.leaveDialogExport, dom.leaveDialogContinue, dom.leaveDialogCancel].filter((button) => !button.disabled);
+  if (!buttons.length) {
+    event.preventDefault();
+    return;
+  }
+  const at = buttons.indexOf(document.activeElement);
+  const next = event.shiftKey ? (at <= 0 ? buttons.length - 1 : at - 1) : (at < 0 || at === buttons.length - 1 ? 0 : at + 1);
+  event.preventDefault();
+  buttons[next].focus();
+}
+
+function showLeaveDialogFirst() {
+  dom.leaveDialogMessage.textContent = Lpick(LEAVE_DIALOG_FIRST);
+}
+
+// A file dragged over the page while the dialog is open: not opened by the browser, and said.
+function handleDialogFileDrag(event) {
+  if (!leaveDialog) return;
+  event.preventDefault();
+  if (event.type === "drop") showLeaveDialogFirst();
+}
+
+// Leaving the page (closing, reloading, another address) with changes not exported: the browser's
+// own question. Not in an automated browser (the headless checks), where nobody could answer it.
+function handleBeforeUnload(event) {
+  if (isAutomatedBrowser() || !hasUnexportedChanges()) return undefined;
+  event.preventDefault();
+  event.returnValue = "";
+  return "";
+}
+
+function isAutomatedBrowser() {
+  if (typeof navigator === "undefined") return false;
+  return navigator.webdriver === true || /Headless/.test(String(navigator.userAgent || ""));
 }
 
 // ---- Interface language (v3.2.0) ----
@@ -515,8 +738,7 @@ function rerenderForLanguage() {
   rewriteStatusMessage();
   rewriteLanguageTexts();
   if (!state.rows.length || !state.analysisCompletedAt) return;
-  const selects = [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate, dom.v2MetricField, dom.v2GroupField, dom.v2AggregateMethod, dom.v2DateField];
-  const chosen = selects.map((select) => select.value);
+  const chosen = saveChartSelections();
   const problemPage = state.problemView ? state.problemView.page : null;
 
   renderOverview();
@@ -529,6 +751,7 @@ function rerenderForLanguage() {
   // v3.5.0: the bar's words only (its categories were listed again just now); no place is taken again.
   if (state.dataJump) state.dataJump.notes = null;
   renderDataJump();
+  renderDataRecheck();
   // renderQuality() lists the open category again (refreshProblemView()) and goes to page 1.
   if (state.problemView && problemPage !== null) {
     state.problemView.page = problemPage;
@@ -536,8 +759,8 @@ function rerenderForLanguage() {
   }
   renderNumericStats();
   renderCategoryStats();
-  populateControls({ keepChartSelections: true });
-  selects.forEach((select, index) => { select.value = chosen[index]; });
+  populateControls({ keepChartSelections: true, rowsWithData: getIncludedRows() });
+  restoreChartSelections(chosen);
   refreshCharts();
   renderCategoryInsight();
   state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
@@ -625,6 +848,8 @@ function announceLanguageSwitch() {
 // The switch: the other language, written into the address as ?lang= (the #module stays).
 function switchInterfaceLanguage() {
   if (isLanguageSwitchLocked()) return;
+  // v4.0.0 ③: an open editor's text is kept before the words change.
+  finishDataCellEdit();
   setInterfaceLanguage(currentLanguage === "en" ? "zh" : "en");
   announceLanguageSwitch();
   if (window.location && window.history && typeof URL === "function") {
@@ -702,6 +927,10 @@ function renderSidebar() {
   const confirmedCount = Object.values(state.placeholderConfirmations).reduce((sum, keys) => sum + keys.length, 0);
   dom.sidebarPlaceholderRow.classList.toggle("hidden", confirmedCount === 0);
   dom.sidebarPlaceholderValue.textContent = confirmedCount ? L(`${formatInteger(confirmedCount)} 处`, formatInteger(confirmedCount)) : "";
+  // ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar.
+  const changeCount = state.rows.length ? countTableChanges() : 0;
+  dom.sidebarChangesRow.classList.toggle("hidden", changeCount === 0);
+  dom.sidebarChangesValue.textContent = changeCount ? formatSidebarTableChanges(changeCount) : "";
   renderSheetSwitches();
 }
 
@@ -744,7 +973,13 @@ function handleSheetSwitchClick(event, place) {
   const button = event.target.closest?.("[data-sheet-index]");
   if (!button || !state.keptExcel) return undefined;
   const sheetName = state.keptExcel.sheetNames[Number(button.dataset.sheetIndex)];
-  return sheetName === undefined ? undefined : switchExcelSheet(sheetName, place);
+  if (sheetName === undefined) return undefined;
+  // ⑩ (R9): switchExcelSheet()'s early returns first; then, with changes not exported, the dialog, and
+  // back from it the switch only for the same file still.
+  if (!canSwitchExcelSheet(sheetName) || !hasUnexportedChanges()) return switchExcelSheet(sheetName, place);
+  const kept = state.keptExcel;
+  const importId = state.activeImportId;
+  return askBeforeReplacing().then((goOn) => (goOn && state.keptExcel === kept && state.activeImportId === importId ? switchExcelSheet(sheetName, place) : undefined));
 }
 
 // Escape closes an open list and gives the focus back to its button. It stops there, so the
@@ -886,6 +1121,25 @@ function refreshFormatConsistency() {
   state.lookAlikes = buildLookAlikeSummary(state.rows, state.profiles, state.formatScans);
 }
 
+// v4.0.0 ①b: the scans of whole rows (repeated rows, total labels, the formula error summary), from
+// state.rows and state.fields. The import calls it once; the edited table (②b) calls it again. The
+// formula errors are summed only when the import had any (state.sourceHasFormulaErrors).
+function refreshRowScans() {
+  const rows = state.rows;
+  const fields = state.fields;
+  const duplicateRowGroups = [];
+  state.duplicateRows = countDuplicateRows(rows, fields, duplicateRowGroups);
+  state.duplicateRowGroups = duplicateRowGroups;
+  // v4.0.0 (D1): a deleted row is in no group; a group left with one row is none.
+  const deleted = getAppliedDeletedRows();
+  if (deleted.size) {
+    state.duplicateRowGroups = duplicateRowGroups.map((group) => group.filter((index) => !deleted.has(index))).filter((group) => group.length > 1).sort((a, b) => a[0] - b[0]);
+    state.duplicateRows = state.duplicateRowGroups.reduce((sum, group) => sum + group.length - 1, 0);
+  }
+  state.totalLabelRows = findTotalLabelRows(rows, fields);
+  state.formulaErrors = state.sourceHasFormulaErrors ? buildFormulaErrorSummary(rows, fields, (row) => state.sourceFormulaErrors.get(row), getSourceRowNumber) : [];
+}
+
 // headerDetection is { headerRowNumber, skippedRows: [{ rowNumber, cells }] } from the
 // importer when title rows were skipped above the header, otherwise null.
 // rowNumbers[i] is the file row of rows[i]; null when the import could not tell.
@@ -961,23 +1215,21 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.fieldTypeDrafts = Object.fromEntries(
     state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])
   );
-  const duplicateRowGroups = [];
-  state.duplicateRows = countDuplicateRows(rows, fields, duplicateRowGroups);
-  state.duplicateRowGroups = duplicateRowGroups;
+  // v4.0.0: the rows as imported, for the editing layer (edits.js).
+  initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
+  refreshRowScans();
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
   state.qualityLayer = null;
   state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
   state.placeholders = buildPlaceholderSummary(rows, fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
-  state.totalLabelRows = findTotalLabelRows(rows, fields);
   const totalCheck = checkSuspectedTotals(rows, fields, state.profiles, getSourceRowNumber, state.totalLabelRows);
   state.suspectedTotals = totalCheck.totals;
   state.suspectedTotalLabelCount = totalCheck.labelRowCount;
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
-  state.formulaErrors = hasFormulaErrors ? buildFormulaErrorSummary(rows, fields, (row) => state.sourceFormulaErrors.get(row), getSourceRowNumber) : [];
   refreshFormatConsistency();
-  state.totalMissing = state.profiles.reduce((sum, profile) => sum + profile.missingCount, 0);
+  state.totalMissing = sumCountedMissing(state.profiles);
   // No filter yet: the analysis rows are the original rows, so one calculation serves both.
   // The two share one array; nothing may modify it in place.
   state.qualitySortedNumbers = new WeakMap();
@@ -1554,7 +1806,7 @@ function buildCheckupOtherData() {
   });
   // 整列为空 and 空值 (the blanks of the other columns), as the quality page counts them.
   const emptyFields = qualityProfiles.filter((profile) => profile.typeKey !== "ignore" && rowTotal > 0 && profile.missingCount === rowTotal).map((profile) => profile.field);
-  const blankProfiles = qualityProfiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field));
+  const blankProfiles = qualityProfiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field) && !isFieldDropped(profile.field));
   const blankCount = blankProfiles.reduce((sum, profile) => sum + profile.missingCount, 0);
   if (emptyFields.length) findings.push({ kind: "emptyColumns", fields: emptyFields, rows: rowTotal, blanksBelow: blankCount > 0 });
   if (blankCount) {
@@ -1636,6 +1888,7 @@ function buildCheckupCheckedData(summary) {
   const active = state.profiles.filter((profile) => profile.typeKey !== "ignore");
   return {
     excluded: countExcludedRows(),
+    deleted: countDeletedRows(),
     numeric: active.filter((profile) => profile.typeKey === "numeric").length,
     dates: active.filter((profile) => profile.typeKey === "date").map((profile) => ({
       field: profile.field,
@@ -1729,8 +1982,14 @@ function buildCheckupHandledData() {
 
 function renderCheckupHandled(summary) {
   const items = summary && state.checkupHandled ? formatCheckupHandledItems(state.checkupHandled) : [];
-  dom.checkupHandledSection.classList.toggle("hidden", !items.length);
-  dom.checkupHandled.innerHTML = items.map((item) => {
+  // ⑨ (spec 5.3): the 数据 module's changes on top, with 查看改动; none without a change.
+  const changes = summary && state.rows.length ? describeCheckedTableChanges() : { count: 0 };
+  dom.checkupHandledSection.classList.toggle("hidden", !items.length && !changes.count);
+  const changesItem = changes.count
+    ? `<li class="checkup-handled-item"><span class="checkup-check" aria-hidden="true"></span><span class="checkup-handled-text"><b>${escapeHtml(formatCheckupTableChanges(changes))}</b></span>`
+      + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-changes="open">${escapeHtml(Lpick(CHECKUP_SEE_CHANGES))}</button></li>`
+    : "";
+  dom.checkupHandled.innerHTML = changesItem + items.map((item) => {
     const label = item.kind === "placeholder" ? formatCheckupTreatUndoLabel(state.checkupHandled.placeholder.count) : exclusionUndoLabel(item.kind);
     return `<li class="checkup-handled-item"><span class="checkup-check" aria-hidden="true"></span><span class="checkup-handled-text"><b>${escapeHtml(item.title)}</b><span class="checkup-handled-note">${escapeHtml(item.note)}</span></span>`
       + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-undo="${item.kind}" aria-label="${escapeHtml(label)}">${escapeHtml(L("撤销", "Undo"))}</button></li>`;
@@ -1815,11 +2074,23 @@ function exportCheckupReport() {
 
 // 已处理's 撤销 (bound in script.js).
 function handleCheckupHandledClick(event) {
-  const button = event.target.closest("button[data-checkup-undo]");
+  const button = event.target.closest("button[data-checkup-undo], button[data-checkup-changes]");
   if (!button) return;
+  // ⑨: 查看改动 (the first line's button).
+  if (button.dataset.checkupChanges !== undefined) {
+    openDataChangesFromCheckup();
+    return;
+  }
   const kind = button.dataset.checkupUndo;
   if (kind === "placeholder") setCheckupConfirmations({}, countTreatedCells(), false);
   else setCheckupExclusion(kind, false);
+}
+
+// ⑨: 查看改动 opens the 数据 module with the list of the changes open.
+function openDataChangesFromCheckup() {
+  showModule("dataSection");
+  if (document.body.dataset.module !== "dataSection") return;
+  toggleDataChangeList(true);
 }
 
 // 导出写法统一的表 (G6): the export module, then its check; when the gate refuses, the gate's own
@@ -2041,14 +2312,27 @@ function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
 // The rows the 数据 module shows: every row of the file, in file order, the rows left out too; no
 // filter. The one place it reads rows from (v4.0.0 will return the edited table here).
 function getDataAreaRows() {
-  return state.rows;
+  return getCurrentTable().rows;
 }
 
 // One cell of the 数据 table: data-row is the index into state.rows, data-col the field's position in
 // state.fields (never the field's name, which may hold quotes). The value as displayed everywhere.
-// mark: the classes of a place of the open bar, or "".
-function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "") {
-  return `<td data-row="${rowIndex}" data-col="${colIndex}"${mark ? ` class="${mark}"` : ""}>${escapeHtml(displayValue(value))}</td>`;
+// mark: the classes of a place of the open bar, or "". was (v4.0.0 ③): the text the cell had at import
+// when it was changed (a formula error's with its note), else undefined: a small blue triangle and
+// “原来是：…” (a blank one “（空值）”) on hover.
+function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "", was = undefined) {
+  const classes = [mark, was === undefined ? "" : "is-edited"].filter(Boolean).join(" ");
+  const title = was === undefined ? "" : ` title="${escapeHtml(formatDataCellWas(was))}"`;
+  return `<td data-row="${rowIndex}" data-col="${colIndex}"${classes ? ` class="${classes}"` : ""}${title}>${escapeHtml(displayValue(value))}</td>`;
+}
+
+// What a changed cell had at import, for its title: the text, “（空值）” for a blank, the error of a
+// formula error cell with “（公式错误）”.
+function describeDataCellOriginal(index, field) {
+  const errors = state.sourceFormulaErrors.get(state.baseRows[index]);
+  if (errors && errors[field]) return { text: String(errors[field]), formulaError: true };
+  const original = state.baseRows[index][field];
+  return { text: original === null || original === undefined ? "" : String(original), formulaError: false };
 }
 
 // One page of the file's rows, state.dataPage clamped. A row left out of the analysis stays in its
@@ -2058,12 +2342,25 @@ function renderDataArea() {
   const { page, pageCount, start, end } = getRowPage(rows.length, state.dataPage);
   state.dataPage = page;
   const excluded = getExcludedIndexSet();
-  dom.dataAreaNote.textContent = formatDataAreaNote(rows.length, excluded.size);
+  // ⑤: a deleted row is said and drawn as deleted, never as left out (a row both deleted and left out is
+  // deleted, spec 3.2).
+  const table = getCurrentTable();
+  let deletedCount = 0;
+  let excludedCount = 0;
+  excluded.forEach((index) => {
+    if (!table.isDeleted(index)) excludedCount += 1;
+  });
+  for (let index = 0; index < rows.length; index += 1) {
+    if (table.isDeleted(index)) deletedCount += 1;
+  }
+  dom.dataAreaNote.textContent = formatDataAreaNote(rows.length, excludedCount, deletedCount);
   [dom.dataGoToBefore.textContent, dom.dataGoToAfter.textContent] = Lpick(DATA_GO_TO_WORDS);
   dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length);
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
+  const deletedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
+  const droppedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>`;
   const body = [];
   const jump = state.dataJump;
   const current = jump ? jump.items[jump.position] : null;
@@ -2071,21 +2368,60 @@ function renderDataArea() {
   const currentColumn = jump && jump.columns ? jump.columns[jump.position] : undefined;
   // The kind picks the color of the places (style.css), the dot's of the bar and the card.
   dom.dataTable.dataset.kind = jump ? dataJumpKind(jump) : "";
+  const dropped = new Set(fields.filter((field) => table.isDropped(field)));
   for (let index = start; index < Math.min(end, rows.length); index += 1) {
     const row = rows[index];
     const line = getSourceRowNumber(row);
-    const isExcluded = excluded.has(index);
+    const isDeleted = table.isDeleted(index);
+    const isExcluded = !isDeleted && excluded.has(index);
     // The open bar's places: whole rows (null) or fields; the place it is on has an outline.
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
-    const classes = [isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
-    const markOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field))).join("")}</tr>`);
+    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    const placeOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
+    // ⑥: a removed column's cells are striped (is-dropped) and cannot be changed.
+    const markOf = (field) => [placeOf(field), dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
+    // v4.0.0 ③: a changed cell says what it was.
+    const edited = state.cellEdits.get(index);
+    const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field))).join("")}</tr>`);
   }
-  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => `<th${field === currentColumn ? ' class="is-current-column"' : ""}>${escapeHtml(field)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+  // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
+  // into the new ones, with the focus they had.
+  const focused = document.activeElement;
+  const hadFocus = Boolean(focused) && (focused === dom.dataCellInput || focused === dom.dataCellEditor);
+  dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => {
+    const classes = [field === currentColumn ? "is-current-column" : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
+    // ⑨: a removed column's struck-through name and 已去掉 by it, like 已删除 by a deleted row's number.
+    return dropped.has(field)
+      ? `<th class="${classes}"><span class="data-dropped-name">${escapeHtml(field)}</span>${droppedTag}</th>`
+      : `<th${classes ? ` class="${classes}"` : ""}>${escapeHtml(field)}</th>`;
+  }).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+  paintDataCellSelection({ focus: hadFocus });
+  renderDataEditNotice();
+  renderDataEditBar();
+  // ⑤: the row cells open the row's menu; an open menu follows its row (drawn again, or closed when the
+  // row is not on this page).
+  markDataLineCells();
+  if (state.dataRowMenu !== null) {
+    if (getDataLineCell(state.dataRowMenu)) {
+      renderDataRowMenu();
+      placeDataRowMenu();
+    } else closeDataRowMenu({ focus: false });
+  }
+  // ⑥: the column names open the column's menu; an open one follows its column.
+  markDataHeadCells();
+  if (state.dataColumnMenu !== null) {
+    if (getDataHeadCell(state.dataColumnMenu)) {
+      renderDataColumnMenu();
+      placeDataColumnMenu();
+    } else closeDataColumnMenu({ focus: false });
+  }
 }
 
 function goToDataPage(action) {
+  // v4.0.0 ③: another page keeps an open editor's text.
+  finishDataCellEdit();
   const { page, pageCount } = getRowPage(getDataAreaRows().length, state.dataPage);
   state.dataPage = movePage(action, page, pageCount);
   renderDataArea();
@@ -2137,6 +2473,788 @@ function clearDataGoTo() {
   setDataGoToMessage("");
 }
 
+// ---- v4.0.0 ③: changing cells in the 数据 module (spec 5.1, R23, R27, R31) ----
+// state.dataCell: the selected cell { row, col } (row: index into state.rows, col: the field's
+// position), or null. state.dataCellEdit: the open editor { row, col, field, start }, or null. The
+// selected cell holds #dataCellInput, an input no one sees that takes the keys and an IME's
+// composition (R27); typing there opens #dataCellEditor in the cell.
+
+function getDataCellElement(row, col) {
+  return dom.dataTable.querySelector?.(`td[data-row="${row}"][data-col="${col}"]`) || null;
+}
+
+// The selection on the page drawn: the cell's outline, the input or the open editor in it. Off the
+// page (or none), the two wait in their holder.
+function paintDataCellSelection({ focus = false } = {}) {
+  dom.dataTable.querySelectorAll?.("td.is-selected").forEach((cell) => cell.classList.remove("is-selected"));
+  const at = state.dataCell;
+  const cell = at ? getDataCellElement(at.row, at.col) : null;
+  if (!cell) {
+    dom.dataCellHolder.append?.(dom.dataCellInput, dom.dataCellEditor);
+    return;
+  }
+  cell.classList.add("is-selected");
+  const edit = state.dataCellEdit;
+  if (edit && edit.row === at.row && edit.col === at.col) {
+    dom.dataCellHolder.append?.(dom.dataCellInput);
+    // The cell keeps the width it had with its text and the editor takes its inner width, both in px
+    // (a percentage would still widen the column): the column does not move.
+    const width = cell.getBoundingClientRect ? cell.getBoundingClientRect().width : cell.offsetWidth;
+    if (width && cell.style) {
+      const style = typeof getComputedStyle === "function" ? getComputedStyle(cell) : null;
+      const sides = style ? ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0) : 0;
+      const inner = width - sides;
+      cell.style.width = cell.style.minWidth = cell.style.maxWidth = `${width}px`;
+      if (dom.dataCellEditor.style) dom.dataCellEditor.style.width = `${Math.max(0, inner)}px`;
+    }
+    cell.textContent = "";
+    cell.append?.(dom.dataCellEditor);
+    if (focus) dom.dataCellEditor.focus?.({ preventScroll: true });
+    return;
+  }
+  dom.dataCellHolder.append?.(dom.dataCellEditor);
+  cell.append?.(dom.dataCellInput);
+  const row = getDataAreaRows()[at.row];
+  dom.dataCellInput.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(row), state.fields[at.col], displayValue(row[state.fields[at.col]])));
+  if (focus) dom.dataCellInput.focus?.({ preventScroll: true });
+}
+
+// Selects a cell (clamped to the table), on its page, in view; focus: the input takes the focus.
+function selectDataCell(row, col, { focus = true } = {}) {
+  const rows = getDataAreaRows();
+  if (!rows.length || !state.fields.length) return;
+  const at = { row: Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(state.fields.length - 1, col)) };
+  state.dataCell = at;
+  const page = Math.floor(at.row / ROW_TABLE_PAGE_SIZE) + 1;
+  if (page !== state.dataPage) {
+    state.dataPage = page;
+    renderDataArea();
+  }
+  paintDataCellSelection({ focus });
+  const cell = getDataCellElement(at.row, at.col);
+  if (!cell) return;
+  // The head and the row column stay over the cells (sticky): the box's scroll padding keeps the cell
+  // out from under them.
+  const head = dom.dataTable.tHead;
+  const line = cell.closest?.("tr")?.cells?.[0];
+  if (dom.dataTableWrap.style) dom.dataTableWrap.style.scrollPadding = `${head ? head.offsetHeight : 0}px 0 0 ${line ? line.offsetWidth : 0}px`;
+  cell.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
+}
+
+// Why a cell cannot be changed now, as a function of the language, or null: column drafts wait (the
+// words of ensureFieldConfigurationApplied(), here where the user is), the column was removed.
+function getDataCellRefusal(field) {
+  if (hasFieldConfigDraftChanges()) return () => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT);
+  if (state.droppedFields.has(field)) return () => formatDataCellDropped(field);
+  return null;
+}
+
+// Opens the editor on a cell: its text as it is (spaces at the ends kept), or typed (what was typed on
+// the selected cell, the editor then holds that), the caret at the end. Refused with a sentence in the
+// 数据 module.
+function startDataCellEdit(row, col, typed) {
+  const field = state.fields[col];
+  const rows = getDataAreaRows();
+  if (!rows[row] || field === undefined) return false;
+  const refusal = getDataCellRefusal(field);
+  if (refusal) {
+    setDataEditMessage(refusal, "warning");
+    return false;
+  }
+  if (state.dataCellEdit) finishDataCellEdit();
+  const value = rows[row][field];
+  const start = value === null || value === undefined ? "" : String(value);
+  state.dataCellEdit = { row, col, field, start };
+  dom.dataCellEditor.value = typed === undefined ? start : typed;
+  sizeDataCellEditor();
+  dom.dataCellEditor.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(rows[row]), field, null));
+  setDataEditMessage(() => formatDataEditHint(Boolean(state.dataJump && !state.dataJump.columns), /[\r\n]/.test(dom.dataCellEditor.value)));
+  selectDataCell(row, col, { focus: false });
+  paintDataCellSelection({ focus: true });
+  // The caret after the text, nothing selected: a key adds to the text, it never replaces it.
+  const end = dom.dataCellEditor.value.length;
+  dom.dataCellEditor.setSelectionRange?.(end, end);
+  return true;
+}
+
+// A text with a line break gets a box of as many lines (up to 6), else one line.
+function sizeDataCellEditor() {
+  const lines = String(dom.dataCellEditor.value).split(/\r\n|\r|\n/).length;
+  dom.dataCellEditor.rows = Math.min(6, lines);
+  dom.dataCellEditor.classList.toggle("is-multiline", lines > 1);
+}
+
+// Esc: the editor closes, nothing changes, the cell stays selected.
+function cancelDataCellEdit() {
+  const edit = state.dataCellEdit;
+  if (!edit) return;
+  state.dataCellEdit = null;
+  setDataEditMessage("");
+  renderDataArea();
+  selectDataCell(edit.row, edit.col);
+}
+
+// The editor's text as a change, then where the selection goes. how: "enter", "tab", "shifttab" or
+// "blur" (another cell clicked, a page, a module or the language changed: the text is kept). Text equal
+// to what the cell had is no step; ③b: a box of lines gives \r\n and \r as \n, so both are compared
+// with \n (a change is written with \n, as the export writes every line break). Returns the step or null.
+function commitDataCellEdit(how = "blur") {
+  const edit = state.dataCellEdit;
+  if (!edit) return null;
+  state.dataCellEdit = null;
+  setDataEditMessage("");
+  const value = String(dom.dataCellEditor.value);
+  const same = value.replace(/\r\n?/g, "\n") === edit.start.replace(/\r\n?/g, "\n");
+  const step = same ? null : applyTableStep({ kind: "cells", cells: [{ index: edit.row, field: edit.field, value }] });
+  if (!same && !step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+  renderDataArea();
+  if (how === "blur") return step;
+  if (how === "tab" || how === "shifttab") {
+    selectDataCell(edit.row, edit.col + (how === "tab" ? 1 : -1));
+    return step;
+  }
+  moveAfterDataCellEdit(edit.row, edit.col);
+  return step;
+}
+
+// Enter (spec 5.1, R31): with a bar over places, to the first place after the cell (the cell's own
+// place, still a problem, stays in the list behind); else, or with none after it, to the next row.
+function moveAfterDataCellEdit(row, col) {
+  const jump = state.dataJump;
+  if (jump && !jump.columns && jump.items.length) {
+    const columns = new Map(state.fields.map((field, column) => [field, column]));
+    const next = jump.items.findIndex((item) => item.index > row || (item.index === row && (columns.get(item.field) ?? -1) > col));
+    if (next >= 0) {
+      jump.position = next;
+      jump.wanted = next;
+      setDataJumpAnchor(jump);
+      locateDataJump();
+      return;
+    }
+  }
+  selectDataCell(row + 1, col);
+}
+
+// Any way out of the editor that keeps its text (a page, a module, the language): one call each.
+function finishDataCellEdit() {
+  return state.dataCellEdit ? commitDataCellEdit("blur") : null;
+}
+
+// Delete / Backspace on the selected cell: the cell blank, one step.
+function clearDataCell(row, col) {
+  const field = state.fields[col];
+  const refusal = getDataCellRefusal(field);
+  if (refusal) {
+    setDataEditMessage(refusal, "warning");
+    return null;
+  }
+  setDataEditMessage("");
+  const step = applyTableStep({ kind: "cells", cells: [{ index: row, field, value: "" }] });
+  selectDataCell(row, col);
+  return step;
+}
+
+function setDataEditMessage(message, tone = "") {
+  writeOneOffMessage(dom.dataEditMessage, "data-edit-message", message, tone);
+}
+
+// An IME is composing: Enter picks a word, Tab and Esc are its own (R23).
+function isComposingKey(event) {
+  return Boolean(event.isComposing) || event.keyCode === 229;
+}
+
+// Keys on the selected cell's input. Returns true when the key was taken.
+function handleDataCellInputKeydown(event) {
+  const at = state.dataCell;
+  if (!at || state.dataCellEdit || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+  const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
+  if (move) {
+    event.preventDefault();
+    selectDataCell(at.row + move[0], at.col + move[1]);
+    return true;
+  }
+  if (event.key === "Enter" || event.key === "F2") {
+    event.preventDefault();
+    startDataCellEdit(at.row, at.col);
+    return true;
+  }
+  if (event.key === "Delete" || event.key === "Backspace") {
+    event.preventDefault();
+    clearDataCell(at.row, at.col);
+    return true;
+  }
+  return false;
+}
+
+// What reached the input (typed, or what a composition ended with): the editor opens with it.
+function takeDataCellInput(text) {
+  const at = state.dataCell;
+  dom.dataCellInput.value = "";
+  if (!at || state.dataCellEdit || !text) return false;
+  return startDataCellEdit(at.row, at.col, text);
+}
+
+// Keys in the editor. Returns true when the key was taken.
+function handleDataCellEditorKeydown(event) {
+  if (!state.dataCellEdit || isComposingKey(event)) return false;
+  if (event.key === "Enter" && event.altKey) {
+    // R49: a line break in the cell (any box).
+    event.preventDefault();
+    const editor = dom.dataCellEditor;
+    if (editor.setRangeText) editor.setRangeText("\n", editor.selectionStart, editor.selectionEnd, "end");
+    else editor.value = `${editor.value}\n`;
+    sizeDataCellEditor();
+    return true;
+  }
+  if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    commitDataCellEdit("enter");
+    return true;
+  }
+  if (event.key === "Tab") {
+    event.preventDefault();
+    commitDataCellEdit(event.shiftKey ? "shifttab" : "tab");
+    return true;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    cancelDataCellEdit();
+    return true;
+  }
+  return false;
+}
+
+// A press on a cell (pointerdown, before any blur): an open editor elsewhere is done, the cell selected.
+function handleDataTablePointerDown(event) {
+  if (event.target.closest?.("#dataCellEditor")) return;
+  // ⑤: a press on a row cell while the editor is open: the row is taken now (the draw that ends the edit
+  // takes the cell away before its click), the change is done, then the row's menu opens as always.
+  state.dataRowMenuTaken = false;
+  const line = event.target.closest?.("td.data-line");
+  if (line && state.dataCellEdit) {
+    const index = getDataLineRow(line);
+    event.preventDefault();
+    finishDataCellEdit();
+    if (index !== null && openDataRowMenu(index)) state.dataRowMenuTaken = true;
+    return;
+  }
+  // ⑥: the same for a column name.
+  state.dataColumnMenuTaken = false;
+  const head = event.target.closest?.(DATA_HEAD_SELECTOR);
+  if (head && state.dataCellEdit) {
+    const column = getDataHeadColumn(head);
+    event.preventDefault();
+    finishDataCellEdit();
+    if (column !== null && openDataColumnMenu(column)) state.dataColumnMenuTaken = true;
+    return;
+  }
+  const cell = event.target.closest?.("td[data-row]");
+  if (!cell) return;
+  event.preventDefault();
+  finishDataCellEdit();
+  selectDataCell(Number(cell.dataset.row), Number(cell.dataset.col));
+}
+
+function handleDataTableDoubleClick(event) {
+  const cell = event.target.closest?.("td[data-row]");
+  if (!cell || event.target.closest?.("#dataCellEditor")) return;
+  startDataCellEdit(Number(cell.dataset.row), Number(cell.dataset.col));
+}
+
+// The editor lost the focus to anything else: its text is kept (a removal by a draw is not a blur).
+function handleDataCellEditorBlur() {
+  if (state.dataCellEdit && dom.dataCellEditor.isConnected !== false) commitDataCellEdit("blur");
+}
+
+// R31: 上一处 / 下一处 pressed while the editor is open: the change is done and the bar stays at the
+// place it is at after it; the click that follows takes no further step (stepDataJump()).
+function handleDataJumpStepPointerDown() {
+  if (!state.dataCellEdit) return;
+  commitDataCellEdit("blur");
+  state.dataJumpStepTaken = true;
+}
+
+// v4.0.0 ③ (spec 5.3): the line over the table says what the last change did: a column read another
+// way now; rows left out again (D2) with 仍要计入; after 仍要计入, the rows counted again.
+function renderDataEditNotice() {
+  const notice = state.dataEditNotice;
+  const parts = [];
+  if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading))}</span>`));
+  if (notice && notice.again) {
+    ["suspectedTotal", "duplicateRows"].forEach((kind) => {
+      const rows = state.excludedAgain && state.excludedAgain[kind];
+      if (!rows || !rows.length) return;
+      const lines = rows.map((index) => getSourceRowNumber(state.rows[index]));
+      parts.push(`<span>${escapeHtml(formatExcludedAgain(kind, lines))}</span> <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${kind}" data-exclusion-again="true">${escapeHtml(L("仍要计入", "Count them anyway"))}</button>`);
+    });
+  }
+  if (notice && notice.counted) parts.push(`<span>${escapeHtml(formatCountedAgain(notice.counted))}</span>`);
+  dom.dataEditNotice.innerHTML = parts.join(" ");
+  dom.dataEditNotice.classList.toggle("hidden", !parts.length);
+}
+
+// 仍要计入 on the line over the table: the rows of the kind counted again, said on the same line.
+function handleDataEditNoticeClick(event) {
+  const button = event.target.closest?.("button[data-exclusion-again]");
+  if (!button) return;
+  const kind = button.dataset.exclusionKind;
+  const done = countExcludedAgainAnyway(kind, (message, tone) => {
+    if (tone === "warning") setDataEditMessage(message, tone);
+  });
+  if (!done) return;
+  // countExcludedAgainAnyway() wrote the rows counted again into state.dataEditNotice.
+  renderDataEditNotice();
+  dom.dataTableWrap.focus?.();
+}
+
+// ---- v4.0.0 ④: undo, redo and the list of the changes (spec 5.1, R18, R41, R44) ----
+// How many changes the table has now, the N of “改动 N 处” (R18): the cells changed, the rows deleted,
+// the columns removed, as the change list will list them (⑧); the rows left out of the analysis have
+// their own undo and are not counted here.
+function countTableChanges() {
+  return describeTableChanges().count;
+}
+
+// ⑨: the changes by kind: { count, cells, rows, columns }.
+function describeTableChanges() {
+  let cells = 0;
+  state.cellEdits.forEach((edits) => {
+    cells += Object.keys(edits).length;
+  });
+  const rows = state.deletedRows.size;
+  const columns = state.droppedFields.size;
+  return { count: cells + rows + columns, cells, rows, columns };
+}
+
+// ⑨ with ⑦: the changes of the table the checks read: while changes wait, those of the last check (the
+// checkup's 已处理 and the report are of that table); the 数据 module's bar and the sidebar say the live ones.
+function describeCheckedTableChanges() {
+  return state.recheckPending ? state.recheckPending.changes : describeTableChanges();
+}
+
+// The bar on the 数据 module's first line, drawn with the table: undo and redo gray when there is
+// nothing to undo or redo; “改动 N 处 ›” only with a change. An open list is drawn again; with no
+// change it closes.
+function renderDataEditBar() {
+  dom.dataUndo.disabled = !state.editPosition;
+  dom.dataRedo.disabled = state.editPosition >= state.editSteps.length;
+  const count = countTableChanges();
+  dom.dataChanges.textContent = count ? formatDataChangeCount(count) : "";
+  dom.dataChanges.classList.toggle("hidden", !count);
+  if (!count) toggleDataChangeList(false);
+  else if (!dom.dataChangeList.classList.contains("hidden")) renderDataChangeList();
+}
+
+// A step as the list says it: one cell with what it showed before and after (the imported text when
+// the step has none), several cells by their number, rows by the first one's file row number, a column.
+function describeTableStep(step) {
+  const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? null;
+  if (step.kind === "cells") {
+    if (step.cells.length > 1) return { kind: "cells", count: step.cells.length };
+    const { index, field, before, after } = step.cells[0];
+    const original = describeDataCellOriginal(index, field).text;
+    return { kind: "cell", line: lineOf(index), field, before: before === undefined ? original : before, after: after === undefined ? original : after };
+  }
+  if (step.kind === "deleteRows" || step.kind === "restoreRows") return { kind: step.kind, line: lineOf(step.rows[0]), count: step.rows.length };
+  return { kind: step.kind, field: step.field };
+}
+
+// The list, newest first; an undone step gray with （已撤销）. Each line is a button that shows its
+// cell, row or column (R44); data-step is the step's place in state.editSteps. A line cut at 60 characters
+// has its whole text as its title and aria-label.
+function renderDataChangeList() {
+  const items = [];
+  for (let position = state.editSteps.length - 1; position >= 0; position -= 1) {
+    const undone = position >= state.editPosition;
+    const change = describeTableStep(state.editSteps[position]);
+    const text = formatDataChange(change, undone);
+    const whole = formatDataChange(change, undone, true);
+    const named = whole === text ? "" : ` title="${escapeHtml(whole)}" aria-label="${escapeHtml(whole)}"`;
+    items.push(`<li${undone ? ' class="is-undone"' : ""}><button type="button" class="data-change-item" data-step="${position}"${named}>${escapeHtml(text)}</button></li>`);
+  }
+  dom.dataChangeItems.innerHTML = items.join("");
+}
+
+// Opens (open: true) or closes the list; with no argument, the other way.
+function toggleDataChangeList(open = dom.dataChangeList.classList.contains("hidden")) {
+  if (open) renderDataChangeList();
+  else dom.dataChangeItems.innerHTML = "";
+  dom.dataChangeList.classList.toggle("hidden", !open);
+  dom.dataChanges.setAttribute("aria-expanded", String(open));
+}
+
+// The cell a step is about, selected and in view: its (first) cell; a row's cell in the selected column;
+// a column's cell in the selected row (or the page's first). Only a jump: nothing is undone (R44).
+function showTableStep(step, { focus = true } = {}) {
+  const at = state.dataCell;
+  let row;
+  let col;
+  if (step.kind === "cells") {
+    row = step.cells[0].index;
+    col = state.fields.indexOf(step.cells[0].field);
+  } else if (step.kind === "deleteRows" || step.kind === "restoreRows") {
+    row = step.rows[0];
+    col = at ? at.col : 0;
+  } else {
+    row = at ? at.row : (Math.max(1, state.dataPage || 1) - 1) * ROW_TABLE_PAGE_SIZE;
+    col = state.fields.indexOf(step.field);
+  }
+  selectDataCell(row, Math.max(0, col), { focus });
+}
+
+// Undo (direction -1) or redo (1), from the bar (button: the one pressed) or a key. An open editor is
+// done first. Then the cell of the step is selected and in view (R41); from the bar the focus stays on
+// the button, unless it turned gray: then it goes to the cell. Refused while column drafts wait.
+function moveDataStep(direction, button = null) {
+  finishDataCellEdit();
+  const step = direction < 0 ? state.editSteps[state.editPosition - 1] : state.editSteps[state.editPosition];
+  if (!step) return false;
+  if (!(direction < 0 ? undoTableStep() : redoTableStep())) {
+    if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    return false;
+  }
+  setDataEditMessage("");
+  showTableStep(step, { focus: !button || button.disabled });
+  return true;
+}
+
+// Ctrl+Z / ⌘Z undo, Ctrl+Y / ⌘⇧Z (and Ctrl+Shift+Z) redo, anywhere in the 数据 module but in a box one
+// types in (the selected cell's input is not one: it is the table's).
+function handleDataSectionKeydown(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || isComposingKey(event)) return false;
+  const key = String(event.key).toLowerCase();
+  const direction = key === "z" ? (event.shiftKey ? 1 : -1) : key === "y" && !event.shiftKey ? 1 : 0;
+  if (!direction) return false;
+  const target = event.target;
+  if (target !== dom.dataCellInput && target.closest?.("input, textarea, select, [contenteditable]")) return false;
+  event.preventDefault();
+  moveDataStep(direction);
+  return true;
+}
+
+// A line of the list: the list closes, the step's cell is shown.
+function handleDataChangeListClick(event) {
+  const button = event.target.closest?.("button[data-step]");
+  if (!button) return;
+  const step = state.editSteps[Number(button.dataset.step)];
+  toggleDataChangeList(false);
+  if (step) showTableStep(step);
+}
+
+// Esc in the list closes it, the focus back on its button.
+function handleDataChangeListKeydown(event) {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  toggleDataChangeList(false);
+  dom.dataChanges.focus?.();
+}
+
+// A press anywhere but the list and its button closes the list.
+function handleDataChangeListOutside(event) {
+  if (dom.dataChangeList.classList.contains("hidden")) return;
+  if (event.target.closest?.("#dataChangeList, #dataChanges")) return;
+  toggleDataChangeList(false);
+}
+
+// ---- v4.0.0 ⑤: deleting and restoring a row (spec 5.1 删除行, D3) ----
+// A row cell opens the row's menu (#dataRowMenu): 删除这一行 with its note, or 恢复这一行 on a deleted
+// row. The row stays in its place, gray and struck through, with 已删除 by its number.
+
+// The row (index into state.rows) of a row cell: that of the cells beside it, or null.
+function getDataLineRow(cell) {
+  const next = cell && cell.parentElement && cell.parentElement.querySelector ? cell.parentElement.querySelector("td[data-row]") : null;
+  return next ? Number(next.dataset.row) : null;
+}
+
+// The row cell of a row on the page drawn, or null.
+function getDataLineCell(index) {
+  const cell = getDataCellElement(index, 0);
+  const row = cell && cell.closest ? cell.closest("tr") : null;
+  return row && row.cells ? row.cells[0] : null;
+}
+
+// The row cells take the focus and say they open a menu (set on the cells drawn: the table's HTML stays
+// as it was).
+function markDataLineCells() {
+  dom.dataTable.querySelectorAll?.("tbody td.data-line").forEach((cell) => {
+    cell.tabIndex = 0;
+    cell.setAttribute("aria-haspopup", "menu");
+    cell.setAttribute("aria-expanded", String(state.dataRowMenu !== null && getDataLineRow(cell) === state.dataRowMenu));
+  });
+}
+
+// The menu's words for its row: 恢复这一行 on a deleted row, else 删除这一行 and its note (D3).
+function renderDataRowMenu() {
+  const index = state.dataRowMenu;
+  if (index === null) return;
+  const deleted = getCurrentTable().isDeleted(index);
+  dom.dataRowMenuAction.textContent = Lpick(deleted ? DATA_ROW_RESTORE : DATA_ROW_DELETE);
+  dom.dataRowMenuNote.textContent = deleted ? "" : Lpick(DATA_ROW_DELETE_NOTE);
+  dom.dataRowMenuNote.classList.toggle("hidden", deleted);
+  dom.dataRowMenu.setAttribute("aria-label", formatDataRowMenuLabel(getSourceRowNumber(getDataAreaRows()[index]) ?? null));
+}
+
+// Under the row cell, inside the module's width.
+function placeDataRowMenu() {
+  const cell = getDataLineCell(state.dataRowMenu);
+  const menu = dom.dataRowMenu;
+  const parent = menu.offsetParent;
+  if (!cell || !parent || !cell.getBoundingClientRect || !menu.style) return;
+  const at = cell.getBoundingClientRect();
+  const box = parent.getBoundingClientRect();
+  const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${at.bottom - box.top + 2}px`;
+}
+
+// Opens the menu of a row on the page drawn; the focus goes to its item.
+function openDataRowMenu(index, { focus = true } = {}) {
+  if (!getDataAreaRows()[index] || !getDataLineCell(index)) return false;
+  // ⑥: one menu at a time.
+  if (state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
+  state.dataRowMenu = index;
+  renderDataRowMenu();
+  dom.dataRowMenu.classList.remove("hidden");
+  placeDataRowMenu();
+  markDataLineCells();
+  if (focus) dom.dataRowMenuAction.focus?.({ preventScroll: true });
+  return true;
+}
+
+// Closes the menu; focus: the focus goes back to its row cell.
+function closeDataRowMenu({ focus = true } = {}) {
+  const index = state.dataRowMenu;
+  state.dataRowMenu = null;
+  dom.dataRowMenu.classList.add("hidden");
+  dom.dataRowMenuAction.textContent = "";
+  dom.dataRowMenuNote.textContent = "";
+  markDataLineCells();
+  if (focus && index !== null) getDataLineCell(index)?.focus?.({ preventScroll: true });
+}
+
+// The menu's item: the row deleted, or restored, one step (undo takes it back). The focus goes back to
+// the row cell. Refused while column drafts wait, with the words of the refusal.
+function applyDataRowMenu() {
+  const index = state.dataRowMenu;
+  if (index === null) return null;
+  const deleting = !getCurrentTable().isDeleted(index);
+  closeDataRowMenu({ focus: false });
+  setDataEditMessage("");
+  const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows: [index] });
+  if (!step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+  renderDataArea();
+  getDataLineCell(index)?.focus?.({ preventScroll: true });
+  return step;
+}
+
+// A click on a row cell: its menu opens, or closes when it is open. A click whose press already opened
+// the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
+function handleDataLineClick(event) {
+  const cell = event.target.closest?.("td.data-line");
+  if (!cell) return false;
+  if (state.dataRowMenuTaken) {
+    state.dataRowMenuTaken = false;
+    return false;
+  }
+  const index = getDataLineRow(cell);
+  if (index === null) return false;
+  if (state.dataRowMenu === index) closeDataRowMenu();
+  else openDataRowMenu(index);
+  return true;
+}
+
+// Enter or Space on a row cell opens its menu.
+function handleDataLineKeydown(event) {
+  const cell = event.target.closest?.("td.data-line");
+  if (!cell || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  if (event.key !== "Enter" && event.key !== " ") return false;
+  const index = getDataLineRow(cell);
+  if (index === null) return false;
+  event.preventDefault();
+  return openDataRowMenu(index);
+}
+
+// Esc in the menu: it closes, the focus back on the row cell.
+function handleDataRowMenuKeydown(event) {
+  if (event.key !== "Escape" || state.dataRowMenu === null) return false;
+  event.preventDefault();
+  closeDataRowMenu();
+  return true;
+}
+
+// The table scrolled in its box: an open menu stays under its row cell.
+function handleDataTableScroll() {
+  if (state.dataRowMenu !== null) placeDataRowMenu();
+  // ⑥: and an open column menu under its column name.
+  if (state.dataColumnMenu !== null) placeDataColumnMenu();
+}
+
+// A press anywhere but the menu and the row cells closes it (a row cell's click opens or closes it).
+function handleDataRowMenuOutside(event) {
+  // (A pointerdown comes before the table's mousedown: the press that opens a menu finds it closed.)
+  if (state.dataRowMenu === null) return;
+  if (event.target.closest?.("#dataRowMenu, #dataTable td.data-line")) return;
+  closeDataRowMenu({ focus: false });
+}
+
+// ---- v4.0.0 ⑥: removing and restoring a column (spec 5.1 去掉列, 3.3, 5.4) ----
+// A column name opens the column's menu (#dataColumnMenu): 去掉这一列 with its note, or 恢复这一列 on a
+// removed column. The column stays in its place, striped, its name struck through; its cells cannot be
+// changed. The bar of 整列为空 / 整列只有一个值 has 去掉这一列 too.
+const DATA_HEAD_SELECTOR = "thead th:not(.data-line-head)";
+
+// The column (position in state.fields) of a column name, or null.
+function getDataHeadColumn(head) {
+  const column = head ? head.cellIndex - 1 : NaN;
+  return Number.isInteger(column) && column >= 0 && column < state.fields.length ? column : null;
+}
+
+// The name cell of a column in the table drawn, or null.
+function getDataHeadCell(column) {
+  const cells = dom.dataTable.tHead && dom.dataTable.tHead.rows && dom.dataTable.tHead.rows[0] ? dom.dataTable.tHead.rows[0].cells : null;
+  return cells ? cells[column + 1] || null : null;
+}
+
+// The column names take the focus and say they open a menu (set on the cells drawn).
+function markDataHeadCells() {
+  dom.dataTable.querySelectorAll?.(DATA_HEAD_SELECTOR).forEach((head) => {
+    head.tabIndex = 0;
+    head.setAttribute("aria-haspopup", "menu");
+    head.setAttribute("aria-expanded", String(state.dataColumnMenu !== null && getDataHeadColumn(head) === state.dataColumnMenu));
+  });
+}
+
+// The menu's words for its column: 恢复这一列 on a removed column, else 去掉这一列 and its note.
+function renderDataColumnMenu() {
+  const field = state.fields[state.dataColumnMenu];
+  if (field === undefined) return;
+  const dropped = getCurrentTable().isDropped(field);
+  dom.dataColumnMenuAction.textContent = Lpick(dropped ? DATA_COLUMN_RESTORE : DATA_COLUMN_DROP);
+  dom.dataColumnMenuNote.textContent = dropped ? "" : Lpick(DATA_COLUMN_DROP_NOTE);
+  dom.dataColumnMenuNote.classList.toggle("hidden", dropped);
+  dom.dataColumnMenu.setAttribute("aria-label", formatDataColumnMenuLabel(field));
+}
+
+// Under the column name, inside the module's width.
+function placeDataColumnMenu() {
+  const head = getDataHeadCell(state.dataColumnMenu);
+  const menu = dom.dataColumnMenu;
+  const parent = menu.offsetParent;
+  if (!head || !parent || !head.getBoundingClientRect || !menu.style) return;
+  const at = head.getBoundingClientRect();
+  const box = parent.getBoundingClientRect();
+  const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${at.bottom - box.top + 2}px`;
+}
+
+// Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item.
+function openDataColumnMenu(column, { focus = true } = {}) {
+  if (state.fields[column] === undefined || !getDataHeadCell(column)) return false;
+  if (state.dataRowMenu !== null) closeDataRowMenu({ focus: false });
+  state.dataColumnMenu = column;
+  renderDataColumnMenu();
+  dom.dataColumnMenu.classList.remove("hidden");
+  placeDataColumnMenu();
+  markDataHeadCells();
+  if (focus) dom.dataColumnMenuAction.focus?.({ preventScroll: true });
+  return true;
+}
+
+// Closes the menu; focus: the focus goes back to its column name.
+function closeDataColumnMenu({ focus = true } = {}) {
+  const column = state.dataColumnMenu;
+  state.dataColumnMenu = null;
+  dom.dataColumnMenu.classList.add("hidden");
+  dom.dataColumnMenuAction.textContent = "";
+  dom.dataColumnMenuNote.textContent = "";
+  markDataHeadCells();
+  if (focus && column !== null) getDataHeadCell(column)?.focus?.({ preventScroll: true });
+}
+
+// One step: the column removed, or restored. Refused while column drafts wait: say: where the refusal
+// is said (the 数据 module's line, or the bar's). Returns the step, or null.
+function toggleDataColumn(field, say = setDataEditMessage) {
+  const removing = !getCurrentTable().isDropped(field);
+  say("");
+  const step = applyTableStep({ kind: removing ? "dropField" : "restoreField", field });
+  if (!step && hasFieldConfigDraftChanges()) say(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+  return step;
+}
+
+// The menu's item: one step; the focus goes back to the column name.
+function applyDataColumnMenu() {
+  const column = state.dataColumnMenu;
+  if (column === null) return null;
+  closeDataColumnMenu({ focus: false });
+  const step = toggleDataColumn(state.fields[column]);
+  renderDataArea();
+  getDataHeadCell(column)?.focus?.({ preventScroll: true });
+  return step;
+}
+
+// A click on a column name: its menu opens, or closes when it is open. A click whose press already
+// opened the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
+function handleDataHeadClick(event) {
+  const head = event.target.closest?.(DATA_HEAD_SELECTOR);
+  if (!head) return false;
+  if (state.dataColumnMenuTaken) {
+    state.dataColumnMenuTaken = false;
+    return false;
+  }
+  const column = getDataHeadColumn(head);
+  if (column === null) return false;
+  if (state.dataColumnMenu === column) closeDataColumnMenu();
+  else openDataColumnMenu(column);
+  return true;
+}
+
+// Enter or Space on a column name opens its menu.
+function handleDataHeadKeydown(event) {
+  const head = event.target.closest?.(DATA_HEAD_SELECTOR);
+  if (!head || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  if (event.key !== "Enter" && event.key !== " ") return false;
+  const column = getDataHeadColumn(head);
+  if (column === null) return false;
+  event.preventDefault();
+  return openDataColumnMenu(column);
+}
+
+// Esc in the menu: it closes, the focus back on the column name.
+function handleDataColumnMenuKeydown(event) {
+  if (event.key !== "Escape" || state.dataColumnMenu === null) return false;
+  event.preventDefault();
+  closeDataColumnMenu();
+  return true;
+}
+
+// A press anywhere but the menu and the column names closes it.
+function handleDataColumnMenuOutside(event) {
+  if (state.dataColumnMenu === null) return;
+  if (event.target.closest?.("#dataColumnMenu, #dataTable thead th")) return;
+  closeDataColumnMenu({ focus: false });
+}
+
+// The bar's 去掉这一列 (整列为空, 整列只有一个值): the column it is on removed, one step. The finding
+// then has one column less; with none left the bar says 这一条已经没有了。, read out too.
+function dropDataJumpColumn() {
+  const jump = state.dataJump;
+  const field = jump && jump.columns ? jump.columns[jump.position] : undefined;
+  if (field === undefined || !DATA_JUMP_DROP_KINDS.has(jump.finding.kind)) return null;
+  finishDataCellEdit();
+  const step = toggleDataColumn(field, setDataJumpMessage);
+  if (!step) return null;
+  if (state.dataJump !== jump) return step;
+  if (jump.columns.length) {
+    locateDataJump();
+    return step;
+  }
+  renderDataJump();
+  dom.dataJumpLive.textContent = Lpick(DATA_JUMP_FINDING_GONE);
+  dom.dataJumpBack.focus?.({ preventScroll: true });
+  return step;
+}
+
 // ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
 // The kinds whose place is a whole row.
 const DATA_JUMP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
@@ -2148,6 +3266,8 @@ function findDataJumpFinding(jump) {
 
 // v3.5.1: the findings about whole columns (口径 B2) have no places; the bar goes over their columns.
 const DATA_JUMP_COLUMN_KINDS = new Set(["emptyColumns", "constant", "numericLooking", "unitConflict"]);
+// v4.0.0 ⑥ (spec 5.1): those whose bar offers 去掉这一列.
+const DATA_JUMP_DROP_KINDS = new Set(["emptyColumns", "constant"]);
 
 // The columns such a finding names, in the order of the columns.
 function listDataJumpColumns(finding) {
@@ -2224,10 +3344,29 @@ function takeDataJumpItems(jump) {
   });
   jump.rowCount = jump.marks.size;
   jump.position = Math.max(0, Math.min(jump.wanted, (jump.columns || jump.items).length - 1));
+  // v4.0.0 ③ (R31): taken again (a change of the data, a rebuild, rows left out or brought back), a bar
+  // over places stays at its cell when that is still a place, else at the first place after it (the
+  // last when none is), never at its old ordinal. A bar over columns keeps its ordinal.
+  if (jump.anchor && !jump.columns && jump.items.length) {
+    const columns = new Map(state.fields.map((field, column) => [field, column]));
+    const order = (item) => [item.index, columns.get(item.field) ?? -1];
+    const [row, column] = order(jump.anchor);
+    const at = jump.items.findIndex((item) => { const [r, c] = order(item); return r > row || (r === row && c >= column); });
+    jump.position = at < 0 ? jump.items.length - 1 : at;
+    jump.wanted = jump.position;
+  }
+  setDataJumpAnchor(jump);
   jump.notes = null;
 }
 
-// After a rebuild or rows left out or brought back: the places again, the same ordinal.
+// The cell of the place a bar over places is at (R31), or null.
+function setDataJumpAnchor(jump) {
+  const item = jump.columns ? null : jump.items[jump.position];
+  jump.anchor = item ? { index: item.index, field: item.field } : jump.anchor || null;
+}
+
+// After a rebuild, rows left out or brought back, or a change of the data: the places again; over
+// places at the same cell or the first after it (R31), over columns the same ordinal.
 function refreshDataJump() {
   if (state.dataJump) takeDataJumpItems(state.dataJump);
 }
@@ -2242,6 +3381,7 @@ function openDataJump({ cardKind = null, finding = null, category = null, index 
     const at = jump.items.findIndex((item) => item.index === index && (field === undefined || item.field === field || item.field === null));
     jump.wanted = Math.max(0, at);
     jump.position = jump.wanted;
+    setDataJumpAnchor(jump);
   }
   state.dataJump = jump;
   setDataJumpMessage("");
@@ -2291,6 +3431,10 @@ function renderDataJump() {
   dom.dataJumpKind.textContent = showName ? Lpick(findingName || cardName || DATA_JUMP_KIND_NAMES[kind]) : columnWords ? columnWords.title : "";
   dom.dataJumpCategory.classList.toggle("hidden", !item);
   [dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item && columnCount < 2));
+  // v4.0.0 ⑥: 去掉这一列 on the bar of 整列为空 / 整列只有一个值 while it has a column.
+  const offersDrop = columnCount > 0 && DATA_JUMP_DROP_KINDS.has(kind);
+  dom.dataJumpDropColumn.classList.toggle("hidden", !offersDrop);
+  dom.dataJumpDropColumn.textContent = offersDrop ? Lpick(DATA_COLUMN_DROP) : "";
   if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
   const whole = jump && jump.finding ? DATA_JUMP_WHOLE_FINDING : DATA_JUMP_WHOLE_CARD;
@@ -2302,6 +3446,8 @@ function renderDataJump() {
   dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
   if (jump && jump.columns) dom.dataJumpPosition.textContent = columnCount > 1 ? formatDataJumpColumn(jump.position + 1, columnCount) : columnCount ? "" : Lpick(DATA_JUMP_FINDING_GONE);
   else dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
+  // ⑦: while changes wait the bar still goes through the last check's places, and says so.
+  if (jump && state.recheckPending) dom.dataJumpPosition.textContent += Lpick(DATA_JUMP_NOT_RECHECKED);
   // Over columns the title has the column's name: what has no words takes no room in the bar either.
   [dom.dataJumpField, dom.dataJumpPosition].forEach((element) => element.classList.toggle("hidden", Boolean(jump && jump.columns) && !element.textContent));
   dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : columnWords ? `· ${columnWords.note}` : "";
@@ -2322,6 +3468,8 @@ function locateDataJump() {
   const item = jump && jump.items[jump.position];
   if (!item) return;
   state.dataPage = Math.floor(item.index / ROW_TABLE_PAGE_SIZE) + 1;
+  // v4.0.0 ③: a place in a cell is the selected cell (drawn so), so typing there changes it.
+  if (item.field !== null) state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
   renderDataArea();
   renderDataJump();
   const row = getDataAreaRows()[item.index];
@@ -2334,6 +3482,11 @@ function locateDataJump() {
   // (centring alone takes them under the top bar); the table is 70vh high, so the place stays in view.
   cell.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   dom.dataJumpBar.scrollIntoView({ block: "start", behavior: "instant" });
+  // v4.0.0 ③: the selected cell's input takes the focus (R27), not the cell.
+  if (item.field !== null) {
+    dom.dataCellInput.focus?.({ preventScroll: true });
+    return;
+  }
   cell.tabIndex = -1;
   cell.focus({ preventScroll: true });
 }
@@ -2355,10 +3508,18 @@ function locateDataJumpColumn(jump) {
 
 // 上一处 / 下一处 (上一列 / 下一列): -1 or 1; no wrapping around.
 function stepDataJump(step) {
+  // v4.0.0 ③ (R31): the press already finished a change; this click takes no step, it shows the place
+  // the bar is at after the change (selected, focused, said), as a step would.
+  if (state.dataJumpStepTaken) {
+    state.dataJumpStepTaken = false;
+    locateDataJump();
+    return;
+  }
   const jump = state.dataJump;
   if (!jump || (jump.columns || jump.items)[jump.position + step] === undefined) return;
   jump.position += step;
   jump.wanted = jump.position;
+  setDataJumpAnchor(jump);
   locateDataJump();
 }
 
@@ -2419,6 +3580,26 @@ function handleDataJumpExclusionClick(event) {
   else dom.dataJumpExclusionAction.querySelector?.("button[data-exclusion-kind]")?.focus?.();
 }
 
+// v4.0.0 ⑦: the strip under the bar while changes wait (正在重新体检… while they are checked).
+function renderDataRecheck() {
+  const pending = state.recheckPending;
+  const running = Boolean(pending) && state.recheckRunning === pending;
+  dom.dataRecheck.classList.toggle("hidden", !pending);
+  dom.dataRecheckText.textContent = !pending ? "" : running ? Lpick(DATA_RECHECKING) : formatDataRecheckWaiting(countWaitingChanges());
+  dom.dataRecheckButton.disabled = running;
+}
+
+// The sentence after a check that a press started (cleared by the next change or press).
+function setDataRecheckMessage(message, tone = "") {
+  writeOneOffMessage(dom.dataRecheckMessage, "data-recheck-message", message, tone);
+}
+
+// 重新体检 on the strip: the check; the focus goes to the table, as the strip goes.
+function handleDataRecheckClick() {
+  setDataRecheckMessage("");
+  startRecheck(() => dom.dataTableWrap.focus({ preventScroll: true }));
+}
+
 // Empties the 数据 module (resetAnalysisState()).
 function clearDataArea() {
   state.dataPage = 1;
@@ -2426,6 +3607,20 @@ function clearDataArea() {
   clearDataJump();
   dom.dataAreaNote.textContent = "";
   dom.dataTable.innerHTML = "";
+  // v4.0.0 ③: the input and the editor go back to their holder, the line over the table and the
+  // editor's line go (resetEditState() has cleared their states).
+  paintDataCellSelection();
+  renderDataEditNotice();
+  setDataEditMessage("");
+  // ④: the bar gray, the changes' button and its list gone.
+  renderDataEditBar();
+  // ⑤: the row menu closed (resetEditState() has forgotten its row).
+  closeDataRowMenu({ focus: false });
+  // ⑥: and the column menu.
+  closeDataColumnMenu({ focus: false });
+  // ⑦: no strip, no sentence of a check.
+  renderDataRecheck();
+  setDataRecheckMessage("");
   dom.dataPageInfo.textContent = "";
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }
@@ -2454,16 +3649,18 @@ function renderSchema() {
         const requiresConversion = draftTypeKey === "numeric" || draftTypeKey === "date";
         const exampleText = profile.sampleValues.join(Lpick(LIST_SEPARATOR)) || "—";
         const failureLabel = formatSchemaFailureLabel(profile.field, failureCount, requiresConversion);
+        // v4.0.0 ⑥ (spec 5.4): a column removed in the 数据 module is 忽略, its select gray, a note by it.
+        const dropped = isFieldDropped(profile.field);
         return `
           <tr>
             <td><span class="field-name" title="${escapeHtml(profile.field)}">${escapeHtml(profile.field)}</span></td>
             <td><span class="type-badge ${profile.inferredTypeKey}">${escapeHtml(fieldTypeLabel(profile.inferredTypeKey))}</span></td>
             <td>
-              <select class="schema-type-select${draftTypeKey !== profile.typeKey ? " is-changed" : ""}" data-field-type="${escapeHtml(profile.field)}" aria-label="${escapeHtml(L(`调整 ${profile.field} 的字段类型`, `Change the type of ${profile.field}`))}">
+              <select class="schema-type-select${draftTypeKey !== profile.typeKey ? " is-changed" : ""}" data-field-type="${escapeHtml(profile.field)}" aria-label="${escapeHtml(L(`调整 ${profile.field} 的字段类型`, `Change the type of ${profile.field}`))}"${dropped ? " disabled" : ""}>
                 ${Object.entries(FIELD_TYPE_LABELS).map(([typeKey, label]) => `
                   <option value="${typeKey}"${draftTypeKey === typeKey ? " selected" : ""}>${escapeHtml(Lpick(label))}</option>
                 `).join("")}
-              </select>
+              </select>${dropped ? `<span class="schema-dropped-note">${escapeHtml(Lpick(SCHEMA_DROPPED_NOTE))}</span>` : ""}
             </td>
             <td class="num">${formatInteger(profile.nonMissingCount)}</td>
             <td class="num">${formatInteger(profile.uniqueCount)}</td>
@@ -2578,9 +3775,11 @@ function getDraftTypeKey(profile) {
 }
 
 function stageFieldTypeChange(field, typeKey) {
+  if (!recheckBeforeAction()) return;
   if (!Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, typeKey)) return;
   const profile = state.profiles.find((item) => item.field === field);
-  if (!profile) return;
+  // v4.0.0: a removed column takes no draft (it reads as "ignore" until it is restored).
+  if (!profile || isFieldDropped(field)) return;
 
   state.fieldTypeDrafts[field] = typeKey;
   updateSchemaDraftRow(field, typeKey);
@@ -2664,6 +3863,7 @@ function applyFieldConfiguration() {
 }
 
 function restoreAutomaticFieldTypes() {
+  if (!recheckBeforeAction()) return;
   if (!state.rows.length) return;
   state.profiles.forEach((profile) => {
     profile.typeKey = profile.inferredTypeKey;
@@ -2675,6 +3875,8 @@ function restoreAutomaticFieldTypes() {
     state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])
   );
   state.manualFieldTypes = Object.create(null);
+  // v4.0.0: a removed column stays "ignore".
+  state.profiles.forEach(applyDroppedFieldType);
   rebuildAnalysisFromProfiles(() => L("已恢复自动识别，统计、图表和分析结论已重新计算。", "Detected types restored; stats, charts and summaries are recalculated."));
 }
 
@@ -2682,9 +3884,10 @@ function hasFieldConfigDraftChanges() {
   return state.profiles.some((profile) => getDraftTypeKey(profile) !== profile.typeKey);
 }
 
+// v4.0.0: a removed column never lights 恢复自动识别 up (its "ignore" is not the user's type).
 function hasAutomaticTypeDifferences() {
-  if (Object.keys(state.manualFieldTypes).length) return true;
-  return state.profiles.some((profile) => (
+  if (Object.keys(state.manualFieldTypes).some((field) => !isFieldDropped(field))) return true;
+  return state.profiles.some((profile) => !isFieldDropped(profile.field) && (
     profile.typeKey !== profile.inferredTypeKey
       || getDraftTypeKey(profile) !== profile.inferredTypeKey
   ));
@@ -2724,11 +3927,8 @@ function setFieldConfigMessage(message, tone = "") {
 // actionLabel: what was refused, [中文, English] (an Lp pair), or a text.
 function ensureFieldConfigurationApplied(actionLabel) {
   if (!hasFieldConfigDraftChanges()) return true;
-  const action = (index) => (Array.isArray(actionLabel) ? actionLabel[index] : actionLabel);
-  setFieldConfigMessage(() => L(
-    `字段配置有未应用的修改。请先点击“应用字段配置”，再${action(0)}。`,
-    `Column settings have changes that are not applied. Click “Apply column settings” first, then ${action(1)}.`
-  ), "warning");
+  const action = Array.isArray(actionLabel) ? actionLabel : [actionLabel, actionLabel];
+  setFieldConfigMessage(() => formatFieldConfigDraftRefusal(action), "warning");
   return false;
 }
 
@@ -2762,7 +3962,7 @@ function previewPlaceholderConfirmation(field, keys) {
     state.placeholderPreviews.set(profile, memo);
   }
   if (!memo.results.has(memoKey)) {
-    memo.results.set(memoKey, estimateConfirmedProfile(profile, state.rows, currentKeys, nextKeys, state.numberFormatHints[field], manual));
+    memo.results.set(memoKey, estimateConfirmedProfile(profile, state.rows, currentKeys, nextKeys, state.numberFormatHints[field], manual, state.baseDateOrders[field] || ""));
   }
   const whole = memo.results.get(memoKey);
   const layer = getQualityLayer();
@@ -2812,7 +4012,7 @@ function confirmPlaceholder(field, key) {
   const before = getPlaceholderFieldFigures(field, key);
   return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderConfirmMessage({
     field, key, count: entry.count, before, after: getPlaceholderFieldFigures(field, key),
-    rowCount: getIncludedRows().length, rowsLeftOut: countExcludedRows() > 0
+    rowCount: getIncludedRows().length, rowsLeftOut: getIncludedRows().length < state.rows.length
   }));
 }
 
@@ -2829,7 +4029,7 @@ function undoPlaceholderConfirmation(field, key) {
   const before = getPlaceholderFieldFigures(field, key);
   return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderUndoMessage({
     field, key, count: entry ? entry.count : 0, before, after: getPlaceholderFieldFigures(field, key),
-    rowCount: getIncludedRows().length, rowsLeftOut: countExcludedRows() > 0,
+    rowCount: getIncludedRows().length, rowsLeftOut: getIncludedRows().length < state.rows.length,
     ignored: before.typeKey === "ignore"
   }));
 }
@@ -2851,7 +4051,7 @@ function confirmAllCommonPlaceholders(options = {}) {
     const ordered = [...entries.filter(changed), ...entries.filter((entry) => !changed(entry))];
     const typeChanges = [...new Set(ordered.filter(changed).map((entry) => entry.field))]
       .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey, previousTypeKey: typesBefore[field] }));
-    return formatAllPlaceholdersMessage(ordered, typeChanges, getIncludedRows().length, countExcludedRows() > 0);
+    return formatAllPlaceholdersMessage(ordered, typeChanges, getIncludedRows().length, getIncludedRows().length < state.rows.length);
   });
 }
 
@@ -2862,6 +4062,7 @@ function confirmAllCommonPlaceholders(options = {}) {
 // first screen's toast when the checkup calls), and focus says whether #placeholderMessage takes the
 // focus (not from the first screen: it is in a hidden module).
 function updatePlaceholderConfirmations(keysByField, message, { setMessage = setPlaceholderMessage, focus = true } = {}) {
+  if (!recheckBeforeAction()) return false;
   if (!state.rows.length) return false;
   if (!ensureFieldConfigurationApplied(DRAFT_ACTION_PLACEHOLDERS)) {
     setMessage(() => L(
@@ -2879,7 +4080,7 @@ function updatePlaceholderConfirmations(keysByField, message, { setMessage = set
   });
   state.placeholderConfirmations = confirmations;
   fields.forEach(rebuildConfirmedFieldProfile);
-  state.totalMissing = state.profiles.reduce((sum, profile) => sum + profile.missingCount, 0);
+  state.totalMissing = sumCountedMissing(state.profiles);
   rebuildAnalysisFromProfiles(message, setMessage);
   if (focus) dom.placeholderMessage.focus();
   return true;
@@ -2889,7 +4090,8 @@ function updatePlaceholderConfirmations(keysByField, message, { setMessage = set
 // takes the new automatic type. Its draft follows, so nothing is left unapplied.
 function rebuildConfirmedFieldProfile(field) {
   const index = state.profiles.findIndex((profile) => profile.field === field);
-  const profile = buildColumnProfile(field, state.rows, state.numberFormatHints[field], getConfirmedPlaceholderKeys(field));
+  // v4.0.0 (D4): a date column of the import keeps its order.
+  const profile = buildColumnProfile(field, state.rows, state.numberFormatHints[field], getConfirmedPlaceholderKeys(field), state.baseDateOrders[field] || "");
   const manualTypeKey = state.manualFieldTypes[field];
   if (manualTypeKey) {
     profile.typeKey = manualTypeKey;
@@ -2897,6 +4099,7 @@ function rebuildConfirmedFieldProfile(field) {
     profile.conversionFailureCount = profile.conversionFailuresByType[manualTypeKey] || 0;
     profile.conversionFailureSamples = [...(profile.conversionFailureSamplesByType[manualTypeKey] || [])];
   }
+  applyDroppedFieldType(profile);
   state.profiles[index] = profile;
   state.fieldTypeDrafts[field] = profile.typeKey;
 }
@@ -2919,13 +4122,18 @@ function getIncludedRows() {
 }
 
 // Every left-out row of the current rows, both kinds together (a row of both counts once).
+// v4.0.0: the deleted rows too (spec 3.2), as the checks read them; they are left out of every
+// calculation like the rows left out of the analysis.
 function getExcludedIndexSet() {
   if (state.exclusionSourceRows !== state.rows) return new Set();
-  return new Set([...state.excludedRows.suspectedTotal, ...state.excludedRows.duplicateRows]);
+  const deleted = getAppliedDeletedRows();
+  return new Set([...state.excludedRows.suspectedTotal, ...state.excludedRows.duplicateRows, ...deleted]);
 }
 
+// The rows left out of the analysis, without the deleted ones (v4.0.0, spec 3.2: countDeletedRows()
+// counts those; a row both deleted and left out is deleted).
 function countExcludedRows() {
-  return state.rows.length - getIncludedRows().length;
+  return state.rows.length - getIncludedRows().length - countDeletedRows();
 }
 
 // state.includedRows from state.excludedRows: state.rows itself (the same array) when nothing
@@ -2963,21 +4171,32 @@ const FILTER_NONE_LABELS = Object.freeze({
   date: Lp("不筛选日期字段", "Don’t filter by date")
 });
 
-function initializeFilterControls() {
-  const categoryFields = getProfilesByType("category").map((profile) => profile.field);
-  const numericFields = getProfilesByType("numeric")
-    .filter((profile) => fieldHasNumericData(profile.field, getIncludedRows()))
-    .map((profile) => profile.field);
-  const dateFields = getProfilesByType("date")
-    .filter((profile) => fieldHasDateData(profile.field, getIncludedRows()))
-    .map((profile) => profile.field);
+// The columns each filter select offers: the text columns, and the number and date columns with data in
+// the counted rows.
+function listFilterFieldChoices() {
+  return {
+    category: getProfilesByType("category").map((profile) => profile.field),
+    numeric: getProfilesByType("numeric")
+      .filter((profile) => fieldHasNumericData(profile.field, getIncludedRows()))
+      .map((profile) => profile.field),
+    date: getProfilesByType("date")
+      .filter((profile) => fieldHasDateData(profile.field, getIncludedRows()))
+      .map((profile) => profile.field)
+  };
+}
 
+// The three filter selects with these choices (their values are the callers').
+function writeFilterFieldSelects({ category: categoryFields, numeric: numericFields, date: dateFields }) {
   setSelectOptions(dom.categoryFilterField, categoryFields, Lpick(FILTER_NONE_LABELS.category), true);
   setSelectOptions(dom.numericFilterField, numericFields, Lpick(FILTER_NONE_LABELS.numeric), true);
   setSelectOptions(dom.dateFilterField, dateFields, Lpick(FILTER_NONE_LABELS.date), true);
   dom.categoryFilterField.disabled = categoryFields.length === 0;
   dom.numericFilterField.disabled = numericFields.length === 0;
   dom.dateFilterField.disabled = dateFields.length === 0;
+}
+
+function initializeFilterControls() {
+  writeFilterFieldSelects(listFilterFieldChoices());
   dom.categoryFilterField.value = "";
   dom.numericFilterField.value = "";
   dom.dateFilterField.value = "";
@@ -2987,7 +4206,8 @@ function initializeFilterControls() {
   renderFilterCounts();
   const included = getIncludedRows().length;
   const excluded = countExcludedRows();
-  setFilterMessage(() => formatNoFilterMessage(included, excluded), "");
+  const deleted = countDeletedRows();
+  setFilterMessage(() => formatNoFilterMessage(included, excluded, deleted), "");
 }
 
 function getCategoryFilterOptions(field) {
@@ -3191,6 +4411,7 @@ function filterRowsByConfig(rows, filters) {
 }
 
 function applyFilters() {
+  if (!recheckBeforeAction()) return;
   if (!state.rows.length) return;
   if (!ensureFieldConfigurationApplied(DRAFT_ACTION_FILTERS)) {
     setFilterMessage(() => L("字段配置有未应用的修改，请先应用字段配置。", "Column settings have changes that are not applied; apply them first."), "warning");
@@ -3212,7 +4433,8 @@ function applyFilters() {
   if (!activeCount) {
     const included = getIncludedRows().length;
     const excluded = countExcludedRows();
-    setFilterMessage(() => L(`未选择筛选字段，当前分析继续使用${formatAllIncludedRows(included, excluded)}。`, `No filter column chosen; the analysis still uses ${formatAllIncludedRows(included, excluded)}.`), "");
+    const deleted = countDeletedRows();
+    setFilterMessage(() => L(`未选择筛选字段，当前分析继续使用${formatAllIncludedRows(included, excluded, deleted)}。`, `No filter column chosen; the analysis still uses ${formatAllIncludedRows(included, excluded, deleted)}.`), "");
   } else {
     const keptCount = state.filteredRows.length;
     setFilterMessage(() => formatFiltersApplied(activeCount, keptCount, filteredOutCount), keptCount ? "success" : "warning");
@@ -3226,7 +4448,8 @@ function clearAllFilters() {
   refreshFilteredAnalysis();
   const included = getIncludedRows().length;
   const excluded = countExcludedRows();
-  setFilterMessage(() => L(`已清除全部筛选，当前分析恢复使用${formatAllIncludedRows(included, excluded)}。`, `All filters cleared; the analysis uses ${formatAllIncludedRows(included, excluded)} again.`), "success");
+  const deleted = countDeletedRows();
+  setFilterMessage(() => L(`已清除全部筛选，当前分析恢复使用${formatAllIncludedRows(included, excluded, deleted)}。`, `All filters cleared; the analysis uses ${formatAllIncludedRows(included, excluded, deleted)} again.`), "success");
 }
 
 function renderFilterCounts() {
@@ -3290,10 +4513,10 @@ function handleAnalysisNoteClick(event) {
 function updateGlobalFilterStatus() {
   if (!dom.globalFilterSummary) return;
   const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
-  dom.globalFilterSummary.textContent = formatAnalysisScope(activeCount, getAnalysisRows().length, getIncludedRows().length, countExcludedRows());
+  dom.globalFilterSummary.textContent = formatAnalysisScope(activeCount, getAnalysisRows().length, getIncludedRows().length, countExcludedRows(), countDeletedRows());
   dom.globalFilterStatus.classList.toggle("active", activeCount > 0);
-  // v3.4.0: on the checkup only while a filter applies or rows are left out.
-  dom.globalFilterStatus.classList.toggle("hidden", activeCount === 0 && countExcludedRows() === 0);
+  // v3.4.0: on the checkup only while a filter applies or rows are left out (⑨: or deleted).
+  dom.globalFilterStatus.classList.toggle("hidden", activeCount === 0 && countExcludedRows() === 0 && countDeletedRows() === 0);
   dom.globalClearFilters.classList.toggle("hidden", activeCount === 0);
   // v3.0.0: the same sentence by the statistics, chart and custom-analysis titles (their
   // elements carry no id) and in the sidebar.
@@ -3341,24 +4564,36 @@ function refreshFilteredAnalysis() {
   updateExportButtons();
 }
 
+// v4.0.0 ②a: the quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
+// duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the
+// rows left out (setExclusions, called once the totals are known; the rebuild passes
+// intersectExcludedTotals, the edited table its own), the format consistency, and the standardized
+// table made stale. Returns what setExclusions returned. Draws nothing and leaves the filters.
+function rebuildQualityFromProfiles(setExclusions) {
+  state.idDuplicateRowIndexes = new Map();
+  state.idDuplicateKeep = new Map();
+  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
+  state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
+  state.numericLooking = buildNumericLookingSummary(state.profiles);
+  const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
+  state.suspectedTotals = totalCheck.totals;
+  state.suspectedTotalLabelCount = totalCheck.labelRowCount;
+  state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
+  const exclusionChanges = setExclusions();
+  refreshFormatConsistency();
+  clearStandardizedExport();
+  return exclusionChanges;
+}
+
 // setMessage shows the outcome: the field configuration area by default, the
 // placeholder subsection for placeholder confirmations. fieldConfigMessage is a text or a
 // function called once everything is rebuilt. "已清除现有筛选条件。" only when a filter was
 // applied before (v3.1.0).
 function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置已更新。", "Column settings updated."), setMessage = setFieldConfigMessage) {
   const hadFilters = hasActiveFilters();
-  state.idDuplicateRowIndexes = new Map();
-  state.idDuplicateKeep = new Map();
-  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
-  state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
-  state.numericLooking = buildNumericLookingSummary(state.profiles);
-  const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows);
-  state.suspectedTotals = totalCheck.totals;
-  state.suspectedTotalLabelCount = totalCheck.labelRowCount;
-  state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
-  const exclusionChanges = intersectExcludedTotals();
-  refreshFormatConsistency();
-  clearStandardizedExport();
+  const exclusionChanges = rebuildQualityFromProfiles(intersectExcludedTotals);
+  // v4.0.0 (D2): a rebuild says its own sentences about the totals.
+  state.excludedAgain = null;
   state.analysisCompletedAt = null;
   updateExportButtons();
   resetFilterState();
@@ -3436,7 +4671,8 @@ function listRepeatedRowIndexes() {
 
 // The rows a kind's button leaves out now: every suspected total, or every repeated row.
 function listExclusionCandidates(kind) {
-  if (kind === "suspectedTotal") return state.suspectedTotals.map((item) => item.index);
+  // v4.0.0 (R32): a deleted row is no candidate (the repeated rows' groups have none already).
+  if (kind === "suspectedTotal") return state.suspectedTotals.map((item) => item.index).filter((index) => !getAppliedDeletedRows().has(index));
   if (kind === "duplicateRows") return listRepeatedRowIndexes();
   return [];
 }
@@ -3447,6 +4683,7 @@ function listExclusionCandidates(kind) {
 // (message, tone) writes the refusal; the quality page's section by default, the first screen's
 // toast when the checkup calls (as rebuildAnalysisFromProfiles() takes its setMessage).
 function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
+  if (!recheckBeforeAction()) return false;
   if (!state.rows.length || !Object.prototype.hasOwnProperty.call(state.excludedRows, kind)) return false;
   if (hasFieldConfigDraftChanges()) {
     setMessage(() => Lpick(EXCLUSION_DRAFT_REFUSAL), "warning");
@@ -3460,6 +4697,9 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
   state.excludedRows = { ...state.excludedRows, [kind]: on ? [...indexes] : [] };
   // Left out again by the user: no longer a total the rebuild brought back.
   if (kind === "suspectedTotal" && on) indexes.forEach((index) => state.restoredTotalRows.delete(index));
+  rememberRowExclusion(kind, on);
+  // v4.0.0 (D2): the sentence of the last change is over once the user decides on the kind.
+  state.excludedAgain = null;
   rebuildIncludedRows();
   const excludedAfter = getExcludedIndexSet();
   state.lastExclusion = {
@@ -3475,21 +4715,29 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
   return true;
 }
 
+// v4.0.0 ②a: the applied filters again over the counted rows, out of refreshAfterExclusion(); the
+// edited table (②b) calls it too. Returns the counted rows.
+function refilterIncludedRows() {
+  const included = getIncludedRows();
+  state.filteredRows = hasActiveFilters() ? filterRowsByConfig(included, state.filters) : included.slice();
+  state.filterSourceRows = included;
+  return included;
+}
+
 // The applied filters again from the new counted rows, the filter panel, then the analysis.
 function refreshAfterExclusion() {
   refreshQualityLayer();
   refreshCheckupSummary();
-  const included = getIncludedRows();
-  state.filteredRows = hasActiveFilters() ? filterRowsByConfig(included, state.filters) : included.slice();
-  state.filterSourceRows = included;
+  const included = refilterIncludedRows();
   refreshFilterPanelForIncludedRows();
   refreshFilteredAnalysis();
   const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
   const keptCount = state.filteredRows.length;
   const excludedCount = countExcludedRows();
+  const deletedCount = countDeletedRows();
   setFilterMessage(() => (activeCount
     ? formatFiltersApplied(activeCount, keptCount, included.length - keptCount)
-    : formatNoFilterMessage(included.length, excludedCount)), activeCount && !keptCount ? "warning" : "");
+    : formatNoFilterMessage(included.length, excludedCount, deletedCount)), activeCount && !keptCount ? "warning" : "");
   // v3.4.1: the field table and the whole quality page follow the rows in analysis (no field draft
   // waits here: setRowExclusion() refuses then); an open viewer stays on its page.
   renderSchema();
@@ -3572,6 +4820,8 @@ function intersectExcludedTotals() {
   const flaggedAgain = [...state.restoredTotalRows].filter((index) => current.has(index)).sort((a, b) => a - b);
   flaggedAgain.forEach((index) => state.restoredTotalRows.delete(index));
   restored.forEach((index) => state.restoredTotalRows.add(index));
+  // v4.0.0 (spec 3.1): a total the rebuild brings back is no longer asked to be left out.
+  restored.forEach((index) => state.userExcluded.suspectedTotal.delete(index));
   state.excludedRows = { ...state.excludedRows, suspectedTotal: kept };
   rebuildIncludedRows();
   return { restored: restored.length, flaggedAgain: flaggedAgain.map((index) => getSourceRowNumber(state.rows[index])) };
@@ -3623,7 +4873,7 @@ function renderQuality() {
       </tr>
     </thead>
     <tbody>
-      ${qualityProfiles.map((profile) => `
+      ${qualityProfiles.filter((profile) => !isFieldDropped(profile.field)).map((profile) => `
         <tr>
           <td>${escapeHtml(profile.field)}</td>
           <td>${escapeHtml(fieldTypeLabel(profile.typeKey))}</td>
@@ -3754,7 +5004,7 @@ function renderSuspectedTotalDetails() {
   dom.suspectedTotalSection.classList.toggle("is-excluded", excludedCount > 0);
   dom.suspectedTotalExcludedNote.classList.toggle("hidden", excludedCount === 0);
   dom.suspectedTotalExcludedNote.textContent = excludedCount ? formatSuspectedTotalExcludedNote(excludedCount) : "";
-  const exclusionButton = state.suspectedTotals.length ? exclusionToggleButton("suspectedTotal", excludedCount > 0) : "";
+  const exclusionButton = state.suspectedTotals.length ? exclusionToggleButton("suspectedTotal", excludedCount > 0) + excludedAgainButton("suspectedTotal") : "";
   const notes = formatSuspectedTotalExtras(getSuspectedTotalExtras(), state.suspectedTotals.length);
   renderRowNoteSection(
     dom.suspectedTotalSection,
@@ -3778,12 +5028,27 @@ function hasCleanIdField() {
   return state.idDuplicates.some((item) => !item.mostlyRepeated);
 }
 
+// The rows the quality checks leave out, for the quality page and the report: the rows left out of the
+// analysis (not deleted) and, apart (⑨), the deleted ones, each with their file rows in row order.
+function listQualityScopeRows() {
+  const excludedCount = countExcludedRows();
+  const deletedCount = countDeletedRows();
+  const deleted = deletedCount ? getAppliedDeletedRows() : new Set();
+  const lineOf = (index) => getSourceRowNumber(state.rows[index]);
+  const left = excludedCount || deletedCount ? [...getExcludedIndexSet()].sort((a, b) => a - b) : [];
+  return {
+    excludedCount,
+    lines: excludedCount ? left.filter((index) => !deleted.has(index)).map(lineOf) : [],
+    deletedCount,
+    deletedLines: deletedCount ? left.filter((index) => deleted.has(index)).map(lineOf) : []
+  };
+}
+
 // The quality page's parts that follow the rows left out. v3.4.1: the note on top says which rows the
 // checks below leave out, and the heading's aside says they count the rows in analysis.
 function renderExclusionControls() {
-  const excludedCount = countExcludedRows();
-  const lines = excludedCount ? [...getExcludedIndexSet()].sort((a, b) => a - b).map((index) => getSourceRowNumber(state.rows[index])) : [];
-  const note = formatQualityExcludedScope(excludedCount, lines);
+  const { excludedCount, lines, deletedCount, deletedLines } = listQualityScopeRows();
+  const note = formatQualityExcludedScope(excludedCount, lines, deletedCount, deletedLines);
   dom.qualityScopeNote.textContent = note;
   dom.qualityScopeNote.classList.toggle("hidden", !note);
   dom.qualityAside.classList.toggle("hidden", Boolean(note));
@@ -3794,7 +5059,14 @@ function renderExclusionControls() {
   dom.duplicateExclusionText.textContent = !state.duplicateRows ? ""
     : duplicateExcluded ? formatDuplicateExcludedNote(duplicateExcluded)
       : hasCleanIdField() ? formatDuplicateIncludedNote(state.duplicateRows) : Lpick(NO_ID_DUPLICATE_NOTE);
-  dom.duplicateExclusionAction.innerHTML = state.duplicateRows ? exclusionToggleButton("duplicateRows", duplicateExcluded > 0) : "";
+  dom.duplicateExclusionAction.innerHTML = state.duplicateRows ? exclusionToggleButton("duplicateRows", duplicateExcluded > 0) + excludedAgainButton("duplicateRows") : "";
+}
+
+// v4.0.0 (D5): 仍要计入, while rows of the kind are left out again after a change of the data.
+function excludedAgainButton(kind) {
+  const rows = state.excludedAgain && state.excludedAgain[kind];
+  if (!rows || !rows.length) return "";
+  return ` <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${kind}" data-exclusion-again="true">${L("仍要计入", "Count them anyway")}</button>`;
 }
 
 function getExclusionMessageElement(kind) {
@@ -3816,6 +5088,14 @@ function handleExclusionClick(event) {
   const button = event.target.closest("button[data-exclusion-kind]");
   if (!button) return;
   const kind = button.dataset.exclusionKind;
+  // v4.0.0 (D5): 仍要计入. The message goes to the kind's section, as the toggle's.
+  if (button.dataset.exclusionAgain === "true") {
+    if (countExcludedAgainAnyway(kind)) {
+      const container = kind === "duplicateRows" ? dom.duplicateExclusionAction : dom.suspectedTotalDetails;
+      container.querySelector?.("button[data-exclusion-kind]")?.focus?.();
+    }
+    return;
+  }
   // v3.4.1 (I): from the viewer's strip the viewer stays where it is; the message and a refusal are
   // the viewer's (R9), and the focus goes to the strip's new button.
   if (button.dataset.exclusionPlace === "viewer") {
@@ -4227,12 +5507,39 @@ function renderCategoryStats() {
 // concentrated). A field-configuration rebuild keeps the chosen trend metric while it is
 // still a numeric field with data, and the chosen category field while it is still a
 // category field.
-function populateControls({ keepChartSelections = false } = {}) {
+// v4.0.0 ②a: the selects of the three charts and of the custom analysis, kept over a redraw
+// (rerenderForLanguage(); the edited table in ②c). Put back only a value that is not empty and is still
+// one of the select's options; anything else stays as populateControls() left it (R25).
+function listChartSelects() {
+  return [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate, dom.v2MetricField, dom.v2GroupField, dom.v2AggregateMethod, dom.v2DateField];
+}
+
+function saveChartSelections() {
+  return listChartSelects().map((select) => select.value);
+}
+
+function restoreChartSelections(saved) {
+  listChartSelects().forEach((select, index) => {
+    const value = saved[index];
+    if (value && selectHasOption(select, value)) select.value = value;
+  });
+}
+
+// A page's select lists its options; otherwise (the tests' elements) the options setSelectOptions() wrote.
+function selectHasOption(select, value) {
+  if (select.options && select.options.length) return Array.from(select.options).some((option) => option.value === value);
+  return String(select.innerHTML || "").includes(`<option value="${escapeHtml(value)}">`);
+}
+
+// rowsWithData: the rows that tell whether a number or date column has data to offer. v4.0.0 (D7 乙): a
+// change of the data and a change of language pass the counted rows, so a filter never takes a column
+// away; the import and the rebuilds have no filter and pass none (the analysis rows).
+function populateControls({ keepChartSelections = false, rowsWithData = getAnalysisRows() } = {}) {
   const numericProfiles = getProfilesByType("numeric")
-    .filter((profile) => fieldHasNumericData(profile.field));
+    .filter((profile) => fieldHasNumericData(profile.field, rowsWithData));
   const categoryProfiles = getProfilesByType("category");
   const dateProfiles = getProfilesByType("date")
-    .filter((profile) => fieldHasDateData(profile.field));
+    .filter((profile) => fieldHasDateData(profile.field, rowsWithData));
   const numericFields = numericProfiles.map((profile) => profile.field);
   const previousDateChartMetric = dom.dateChartMetric.value;
   const previousDateChartAggregate = dom.dateChartAggregate.value;
@@ -4492,7 +5799,7 @@ function drawV2Analysis(grouped = state.customAnalysis.grouped) {
     : "";
   dom.v2ResultSummary.textContent = formatCustomAnalysisScope({
     groupField, metricField, aggregateLabel, filtered: hasActiveFilters(), currentCount: getAnalysisRows().length,
-    includedCount: getIncludedRows().length, totalCount: state.rows.length, excludedCount: countExcludedRows()
+    includedCount: getIncludedRows().length, totalCount: state.rows.length, excludedCount: countExcludedRows(), deletedCount: countDeletedRows()
   }) + invalidMetricText;
 
   if (dateField) {
@@ -4733,6 +6040,7 @@ function resetAnalysisState() {
   state.repeatedRowSource = null;
   state.restoredTotalRows = new Set();
   state.lastExclusion = null;
+  resetEditState();
   state.filteredRows = null;
   state.filterSourceRows = null;
   state.fields = [];
@@ -4812,6 +6120,8 @@ function resetAnalysisState() {
   dom.sidebarHeaderValue.textContent = "";
   dom.sidebarPlaceholderRow.classList.add("hidden");
   dom.sidebarPlaceholderValue.textContent = "";
+  dom.sidebarChangesRow.classList.add("hidden");
+  dom.sidebarChangesValue.textContent = "";
   document.body.classList.remove("sidebar-open", "sidebar-closed");
   syncSidebarToggle();
   resetStatusNote();
@@ -4962,9 +6272,10 @@ function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, head
   };
 }
 
-function showImportStatus(status) {
+// again: shown again, back from 换一个文件: the message starts with 读文件时： (R38).
+function showImportStatus(status, { again = false } = {}) {
   const { tone, hasNote, summary } = buildImportStatus(status);
-  setStatus(() => buildImportStatus(status).message, tone, hasNote, () => buildImportStatus(status).summary);
+  setStatus(() => `${again ? Lpick(IMPORT_STATUS_AGAIN) : ""}${buildImportStatus(status).message}`, tone, hasNote, () => buildImportStatus(status).summary);
   dom.statusNoteSummary.textContent = summary;
   // v3.4.0: the import message starts folded to its summary, a warning too; #statusPanel keeps its
   // text, classes and role (a screen reader still reads it).
@@ -4974,6 +6285,17 @@ function showImportStatus(status) {
 // v3.2.0 commit 11: the status bar's message (and the folded summary of an import) as functions,
 // so a language switch writes them again (rewriteStatusMessage()); null when the bar is empty.
 let statusMessage = null;
+
+// ⑩ (R34): a file that cannot be imported, while changes are not exported: the error, and the analysis
+// stays (showError() would clear it). Back to the analysis, its own message again.
+function showImportRefusal(build) {
+  statusMessage = { build, summary: null };
+  dom.statusPanel.className = "status-panel error";
+  dom.statusPanel.textContent = build();
+  dom.statusPanel.setAttribute("role", "alert");
+  dom.statusPanel.setAttribute("aria-busy", "false");
+  dom.statusNote.dataset.tone = "error";
+}
 
 function clearStatusMessage() {
   statusMessage = null;

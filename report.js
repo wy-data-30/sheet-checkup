@@ -16,6 +16,7 @@ const REPORT_NO_FILTER_TEXT = Lp("未设置筛选，结果基于完整数据。"
 
 const REPORT_QUALITY_SCOPE_TEXT = Lp("数据质量部分始终基于原始数据，不受筛选影响。", "The data quality part always uses the original data; filters do not change it.");
 // v3.4.1: the same sentence while rows are left out (the quality part counts the rows in analysis).
+const REPORT_DROPPED_TYPE = Lp("已去掉", "Removed");
 const REPORT_QUALITY_SCOPE_EXCLUDED_TEXT = Lp("数据质量部分按计入分析的行算，不受筛选影响。", "The data quality part uses the rows in analysis; filters do not change it.");
 
 const REPORT_NO_CUSTOM_ANALYSIS = Lp("当前没有可导出的自定义分组分析结果。", "There is no breakdown by group to export yet.");
@@ -77,7 +78,9 @@ function updateExportButtons() {
 }
 
 function renderDataExportSummary() {
-  const originalCount = state.rows.length;
+  renderCleanedExportSummary();
+  // v4.0.0 ⑧ (R36): the standardized table has no deleted row; while changes wait, those of the last check.
+  const originalCount = state.rows.length - getAppliedDeletedRows().size;
   const filteredCount = getAnalysisRows().length;
   dom.dataExportOriginalCount.textContent = formatInteger(originalCount);
   dom.dataExportFilteredCount.textContent = formatInteger(filteredCount);
@@ -89,10 +92,12 @@ function renderDataExportSummary() {
   });
   // v3.1.0: the rows left out are not in this export either.
   const excludedCount = state.rows.length ? countExcludedRows() : 0;
-  dom.dataExportExcludedNote.textContent = excludedCount ? formatDataExportExcludedNote(excludedCount) : "";
+  const deletedCount = state.rows.length ? countDeletedRows() : 0;
+  dom.dataExportExcludedNote.textContent = excludedCount || deletedCount ? formatDataExportExcludedNote(excludedCount, deletedCount) : "";
 }
 
 function exportProcessedCsv(mode) {
+  if (!recheckBeforeAction()) return;
   if (!canExportProcessedData()) {
     setDataExportStatus(() => L("请先上传并解析有效的数据文件。", "Upload and read a valid data file first."), "warning");
     return;
@@ -101,7 +106,8 @@ function exportProcessedCsv(mode) {
   try {
     const rows = getProcessedExportRows(mode);
     const exportedAt = new Date();
-    const content = buildCsvExportContent(rows, state.fields);
+    // v4.0.0 ⑧ (R36): no removed column.
+    const content = buildCsvExportContent(rows, listCleanedFields());
     const fileName = buildDataExportFileName(mode, exportedAt);
     downloadUtf8TextFile(content, fileName, "text/csv;charset=utf-8");
     setDataExportStatus(() => L(`已导出当前分析的 ${formatInteger(rows.length)} 行：${fileName}`, `Exported ${enCount(rows.length, "row in analysis", "rows in analysis")}: ${fileName}`), "success");
@@ -203,13 +209,14 @@ function buildProblemRowsFileName(category, now = new Date()) {
 
 // "导出这一类": the open category, every row, as a UTF-8 CSV with BOM.
 function exportProblemRows() {
+  if (!recheckBeforeAction()) return;
   const view = state.problemView;
   if (!canExportProcessedData() || !view) {
     setProblemRowsExportStatus(() => L("请先打开一类问题行。", "Open a category of problem rows first."), "warning");
     return;
   }
   try {
-    const content = buildProblemRowsCsvContent(view.list, state.fields);
+    const content = buildProblemRowsCsvContent(view.list, listCleanedFields());
     const fileName = buildProblemRowsFileName(view.category, new Date());
     downloadUtf8TextFile(content, fileName, "text/csv;charset=utf-8");
     const count = view.list.items.length;
@@ -217,6 +224,445 @@ function exportProblemRows() {
   } catch (error) {
     setProblemRowsExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");
   }
+}
+
+// ---- v4.0.0 ⑧: the cleaned table and the change list (spec 6.1, 6.2; D6, R8, R29, R42, R43) ----
+
+// The text of a cell of the cleaned table: the edited table's text; a formula error cell not changed
+// writes its error text, never a blank (R43).
+function readCleanedCell(row, field) {
+  const errors = state.sourceHasFormulaErrors ? state.sourceFormulaErrors.get(row) : null;
+  if (errors && errors[field]) return String(errors[field]);
+  return String(readCsvExportCell(row, field));
+}
+
+// Every export of the data leaves the removed columns out (R36); while changes wait, those of the last
+// check (an export checks them first).
+function listCleanedFields() {
+  const dropped = getAppliedDroppedFields();
+  return state.fields.filter((field) => !dropped.has(field));
+}
+
+function canExportCleanedTable() {
+  return canExportProcessedData() && listCleanedFields().length > 0;
+}
+
+const isCleanedRowBlank = (row, fields) => fields.every((field) => isMissing(readCleanedCell(row, field)));
+
+// The cleaned table (spec 6.1): the edited table without the deleted rows, the rows left out of the
+// analysis and the removed columns, not filtered; a row whose every cell is blank is not written (R42).
+// { fields, rows (the row objects written), cells (their texts), blankRows }.
+function buildCleanedTable() {
+  const fields = listCleanedFields();
+  const rows = [];
+  const cells = [];
+  let blankRows = 0;
+  getIncludedRows().forEach((row) => {
+    if (isCleanedRowBlank(row, fields)) {
+      blankRows += 1;
+      return;
+    }
+    rows.push(row);
+    cells.push(fields.map((field) => readCleanedCell(row, field)));
+  });
+  return { fields, rows, cells, blankRows };
+}
+
+// The rows the cleaned table writes and the blank ones it leaves, for the export page (once a version).
+function countCleanedRows() {
+  const rows = getIncludedRows();
+  const cached = state.cleanedRowCount;
+  if (cached && cached.rows === rows && cached.version === state.dataVersion) return cached;
+  const fields = listCleanedFields();
+  let blank = 0;
+  if (fields.length) rows.forEach((row) => { if (isCleanedRowBlank(row, fields)) blank += 1; });
+  state.cleanedRowCount = { rows, version: state.dataVersion, count: fields.length ? rows.length - blank : 0, blank: fields.length ? blank : 0 };
+  return state.cleanedRowCount;
+}
+
+// The look of a number the page reads in a number column (D6), as an Excel format: the thousands
+// separator, the decimals as written, a currency or unit before or after as text, % only when the
+// text has one, a negative in brackets. undefined: General (a plain number, 万 / 亿, an exponent).
+function excelNumberFormatOf(text, strategy, percentColumn) {
+  let raw = text.trim();
+  if (strategy && strategy.fullwidth) raw = toHalfwidthNumberText(raw);
+  const at = raw.search(/\d|\.\d/);
+  // "$-" (zero in Excel's accounting format) has no digit.
+  if (at < 0) return undefined;
+  const number = /^(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d+))?/.exec(raw.slice(at));
+  let head = raw.slice(0, at);
+  let tail = raw.slice(at + number[0].length);
+  if (/^\s*[eE]/.test(tail) || matchNumberWithUnit(raw)?.magnitude) return undefined;
+  const bracketed = /^\s*\(/.test(head) && /\)\s*$/.test(tail);
+  if (bracketed) {
+    head = head.replace("(", "");
+    tail = tail.replace(/\)\s*$/, "");
+  }
+  head = head.replace(/[+-]/g, "");
+  const percent = /%\s*$/.test(tail);
+  // A number without % in a column read as percent at import (an Excel percent format, R8): 0%, 0.0%,
+  // 0.00% … as the number × 100 needs, at most 4 decimals.
+  if (!percent && percentColumn) {
+    const places = Math.min(4, Math.max(0, (number[2] || "").replace(/0+$/, "").length - 2));
+    return places ? `0.${"0".repeat(places)}%` : "0%";
+  }
+  if (percent) tail = tail.replace(/\s*%\s*$/, "");
+  const decimals = number[2] ? `.${"0".repeat(number[2].length)}` : "";
+  const quote = (literal) => (literal ? `"${literal.replace(/"/g, "")}"` : "");
+  const core = `${number[1].includes(",") ? "#,##0" : "0"}${decimals}${percent ? "%" : ""}`;
+  const shown = `${quote(head)}${core}${quote(tail)}`;
+  if (bracketed) return `${shown};(${shown})`;
+  return shown === "0" ? undefined : shown;
+}
+
+// The significant digits of a number's text: its digits before an exponent, without the leading zeros
+// (sign, thousands separators, currency, units and % are not digits; the decimals' trailing zeros count).
+// Excel keeps 15: a number cell of more would change its last digits.
+const EXCEL_SIGNIFICANT_DIGITS = 15;
+function countExcelSignificantDigits(text, strategy) {
+  const raw = strategy && strategy.fullwidth ? toHalfwidthNumberText(text) : text;
+  const at = raw.search(/\d/);
+  if (at < 0) return 0;
+  const exponent = raw.slice(at).search(/[eE][+-]?\d/);
+  const mantissa = exponent < 0 ? raw : raw.slice(0, at + exponent);
+  return mantissa.replace(/\D/g, "").replace(/^0+/, "").length;
+}
+
+// A text under 16 characters once its spaces are out cannot have more than 15 digits: not counted.
+const mayHaveManyDigits = (text) => text.length > EXCEL_SIGNIFICANT_DIGITS && text.replace(/\s/g, "").length > EXCEL_SIGNIFICANT_DIGITS;
+
+// The day number Excel keeps for a YYYY-MM-DD from 1900-03-01 on.
+function excelDateSerial(text) {
+  const [year, month, day] = text.split("-").map(Number);
+  return (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86400000;
+}
+
+// Excel reads _xHHHH_ in a cell's text as one character: an underscore that starts one is written
+// _x005F_ (R29). Line breaks are \n.
+function toExcelCellText(text) {
+  return text.replace(/\r\n?/g, "\n").replace(/_(?=[xX][0-9A-Fa-f]{4}_)/g, "_x005F_");
+}
+
+// A formula error cell not changed is written as that error (Excel shows its text, R43; read again it is
+// the same formula error); an error without a code (#SPILL!, #错误) as its text.
+const EXCEL_ERROR_CODE_OF = new Map(Object.entries(EXCEL_ERROR_CODES).map(([code, text]) => [text, Number(code)]));
+
+// One writer per column: a number cell for a text the page reads as a number in a number column
+// (the number it sums, D6; more than 15 significant digits stay text, as written), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column (R8),
+// otherwise null (a text cell).
+function buildCleanedColumnWriters(fields) {
+  return fields.map((field) => {
+    const profile = getFieldProfile(field);
+    const typeKey = profile ? profile.typeKey : "ignore";
+    if (typeKey === "numeric") {
+      const parse = getNumberParser(profile.numberStrategy);
+      const keys = getConfirmedPlaceholderKeys(field);
+      const percentColumn = state.numberFormatHints[field] === "percent";
+      return (text) => {
+        if (isMissingOrConfirmed(text, keys)) return null;
+        const value = parse(text);
+        if (value === null || (mayHaveManyDigits(text) && countExcelSignificantDigits(text, profile.numberStrategy) > EXCEL_SIGNIFICANT_DIGITS)) return null;
+        const format = excelNumberFormatOf(text, profile.numberStrategy, percentColumn);
+        return format ? { t: "n", v: value, z: format } : { t: "n", v: value };
+      };
+    }
+    if (typeKey === "date") return (text) => (isEditDateText(text) ? { t: "n", v: excelDateSerial(text), z: "yyyy-mm-dd" } : null);
+    return () => null;
+  });
+}
+
+// A cell Excel cannot hold (R29): more than 32,767 characters, or half of a surrogate pair. The
+// first one by row then column: { line, field, kind: "long" | "broken" }, or null.
+const EXCEL_CELL_TEXT_LIMIT = 32767;
+const LONE_SURROGATE_PATTERN = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+function findCleanedXlsxProblem(table) {
+  for (let r = 0; r < table.cells.length; r += 1) {
+    for (let c = 0; c < table.fields.length; c += 1) {
+      const text = table.cells[r][c];
+      const kind = text.length > EXCEL_CELL_TEXT_LIMIT ? "long" : LONE_SURROGATE_PATTERN.test(text) ? "broken" : "";
+      if (kind) return { line: getSourceRowNumber(table.rows[r]), field: table.fields[c], kind };
+    }
+  }
+  return null;
+}
+
+// Over 20 MB or 2,000,000 cells: CSV is the better choice (R29); Excel can still be written. The size
+// is rough: SheetJS writes about 10 bytes a cell (compressed; 6.5–12.5 measured on 400,000 cells of
+// numbers, short, Chinese and unique texts), and a quarter of the text's UTF-8 bytes (a character past
+// ASCII taken as 3) is added for the texts.
+const CLEANED_XLSX_WARN_BYTES = 20 * 1024 * 1024;
+const CLEANED_XLSX_WARN_CELLS = 2000000;
+// Above about 5 MB 正在生成… says the file takes a few seconds.
+const CLEANED_XLSX_SLOW_BYTES = 5 * 1024 * 1024;
+// The rough size; counting stops once it is past stopAbove.
+function estimateCleanedXlsxBytes(table, stopAbove = Infinity) {
+  let bytes = 0;
+  for (const texts of table.cells) {
+    for (const text of texts) bytes += 10 + (/[^\x00-\x7F]/.test(text) ? text.length * 3 : text.length) / 4;
+    if (bytes > stopAbove) return bytes;
+  }
+  return bytes;
+}
+function isCleanedXlsxLarge(table) {
+  const cellCount = table.cells.length * table.fields.length;
+  if (cellCount >= CLEANED_XLSX_WARN_CELLS) return true;
+  return estimateCleanedXlsxBytes(table, CLEANED_XLSX_WARN_BYTES) > CLEANED_XLSX_WARN_BYTES;
+}
+
+// Column widths in characters (!cols wch): the widest of the column name and its cells as Excel shows
+// them, plus 2, from 8 to 50. A character of East Asian width counts 2; a text by its longest line; a
+// date cell is yyyy-mm-dd, 10; a number cell by its format.
+const EXCEL_COLUMN_MIN_WIDTH = 8;
+const EXCEL_COLUMN_MAX_WIDTH = 50;
+const EXCEL_WIDE_RANGES = Object.freeze([
+  [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf], [0xac00, 0xd7a3],
+  [0xf900, 0xfaff], [0xfe30, 0xfe4f], [0xff00, 0xff60], [0xffe0, 0xffe6], [0x1f300, 0x1f64f], [0x1f900, 0x1f9ff], [0x20000, 0x3fffd]
+]);
+const isExcelWideCodePoint = (point) => EXCEL_WIDE_RANGES.some(([from, to]) => point >= from && point <= to);
+function measureExcelText(text) {
+  // ASCII without a line break: its length.
+  if (!/[^\x00-\x09\x0b\x0c\x0e-\x7f]/.test(text)) return text.length;
+  let widest = 0;
+  for (const line of text.split(/\r\n?|\n/)) {
+    let width = 0;
+    if (/^[\x00-ჿ]*$/.test(line)) width = line.length;
+    else for (const character of line) width += isExcelWideCodePoint(character.codePointAt(0)) ? 2 : 1;
+    if (width > widest) widest = width;
+  }
+  return widest;
+}
+
+// One column's width: take(text) for a text or error cell, number(cell) for a number or date cell, then
+// wch. A number cell's shown length grows with its size for a given format and sign, so per format, sign
+// and power of ten only the largest is formatted; General shows an integer under 10^11 as its digits, any
+// other number in General is formatted.
+function createColumnWidthCounter() {
+  let widest = 0;
+  const largest = new Map();
+  const full = () => widest + 2 >= EXCEL_COLUMN_MAX_WIDTH;
+  const take = (width) => { if (width > widest) widest = width; };
+  return {
+    text(text) { if (!full()) take(measureExcelText(text)); },
+    number(cell) {
+      if (full()) return;
+      if (cell.z === "yyyy-mm-dd") take(10);
+      else if (!cell.z && Number.isInteger(cell.v) && Math.abs(cell.v) < 1e11) take(String(cell.v).length);
+      else if (!cell.z) take(XLSX.SSF.format("General", cell.v).length);
+      else {
+        const key = `${cell.v < 0 ? "-" : "+"}${cell.v === 0 ? 0 : Math.floor(Math.log10(Math.abs(cell.v)))} ${cell.z}`;
+        const seen = largest.get(key);
+        if (!seen || Math.abs(cell.v) > Math.abs(seen.v)) largest.set(key, cell);
+      }
+    },
+    wch() {
+      largest.forEach((cell) => take(XLSX.SSF.format(cell.z, cell.v).length));
+      return Math.min(EXCEL_COLUMN_MAX_WIDTH, Math.max(EXCEL_COLUMN_MIN_WIDTH, widest + 2));
+    }
+  };
+}
+
+// The sheet: the column names, then the rows; a blank cell is not written; the column widths.
+function buildCleanedSheet(table) {
+  const sheet = {};
+  const encode = XLSX.utils.encode_cell;
+  const writers = buildCleanedColumnWriters(table.fields);
+  const widths = table.fields.map(() => createColumnWidthCounter());
+  table.fields.forEach((field, c) => {
+    sheet[encode({ r: 0, c })] = { t: "s", v: toExcelCellText(field) };
+    widths[c].text(field);
+  });
+  table.cells.forEach((texts, r) => {
+    const errors = state.sourceHasFormulaErrors ? state.sourceFormulaErrors.get(table.rows[r]) : null;
+    texts.forEach((text, c) => {
+      if (text === "") return;
+      const error = errors && errors[table.fields[c]] ? EXCEL_ERROR_CODE_OF.get(text) : undefined;
+      const cell = error !== undefined ? { t: "e", v: error } : writers[c](text) || { t: "s", v: toExcelCellText(text) };
+      sheet[encode({ r: r + 1, c })] = cell;
+      if (cell.t === "n") widths[c].number(cell);
+      else widths[c].text(text);
+    });
+  });
+  sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: table.cells.length, c: Math.max(0, table.fields.length - 1) } });
+  sheet["!cols"] = widths.map((counter) => ({ wch: counter.wch() }));
+  return sheet;
+}
+
+// The xlsx bytes: one sheet, shared strings, data only.
+function writeCleanedXlsx(table) {
+  if (!window.XLSX || typeof window.XLSX.write !== "function") {
+    throw languageError(Lp("Excel 导出组件未加载，请刷新页面重试。", "The Excel writer failed to load; refresh the page and try again."));
+  }
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, buildCleanedSheet(table), "Sheet1");
+  return XLSX.write(book, { type: "array", bookType: "xlsx", bookSST: true, compression: true });
+}
+
+function buildCleanedCsvContent(table) {
+  return buildCsvTableContent(table.fields, table.cells);
+}
+
+// <原文件名>_整理好的表_<yyyymmdd>.csv / .xlsx, <原文件名>_改动清单_<yyyymmdd>.csv (English _cleaned_,
+// _changes_); a multi-sheet file adds _<表名> (contract 27).
+function buildCleanedFileName(kind, now = new Date()) {
+  const label = kind === "changes" ? L("改动清单", "changes") : L("整理好的表", "cleaned");
+  return `${buildLabeledFileName([...getSourceFileNameParts("data"), { text: label, cut: false }])}_${formatReportFileDate(now)}.${kind === "xlsx" ? "xlsx" : "csv"}`;
+}
+
+const XLSX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+// 导出 CSV / 导出 Excel of the cleaned table. Excel: a cell it cannot hold refuses it, a large table
+// asks first (仍要导出 Excel goes on: confirmed), then 正在生成… and a frame; it is written only if
+// the table is still the same.
+function exportCleanedTable(format, { confirmed = false } = {}) {
+  if (!recheckBeforeAction()) return;
+  state.cleanedXlsxAsk = null;
+  updateExportButtons();
+  if (!canExportCleanedTable()) {
+    setDataExportStatus(() => (canExportProcessedData()
+      ? L("每一列都去掉了，没有可以导出的列。", "Every column was removed; there is no column to export.")
+      : L("请先上传并解析有效的数据文件。", "Upload and read a valid data file first.")), "warning");
+    return;
+  }
+  const table = buildCleanedTable();
+  const count = table.cells.length;
+  if (format === "csv") {
+    try {
+      const fileName = buildCleanedFileName("csv", new Date());
+      downloadUtf8TextFile(buildCleanedCsvContent(table), fileName, "text/csv;charset=utf-8");
+      recordCleanedExport();
+      setDataExportStatus(() => formatCleanedExported(count, fileName), "success");
+    } catch (error) {
+      setDataExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");
+    }
+    return;
+  }
+  const problem = findCleanedXlsxProblem(table);
+  if (problem) {
+    setDataExportStatus(() => formatCleanedXlsxProblem(problem), "warning");
+    return;
+  }
+  const key = { base: state.baseRows, rows: getIncludedRows(), version: state.dataVersion, profiles: state.profiles };
+  if (!confirmed && isCleanedXlsxLarge(table)) {
+    state.cleanedXlsxAsk = key;
+    updateExportButtons();
+    setDataExportStatus(() => L("这张表很大，建议导出 CSV。仍要导出 Excel 可以点下面的按钮。", "This table is large; CSV is the better choice. To export Excel anyway, use the button below."), "warning");
+    return;
+  }
+  const slow = estimateCleanedXlsxBytes(table, CLEANED_XLSX_SLOW_BYTES) > CLEANED_XLSX_SLOW_BYTES;
+  setDataExportStatus(() => (slow ? L("正在生成…大表要几秒。", "Creating the file… A large table takes a few seconds.") : L("正在生成…", "Creating the file…")), "loading");
+  [dom.exportCleanedCsv, dom.exportCleanedXlsx].forEach((button) => { button.disabled = true; });
+  window.requestAnimationFrame(() => setTimeout(() => {
+    const same = state.baseRows === key.base && getIncludedRows() === key.rows && state.dataVersion === key.version && state.profiles === key.profiles;
+    if (!same) {
+      setDataExportStatus("");
+      updateExportButtons();
+      return;
+    }
+    try {
+      const fileName = buildCleanedFileName("xlsx", new Date());
+      downloadBinaryFile(writeCleanedXlsx(table), fileName, XLSX_MIME_TYPE);
+      recordCleanedExport();
+      setDataExportStatus(() => formatCleanedExported(count, fileName), "success");
+    } catch (error) {
+      setDataExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");
+    } finally {
+      updateExportButtons();
+    }
+  }, 0));
+}
+
+// Whether 仍要导出 Excel is offered: asked about this very table.
+function isCleanedXlsxAskOpen() {
+  const ask = state.cleanedXlsxAsk;
+  return Boolean(ask) && ask.base === state.baseRows && ask.rows === getIncludedRows() && ask.version === state.dataVersion && ask.profiles === state.profiles;
+}
+
+const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值", "改后", "怎么改的"]), Object.freeze(["File row", "Column", "Original", "Changed to", "Change"]));
+
+// The change list (spec 6.2): each changed cell, deleted row, row left out of the analysis and
+// removed column, by file row then column (a row's own lines first), the removed columns last. A
+// blank original or a cell changed to blank is “（空值）”, a formula error's “#N/A（公式错误）”; a row
+// without a file row is “—”.
+// Lines of cells: [file row, field, original, changed to, how].
+function listEditChanges() {
+  const column = new Map(state.fields.map((field, position) => [field, position]));
+  const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? "—";
+  const entries = [];
+  state.deletedRows.forEach((index) => entries.push([index, -2, [lineOf(index), "", "", "", L("删除这一行", "Row deleted")]]));
+  const left = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
+  [["suspectedTotal", L("不计入分析（疑似合计）", "Excluded from analysis (possible total)")], ["duplicateRows", L("不计入分析（整行重复）", "Excluded from analysis (duplicate row)")]].forEach(([kind, how]) => {
+    left[kind].forEach((index) => { if (!state.deletedRows.has(index)) entries.push([index, -1, [lineOf(index), "", "", "", how]]); });
+  });
+  state.cellEdits.forEach((edits, index) => Object.keys(edits).forEach((field) => {
+    const { text, formulaError } = describeDataCellOriginal(index, field);
+    const original = formulaError ? L(`${text}（公式错误）`, `${text} (formula error)`) : text || L("（空值）", "(Blank)");
+    entries.push([index, column.get(field), [lineOf(index), field, original, edits[field] || L("（空值）", "(Blank)"), L("改了这一格", "Cell changed")]]);
+  }));
+  state.fields.forEach((field, position) => {
+    if (state.droppedFields.has(field)) entries.push([Infinity, position, ["—", field, "", "", L("去掉这一列", "Column removed")]]);
+  });
+  entries.sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1));
+  return entries.map((entry) => entry[2]);
+}
+
+// How many lines the change list has, for 导出改动清单（N 条）.
+function countEditChanges() {
+  if (!state.rows.length) return 0;
+  const left = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
+  const notDeleted = (index) => !state.deletedRows.has(index);
+  return countTableChanges() + left.suspectedTotal.filter(notDeleted).length + left.duplicateRows.filter(notDeleted).length;
+}
+
+function buildEditChangesCsvContent() {
+  return buildCsvTableContent([...Lpick(EDIT_CHANGE_HEADERS)], listEditChanges());
+}
+
+// 导出改动清单: the export page's link and the one under the list of the changes.
+function exportEditChanges() {
+  if (!recheckBeforeAction()) return;
+  const count = countEditChanges();
+  if (!count) {
+    setDataExportStatus(() => L("还没有改动，没有可以导出的改动清单。", "There are no changes yet, so there is no change list to export."), "warning");
+    return;
+  }
+  try {
+    const fileName = buildCleanedFileName("changes", new Date());
+    downloadUtf8TextFile(buildEditChangesCsvContent(), fileName, "text/csv;charset=utf-8");
+    setDataExportStatus(() => L(`已导出改动清单 ${formatInteger(count)} 条：${fileName}`, `Exported the change list, ${enCount(count, "line", "lines")}: ${fileName}`), "success");
+  } catch (error) {
+    setDataExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");
+  }
+}
+
+// 导出整理好的表 on the 数据 module's bar: the export module, at the cleaned table's options.
+function openCleanedExport() {
+  showModule("exportSection");
+  if (document.body.dataset.module === "exportSection") dom.cleanedExportTitle.focus({ preventScroll: false });
+}
+
+// The cleaned table's option on the export page: its rows, what it holds, its buttons.
+function renderCleanedExportSummary() {
+  const enabled = canExportCleanedTable();
+  const counted = enabled ? countCleanedRows() : { count: 0, blank: 0 };
+  dom.cleanedExportCount.textContent = formatInteger(counted.count);
+  const words = formatExportRowCount(counted.count);
+  dom.cleanedExportBefore.textContent = words.before;
+  dom.cleanedExportAfter.textContent = words.after;
+  let cells = 0;
+  state.cellEdits.forEach((edits) => { cells += Object.keys(edits).length; });
+  dom.cleanedExportNote.textContent = state.rows.length
+    ? formatCleanedExportNote({ cells, dropped: getAppliedDroppedFields().size, deleted: getAppliedDeletedRows().size, excluded: countExcludedRows(), blank: counted.blank })
+    : "";
+  [dom.exportCleanedCsv, dom.exportCleanedXlsx, dom.dataExportCleaned].forEach((button) => {
+    button.disabled = !enabled;
+    button.setAttribute("aria-disabled", String(!enabled));
+  });
+  const ask = enabled && isCleanedXlsxAskOpen();
+  dom.exportCleanedXlsxAnyway.classList.toggle("hidden", !ask);
+  const changes = countEditChanges();
+  dom.exportEditChanges.textContent = formatEditChangesLink(changes);
+  dom.exportEditChanges.disabled = !changes;
+  dom.exportEditChanges.setAttribute("aria-disabled", String(!changes));
 }
 
 // ---- Standardized export (v2.10.0) ----
@@ -389,6 +835,7 @@ function buildStandardizedFileName(kind, now = new Date(), truncatedTo = 0) {
 
 // 导出标准化 CSV / 导出改动清单: from the result of the last check, never computed again.
 function exportStandardizedData(kind, limit = STANDARDIZED_CHANGE_LIMIT) {
+  if (!recheckBeforeAction()) return;
   const result = state.standardizedExport;
   if (!result || !canCheckStandardizedExport()) {
     setStandardizedExportStatus(() => L("请先点“检查会改哪些格”。", "Click “Check which cells will change” first."), "warning");
@@ -402,7 +849,7 @@ function exportStandardizedData(kind, limit = STANDARDIZED_CHANGE_LIMIT) {
     const now = new Date();
     if (kind === "changes") {
       const truncatedTo = result.cellCount > limit ? limit : 0;
-      const content = buildStandardizedChangesCsvContent(result, state.rows, state.fields, getSourceRowNumber, limit);
+      const content = buildStandardizedChangesCsvContent(result, result.rows, result.fields, getSourceRowNumber, limit);
       const fileName = buildStandardizedFileName("changes", now, truncatedTo);
       downloadUtf8TextFile(content, fileName, "text/csv;charset=utf-8");
       const listed = Math.min(result.cellCount, limit);
@@ -410,10 +857,10 @@ function exportStandardizedData(kind, limit = STANDARDIZED_CHANGE_LIMIT) {
       setStandardizedExportStatus(() => formatStandardizedChangesStatus(listed, total, fileName), truncatedTo ? "warning" : "success");
       return;
     }
-    const content = buildStandardizedCsvContent(result, state.rows, state.fields);
+    const content = buildStandardizedCsvContent(result, result.rows, result.fields);
     const fileName = buildStandardizedFileName("data", now);
     downloadUtf8TextFile(content, fileName, "text/csv;charset=utf-8");
-    const rowCount = state.rows.length;
+    const rowCount = result.rows.length;
     setStandardizedExportStatus(() => L(`已导出写法统一的表 ${formatInteger(rowCount)} 行：${fileName}`, `Exported the standardized table, ${enCount(rowCount, "row", "rows")}: ${fileName}`), "success");
   } catch (error) {
     setStandardizedExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");
@@ -422,14 +869,23 @@ function exportStandardizedData(kind, limit = STANDARDIZED_CHANGE_LIMIT) {
 
 // 检查标准化改动: computed here only, never on a refresh path.
 function checkStandardizedExport() {
+  if (!recheckBeforeAction()) return;
   if (!canCheckStandardizedExport()) {
     updateExportButtons();
     return;
   }
-  state.standardizedExport = buildStandardizedExport(state.rows, state.fields, state.profiles, state.placeholderConfirmations);
+  // v4.0.0 ⑧ (R36): the edited table without its deleted rows (the rows left out stay) and removed columns.
+  const rows = listStandardizedRows();
+  const fields = listCleanedFields();
+  state.standardizedExport = { ...buildStandardizedExport(rows, fields, state.profiles, state.placeholderConfirmations), rows, fields };
   setStandardizedExportStatus("");
   renderStandardizedExport();
   updateExportButtons();
+}
+
+function listStandardizedRows() {
+  const deleted = getAppliedDeletedRows();
+  return deleted.size ? state.rows.filter((row, index) => !deleted.has(index)) : state.rows;
 }
 
 // v3.2.0: the four export status lines are one-off messages (app.js): a message is a text or a
@@ -457,6 +913,7 @@ function exportHtmlReport() {
 
 // v3.2.0: one report, HTML (the Markdown report is gone).
 function exportAnalysisReport() {
+  if (!recheckBeforeAction()) return;
   if (!canExportReport()) {
     if (state.rows.length && hasFieldConfigDraftChanges()) {
       ensureFieldConfigurationApplied(DRAFT_ACTION_REPORT);
@@ -496,6 +953,18 @@ function exportAnalysisReport() {
     });
     updateExportButtons();
   }
+}
+
+// v4.0.0 ⑧: the bytes of an xlsx, as they are (no BOM).
+function downloadBinaryFile(bytes, fileName, mimeType) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function createUtf8BomBlob(content, mimeType) {
@@ -564,7 +1033,8 @@ function buildReportData(now = new Date()) {
     field: profile.field,
     // The names in the language of the export (in Chinese the same as profile.inferredType / type).
     inferredType: fieldTypeLabel(profile.inferredTypeKey),
-    appliedType: fieldTypeLabel(profile.typeKey),
+    // ⑨ (spec 3.3, 7): a column removed in the 数据 module is 已去掉.
+    appliedType: isFieldDropped(profile.field) ? Lpick(REPORT_DROPPED_TYPE) : fieldTypeLabel(profile.typeKey),
     typeKey: profile.typeKey,
     nonMissingCount: profile.nonMissingCount,
     uniqueCount: profile.uniqueCount,
@@ -597,8 +1067,14 @@ function buildReportData(now = new Date()) {
     }))
   }));
 
+  // ⑨ (spec 7): the changes made in the 数据 module and the deleted rows, only when there are some (a
+  // report without changes is the one of v3.5.1, byte for byte).
+  const changes = describeCheckedTableChanges();
+  const deletedRows = countDeletedRows();
+  const scopeRows = listQualityScopeRows();
   return {
-    version: "v3.5.1",
+    version: "v4.0.0",
+    ...(changes.count ? { edits: changes } : {}),
     fileName: getReportSourceFileName(),
     sheetName: state.sourceSheetName || "",
     sourceType: state.sourceType || (state.sourceSheetName ? "excel" : "csv"),
@@ -616,6 +1092,7 @@ function buildReportData(now = new Date()) {
       originalRows: state.rows.length,
       filteredOutRows: Math.max(0, getIncludedRows().length - analysisRows.length),
       excludedRows: countExcludedRows(),
+      ...(deletedRows ? { deletedRows } : {}),
       fields: state.fields.length,
       activeFields: activeProfiles.length,
       numericFields: getProfilesByType("numeric").length,
@@ -635,7 +1112,7 @@ function buildReportData(now = new Date()) {
         row: warning.row ?? "",
         message: formatParseWarning(warning)
       })),
-      missingByField: getQualityProfiles().map((profile) => ({
+      missingByField: getQualityProfiles().filter((profile) => !isFieldDropped(profile.field)).map((profile) => ({
         field: profile.field,
         type: fieldTypeLabel(profile.typeKey),
         missingCount: profile.missingCount,
@@ -657,8 +1134,13 @@ function buildReportData(now = new Date()) {
       suspectedTotals: state.suspectedTotals.map((item) => ({ ...item, matches: item.matches.map((match) => ({ ...match, fields: [...match.fields] })) })),
       suspectedTotalsExcluded: state.exclusionSourceRows === state.rows ? state.excludedRows.suspectedTotal.length : 0,
       suspectedTotalExtras: getSuspectedTotalExtras(),
-      excludedScope: countExcludedRows()
-        ? { totalRows: state.rows.length, excludedRows: countExcludedRows(), lines: [...getExcludedIndexSet()].sort((a, b) => a - b).map((index) => getSourceRowNumber(state.rows[index])) }
+      excludedScope: scopeRows.excludedCount || scopeRows.deletedCount
+        ? {
+          totalRows: state.rows.length,
+          excludedRows: scopeRows.excludedCount,
+          lines: scopeRows.lines,
+          ...(scopeRows.deletedCount ? { deletedRows: scopeRows.deletedCount, deletedLines: scopeRows.deletedLines } : {})
+        }
         : null,
       formulaErrors: qualityOf("formulaErrors").map((item) => ({ ...item, byError: { ...item.byError }, lines: [...item.lines], fieldIgnored: getFieldProfile(item.field)?.typeKey === "ignore" })),
       dateStyles: qualityOf("dateStyles").map((item) => ({ ...item, styles: item.styles.map((style) => ({ ...style })) })),
@@ -904,7 +1386,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v3.5.1",
+    version: reportData.version || "v4.0.0",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Snapshots from before v2.2.0 have no header detection.
@@ -1140,10 +1622,14 @@ function buildHtmlReport(reportData, chartImages = []) {
     <p>${escapeHtml(extra)}</p>`).join("")}`).join("\n    ");
   // v3.1.0: the rows left out, each sentence only when there are any.
   const exclusionsText = formatReportExclusions(reportData.exclusions);
-  const noFilterText = formatReportNoFilterText(reportData.dataScale.rows, reportData.dataScale.excludedRows) || Lpick(REPORT_NO_FILTER_TEXT);
+  const noFilterText = formatReportNoFilterText(reportData.dataScale.rows, reportData.dataScale.excludedRows, reportData.dataScale.deletedRows || 0) || Lpick(REPORT_NO_FILTER_TEXT);
   const excludedScope = reportData.quality.excludedScope;
   // v3.4.1: the page's sentence; a snapshot from v3.1.0 to v3.4.0 has no file rows, so none are named.
-  const qualityScopeText = excludedScope ? formatQualityExcludedScope(excludedScope.excludedRows, Array.isArray(excludedScope.lines) ? excludedScope.lines : []) : "";
+  const qualityScopeText = excludedScope
+    ? formatQualityExcludedScope(excludedScope.excludedRows, Array.isArray(excludedScope.lines) ? excludedScope.lines : [], excludedScope.deletedRows || 0, Array.isArray(excludedScope.deletedLines) ? excludedScope.deletedLines : [])
+    : "";
+  // ⑨ (spec 7): the overview says the report uses the changed table.
+  const editsText = reportData.edits && reportData.edits.count ? formatReportTableChanges(reportData.edits) : "";
   const safeCharts = chartImages.filter((chart) => isSafeChartDataUrl(chart.dataUrl));
   const sampleSeparator = L("、", ", ");
   const sheetMeta = reportData.sheetName
@@ -1264,11 +1750,13 @@ function buildHtmlReport(reportData, chartImages = []) {
     </dl>
   </header>
   <section>
-    <h2>${L("数据规模", "Data size")}</h2>
+    <h2>${L("数据规模", "Data size")}</h2>${editsText ? `
+    <p>${escapeHtml(editsText)}</p>` : ""}
     <div class="scale-grid">
       ${[
         [L("当前分析行数", "Rows in analysis"), reportData.dataScale.rows],
         [L("原始数据行数", "Rows in the original data"), reportData.dataScale.originalRows],
+        ...(reportData.dataScale.deletedRows ? [[L("删掉的行", "Rows deleted"), reportData.dataScale.deletedRows]] : []),
         [L("筛除行数", "Rows filtered out"), reportData.dataScale.filteredOutRows],
         ...(reportData.dataScale.excludedRows ? [[L("不计入分析行数", "Rows excluded from analysis"), reportData.dataScale.excludedRows]] : []),
         [L("字段总数", "Columns"), reportData.dataScale.fields],

@@ -285,14 +285,14 @@ for (const method of ["median", "sum", "avg"]) {
   });
 }
 
-test("public current version markers agree on v3.5.1", () => {
+test("public current version markers agree on v4.0.0", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "3.5.1");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v3\.5\.1/);
-  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v3\.5\.1/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.0.0");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.0\.0/);
+  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.0\.0/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate("buildReportData().version"), "v3.5.1");
-  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v3.5.1");
+  assert.equal(evaluate("buildReportData().version"), "v4.0.0");
+  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.0.0");
 
   // index.html cache-busting parameters must follow package.json.
   const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -302,6 +302,9 @@ test("public current version markers agree on v3.5.1", () => {
     .map((match) => ({ file: match[1], version: match[2] }));
   assert.deepEqual(appScriptVersions.map(({ file }) => file), APP_SCRIPT_FILES);
   appScriptVersions.forEach(({ file, version }) => assert.equal(version, packageVersion, file));
+  // The title of docs/ARCHITECTURE.md is one of the release's version sites too.
+  const architectureTitle = fs.readFileSync(path.join(root, "docs", "ARCHITECTURE.md"), "utf8").split(/\r?\n/, 1)[0];
+  assert.equal(architectureTitle, `# 表格体检 v${packageVersion} 架构说明`);
 });
 
 test("numeric parsing handles common tabular formats safely", () => {

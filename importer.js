@@ -41,6 +41,43 @@ function parseDataFile(file) {
   showError(() => L("不支持的文件格式。请上传 CSV、XLSX 或 XLS 文件。", "This file type is not supported. Upload a CSV, XLSX or XLS file."), importId);
 }
 
+// ⑩ (R34): what parseDataFile() refuses before reading (too large, not CSV / Excel), as its sentence;
+// null for a file it reads. parseDataFile() itself is not changed: the two are kept the same by a test.
+function findImportFileProblem(file) {
+  if (Number.isFinite(file?.size) && file.size > IMPORT_LIMITS.maxFileSizeBytes) {
+    return () => L(`文件大小超过 ${formatImportLimitSize(IMPORT_LIMITS.maxFileSizeBytes)}，请拆分文件后重试。`, `The file is larger than ${formatImportLimitSize(IMPORT_LIMITS.maxFileSizeBytes)}; split it and try again.`);
+  }
+  if (/\.csv$/i.test(file.name) || /\.(xlsx|xls)$/i.test(file.name)) return null;
+  return () => L("不支持的文件格式。请上传 CSV、XLSX 或 XLS 文件。", "This file type is not supported. Upload a CSV, XLSX or XLS file.");
+}
+
+// ⑩ (spec 5.5, R9, R34): a file chosen or dropped. Without changes not exported, as before. With them,
+// a file that cannot be imported says why and the analysis stays (no dialog); any other, the dialog
+// first. The file is taken by the caller before any wait.
+async function importFileWhenAllowed(file) {
+  if (isLeaveDialogOpen()) {
+    showLeaveDialogFirst();
+    return;
+  }
+  if (!hasUnexportedChanges()) {
+    parseDataFile(file);
+    return;
+  }
+  const problem = findImportFileProblem(file);
+  if (problem) {
+    showImportRefusal(problem);
+    return;
+  }
+  if (await askBeforeReplacing()) parseDataFile(file);
+}
+
+// The early returns of switchExcelSheet(): whether it would read that sheet now.
+function canSwitchExcelSheet(sheetName) {
+  const kept = state.keptExcel;
+  return Boolean(kept) && kept.sheetNames.includes(sheetName) && sheetName !== state.sourceSheetName
+    && !document.body.classList.contains("is-loading") && !state.pendingExcel;
+}
+
 async function parseExcelFile(file) {
   const importId = beginImport();
   try {

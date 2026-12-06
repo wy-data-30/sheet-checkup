@@ -19,6 +19,7 @@ function ensureDomElementsPresent() {
     ["stats.js", typeof buildNumericStats],
     ["quality.js", typeof countDuplicateRows],
     ["app.js", typeof commitTabularData],
+    ["edits.js", typeof applyTableStep],
     ["importer.js", typeof parseDataFile],
     ["report.js", typeof buildReportData]
   ].filter(([, type]) => type !== "function").map(([file]) => file);
@@ -73,13 +74,16 @@ setupResultNavigation();
 
 setupWorkspaceNavigation();
 
+// v4.0.0 ⑩: the file taken and the input cleared before any wait (the dialog).
 dom.fileInput.addEventListener("change", (event) => {
   const file = event.target.files[0];
-  if (file) parseDataFile(file);
   event.target.value = "";
+  if (file) importFileWhenAllowed(file);
 });
 
 dom.loadSample.addEventListener("click", async () => {
+  // v4.0.0 ⑩: changes not exported are asked about first, in this one listener.
+  if (hasUnexportedChanges() && !(await askBeforeReplacing())) return;
   const importId = beginImport();
   // v3.2.0: the English interface loads the English sample (the same orders and problems).
   const sampleName = L("sample-orders.csv", "sample-orders-en.csv");
@@ -112,8 +116,17 @@ dom.loadSample.addEventListener("click", async () => {
 dom.dropZone.addEventListener("drop", (event) => {
   const file = event.dataTransfer.files[0];
   if (!file) return;
-  parseDataFile(file);
+  importFileWhenAllowed(file);
 });
+
+// v4.0.0 ⑩: the dialog's buttons and keys; a file dragged anywhere while it is open; leaving the page.
+dom.leaveDialogExport.addEventListener("click", exportBeforeLeaving);
+dom.leaveDialogContinue.addEventListener("click", () => answerLeaveDialog(true));
+dom.leaveDialogCancel.addEventListener("click", () => answerLeaveDialog(false));
+window.addEventListener("keydown", handleLeaveDialogKeydown, true);
+window.addEventListener("dragover", handleDialogFileDrag);
+window.addEventListener("drop", handleDialogFileDrag);
+window.addEventListener("beforeunload", handleBeforeUnload);
 
 [
   dom.numericChartField,
@@ -144,6 +157,11 @@ dom.appSidebar.addEventListener("keydown", handleSidebarKeydown);
 if (typeof window.matchMedia === "function") window.matchMedia(SIDEBAR_WIDE_QUERY).addEventListener("change", syncSidebarToggle);
 
 dom.exportFilteredCsv.addEventListener("click", () => exportProcessedCsv("filtered"));
+// v4.0.0 ⑧: the cleaned table, CSV or Excel (仍要导出 Excel after the large-table note), and the change list.
+dom.exportCleanedCsv.addEventListener("click", () => exportCleanedTable("csv"));
+dom.exportCleanedXlsx.addEventListener("click", () => exportCleanedTable("xlsx"));
+dom.exportCleanedXlsxAnyway.addEventListener("click", () => exportCleanedTable("xlsx", { confirmed: true }));
+dom.exportEditChanges.addEventListener("click", exportEditChanges);
 
 dom.checkStandardizedExport.addEventListener("click", checkStandardizedExport);
 dom.exportStandardizedCsv.addEventListener("click", () => exportStandardizedData("data"));
@@ -188,6 +206,8 @@ if (typeof ResizeObserver === "function" && document.querySelector?.(".app-heade
 }
 
 // v3.5.1: the printout has every module, the charts too.
+// v4.0.0 ⑦: waiting changes are checked before anything prints (first, so the charts are the new ones).
+window.addEventListener("beforeprint", recheckBeforePrint);
 window.addEventListener("beforeprint", drawChartsForPrint);
 
 // The switches are disabled while a worksheet waits to be chosen: follow the list's panel.
@@ -209,9 +229,82 @@ dom.dataLastPage.addEventListener("click", () => goToDataPage("last"));
 
 dom.dataGoToButton.addEventListener("click", goToDataRow);
 
+// v4.0.0 ③ (R31): pressed while a cell is being changed, the change is done and no further step taken.
+[dom.dataJumpPrev, dom.dataJumpNext].forEach((button) => button.addEventListener("pointerdown", handleDataJumpStepPointerDown));
+
 dom.dataJumpPrev.addEventListener("click", () => stepDataJump(-1));
 
 dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));
+
+// v4.0.0 ③: a cell selected by a press (before the editor's blur), changed by a double click, by typing
+// or an IME's composition on its input (R27), by Enter / F2; Delete / Backspace clears it.
+dom.dataTable.addEventListener("mousedown", handleDataTablePointerDown);
+
+dom.dataTable.addEventListener("dblclick", handleDataTableDoubleClick);
+
+dom.dataCellInput.addEventListener("keydown", handleDataCellInputKeydown);
+
+dom.dataCellInput.addEventListener("input", (event) => {
+  if (!event.isComposing) takeDataCellInput(dom.dataCellInput.value);
+});
+
+dom.dataCellInput.addEventListener("compositionend", () => takeDataCellInput(dom.dataCellInput.value));
+
+dom.dataCellEditor.addEventListener("keydown", handleDataCellEditorKeydown);
+
+dom.dataCellEditor.addEventListener("input", sizeDataCellEditor);
+
+dom.dataCellEditor.addEventListener("blur", handleDataCellEditorBlur);
+
+dom.dataEditNotice.addEventListener("click", handleDataEditNoticeClick);
+
+// v4.0.0 ④ (spec 5.1, R41, R44): undo and redo, their keys anywhere in the 数据 module, the list of the
+// changes (a line shows its cell; Esc or a press elsewhere closes it).
+dom.dataUndo.addEventListener("click", () => moveDataStep(-1, dom.dataUndo));
+
+dom.dataRedo.addEventListener("click", () => moveDataStep(1, dom.dataRedo));
+
+dom.dataSection.addEventListener("keydown", handleDataSectionKeydown);
+
+dom.dataChanges.addEventListener("click", () => toggleDataChangeList());
+
+dom.dataChangeList.addEventListener("click", handleDataChangeListClick);
+dom.dataExportCleaned.addEventListener("click", openCleanedExport);
+dom.dataChangeExport.addEventListener("click", exportEditChanges);
+
+dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
+
+window.addEventListener("pointerdown", handleDataChangeListOutside);
+
+// v4.0.0 ⑤ (spec 5.1): a row cell's menu by a click, Enter or Space; its item deletes or restores the
+// row; Esc or a press elsewhere closes it.
+dom.dataTable.addEventListener("click", handleDataLineClick);
+
+dom.dataTable.addEventListener("keydown", handleDataLineKeydown);
+
+dom.dataRowMenuAction.addEventListener("click", applyDataRowMenu);
+
+dom.dataRowMenu.addEventListener("keydown", handleDataRowMenuKeydown);
+
+dom.dataTableWrap.addEventListener("scroll", handleDataTableScroll);
+
+window.addEventListener("pointerdown", handleDataRowMenuOutside);
+
+// v4.0.0 ⑥ (spec 5.1): a column name's menu, as a row cell's; the bar's 去掉这一列.
+dom.dataTable.addEventListener("click", handleDataHeadClick);
+
+dom.dataTable.addEventListener("keydown", handleDataHeadKeydown);
+
+dom.dataColumnMenuAction.addEventListener("click", applyDataColumnMenu);
+
+dom.dataColumnMenu.addEventListener("keydown", handleDataColumnMenuKeydown);
+
+window.addEventListener("pointerdown", handleDataColumnMenuOutside);
+
+dom.dataJumpDropColumn.addEventListener("click", dropDataJumpColumn);
+
+// v4.0.0 ⑦: 重新体检 on the strip.
+dom.dataRecheckButton.addEventListener("click", handleDataRecheckClick);
 
 dom.dataJumpBack.addEventListener("click", backFromDataJump);
 
@@ -308,6 +401,10 @@ updateExportButtons();
 // quiet: only the classes (resets). hash: false keeps the address (imports).
 function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (!MODULE_IDS.includes(sectionId)) return;
+  // v4.0.0 ③: another module keeps an open editor's text.
+  finishDataCellEdit();
+  // ⑦ (R33 ③④): leaving the 数据 module while changes wait checks them first; this press stays here.
+  if (!quiet && document.body.dataset.module === "dataSection" && sectionId !== "dataSection" && !recheckBeforeAction()) return;
   // style.css shows the import message only on the first module.
   document.body.dataset.module = sectionId;
   // v3.4.0 commit 6: the checkup's toast is about the first screen; another module ends it.
@@ -391,8 +488,10 @@ function returnToAnalysis() {
   renderSheetSwitches();
   document.body.classList.add("has-results");
   dom.results.classList.remove("hidden");
-  // v3.2.0: the message is written again from its figures, in the current language.
-  showImportStatus(state.importStatus);
+  // v3.2.0: the message is written again from its figures, in the current language; ⑨ (R38): after a
+  // change in the 数据 module it says it is about the file as it was read (without one it is the same
+  // message, byte for byte).
+  showImportStatus(state.importStatus, { again: countTableChanges() > 0 });
   syncSidebarToggle();
   showModule(state.returnModule || MODULE_IDS[0]);
 }

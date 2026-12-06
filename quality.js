@@ -212,7 +212,8 @@ function getConfirmedPlaceholderKeys(field, confirmations = state.placeholderCon
 function buildPlaceholderSummary(rows, fields, profiles, confirmations, getRowNumber) {
   return fields.flatMap((field) => {
     const profile = profiles.find((item) => item.field === field);
-    if (!profile) return [];
+    // v4.0.0 (spec 3.3): a removed column lists no writing, confirmed or not.
+    if (!profile || isFieldDropped(field)) return [];
     const fieldIgnored = profile.typeKey === "ignore";
     const confirmedKeys = getConfirmedPlaceholderKeys(field, confirmations);
     if (fieldIgnored && !confirmedKeys.length) return [];
@@ -240,7 +241,8 @@ function buildPlaceholderSummary(rows, fields, profiles, confirmations, getRowNu
 // order evidence, and only a year-named field can allow bare years, whose share
 // depends on the non-missing count: such a field is re-profiled when its date
 // strategy changes.
-function estimateConfirmedProfile(profile, rows, currentKeys, nextKeys, numberFormatHint = "", manualTypeKey = "") {
+// v4.0.0 (D4): fixedDateOrder as buildColumnProfile() takes it.
+function estimateConfirmedProfile(profile, rows, currentKeys, nextKeys, numberFormatHint = "", manualTypeKey = "", fixedDateOrder = "") {
   const field = profile.field;
   const yearField = isYearFieldName(field);
   const remainingValues = [];
@@ -257,7 +259,7 @@ function estimateConfirmedProfile(profile, rows, currentKeys, nextKeys, numberFo
     }
   });
   let counts;
-  if (!yearField || JSON.stringify(buildDateStrategy(field, remainingValues)) === JSON.stringify(profile.dateStrategy)) {
+  if (!yearField || JSON.stringify(buildDateStrategy(field, remainingValues, fixedDateOrder)) === JSON.stringify(profile.dateStrategy)) {
     counts = {
       nonMissingCount: profile.nonMissingCount - removedCount,
       uniqueCount: profile.uniqueCount - removedValues.size,
@@ -266,7 +268,7 @@ function estimateConfirmedProfile(profile, rows, currentKeys, nextKeys, numberFo
       estimated: true
     };
   } else {
-    const full = buildColumnProfile(field, rows, numberFormatHint, nextKeys);
+    const full = buildColumnProfile(field, rows, numberFormatHint, nextKeys, fixedDateOrder);
     counts = { nonMissingCount: full.nonMissingCount, uniqueCount: full.uniqueCount, numericCount: full.numericCount, dateCount: full.dateCount, estimated: false };
   }
   const inferredTypeKey = inferFieldTypeKey(field, counts);
@@ -476,7 +478,10 @@ function checkLabelledTotalRows(columns, rowCount, labelRows) {
 // labelIndexes (v3.4.0, R7) are those rows, indexes into rows in row order: 写着合计但对不上 is them
 // without the totals. labelRowCount counts the labelled rows of the last check (the "另有 N 行" sentence leaves the
 // dropped groups out). Numbers are read once for every round.
-function checkSuspectedTotals(rows, fields, profiles, getRowNumber, labelRows = findTotalLabelRows(rows, fields)) {
+// v4.0.0 ⑨ (D3): deletedRows (a Set of indexes, or none) take part as any row; a match whose details
+// include some gets their file rows as deletedLines (only then, so a table without deleted rows has the
+// matches of v3.5.1).
+function checkSuspectedTotals(rows, fields, profiles, getRowNumber, labelRows = findTotalLabelRows(rows, fields), deletedRows = null) {
   if (!labelRows.length) return { totals: [], labelRowCount: 0, labelIndexes: [] };
   const columns = profiles.filter((profile) => profile.typeKey === "numeric").map((profile) => {
     const parseNumber = getNumberParser(profile.numberStrategy);
@@ -492,6 +497,14 @@ function checkSuspectedTotals(rows, fields, profiles, getRowNumber, labelRows = 
     active = active.filter((item) => !dropped.has(totalLabelGroupOf(item)));
     hits = active.length ? checkLabelledTotalRows(columns, rows.length, active) : new Map();
   }
+  const labelled = new Set(active.map((item) => item.index));
+  const numbersOf = new Map(columns.map((column) => [column.field, column.numbers]));
+  // The deleted details of a match: between its first and last row, not labelled, with a number in one
+  // of its fields.
+  const deletedAddends = (match) => (deletedRows && deletedRows.size
+    ? [...deletedRows].filter((index) => index >= match.first && index <= match.last && !labelled.has(index)
+      && match.fields.some((field) => numbersOf.get(field)[index] !== null)).sort((a, b) => a - b)
+    : []);
   const totals = active.flatMap(({ index, field, label }) => {
     const matches = hits.get(index);
     if (!matches) return [];
@@ -500,14 +513,18 @@ function checkSuspectedTotals(rows, fields, profiles, getRowNumber, labelRows = 
       line: getRowNumber(rows[index]),
       field,
       label,
-      matches: matches.map((match) => ({
-        scope: match.scope,
-        fields: match.fields,
-        firstLine: getRowNumber(rows[match.first]),
-        lastLine: getRowNumber(rows[match.last]),
-        rowCount: match.count,
-        contiguous: match.last - match.first + 1 === match.count
-      }))
+      matches: matches.map((match) => {
+        const deleted = deletedAddends(match);
+        return {
+          scope: match.scope,
+          fields: match.fields,
+          firstLine: getRowNumber(rows[match.first]),
+          lastLine: getRowNumber(rows[match.last]),
+          rowCount: match.count,
+          contiguous: match.last - match.first + 1 === match.count,
+          ...(deleted.length ? { deletedLines: deleted.map((row) => getRowNumber(rows[row])) } : {})
+        };
+      })
     }];
   });
   return { totals, labelRowCount: active.length, labelIndexes: active.map((item) => item.index) };
@@ -995,7 +1012,7 @@ function listProblemCategories() {
   const duplicateRows = qualityOf("duplicateRows");
   const parseWarnings = qualityOf("parseWarnings");
   return [
-    ...profiles.filter((profile) => profile.missingCount > 0)
+    ...profiles.filter((profile) => profile.missingCount > 0 && !isFieldDropped(profile.field))
       .map((profile) => ({ kind: "missing", field: profile.field, count: profile.missingCount, unit: "row" })),
     ...qualityOf("formulaErrors").map((item) => ({ kind: "formulaError", field: item.field, count: item.count, unit: "value" })),
     ...profiles.filter((profile) => profile.conversionFailureCount > 0)
@@ -1667,7 +1684,7 @@ function buildQualityLayer(excluded) {
     total,
     profiles,
     profileByField: new Map(profiles.map((profile) => [profile.field, profile])),
-    totalMissing: profiles.reduce((sum, profile) => sum + profile.missingCount, 0),
+    totalMissing: sumCountedMissing(profiles),
     duplicateRows,
     duplicateGroups,
     idDuplicates,

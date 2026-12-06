@@ -355,8 +355,11 @@ function toDate(value, strategy = {}) {
     const first = Number(dayOrMonthFirst[1]);
     const second = Number(dayOrMonthFirst[3]);
     const year = fullYearOf(dayOrMonthFirst[4]);
-    if (first > 12) return buildUtcDate(year, second, first);
-    if (second > 12) return buildUtcDate(year, first, second);
+    // v4.0.0 (D4): under an order kept from the import (buildDateStrategy() marks it keptOrder only
+    // when the values now would infer another), a date the other way round is not read. Unmarked, as
+    // ever, a part over 12 decides.
+    if (first > 12) return strategy.keptOrder && strategy.order === "mdy" ? null : buildUtcDate(year, second, first);
+    if (second > 12) return strategy.keptOrder && strategy.order === "dmy" ? null : buildUtcDate(year, first, second);
     if (first === second) return buildUtcDate(year, first, second);
     if (strategy.order === "dmy") return buildUtcDate(year, second, first);
     if (strategy.order === "mdy") return buildUtcDate(year, first, second);
