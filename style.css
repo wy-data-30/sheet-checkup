@@ -2559,6 +2559,10 @@ body.has-results .app-sidebar {
 
 .data-table th.is-dropped {
   color: var(--text-secondary);
+}
+
+/* v4.0.0 ⑨: the name alone is struck through; 已去掉 stands by it. */
+.data-table th.is-dropped .data-dropped-name {
   text-decoration: line-through;
 }
 

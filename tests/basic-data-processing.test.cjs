@@ -9287,7 +9287,7 @@ test("v3.1.0 page: scope sentence, filter panel, overview, preview, sidebar and 
   // 当前状态 keeps its three rows: 筛选, 表头, 已按空值处理.
   const html = indexHtmlSource();
   const status = html.slice(html.indexOf('<dl class="sidebar-status">'), html.indexOf("</dl>", html.indexOf('<dl class="sidebar-status">')));
-  assert.deepEqual([...status.matchAll(/<dt>([^<]*)<\/dt>/g)].map((match) => match[1]), ["筛选", "表头", "已按空值处理"]);
+  assert.deepEqual([...status.matchAll(/<dt>([^<]*)<\/dt>/g)].map((match) => match[1]), ["筛选", "表头", "已按空值处理", "改动"]);
 });
 
 test("v3.1.0 filters: 筛除 counts from the rows counted in the analysis, in the message and in the panel", async () => {
@@ -9809,9 +9809,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // inserted two lines before #dataJumpBar: #dataRecheck (#dataRecheckText, #dataRecheckButton) and
   // #dataRecheckMessage. That page was e977bcb9…fd48; v4.0.0 ⑧ only inserted #dataExportCleaned at the end of
   // #dataEditBar, #dataChangeExport after the list's sentence, the cleaned table's option first in
-  // .data-export-options and #exportCleanedXlsxAnyway after #dataExportStatus. The value below is the old
-  // page with these, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "a1283b720895cf006fff4c5ed6fc1ebf23142f77ee2d21a4d156f00dcddd9c41");
+  // .data-export-options and #exportCleanedXlsxAnyway after #dataExportStatus. That page was a1283b72…9c41;
+  // v4.0.0 ⑨ only inserted the sidebar's #sidebarChangesRow (#sidebarChangesValue) after
+  // #sidebarPlaceholderRow. The value below is the old page with these, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "dbb80e340bd1d49eb943a8b3b88ae40966963e8037a34dbff92e1666a7736722");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14929,6 +14930,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // v4.0.0 ⑧: the bar's 导出整理好的表, the list's 导出改动清单, the cleaned table's option (its rows, what it
   // holds: nothing changed here), 仍要导出 Excel (hidden) and the change list's link (0 lines).
   const CLEANED_IDS = ["dataExportCleaned", "dataChangeExport", "cleanedExportTitle", "cleanedExportBefore", "cleanedExportCount", "cleanedExportAfter", "cleanedExportNote", "exportCleanedCsv", "exportCleanedXlsx", "exportCleanedXlsxAnyway", "exportEditChanges"];
+  // v4.0.0 ⑨: the sidebar's 改动 row, hidden and empty (no change here).
+  const CHANGES_IDS = ["sidebarChangesRow", "sidebarChangesValue"];
   const cleanedWords = (language) => (language === "zh"
     ? ["共 ", " 行", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "导出改动清单（0 条）"]
     : ["", " rows", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", "Export the change list (0 lines)"]);
@@ -14947,7 +14950,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...CHANGES_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -14967,6 +14970,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       const [before, after, note, link] = cleanedWords(language);
       const blank = ["", "", "", "", null];
       assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, blank, blank, ["", before, "", "", null], ["", "42", "", "", null], ["", after, "", "", null], ["", note, "", "", null], blank, blank, ["", "", "", "hidden", null], ["", link, "", "", null]], `${file} ${name}`);
+      assert.deepEqual(CHANGES_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       row += 1;
     }
   }
@@ -19067,7 +19071,7 @@ test("v4.0.0 ⑥ (spec 5.1, 3.3): a column name's menu: 去掉这一列 with its
   assert.ok(log().includes('head 1 focus {"preventScroll":true}'));
   // Drawn: the name struck through (is-dropped), every cell of the column striped; the other column as it was.
   const html = () => scope.elements.get("dataTable").innerHTML;
-  assert.match(html(), /<thead><tr><th class="data-line-head">行<\/th><th>a<\/th><th class="is-dropped">b<\/th><\/tr><\/thead>/);
+  assert.match(html(), /<thead><tr><th class="data-line-head">行<\/th><th>a<\/th><th class="is-dropped"><span class="data-dropped-name">b<\/span><span class="data-excluded-tag">已去掉<\/span><\/th><\/tr><\/thead>/);
   assert.equal((html().match(/<td data-row="\d+" data-col="1" class="is-dropped">/g) || []).length, 5);
   assert.match(html(), /<td data-row="0" data-col="0">1<\/td><td data-row="0" data-col="1" class="is-dropped">x<\/td>/);
   assert.equal((html().match(/data-col="0" class=/g) || []).length, 0);
@@ -19086,7 +19090,7 @@ test("v4.0.0 ⑥ (spec 5.1, 3.3): a column name's menu: 去掉这一列 with its
   assert.match(html(), /<th class="data-line-head">行<\/th><th>a<\/th><th>b<\/th>/);
   // Undo and redo take the steps back and forth, as any step.
   scope.evaluate("moveDataStep(-1)");
-  assert.deepEqual([v403(scope, "[...state.droppedFields]"), html().includes('<th class="is-dropped">b</th>')], [["b"], true]);
+  assert.deepEqual([v403(scope, "[...state.droppedFields]"), html().includes('<th class="is-dropped"><span class="data-dropped-name">b</span>')], [["b"], true]);
   scope.evaluate("moveDataStep(-1)");
   assert.deepEqual([v403(scope, "[...state.droppedFields]"), html().includes("is-dropped")], [[], false]);
   scope.evaluate("moveDataStep(1)");
@@ -19272,7 +19276,8 @@ test("v4.0.0 ⑥: the column menu after the row menu, the bar's button before �
   assert.match(html, /<button id="dataJumpNext"[^>]*>[^<]*<\/button>\r?\n {12}<button id="dataJumpDropColumn" class="secondary-button hidden" type="button"><\/button>\r?\n {12}<button id="dataJumpBack"/);
   const css = repoFile("style.css");
   assert.match(css, /\.data-table td\.is-dropped \{\s*background: repeating-linear-gradient\(135deg, #f6f6f8 0, #f6f6f8 6px, #ececf0 6px, #ececf0 12px\);\s*color: var\(--text-secondary\);\s*\}/);
-  assert.match(css, /\.data-table th\.is-dropped \{\s*color: var\(--text-secondary\);\s*text-decoration: line-through;\s*\}/);
+  assert.match(css, /\.data-table th\.is-dropped \{\s*color: var\(--text-secondary\);\s*\}/);
+  assert.match(css, /\.data-table th\.is-dropped \.data-dropped-name \{\s*text-decoration: line-through;\s*\}/);
   assert.match(css, /\.data-table thead th:not\(\.data-line-head\):focus-visible \{\s*outline: 2px solid var\(--primary\);/);
   assert.match(css, /\.schema-dropped-note \{[^}]*font-size: 12px;/);
 });
@@ -20206,4 +20211,207 @@ test("v4.0.0 ⑧b: a percent column's width by its largest number as shown (100.
   await v408Frame();
   const cells = v408Sheet((await more())[0].bytes).cells.filter(([address]) => /^B[2-4]$/.test(address)).map(([, t, v]) => [t, v]);
   assert.deepEqual(cells, [["s", "１２３４５６７８９０１２３４５６７"], ["n", 123], ["n", 45]]);
+});
+
+// ---- v4.0.0 ⑨: the deleted rows said apart, 已处理, the sidebar, 读文件时：, the report ----
+
+const V409_TABLE = "编号,金额,城市\n1,10,上海\n2,20,北京\n3,30,上海\n3,30,上海\n5,40,广州\n6,50,北京\n";
+
+test("v4.0.0 ⑨ (spec 5.3, R16): the scope sentence says the deleted rows apart from the rows left out, on the checkup, by the titles and in the sidebar; English", async () => {
+  const scope = await importCsvFile(V409_TABLE, "范围.csv");
+  assert.deepEqual([textOf(scope, "globalFilterSummary"), isHidden(scope, "globalFilterStatus")], ["全部 6 行", true]);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.deepEqual([textOf(scope, "globalFilterSummary"), isHidden(scope, "globalFilterStatus"), textOf(scope, "sidebarFilterSummary")], ["5 行（删掉 1 行）", false, "5 行（删掉 1 行）"]);
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(textOf(scope, "globalFilterSummary"), "4 行（删掉 1 行，另有 1 行不计入分析）");
+  assert.ok([...scope.context.document.querySelectorAll(".filter-scope-text")].every((text) => text.textContent === "4 行（删掉 1 行，另有 1 行不计入分析）"));
+  switchLanguage(scope, "en");
+  assert.equal(textOf(scope, "globalFilterSummary"), "4 rows (1 deleted, 1 more excluded from analysis)");
+  switchLanguage(scope, "zh");
+  // Rows left out only: as before.
+  scope.evaluate("undoTableStep()");
+  assert.equal(textOf(scope, "globalFilterSummary"), "5 行（另有 1 行不计入分析）");
+  // The sentence alone, with a filter.
+  assert.deepEqual([scope.evaluate("formatAnalysisScope(2, 3, 4, 1, 1)"), scope.evaluate("formatAnalysisScope(0, 5, 5, 0, 1)")], ["已筛选 2 项 · 3 / 4 行（删掉 1 行，另有 1 行不计入分析）", "5 行（删掉 1 行）"]);
+  switchLanguage(scope, "en");
+  assert.deepEqual([scope.evaluate("formatAnalysisScope(2, 3, 4, 1, 1)"), scope.evaluate("formatAnalysisScope(0, 5, 5, 0, 2)")], ["2 filters · 3 / 4 rows (1 deleted, 1 more excluded from analysis)", "5 rows (2 deleted)"]);
+});
+
+test("v4.0.0 ⑨ (spec 5.3, R40): the quality page's scope names the deleted rows and counts the rows left out; the filter panel's messages, the export page's note, the custom analysis and 查过的项目 say the deleted rows apart; English", async () => {
+  const scope = await importCsvFile(V409_TABLE, "范围.csv");
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0, 1] })');
+  assert.deepEqual([textOf(scope, "qualityScopeNote"), isHidden(scope, "qualityScopeNote")], ["下面的检查不含删掉的 2 行（第 2、3 行）。", false]);
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(textOf(scope, "qualityScopeNote"), "下面的检查不含删掉的 2 行（第 2、3 行）和不计入分析的 1 行。");
+  assert.equal(textOf(scope, "dataExportExcludedNote"), "不含删掉的 2 行和不计入分析的 1 行。");
+  scope.evaluate("clearAllFilters()");
+  assert.equal(textOf(scope, "filterMessage"), "已清除全部筛选，当前分析恢复使用全部 3 行（不含删掉的 2 行和不计入分析的 1 行）。");
+  switchLanguage(scope, "en");
+  assert.deepEqual([textOf(scope, "qualityScopeNote"), textOf(scope, "dataExportExcludedNote"), textOf(scope, "filterMessage")], [
+    "The checks below leave out the 2 deleted rows (rows 2, 3) and the 1 row excluded from analysis.",
+    "Not counting 2 deleted rows and 1 row excluded from analysis.",
+    "All filters cleared; the analysis uses all 3 rows (not counting 2 deleted rows and 1 row excluded from analysis) again."
+  ]);
+  switchLanguage(scope, "zh");
+  // The sentences alone.
+  const say = (code) => scope.evaluate(code);
+  assert.deepEqual([
+    say("formatQualityExcludedScope(0, [], 1, [7])"), say("formatQualityExcludedScope(2, [5, 6], 0, [])"), say("formatQualityExcludedScope(0, [], 2, [7, null])"),
+    say("formatNoFilterMessage(5, 0, 1)"), say("formatNoFilterMessage(5, 0, 0)"), say("formatAllIncludedRows(4, 2, 0)"), say("formatDataExportExcludedNote(0, 1)"), say("formatDataExportExcludedNote(3, 0)"),
+    say("formatReportNoFilterText(5, 0, 1)"), say("formatReportNoFilterText(5, 0, 0)"),
+    say('formatCustomAnalysisScope({ groupField: "城市", metricField: "金额", aggregateLabel: "求和", filtered: false, currentCount: 5, includedCount: 5, totalCount: 6, excludedCount: 0, deletedCount: 1 })'),
+    say('formatCheckupCheckedItems({ excluded: 2, deleted: 1, numeric: 0, dates: [] })[0][1]'), say('formatCheckupCheckedItems({ excluded: 0, deleted: 0, numeric: 0, dates: [] })[0][1]')
+  ], [
+    "下面的检查不含删掉的 1 行（第 7 行）。", "下面的检查不含不计入分析的 2 行（第 5、6 行）。", "下面的检查不含删掉的 2 行。",
+    "当前分析使用全部 5 行（不含删掉的 1 行）。", "尚未应用筛选，当前分析使用全部记录。", "全部 4 行（不含不计入分析的 2 行）", "不含删掉的 1 行。", "不含不计入分析的 3 行。",
+    "未设置筛选，结果基于全部 5 行（不含删掉的 1 行）。", "",
+    "已按 城市 对 金额 进行求和，结果基于 5 行（删掉 1 行）。",
+    "每一行都和其他行比较过，删掉的 1 行除外，另有 2 行不计入分析", "每一行都和其他行比较过"
+  ]);
+  switchLanguage(scope, "en");
+  assert.deepEqual([
+    say("formatQualityExcludedScope(0, [], 1, [7])"), say("formatNoFilterMessage(5, 0, 1)"), say("formatDataExportExcludedNote(0, 1)"),
+    say('formatCheckupCheckedItems({ excluded: 0, deleted: 2, numeric: 0, dates: [] })[0][1]')
+  ], [
+    "The checks below leave out the 1 deleted row (row 7).", "The analysis uses all 5 rows (not counting 1 deleted row).", "Not counting 1 deleted row.",
+    "every row compared with the others, except the 2 deleted rows"
+  ]);
+  // A placeholder's message says “the rows in analysis” with deleted rows too.
+  assert.equal(say("formatPlaceholderRowCount(4, true)"), "the rows in analysis are still 4");
+});
+
+test("v4.0.0 ⑨ (spec 5.3): the sidebar's 改动 row and 已处理's first line count the 数据 module's changes; 查看改动 opens the list of the changes; none without a change; English", async () => {
+  const scope = await importCsvFile(V409_TABLE, "范围.csv");
+  assert.deepEqual([isHidden(scope, "sidebarChangesRow"), isHidden(scope, "checkupHandledSection")], [true, true]);
+  scope.evaluate(v404Change([{ index: 1, field: "金额", value: "25" }, { index: 4, field: "城市", value: "杭州" }]));
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "城市" })');
+  assert.deepEqual([isHidden(scope, "sidebarChangesRow"), textOf(scope, "sidebarChangesValue")], [false, "4 处"]);
+  assert.deepEqual([isHidden(scope, "checkupHandledSection"), htmlText(scope, "checkupHandled")], [false, "在“数据”里改了 4 处 · 改了 2 格，删了 1 行，去掉了 1 列 查看改动"]);
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.match(htmlText(scope, "checkupHandled"), /^在“数据”里改了 4 处 · 改了 2 格，删了 1 行，去掉了 1 列 查看改动 整行重复：/);
+  switchLanguage(scope, "en");
+  assert.deepEqual([textOf(scope, "sidebarChangesValue"), htmlText(scope, "checkupHandled").split(" See the changes")[0]], ["4", "4 changes in Data · 2 cells changed, 1 row deleted, 1 column removed"]);
+  switchLanguage(scope, "zh");
+  // 查看改动: the 数据 module, the list open.
+  scope.evaluate('showModule("checkupSection")');
+  scope.evaluate('handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupChanges: "" } }) } })');
+  assert.deepEqual([scope.evaluate("document.body.dataset.module"), isHidden(scope, "dataChangeList")], ["dataSection", false]);
+  // Every change undone: neither shows.
+  for (let i = 0; i < 4; i += 1) scope.evaluate("undoTableStep()");
+  assert.deepEqual([isHidden(scope, "sidebarChangesRow"), textOf(scope, "sidebarChangesValue")], [true, ""]);
+  assert.doesNotMatch(htmlText(scope, "checkupHandled"), /在“数据”里/);
+  assert.match(indexHtmlSource(), /<div id="sidebarChangesRow" class="hidden"><dt>改动<\/dt><dd id="sidebarChangesValue"><\/dd><\/div>/);
+});
+
+test("v4.0.0 ⑨ (R38): back from 换一个文件 after a change, the import message starts with 读文件时：; without a change it is as before; English", async () => {
+  const scope = await importCsvFile(V409_TABLE, "范围.csv");
+  const first = textOf(scope, "statusPanel");
+  scope.evaluate("showUploadPage(); returnToAnalysis()");
+  assert.equal(textOf(scope, "statusPanel"), first);
+  scope.evaluate(v404Change([{ index: 1, field: "金额", value: "25" }]));
+  scope.evaluate("showUploadPage(); returnToAnalysis()");
+  assert.equal(textOf(scope, "statusPanel"), `读文件时：${first}`);
+  scope.evaluate('setInterfaceLanguage("en"); rewriteStatusMessage()');
+  assert.match(textOf(scope, "statusPanel"), /^When the file was read: 范围\.csv is loaded/);
+});
+
+test("v4.0.0 ⑨ (D3, R40): a total whose details include a deleted row says （含已删除的第 N 行）; without one the matches are as before; English", async () => {
+  const scope = await importCsvFile("项目,金额\na,10\nb,20\nc,30\n合计,60\n", "合计.csv");
+  assert.equal(scope.evaluate("JSON.stringify(state.suspectedTotals[0].matches[0])").includes("deletedLines"), false);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
+  assert.deepEqual(v403(scope, "state.suspectedTotals.map((item) => item.matches.map((match) => match.deletedLines))"), [[[3]]]);
+  assert.equal(scope.evaluate("formatSuspectedTotal(state.suspectedTotals[0])"), "第 5 行「合计」：金额等于第 2–4 行之和（3 行）（含已删除的第 3 行）。");
+  switchLanguage(scope, "en");
+  assert.equal(scope.evaluate("formatSuspectedTotal(state.suspectedTotals[0])"), "Row 5 “合计”: 金额 equals the sum of rows 2–4 (3 rows) (including deleted row 3).");
+  assert.equal(scope.evaluate("formatTotalDeletedAddends({ deletedLines: [3, null] })"), " (including 2 deleted rows)");
+  switchLanguage(scope, "zh");
+  assert.equal(scope.evaluate("formatTotalDeletedAddends({ deletedLines: [3, null] })"), "（含已删除的 2 行）");
+  scope.evaluate("undoTableStep()");
+  assert.equal(scope.evaluate("JSON.stringify(state.suspectedTotals[0].matches[0])").includes("deletedLines"), false);
+});
+
+test("v4.0.0 ⑨ (spec 7, R40): the report says it uses the changed table, counts 删掉的行, names the deleted rows in its scope and writes 已去掉 for a removed column; without a change it is as before; English", async () => {
+  const scope = await importCsvFile(V409_TABLE, "范围.csv");
+  // The times fixed (as v341PageHashes() does): the import's own time is the clock's.
+  const report = () => scope.evaluate('(() => { const data = buildReportData(new Date(2026, 11, 6, 9, 0)); data.analysisTime = "T"; data.analysisTimeIso = "T"; data.exportTime = "T"; return buildHtmlReport(data, []); })()');
+  const before = report();
+  assert.doesNotMatch(before, /在页面里改了|删掉的行|已去掉/);
+  scope.evaluate(v404Change([{ index: 1, field: "金额", value: "25" }]));
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "城市" })');
+  const html = report();
+  assert.match(html, /<h2>数据规模<\/h2>\s*<p>在页面里改了 3 处（改了 1 格、删了 1 行、去掉了 1 列），这份报告按改过的表写。<\/p>/);
+  assert.match(html, /<div class="label">原始数据行数<\/div><div class="value">6<\/div><\/div><div class="scale-card"><div class="label">删掉的行<\/div><div class="value">1<\/div>/);
+  assert.match(html, /<p>下面的检查不含删掉的 1 行（第 2 行）。<\/p>/);
+  assert.match(html, /<p>数据质量部分按计入分析的行算，不受筛选影响。<\/p>/);
+  assert.match(html, /<td>城市<\/td><td>分类<\/td><td>已去掉<\/td>/);
+  assert.match(html, /<p>未设置筛选，结果基于全部 5 行（不含删掉的 1 行）。<\/p>/);
+  const data = v403(scope, "buildReportData(new Date(2026, 11, 6, 9, 0))");
+  assert.deepEqual([data.edits, data.dataScale.deletedRows, data.quality.excludedScope], [{ count: 3, cells: 1, rows: 1, columns: 1 }, 1, { totalRows: 6, excludedRows: 0, lines: [], deletedRows: 1, deletedLines: [2] }]);
+  switchLanguage(scope, "en");
+  const english = report();
+  assert.match(english, /<p>3 changes were made in the page \(1 cell changed, 1 row deleted, 1 column removed\); this report uses the changed table\.<\/p>/);
+  assert.match(english, /<div class="label">Rows deleted<\/div><div class="value">1<\/div>/);
+  assert.match(english, /<td>城市<\/td><td>Text<\/td><td>Removed<\/td>/);
+  // Undone: the report of before, byte for byte.
+  switchLanguage(scope, "zh");
+  for (let i = 0; i < 3; i += 1) scope.evaluate("undoTableStep()");
+  assert.equal(report(), before);
+  assert.deepEqual(Object.keys(v403(scope, "buildReportData(new Date(2026, 11, 6, 9, 0))")).includes("edits"), false);
+});
+
+test("v4.0.0 ⑨: a removed column's name in the 数据 module has 已去掉 by it, only the name struck through; English Removed; restored, as before", async () => {
+  const scope = await importCsvFile(V409_TABLE, "范围.csv");
+  const head = () => scope.elements.get("dataTable").innerHTML.match(/<thead>.*<\/thead>/)[0];
+  const plain = head();
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "金额" })');
+  assert.match(head(), /<th class="is-dropped"><span class="data-dropped-name">金额<\/span><span class="data-excluded-tag">已去掉<\/span><\/th>/);
+  switchLanguage(scope, "en");
+  assert.match(head(), /<span class="data-dropped-name">金额<\/span><span class="data-excluded-tag">Removed<\/span>/);
+  switchLanguage(scope, "zh");
+  scope.evaluate("undoTableStep()");
+  assert.equal(head(), plain);
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  assert.match(css, /\.data-table th\.is-dropped \{\s*color: var\(--text-secondary\);\s*\}/);
+  assert.match(css, /\.data-table th\.is-dropped \.data-dropped-name \{\s*text-decoration: line-through;\s*\}/);
+});
+
+// ---- v4.0.0 ⑨ with ⑦: while changes wait, the sentences of the changes are those of the last check ----
+test("v4.0.0 ⑨ with ⑦ (R33): while changes wait, the report and 已处理's first line count the changes of the last check, as the rest of them; the sidebar keeps the 数据 bar's count; after the check, the changes", async () => {
+  const scope = await v407Open();
+  const edits = () => v403(scope, '(() => { const data = buildReportData(new Date(2026, 11, 6, 9, 0)); return data.edits || null; })()');
+  const handled = () => htmlText(scope, "checkupHandled");
+  // The first change waits: the last check has none.
+  scope.evaluate(v404Change([{ index: 4, field: "b", value: "w" }]));
+  assert.equal(scope.evaluate("Boolean(state.recheckPending)"), true);
+  assert.equal(edits(), null);
+  switchLanguage(scope, "en");
+  switchLanguage(scope, "zh");
+  assert.doesNotMatch(handled(), /在“数据”里/);
+  assert.deepEqual([isHidden(scope, "sidebarChangesRow"), textOf(scope, "sidebarChangesValue")], [false, "1 处"]);
+  // Checked: the change.
+  scope.evaluate("recheckPendingChanges()");
+  assert.deepEqual(edits(), { count: 1, cells: 1, rows: 0, columns: 0 });
+  assert.match(handled(), /^在“数据”里改了 1 处 · 改了 1 格 查看改动/);
+  // Two more wait (a cell, a row): still the one of the last check, also after a change of language.
+  scope.evaluate(v404Change([{ index: 2, field: "b", value: "q" }]));
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
+  assert.equal(scope.evaluate("Boolean(state.recheckPending)"), true);
+  assert.deepEqual(edits(), { count: 1, cells: 1, rows: 0, columns: 0 });
+  switchLanguage(scope, "en");
+  assert.match(handled(), /^1 change in Data · 1 cell changed See the changes/);
+  assert.equal(textOf(scope, "sidebarChangesValue"), "3");
+  switchLanguage(scope, "zh");
+  scope.evaluate("recheckPendingChanges()");
+  assert.deepEqual(edits(), { count: 3, cells: 2, rows: 1, columns: 0 });
+  assert.match(handled(), /^在“数据”里改了 3 处 · 改了 2 格，删了 1 行 查看改动/);
+});
+
+test("v4.0.0 ⑨ (contract 5): a reset clears the sidebar's 改动 row, as the other rows of the sidebar", async () => {
+  const scope = await importCsvFile(V409_TABLE, "范围.csv");
+  scope.evaluate(v404Change([{ index: 1, field: "金额", value: "25" }]));
+  assert.deepEqual([isHidden(scope, "sidebarChangesRow"), textOf(scope, "sidebarChangesValue")], [false, "1 处"]);
+  scope.evaluate("resetAnalysisState()");
+  assert.deepEqual([isHidden(scope, "sidebarChangesRow"), textOf(scope, "sidebarChangesValue")], [true, ""]);
 });

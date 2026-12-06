@@ -16,6 +16,7 @@ const REPORT_NO_FILTER_TEXT = Lp("未设置筛选，结果基于完整数据。"
 
 const REPORT_QUALITY_SCOPE_TEXT = Lp("数据质量部分始终基于原始数据，不受筛选影响。", "The data quality part always uses the original data; filters do not change it.");
 // v3.4.1: the same sentence while rows are left out (the quality part counts the rows in analysis).
+const REPORT_DROPPED_TYPE = Lp("已去掉", "Removed");
 const REPORT_QUALITY_SCOPE_EXCLUDED_TEXT = Lp("数据质量部分按计入分析的行算，不受筛选影响。", "The data quality part uses the rows in analysis; filters do not change it.");
 
 const REPORT_NO_CUSTOM_ANALYSIS = Lp("当前没有可导出的自定义分组分析结果。", "There is no breakdown by group to export yet.");
@@ -91,7 +92,8 @@ function renderDataExportSummary() {
   });
   // v3.1.0: the rows left out are not in this export either.
   const excludedCount = state.rows.length ? countExcludedRows() : 0;
-  dom.dataExportExcludedNote.textContent = excludedCount ? formatDataExportExcludedNote(excludedCount) : "";
+  const deletedCount = state.rows.length ? countDeletedRows() : 0;
+  dom.dataExportExcludedNote.textContent = excludedCount || deletedCount ? formatDataExportExcludedNote(excludedCount, deletedCount) : "";
 }
 
 function exportProcessedCsv(mode) {
@@ -1024,7 +1026,8 @@ function buildReportData(now = new Date()) {
     field: profile.field,
     // The names in the language of the export (in Chinese the same as profile.inferredType / type).
     inferredType: fieldTypeLabel(profile.inferredTypeKey),
-    appliedType: fieldTypeLabel(profile.typeKey),
+    // ⑨ (spec 3.3, 7): a column removed in the 数据 module is 已去掉.
+    appliedType: isFieldDropped(profile.field) ? Lpick(REPORT_DROPPED_TYPE) : fieldTypeLabel(profile.typeKey),
     typeKey: profile.typeKey,
     nonMissingCount: profile.nonMissingCount,
     uniqueCount: profile.uniqueCount,
@@ -1057,8 +1060,14 @@ function buildReportData(now = new Date()) {
     }))
   }));
 
+  // ⑨ (spec 7): the changes made in the 数据 module and the deleted rows, only when there are some (a
+  // report without changes is the one of v3.5.1, byte for byte).
+  const changes = describeCheckedTableChanges();
+  const deletedRows = countDeletedRows();
+  const scopeRows = listQualityScopeRows();
   return {
     version: "v3.5.1",
+    ...(changes.count ? { edits: changes } : {}),
     fileName: getReportSourceFileName(),
     sheetName: state.sourceSheetName || "",
     sourceType: state.sourceType || (state.sourceSheetName ? "excel" : "csv"),
@@ -1076,6 +1085,7 @@ function buildReportData(now = new Date()) {
       originalRows: state.rows.length,
       filteredOutRows: Math.max(0, getIncludedRows().length - analysisRows.length),
       excludedRows: countExcludedRows(),
+      ...(deletedRows ? { deletedRows } : {}),
       fields: state.fields.length,
       activeFields: activeProfiles.length,
       numericFields: getProfilesByType("numeric").length,
@@ -1117,8 +1127,13 @@ function buildReportData(now = new Date()) {
       suspectedTotals: state.suspectedTotals.map((item) => ({ ...item, matches: item.matches.map((match) => ({ ...match, fields: [...match.fields] })) })),
       suspectedTotalsExcluded: state.exclusionSourceRows === state.rows ? state.excludedRows.suspectedTotal.length : 0,
       suspectedTotalExtras: getSuspectedTotalExtras(),
-      excludedScope: countExcludedRows()
-        ? { totalRows: state.rows.length, excludedRows: countExcludedRows(), lines: [...getExcludedIndexSet()].sort((a, b) => a - b).map((index) => getSourceRowNumber(state.rows[index])) }
+      excludedScope: scopeRows.excludedCount || scopeRows.deletedCount
+        ? {
+          totalRows: state.rows.length,
+          excludedRows: scopeRows.excludedCount,
+          lines: scopeRows.lines,
+          ...(scopeRows.deletedCount ? { deletedRows: scopeRows.deletedCount, deletedLines: scopeRows.deletedLines } : {})
+        }
         : null,
       formulaErrors: qualityOf("formulaErrors").map((item) => ({ ...item, byError: { ...item.byError }, lines: [...item.lines], fieldIgnored: getFieldProfile(item.field)?.typeKey === "ignore" })),
       dateStyles: qualityOf("dateStyles").map((item) => ({ ...item, styles: item.styles.map((style) => ({ ...style })) })),
@@ -1600,10 +1615,14 @@ function buildHtmlReport(reportData, chartImages = []) {
     <p>${escapeHtml(extra)}</p>`).join("")}`).join("\n    ");
   // v3.1.0: the rows left out, each sentence only when there are any.
   const exclusionsText = formatReportExclusions(reportData.exclusions);
-  const noFilterText = formatReportNoFilterText(reportData.dataScale.rows, reportData.dataScale.excludedRows) || Lpick(REPORT_NO_FILTER_TEXT);
+  const noFilterText = formatReportNoFilterText(reportData.dataScale.rows, reportData.dataScale.excludedRows, reportData.dataScale.deletedRows || 0) || Lpick(REPORT_NO_FILTER_TEXT);
   const excludedScope = reportData.quality.excludedScope;
   // v3.4.1: the page's sentence; a snapshot from v3.1.0 to v3.4.0 has no file rows, so none are named.
-  const qualityScopeText = excludedScope ? formatQualityExcludedScope(excludedScope.excludedRows, Array.isArray(excludedScope.lines) ? excludedScope.lines : []) : "";
+  const qualityScopeText = excludedScope
+    ? formatQualityExcludedScope(excludedScope.excludedRows, Array.isArray(excludedScope.lines) ? excludedScope.lines : [], excludedScope.deletedRows || 0, Array.isArray(excludedScope.deletedLines) ? excludedScope.deletedLines : [])
+    : "";
+  // ⑨ (spec 7): the overview says the report uses the changed table.
+  const editsText = reportData.edits && reportData.edits.count ? formatReportTableChanges(reportData.edits) : "";
   const safeCharts = chartImages.filter((chart) => isSafeChartDataUrl(chart.dataUrl));
   const sampleSeparator = L("、", ", ");
   const sheetMeta = reportData.sheetName
@@ -1724,11 +1743,13 @@ function buildHtmlReport(reportData, chartImages = []) {
     </dl>
   </header>
   <section>
-    <h2>${L("数据规模", "Data size")}</h2>
+    <h2>${L("数据规模", "Data size")}</h2>${editsText ? `
+    <p>${escapeHtml(editsText)}</p>` : ""}
     <div class="scale-grid">
       ${[
         [L("当前分析行数", "Rows in analysis"), reportData.dataScale.rows],
         [L("原始数据行数", "Rows in the original data"), reportData.dataScale.originalRows],
+        ...(reportData.dataScale.deletedRows ? [[L("删掉的行", "Rows deleted"), reportData.dataScale.deletedRows]] : []),
         [L("筛除行数", "Rows filtered out"), reportData.dataScale.filteredOutRows],
         ...(reportData.dataScale.excludedRows ? [[L("不计入分析行数", "Rows excluded from analysis"), reportData.dataScale.excludedRows]] : []),
         [L("字段总数", "Columns"), reportData.dataScale.fields],

@@ -97,6 +97,7 @@ const I18N_EN = Object.freeze({
   "sidebar.filter": "Filter",
   "sidebar.header": "Header",
   "sidebar.placeholders": "Treated as blank",
+  "sidebar.changes": "Changes",
   "privacy.sidebar": "Your file is processed only in this browser on this computer and is never uploaded.",
   "hero.title": "Upload a file for a checkup",
   "hero.description": "Nothing to install. Your file never leaves this computer.",
@@ -465,6 +466,15 @@ function formatTotalAddends({ scope, firstLine, lastLine, rowCount, contiguous }
     : L(`第 ${lines} 行中的明细之和（${count} 行）`, `the sum of the detail rows among rows ${lines} (${count} rows)`);
 }
 
+// ⑨ (D3, R40): deleted rows still take part in the totals check; a match that adds a deleted row says
+// so: "（含已删除的第 4 行）", "（含已删除的 2 行）" when one has no file row.
+function formatTotalDeletedAddends(match) {
+  const lines = match.deletedLines;
+  if (!Array.isArray(lines) || !lines.length) return "";
+  if (lines.every((line) => line !== null)) return L(`（含已删除的第 ${lines.join("、")} 行）`, ` (including deleted ${formatEnglishRows(lines)})`);
+  return L(`（含已删除的 ${formatInteger(lines.length)} 行）`, ` (including ${enCount(lines.length, "deleted row", "deleted rows")})`);
+}
+
 // "销售额、成本等于第 5–32 行之和（28 行）": the 说明 of a suspected total's problem row.
 // v3.3.0: in the Chinese sentence a field list that ends in an ASCII letter or digit ("Quantity",
 // "Q1") is set off from 等于 by a space; Chinese names and "等 N 列" are followed directly.
@@ -472,8 +482,8 @@ function formatSuspectedTotalMatches(item) {
   return item.matches.map((match) => {
     const fields = formatTotalMatchedFields(match.fields);
     return L(
-      `${fields}${/[A-Za-z0-9]$/.test(fields) ? " " : ""}等于${formatTotalAddends(match)}`,
-      `${fields} ${match.fields.length === 1 ? "equals" : "equal"} ${formatTotalAddends(match)}`
+      `${fields}${/[A-Za-z0-9]$/.test(fields) ? " " : ""}等于${formatTotalAddends(match)}${formatTotalDeletedAddends(match)}`,
+      `${fields} ${match.fields.length === 1 ? "equals" : "equal"} ${formatTotalAddends(match)}${formatTotalDeletedAddends(match)}`
     );
   }).join(L("；", "; "));
 }
@@ -568,32 +578,41 @@ const NO_ID_DUPLICATE_NOTE = Lp(
 const CATEGORY_STATS_EMPTY_NOTE = Lp("当前分析的行里没有非空类别值。", "The rows in analysis have no non-blank values.");
 const CATEGORY_CHART_EMPTY_NOTE = Lp("当前分析的行里没有可统计的分类值", "The rows in analysis have no values to count");
 
-// "（另有 2 行不计入分析）", or "" when nothing is left out.
-function formatExcludedTail(excludedCount) {
-  if (!excludedCount) return "";
-  return L(`（另有 ${formatInteger(excludedCount)} 行不计入分析）`, ` (${formatInteger(excludedCount)} more excluded from analysis)`);
+// "（另有 2 行不计入分析）", or "" when nothing is left out. v4.0.0 ⑨ (spec 5.3, R16): the deleted
+// rows are said apart: "（删掉 1 行）", "（删掉 1 行，另有 2 行不计入分析）".
+function formatExcludedTail(excludedCount, deletedCount = 0) {
+  if (!excludedCount && !deletedCount) return "";
+  if (!deletedCount) return L(`（另有 ${formatInteger(excludedCount)} 行不计入分析）`, ` (${formatInteger(excludedCount)} more excluded from analysis)`);
+  return L(
+    `（删掉 ${formatInteger(deletedCount)} 行${excludedCount ? `，另有 ${formatInteger(excludedCount)} 行不计入分析` : ""}）`,
+    ` (${formatInteger(deletedCount)} deleted${excludedCount ? `, ${formatInteger(excludedCount)} more excluded from analysis` : ""})`
+  );
 }
 
 // The scope sentence of #globalFilterSummary, the three .filter-scope-text and the sidebar.
-// Nothing left out: the v3.0.1 sentence.
-function formatAnalysisScope(activeCount, currentCount, includedCount, excludedCount) {
-  const tail = formatExcludedTail(excludedCount);
+// Nothing left out or deleted: the v3.0.1 sentence.
+function formatAnalysisScope(activeCount, currentCount, includedCount, excludedCount, deletedCount = 0) {
+  const tail = formatExcludedTail(excludedCount, deletedCount);
   if (activeCount) {
     return L(
       `已筛选 ${formatInteger(activeCount)} 项 · ${formatInteger(currentCount)} / ${formatInteger(includedCount)} 行${tail}`,
       `${enCount(activeCount, "filter", "filters")} · ${formatInteger(currentCount)} / ${enCount(includedCount, "row", "rows")}${tail}`
     );
   }
-  if (excludedCount) return L(`${formatInteger(includedCount)} 行${tail}`, `${enCount(includedCount, "row", "rows")}${tail}`);
+  if (excludedCount || deletedCount) return L(`${formatInteger(includedCount)} 行${tail}`, `${enCount(includedCount, "row", "rows")}${tail}`);
   return L(`全部 ${formatInteger(includedCount)} 行`, includedCount === 1 ? "1 row" : `All ${formatInteger(includedCount)} rows`);
 }
 
-// "全部记录", or "全部 40 行（不含不计入分析的 2 行）".
-function formatAllIncludedRows(includedCount, excludedCount) {
-  if (!excludedCount) return L("全部记录", "all rows");
+// "全部记录", or "全部 40 行（不含不计入分析的 2 行）"; ⑨: "（不含删掉的 1 行和不计入分析的 2 行）".
+function formatAllIncludedRows(includedCount, excludedCount, deletedCount = 0) {
+  if (!excludedCount && !deletedCount) return L("全部记录", "all rows");
+  const parts = [
+    deletedCount ? L(`删掉的 ${formatInteger(deletedCount)} 行`, enCount(deletedCount, "deleted row", "deleted rows")) : "",
+    excludedCount ? L(`不计入分析的 ${formatInteger(excludedCount)} 行`, `${enCount(excludedCount, "row", "rows")} excluded from analysis`) : ""
+  ].filter(Boolean);
   return L(
-    `全部 ${formatInteger(includedCount)} 行（不含不计入分析的 ${formatInteger(excludedCount)} 行）`,
-    `all ${enCount(includedCount, "row", "rows")} (not counting ${enCount(excludedCount, "row", "rows")} excluded from analysis)`
+    `全部 ${formatInteger(includedCount)} 行（不含${parts.join("和")}）`,
+    `all ${enCount(includedCount, "row", "rows")} (not counting ${parts.join(" and ")})`
   );
 }
 
@@ -603,9 +622,13 @@ function formatExportRowCount(count) {
   return L({ before: "共 ", after: " 行" }, { before: "", after: count === 1 ? " row" : " rows" });
 }
 
-// After the export's static note while rows are left out (v3.1.0).
-function formatDataExportExcludedNote(excludedCount) {
-  return L(`不含不计入分析的 ${formatInteger(excludedCount)} 行。`, `Not counting ${enCount(excludedCount, "row", "rows")} excluded from analysis.`);
+// After the export's static note while rows are left out (v3.1.0) or deleted (⑨).
+function formatDataExportExcludedNote(excludedCount, deletedCount = 0) {
+  if (!deletedCount) return L(`不含不计入分析的 ${formatInteger(excludedCount)} 行。`, `Not counting ${enCount(excludedCount, "row", "rows")} excluded from analysis.`);
+  return L(
+    `不含删掉的 ${formatInteger(deletedCount)} 行${excludedCount ? `和不计入分析的 ${formatInteger(excludedCount)} 行` : ""}。`,
+    `Not counting ${enCount(deletedCount, "deleted row", "deleted rows")}${excludedCount ? ` and ${enCount(excludedCount, "row", "rows")} excluded from analysis` : ""}.`
+  );
 }
 
 // v4.0.0 ⑧ (spec 6.1): what the cleaned table holds. “数据”里改过的表：改了 1 格，不含删掉的 1 行和不计入分析
@@ -650,18 +673,18 @@ function formatCleanedXlsxProblem({ line, field, kind }) {
 
 // The report's 筛选条件 without a filter while rows are left out; "" otherwise, and the report
 // keeps its REPORT_NO_FILTER_TEXT (完整数据).
-function formatReportNoFilterText(includedCount, excludedCount) {
-  if (!excludedCount) return "";
+function formatReportNoFilterText(includedCount, excludedCount, deletedCount = 0) {
+  if (!excludedCount && !deletedCount) return "";
   return L(
-    `未设置筛选，结果基于${formatAllIncludedRows(includedCount, excludedCount)}。`,
-    `No filter is set; the results are based on ${formatAllIncludedRows(includedCount, excludedCount)}.`
+    `未设置筛选，结果基于${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}。`,
+    `No filter is set; the results are based on ${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}.`
   );
 }
 
 // The filter panel's message while no filter is applied.
-function formatNoFilterMessage(includedCount, excludedCount) {
-  if (!excludedCount) return L("尚未应用筛选，当前分析使用全部记录。", "No filter is applied; the analysis uses all rows.");
-  return L(`当前分析使用${formatAllIncludedRows(includedCount, excludedCount)}。`, `The analysis uses ${formatAllIncludedRows(includedCount, excludedCount)}.`);
+function formatNoFilterMessage(includedCount, excludedCount, deletedCount = 0) {
+  if (!excludedCount && !deletedCount) return L("尚未应用筛选，当前分析使用全部记录。", "No filter is applied; the analysis uses all rows.");
+  return L(`当前分析使用${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}。`, `The analysis uses ${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}.`);
 }
 
 // After a filter is applied: filteredOutCount counts from the rows counted in the analysis.
@@ -879,6 +902,8 @@ const DATA_AREA_EXCLUDED_TAG = Lp("不计入", "Excluded");
 
 // v4.0.0 ⑤ (spec 5.1, 5.6, D3): a deleted row's tag, and the row menu's words.
 const DATA_AREA_DELETED_TAG = Lp("已删除", "Deleted");
+// ⑨: by a removed column's name (its struck-through name alone is hard to see).
+const DATA_AREA_DROPPED_TAG = Lp("已去掉", "Removed");
 const DATA_ROW_DELETE = Lp("删除这一行", "Delete this row");
 const DATA_ROW_RESTORE = Lp("恢复这一行", "Restore this row");
 const DATA_ROW_DELETE_NOTE = Lp(
@@ -904,19 +929,53 @@ function formatDataColumnMenuLabel(field) {
   return L(`「${field}」这一列`, `Column “${field}”`);
 }
 
+// v4.0.0 ⑨ (spec 5.3, 7): what was changed in the 数据 module. parts: "改了 1 格，删了 1 行，去掉了 1 列".
+function formatTableChangeParts({ cells, rows, columns }, separator) {
+  return [
+    cells ? L(`改了 ${formatInteger(cells)} 格`, `${enCount(cells, "cell", "cells")} changed`) : "",
+    rows ? L(`删了 ${formatInteger(rows)} 行`, `${enCount(rows, "row", "rows")} deleted`) : "",
+    columns ? L(`去掉了 ${formatInteger(columns)} 列`, `${enCount(columns, "column", "columns")} removed`) : ""
+  ].filter(Boolean).join(separator);
+}
+
+// 已处理's first line: "在“数据”里改了 2 处 · 改了 1 格，删了 1 行".
+function formatCheckupTableChanges(changes) {
+  return L(
+    `在“数据”里改了 ${formatInteger(changes.count)} 处 · ${formatTableChangeParts(changes, "，")}`,
+    `${enCount(changes.count, "change", "changes")} in Data · ${formatTableChangeParts(changes, ", ")}`
+  );
+}
+const CHECKUP_SEE_CHANGES = Lp("查看改动", "See the changes");
+
+// The report's overview: "在页面里改了 2 处（改了 1 格、删了 1 行），这份报告按改过的表写。"
+function formatReportTableChanges(changes) {
+  return L(
+    `在页面里改了 ${formatInteger(changes.count)} 处（${formatTableChangeParts(changes, "、")}），这份报告按改过的表写。`,
+    `${enCount(changes.count, "change was", "changes were")} made in the page (${formatTableChangeParts(changes, ", ")}); this report uses the changed table.`
+  );
+}
+
+// The sidebar's 改动 row: "2 处".
+function formatSidebarTableChanges(count) {
+  return L(`${formatInteger(count)} 处`, formatInteger(count));
+}
+
+// R38: the import message shown again (back from 换一个文件) is about the file as it was read.
+const IMPORT_STATUS_AGAIN = Lp("读文件时：", "When the file was read: ");
+
 // The field table: a column removed in the 数据 module, by its type select.
 const SCHEMA_DROPPED_NOTE = Lp("在“数据”里去掉了", "Removed in Data");
 
 // The custom analysis's first sentence; nothing left out: the v3.0.1 sentences.
-function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, filtered, currentCount, includedCount, totalCount, excludedCount }) {
-  const tail = formatExcludedTail(excludedCount);
+function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, filtered, currentCount, includedCount, totalCount, excludedCount, deletedCount = 0 }) {
+  const tail = formatExcludedTail(excludedCount, deletedCount);
   if (filtered) {
     return L(
       `已按 ${groupField} 对 ${metricField} 进行${aggregateLabel}，结果基于当前筛选数据 ${formatInteger(currentCount)} / ${formatInteger(includedCount)} 行${tail}。`,
       `${metricField} by ${groupField} (${aggregateLabel}), based on the filtered rows, ${formatInteger(currentCount)} / ${enCount(includedCount, "row", "rows")}${tail}.`
     );
   }
-  if (excludedCount) {
+  if (excludedCount || deletedCount) {
     return L(
       `已按 ${groupField} 对 ${metricField} 进行${aggregateLabel}，结果基于 ${formatInteger(includedCount)} 行${tail}。`,
       `${metricField} by ${groupField} (${aggregateLabel}), based on ${enCount(includedCount, "row", "rows")}${tail}.`
@@ -933,11 +992,23 @@ function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, fi
 // rows in row order (at most 20 named, then 等 / and more); none are named when one has no file row.
 const QUALITY_SCOPE_LINE_LIMIT = 20;
 
-function formatQualityExcludedScope(excludedCount, lines = []) {
-  if (!excludedCount) return "";
-  const known = lines.length > 0 && lines.every((line) => line !== null);
-  const shown = known ? lines.slice(0, QUALITY_SCOPE_LINE_LIMIT) : [];
-  const more = known && lines.length > shown.length;
+// ⑨ (spec 5.3, R40): with deleted rows, they are named and the rows left out are counted:
+// "下面的检查不含删掉的 3 行（第 6、7、8 行）和不计入分析的 12 行。"
+function formatQualityExcludedScope(excludedCount, lines = [], deletedCount = 0, deletedLines = []) {
+  if (!excludedCount && !deletedCount) return "";
+  const named = (count, rowLines) => {
+    const known = rowLines.length > 0 && rowLines.every((line) => line !== null);
+    const shown = known ? rowLines.slice(0, QUALITY_SCOPE_LINE_LIMIT) : [];
+    return { known, shown, more: known && rowLines.length > shown.length };
+  };
+  if (deletedCount) {
+    const { known: deletedKnown, shown: deletedShown, more: deletedMore } = named(deletedCount, deletedLines);
+    return L(
+      `下面的检查不含删掉的 ${formatInteger(deletedCount)} 行${deletedKnown ? `（第 ${deletedShown.join("、")} 行${deletedMore ? "等" : ""}）` : ""}${excludedCount ? `和不计入分析的 ${formatInteger(excludedCount)} 行` : ""}。`,
+      `The checks below leave out the ${enCount(deletedCount, "deleted row", "deleted rows")}${deletedKnown ? ` (${formatEnglishRows(deletedShown, deletedMore)})` : ""}${excludedCount ? ` and the ${enCount(excludedCount, "row", "rows")} excluded from analysis` : ""}.`
+    );
+  }
+  const { known, shown, more } = named(excludedCount, lines);
   return L(
     `下面的检查不含不计入分析的 ${formatInteger(excludedCount)} 行${known ? `（第 ${shown.join("、")} 行${more ? "等" : ""}）` : ""}。`,
     `The checks below leave out the ${enCount(excludedCount, "row", "rows")} excluded from analysis${known ? ` (${formatEnglishRows(shown, more)})` : ""}.`
@@ -1519,8 +1590,8 @@ function formatCheckupCheckedItems(data) {
   const items = [[
     L("没有疑似合计行和整行重复，也没有公式错误", "No possible totals, duplicate rows or formula errors"),
     L(
-      `每一行都和其他行比较过${data.excluded ? `，另有 ${formatInteger(data.excluded)} 行不计入分析` : ""}`,
-      `every row compared with the others${data.excluded ? (data.excluded === 1 ? "; 1 more row is left out of the analysis" : `; ${formatInteger(data.excluded)} more rows are left out of the analysis`) : ""}`
+      `每一行都和其他行比较过${data.deleted ? `，删掉的 ${formatInteger(data.deleted)} 行除外` : ""}${data.excluded ? `，另有 ${formatInteger(data.excluded)} 行不计入分析` : ""}`,
+      `every row compared with the others${data.deleted ? `, except the ${enCount(data.deleted, "deleted row", "deleted rows")}` : ""}${data.excluded ? (data.excluded === 1 ? "; 1 more row is left out of the analysis" : `; ${formatInteger(data.excluded)} more rows are left out of the analysis`) : ""}`
     )
   ]];
   const dates = data.dates;

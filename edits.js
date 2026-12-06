@@ -253,6 +253,8 @@ function holdTableChanges() {
     fields: new Set(),
     deleted: new Set(state.deletedRows),
     dropped: new Set(state.droppedFields),
+    // ⑨: the changes by kind at the last check (the checkup and the report say those while changes wait).
+    changes: describeTableChanges(),
     view: null
   };
 }

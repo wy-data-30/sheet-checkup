@@ -243,6 +243,8 @@ const dom = {
   sidebarHeaderValue: document.getElementById("sidebarHeaderValue"),
   sidebarPlaceholderRow: document.getElementById("sidebarPlaceholderRow"),
   sidebarPlaceholderValue: document.getElementById("sidebarPlaceholderValue"),
+  sidebarChangesRow: document.getElementById("sidebarChangesRow"),
+  sidebarChangesValue: document.getElementById("sidebarChangesValue"),
   globalFilterStatus: document.getElementById("globalFilterStatus"),
   globalFilterSummary: document.getElementById("globalFilterSummary"),
   globalClearFilters: document.getElementById("globalClearFilters"),
@@ -784,6 +786,10 @@ function renderSidebar() {
   const confirmedCount = Object.values(state.placeholderConfirmations).reduce((sum, keys) => sum + keys.length, 0);
   dom.sidebarPlaceholderRow.classList.toggle("hidden", confirmedCount === 0);
   dom.sidebarPlaceholderValue.textContent = confirmedCount ? L(`${formatInteger(confirmedCount)} 处`, formatInteger(confirmedCount)) : "";
+  // ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar.
+  const changeCount = state.rows.length ? countTableChanges() : 0;
+  dom.sidebarChangesRow.classList.toggle("hidden", changeCount === 0);
+  dom.sidebarChangesValue.textContent = changeCount ? formatSidebarTableChanges(changeCount) : "";
   renderSheetSwitches();
 }
 
@@ -1735,6 +1741,7 @@ function buildCheckupCheckedData(summary) {
   const active = state.profiles.filter((profile) => profile.typeKey !== "ignore");
   return {
     excluded: countExcludedRows(),
+    deleted: countDeletedRows(),
     numeric: active.filter((profile) => profile.typeKey === "numeric").length,
     dates: active.filter((profile) => profile.typeKey === "date").map((profile) => ({
       field: profile.field,
@@ -1828,8 +1835,14 @@ function buildCheckupHandledData() {
 
 function renderCheckupHandled(summary) {
   const items = summary && state.checkupHandled ? formatCheckupHandledItems(state.checkupHandled) : [];
-  dom.checkupHandledSection.classList.toggle("hidden", !items.length);
-  dom.checkupHandled.innerHTML = items.map((item) => {
+  // ⑨ (spec 5.3): the 数据 module's changes on top, with 查看改动; none without a change.
+  const changes = summary && state.rows.length ? describeCheckedTableChanges() : { count: 0 };
+  dom.checkupHandledSection.classList.toggle("hidden", !items.length && !changes.count);
+  const changesItem = changes.count
+    ? `<li class="checkup-handled-item"><span class="checkup-check" aria-hidden="true"></span><span class="checkup-handled-text"><b>${escapeHtml(formatCheckupTableChanges(changes))}</b></span>`
+      + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-changes="open">${escapeHtml(Lpick(CHECKUP_SEE_CHANGES))}</button></li>`
+    : "";
+  dom.checkupHandled.innerHTML = changesItem + items.map((item) => {
     const label = item.kind === "placeholder" ? formatCheckupTreatUndoLabel(state.checkupHandled.placeholder.count) : exclusionUndoLabel(item.kind);
     return `<li class="checkup-handled-item"><span class="checkup-check" aria-hidden="true"></span><span class="checkup-handled-text"><b>${escapeHtml(item.title)}</b><span class="checkup-handled-note">${escapeHtml(item.note)}</span></span>`
       + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-undo="${item.kind}" aria-label="${escapeHtml(label)}">${escapeHtml(L("撤销", "Undo"))}</button></li>`;
@@ -1914,11 +1927,23 @@ function exportCheckupReport() {
 
 // 已处理's 撤销 (bound in script.js).
 function handleCheckupHandledClick(event) {
-  const button = event.target.closest("button[data-checkup-undo]");
+  const button = event.target.closest("button[data-checkup-undo], button[data-checkup-changes]");
   if (!button) return;
+  // ⑨: 查看改动 (the first line's button).
+  if (button.dataset.checkupChanges !== undefined) {
+    openDataChangesFromCheckup();
+    return;
+  }
   const kind = button.dataset.checkupUndo;
   if (kind === "placeholder") setCheckupConfirmations({}, countTreatedCells(), false);
   else setCheckupExclusion(kind, false);
+}
+
+// ⑨: 查看改动 opens the 数据 module with the list of the changes open.
+function openDataChangesFromCheckup() {
+  showModule("dataSection");
+  if (document.body.dataset.module !== "dataSection") return;
+  toggleDataChangeList(true);
 }
 
 // 导出写法统一的表 (G6): the export module, then its check; when the gate refuses, the gate's own
@@ -2188,6 +2213,7 @@ function renderDataArea() {
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
   const deletedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
+  const droppedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>`;
   const body = [];
   const jump = state.dataJump;
   const current = jump ? jump.items[jump.position] : null;
@@ -2219,7 +2245,10 @@ function renderDataArea() {
   const hadFocus = Boolean(focused) && (focused === dom.dataCellInput || focused === dom.dataCellEditor);
   dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => {
     const classes = [field === currentColumn ? "is-current-column" : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
-    return `<th${classes ? ` class="${classes}"` : ""}>${escapeHtml(field)}</th>`;
+    // ⑨: a removed column's struck-through name and 已去掉 by it, like 已删除 by a deleted row's number.
+    return dropped.has(field)
+      ? `<th class="${classes}"><span class="data-dropped-name">${escapeHtml(field)}</span>${droppedTag}</th>`
+      : `<th${classes ? ` class="${classes}"` : ""}>${escapeHtml(field)}</th>`;
   }).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
   paintDataCellSelection({ focus: hadFocus });
   renderDataEditNotice();
@@ -2636,11 +2665,24 @@ function handleDataEditNoticeClick(event) {
 // the columns removed, as the change list will list them (⑧); the rows left out of the analysis have
 // their own undo and are not counted here.
 function countTableChanges() {
+  return describeTableChanges().count;
+}
+
+// ⑨: the changes by kind: { count, cells, rows, columns }.
+function describeTableChanges() {
   let cells = 0;
   state.cellEdits.forEach((edits) => {
     cells += Object.keys(edits).length;
   });
-  return cells + state.deletedRows.size + state.droppedFields.size;
+  const rows = state.deletedRows.size;
+  const columns = state.droppedFields.size;
+  return { count: cells + rows + columns, cells, rows, columns };
+}
+
+// ⑨ with ⑦: the changes of the table the checks read: while changes wait, those of the last check (the
+// checkup's 已处理 and the report are of that table); the 数据 module's bar and the sidebar say the live ones.
+function describeCheckedTableChanges() {
+  return state.recheckPending ? state.recheckPending.changes : describeTableChanges();
 }
 
 // The bar on the 数据 module's first line, drawn with the table: undo and redo gray when there is
@@ -3823,7 +3865,7 @@ function confirmPlaceholder(field, key) {
   const before = getPlaceholderFieldFigures(field, key);
   return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderConfirmMessage({
     field, key, count: entry.count, before, after: getPlaceholderFieldFigures(field, key),
-    rowCount: getIncludedRows().length, rowsLeftOut: countExcludedRows() > 0
+    rowCount: getIncludedRows().length, rowsLeftOut: getIncludedRows().length < state.rows.length
   }));
 }
 
@@ -3840,7 +3882,7 @@ function undoPlaceholderConfirmation(field, key) {
   const before = getPlaceholderFieldFigures(field, key);
   return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderUndoMessage({
     field, key, count: entry ? entry.count : 0, before, after: getPlaceholderFieldFigures(field, key),
-    rowCount: getIncludedRows().length, rowsLeftOut: countExcludedRows() > 0,
+    rowCount: getIncludedRows().length, rowsLeftOut: getIncludedRows().length < state.rows.length,
     ignored: before.typeKey === "ignore"
   }));
 }
@@ -3862,7 +3904,7 @@ function confirmAllCommonPlaceholders(options = {}) {
     const ordered = [...entries.filter(changed), ...entries.filter((entry) => !changed(entry))];
     const typeChanges = [...new Set(ordered.filter(changed).map((entry) => entry.field))]
       .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey, previousTypeKey: typesBefore[field] }));
-    return formatAllPlaceholdersMessage(ordered, typeChanges, getIncludedRows().length, countExcludedRows() > 0);
+    return formatAllPlaceholdersMessage(ordered, typeChanges, getIncludedRows().length, getIncludedRows().length < state.rows.length);
   });
 }
 
@@ -4017,7 +4059,8 @@ function initializeFilterControls() {
   renderFilterCounts();
   const included = getIncludedRows().length;
   const excluded = countExcludedRows();
-  setFilterMessage(() => formatNoFilterMessage(included, excluded), "");
+  const deleted = countDeletedRows();
+  setFilterMessage(() => formatNoFilterMessage(included, excluded, deleted), "");
 }
 
 function getCategoryFilterOptions(field) {
@@ -4243,7 +4286,8 @@ function applyFilters() {
   if (!activeCount) {
     const included = getIncludedRows().length;
     const excluded = countExcludedRows();
-    setFilterMessage(() => L(`未选择筛选字段，当前分析继续使用${formatAllIncludedRows(included, excluded)}。`, `No filter column chosen; the analysis still uses ${formatAllIncludedRows(included, excluded)}.`), "");
+    const deleted = countDeletedRows();
+    setFilterMessage(() => L(`未选择筛选字段，当前分析继续使用${formatAllIncludedRows(included, excluded, deleted)}。`, `No filter column chosen; the analysis still uses ${formatAllIncludedRows(included, excluded, deleted)}.`), "");
   } else {
     const keptCount = state.filteredRows.length;
     setFilterMessage(() => formatFiltersApplied(activeCount, keptCount, filteredOutCount), keptCount ? "success" : "warning");
@@ -4257,7 +4301,8 @@ function clearAllFilters() {
   refreshFilteredAnalysis();
   const included = getIncludedRows().length;
   const excluded = countExcludedRows();
-  setFilterMessage(() => L(`已清除全部筛选，当前分析恢复使用${formatAllIncludedRows(included, excluded)}。`, `All filters cleared; the analysis uses ${formatAllIncludedRows(included, excluded)} again.`), "success");
+  const deleted = countDeletedRows();
+  setFilterMessage(() => L(`已清除全部筛选，当前分析恢复使用${formatAllIncludedRows(included, excluded, deleted)}。`, `All filters cleared; the analysis uses ${formatAllIncludedRows(included, excluded, deleted)} again.`), "success");
 }
 
 function renderFilterCounts() {
@@ -4321,10 +4366,10 @@ function handleAnalysisNoteClick(event) {
 function updateGlobalFilterStatus() {
   if (!dom.globalFilterSummary) return;
   const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
-  dom.globalFilterSummary.textContent = formatAnalysisScope(activeCount, getAnalysisRows().length, getIncludedRows().length, countExcludedRows());
+  dom.globalFilterSummary.textContent = formatAnalysisScope(activeCount, getAnalysisRows().length, getIncludedRows().length, countExcludedRows(), countDeletedRows());
   dom.globalFilterStatus.classList.toggle("active", activeCount > 0);
-  // v3.4.0: on the checkup only while a filter applies or rows are left out.
-  dom.globalFilterStatus.classList.toggle("hidden", activeCount === 0 && countExcludedRows() === 0);
+  // v3.4.0: on the checkup only while a filter applies or rows are left out (⑨: or deleted).
+  dom.globalFilterStatus.classList.toggle("hidden", activeCount === 0 && countExcludedRows() === 0 && countDeletedRows() === 0);
   dom.globalClearFilters.classList.toggle("hidden", activeCount === 0);
   // v3.0.0: the same sentence by the statistics, chart and custom-analysis titles (their
   // elements carry no id) and in the sidebar.
@@ -4383,7 +4428,7 @@ function rebuildQualityFromProfiles(setExclusions) {
   state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
   state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
-  const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows);
+  const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
   state.suspectedTotals = totalCheck.totals;
   state.suspectedTotalLabelCount = totalCheck.labelRowCount;
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
@@ -4542,9 +4587,10 @@ function refreshAfterExclusion() {
   const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
   const keptCount = state.filteredRows.length;
   const excludedCount = countExcludedRows();
+  const deletedCount = countDeletedRows();
   setFilterMessage(() => (activeCount
     ? formatFiltersApplied(activeCount, keptCount, included.length - keptCount)
-    : formatNoFilterMessage(included.length, excludedCount)), activeCount && !keptCount ? "warning" : "");
+    : formatNoFilterMessage(included.length, excludedCount, deletedCount)), activeCount && !keptCount ? "warning" : "");
   // v3.4.1: the field table and the whole quality page follow the rows in analysis (no field draft
   // waits here: setRowExclusion() refuses then); an open viewer stays on its page.
   renderSchema();
@@ -4835,12 +4881,27 @@ function hasCleanIdField() {
   return state.idDuplicates.some((item) => !item.mostlyRepeated);
 }
 
+// The rows the quality checks leave out, for the quality page and the report: the rows left out of the
+// analysis (not deleted) and, apart (⑨), the deleted ones, each with their file rows in row order.
+function listQualityScopeRows() {
+  const excludedCount = countExcludedRows();
+  const deletedCount = countDeletedRows();
+  const deleted = deletedCount ? getAppliedDeletedRows() : new Set();
+  const lineOf = (index) => getSourceRowNumber(state.rows[index]);
+  const left = excludedCount || deletedCount ? [...getExcludedIndexSet()].sort((a, b) => a - b) : [];
+  return {
+    excludedCount,
+    lines: excludedCount ? left.filter((index) => !deleted.has(index)).map(lineOf) : [],
+    deletedCount,
+    deletedLines: deletedCount ? left.filter((index) => deleted.has(index)).map(lineOf) : []
+  };
+}
+
 // The quality page's parts that follow the rows left out. v3.4.1: the note on top says which rows the
 // checks below leave out, and the heading's aside says they count the rows in analysis.
 function renderExclusionControls() {
-  const excludedCount = countExcludedRows();
-  const lines = excludedCount ? [...getExcludedIndexSet()].sort((a, b) => a - b).map((index) => getSourceRowNumber(state.rows[index])) : [];
-  const note = formatQualityExcludedScope(excludedCount, lines);
+  const { excludedCount, lines, deletedCount, deletedLines } = listQualityScopeRows();
+  const note = formatQualityExcludedScope(excludedCount, lines, deletedCount, deletedLines);
   dom.qualityScopeNote.textContent = note;
   dom.qualityScopeNote.classList.toggle("hidden", !note);
   dom.qualityAside.classList.toggle("hidden", Boolean(note));
@@ -5591,7 +5652,7 @@ function drawV2Analysis(grouped = state.customAnalysis.grouped) {
     : "";
   dom.v2ResultSummary.textContent = formatCustomAnalysisScope({
     groupField, metricField, aggregateLabel, filtered: hasActiveFilters(), currentCount: getAnalysisRows().length,
-    includedCount: getIncludedRows().length, totalCount: state.rows.length, excludedCount: countExcludedRows()
+    includedCount: getIncludedRows().length, totalCount: state.rows.length, excludedCount: countExcludedRows(), deletedCount: countDeletedRows()
   }) + invalidMetricText;
 
   if (dateField) {
@@ -5912,6 +5973,8 @@ function resetAnalysisState() {
   dom.sidebarHeaderValue.textContent = "";
   dom.sidebarPlaceholderRow.classList.add("hidden");
   dom.sidebarPlaceholderValue.textContent = "";
+  dom.sidebarChangesRow.classList.add("hidden");
+  dom.sidebarChangesValue.textContent = "";
   document.body.classList.remove("sidebar-open", "sidebar-closed");
   syncSidebarToggle();
   resetStatusNote();
@@ -6062,9 +6125,10 @@ function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, head
   };
 }
 
-function showImportStatus(status) {
+// again: shown again, back from 换一个文件: the message starts with 读文件时： (R38).
+function showImportStatus(status, { again = false } = {}) {
   const { tone, hasNote, summary } = buildImportStatus(status);
-  setStatus(() => buildImportStatus(status).message, tone, hasNote, () => buildImportStatus(status).summary);
+  setStatus(() => `${again ? Lpick(IMPORT_STATUS_AGAIN) : ""}${buildImportStatus(status).message}`, tone, hasNote, () => buildImportStatus(status).summary);
   dom.statusNoteSummary.textContent = summary;
   // v3.4.0: the import message starts folded to its summary, a warning too; #statusPanel keeps its
   // text, classes and role (a screen reader still reads it).

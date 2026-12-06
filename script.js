@@ -476,8 +476,10 @@ function returnToAnalysis() {
   renderSheetSwitches();
   document.body.classList.add("has-results");
   dom.results.classList.remove("hidden");
-  // v3.2.0: the message is written again from its figures, in the current language.
-  showImportStatus(state.importStatus);
+  // v3.2.0: the message is written again from its figures, in the current language; ⑨ (R38): after a
+  // change in the 数据 module it says it is about the file as it was read (without one it is the same
+  // message, byte for byte).
+  showImportStatus(state.importStatus, { again: countTableChanges() > 0 });
   syncSidebarToggle();
   showModule(state.returnModule || MODULE_IDS[0]);
 }
