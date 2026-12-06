@@ -1073,7 +1073,7 @@ function buildReportData(now = new Date()) {
   const deletedRows = countDeletedRows();
   const scopeRows = listQualityScopeRows();
   return {
-    version: "v3.5.1",
+    version: "v4.0.0",
     ...(changes.count ? { edits: changes } : {}),
     fileName: getReportSourceFileName(),
     sheetName: state.sourceSheetName || "",
@@ -1386,7 +1386,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v3.5.1",
+    version: reportData.version || "v4.0.0",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Snapshots from before v2.2.0 have no header detection.
