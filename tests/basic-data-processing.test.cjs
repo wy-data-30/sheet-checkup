@@ -9644,7 +9644,9 @@ test("v3.1.0 report: the totals section has the page's 只等于上面一行 and
 
 test("v3.1.0 export: one data export, the rows of the current analysis, and what it leaves out", async () => {
   const html = indexHtmlSource();
-  const options = html.slice(html.indexOf('<div class="data-export-options">'), html.indexOf('<div id="standardizedExportPanel"'));
+  // v4.0.0 ⑧ put the cleaned table's option first (spec 6.1); the options after it are as before.
+  const options = html.slice(html.indexOf('<div class="data-export-options">'), html.indexOf('<div id="standardizedExportPanel"'))
+    .replace(/<div class="data-export-option cleaned-export-option">[\s\S]*?<\/div>\s*<\/div>\s*/, "");
   assert.match(options, /^<div class="data-export-options">\s*<div class="data-export-option">\s*<div>\s*<h3>当前分析的行<\/h3>\s*<p class="export-count"><span id="dataExportFilteredBefore"><\/span><strong id="dataExportFilteredCount">0<\/strong><span id="dataExportFilteredAfter"><\/span><\/p>\s*<p>导出统计、图表用的那批行（筛选后的行）。<span id="dataExportExcludedNote"><\/span><\/p>\s*<\/div>\s*<button id="exportFilteredCsv" type="button" disabled>导出当前分析的行<\/button>\s*<\/div>\s*<div class="data-export-option">\s*<div>\s*<h3>写法统一的表<\/h3>/);
 
   const orders = await clickSampleButton(sampleOrdersFetchedText());
@@ -9805,8 +9807,11 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // v4.0.0 ⑥ only inserted #dataColumnMenu (#dataColumnMenuAction, #dataColumnMenuNote) after #dataRowMenu
   // and #dataJumpDropColumn before #dataJumpBack, a line each. That page was 15d84feb…c497; v4.0.0 ⑦ only
   // inserted two lines before #dataJumpBar: #dataRecheck (#dataRecheckText, #dataRecheckButton) and
-  // #dataRecheckMessage. The value below is the old page with these, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "e977bcb9c6ef115f21f6bd12faf5519cf0fd382206f2c15860d99e2a8722fd48");
+  // #dataRecheckMessage. That page was e977bcb9…fd48; v4.0.0 ⑧ only inserted #dataExportCleaned at the end of
+  // #dataEditBar, #dataChangeExport after the list's sentence, the cleaned table's option first in
+  // .data-export-options and #exportCleanedXlsxAnyway after #dataExportStatus. The value below is the old
+  // page with these, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "a1283b720895cf006fff4c5ed6fc1ebf23142f77ee2d21a4d156f00dcddd9c41");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14921,6 +14926,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const COLUMN_MENU_IDS = ["dataColumnMenu", "dataColumnMenuAction", "dataColumnMenuNote", "dataJumpDropColumn"];
   // v4.0.0 ⑦: the strip of the changes waiting (hidden: nothing waits here) and the sentence after a check (empty).
   const RECHECK_IDS = ["dataRecheck", "dataRecheckText", "dataRecheckButton", "dataRecheckMessage"];
+  // v4.0.0 ⑧: the bar's 导出整理好的表, the list's 导出改动清单, the cleaned table's option (its rows, what it
+  // holds: nothing changed here), 仍要导出 Excel (hidden) and the change list's link (0 lines).
+  const CLEANED_IDS = ["dataExportCleaned", "dataChangeExport", "cleanedExportTitle", "cleanedExportBefore", "cleanedExportCount", "cleanedExportAfter", "cleanedExportNote", "exportCleanedCsv", "exportCleanedXlsx", "exportCleanedXlsxAnyway", "exportEditChanges"];
+  const cleanedWords = (language) => (language === "zh"
+    ? ["共 ", " 行", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "导出改动清单（0 条）"]
+    : ["", " rows", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", "Export the change list (0 lines)"]);
   const PINNED = [
     ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "ebaa3fd5f8524308753a22031fec13d0bd7a815705c006c69d95d0e23283c70b"],
     ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
@@ -14936,7 +14947,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -14953,6 +14964,9 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(ROW_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(COLUMN_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null]], `${file} ${name}`);
       assert.deepEqual(RECHECK_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
+      const [before, after, note, link] = cleanedWords(language);
+      const blank = ["", "", "", "", null];
+      assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, blank, blank, ["", before, "", "", null], ["", "42", "", "", null], ["", after, "", "", null], ["", note, "", "", null], blank, blank, ["", "", "", "hidden", null], ["", link, "", "", null]], `${file} ${name}`);
       row += 1;
     }
   }
@@ -18755,7 +18769,7 @@ test("v4.0.0 ④ (R44): a line of the list shows its cell, row or column and und
 
 test("v4.0.0 ④: the bar is at the right of the go-to line, the list under it with its sentence; their English", () => {
   const html = indexHtmlSource();
-  assert.match(html, /<div class="data-go-to">.*<span id="dataGoToMessage" class="data-go-to-message" role="status"><\/span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动"><button id="dataUndo" class="secondary-button" type="button" disabled>↶ 撤销<\/button><button id="dataRedo" class="secondary-button" type="button" disabled>↷ 重做<\/button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"><\/button><\/span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表"><ol id="dataChangeItems" class="data-change-items"><\/ol><p class="data-change-note">只在这个页面里，刷新或换文件会丢。<\/p><\/div><\/div>/);
+  assert.match(html, /<div class="data-go-to">.*<span id="dataGoToMessage" class="data-go-to-message" role="status"><\/span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动"><button id="dataUndo" class="secondary-button" type="button" disabled>↶ 撤销<\/button><button id="dataRedo" class="secondary-button" type="button" disabled>↷ 重做<\/button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"><\/button><button id="dataExportCleaned" type="button" disabled>导出整理好的表<\/button><\/span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表"><ol id="dataChangeItems" class="data-change-items"><\/ol><p class="data-change-note">只在这个页面里，刷新或换文件会丢。<\/p><button id="dataChangeExport" class="text-button data-change-export" type="button">导出改动清单<\/button><\/div><\/div>/);
   const css = repoFile("style.css");
   assert.match(css, /\.data-edit-bar \{[^}]*margin-left: auto;/);
   assert.match(css, /\.data-change-list \{[^}]*position: absolute;[^}]*top: 100%;[^}]*right: 0;[^}]*width: min\(420px, 100%\);/);
@@ -19590,4 +19604,434 @@ test("v4.0.0 ⑦ (D8 ⑦ 1): while changes wait, a formula error cell typed over
   // Undone: the mark is back, nothing differs, nothing waits.
   scope.evaluate("undoTableStep()");
   assert.deepEqual([scope.evaluate("state.recheckPending"), ...v407Strip(scope)], [null, true, "", false, ""]);
+});
+
+// ---- v4.0.0 ⑧: the cleaned table, the change list, the export page (spec 6; D6, R8, R29, R36, R42, R43) ----
+// Downloads with their raw bytes (an xlsx has no BOM): [{ fileName, type, bytes }].
+function v408Downloads(scope) {
+  const downloads = [];
+  scope.context.URL = { createObjectURL: (blob) => { downloads.push({ blob }); return "blob:v408"; }, revokeObjectURL() {} };
+  scope.context.document.createElement = () => ({ click() { downloads[downloads.length - 1].fileName = this.download; }, remove() {} });
+  return async () => Promise.all(downloads.map(async ({ blob, fileName }) => ({ fileName, type: blob.type, bytes: Buffer.from(await blob.arrayBuffer()) })));
+}
+// A CSV download as rows of cells (its BOM checked and left out).
+function v408Csv(file) {
+  assert.deepEqual([...file.bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  return Papa.parse(file.bytes.subarray(3).toString("utf8"), { header: false, skipEmptyLines: false }).data;
+}
+// The cells of an xlsx's first sheet: [address, t, v, z] of each written cell, by row then column.
+function v408Sheet(bytes) {
+  const book = XLSX.read(bytes, { type: "buffer", cellNF: true });
+  const sheet = book.Sheets[book.SheetNames[0]];
+  const range = XLSX.utils.decode_range(sheet["!ref"]);
+  const cells = [];
+  for (let r = range.s.r; r <= range.e.r; r += 1) {
+    for (let c = range.s.c; c <= range.e.c; c += 1) {
+      const address = XLSX.utils.encode_cell({ r, c });
+      const cell = sheet[address];
+      if (cell) cells.push([address, cell.t, cell.v, cell.z === undefined || cell.z === "General" ? null : cell.z]);
+    }
+  }
+  return { names: book.SheetNames, ref: sheet["!ref"], cells };
+}
+const v408Frame = () => new Promise((resolve) => setTimeout(resolve, 20));
+const v408Status = (scope) => [scope.elements.get("dataExportStatus").textContent, scope.elements.get("dataExportStatus").className];
+// The page's cleaned table, as the exports read it.
+const v408Table = (scope) => JSON.parse(scope.evaluate("JSON.stringify((() => { const t = buildCleanedTable(); return { fields: t.fields, cells: t.cells, blankRows: t.blankRows }; })())"));
+const V408_TABLE = "编号,金额,日期,备注,城市\n1,300,2025-01-03,a,上海\n2,12.5,2025-01-04,b,北京\n3,40,2025-01-05,,上海\n3,40,2025-01-05,,上海\n5,合计,,,\n6,7,2025-01-08,c,广州\n";
+
+test("v4.0.0 ⑧ (spec 6.1, R42): the cleaned table is the edited table without the deleted rows, the rows left out and the removed columns, not filtered; a row with every cell blank is not written", async () => {
+  const scope = await importCsvFile(V408_TABLE, "订单.csv");
+  scope.evaluate(v404Change([{ index: 0, field: "金额", value: "1,234.50" }]));
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
+  // Every cell of row 6 but the removed column cleared: blank, not written.
+  scope.evaluate(v404Change([{ index: 5, field: "编号", value: "" }, { index: 5, field: "金额", value: "" }, { index: 5, field: "日期", value: "" }, { index: 5, field: "城市", value: " " }]));
+  v402cFilter(scope.evaluate, { category: { field: "城市", values: ["上海"] } });
+  assert.deepEqual(v408Table(scope), {
+    fields: ["编号", "金额", "日期", "城市"],
+    cells: [["1", "1,234.50", "2025-01-03", "上海"], ["3", "40", "2025-01-05", "上海"], ["5", "合计", "", ""]],
+    blankRows: 1
+  });
+  assert.deepEqual([textOf(scope, "cleanedExportBefore"), textOf(scope, "cleanedExportCount"), textOf(scope, "cleanedExportAfter")], ["共 ", "3", " 行"]);
+  assert.equal(textOf(scope, "cleanedExportNote"), "“数据”里改过的表：改了 5 格，去掉了 1 列，不含删掉的 1 行和不计入分析的 1 行。全空的 1 行没有写出。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。");
+  switchLanguage(scope, "en");
+  assert.deepEqual([textOf(scope, "cleanedExportBefore"), textOf(scope, "cleanedExportCount"), textOf(scope, "cleanedExportAfter")], ["", "3", " rows"]);
+  assert.equal(textOf(scope, "cleanedExportNote"), "The table as changed in “Data”: 5 cells changed, 1 column removed, without the 1 row deleted and the 1 row excluded from analysis. 1 row with every cell blank is not written. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.");
+  // Nothing changed; only rows left out; one column removed and every other one too: no column, gray buttons.
+  const fresh = await importCsvFile(V408_TABLE, "订单.csv");
+  assert.equal(textOf(fresh, "cleanedExportNote"), "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。");
+  fresh.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(textOf(fresh, "cleanedExportNote"), "“数据”里的表，还没有改过，不含不计入分析的 1 行。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。");
+  assert.equal(fresh.evaluate("formatCleanedExportNote({ cells: 0, dropped: 0, deleted: 2, excluded: 0, blank: 2 })"), "“数据”里改过的表：不含删掉的 2 行。全空的 2 行没有写出。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。");
+  assert.deepEqual(v403(fresh, "[dom.exportCleanedCsv.disabled, dom.exportCleanedXlsx.disabled, dom.dataExportCleaned.disabled]"), [false, false, false]);
+  for (const field of ["编号", "金额", "日期", "备注", "城市"]) fresh.evaluate(`applyTableStep({ kind: "dropField", field: ${JSON.stringify(field)} })`);
+  assert.deepEqual(v403(fresh, "[dom.exportCleanedCsv.disabled, dom.exportCleanedXlsx.disabled, dom.dataExportCleaned.disabled, dom.cleanedExportCount.textContent]"), [true, true, true, "0"]);
+  const downloads = v408Downloads(fresh);
+  fresh.evaluate('exportCleanedTable("csv")');
+  assert.deepEqual([(await downloads()).length, ...v408Status(fresh)], [0, "每一列都去掉了，没有可以导出的列。", "inline-status warning"]);
+});
+
+test("v4.0.0 ⑧ (spec 6.1, contract 13, R43): the CSV: UTF-8 with BOM, a text starting with = + - @ gets a ', a formula error cell not changed writes its error; read again it is the same cell by cell", async () => {
+  const scope = createExcelContext();
+  put(scope.context, "Papa", Papa);
+  scope.context.window.Papa = Papa;
+  v400Commit(scope, ["编号", "金额", "备注"], [{ 编号: "1", 金额: "", 备注: "=1+1" }, { 编号: "2", 金额: "", 备注: "-x" }, { 编号: "3", 金额: "-42", 备注: "@a" }],
+    { rowNumbers: [2, 3, 4], formulaErrors: [{ 金额: "#DIV/0!" }, { 金额: "#N/A" }, null] });
+  scope.evaluate(v404Change([{ index: 1, field: "金额", value: "5" }]));
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("csv")');
+  const [file] = await downloads();
+  assert.match(file.fileName, /^t_整理好的表_\d{8}\.csv$/);
+  assert.equal(file.type, "text/csv;charset=utf-8");
+  assert.deepEqual(v408Csv(file), [["编号", "金额", "备注"], ["1", "#DIV/0!", "'=1+1"], ["2", "5", "'-x"], ["3", "-42", "'@a"]]);
+  assert.deepEqual(v408Status(scope), [`已导出整理好的表 3 行：${file.fileName}`, "inline-status success"]);
+  // Read again, every cell is the cleaned table's but for the ' in front of a formula-like text.
+  const again = await importCsvFile(file.bytes.subarray(3).toString("utf8"), "back.csv");
+  const cells = v408Table(scope).cells;
+  assert.deepEqual(v403(again, "state.rows.map((row) => state.fields.map((field) => row[field]))"), cells.map((row) => row.map((text) => (/^[=+\-@]/.test(text) && Number.isNaN(Number(text)) ? `'${text}` : text))));
+  // In Excel the error is an error cell (the next test); one without a code is its text.
+  scope.evaluate('state.sourceFormulaErrors.get(state.rows[0]).金额 = "#SPILL!"');
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  assert.deepEqual(v408Sheet((await downloads())[1].bytes).cells.filter(([address]) => address === "B2"), [["B2", "s", "#SPILL!", null]]);
+});
+
+test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number column is a number cell with the look of its text; a YYYY-MM-DD from 1900-03-01 a date; the rest text; a blank not written", async () => {
+  const scope = await importCsvFile([
+    "编号,金额,重量,日期,说明",
+    "A1,300,10kg,2025-07-01,2025-07-01",
+    "A2,\"1,234.50\",2.5kg,1900-03-01,x",
+    "A3,15%,1kg,1900-02-28,",
+    "A4,0.10,3kg,2025/7/1,y",
+    "A5,\"$1,200\",4kg,2025-07-02,z",
+    "A6,(1200),5kg,2025-07-03,w",
+    "A7,1.5万,6kg,2025-07-04,v",
+    "A8,N/A,7kg,2025-07-05,u",
+    "A9,1.5e3,8kg,2025-07-06,t",
+    "A10,约300,9kg,2025-07-07,s",
+    "A11,-0.5,1kg,2025-07-08,r",
+    "A12,12,1kg,2025-07-09,q"
+  ].join("\n"), "数.csv");
+  scope.evaluate('confirmPlaceholder("金额", placeholderKey("N/A"))');
+  assert.deepEqual(v403(scope, '["金额", "重量", "日期", "说明"].map((f) => getFieldProfile(f).typeKey)'), ["numeric", "numeric", "date", "category"]);
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  assert.deepEqual([(await downloads()).length, ...v408Status(scope)], [0, "正在生成…", "inline-status loading"]);
+  assert.deepEqual(v403(scope, "[dom.exportCleanedCsv.disabled, dom.exportCleanedXlsx.disabled]"), [true, true]);
+  await v408Frame();
+  const [file] = await downloads();
+  assert.match(file.fileName, /^数_整理好的表_\d{8}\.xlsx$/);
+  assert.equal(file.type, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  assert.deepEqual([...file.bytes.subarray(0, 2)], [0x50, 0x4b]);
+  const sheet = v408Sheet(file.bytes);
+  assert.deepEqual([sheet.names, sheet.ref], [["Sheet1"], "A1:E13"]);
+  const at = (row) => sheet.cells.filter(([address]) => /^[B-E]\d+$/.test(address) && Number(address.slice(1)) === row).map(([address, t, v, z]) => [address.charAt(0), t, v, z]);
+  assert.deepEqual(at(1), [["B", "s", "金额", null], ["C", "s", "重量", null], ["D", "s", "日期", null], ["E", "s", "说明", null]]);
+  assert.deepEqual(at(2), [["B", "n", 300, null], ["C", "n", 10, '0"kg"'], ["D", "n", 45839, "yyyy-mm-dd"], ["E", "s", "2025-07-01", null]]);
+  assert.deepEqual(at(3), [["B", "n", 1234.5, "#,##0.00"], ["C", "n", 2.5, '0.0"kg"'], ["D", "n", 61, "yyyy-mm-dd"], ["E", "s", "x", null]]);
+  // 1900-02-28 is before 1900-03-01: text (R8); a blank cell is not written.
+  assert.deepEqual(at(4), [["B", "n", 0.15, "0%"], ["C", "n", 1, '0"kg"'], ["D", "s", "1900-02-28", null]]);
+  assert.deepEqual(at(5), [["B", "n", 0.1, "0.00"], ["C", "n", 3, '0"kg"'], ["D", "s", "2025/7/1", null], ["E", "s", "y", null]]);
+  assert.deepEqual(at(6), [["B", "n", 1200, '"$"#,##0'], ["C", "n", 4, '0"kg"'], ["D", "n", 45840, "yyyy-mm-dd"], ["E", "s", "z", null]]);
+  assert.deepEqual(at(7), [["B", "n", -1200, "0;(0)"], ["C", "n", 5, '0"kg"'], ["D", "n", 45841, "yyyy-mm-dd"], ["E", "s", "w", null]]);
+  // 万 and an exponent: the number, General; N/A treated as blank and 约300: text.
+  assert.deepEqual(at(8).slice(0, 1), [["B", "n", 15000, null]]);
+  assert.deepEqual(at(9).slice(0, 1), [["B", "s", "N/A", null]]);
+  assert.deepEqual(at(10).slice(0, 1), [["B", "n", 1500, null]]);
+  assert.deepEqual(at(11).slice(0, 1), [["B", "s", "约300", null]]);
+  assert.deepEqual(at(12).slice(0, 1), [["B", "n", -0.5, "0.0"]]);
+  // The text column A stays text, numbers there too ("A1").
+  assert.ok(sheet.cells.filter(([address]) => /^A/.test(address)).every(([, t]) => t === "s"));
+  assert.deepEqual(v408Status(scope), [`已导出整理好的表 12 行：${file.fileName}`, "inline-status success"]);
+  // The formats alone.
+  const format = (text, percent = false) => scope.evaluate(`excelNumberFormatOf(${JSON.stringify(text)}, null, ${percent}) ?? null`);
+  assert.deepEqual(["300", "12.50", "1,234", "-1,234.5", "15.5%", "€12", "12 €", "USD 200", "$-", "0.15", "15%"].map((text, i) => format(text, i >= 9)),
+    [null, "0.00", "#,##0", "#,##0.0", "0.0%", '"€"0', '0" €"', '"USD "0', null, "0.##%", "0%"]);
+});
+
+test("v4.0.0 ⑧ (R8, D6, R43): an Excel percent column keeps 0.##% for its numbers, a date column of the import writes its dates as dates, a formula error not changed is that error; read again the numbers, texts, errors and types are the same", async () => {
+  const scope = createExcelContext();
+  const sheet = XLSX.utils.aoa_to_sheet([["名称", "比例", "日期", "金额"], ["a", 0.15, new Date(Date.UTC(2025, 0, 3)), 10], ["b", 0.2, new Date(Date.UTC(2025, 0, 4)), 20], ["c", 0.25, new Date(Date.UTC(2025, 0, 5)), 30]], { cellDates: true });
+  ["B2", "B3", "B4"].forEach((address) => { sheet[address].z = "0%"; });
+  sheet.D3 = { t: "e", v: 7, w: "#DIV/0!" };
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, "S");
+  importXlsxSheet(scope.context, scope.evaluate, XLSX.write(book, { type: "array", bookType: "xlsx" }), "S");
+  assert.deepEqual(v403(scope, "[state.numberFormatHints.比例, state.rows[1].金额, state.sourceFormulaErrors.get(state.rows[1]).金额]"), ["percent", "", "#DIV/0!"]);
+  scope.evaluate(v404Change([{ index: 0, field: "比例", value: "30%" }, { index: 2, field: "日期", value: "2025-02-01" }]));
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  const cells = v408Sheet(file.bytes).cells.filter(([address]) => !/1$/.test(address) || address.length > 2);
+  assert.deepEqual(cells.filter(([address]) => /^[BCD][2-4]$/.test(address)), [
+    ["B2", "n", 0.3, "0%"], ["C2", "n", 45660, "yyyy-mm-dd"], ["D2", "n", 10, null],
+    ["B3", "n", 0.2, "0.##%"], ["C3", "n", 45661, "yyyy-mm-dd"], ["D3", "e", 7, null],
+    ["B4", "n", 0.25, "0.##%"], ["C4", "n", 45689, "yyyy-mm-dd"], ["D4", "n", 30, null]
+  ]);
+  // Read again: the same numbers, the same texts.
+  const back = createExcelContext();
+  importXlsxSheet(back.context, back.evaluate, file.bytes, "Sheet1");
+  assert.deepEqual(v403(back, "state.rows.map((row) => state.fields.map((field) => row[field]))"), [["a", "0.3", "2025-01-03", "10"], ["b", "0.2", "2025-01-04", ""], ["c", "0.25", "2025-02-01", "30"]]);
+  assert.equal(back.evaluate("state.sourceFormulaErrors.get(state.rows[1]).金额"), "#DIV/0!");
+  assert.deepEqual(v403(back, '["比例", "日期", "金额"].map((f) => getFieldProfile(f).typeKey)'), v403(scope, '["比例", "日期", "金额"].map((f) => getFieldProfile(f).typeKey)'));
+});
+
+test("v4.0.0 ⑧ (R29): 32,767 characters are written, 32,768 refuse the Excel file and say where; half of a surrogate pair refuses it; a whole pair is written; _xHHHH_ texts read back as written", async () => {
+  const long = "字".repeat(32767);
+  const high = String.fromCharCode(0xd83d);
+  const low = String.fromCharCode(0xde00);
+  const pair = high + low;
+  const texts = ["_x0041_", "a_x005F_b", "_x0041_x0042_", "_X004a_", pair, "x\r\ny"];
+  const scope = await importCsvFile(`k,t\n1,a\n2,b\n3,c\n4,d\n5,e\n6,f\n7,g\n`, "长.csv");
+  scope.evaluate(v404Change([{ index: 0, field: "t", value: long }, ...texts.map((value, i) => ({ index: i + 1, field: "t", value }))]));
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  const back = XLSX.read(file.bytes, { type: "buffer" }).Sheets.Sheet1;
+  assert.deepEqual([back.B2.v.length, back.B2.v === long], [32767, true]);
+  assert.deepEqual([3, 4, 5, 6, 7, 8].map((row) => back[`B${row}`].v), [...texts.slice(0, 5), "x\ny"]);
+  for (const [value, kind, said] of [[`${long}字`, "long", "第 2 行「t」的文字超过 Excel 一格能放的 32,767 个字，没有导出 Excel。请导出 CSV。"], [`a${high}`, "broken", "第 3 行「t」里有一个不完整的字符，Excel 存不下，没有导出 Excel。请导出 CSV。"], [`${low}a`, "broken", "第 3 行「t」里有一个不完整的字符，Excel 存不下，没有导出 Excel。请导出 CSV。"]]) {
+    scope.evaluate(v404Change([{ index: kind === "long" ? 0 : 1, field: "t", value }]));
+    scope.evaluate('exportCleanedTable("xlsx")');
+    await v408Frame();
+    assert.deepEqual([(await downloads()).length, ...v408Status(scope)], [1, said, "inline-status warning"]);
+    scope.evaluate("undoTableStep()");
+  }
+  switchLanguage(scope, "en");
+  assert.equal(scope.evaluate('formatCleanedXlsxProblem({ line: null, field: "t", kind: "long" })'), "A row without a file row, “t”: the text is longer than the 32,767 characters an Excel cell holds, so the Excel file was not exported. Export CSV instead.");
+  // CSV takes them.
+  scope.evaluate(v404Change([{ index: 1, field: "t", value: `a${high}` }]));
+  scope.evaluate('exportCleanedTable("csv")');
+  assert.equal((await downloads()).length, 2);
+});
+
+test("v4.0.0 ⑧ (R29): from 2,000,000 cells or about 20 MB a large table is asked about first; 仍要导出 Excel goes on; a change while 正在生成… writes nothing", async () => {
+  const scope = await importCsvFile(V408_TABLE, "订单.csv");
+  const fake = (rows, columns, text = "x") => `isCleanedXlsxLarge({ fields: Array(${columns}).fill("f"), cells: Array.from({ length: ${rows} }, () => Array(${columns}).fill(${JSON.stringify(text)})) })`;
+  // 2,000,000 cells; 1,999,999 one-character cells are 20,499,990 bytes, under 20 MB (20,971,520).
+  assert.deepEqual([scope.evaluate(fake(99999, 20)), scope.evaluate(fake(100000, 20)), scope.evaluate(fake(1999999, 1)), scope.evaluate(fake(2000000, 1))], [false, true, false, true]);
+  // Bytes: 10 a cell and a quarter of the text's (×3 with a character past ASCII): 1,000 cells of
+  // 83,846 letters are 20,971,500 bytes, of 83,847 letters 20,971,750; of 27,948 and 27,949 字 20,971,000
+  // and 20,971,750.
+  assert.deepEqual(["a".repeat(83846), "a".repeat(83847), "字".repeat(27948), "字".repeat(27949)].map((text) => scope.evaluate(fake(1000, 1, text))), [false, true, false, true]);
+  scope.evaluate("isCleanedXlsxLarge = () => true");
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  assert.deepEqual([(await downloads()).length, ...v408Status(scope), isHidden(scope, "exportCleanedXlsxAnyway")], [0, "这张表很大，建议导出 CSV。仍要导出 Excel 可以点下面的按钮。", "inline-status warning", false]);
+  switchLanguage(scope, "en");
+  assert.equal(v408Status(scope)[0], "This table is large; CSV is the better choice. To export Excel anyway, use the button below.");
+  switchLanguage(scope, "zh");
+  // A change: the question was about another table.
+  scope.evaluate(v404Change([{ index: 0, field: "备注", value: "q" }]));
+  assert.equal(isHidden(scope, "exportCleanedXlsxAnyway"), true);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  assert.equal(isHidden(scope, "exportCleanedXlsxAnyway"), false);
+  scope.evaluate('exportCleanedTable("xlsx", { confirmed: true })');
+  assert.deepEqual([v408Status(scope)[0], isHidden(scope, "exportCleanedXlsxAnyway")], ["正在生成…", true]);
+  await v408Frame();
+  assert.equal((await downloads()).length, 1);
+  // A change between 正在生成… and the frame: nothing is written, the line is cleared.
+  scope.evaluate('exportCleanedTable("xlsx", { confirmed: true })');
+  scope.evaluate(v404Change([{ index: 0, field: "备注", value: "r" }]));
+  await v408Frame();
+  assert.deepEqual([(await downloads()).length, v408Status(scope)[0], scope.evaluate("dom.exportCleanedXlsx.disabled")], [1, "", false]);
+});
+
+test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row, row left out and removed column, by file row then column, removed columns last; （空值）, — and a formula error's note; its file name and English", async () => {
+  const scope = createExcelContext();
+  put(scope.context, "Papa", Papa);
+  scope.context.window.Papa = Papa;
+  v400Commit(scope, ["编号", "金额", "备注"], [
+    { 编号: "1", 金额: "10", 备注: "" }, { 编号: "2", 金额: "", 备注: "x" }, { 编号: "1", 金额: "10", 备注: "" }, { 编号: "4", 金额: "5", 备注: "y" }, { 编号: "6", 金额: "", 备注: "z" }
+  ], { rowNumbers: [2, 3, null, 5, 6], formulaErrors: [null, { 金额: "#N/A" }, null, null, null] });
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  scope.evaluate(v404Change([{ index: 3, field: "备注", value: "=z" }, { index: 4, field: "金额", value: "8" }, { index: 1, field: "金额", value: "7" }]));
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "编号" })');
+  assert.deepEqual(v403(scope, "listEditChanges()"), [
+    [3, "金额", "#N/A（公式错误）", "7", "改了这一格"],
+    ["—", "", "", "", "不计入分析（整行重复）"],
+    [5, "", "", "", "删除这一行"],
+    [5, "备注", "y", "=z", "改了这一格"],
+    [6, "金额", "（空值）", "8", "改了这一格"],
+    ["—", "编号", "", "", "去掉这一列"]
+  ]);
+  assert.deepEqual([scope.evaluate("countEditChanges()"), textOf(scope, "exportEditChanges"), scope.evaluate("dom.exportEditChanges.disabled")], [6, "导出改动清单（6 条）", false]);
+  const downloads = v408Downloads(scope);
+  scope.evaluate("exportEditChanges()");
+  const [file] = await downloads();
+  assert.match(file.fileName, /^t_改动清单_\d{8}\.csv$/);
+  const rows = v408Csv(file);
+  assert.deepEqual(rows[0], ["文件行号", "字段", "原值", "改后", "怎么改的"]);
+  assert.deepEqual(rows[4], ["5", "备注", "y", "'=z", "改了这一格"]);
+  assert.deepEqual(v408Status(scope), [`已导出改动清单 6 条：${file.fileName}`, "inline-status success"]);
+  switchLanguage(scope, "en");
+  assert.deepEqual(v403(scope, "listEditChanges()").map((line) => line.slice(2)), [["#N/A (formula error)", "7", "Cell changed"], ["", "", "Excluded from analysis (duplicate row)"], ["", "", "Row deleted"], ["y", "=z", "Cell changed"], ["(Blank)", "8", "Cell changed"], ["", "", "Column removed"]]);
+  assert.equal(textOf(scope, "exportEditChanges"), "Export the change list (6 lines)");
+  scope.evaluate("exportEditChanges()");
+  const second = (await downloads())[1];
+  assert.match(second.fileName, /^t_changes_\d{8}\.csv$/);
+  assert.deepEqual(v408Csv(second)[0], ["File row", "Column", "Original", "Changed to", "Change"]);
+  // No change: nothing to export, the link gray.
+  const fresh = await importCsvFile(V408_TABLE, "订单.csv");
+  assert.deepEqual([textOf(fresh, "exportEditChanges"), fresh.evaluate("dom.exportEditChanges.disabled")], ["导出改动清单（0 条）", true]);
+  fresh.evaluate("exportEditChanges()");
+  assert.deepEqual(v408Status(fresh), ["还没有改动，没有可以导出的改动清单。", "inline-status warning"]);
+});
+
+test("v4.0.0 ⑧ (contract 27): the names of the cleaned table and the change list carry the worksheet of a multi-sheet file; English names", async () => {
+  const scope = await importRepoFile("tests/fixtures/en-multi-sheet.xlsx", { sheet: "Customers" });
+  scope.evaluate('state.keptExcel = { bytes: new ArrayBuffer(0), fileName: "en-multi-sheet.xlsx", sheetNames: ["Orders", "Customers", "Notes"] }');
+  const at = "new Date(2026, 11, 5)";
+  assert.deepEqual(["csv", "xlsx", "changes"].map((kind) => scope.evaluate(`buildCleanedFileName("${kind}", ${at})`)), ["en-multi-sheet_Customers_整理好的表_20261205.csv", "en-multi-sheet_Customers_整理好的表_20261205.xlsx", "en-multi-sheet_Customers_改动清单_20261205.csv"]);
+  switchLanguage(scope, "en");
+  assert.deepEqual(["csv", "xlsx", "changes"].map((kind) => scope.evaluate(`buildCleanedFileName("${kind}", ${at})`)), ["en-multi-sheet_Customers_cleaned_20261205.csv", "en-multi-sheet_Customers_cleaned_20261205.xlsx", "en-multi-sheet_Customers_changes_20261205.csv"]);
+});
+
+test("v4.0.0 ⑧ (R36): the rows in analysis, the problem rows and the standardized table leave the removed columns out; the standardized table reads the edited table without its deleted rows; nothing changed, every export is as before", async () => {
+  const before = await importCsvFile(V408_TABLE, "订单.csv");
+  const plain = v408Downloads(before);
+  before.evaluate('exportProcessedCsv("filtered"); checkStandardizedExport(); exportStandardizedData("data"); exportStandardizedData("changes")');
+  before.evaluate("openProblemView(state.problemCategories[0]); exportProblemRows()");
+  const unchanged = (await plain()).map((file) => file.bytes.toString("utf8"));
+  assert.equal(unchanged.length, 4);
+  // With nothing changed the files are those of v3.5.1's functions (state.fields, state.rows).
+  assert.equal(unchanged[0].slice(1), before.evaluate("buildCsvExportContent(getAnalysisRows(), state.fields)"));
+  assert.equal(unchanged[1].slice(1), before.evaluate("buildStandardizedCsvContent(buildStandardizedExport(state.rows, state.fields, state.profiles, state.placeholderConfirmations), state.rows, state.fields)"));
+  const scope = await importCsvFile(V408_TABLE, "订单.csv");
+  scope.evaluate(v404Change([{ index: 2, field: "金额", value: "41" }]));
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(textOf(scope, "dataExportOriginalCount"), "5");
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportProcessedCsv("filtered"); checkStandardizedExport(); exportStandardizedData("data")');
+  scope.evaluate("openProblemView(state.problemCategories[0]); exportProblemRows()");
+  const [analysis, standardized, problems] = (await downloads()).map(v408Csv);
+  assert.equal(scope.evaluate("countExcludedRows()"), 0);
+  assert.deepEqual(analysis, [["编号", "金额", "日期", "城市"], ["2", "12.5", "2025-01-04", "北京"], ["3", "41", "2025-01-05", "上海"], ["3", "40", "2025-01-05", "上海"], ["5", "合计", "", ""], ["6", "7", "2025-01-08", "广州"]]);
+  // The standardized table: the deleted row is gone.
+  assert.deepEqual(standardized.map((row) => row[0]), ["编号", "2", "3", "3", "5", "6"]);
+  assert.deepEqual(standardized[0], ["编号", "金额", "日期", "城市"]);
+  assert.equal(standardized[2][1], "41");
+  assert.equal(problems[0].includes("备注"), false);
+  assert.match(textOf(scope, "dataExportStatus"), /^已导出当前分析的 5 行：/);
+  assert.match(textOf(scope, "problemRowsExportStatus"), /^已导出 \d+ 条：/);
+  assert.match(textOf(scope, "standardizedExportStatus"), /^已导出写法统一的表 5 行：/);
+});
+
+test("v4.0.0 ⑧: 导出整理好的表 on the 数据 module's bar opens the export module at the cleaned table; 导出改动清单 under the list exports it; with changes waiting each of the three checks them first and is not carried out", async () => {
+  const scope = await v407Open();
+  scope.evaluate('globalThis.__focused = []; dom.cleanedExportTitle.focus = () => __focused.push("cleanedExportTitle")');
+  scope.evaluate("shouldBatchEdits = () => false");
+  scope.evaluate(v404Change([{ index: 0, field: "b", value: "q" }]));
+  scope.evaluate("openCleanedExport()");
+  assert.deepEqual([scope.evaluate("document.body.dataset.module"), v403(scope, "__focused")], ["exportSection", ["cleanedExportTitle"]]);
+  const downloads = v408Downloads(scope);
+  scope.evaluate('showModule("dataSection"); toggleDataChangeList(true)');
+  scope.evaluate("exportEditChanges()");
+  assert.match((await downloads())[0].fileName, /^t_改动清单_\d{8}\.csv$/);
+  // Waiting changes: checked first, the press not carried out, then carried out.
+  scope.evaluate("shouldBatchEdits = () => true");
+  let value = 0;
+  for (const [name, code] of [["exportCleanedTable csv", 'exportCleanedTable("csv")'], ["exportCleanedTable xlsx", 'exportCleanedTable("xlsx")'], ["exportEditChanges", "exportEditChanges()"], ["openCleanedExport", "openCleanedExport()"]]) {
+    scope.evaluate('showModule("dataSection")');
+    scope.evaluate(v404Change([{ index: 2, field: "b", value: `w${value += 1}` }]));
+    const count = (await downloads()).length;
+    scope.evaluate(code);
+    await v408Frame();
+    assert.deepEqual([name, (await downloads()).length, scope.evaluate("state.recheckPending"), scope.evaluate("document.body.dataset.module"), textOf(scope, "dataRecheckMessage")], [name, count, null, "dataSection", V407_RECHECKED]);
+    scope.evaluate(code);
+    await v408Frame();
+    assert.equal((await downloads()).length + (name === "openCleanedExport" ? 1 : 0), count + 1, name);
+  }
+  assert.equal(scope.evaluate("document.body.dataset.module"), "exportSection");
+});
+
+test("v4.0.0 ⑧: the export page's markup: the cleaned table's option first, its two buttons and the change list's link; 仍要导出 Excel after the status; the bar's 导出整理好的表; English of each", () => {
+  const html = indexHtmlSource();
+  assert.match(html, /<div class="data-export-options">\s*<div class="data-export-option cleaned-export-option">\s*<div>\s*<h3 id="cleanedExportTitle" tabindex="-1">整理好的表<\/h3>\s*<p class="export-count"><span id="cleanedExportBefore"><\/span><strong id="cleanedExportCount">0<\/strong><span id="cleanedExportAfter"><\/span><\/p>\s*<p id="cleanedExportNote"><\/p>\s*<p>导出 CSV 时，以 = \+ - @ 开头的文字前面会加一个 '，防止 Excel 当公式算；导出 Excel 时，格子里的换行统一成换行符 \\n。<\/p>\s*<\/div>\s*<div class="cleaned-export-actions">\s*<button id="exportCleanedCsv" type="button" disabled>导出 CSV<\/button>\s*<button id="exportCleanedXlsx" class="secondary-button" type="button" disabled>导出 Excel<\/button>\s*<button id="exportEditChanges" class="text-button" type="button" disabled><\/button>\s*<\/div>\s*<\/div>\s*<div class="data-export-option">\s*<div>\s*<h3>当前分析的行<\/h3>/);
+  assert.match(html, /<p id="dataExportStatus" class="inline-status" aria-live="polite"><\/p>\s*<button id="exportCleanedXlsxAnyway" class="secondary-button hidden" type="button">仍要导出 Excel<\/button>\s*<\/section>/);
+  const en = (key) => new Function(`${repoFile("format.js").match(/const I18N_EN = [\s\S]*?\n\}\);/)[0].replace("const I18N_EN =", "return")}`)()[key];
+  assert.deepEqual(["data.exportCleaned", "data.changeExport", "export.cleaned", "export.cleanedFormats", "export.cleanedCsv", "export.cleanedXlsx", "export.cleanedAnyway"].map(en), [
+    "Export cleaned table", "Export the change list", "Cleaned table", "In CSV, text starting with = + - @ gets a ' in front, so Excel does not calculate it; in Excel, line breaks in cells are written as \\n.", "Export CSV", "Export Excel", "Export Excel anyway"
+  ]);
+  const css = repoFile("style.css");
+  assert.match(css, /\.cleaned-export-actions \{\s*display: grid;\s*gap: 8px;\s*\}/);
+});
+
+// The round trip (spec 9.5): every fixture and example table's cleaned table written and read again.
+// CSV: every cell the same but for the ' in front of a formula-like text (a formula error's text is
+// text there, so its column may read as text). xlsx: a number cell reads as the same number, every other
+// cell the same text (line breaks \n), an error cell the same error; each column keeps its type.
+async function v408RoundTrip(file, options, edit = "") {
+  const scope = await importRepoFile(file, options);
+  if (!scope.evaluate("state.rows.length")) return null;
+  if (edit) scope.evaluate(edit);
+  const table = v408Table(scope);
+  const types = v403(scope, `${JSON.stringify(table.fields)}.map((f) => getFieldProfile(f).typeKey)`);
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("csv"); exportCleanedTable("xlsx", { confirmed: true })');
+  await v408Frame();
+  const [csv, xlsx] = await downloads();
+  const out = [];
+  const csvBack = await importRepoFile("back.csv", { bytes: csv.bytes });
+  const csvCells = v403(csvBack, "state.rows.map((row) => state.fields.map((field) => row[field]))");
+  if (JSON.stringify(v403(csvBack, "state.fields")) !== JSON.stringify(table.fields)) out.push(`csv fields ${JSON.stringify(v403(csvBack, "state.fields"))}`);
+  if (csvCells.length !== table.cells.length) out.push(`csv rows ${csvCells.length} / ${table.cells.length}`);
+  else table.cells.forEach((row, r) => row.forEach((text, c) => {
+    const got = csvCells[r][c];
+    if (got !== text && got !== `'${text}`) out.push(`csv ${r},${c} ${JSON.stringify(got)} / ${JSON.stringify(text)}`);
+  }));
+  const xlsxBack = createExcelContext();
+  importXlsxSheet(xlsxBack.context, xlsxBack.evaluate, xlsx.bytes, "Sheet1");
+  const sheet = XLSX.read(xlsx.bytes, { type: "buffer", cellNF: true }).Sheets.Sheet1;
+  const xlsxCells = v403(xlsxBack, "state.rows.map((row) => state.fields.map((field) => readCleanedCell(row, field)))");
+  if (xlsxCells.length !== table.cells.length) out.push(`xlsx rows ${xlsxCells.length} / ${table.cells.length}`);
+  else table.cells.forEach((row, r) => row.forEach((text, c) => {
+    const cell = sheet[XLSX.utils.encode_cell({ r: r + 1, c })];
+    const got = xlsxCells[r][c];
+    const same = cell && cell.t === "n" && !cell.z?.includes("yyyy") ? Number(got) === cell.v : got === text.replace(/\r\n?/g, "\n");
+    if (!same) out.push(`xlsx ${r},${c} ${JSON.stringify(got)} / ${JSON.stringify(text)}`);
+  }));
+  const typesBack = v403(xlsxBack, `${JSON.stringify(table.fields)}.map((f) => getFieldProfile(f)?.typeKey)`);
+  if (JSON.stringify(typesBack) !== JSON.stringify(types)) out.push(`xlsx types ${JSON.stringify(typesBack)} / ${JSON.stringify(types)}`);
+  return out;
+}
+
+test("v4.0.0 ⑧ (spec 9.5): every fixture and example table, as imported and after changes, written to CSV and Excel and read again is the same table", async () => {
+  const failures = [];
+  let tables = 0;
+  for (const [file, options] of v341LayerTables()) {
+    for (const edit of ["", '(() => { const f = state.fields[state.fields.length - 1]; applyTableStep({ kind: "cells", cells: [{ index: 0, field: state.fields[0], value: "=改" }] }); applyTableStep({ kind: "deleteRows", rows: [1] }); if (state.fields.length > 1) applyTableStep({ kind: "dropField", field: f }); })()']) {
+      const out = await v408RoundTrip(file, options, edit);
+      if (out === null) continue;
+      tables += 1;
+      if (out.length) failures.push(`${file}${options.sheet ? `#${options.sheet}` : ""}${edit ? " edited" : ""}: ${out.slice(0, 3).join("; ")}`);
+    }
+  }
+  assert.ok(tables >= 40, `${tables} tables`);
+  assert.deepEqual(failures, []);
+});
+
+// ⑧ with ⑦: while changes wait, the export page shows the table of the last check (R33 ①: the checks
+// read the deleted rows and removed columns of the last check), the language round included; the check
+// brings in the changes. (Found by the fuzz in BATCH mode.)
+test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export page counts the table of the last check: the standardized table's rows, the cleaned table's rows, columns and note; after the check, the changes", async () => {
+  const scope = await importCsvFile(V408_TABLE, "订单.csv");
+  scope.evaluate("shouldBatchEdits = () => true");
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
+  assert.equal(scope.evaluate("Boolean(state.recheckPending)"), true);
+  switchLanguage(scope, "en");
+  switchLanguage(scope, "zh");
+  const page = () => [textOf(scope, "dataExportOriginalCount"), textOf(scope, "cleanedExportCount"), v403(scope, "listCleanedFields()"), textOf(scope, "cleanedExportNote")];
+  assert.deepEqual(page(), ["6", "6", ["编号", "金额", "日期", "备注", "城市"], "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。"]);
+  scope.evaluate("recheckPendingChanges()");
+  assert.deepEqual(page(), ["5", "5", ["编号", "金额", "日期", "城市"], "“数据”里改过的表：去掉了 1 列，不含删掉的 1 行。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。"]);
 });

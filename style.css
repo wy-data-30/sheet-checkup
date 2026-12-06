@@ -2293,6 +2293,12 @@ body.has-results .app-sidebar {
   font-size: 13px;
 }
 
+/* v4.0.0 ⑧: 导出改动清单 under the list's sentence. */
+.data-change-export {
+  display: block;
+  margin: 0 8px 2px;
+}
+
 /* v3.5.0 commit 3: the bar from one place of a kind to the next. */
 .data-jump {
   display: flex;
@@ -4117,6 +4123,20 @@ select:hover {
 
 .data-export-option button {
   min-width: 164px;
+}
+
+/* v4.0.0 ⑧: the cleaned table's two buttons, the change list's link under them. */
+.cleaned-export-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.cleaned-export-actions .text-button {
+  min-width: 0;
+}
+
+#exportCleanedXlsxAnyway {
+  margin-top: 8px;
 }
 
 .standardize-gate {

@@ -282,6 +282,9 @@ const dom = {
   dataChanges: document.getElementById("dataChanges"),
   dataChangeList: document.getElementById("dataChangeList"),
   dataChangeItems: document.getElementById("dataChangeItems"),
+  // ⑧: 导出整理好的表 on the bar, 导出改动清单 under the list.
+  dataExportCleaned: document.getElementById("dataExportCleaned"),
+  dataChangeExport: document.getElementById("dataChangeExport"),
   // ⑤: a row's menu, its item and its note.
   dataRowMenu: document.getElementById("dataRowMenu"),
   dataRowMenuAction: document.getElementById("dataRowMenuAction"),
@@ -446,6 +449,16 @@ const dom = {
   dataExportOriginalAfter: document.getElementById("dataExportOriginalAfter"),
   dataExportExcludedNote: document.getElementById("dataExportExcludedNote"),
   exportFilteredCsv: document.getElementById("exportFilteredCsv"),
+  // v4.0.0 ⑧: the cleaned table's option and the change list's link.
+  cleanedExportTitle: document.getElementById("cleanedExportTitle"),
+  cleanedExportBefore: document.getElementById("cleanedExportBefore"),
+  cleanedExportCount: document.getElementById("cleanedExportCount"),
+  cleanedExportAfter: document.getElementById("cleanedExportAfter"),
+  cleanedExportNote: document.getElementById("cleanedExportNote"),
+  exportCleanedCsv: document.getElementById("exportCleanedCsv"),
+  exportCleanedXlsx: document.getElementById("exportCleanedXlsx"),
+  exportCleanedXlsxAnyway: document.getElementById("exportCleanedXlsxAnyway"),
+  exportEditChanges: document.getElementById("exportEditChanges"),
   dataExportStatus: document.getElementById("dataExportStatus"),
   checkStandardizedExport: document.getElementById("checkStandardizedExport"),
   standardizedExportGate: document.getElementById("standardizedExportGate"),

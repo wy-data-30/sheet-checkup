@@ -170,6 +170,8 @@ const I18N_EN = Object.freeze({
   "data.redo": "↷ Redo",
   "data.changeList": "Change list",
   "data.changeNote": "Only on this page; refreshing or opening another file loses these changes.",
+  "data.changeExport": "Export the change list",
+  "data.exportCleaned": "Export cleaned table",
   "pager.first": "First",
   "pager.prev": "Previous",
   "pager.next": "Next",
@@ -282,6 +284,11 @@ const I18N_EN = Object.freeze({
   "export.title": "Save the data and the report",
   "export.data": "Export the data",
   "export.dataNote": "The export happens only in this browser. Files are UTF-8 with a BOM and keep the original column order; the original file is not changed or overwritten.",
+  "export.cleaned": "Cleaned table",
+  "export.cleanedFormats": "In CSV, text starting with = + - @ gets a ' in front, so Excel does not calculate it; in Excel, line breaks in cells are written as \\n.",
+  "export.cleanedCsv": "Export CSV",
+  "export.cleanedXlsx": "Export Excel",
+  "export.cleanedAnyway": "Export Excel anyway",
   "export.analysisRows": "Rows in analysis",
   "export.analysisNote": "Exports the rows the statistics and charts use (the rows after filtering).",
   "export.analysisButton": "Export rows in analysis",
@@ -599,6 +606,46 @@ function formatExportRowCount(count) {
 // After the export's static note while rows are left out (v3.1.0).
 function formatDataExportExcludedNote(excludedCount) {
   return L(`不含不计入分析的 ${formatInteger(excludedCount)} 行。`, `Not counting ${enCount(excludedCount, "row", "rows")} excluded from analysis.`);
+}
+
+// v4.0.0 ⑧ (spec 6.1): what the cleaned table holds. “数据”里改过的表：改了 1 格，不含删掉的 1 行和不计入分析
+// 的 12 行。全空的 2 行没有写出。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。
+function formatCleanedExportNote({ cells, dropped, deleted, excluded, blank }) {
+  const done = [
+    cells ? L(`改了 ${formatInteger(cells)} 格`, `${enCount(cells, "cell", "cells")} changed`) : "",
+    dropped ? L(`去掉了 ${formatInteger(dropped)} 列`, `${enCount(dropped, "column", "columns")} removed`) : ""
+  ].filter(Boolean);
+  const left = [
+    deleted ? L(`删掉的 ${formatInteger(deleted)} 行`, `the ${enCount(deleted, "row", "rows")} deleted`) : "",
+    excluded ? L(`不计入分析的 ${formatInteger(excluded)} 行`, `the ${enCount(excluded, "row", "rows")} excluded from analysis`) : ""
+  ].filter(Boolean);
+  const without = left.length ? L(`不含${left.join("和")}`, `without ${left.join(" and ")}`) : "";
+  const parts = [...done, without].filter(Boolean);
+  const head = cells || dropped || deleted
+    ? L(`“数据”里改过的表：${parts.join("，")}。`, `The table as changed in “Data”: ${parts.join(", ")}.`)
+    : L(`“数据”里的表，还没有改过${without ? `，${without}` : ""}。`, `The table in “Data”, not changed yet${without ? `, ${without}` : ""}.`);
+  return [
+    head,
+    blank ? L(`全空的 ${formatInteger(blank)} 行没有写出。`, `${enCount(blank, "row", "rows")} with every cell blank ${blank === 1 ? "is" : "are"} not written.`) : "",
+    L("只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "Only the data: the colors, formulas and column widths of the original Excel file are not carried over.")
+  ].filter(Boolean).join(L("", " "));
+}
+
+// “导出改动清单（5 条）”.
+function formatEditChangesLink(count) {
+  return L(`导出改动清单（${formatInteger(count)} 条）`, `Export the change list (${enCount(count, "line", "lines")})`);
+}
+
+function formatCleanedExported(count, fileName) {
+  return L(`已导出整理好的表 ${formatInteger(count)} 行：${fileName}`, `Exported the cleaned table, ${enCount(count, "row", "rows")}: ${fileName}`);
+}
+
+// R29: a cell Excel cannot hold; the Excel file is not written.
+function formatCleanedXlsxProblem({ line, field, kind }) {
+  const at = L(`${line === null ? "没有行号的一行" : `第 ${line} 行`}「${field}」`, `${line === null ? "A row without a file row" : `Row ${line}`}, “${field}”`);
+  return kind === "long"
+    ? L(`${at}的文字超过 Excel 一格能放的 32,767 个字，没有导出 Excel。请导出 CSV。`, `${at}: the text is longer than the 32,767 characters an Excel cell holds, so the Excel file was not exported. Export CSV instead.`)
+    : L(`${at}里有一个不完整的字符，Excel 存不下，没有导出 Excel。请导出 CSV。`, `${at} holds a broken character that Excel cannot store, so the Excel file was not exported. Export CSV instead.`);
 }
 
 // The report's 筛选条件 without a filter while rows are left out; "" otherwise, and the report

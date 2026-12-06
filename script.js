@@ -145,6 +145,11 @@ dom.appSidebar.addEventListener("keydown", handleSidebarKeydown);
 if (typeof window.matchMedia === "function") window.matchMedia(SIDEBAR_WIDE_QUERY).addEventListener("change", syncSidebarToggle);
 
 dom.exportFilteredCsv.addEventListener("click", () => exportProcessedCsv("filtered"));
+// v4.0.0 ⑧: the cleaned table, CSV or Excel (仍要导出 Excel after the large-table note), and the change list.
+dom.exportCleanedCsv.addEventListener("click", () => exportCleanedTable("csv"));
+dom.exportCleanedXlsx.addEventListener("click", () => exportCleanedTable("xlsx"));
+dom.exportCleanedXlsxAnyway.addEventListener("click", () => exportCleanedTable("xlsx", { confirmed: true }));
+dom.exportEditChanges.addEventListener("click", exportEditChanges);
 
 dom.checkStandardizedExport.addEventListener("click", checkStandardizedExport);
 dom.exportStandardizedCsv.addEventListener("click", () => exportStandardizedData("data"));
@@ -252,6 +257,8 @@ dom.dataSection.addEventListener("keydown", handleDataSectionKeydown);
 dom.dataChanges.addEventListener("click", () => toggleDataChangeList());
 
 dom.dataChangeList.addEventListener("click", handleDataChangeListClick);
+dom.dataExportCleaned.addEventListener("click", openCleanedExport);
+dom.dataChangeExport.addEventListener("click", exportEditChanges);
 
 dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
 

@@ -22,6 +22,9 @@ function resetEditState() {
   state.recheckRunning = null;
   state.checkedSteps = "";
   state.exportedFingerprint = null;
+  // ⑧: the export page's count of the cleaned rows (once a version), and the large table asked about.
+  state.cleanedRowCount = null;
+  state.cleanedXlsxAsk = null;
   state.sourceColumns = null;
   state.sourceHasFormulaErrors = false;
   state.dateCellFields = new Set();

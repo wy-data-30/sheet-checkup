@@ -256,7 +256,7 @@
           </div>
         </div>
         <p id="dataAreaNote" class="data-area-note"></p>
-        <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar"><button id="dataUndo" class="secondary-button" type="button" disabled data-i18n="data.undo">↶ 撤销</button><button id="dataRedo" class="secondary-button" type="button" disabled data-i18n="data.redo">↷ 重做</button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"></button></span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表" data-i18n-attr="aria-label=data.changeList"><ol id="dataChangeItems" class="data-change-items"></ol><p class="data-change-note" data-i18n="data.changeNote">只在这个页面里，刷新或换文件会丢。</p></div></div>
+        <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar"><button id="dataUndo" class="secondary-button" type="button" disabled data-i18n="data.undo">↶ 撤销</button><button id="dataRedo" class="secondary-button" type="button" disabled data-i18n="data.redo">↷ 重做</button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"></button><button id="dataExportCleaned" type="button" disabled data-i18n="data.exportCleaned">导出整理好的表</button></span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表" data-i18n-attr="aria-label=data.changeList"><ol id="dataChangeItems" class="data-change-items"></ol><p class="data-change-note" data-i18n="data.changeNote">只在这个页面里，刷新或换文件会丢。</p><button id="dataChangeExport" class="text-button data-change-export" type="button" data-i18n="data.changeExport">导出改动清单</button></div></div>
         <div id="dataRecheck" class="data-recheck hidden"><span id="dataRecheckText"></span><button id="dataRecheckButton" class="secondary-button" type="button" data-i18n="data.recheck">重新体检</button></div>
         <p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>
         <div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看" data-i18n-attr="aria-label=data.jump">
@@ -666,6 +666,19 @@
           <p class="section-note" data-i18n="export.dataNote">导出过程仅在浏览器本地完成。下载文件使用 UTF-8 BOM，并保留原始字段顺序；不会修改或覆盖原始文件。</p>
 
           <div class="data-export-options">
+            <div class="data-export-option cleaned-export-option">
+              <div>
+                <h3 id="cleanedExportTitle" tabindex="-1" data-i18n="export.cleaned">整理好的表</h3>
+                <p class="export-count"><span id="cleanedExportBefore"></span><strong id="cleanedExportCount">0</strong><span id="cleanedExportAfter"></span></p>
+                <p id="cleanedExportNote"></p>
+                <p data-i18n="export.cleanedFormats">导出 CSV 时，以 = + - @ 开头的文字前面会加一个 '，防止 Excel 当公式算；导出 Excel 时，格子里的换行统一成换行符 \n。</p>
+              </div>
+              <div class="cleaned-export-actions">
+                <button id="exportCleanedCsv" type="button" disabled data-i18n="export.cleanedCsv">导出 CSV</button>
+                <button id="exportCleanedXlsx" class="secondary-button" type="button" disabled data-i18n="export.cleanedXlsx">导出 Excel</button>
+                <button id="exportEditChanges" class="text-button" type="button" disabled></button>
+              </div>
+            </div>
             <div class="data-export-option">
               <div>
                 <h3 data-i18n="export.analysisRows">当前分析的行</h3>
@@ -694,6 +707,7 @@
             <p id="standardizedExportStatus" class="inline-status" aria-live="polite"></p>
           </div>
           <p id="dataExportStatus" class="inline-status" aria-live="polite"></p>
+          <button id="exportCleanedXlsxAnyway" class="secondary-button hidden" type="button" data-i18n="export.cleanedAnyway">仍要导出 Excel</button>
         </section>
 
         <section id="reportSection" class="export-module report-section" aria-labelledby="reportExportTitle">
