@@ -245,6 +245,12 @@ const dom = {
   sidebarPlaceholderValue: document.getElementById("sidebarPlaceholderValue"),
   sidebarChangesRow: document.getElementById("sidebarChangesRow"),
   sidebarChangesValue: document.getElementById("sidebarChangesValue"),
+  leaveDialog: document.getElementById("leaveDialog"),
+  leaveDialogText: document.getElementById("leaveDialogText"),
+  leaveDialogMessage: document.getElementById("leaveDialogMessage"),
+  leaveDialogExport: document.getElementById("leaveDialogExport"),
+  leaveDialogContinue: document.getElementById("leaveDialogContinue"),
+  leaveDialogCancel: document.getElementById("leaveDialogCancel"),
   globalFilterStatus: document.getElementById("globalFilterStatus"),
   globalFilterSummary: document.getElementById("globalFilterSummary"),
   globalClearFilters: document.getElementById("globalClearFilters"),
@@ -509,6 +515,141 @@ function setImportBusy(isBusy) {
   dom.confirmSheetSelection.disabled = isBusy;
   dom.dropZone.setAttribute("aria-busy", String(isBusy));
   syncLanguageSwitches();
+  // ⑩: an import began or ended while the dialog is open: it is closed and the question asked again.
+  checkLeaveDialog();
+}
+
+// ---- ⑩ (spec 5.5; R9, R34, R35): changes not exported, before another file or leaving the page ----
+// The open dialog: null, or { key (the import it was asked about), resolve, opener, inerted }. Not in
+// state: it outlives an import (resetAnalysisState()), and it holds no sentence.
+let leaveDialog = null;
+// After 先导出整理好的表, how long 已开始下载 shows before the import goes on.
+const LEAVE_EXPORT_PAUSE_MS = 800;
+
+function readLeaveDialogKey() {
+  return { importId: state.activeImportId, base: state.baseRows, kept: state.keptExcel };
+}
+
+function isLeaveDialogOpen() {
+  return Boolean(leaveDialog);
+}
+
+// Resolves true to go on (exported, or 不要了，继续), false on 取消. Without changes not exported, true
+// at once and no dialog; while one is open, false (one question at a time).
+function askBeforeReplacing() {
+  if (!hasUnexportedChanges()) return Promise.resolve(true);
+  if (leaveDialog) return Promise.resolve(false);
+  return new Promise((resolve) => openLeaveDialog(resolve));
+}
+
+function openLeaveDialog(resolve) {
+  const opener = document.activeElement || null;
+  // The whole page inert but the dialog; an element inert already (a module not shown) is left as it is.
+  const inerted = Array.from(document.body.children || []).filter((element) => element !== dom.leaveDialog && element.tagName !== "SCRIPT" && !element.inert);
+  inerted.forEach((element) => { element.inert = true; });
+  leaveDialog = { key: readLeaveDialogKey(), resolve, opener, inerted };
+  dom.leaveDialogText.textContent = formatLeaveWarning(countTableChanges());
+  dom.leaveDialogMessage.textContent = "";
+  [dom.leaveDialogExport, dom.leaveDialogContinue, dom.leaveDialogCancel].forEach((button) => { button.disabled = false; });
+  dom.leaveDialog.classList.remove("hidden");
+  dom.leaveDialogExport.focus();
+}
+
+// Closes the dialog; answer: true or false for its promise, null to give none (asked again).
+function closeLeaveDialog(answer) {
+  const open = leaveDialog;
+  if (!open) return null;
+  leaveDialog = null;
+  open.inerted.forEach((element) => { element.inert = false; });
+  dom.leaveDialog.classList.add("hidden");
+  dom.leaveDialogText.textContent = "";
+  dom.leaveDialogMessage.textContent = "";
+  if (answer === false && open.opener && typeof open.opener.focus === "function") open.opener.focus();
+  if (answer !== null) open.resolve(answer);
+  return open;
+}
+
+// The import state changed while the dialog was open (another import began or ended): closed, then
+// the same question again, for the same promise. Returns whether it did.
+function checkLeaveDialog() {
+  if (!leaveDialog) return false;
+  const key = leaveDialog.key;
+  if (key.importId === state.activeImportId && key.base === state.baseRows && key.kept === state.keptExcel) return false;
+  const open = closeLeaveDialog(null);
+  askBeforeReplacing().then(open.resolve);
+  return true;
+}
+
+function answerLeaveDialog(goOn) {
+  if (!leaveDialog || checkLeaveDialog()) return;
+  closeLeaveDialog(goOn);
+}
+
+// 先导出整理好的表: the cleaned table as CSV (the changes waiting checked first, as printing does), then
+// 已开始下载 and the import goes on. Not exported (every column removed, or the export failed): said, and
+// the dialog stays.
+function exportBeforeLeaving() {
+  if (!leaveDialog || checkLeaveDialog()) return;
+  if (state.recheckPending) recheckPendingChanges();
+  exportCleanedTable("csv");
+  if (hasUnexportedChanges()) {
+    dom.leaveDialogMessage.textContent = Lpick(LEAVE_EXPORT_FAILED);
+    return;
+  }
+  dom.leaveDialogMessage.textContent = Lpick(LEAVE_EXPORT_STARTED);
+  [dom.leaveDialogExport, dom.leaveDialogContinue, dom.leaveDialogCancel].forEach((button) => { button.disabled = true; });
+  const open = leaveDialog;
+  setTimeout(() => {
+    if (leaveDialog === open) closeLeaveDialog(true);
+  }, LEAVE_EXPORT_PAUSE_MS);
+}
+
+// Esc is 取消; Tab and Shift+Tab go round the dialog's buttons (from outside it, to its first). Taken
+// on the whole page (window, capturing) before anything else, as a click behind the dialog moves the focus out of it.
+function handleLeaveDialogKeydown(event) {
+  if (!leaveDialog) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation?.();
+    answerLeaveDialog(false);
+    return;
+  }
+  if (event.key !== "Tab") return;
+  event.stopPropagation?.();
+  const buttons = [dom.leaveDialogExport, dom.leaveDialogContinue, dom.leaveDialogCancel].filter((button) => !button.disabled);
+  if (!buttons.length) {
+    event.preventDefault();
+    return;
+  }
+  const at = buttons.indexOf(document.activeElement);
+  const next = event.shiftKey ? (at <= 0 ? buttons.length - 1 : at - 1) : (at < 0 || at === buttons.length - 1 ? 0 : at + 1);
+  event.preventDefault();
+  buttons[next].focus();
+}
+
+function showLeaveDialogFirst() {
+  dom.leaveDialogMessage.textContent = Lpick(LEAVE_DIALOG_FIRST);
+}
+
+// A file dragged over the page while the dialog is open: not opened by the browser, and said.
+function handleDialogFileDrag(event) {
+  if (!leaveDialog) return;
+  event.preventDefault();
+  if (event.type === "drop") showLeaveDialogFirst();
+}
+
+// Leaving the page (closing, reloading, another address) with changes not exported: the browser's
+// own question. Not in an automated browser (the headless checks), where nobody could answer it.
+function handleBeforeUnload(event) {
+  if (isAutomatedBrowser() || !hasUnexportedChanges()) return undefined;
+  event.preventDefault();
+  event.returnValue = "";
+  return "";
+}
+
+function isAutomatedBrowser() {
+  if (typeof navigator === "undefined") return false;
+  return navigator.webdriver === true || /Headless/.test(String(navigator.userAgent || ""));
 }
 
 // ---- Interface language (v3.2.0) ----
@@ -832,7 +973,13 @@ function handleSheetSwitchClick(event, place) {
   const button = event.target.closest?.("[data-sheet-index]");
   if (!button || !state.keptExcel) return undefined;
   const sheetName = state.keptExcel.sheetNames[Number(button.dataset.sheetIndex)];
-  return sheetName === undefined ? undefined : switchExcelSheet(sheetName, place);
+  if (sheetName === undefined) return undefined;
+  // ⑩ (R9): switchExcelSheet()'s early returns first; then, with changes not exported, the dialog, and
+  // back from it the switch only for the same file still.
+  if (!canSwitchExcelSheet(sheetName) || !hasUnexportedChanges()) return switchExcelSheet(sheetName, place);
+  const kept = state.keptExcel;
+  const importId = state.activeImportId;
+  return askBeforeReplacing().then((goOn) => (goOn && state.keptExcel === kept && state.activeImportId === importId ? switchExcelSheet(sheetName, place) : undefined));
 }
 
 // Escape closes an open list and gives the focus back to its button. It stops there, so the
@@ -6138,6 +6285,17 @@ function showImportStatus(status, { again = false } = {}) {
 // v3.2.0 commit 11: the status bar's message (and the folded summary of an import) as functions,
 // so a language switch writes them again (rewriteStatusMessage()); null when the bar is empty.
 let statusMessage = null;
+
+// ⑩ (R34): a file that cannot be imported, while changes are not exported: the error, and the analysis
+// stays (showError() would clear it). Back to the analysis, its own message again.
+function showImportRefusal(build) {
+  statusMessage = { build, summary: null };
+  dom.statusPanel.className = "status-panel error";
+  dom.statusPanel.textContent = build();
+  dom.statusPanel.setAttribute("role", "alert");
+  dom.statusPanel.setAttribute("aria-busy", "false");
+  dom.statusNote.dataset.tone = "error";
+}
 
 function clearStatusMessage() {
   statusMessage = null;

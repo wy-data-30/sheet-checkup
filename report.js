@@ -524,6 +524,7 @@ function exportCleanedTable(format, { confirmed = false } = {}) {
     try {
       const fileName = buildCleanedFileName("csv", new Date());
       downloadUtf8TextFile(buildCleanedCsvContent(table), fileName, "text/csv;charset=utf-8");
+      recordCleanedExport();
       setDataExportStatus(() => formatCleanedExported(count, fileName), "success");
     } catch (error) {
       setDataExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");
@@ -555,6 +556,7 @@ function exportCleanedTable(format, { confirmed = false } = {}) {
     try {
       const fileName = buildCleanedFileName("xlsx", new Date());
       downloadBinaryFile(writeCleanedXlsx(table), fileName, XLSX_MIME_TYPE);
+      recordCleanedExport();
       setDataExportStatus(() => formatCleanedExported(count, fileName), "success");
     } catch (error) {
       setDataExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");

@@ -4278,6 +4278,58 @@ select:hover {
   display: none !important;
 }
 
+/* v4.0.0 ⑩: the dialog before another file replaces changes not exported, over the whole page (the
+   rest of the page inert while it is open). */
+.leave-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(28, 28, 30, 0.32);
+}
+
+.leave-dialog-box {
+  width: min(460px, 100%);
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow: 0 0 0 1px rgba(28, 28, 30, 0.08);
+}
+
+.leave-dialog-text {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.leave-dialog-message {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+}
+
+.leave-dialog-message:empty {
+  display: none;
+}
+
+.leave-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* A phone: the three buttons one under another. */
+@media (max-width: 480px) {
+  .leave-dialog-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -4723,6 +4775,10 @@ select:focus-visible,
 @media print {
   body {
     background: #fff;
+  }
+
+  .leave-dialog {
+    display: none !important;
   }
 
   .module-stage .module-off {

@@ -98,6 +98,9 @@ const I18N_EN = Object.freeze({
   "sidebar.header": "Header",
   "sidebar.placeholders": "Treated as blank",
   "sidebar.changes": "Changes",
+  "leave.export": "Export the cleaned table first",
+  "leave.continue": "Discard and continue",
+  "leave.cancel": "Cancel",
   "privacy.sidebar": "Your file is processed only in this browser on this computer and is never uploaded.",
   "hero.title": "Upload a file for a checkup",
   "hero.description": "Nothing to install. Your file never leaves this computer.",
@@ -962,6 +965,15 @@ function formatSidebarTableChanges(count) {
 
 // R38: the import message shown again (back from 换一个文件) is about the file as it was read.
 const IMPORT_STATUS_AGAIN = Lp("读文件时：", "When the file was read: ");
+
+// ⑩ (spec 5.5): the dialog before another file replaces changes not exported. count: the changes in
+// the 数据 module (more than 0: the dialog is only asked with one).
+function formatLeaveWarning(count) {
+  return L(`改动还没导出：在“数据”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Data will be lost when another file is opened.`);
+}
+const LEAVE_EXPORT_STARTED = Lp("已开始下载", "The download has started.");
+const LEAVE_EXPORT_FAILED = Lp("没有导出，改动还在。可以选“不要了，继续”或“取消”。", "Nothing was exported; the changes are still here. Choose “Discard and continue” or “Cancel”.");
+const LEAVE_DIALOG_FIRST = Lp("先处理上面的对话框", "First answer the dialog above.");
 
 // The field table: a column removed in the 数据 module, by its type select.
 const SCHEMA_DROPPED_NOTE = Lp("在“数据”里去掉了", "Removed in Data");

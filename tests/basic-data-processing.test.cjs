@@ -9812,7 +9812,7 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // .data-export-options and #exportCleanedXlsxAnyway after #dataExportStatus. That page was a1283b72…9c41;
   // v4.0.0 ⑨ only inserted the sidebar's #sidebarChangesRow (#sidebarChangesValue) after
   // #sidebarPlaceholderRow. The value below is the old page with these, byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "dbb80e340bd1d49eb943a8b3b88ae40966963e8037a34dbff92e1666a7736722");
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "08d095b4c04caefc6755bd2e35b72dcea53a9f28bad9abb3317fd64305b82678");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -14932,6 +14932,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const CLEANED_IDS = ["dataExportCleaned", "dataChangeExport", "cleanedExportTitle", "cleanedExportBefore", "cleanedExportCount", "cleanedExportAfter", "cleanedExportNote", "exportCleanedCsv", "exportCleanedXlsx", "exportCleanedXlsxAnyway", "exportEditChanges"];
   // v4.0.0 ⑨: the sidebar's 改动 row, hidden and empty (no change here).
   const CHANGES_IDS = ["sidebarChangesRow", "sidebarChangesValue"];
+  // v4.0.0 ⑩: the dialog before another file, closed and empty (nothing here changes the table).
+  const LEAVE_IDS = ["leaveDialog", "leaveDialogText", "leaveDialogMessage", "leaveDialogExport", "leaveDialogContinue", "leaveDialogCancel"];
   const cleanedWords = (language) => (language === "zh"
     ? ["共 ", " 行", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "导出改动清单（0 条）"]
     : ["", " rows", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", "Export the change list (0 lines)"]);
@@ -14950,7 +14952,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...CHANGES_IDS]);
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...CHANGES_IDS, ...LEAVE_IDS]);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -14971,6 +14973,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       const blank = ["", "", "", "", null];
       assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, blank, blank, ["", before, "", "", null], ["", "42", "", "", null], ["", after, "", "", null], ["", note, "", "", null], blank, blank, ["", "", "", "hidden", null], ["", link, "", "", null]], `${file} ${name}`);
       assert.deepEqual(CHANGES_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
+      assert.deepEqual(LEAVE_IDS.map((id) => hashes.skipped[id]), Array(6).fill(["", "", "", "", null]), `${file} ${name}`);
       row += 1;
     }
   }
@@ -20414,4 +20417,344 @@ test("v4.0.0 ⑨ (contract 5): a reset clears the sidebar's 改动 row, as the o
   assert.deepEqual([isHidden(scope, "sidebarChangesRow"), textOf(scope, "sidebarChangesValue")], [false, "1 处"]);
   scope.evaluate("resetAnalysisState()");
   assert.deepEqual([isHidden(scope, "sidebarChangesRow"), textOf(scope, "sidebarChangesValue")], [true, ""]);
+});
+
+// ---- v4.0.0 ⑩ (spec 5.5; R9, R34, R35): changes not exported, before another file or leaving the page ----
+
+const V410_TABLE = "编号,金额,城市\n1,10,上海\n2,20,北京\n3,30,上海\n3,30,上海\n5,N/A,广州\n6,50,北京\n";
+const v410File = (name, text, size) => {
+  const bytes = Buffer.from(text, "utf8");
+  return { name, size: size === undefined ? bytes.length : size, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) };
+};
+const v410Wait = async (check, what) => {
+  for (let i = 0; i < 400; i += 1) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail(`waited for ${what}`);
+};
+
+// A page with script.js's listeners kept (the fake DOM drops them: the elements' prototype records
+// them while the context loads, as clickSampleButton() does), the table imported, the downloads and
+// the sample's fetch caught. fire(id, type, event) calls every listener of that element and type.
+async function v410Page({ language, text = V410_TABLE, name = "表一.csv" } = {}) {
+  const probe = createScriptContext();
+  const proto = Object.getPrototypeOf(probe.context.document.getElementById("loadSample"));
+  const original = proto.addEventListener;
+  const listeners = new Map();
+  proto.addEventListener = function (type, listener) {
+    if (!listeners.has(this)) listeners.set(this, []);
+    listeners.get(this).push([type, listener]);
+  };
+  let scope;
+  try {
+    scope = createExcelContext(language === undefined ? {} : { language });
+  } finally {
+    proto.addEventListener = original;
+  }
+  put(scope.context, "Papa", Papa);
+  scope.context.window.Papa = Papa;
+  const downloads = [];
+  put(scope.context, "__downloads", downloads);
+  scope.evaluate("downloadUtf8TextFile = (content, fileName) => { __downloads.push(fileName); }; downloadBinaryFile = (content, fileName) => { __downloads.push(fileName); }");
+  put(scope.context, "fetch", async (url) => ({ ok: true, text: async () => "订单,数量\nA,1\nB,2\n" }));
+  // Focus as a page has it: the element focused last is document.activeElement.
+  scope.evaluate('["leaveDialogExport", "leaveDialogContinue", "leaveDialogCancel", "loadSample", "fileInput"].forEach((id) => { dom[id === "fileInput" ? "fileInput" : id].focus = function () { document.activeElement = this; }; }); document.activeElement = null');
+  put(scope.context, "__file", v410File(name, text));
+  await scope.evaluate("parseDataFile(__file)");
+  const fire = (id, type, event = {}) => (listeners.get(scope.elements.get(id)) || []).filter(([kind]) => kind === type).map(([, listener]) => listener(event));
+  const dialog = () => [!scope.evaluate("isLeaveDialogOpen()"), textOf(scope, "leaveDialogText"), textOf(scope, "leaveDialogMessage")];
+  return { ...scope, fire, downloads, dialog, listeners };
+}
+
+test("v4.0.0 ⑩ (R35): the fingerprint: a change not exported asks, an export takes it away, undo back to the export does not ask, a row left out after the export asks", async () => {
+  const page = await v410Page();
+  const asks = () => page.evaluate("hasUnexportedChanges()");
+  assert.deepEqual([asks(), page.evaluate("state.exportedFingerprint")], [false, null]);
+  // Without an export: the file itself is what is kept.
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  assert.equal(asks(), true);
+  page.evaluate("undoTableStep()");
+  assert.equal(asks(), false);
+  // Rows left out or spellings treated as blank alone (no change in 数据): nothing asked, as before
+  // v4.0.0; the fingerprint moves all the same.
+  const imported = page.evaluate("buildContentFingerprint()");
+  page.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.deepEqual([asks(), page.evaluate("buildContentFingerprint()") === imported], [false, false]);
+  page.evaluate('setRowExclusion("duplicateRows", false)');
+  page.evaluate("confirmAllCommonPlaceholders()");
+  assert.deepEqual([asks(), JSON.parse(page.evaluate("buildContentFingerprint()"))[3].map(([field]) => field)], [false, ["金额"]]);
+  page.evaluate("setCheckupConfirmations({}, countTreatedCells(), false)");
+  assert.equal(page.evaluate("buildContentFingerprint()"), imported);
+  // A change and rows left out: asked; the change undone, the rows still out: not.
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  page.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(asks(), true);
+  page.evaluate("undoTableStep()");
+  assert.equal(asks(), false);
+  page.evaluate('setRowExclusion("duplicateRows", false)');
+  // Export → change a cell → undo: no question.
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  page.evaluate('exportCleanedTable("csv")');
+  assert.deepEqual([page.downloads.length, asks()], [1, false]);
+  page.evaluate(v404Change([{ index: 1, field: "金额", value: "25" }]));
+  assert.equal(asks(), true);
+  page.evaluate("undoTableStep()");
+  assert.equal(asks(), false);
+  // Export → 不计入分析: asked.
+  page.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(asks(), true);
+  // The Excel export records too (after its frame).
+  page.evaluate('exportCleanedTable("xlsx")');
+  await v410Wait(() => page.downloads.length === 2, "the Excel export");
+  assert.equal(asks(), false);
+  // A removed column and its undo; the fingerprint names the column.
+  page.evaluate('applyTableStep({ kind: "dropField", field: "城市" })');
+  assert.deepEqual([asks(), JSON.parse(page.evaluate("buildContentFingerprint()"))[4]], [true, ["城市"]]);
+  page.evaluate("undoTableStep()");
+  assert.equal(asks(), false);
+  // A new import: nothing to ask about.
+  page.evaluate(v404Change([{ index: 1, field: "金额", value: "25" }]));
+  put(page.context, "__next", v410File("表二.csv", "a,b\n1,2\n"));
+  await page.evaluate("parseDataFile(__next)");
+  assert.deepEqual([asks(), page.evaluate("state.exportedFingerprint")], [false, null]);
+});
+
+// Each entry, started with a change not exported; returns what the entry's handler returned.
+const V410_ENTRIES = {
+  file: (page) => {
+    const event = { target: { files: [v410File("表二.csv", "a,b\n1,2\n")], value: "C:\\fakepath\\表二.csv" } };
+    page.fire("csvFile", "change", event);
+    // The input is cleared before the dialog waits.
+    assert.equal(event.target.value, "");
+    return "表二.csv";
+  },
+  drop: (page) => {
+    page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("表三.csv", "a,b\n1,2\n")] } });
+    return "表三.csv";
+  },
+  sample: (page) => {
+    page.fire("loadSample", "click");
+    return "sample-orders.csv";
+  }
+};
+
+for (const [entry, start] of Object.entries(V410_ENTRIES)) {
+  test(`v4.0.0 ⑩ (spec 5.5, R9): ${entry}: with a change not exported the page's dialog asks first; 取消, 不要了，继续 and 先导出整理好的表`, async () => {
+    // 取消: nothing imported, the change kept, the focus back where it was.
+    let page = await v410Page();
+    page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+    page.evaluate("dom.loadSample.focus()");
+    start(page);
+    await v410Wait(() => !!page.evaluate("isLeaveDialogOpen()"), "the dialog");
+    assert.deepEqual(page.dialog(), [false, "改动还没导出：在“数据”里改了 1 处，换文件后会丢。", ""]);
+    assert.equal(page.elements.get("leaveDialog").classList.contains("hidden"), false);
+    assert.equal(page.evaluate("document.activeElement === dom.leaveDialogExport"), true);
+    page.fire("leaveDialogCancel", "click");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual([page.dialog(), page.evaluate("state.sourceFileName"), page.evaluate("state.editSteps.length"), page.downloads.length], [[true, "", ""], "表一.csv", 1, 0]);
+    assert.equal(page.evaluate("document.activeElement === dom.loadSample"), true);
+    // 不要了，继续: the new file, nothing downloaded.
+    page = await v410Page();
+    page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+    let name = start(page);
+    await v410Wait(() => !!page.evaluate("isLeaveDialogOpen()"), "the dialog");
+    page.fire("leaveDialogContinue", "click");
+    await v410Wait(() => page.evaluate("state.sourceFileName") === name, "the new file");
+    assert.deepEqual([page.dialog(), page.evaluate("state.editSteps.length"), page.downloads.length], [[true, "", ""], 0, 0]);
+    // 先导出整理好的表: the cleaned table downloaded, 已开始下载, then the new file.
+    page = await v410Page();
+    page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+    name = start(page);
+    await v410Wait(() => !!page.evaluate("isLeaveDialogOpen()"), "the dialog");
+    page.fire("leaveDialogExport", "click");
+    assert.deepEqual([page.downloads, page.dialog()[2], page.evaluate("[dom.leaveDialogExport.disabled, dom.leaveDialogContinue.disabled, dom.leaveDialogCancel.disabled].join()")], [[page.evaluate('buildCleanedFileName("csv", new Date())')], "已开始下载", "true,true,true"]);
+    assert.equal(page.evaluate("state.sourceFileName"), "表一.csv");
+    await v410Wait(() => page.evaluate("state.sourceFileName") === name, "the new file");
+    assert.deepEqual(page.dialog(), [true, "", ""]);
+  });
+}
+
+test("v4.0.0 ⑩ (R9): 换工作表: the same sheet or a page loading returns first (no dialog); with a change not exported the dialog; 取消, 不要了，继续, 先导出整理好的表", async () => {
+  const buffer = buildXlsxBuffer([{ name: "甲", rows: V321_GOOD_ROWS }, { name: "乙", rows: V321_GOOD_ROWS }]);
+  const click = (index) => `handleSheetSwitchClick({ target: { closest: () => ({ dataset: { sheetIndex: "${index}" } }) } }, "sidebar")`;
+  const open = async () => {
+    const { scope } = await v321ImportSheet("甲", { buffer });
+    const downloads = [];
+    put(scope.context, "__downloads", downloads);
+    scope.evaluate("downloadUtf8TextFile = (content, fileName) => { __downloads.push(fileName); }");
+    scope.evaluate(v404Change([{ index: 0, field: "金额", value: "11" }]));
+    return { scope, downloads };
+  };
+  let { scope, downloads } = await open();
+  // The early returns: the sheet open now; a page loading. No dialog, checked before waiting (a dialog
+  // would never answer).
+  let early = scope.evaluate(click(0));
+  assert.equal(!scope.evaluate("isLeaveDialogOpen()"), true);
+  await early;
+  scope.evaluate('document.body.classList.add("is-loading")');
+  early = scope.evaluate(click(1));
+  assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), scope.evaluate("state.sourceSheetName")], [true, "甲"]);
+  await early;
+  scope.evaluate('document.body.classList.remove("is-loading")');
+  // 取消.
+  let done = scope.evaluate(click(1));
+  assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), textOf(scope, "leaveDialogText")], [false, "改动还没导出：在“数据”里改了 1 处，换文件后会丢。"]);
+  scope.evaluate("answerLeaveDialog(false)");
+  await done;
+  assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), scope.evaluate("state.sourceSheetName"), scope.evaluate("state.editSteps.length")], [true, "甲", 1]);
+  // 不要了，继续.
+  done = scope.evaluate(click(1));
+  scope.evaluate("answerLeaveDialog(true)");
+  await done;
+  assert.deepEqual([scope.evaluate("state.sourceSheetName"), scope.evaluate("state.editSteps.length"), downloads.length], ["乙", 0, 0]);
+  // 先导出整理好的表.
+  ({ scope, downloads } = await open());
+  done = scope.evaluate(click(1));
+  scope.evaluate("exportBeforeLeaving()");
+  assert.deepEqual([downloads.length, textOf(scope, "leaveDialogMessage")], [1, "已开始下载"]);
+  await done;
+  assert.deepEqual([scope.evaluate("state.sourceSheetName"), !scope.evaluate("isLeaveDialogOpen()")], ["乙", true]);
+  // Back from the dialog, another file meanwhile: no switch.
+  ({ scope } = await open());
+  done = scope.evaluate(click(1));
+  // (answered, then another file's sheets before the switch reads them)
+  scope.evaluate("answerLeaveDialog(true); state.keptExcel = { ...state.keptExcel }");
+  await done;
+  assert.equal(scope.evaluate("state.sourceSheetName"), "甲");
+});
+
+test("v4.0.0 ⑩ (R34): a file that cannot be imported says so at once: no dialog, the analysis and its changes stay; its sentence is parseDataFile()'s; without a change, as before", async () => {
+  for (const [file, expected] of [
+    [() => v410File("大.csv", "a\n1\n", 26 * 1024 * 1024), "文件大小超过 25 MB，请拆分文件后重试。"],
+    [() => v410File("说明.txt", "a\n1\n"), "不支持的文件格式。请上传 CSV、XLSX 或 XLS 文件。"]
+  ]) {
+    const page = await v410Page();
+    page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+    page.fire("csvFile", "change", { target: { files: [file()], value: "x" } });
+    page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [file()] } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual([!page.evaluate("isLeaveDialogOpen()"), textOf(page, "statusPanel"), page.evaluate("state.rows.length"), page.evaluate("state.editSteps.length"), page.evaluate("state.sourceFileName")], [true, expected, 6, 1, "表一.csv"]);
+    switchLanguage(page, "en");
+    assert.match(textOf(page, "statusPanel"), /^(The file is larger than 25 MB|This file type is not supported)/);
+    // The same sentence as parseDataFile()'s, which clears the analysis (no change to keep there).
+    const plain = await v410Page();
+    put(plain.context, "__bad", file());
+    plain.evaluate("parseDataFile(__bad)");
+    assert.deepEqual([textOf(plain, "statusPanel"), plain.evaluate("state.rows.length")], [expected, 0]);
+    plain.fire("csvFile", "change", { target: { files: [file()], value: "x" } });
+    assert.deepEqual([!plain.evaluate("isLeaveDialogOpen()"), textOf(plain, "statusPanel")], [true, expected]);
+  }
+});
+
+test("v4.0.0 ⑩: without a change not exported, every entry imports as before (no dialog); after an export, none either", async () => {
+  for (const [entry, start] of Object.entries(V410_ENTRIES)) {
+    const page = await v410Page();
+    const name = start(page);
+    assert.equal(!page.evaluate("isLeaveDialogOpen()"), true, entry);
+    await v410Wait(() => page.evaluate("state.sourceFileName") === name, `${entry}: the new file`);
+    const exported = await v410Page();
+    exported.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+    exported.evaluate('exportCleanedTable("csv")');
+    const next = start(exported);
+    assert.equal(!exported.evaluate("isLeaveDialogOpen()"), true, entry);
+    await v410Wait(() => exported.evaluate("state.sourceFileName") === next, `${entry}: after an export`);
+  }
+});
+
+test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先处理上面的对话框; a change of the import closes it and asks again; Esc is 取消; Tab goes round its buttons; English", async () => {
+  const page = await v410Page();
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }, { index: 1, field: "城市", value: "杭州" }]));
+  page.fire("loadSample", "click");
+  assert.equal(textOf(page, "leaveDialogText"), "改动还没导出：在“数据”里改了 2 处，换文件后会丢。");
+  page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("表三.csv", "a\n1\n")] } });
+  assert.deepEqual([textOf(page, "leaveDialogMessage"), page.evaluate("state.sourceFileName")], ["先处理上面的对话框", "表一.csv"]);
+  let prevented = 0;
+  put(page.context, "__drag", (type) => ({ type, preventDefault() { prevented += 1; } }));
+  page.evaluate('handleDialogFileDrag(__drag("dragover")); dom.leaveDialogMessage.textContent = ""; handleDialogFileDrag(__drag("drop"))');
+  assert.deepEqual([prevented, textOf(page, "leaveDialogMessage")], [2, "先处理上面的对话框"]);
+  // Tab and Shift+Tab go round; Esc is 取消.
+  const key = (name, shift = false) => JSON.parse(page.evaluate(`(() => { let stopped = false; handleLeaveDialogKeydown({ key: ${JSON.stringify(name)}, shiftKey: ${shift}, preventDefault() { stopped = true; } }); return JSON.stringify([stopped, Object.keys(dom).find((k) => dom[k] === document.activeElement) || ""]); })()`));
+  assert.deepEqual([key("Tab"), key("Tab"), key("Tab"), key("Tab", true)], [[true, "leaveDialogContinue"], [true, "leaveDialogCancel"], [true, "leaveDialogExport"], [true, "leaveDialogCancel"]]);
+  key("Escape");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual([page.dialog(), page.evaluate("state.sourceFileName")], [[true, "", ""], "表一.csv"]);
+  // The import changed while it is open: closed and asked again (here nothing is left to lose: on).
+  page.fire("loadSample", "click");
+  assert.equal(!page.evaluate("isLeaveDialogOpen()"), false);
+  page.evaluate("beginImport()");
+  await v410Wait(() => page.evaluate("state.sourceFileName") === "sample-orders.csv", "the sample");
+  assert.deepEqual(page.dialog(), [true, "", ""]);
+  // English; rows left out alone ask nothing.
+  const english = await v410Page({ language: "en" });
+  english.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(english.evaluate("hasUnexportedChanges()"), false);
+  english.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  english.fire("loadSample", "click");
+  english.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("t.csv", "a\n1\n")] } });
+  assert.deepEqual([textOf(english, "leaveDialogText"), textOf(english, "leaveDialogMessage")], ["The changes are not exported: 1 change in Data will be lost when another file is opened.", "First answer the dialog above."]);
+  english.evaluate("exportBeforeLeaving()");
+  assert.equal(textOf(english, "leaveDialogMessage"), "The download has started.");
+  await v410Wait(() => english.evaluate("state.sourceFileName") === "sample-orders-en.csv", "the English sample");
+});
+
+test("v4.0.0 ⑩: 先导出整理好的表 with nothing to export (every column removed) says so and the dialog stays; the changes waiting on a large table are checked first", async () => {
+  const page = await v410Page();
+  page.evaluate('applyTableStep({ kind: "dropField", field: "编号" }); applyTableStep({ kind: "dropField", field: "金额" }); applyTableStep({ kind: "dropField", field: "城市" })');
+  page.fire("loadSample", "click");
+  page.evaluate("exportBeforeLeaving()");
+  assert.deepEqual([page.dialog(), page.downloads.length], [[false, "改动还没导出：在“数据”里改了 3 处，换文件后会丢。", "没有导出，改动还在。可以选“不要了，继续”或“取消”。"], 0]);
+  page.evaluate("answerLeaveDialog(false)");
+  // Changes waiting (⑦): checked at once, then exported.
+  const waiting = await v410Page();
+  waiting.evaluate("shouldBatchEdits = () => true");
+  waiting.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  assert.equal(waiting.evaluate("Boolean(state.recheckPending)"), true);
+  waiting.fire("loadSample", "click");
+  waiting.evaluate("exportBeforeLeaving()");
+  assert.deepEqual([waiting.evaluate("Boolean(state.recheckPending)"), waiting.downloads.length, textOf(waiting, "leaveDialogMessage")], [false, 1, "已开始下载"]);
+  await v410Wait(() => waiting.evaluate("state.sourceFileName") === "sample-orders.csv", "the sample");
+});
+
+test("v4.0.0 ⑩ (spec 5.5): leaving the page asks only with a change not exported, never in an automated browser; the listeners, the dialog's markup, its labels and the narrow layout", async () => {
+  const page = await v410Page();
+  const leave = () => page.evaluate("(() => { const event = { prevented: false, returnValue: undefined, preventDefault() { this.prevented = true; } }; const back = handleBeforeUnload(event); return JSON.stringify([event.prevented, event.returnValue === undefined ? null : event.returnValue, back === undefined ? null : back]); })()");
+  assert.equal(leave(), "[false,null,null]");
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  assert.equal(leave(), '[true,"",""]');
+  put(page.context, "navigator", { webdriver: true, languages: ["zh-CN"] });
+  assert.equal(leave(), "[false,null,null]");
+  // A headless browser says so in its user agent (navigator.webdriver may be false there).
+  put(page.context, "navigator", { webdriver: false, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0", languages: ["zh-CN"] });
+  assert.equal(leave(), "[false,null,null]");
+  put(page.context, "navigator", { webdriver: false, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0", languages: ["zh-CN"] });
+  assert.equal(leave(), '[true,"",""]');
+  const script = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
+  for (const line of ['window.addEventListener("beforeunload", handleBeforeUnload);', 'window.addEventListener("dragover", handleDialogFileDrag);', 'window.addEventListener("drop", handleDialogFileDrag);',
+    'dom.leaveDialogExport.addEventListener("click", exportBeforeLeaving);', 'window.addEventListener("keydown", handleLeaveDialogKeydown, true);']) assert.ok(script.includes(line), line);
+  // The one sample listener (basic: clickSampleButton() checks one click listener).
+  assert.equal((page.listeners.get(page.elements.get("loadSample")) || []).filter(([type]) => type === "click").length, 1);
+  assert.match(indexHtmlSource(), /<div id="leaveDialog" class="leave-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="leaveDialogText">\s*<div class="leave-dialog-box">\s*<p id="leaveDialogText" class="leave-dialog-text"><\/p>\s*<p id="leaveDialogMessage" class="leave-dialog-message" role="status" aria-live="polite"><\/p>\s*<div class="leave-dialog-actions">\s*<button id="leaveDialogExport" type="button">先导出整理好的表<\/button>\s*<button id="leaveDialogContinue" class="secondary-button" type="button">不要了，继续<\/button>\s*<button id="leaveDialogCancel" class="secondary-button" type="button">取消<\/button>/);
+  // The buttons' English (the fake DOM has no data-i18n elements to switch: the keys are read).
+  assert.deepEqual(JSON.parse(page.evaluate('JSON.stringify(["leave.export", "leave.continue", "leave.cancel"].map((key) => I18N_EN[key]))')), ["Export the cleaned table first", "Discard and continue", "Cancel"]);
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  assert.match(css, /@media \(max-width: 480px\) \{\s*\.leave-dialog-actions \{\s*flex-direction: column;\s*align-items: stretch;\s*\}\s*\}/);
+  assert.match(css, /\.leave-dialog \{\s*position: fixed;\s*inset: 0;\s*z-index: 200;/);
+});
+
+test("v4.0.0 ⑩ (spec 5.5): while the dialog is open the rest of the page is inert (not the dialog, not the scripts, not what was inert already); closed, as before", async () => {
+  const page = await v410Page();
+  page.evaluate(`(() => {
+    const part = (tagName, inert) => ({ tagName, inert });
+    globalThis.__parts = [part("HEADER", false), part("MAIN", false), part("SCRIPT", false), part("ASIDE", true), dom.leaveDialog];
+    dom.leaveDialog.inert = false;
+    document.body.children = __parts;
+  })()`);
+  const inert = () => JSON.parse(page.evaluate("JSON.stringify(__parts.map((x) => x.inert))"));
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  const asked = page.evaluate("askBeforeReplacing()");
+  assert.deepEqual([page.evaluate("isLeaveDialogOpen()"), inert()], [true, [true, true, false, true, false]]);
+  page.evaluate("answerLeaveDialog(false)");
+  assert.equal(await asked, false);
+  assert.deepEqual([page.evaluate("isLeaveDialogOpen()"), inert()], [false, [false, false, false, true, false]]);
 });

@@ -107,6 +107,33 @@ function listEffectiveStepIds() {
   return state.editSteps.slice(0, state.editPosition).map((step) => step.id).join();
 }
 
+// ⑩ (R35): what the cleaned table holds besides the file: the steps in effect, the rows of the two
+// kinds left out, the spellings treated as blank and the removed columns. Equal strings, the same table.
+function buildContentFingerprint() {
+  const excluded = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
+  const sorted = (indexes) => [...indexes].sort((a, b) => a - b);
+  const confirmations = state.placeholderConfirmations;
+  const confirmed = Object.keys(confirmations).filter((field) => confirmations[field].length).sort().map((field) => [field, [...confirmations[field]].sort()]);
+  return JSON.stringify([listEffectiveStepIds(), sorted(excluded.suspectedTotal), sorted(excluded.duplicateRows), confirmed, [...getAppliedDroppedFields()].sort()]);
+}
+
+// The fingerprint of a table as imported (no export yet: the file itself is what is kept).
+const IMPORTED_CONTENT_FINGERPRINT = JSON.stringify(["", [], [], [], []]);
+
+// Whether another file or leaving the page loses changes: the 数据 module has some (改了 N 处), and the
+// table now is not the last cleaned table exported (nor, without an export, the file as imported). Rows
+// left out or spellings treated as blank alone ask nothing, as before v4.0.0; after an export with a
+// change, they do (R35: export, then 不计入分析, asks).
+function hasUnexportedChanges() {
+  if (!state.rows.length || countTableChanges() === 0) return false;
+  return buildContentFingerprint() !== (state.exportedFingerprint ?? IMPORTED_CONTENT_FINGERPRINT);
+}
+
+// The cleaned table is downloaded: this is what was exported.
+function recordCleanedExport() {
+  state.exportedFingerprint = buildContentFingerprint();
+}
+
 // The one way in. input: { kind: "cells", cells: [{ index, field, value }] } (value undefined: back to
 // the imported text), { kind: "deleteRows" | "restoreRows", rows: [index] }, { kind: "dropField" |
 // "restoreField", field }. Returns the step, or null when refused (column drafts wait, a cell of a

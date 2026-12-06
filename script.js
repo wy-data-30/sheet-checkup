@@ -74,13 +74,16 @@ setupResultNavigation();
 
 setupWorkspaceNavigation();
 
+// v4.0.0 ⑩: the file taken and the input cleared before any wait (the dialog).
 dom.fileInput.addEventListener("change", (event) => {
   const file = event.target.files[0];
-  if (file) parseDataFile(file);
   event.target.value = "";
+  if (file) importFileWhenAllowed(file);
 });
 
 dom.loadSample.addEventListener("click", async () => {
+  // v4.0.0 ⑩: changes not exported are asked about first, in this one listener.
+  if (hasUnexportedChanges() && !(await askBeforeReplacing())) return;
   const importId = beginImport();
   // v3.2.0: the English interface loads the English sample (the same orders and problems).
   const sampleName = L("sample-orders.csv", "sample-orders-en.csv");
@@ -113,8 +116,17 @@ dom.loadSample.addEventListener("click", async () => {
 dom.dropZone.addEventListener("drop", (event) => {
   const file = event.dataTransfer.files[0];
   if (!file) return;
-  parseDataFile(file);
+  importFileWhenAllowed(file);
 });
+
+// v4.0.0 ⑩: the dialog's buttons and keys; a file dragged anywhere while it is open; leaving the page.
+dom.leaveDialogExport.addEventListener("click", exportBeforeLeaving);
+dom.leaveDialogContinue.addEventListener("click", () => answerLeaveDialog(true));
+dom.leaveDialogCancel.addEventListener("click", () => answerLeaveDialog(false));
+window.addEventListener("keydown", handleLeaveDialogKeydown, true);
+window.addEventListener("dragover", handleDialogFileDrag);
+window.addEventListener("drop", handleDialogFileDrag);
+window.addEventListener("beforeunload", handleBeforeUnload);
 
 [
   dom.numericChartField,
