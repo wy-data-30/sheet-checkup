@@ -27,7 +27,7 @@ Changing the language changes the words only: the same file gives the same numbe
 
 ## About
 
-Sheet Checkup helps users understand structured files with unfamiliar or inconsistent schemas. After a CSV or Excel file is selected, the application shows the data, infers field types, checks common data quality issues, calculates statistics, renders charts, supports filtered and grouped analysis, produces data-grounded observations, and exports results.
+Sheet Checkup helps you check and clean up CSV and Excel tables. After you choose a file, the Checkup shows how many rows need attention and in which rows and cells. View takes you to that cell in the Data module, where you can change it, delete rows, or remove columns; every step can be undone, and the table is checked again after each change. Then export the cleaned table (CSV or Excel) and the list of the changes. It also infers field types and gives data quality details, statistics, charts, filtered and grouped analysis, and an HTML report.
 
 The project is a static website with no backend service, database, account system, or build step. It does not require fixed column names.
 
@@ -164,8 +164,9 @@ npm run test:regression
 ├── stats.js                     # Descriptive stats, IQR, grouping, trends
 ├── quality.js                   # Conversion failures, duplicates, ID duplicates, suspected totals, formula errors, missing rates, problem rows
 ├── app.js                       # State, DOM map, refresh paths, rendering
+├── edits.js                     # Changing the data: the changed table, undo / redo, checking again after a change
 ├── importer.js                  # CSV / Excel import
-├── report.js                    # Reports, CSV export and problem-row export
+├── report.js                    # Reports, CSV export, problem-row export, the cleaned table and the change list
 ├── script.js                    # Startup: self-check and event bindings (loads last)
 ├── vendor/                      # PapaParse, Chart.js, SheetJS and their licenses
 ├── examples/
@@ -223,7 +224,7 @@ npm run test:regression
 - A workbook with more than one worksheet keeps the file's contents (up to 25 MB) in the browser's memory while you analyze it, so that you can switch worksheets; they are released when you import another file, use the sample data or refresh the page, or when an import fails. Switching worksheets of an `.xls` file still reads the whole file, which is slower for a large file.
 - Changing the data (v4.0.0): deleted rows still count when the type of each column is decided and when totals are checked (a total sentence then says “including deleted row N”). A date column keeps the day / month order it had at import, and changes do not change it: in a day/month/year column a new 01/13/2025 is a date not recognized. Changes live only in this page; refreshing or opening another file loses them, and nothing is stored in the browser. The exported Excel file has the data only: the original colors, formulas, and column widths are not carried over, and line breaks in cells become \n. Rows cannot be inserted or sorted, columns cannot be renamed, and only one cell is changed at a time.
 - On a change of language, the chart selects no longer drop columns because of a filter (since v4.0.0 they look at the rows in analysis).
-- The project focuses on basic exploratory analysis rather than advanced data cleaning, forecasting, or machine learning.
+- It checks and cleans up tables; it does not forecast, use machine learning, or answer questions with AI. The statistics and charts only show roughly what the cleaned table looks like.
 - Analysis results are not persisted; refreshing the page clears the current analysis.
 - The third-party libraries are self-hosted in `vendor/`; upgrading them means replacing those files, their integrity values, and their license files.
 
