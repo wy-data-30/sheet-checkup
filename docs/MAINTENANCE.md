@@ -132,7 +132,7 @@ https://wy-data-30.github.io/sheet-checkup/
 4. 逐个文件运行 `node --check`，再运行 `npm run test:regression`。`node --check a.js b.js` 只检查第一个文件，因此要用循环：
 
    ```bash
-   for f in parsing.js profiling.js format.js stats.js quality.js app.js importer.js report.js script.js; do node --check "$f"; done
+   for f in parsing.js profiling.js format.js stats.js quality.js app.js edits.js importer.js report.js script.js; do node --check "$f"; done
    ```
 
 ### CSV 中文乱码
