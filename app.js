@@ -3272,7 +3272,7 @@ function dropDataJumpColumn() {
 function deleteDataJumpRow() {
   const jump = state.dataJump;
   const item = jump && jump.items[jump.position];
-  if (!item || !DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump))) return null;
+  if (!item || !DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump)) || isDataJumpKeptRow(jump, item)) return null;
   finishDataCellEdit();
   setDataJumpMessage("");
   const step = applyTableStep({ kind: "deleteRows", rows: [item.index] });
@@ -3283,6 +3283,14 @@ function deleteDataJumpRow() {
   // The step's own refresh draws the bar again (the row deleted: no button), as after the row menu.
   renderDataArea();
   return step;
+}
+
+// v4.1.0 ①b: the row a group of repeated rows keeps (the place whose note says （保留）, from the same
+// list) is not deleted from the bar; only the rows more than it are. Listed once per taking of places.
+function isDataJumpKeptRow(jump, item) {
+  if (dataJumpKind(jump) !== "duplicateRows") return false;
+  if (!jump.keptRows) jump.keptRows = new Set((listProblemRows({ kind: "duplicateRows" })?.items || []).filter((entry) => entry.kept).map((entry) => entry.index));
+  return jump.keptRows.has(item.index);
 }
 
 // ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
@@ -3387,6 +3395,7 @@ function takeDataJumpItems(jump) {
   }
   setDataJumpAnchor(jump);
   jump.notes = null;
+  jump.keptRows = null;
 }
 
 // The cell of the place a bar over places is at (R31), or null.
@@ -3465,8 +3474,9 @@ function renderDataJump() {
   const offersDrop = columnCount > 0 && DATA_JUMP_DROP_KINDS.has(kind);
   dom.dataJumpDropColumn.classList.toggle("hidden", !offersDrop);
   dom.dataJumpDropColumn.textContent = offersDrop ? Lpick(DATA_COLUMN_DROP) : "";
-  // v4.1.0 ① (spec 1.3): 删除这一行 on a whole-row place (a total, a repeated row, a reading issue) not deleted.
-  const offersDelete = Boolean(item) && DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump)) && !getCurrentTable().isDeleted(item.index);
+  // v4.1.0 ① (spec 1.3): 删除这一行 on a whole-row place (a total, a repeated row, a reading issue) not deleted;
+  // ①b: not on the row a group of repeated rows keeps.
+  const offersDelete = Boolean(item) && DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump)) && !getCurrentTable().isDeleted(item.index) && !isDataJumpKeptRow(jump, item);
   dom.dataJumpDeleteRow.classList.toggle("hidden", !offersDelete);
   dom.dataJumpDeleteRow.textContent = offersDelete ? Lpick(DATA_JUMP_DELETE_ROW) : "";
   if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
@@ -4903,7 +4913,7 @@ function renderQuality() {
         <th class="num">${L("空值数量", "Blanks")}</th>
         <th class="num">${L("空值占比", "Blank share")}</th>
         <th class="num">${L("认不出", "Unrecognized")}</th>
-        <th>${L("在哪些行", "Rows")}</th>
+        <th>${L("空值在哪些行", "Blank in rows")}</th>
         <th>${L("查看", "View")}</th>
       </tr>
     </thead>
@@ -4939,7 +4949,7 @@ function renderQuality() {
         <th class="num">${L("偏大或偏小的个数", "High or low values")}</th>
         <th class="num">${L("下界", "Lower bound")}</th>
         <th class="num">${L("上界", "Upper bound")}</th>
-        <th>${L("在哪些行", "Rows")}</th>
+        <th>${L("在哪些行", "In rows")}</th>
         <th>${L("查看", "View")}</th>
       </tr>
     </thead>

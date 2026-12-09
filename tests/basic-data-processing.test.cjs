@@ -14911,7 +14911,7 @@ const withoutV410CardLabels = (html) => html
 // rows after a date or writing line) and the other findings' 去处理 / 去核对, taken out.
 const V410_ROW_IDS = ["qualityTable", "outlierTable", "dateStyleDetails", "lookAlikeDetails", "checkupOthersList"];
 const withoutV410Rows = (html) => html
-  .replace(/\s*<th>(?:在哪些行|Rows)<\/th>/g, "")
+  .replace(/\s*<th>(?:空值在哪些行|在哪些行|Blank in rows|In rows)<\/th>/g, "")
   .replace(/\s*<td class="problem-lines">[\s\S]*?<\/td>/g, "")
   .replace(/<span class="problem-lines">[\s\S]*?<\/span> /g, "")
   .replace(/<span class="checkup-finding-go">[^<]*<\/span>/g, "");
@@ -21035,7 +21035,7 @@ test("v4.1.0 ①: the blanks and the high or low values tables have a 在哪些�
       return got;
     };
     const quality = scope.elements.get("qualityTable").innerHTML;
-    assert.match(quality, /<th>在哪些行<\/th>\s*<th>查看<\/th>/);
+    assert.match(quality, /<th>空值在哪些行<\/th>\s*<th>查看<\/th>/);
     let shown = 0;
     for (const row of quality.split("<tr>").slice(2)) {
       const field = row.match(/<td>([^<]*)<\/td>/)[1];
@@ -21149,6 +21149,9 @@ test("v4.1.0 ①: the bar on a whole-row place offers 删除这一行, one step 
   assert.match(indexHtmlSource(), /<button id="dataJumpDeleteRow" class="secondary-button hidden" type="button"><\/button>/);
   cardEntry(orders, { checkupAction: "open", checkupKind: "duplicateRows" });
   const button = orders.elements.get("dataJumpDeleteRow");
+  // ①b: the first place is the row its group keeps; the next is the row more than it.
+  assert.equal(button.classList.contains("hidden"), true);
+  orders.evaluate("stepDataJump(1)");
   assert.equal(button.classList.contains("hidden"), false);
   assert.equal(button.textContent, "删除这一行");
   const jump = jumpState(orders);
@@ -21177,6 +21180,83 @@ test("v4.1.0 ①: the bar on a whole-row place offers 删除这一行, one step 
   cardEntry(english, { checkupAction: "open", checkupKind: "suspectedTotal" });
   assert.equal(english.elements.get("dataJumpDeleteRow").textContent, "Delete this row");
   assert.equal(english.elements.get("dataJumpDeleteRow").classList.contains("hidden"), false);
+});
+
+test("v4.1.0 ①b: the bar offers 删除这一行 on the rows more than a group keeps, never on the row it keeps (（保留）)", async () => {
+  for (const [file, language, kept] of [["tests/fixtures/checkup/messy.csv", "zh", "（保留）"], ["examples/sample-orders.csv", "zh", "（保留）"], ["tests/fixtures/checkup/messy-en.csv", "en", "(kept)"]]) {
+    const scope = await importRepoFile(file, { language });
+    const button = scope.elements.get("dataJumpDeleteRow");
+    // From the card and from the quality page's category: every place, the button iff the note does not say kept.
+    const entries = [() => cardEntry(scope, { checkupAction: "open", checkupKind: "duplicateRows" }), () => scope.evaluate(`openDataJump({ category: state.problemCategories.find((entry) => entry.kind === "duplicateRows") })`)];
+    for (const [way, enter] of entries.entries()) {
+      scope.evaluate("closeDataJump()");
+      enter();
+      const jump = jumpState(scope);
+      assert.ok(jump.items.length >= 2, `${file} ${way}`);
+      let offered = 0;
+      let keptRows = 0;
+      for (let at = 0; at < jump.items.length; at += 1) {
+        if (at) scope.evaluate("stepDataJump(1)");
+        assert.equal(jumpState(scope).position, at);
+        const note = scope.elements.get("dataJumpNote").textContent;
+        const isKept = note.includes(kept);
+        assert.equal(button.classList.contains("hidden"), isKept, `${file} ${way} ${at} ${note}`);
+        if (isKept) {
+          keptRows += 1;
+          // The function deletes nothing there either.
+          const steps = scope.evaluate("state.editPosition");
+          assert.equal(scope.evaluate("deleteDataJumpRow()"), null);
+          assert.equal(scope.evaluate("state.editPosition"), steps);
+        } else offered += 1;
+      }
+      // One kept row a group, the rest offered: as many as the quality page's 重复的行.
+      const groups = JSON.parse(scope.evaluate("JSON.stringify(listProblemRows({ kind: \"duplicateRows\" }))"));
+      assert.deepEqual([keptRows, offered], [groups.groupCount, groups.count], `${file} ${way}`);
+    }
+  }
+  // The rows a group keeps are taken again with the places: a group of three (rows 2, 4, 5 of the table)
+  // and one of two (3, 6). The kept row deleted (the row menu), the next row of the three is kept and the
+  // pair is as it was; deleted from the bar, the row more than the pair. Undone, as before.
+  const lines = ["名称,数量", "甲,1", "乙,2", "甲,1", "甲,1", "乙,2", "丙,3", "丁,4"];
+  const scope = await importCsvFile(lines.join("\r\n") + "\r\n", "groups.csv");
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.duplicateRowGroups)")), [[0, 2, 3], [1, 4]]);
+  cardEntry(scope, { checkupAction: "open", checkupKind: "duplicateRows" });
+  const offered = () => jumpState(scope).items.map((item, at) => {
+    scope.evaluate(`(() => { const jump = state.dataJump; jump.position = ${at}; renderDataJump(); })()`);
+    return [item.index, !scope.elements.get("dataJumpDeleteRow").classList.contains("hidden")];
+  });
+  assert.deepEqual(offered(), [[0, false], [1, false], [2, true], [3, true], [4, true]]);
+  scope.evaluate(`applyTableStep({ kind: "deleteRows", rows: [0] })`);
+  assert.deepEqual(offered(), [[1, false], [2, false], [3, true], [4, true]]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(offered(), [[0, false], [1, false], [2, true], [3, true], [4, true]]);
+  scope.evaluate(`(() => { const jump = state.dataJump; jump.position = jump.items.findIndex((item) => item.index === 4); renderDataJump(); })()`);
+  scope.evaluate("deleteDataJumpRow()");
+  assert.equal(scope.evaluate("getCurrentTable().isDeleted(4)"), true);
+  assert.deepEqual(offered(), [[0, false], [2, true], [3, true]]);
+  // The totals and the reading issues: every place offered.
+  const totals = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  cardEntry(totals, { checkupAction: "open", checkupKind: "suspectedTotal" });
+  const count = jumpState(totals).items.length;
+  assert.ok(count >= 1);
+  for (let at = 0; at < count; at += 1) {
+    if (at) totals.evaluate("stepDataJump(1)");
+    assert.equal(totals.elements.get("dataJumpDeleteRow").classList.contains("hidden"), false, `total ${at}`);
+  }
+});
+
+test("v4.1.0 ①b: the blanks table's column is 空值在哪些行 (Blank in rows), the high or low values table's 在哪些行 (In rows)", async () => {
+  for (const [file, language, blanks, values] of [["tests/fixtures/checkup/messy.csv", "zh", "空值在哪些行", "在哪些行"], ["tests/fixtures/checkup/messy-en.csv", "en", "Blank in rows", "In rows"]]) {
+    const scope = await importRepoFile(file, { language });
+    const quality = scope.elements.get("qualityTable").innerHTML;
+    const outliers = scope.elements.get("outlierTable").innerHTML;
+    assert.equal(quality.match(/<th>([^<]*)<\/th>\s*<th>(?:查看|View)<\/th>/)[1], blanks, file);
+    assert.equal(outliers.match(/<th>([^<]*)<\/th>\s*<th>(?:查看|View)<\/th>/)[1], values, file);
+    // One header each, the old English one in neither.
+    assert.equal([...quality.matchAll(/<th[ >]/g)].length, 7);
+    assert.equal([...outliers.matchAll(/<th[ >]/g)].length, 6);
+    assert.doesNotMatch(quality + outliers, /<th>Rows<\/th>/);
+  }
 });
 
 test("v4.1.0 ①: printing leaves out the buttons of the data area, the cards and the quality page, but not the row numbers", () => {
