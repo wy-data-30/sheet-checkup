@@ -1001,6 +1001,56 @@ function listLookAlikeRows(field) {
   });
   return { items: [...byGroup.flat(), ...others], count: summary.rowCount };
 }
+
+// v4.1.0 ① (V9): the first rows (file order) of a line of the quality page with rows (blanks, high or
+// low values, date formats, writings): the rows listProblemRows() lists for it, read from what the
+// import and the rebuilds keep (the checkup's lists), so no cell is read again. { indexes, more } or null.
+function listProblemFirstRows(category, limit) {
+  const field = category?.field;
+  let listed = null;
+  switch (category?.kind) {
+    case "missing": {
+      const profile = getQualityProfile(field);
+      if (!profile) return null;
+      listed = [];
+      for (let index = 0; index < state.rows.length && listed.length <= limit; index += 1) {
+        if (!isQualityExcluded(index) && isMissingOrConfirmed(state.rows[index][field], profile.confirmedKeys)) listed.push(index);
+      }
+      break;
+    }
+    case "outlier": {
+      const stat = getQualityNumericStats().find((item) => item.field === field);
+      const profile = getFieldProfile(field);
+      if (!stat || !profile) return null;
+      listed = checkupOutlierRows(profile, stat, state.formatScans).indexes;
+      break;
+    }
+    case "dateStyle": {
+      const summary = qualityOf("dateStyles").find((item) => item.field === field);
+      const rowStyles = state.formatScans.dateStyleRows.get(field);
+      if (!summary || !rowStyles) return null;
+      listed = rowStyles.indexes.filter((index, position) => rowStyles.keys[position] !== summary.mainKey);
+      break;
+    }
+    case "lookAlike":
+      if (!qualityOf("lookAlikes").some((item) => item.field === field)) return null;
+      listed = getQualityLookAlikeRows(field);
+      break;
+    default:
+      return null;
+  }
+  const indexes = [];
+  let more = false;
+  for (const index of listed) {
+    if (isQualityExcluded(index)) continue;
+    if (indexes.length === limit) {
+      more = true;
+      break;
+    }
+    indexes.push(index);
+  }
+  return { indexes, more };
+}
 // Categories with rows to show, in this order: missing, formula errors, format problems,
 // date styles (per field), outliers (per field), duplicate rows, suspected totals, ID duplicates
 // (per field), look-alike values (per field), placeholders (per field and key), parse warnings. count / unit describe the quality figure for labels:

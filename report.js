@@ -18,6 +18,9 @@ const REPORT_QUALITY_SCOPE_TEXT = Lp("数据质量部分始终基于原始数据
 // v3.4.1: the same sentence while rows are left out (the quality part counts the rows in analysis).
 const REPORT_DROPPED_TYPE = Lp("已去掉", "Removed");
 const REPORT_QUALITY_SCOPE_EXCLUDED_TEXT = Lp("数据质量部分按计入分析的行算，不受筛选影响。", "The data quality part uses the rows in analysis; filters do not change it.");
+// v4.1.0 ① (spec 1.2): the same two with a change of the table (a report without one keeps the words above).
+const REPORT_QUALITY_SCOPE_EDITED_TEXT = Lp("数据质量部分按“数据”里改过的表算，不受筛选影响。", "The data quality part uses the table as changed in Data; filters do not change it.");
+const REPORT_QUALITY_SCOPE_EDITED_EXCLUDED_TEXT = Lp("数据质量部分按“数据”里改过的表、计入分析的行算，不受筛选影响。", "The data quality part uses the table as changed in Data, rows in analysis only; filters do not change it.");
 
 const REPORT_NO_CUSTOM_ANALYSIS = Lp("当前没有可导出的自定义分组分析结果。", "There is no breakdown by group to export yet.");
 
@@ -1775,7 +1778,9 @@ function buildHtmlReport(reportData, chartImages = []) {
       ? buildHtmlReportTable(Lpick(REPORT_FILTER_HEADERS), reportData.filters.map((item) => [item.field, item.description]), Lpick(REPORT_NO_FILTER_TEXT))
       : `<p>${escapeHtml(noFilterText)}</p>`}${exclusionsText ? `
     <p>${escapeHtml(exclusionsText)}</p>` : ""}
-    <p>${escapeHtml(Lpick(excludedScope ? REPORT_QUALITY_SCOPE_EXCLUDED_TEXT : REPORT_QUALITY_SCOPE_TEXT))}</p>
+    <p>${escapeHtml(Lpick(reportData.edits && reportData.edits.count
+      ? (excludedScope ? REPORT_QUALITY_SCOPE_EDITED_EXCLUDED_TEXT : REPORT_QUALITY_SCOPE_EDITED_TEXT)
+      : (excludedScope ? REPORT_QUALITY_SCOPE_EXCLUDED_TEXT : REPORT_QUALITY_SCOPE_TEXT)))}</p>
   </section>
   <section>
     <h2>${L("字段类型结果", "Column types")}</h2>

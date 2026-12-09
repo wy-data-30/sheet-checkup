@@ -1,7 +1,7 @@
 // 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
 // The eight modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "dataSection", "schemaSection", "qualitySection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];
+const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "schemaSection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];
 
 ensureDomElementsPresent();
 
@@ -302,6 +302,7 @@ dom.dataColumnMenu.addEventListener("keydown", handleDataColumnMenuKeydown);
 window.addEventListener("pointerdown", handleDataColumnMenuOutside);
 
 dom.dataJumpDropColumn.addEventListener("click", dropDataJumpColumn);
+dom.dataJumpDeleteRow.addEventListener("click", deleteDataJumpRow);
 
 // v4.0.0 ⑦: 重新体检 on the strip.
 dom.dataRecheckButton.addEventListener("click", handleDataRecheckClick);

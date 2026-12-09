@@ -74,7 +74,7 @@ function languageSwitchLabel() {
 // English for the static text of index.html: data-i18n="key" (the text) and
 // data-i18n-attr="attribute=key …" (attributes). The Chinese stays in index.html.
 const I18N_EN = Object.freeze({
-  "page.title": "Sheet Checkup | Check CSV and Excel files for data problems",
+  "page.title": "Sheet Checkup | Find and fix problems in CSV and Excel files",
   "skip": "Skip to main content",
   "sidebar.toggle": "File and columns",
   "brand.label": "Sheet Checkup home",
@@ -102,8 +102,8 @@ const I18N_EN = Object.freeze({
   "leave.continue": "Discard and continue",
   "leave.cancel": "Cancel",
   "privacy.sidebar": "Your file is processed only in this browser on this computer and is never uploaded.",
-  "hero.title": "Upload a file for a checkup",
-  "hero.description": "Nothing to install. Your file never leaves this computer.",
+  "hero.title": "Clean up your spreadsheet",
+  "hero.description": "Find the problems, fix them, export a clean table. Nothing to install; your file never leaves this computer.",
   "upload.title": "Drop a file here",
   "upload.limits": "CSV, XLSX or XLS, up to 25 MB, 100,000 rows and 200 columns",
   "upload.choose": "Choose a file",
@@ -122,7 +122,7 @@ const I18N_EN = Object.freeze({
   "sheetSwitch.toggle": "Change worksheet",
   "sheetSwitch.list": "Worksheets in this file",
   "sheetSwitch.note": "Switching analyzes that worksheet from scratch: the filter, excluded rows, cells treated as blank and column types you changed here are not kept.",
-  "sample.title": "What it checks for",
+  "sample.title": "What it finds, and what you can fix it to",
   "sample.note": "A few rows of the sample data",
   "sample.tableWrap": "A few rows of the sample data, scrolls sideways",
   "sample.row": "#",
@@ -141,7 +141,12 @@ const I18N_EN = Object.freeze({
   "sample.notePlaceholder": "May mean blank; not recognized as a number",
   "sample.total": "Total",
   "sample.noteTotal": "A total row mixed in with the data",
-  "workspace.title": "Analysis workspace",
+  "sample.fixedTo": "Can be fixed to",
+  "sample.fixSouth": "South",
+  "sample.fixDate": "2025-02-18",
+  "sample.fixDelete": "Delete this row",
+  "sample.fixBlank": "(blank) or fill in the amount",
+  "workspace.title": "Workspace",
   "scope.label": "In analysis: ",
   "scope.none": "No data loaded yet",
   "scope.clear": "Clear filters",
@@ -192,6 +197,8 @@ const I18N_EN = Object.freeze({
   "quality.title": "Blanks, duplicates and other issues",
   "quality.aside": "Always based on the imported data; filters do not change it",
   "quality.asideExcluded": "Based on the rows in analysis; filters do not change it",
+  "quality.asideEdited": "Based on the table as changed in Data; filters do not change it",
+  "quality.asideEditedExcluded": "Based on the table as changed in Data, rows in analysis only; filters do not change it",
   "quality.totals": "Possible total or subtotal rows",
   "quality.totalsNote": "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.",
   "quality.formulaNote": "The formulas in these cells returned an error; they are treated as blank (and counted as blanks). Rows that are all errors are not imported and are not listed here.",
@@ -445,6 +452,11 @@ const FORMULA_ERROR_NOTE = Lp(
 );
 
 // English rows and their numbers: "row 44", "rows 5, 8, 10", "rows 1, 2, 3, 4, 5 and more".
+// v4.1.0 ① (V9): the first rows of a quality category, each a button (HTML, already escaped).
+function formatQualityLineButtons(buttons, more) {
+  return L(`第 ${buttons.join("、")} 行${more ? "等" : ""}`, `${buttons.length === 1 && !more ? "Row" : "Rows"} ${buttons.join(", ")}${more ? " and more" : ""}`);
+}
+
 function formatEnglishRows(lines, more = false) {
   return `${lines.length === 1 && !more ? "row" : "rows"} ${lines.join(", ")}${more ? " and more" : ""}`;
 }
@@ -717,8 +729,8 @@ function formatDataPageInfo(page, pageCount, rowCount) {
 // are not exported. excludedCount: the rows left out and not deleted.
 function formatDataAreaNote(rowCount, excludedCount, deletedCount = 0) {
   return L(
-    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改，筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
-    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
+    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改；点行号可以删除这一行，点列名可以去掉这一列。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
+    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; click a row number to delete the row, or a column name to remove the column. Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
   );
 }
 
@@ -732,11 +744,6 @@ function formatDataRowNotFound(line) {
 // v3.5.0 commit 4: a file row as a button that goes to it in the 数据 module.
 function formatDataRowButton(line) {
   return L(`在数据里看第 ${line} 行`, `Show row ${line} in the data`);
-}
-
-// A card's second button, for a screen reader (the button itself says 查看).
-function formatCheckupOpenLabel(kind) {
-  return L(`查看：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `View: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
 }
 
 function formatDataRowNumberNeeded() {
@@ -921,6 +928,8 @@ function formatDataRowMenuLabel(line) {
 
 // v4.0.0 ⑥ (spec 5.1 去掉列, 3.3): a column name's menu, and the bar of 整列为空 / 整列只有一个值.
 const DATA_COLUMN_DROP = Lp("去掉这一列", "Remove this column");
+// v4.1.0 ① (spec 1.3): on the bar of a whole-row place.
+const DATA_JUMP_DELETE_ROW = Lp("删除这一行", "Delete this row");
 const DATA_COLUMN_RESTORE = Lp("恢复这一列", "Restore this column");
 const DATA_COLUMN_DROP_NOTE = Lp(
   "导出时不要；分析里当作“忽略”；整行重复仍按所有列判断。",
@@ -1361,19 +1370,18 @@ function formatCheckupColumns(count) {
   return L(`只有 ${formatInteger(count)} 列`, `${enCount(count, "column", "columns")} only`);
 }
 
-function formatCheckupViewRows(count) {
-  return count === 1 ? L("查看这一行", "View this row") : L(`查看这 ${formatInteger(count)} 行`, `View these ${formatInteger(count)} rows`);
+// v4.1.0 ① (spec 1.1): a card's left button, which opens the 数据 module at its places. one: the card
+// has a single place (a cell, or a row for the kinds of whole rows).
+const CHECKUP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
+
+function formatCheckupOneByOne(kind, one) {
+  if (one) return CHECKUP_ROW_KINDS.has(kind) ? L("去看这一行", "View this row") : L("去改这一格", "Fix this cell");
+  return kind === "parseWarnings" ? L("逐个看", "View one by one") : L("逐个改", "Fix one by one");
 }
 
-// 查看 (R12): view = { mode: "rows", count } | { mode: "field", field } | { mode: "fields", field, count }
-// | { mode: "generic" }; see checkupViewAction() (app.js).
-function formatCheckupView(view) {
-  switch (view.mode) {
-    case "rows": return formatCheckupViewRows(view.count);
-    case "field": return L(`查看「${view.field}」`, `View “${view.field}”`);
-    case "fields": return L(`查看「${view.field}」等 ${formatInteger(view.count)} 列`, `View ${formatInteger(view.count)} columns, starting with “${view.field}”`);
-    default: return L("查看这些行", "View these rows");
-  }
+// The left button for a screen reader: its words and the card's kind.
+function formatCheckupOneByOneLabel(kind, one) {
+  return L(`${formatCheckupOneByOne(kind, one)}：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `${formatCheckupOneByOne(kind, one)}: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
 }
 
 function formatCheckupExclude(count) {
@@ -1592,6 +1600,12 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
 });
 
 // The tag of each kind of finding.
+// v4.1.0 ① (spec 1.1): after the gray kind, where the finding goes; 值得核对 is to be checked.
+const CHECKUP_FINDING_GO = Object.freeze({
+  fix: Lp("去处理", "Fix"),
+  check: Lp("去核对", "Check")
+});
+
 const CHECKUP_FINDING_TAG_OF = Object.freeze({
   idDuplicate: "ids", emptyColumns: "blanks", blanks: "blanks", maybe: "check", outliers: "check",
   labelMismatch: "check", constant: "check", numericLooking: "check", unitConflict: "check"

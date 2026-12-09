@@ -670,6 +670,12 @@ body.is-loading .file-button {
   white-space: nowrap;
 }
 
+/* v4.1.0 ① (spec 1.5): what it can be fixed to. */
+.sample-preview-table td.sample-fix {
+  color: var(--primary);
+  white-space: nowrap;
+}
+
 .sample-preview-table td.mark-note[class*="mark-"]:not(:empty)::before {
   display: inline-block;
   width: 8px;
@@ -1749,7 +1755,19 @@ body.has-results .app-sidebar {
   white-space: nowrap;
 }
 
-.checkup-finding-tag::after {
+/* v4.1.0 ① (spec 1.1): where the finding goes, in blue, after the gray kind; the chevron is after it. */
+.checkup-finding-go {
+  flex: none;
+  color: var(--primary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.checkup-finding-tag + .checkup-finding-go {
+  margin-left: -6px;
+}
+
+.checkup-finding-go::after {
   display: inline-block;
   width: 6px;
   height: 6px;
@@ -2122,7 +2140,8 @@ body.has-results .app-sidebar {
 }
 
 .checkup-cards button.checkup-sample-line,
-.data-row-button {
+.data-row-button,
+.problem-line-button {
   min-height: 24px;
   padding: 0 4px;
   border: 0;
@@ -2137,14 +2156,21 @@ body.has-results .app-sidebar {
   font-weight: 400;
 }
 
-.data-row-button {
+.data-row-button,
+.problem-line-button {
   font-size: 13px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
+.problem-lines {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 .checkup-cards button.checkup-sample-line:hover,
-.data-row-button:hover {
+.data-row-button:hover,
+.problem-line-button:hover {
   background: rgba(0, 104, 224, 0.08);
   color: var(--primary);
 }
@@ -2548,6 +2574,22 @@ body.has-results .app-sidebar {
 .data-table tbody td.data-line:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
+}
+
+/* v4.1.0 ① (spec 1.3): a row number shows it opens a menu when pointed at or focused; a column name
+   always does. Not read out (the cells say so already). */
+.data-table tbody td.data-line:hover::after,
+.data-table tbody td.data-line:focus-visible::after {
+  content: "⋯" / "";
+  margin-left: 4px;
+  color: var(--text-secondary);
+}
+
+.data-table thead th:not(.data-line-head):not(.is-dropped)::after {
+  content: "▾" / "";
+  margin-left: 4px;
+  color: #c7c7cc;
+  font-size: 12px;
 }
 
 /* v4.0.0 ⑥: a removed column stays in its place, its cells striped light gray, its name struck through;
@@ -4630,13 +4672,15 @@ select:focus-visible,
   }
 
   .sample-preview-table td.mark-note,
-  .sample-preview-table th:last-child {
+  .sample-preview-table td.sample-fix,
+  .sample-preview-table th:nth-last-child(-n + 2) {
     grid-column: 1 / -1;
     padding-top: 0;
     white-space: normal;
   }
 
-  .sample-preview-table td.mark-note:empty {
+  .sample-preview-table td.mark-note:empty,
+  .sample-preview-table td.sample-fix:empty {
     display: none;
   }
 
@@ -4811,6 +4855,21 @@ select:focus-visible,
   .standardized-export-actions,
   .report-actions,
   .app-footer {
+    display: none !important;
+  }
+
+  /* v4.1.0 ① (spec 5): the buttons of the data area, the cards and the quality page are not printed;
+     the row numbers (buttons too) are. */
+  .data-go-to,
+  .data-recheck,
+  .data-jump,
+  .data-row-menu,
+  .row-pager-buttons,
+  .checkup-card-foot,
+  .checkup-action,
+  .checkup-finding-go,
+  .problem-view-button,
+  .row-exclusion-button {
     display: none !important;
   }
 

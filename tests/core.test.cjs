@@ -215,8 +215,8 @@ assert.match(source, /fetch\(`examples\/\$\{sampleName\}`\)/);
 assert.match(source, /const sampleName = L\("sample-orders\.csv", "sample-orders-en\.csv"\);/);
 const resultSectionOrder = [
   "overviewSection",
-  "schemaSection",
   "qualitySection",
+  "schemaSection",
   "filterSection",
   "statisticsSection",
   "chartsSection",
@@ -231,7 +231,7 @@ assert.match(htmlSource, /id="globalFilterSummary"/);
 assert.match(htmlSource, /id="globalClearFilters"/);
 assert.match(htmlSource, /href="#exportSection"/);
 assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);
-assert.match(htmlSource, /<title>表格体检 \| 检查 CSV、Excel 表格的数据问题<\/title>/);
+assert.match(htmlSource, /<title>表格体检 \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
 // v3.0.0 look2: the top bar shows the name only; the footer only the GitHub link.
 const coreHeaderHtml = htmlSource.slice(htmlSource.indexOf('<header class="app-header">'), htmlSource.indexOf("</header>"));
 assert.match(coreHeaderHtml, /<strong>表格体检<\/strong>/);

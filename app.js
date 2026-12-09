@@ -306,6 +306,7 @@ const dom = {
   dataRecheckButton: document.getElementById("dataRecheckButton"),
   dataRecheckMessage: document.getElementById("dataRecheckMessage"),
   dataJumpDropColumn: document.getElementById("dataJumpDropColumn"),
+  dataJumpDeleteRow: document.getElementById("dataJumpDeleteRow"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
   dataJumpKind: document.getElementById("dataJumpKind"),
@@ -369,6 +370,8 @@ const dom = {
   qualityScopeNote: document.getElementById("qualityScopeNote"),
   qualityAside: document.getElementById("qualityAside"),
   qualityAsideExcluded: document.getElementById("qualityAsideExcluded"),
+  qualityAsideEdited: document.getElementById("qualityAsideEdited"),
+  qualityAsideEditedExcluded: document.getElementById("qualityAsideEditedExcluded"),
   duplicateExclusion: document.getElementById("duplicateExclusion"),
   duplicateExclusionText: document.getElementById("duplicateExclusionText"),
   duplicateExclusionAction: document.getElementById("duplicateExclusionAction"),
@@ -1734,13 +1737,19 @@ function buildCheckupCards() {
     if (action.type === "exclude") label = card.kind === "suspectedTotal" ? formatCheckupExcludeTotals(action.count) : formatCheckupExclude(action.count);
     else if (action.type === "treat") label = formatCheckupTreat(action.count);
     else if (action.type === "standardize") label = Lpick(CHECKUP_STANDARDIZE_ACTION);
-    else label = formatCheckupView(action.view);
+    // v4.1.0 ① (spec 1.1): a card whose action is to go to its places says 逐个改 (or its one place).
+    else label = formatCheckupOneByOne(card.kind, checkupHasOnePlace(card.kind));
     const samples = card.samples.map((sample) => ({
       line: sample.line,
       text: sample.form === "columns" ? formatCheckupColumns(sample.value) : sample.form === "visible" ? formatVisibleText(sample.value) : sample.value
     }));
     return { kind: card.kind, rows: card.rows, others: card.others, affects: card.affects, samples, detail: sentence, action: { type: action.type, category: action.category, label } };
   });
+}
+
+// v4.1.0 ①: whether a card's kind has a single place (a cell, or a row), from the checkup's cells.
+function checkupHasOnePlace(kind) {
+  return state.checkupSummary?.kinds.find((item) => item.kind === kind)?.cells.length === 1;
 }
 
 // A sample's text: escaped, each shown space (␣) as a light element of its own, as on the boards.
@@ -1758,7 +1767,8 @@ function renderCheckupCards(summary) {
       `${sample.line !== null ? `<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="${card.kind}" data-checkup-sample="${sample.position}" aria-label="${escapeHtml(formatDataRowButton(formatInteger(sample.line)))}">${escapeHtml(formatInteger(sample.line))}</button>` : ""}${sample.text !== "" ? `<span class="checkup-sample">${checkupSampleHtml(sample.text)}</span>` : ""}`
     )).join("");
     const action = card.action;
-    const label = action.type === "view" ? ` aria-label="${escapeHtml(formatProblemViewLabel(action.category))}"` : "";
+    const one = checkupHasOnePlace(card.kind);
+    const label = action.type === "view" ? ` aria-label="${escapeHtml(formatCheckupOneByOneLabel(card.kind, one))}"` : "";
     return `<article id="checkupCard-${card.kind}" class="checkup-card" data-kind="${card.kind}">`
       + '<div class="checkup-card-body">'
       + `<div class="checkup-card-head"><span class="checkup-card-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${CHECKUP_ICON_PATHS[card.kind]}</svg></span>`
@@ -1769,8 +1779,8 @@ function renderCheckupCards(summary) {
       + `<p class="checkup-detail">${escapeHtml(card.detail)}</p>`
       + (card.others ? `<p class="checkup-others">${escapeHtml(formatCheckupOthers(card.others))}</p>` : "")
       + "</div>"
-      // v3.5.0: a card whose own action is something else has a 查看 of its own, to the left.
-      + (action.type === "view" ? "" : `<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${card.kind}" aria-label="${escapeHtml(formatCheckupOpenLabel(card.kind))}">${escapeHtml(Lpick(VIEW_LABEL))}</button>`)
+      // v3.5.0: a card whose own action is something else has a 查看 of its own, to the left (v4.1.0 ①: 逐个改).
+      + (action.type === "view" ? "" : `<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${card.kind}" aria-label="${escapeHtml(formatCheckupOneByOneLabel(card.kind, one))}">${escapeHtml(formatCheckupOneByOne(card.kind, one))}</button>`)
       + `<button class="checkup-action" type="button" data-checkup-action="${action.type}" data-checkup-kind="${card.kind}"${label}>${escapeHtml(action.label)}</button>`
       + (action.type === "view" ? "" : "</div>")
       + "</article>";
@@ -1906,7 +1916,9 @@ function renderCheckupOthers(summary) {
     const { title, note } = CHECKUP_FINDING_WORDS[finding.kind](finding);
     return `<button type="button" class="checkup-finding" data-checkup-finding="${position}"><b class="checkup-finding-title">${escapeHtml(title)}</b>`
       + `<span class="checkup-finding-note">${escapeHtml(note)}</span>`
-      + `<span class="checkup-finding-tag">${escapeHtml(Lpick(CHECKUP_FINDING_TAGS[CHECKUP_FINDING_TAG_OF[finding.kind]]))}</span></button>`;
+      + `<span class="checkup-finding-tag">${escapeHtml(Lpick(CHECKUP_FINDING_TAGS[CHECKUP_FINDING_TAG_OF[finding.kind]]))}</span>`
+      // v4.1.0 ① (spec 1.1): where it goes, in blue.
+      + `<span class="checkup-finding-go">${escapeHtml(Lpick(CHECKUP_FINDING_GO[CHECKUP_FINDING_TAG_OF[finding.kind] === "check" ? "check" : "fix"]))}</span></button>`;
   }).join("");
 }
 
@@ -3255,6 +3267,24 @@ function dropDataJumpColumn() {
   return step;
 }
 
+// v4.1.0 ① (spec 1.3): the bar's 删除这一行, one step as the row menu's (source typed); the bar goes on
+// with the places left. Refused while column drafts wait, with the words of the refusal.
+function deleteDataJumpRow() {
+  const jump = state.dataJump;
+  const item = jump && jump.items[jump.position];
+  if (!item || !DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump))) return null;
+  finishDataCellEdit();
+  setDataJumpMessage("");
+  const step = applyTableStep({ kind: "deleteRows", rows: [item.index] });
+  if (!step) {
+    if (hasFieldConfigDraftChanges()) setDataJumpMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    return null;
+  }
+  // The step's own refresh draws the bar again (the row deleted: no button), as after the row menu.
+  renderDataArea();
+  return step;
+}
+
 // ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
 // The kinds whose place is a whole row.
 const DATA_JUMP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
@@ -3435,6 +3465,10 @@ function renderDataJump() {
   const offersDrop = columnCount > 0 && DATA_JUMP_DROP_KINDS.has(kind);
   dom.dataJumpDropColumn.classList.toggle("hidden", !offersDrop);
   dom.dataJumpDropColumn.textContent = offersDrop ? Lpick(DATA_COLUMN_DROP) : "";
+  // v4.1.0 ① (spec 1.3): 删除这一行 on a whole-row place (a total, a repeated row, a reading issue) not deleted.
+  const offersDelete = Boolean(item) && DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump)) && !getCurrentTable().isDeleted(item.index);
+  dom.dataJumpDeleteRow.classList.toggle("hidden", !offersDelete);
+  dom.dataJumpDeleteRow.textContent = offersDelete ? Lpick(DATA_JUMP_DELETE_ROW) : "";
   if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
   const whole = jump && jump.finding ? DATA_JUMP_WHOLE_FINDING : DATA_JUMP_WHOLE_CARD;
@@ -4869,6 +4903,7 @@ function renderQuality() {
         <th class="num">${L("空值数量", "Blanks")}</th>
         <th class="num">${L("空值占比", "Blank share")}</th>
         <th class="num">${L("认不出", "Unrecognized")}</th>
+        <th>${L("在哪些行", "Rows")}</th>
         <th>${L("查看", "View")}</th>
       </tr>
     </thead>
@@ -4880,6 +4915,7 @@ function renderQuality() {
           <td class="num">${formatInteger(profile.missingCount)}</td>
           <td class="num">${formatPercent(profile.missingRate)}</td>
           <td class="num${profile.conversionFailureCount ? " cell-warning" : ""}">${escapeHtml(formatConversionFailures(profile.conversionFailureCount, profile.conversionFailureSamples, formatInteger(profile.conversionFailureCount)))}</td>
+          <td class="problem-lines">${problemLinesCell({ kind: "missing", field: profile.field })}</td>
           <td>${problemViewCell([
             problemViewButton({ kind: "missing", field: profile.field }, L("空值", "Blanks")),
             problemViewButton({ kind: "conversion", field: profile.field }, L("认不出", "Unrecognized"))
@@ -4903,6 +4939,7 @@ function renderQuality() {
         <th class="num">${L("偏大或偏小的个数", "High or low values")}</th>
         <th class="num">${L("下界", "Lower bound")}</th>
         <th class="num">${L("上界", "Upper bound")}</th>
+        <th>${L("在哪些行", "Rows")}</th>
         <th>${L("查看", "View")}</th>
       </tr>
     </thead>
@@ -4913,6 +4950,7 @@ function renderQuality() {
           <td class="num">${formatInteger(stat.outlierCount)}</td>
           <td class="num">${formatFieldNumber(stat.field, stat.lowerBound)}</td>
           <td class="num">${formatFieldNumber(stat.field, stat.upperBound)}</td>
+          <td class="problem-lines">${problemLinesCell({ kind: "outlier", field: stat.field })}</td>
           <td>${problemViewCell([problemViewButton({ kind: "outlier", field: stat.field }, Lpick(VIEW_LABEL))])}</td>
         </tr>
       `).join("")}
@@ -4933,6 +4971,27 @@ function problemViewButton(category, text) {
   const index = state.problemCategories.findIndex((item) => isSameProblemCategory(item, category));
   if (index < 0) return "";
   return `<button type="button" class="secondary-button problem-view-button" data-problem-index="${index}" aria-label="${escapeHtml(formatProblemViewLabel(state.problemCategories[index]))}">${escapeHtml(text)}</button>`;
+}
+
+// v4.1.0 ① (V9): the first rows of a category of state.problemCategories, as buttons that open the 数据
+// module there (第 30、61、122 行等), or "" when the category has nothing to show. The rows are the
+// category's own (listProblemRows()'s), read from what the import keeps (listProblemFirstRows()).
+const QUALITY_LINE_LIMIT = 3;
+
+function problemLinesHtml(category) {
+  const position = state.problemCategories.findIndex((item) => isSameProblemCategory(item, category));
+  const first = position < 0 ? null : listProblemFirstRows(category, QUALITY_LINE_LIMIT);
+  if (!first || !first.indexes.length) return "";
+  const buttons = first.indexes.filter((index) => getSourceRowNumber(state.rows[index]) !== null).map((index) => {
+    const text = formatInteger(getSourceRowNumber(state.rows[index]));
+    return `<button type="button" class="problem-line-button" data-problem-line="${position}" data-data-row="${index}" aria-label="${escapeHtml(formatDataRowButton(text))}">${escapeHtml(text)}</button>`;
+  });
+  return buttons.length ? formatQualityLineButtons(buttons, first.more) : "";
+}
+
+// A 在哪些行 cell: the rows, or the 查看 column's short note so the cell is never empty.
+function problemLinesCell(category) {
+  return problemLinesHtml(category) || `<span class="problem-view-none">${L("无", "None")}</span>`;
 }
 
 // The content of a 查看 cell: its buttons, or a short note so the cell is never empty.
@@ -5051,8 +5110,12 @@ function renderExclusionControls() {
   const note = formatQualityExcludedScope(excludedCount, lines, deletedCount, deletedLines);
   dom.qualityScopeNote.textContent = note;
   dom.qualityScopeNote.classList.toggle("hidden", !note);
-  dom.qualityAside.classList.toggle("hidden", Boolean(note));
-  dom.qualityAsideExcluded.classList.toggle("hidden", !note);
+  // v4.1.0 ① (spec 1.2): with a change, the table changed in 数据 (no change: the words of v4.0.0).
+  const edited = describeCheckedTableChanges().count > 0;
+  dom.qualityAside.classList.toggle("hidden", Boolean(note) || edited);
+  dom.qualityAsideExcluded.classList.toggle("hidden", !note || edited);
+  dom.qualityAsideEdited.classList.toggle("hidden", Boolean(note) || !edited);
+  dom.qualityAsideEditedExcluded.classList.toggle("hidden", !note || !edited);
   renderSuspectedTotalDetails();
   const duplicateExcluded = state.exclusionSourceRows === state.rows ? state.excludedRows.duplicateRows.length : 0;
   dom.duplicateExclusion.classList.toggle("hidden", !state.duplicateRows);
@@ -5130,6 +5193,13 @@ function renderFormulaErrorDetails() {
 
 // Delegated click handler of #qualitySection for the 查看 buttons, bound in script.js.
 function handleProblemViewClick(event) {
+  // v4.1.0 ① (V9): a row of 在哪些行 opens the 数据 module at that row, with its category.
+  const line = event.target.closest("button[data-problem-line]");
+  if (line && line.dataset.problemLine !== undefined) {
+    const category = state.problemCategories[Number(line.dataset.problemLine)];
+    if (category) openDataJump({ category, index: Number(line.dataset.dataRow) });
+    return;
+  }
   const button = event.target.closest("button[data-problem-index]");
   if (!button) return;
   const category = state.problemCategories[Number(button.dataset.problemIndex)];
@@ -5333,12 +5403,18 @@ function refreshProblemView() {
 // button: every row looks the same. They come before the early return of renderQuality().
 function renderFormatConsistencySections() {
   renderRowNoteSection(dom.dateStyleSection, dom.dateStyleDetails, qualityOf("dateStyles").map((item) => (
-    `${escapeHtml(formatDateStyleLine(item))} ${problemViewButton({ kind: "dateStyle", field: item.field }, Lpick(VIEW_LABEL))}`
+    `${escapeHtml(formatDateStyleLine(item))} ${qualityLineRows({ kind: "dateStyle", field: item.field })}${problemViewButton({ kind: "dateStyle", field: item.field }, Lpick(VIEW_LABEL))}`
   )));
   renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, qualityOf("constantFields").map(formatConstantField));
   renderRowNoteSection(dom.lookAlikeSection, dom.lookAlikeDetails, qualityOf("lookAlikes").map((item) => (
-    `${escapeHtml(formatLookAlikeLine(item))} ${problemViewButton({ kind: "lookAlike", field: item.field }, Lpick(VIEW_LABEL))}`
+    `${escapeHtml(formatLookAlikeLine(item))} ${qualityLineRows({ kind: "lookAlike", field: item.field })}${problemViewButton({ kind: "lookAlike", field: item.field }, Lpick(VIEW_LABEL))}`
   )));
+}
+
+// v4.1.0 ① (V9): a line's rows, before its 查看.
+function qualityLineRows(category) {
+  const html = problemLinesHtml(category);
+  return html ? `<span class="problem-lines">${html}</span> ` : "";
 }
 
 // "按单位读取的数字" and "疑似数值列": one line per field, the whole subsection
@@ -6178,6 +6254,8 @@ function resetAnalysisState() {
   dom.qualityScopeNote.classList.add("hidden");
   dom.qualityAside.classList.remove("hidden");
   dom.qualityAsideExcluded.classList.add("hidden");
+  dom.qualityAsideEdited.classList.add("hidden");
+  dom.qualityAsideEditedExcluded.classList.add("hidden");
   dom.duplicateExclusion.classList.add("hidden");
   dom.duplicateExclusionText.textContent = "";
   dom.duplicateExclusionAction.innerHTML = "";
