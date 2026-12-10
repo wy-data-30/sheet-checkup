@@ -175,9 +175,10 @@ function buildProblemRowsCsvHeaders(fields) {
 // warning without an imported row).
 function buildProblemRowsCsvContent(list, fields) {
   // v3.4.1: the lists hold no left-out row (they count the rows in analysis), so no note says
-  // （不计入分析） any more (v3.1.0 added it).
+  // （不计入分析） any more (v3.1.0 added it). v4.1.0 ②a: the rows as the page shows them.
+  const shown = getDisplayRows(state.rows);
   return buildCsvTableContent(buildProblemRowsCsvHeaders(fields), list.items.map((item) => {
-    const row = item.index === null ? null : state.rows[item.index];
+    const row = item.index === null ? null : shown[item.index];
     return [item.line ?? "", item.note || "", ...fields.map((field) => readCsvExportCell(row, field))];
   }));
 }

@@ -889,12 +889,38 @@ function formatFieldConfigDraftRefusal(action) {
 }
 
 // The line over the 数据 table: “「金额」现在按数字读了。”
-function formatDataReadingChanged({ field, typeKey }) {
+// v4.1.0 ②a (spec 6.6): after deleting or restoring rows, or undoing or redoing that, the cause comes
+// first: “删掉第 6 行以后，「门店」按文字读了。” cause: { how, kind, rows, lines } or null.
+function formatDataReadingChanged({ field, typeKey }, cause = null) {
+  if (cause) {
+    const said = formatDataReadingCause(cause);
+    if (typeKey === "numeric") return L(`${said}「${field}」按数字读了。`, `${said}“${field}” reads as numbers.`);
+    if (typeKey === "date") return L(`${said}「${field}」按日期读了。`, `${said}“${field}” reads as dates.`);
+    if (typeKey === "category") return L(`${said}「${field}」按文字读了。`, `${said}“${field}” reads as text.`);
+    if (typeKey === "id") return L(`${said}「${field}」是 ID 列了。`, `${said}“${field}” is an ID column.`);
+    return L(`${said}「${field}」不参与分析了。`, `${said}“${field}” is no longer analyzed.`);
+  }
   if (typeKey === "numeric") return L(`「${field}」现在按数字读了。`, `“${field}” is now read as numbers.`);
   if (typeKey === "date") return L(`「${field}」现在按日期读了。`, `“${field}” is now read as dates.`);
   if (typeKey === "category") return L(`「${field}」现在按文字读了。`, `“${field}” is now read as text.`);
   if (typeKey === "id") return L(`「${field}」现在是 ID 列了。`, `“${field}” is now an ID column.`);
   return L(`「${field}」现在不参与分析了。`, `“${field}” is no longer analyzed.`);
+}
+
+// The cause of a reading changed: 删掉第 6 行以后， / 删掉 4 行以后， / 恢复第 6 行以后， / 撤销以后， / 重做以后，.
+function formatDataReadingCause({ how, kind, lines }) {
+  if (how === "undo") return L("撤销以后，", "After undoing, ");
+  if (how === "redo") return L("重做以后，", "After redoing, ");
+  const line = lines.length === 1 ? lines[0] : null;
+  const one = line !== null && line !== undefined;
+  if (kind === "deleteRows") {
+    return one
+      ? L(`删掉第 ${formatInteger(line)} 行以后，`, `After deleting row ${formatInteger(line)}, `)
+      : L(`删掉 ${formatInteger(lines.length)} 行以后，`, `After deleting ${enCount(lines.length, "row", "rows")}, `);
+  }
+  return one
+    ? L(`恢复第 ${formatInteger(line)} 行以后，`, `After restoring row ${formatInteger(line)}, `)
+    : L(`恢复 ${formatInteger(lines.length)} 行以后，`, `After restoring ${enCount(lines.length, "row", "rows")}, `);
 }
 
 // After 仍要计入: “已恢复计入 1 行疑似合计行，参与分析的行 297 → 298。”
@@ -917,8 +943,8 @@ const DATA_AREA_DROPPED_TAG = Lp("已去掉", "Removed");
 const DATA_ROW_DELETE = Lp("删除这一行", "Delete this row");
 const DATA_ROW_RESTORE = Lp("恢复这一行", "Restore this row");
 const DATA_ROW_DELETE_NOTE = Lp(
-  "导出时不要，分析里也不算；随时能恢复。删掉的行还会参与判断每一列是什么类型。",
-  "Left out of the export and the analysis; you can restore it at any time. A deleted row still counts when the type of each column is worked out."
+  "导出时不要，分析里也不算；随时能恢复。",
+  "Left out of the export and the analysis; you can restore it at any time."
 );
 
 // The row menu's name, for a screen reader.

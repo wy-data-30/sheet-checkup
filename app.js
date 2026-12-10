@@ -19,7 +19,7 @@ const state = {
   // after }, or null.
   lastExclusion: null,
   // v4.0.0: the editing layer (edits.js). baseRows: the rows as imported, never changed; state.rows is
-  // the edited table. cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
+  // the edited table the checks read (v4.1.0 ②a: a deleted row is a blank stand-in there). cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
   // differ from the import); deletedRows, droppedFields: Sets; userExcluded: the rows the user asked to
   // leave out, by kind; editSteps / editPosition: the steps and how many are in effect (editStepSerial
   // numbers them); dataVersion / columnVersions: +1 per step, undo or redo; baseDateOrders: each date
@@ -45,6 +45,8 @@ const state = {
   sourceHasFormulaErrors: false,
   dateCellFields: new Set(),
   excludedAgain: null,
+  // v4.1.0 ②a: getDisplayRows()'s copies, by the array they come from (resetEditState() renews it).
+  displayRowsCache: new WeakMap(),
   // v4.0.0 ③: the 数据 module's selected cell and open editor, the line over its table (what the last
   // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
   dataCell: null,
@@ -1540,17 +1542,19 @@ function checkupKeysInRowOrder(cells, runs) {
 // number is shown, so it can open the 数据 module there, else null.
 function buildCheckupCardData(summary) {
   if (!summary) return null;
+  // v4.1.0 ②a: the cells as the page shows them (the samples are of counted rows: the same objects).
+  const shown = getDisplayRows(state.rows);
   return summary.kinds.map((item) => {
     const card = { kind: item.kind, rows: item.rows.length, others: item.otherKindRows, affects: item.affectsStatistics, samples: [], places: [], detail: null, action: null };
     const placesOf = (cells) => cells.map(({ index, field }) => ({ index, field }));
     // The rows of this kind, as a set, for the two kinds that need one (a large kind need not build it).
     const counted = () => new Set(item.rows);
-    const text = (index, field) => ({ line: checkupLineOf(index), value: displayValue(state.rows[index][field]), form: "text" });
+    const text = (index, field) => ({ line: checkupLineOf(index), value: displayValue(shown[index][field]), form: "text" });
     switch (item.kind) {
       case "suspectedTotal": {
         const rows = counted();
         const total = state.suspectedTotals.find((entry) => rows.has(entry.index));
-        const row = state.rows[total.index];
+        const row = shown[total.index];
         const values = (total.matches[0]?.fields || []).slice(0, 2).map((field) => ({ line: null, value: displayValue(row[field]), form: "text" }));
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
         card.places = [{ index: total.index, field: null }, ...values.map(() => null)];
@@ -1572,7 +1576,7 @@ function buildCheckupCardData(summary) {
       }
       case "formulaError": {
         const byRow = item.cells.slice().sort((x, y) => x.index - y.index || state.fields.indexOf(x.field) - state.fields.indexOf(y.field));
-        card.samples = byRow.slice(0, 3).map((cell) => ({ line: checkupLineOf(cell.index), value: state.sourceFormulaErrors.get(state.rows[cell.index])?.[cell.field] || "", form: "text" }));
+        card.samples = byRow.slice(0, 3).map((cell) => ({ line: checkupLineOf(cell.index), value: state.sourceFormulaErrors.get(shown[cell.index])?.[cell.field] || "", form: "text" }));
         card.places = placesOf(byRow.slice(0, 3));
         card.detail = { fields: item.fields, cells: item.cells.length };
         card.action = checkupViewAction("formulaError", item.cells, card.rows);
@@ -1600,7 +1604,7 @@ function buildCheckupCardData(summary) {
             field: entry.field,
             count: entry.cells.length,
             date: getFieldProfile(entry.field)?.typeKey === "date",
-            example: displayValue(state.rows[(values(entry.cells, 1)[0] || entry.cells[0]).index][entry.field])
+            example: displayValue(shown[(values(entry.cells, 1)[0] || entry.cells[0]).index][entry.field])
           }))
         };
         card.action = checkupViewAction("conversion", item.cells, card.rows);
@@ -1663,7 +1667,7 @@ function buildCheckupCardData(summary) {
         break;
       }
       case "lookAlike": {
-        card.samples = item.cells.slice(0, 2).map((cell) => ({ line: checkupLineOf(cell.index), value: state.rows[cell.index][cell.field], form: "visible" }));
+        card.samples = item.cells.slice(0, 2).map((cell) => ({ line: checkupLineOf(cell.index), value: shown[cell.index][cell.field], form: "visible" }));
         card.places = placesOf(item.cells.slice(0, 2));
         const parts = item.fields.map((field) => {
           const summaryOfField = qualityOf("lookAlikes").find((entry) => entry.field === field);
@@ -1675,7 +1679,7 @@ function buildCheckupCardData(summary) {
             return { field, issue: group.reasons[0], example };
           }
           if (summaryOfField.edgeSpaceCount) {
-            const edges = item.cells.filter((cell) => cell.field === field).map((cell) => state.rows[cell.index][field]).filter((value) => typeof value === "string" && hasEdgeWhitespace(value));
+            const edges = item.cells.filter((cell) => cell.field === field).map((cell) => shown[cell.index][field]).filter((value) => typeof value === "string" && hasEdgeWhitespace(value));
             const start = edges.some((value) => value !== value.trimStart());
             const end = edges.some((value) => value !== value.trimEnd());
             return { field, issue: start && end ? "edgeBoth" : start ? "edgeStart" : "edgeEnd", example: "" };
@@ -1902,7 +1906,8 @@ function buildCheckupCheckedData(summary) {
     numeric: active.filter((profile) => profile.typeKey === "numeric").length,
     dates: active.filter((profile) => profile.typeKey === "date").map((profile) => ({
       field: profile.field,
-      sample: state.formatScans.dateStyles.get(profile.field)?.[0]?.sample ?? displayValue(profile.sampleValues?.[0] ?? "")
+      // v4.1.0 ②a (spec 6.4): the counted rows' sample, through the getter (contract 25).
+      sample: state.formatScans.dateStyles.get(profile.field)?.[0]?.sample ?? displayValue(getQualityProfile(profile.field)?.sampleValues?.[0] ?? "")
     }))
   };
 }
@@ -2791,7 +2796,9 @@ function handleDataJumpStepPointerDown() {
 function renderDataEditNotice() {
   const notice = state.dataEditNotice;
   const parts = [];
-  if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading))}</span>`));
+  // v4.1.0 ②a (spec 6.6): after deleting or restoring rows the sentence says so first (the stand-ins keep the file rows).
+  const cause = notice && notice.cause ? { ...notice.cause, lines: notice.cause.rows.map((index) => getSourceRowNumber(state.rows[index])) } : null;
+  if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
   if (notice && notice.again) {
     ["suspectedTotal", "duplicateRows"].forEach((kind) => {
       const rows = state.excludedAgain && state.excludedAgain[kind];
@@ -3439,7 +3446,7 @@ function dataJumpKind(jump) {
 // a question): from the category's own list, listed once per category and language, when shown.
 function dataJumpNote(jump, item) {
   const listed = jump.finding ? dataJumpFindingCategories(findDataJumpFinding(jump)) : state.problemCategories.filter((entry) => entry.kind === jump.cardKind);
-  const category = jump.category || listed.find((entry) => DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(state.rows[item.index][item.field]))));
+  const category = jump.category || listed.find((entry) => DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(getDisplayRows(state.rows)[item.index][item.field]))));
   if (!category) return "";
   if (!jump.notes) jump.notes = new Map();
   const id = JSON.stringify([category.kind, category.field, category.key]);
@@ -5282,8 +5289,9 @@ function renderProblemView() {
   // v3.4.1: the rows left out are not listed, so no note says （不计入分析）.
   dom.problemRowsExport.disabled = false;
   setProblemRowsTableShown(true);
+  const shown = getDisplayRows(state.rows);
   dom.problemRowsTable.innerHTML = buildRowTableHtml(state.fields, view.list.items.slice(start, end).map((item) => ({
-    row: item.index === null ? null : state.rows[item.index],
+    row: item.index === null ? null : shown[item.index],
     line: item.line,
     note: item.note,
     place: item.index,

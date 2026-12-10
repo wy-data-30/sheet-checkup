@@ -1,5 +1,6 @@
-// 改数据（v4.0.0）：导入的原样 state.baseRows（永不修改）→ 改过的表 state.rows。改动只经
-// applyTableStep() / undoTableStep() / redoTableStep()；数据区、导出、改动清单只经 getCurrentTable() 读。
+// 改数据（v4.0.0）：导入的原样 state.baseRows（永不修改）→ 检查用的表 state.rows（v4.1.0 ②a，D3 乙：删掉的行
+// 是空白替身）。改动只经 applyTableStep() / undoTableStep() / redoTableStep()；数据区、导出、改动清单只经
+// getCurrentTable() 读，那里删掉的行是原来的内容（getDisplayRows()）。
 
 // What applyTableStep() and the undo / redo refuse while column drafts wait (ensureFieldConfigurationApplied()).
 const DRAFT_ACTION_EDIT = Lp("改数据", "change the data");
@@ -37,6 +38,7 @@ function resetEditState() {
   state.dataRowMenuTaken = false;
   state.dataColumnMenu = null;
   state.dataColumnMenuTaken = false;
+  state.displayRowsCache = new WeakMap();
 }
 
 // On commit, after the profiles: the rows as imported, their reading warnings, whether the import
@@ -102,6 +104,31 @@ function buildEditedRow(index) {
   return row;
 }
 
+// v4.1.0 ②a (spec 6.4, D3 乙): the row of index in the table the checks read. A deleted row is a blank
+// stand-in: every field "", the imported row's file row, no formula errors, no date cells; so it takes no
+// part in the types, the totals or the scans. Every other row is buildEditedRow().
+function buildCheckedRow(index) {
+  if (!state.deletedRows.has(index)) return buildEditedRow(index);
+  const blank = {};
+  state.fields.forEach((field) => { blank[field] = ""; });
+  const line = state.sourceRowNumbers.get(state.baseRows[index]);
+  if (line !== undefined) state.sourceRowNumbers.set(blank, line);
+  return blank;
+}
+
+// ②a: rows (state.rows, or the waiting rows while changes wait) as the page shows them: a deleted row
+// with its cells (buildEditedRow()), every other row the very same object. Without deleted rows, rows
+// itself; otherwise a copy made once per version of each array.
+function getDisplayRows(rows) {
+  if (!state.deletedRows.size) return rows;
+  const kept = state.displayRowsCache.get(rows);
+  if (kept && kept.version === state.dataVersion) return kept.rows;
+  const shown = rows.slice();
+  state.deletedRows.forEach((index) => { shown[index] = buildEditedRow(index); });
+  state.displayRowsCache.set(rows, { version: state.dataVersion, rows: shown });
+  return shown;
+}
+
 // The steps in effect, by id: equal strings are the very same changes.
 function listEffectiveStepIds() {
   return state.editSteps.slice(0, state.editPosition).map((step) => step.id).join();
@@ -150,8 +177,14 @@ function applyTableStep(input) {
   state.editSteps.length = state.editPosition;
   state.editSteps.push(step);
   state.editPosition += 1;
-  finishTableStep(applyStepToEdits(step, true));
+  finishTableStep(applyStepToEdits(step, true), describeStepCause("step", step));
   return step;
+}
+
+// ②a (spec 6.6, 6.7): what the check after a step, an undo or a redo is about, for the line over the table:
+// how ("step", "undo", "redo"), the step's kind and its rows (indexes). Codes only (contract 26).
+function describeStepCause(how, step) {
+  return { how, kind: step.kind, rows: step.rows ? step.rows.slice() : [] };
 }
 
 function buildTableStep(input) {
@@ -191,7 +224,8 @@ function undoTableStep() {
   if (!state.editPosition || !ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return false;
   holdTableChanges();
   state.editPosition -= 1;
-  finishTableStep(applyStepToEdits(state.editSteps[state.editPosition], false));
+  const step = state.editSteps[state.editPosition];
+  finishTableStep(applyStepToEdits(step, false), describeStepCause("undo", step));
   return true;
 }
 
@@ -199,7 +233,8 @@ function redoTableStep() {
   if (state.editPosition >= state.editSteps.length || !ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return false;
   holdTableChanges();
   state.editPosition += 1;
-  finishTableStep(applyStepToEdits(state.editSteps[state.editPosition - 1], true));
+  const step = state.editSteps[state.editPosition - 1];
+  finishTableStep(applyStepToEdits(step, true), describeStepCause("redo", step));
   return true;
 }
 
@@ -224,7 +259,10 @@ function applyStepToEdits(step, forward) {
     step.rows.forEach((index) => {
       if (deleting) state.deletedRows.add(index);
       else state.deletedRows.delete(index);
+      // ②a (D3 乙): the row reads blank (or back) for the checks: the row and every column again.
+      rows.add(index);
     });
+    state.fields.forEach((field) => fields.add(field));
   } else {
     const dropping = (step.kind === "dropField") === forward;
     if (dropping) state.droppedFields.add(step.field);
@@ -238,14 +276,14 @@ function applyStepToEdits(step, forward) {
 // wait (⑦), only what they touched is kept, and only the 数据 module is drawn again. When nothing
 // differs from the last check any more (back at its steps, R33 ⑥, or a cell typed back), nothing waits:
 // the steps now count as checked.
-function finishTableStep(touched) {
+function finishTableStep(touched, cause = null) {
   state.dataVersion += 1;
   touched.fields.forEach((field) => state.columnVersions.set(field, (state.columnVersions.get(field) || 0) + 1));
   // The sentence after a check is about the changes before this one.
   setDataRecheckMessage("");
   const pending = state.recheckPending;
   if (!pending) {
-    recheckEditedTable(touched.rows, touched.fields);
+    recheckEditedTable(touched.rows, touched.fields, cause);
     return;
   }
   touched.rows.forEach((index) => pending.rows.add(index));
@@ -280,6 +318,9 @@ function holdTableChanges() {
     fields: new Set(),
     deleted: new Set(state.deletedRows),
     dropped: new Set(state.droppedFields),
+    // v4.1.0 ②a (spec 6.5): the changed cells of the last check (an entry is replaced, never changed in
+    // place, so a shallow copy keeps them), for the cells as the user saw them then.
+    edits: new Map(state.cellEdits),
     // ⑨: the changes by kind at the last check (the checkup and the report say those while changes wait).
     changes: describeTableChanges(),
     view: null
@@ -299,27 +340,32 @@ function getWaitingRows() {
 
 // The places that differ from the last check (the strip's N; D8 ⑦ 1): the cells whose value now is not
 // the value then (a formula error cell typed over with its own text differs too: it is no error now),
-// the rows deleted or restored, the columns removed or restored since.
+// the rows deleted or restored, the columns removed or restored since. v4.1.0 ②a (spec 6.5): the cells
+// as the user sees them, then and now (changed: the change; else the import), not state.rows (a deleted
+// row is blank there); a row deleted or restored counts once, not by its cells.
 function countWaitingChanges() {
   const pending = state.recheckPending;
   if (!pending) return 0;
-  const rows = getWaitingRows();
   let count = 0;
   pending.rows.forEach((index) => {
-    const was = state.rows[index];
-    const now = rows[index];
-    if (was === now) return;
-    const wasErrors = state.sourceFormulaErrors.get(was) || {};
-    const nowErrors = state.sourceFormulaErrors.get(now) || {};
+    const then = pending.edits.get(index);
+    const now = state.cellEdits.get(index);
+    if (then === now) return;
+    const base = state.baseRows[index];
     state.fields.forEach((field) => {
-      if (was[field] !== now[field] || Boolean(wasErrors[field]) !== Boolean(nowErrors[field])) count += 1;
+      const wasEdited = Boolean(then) && Object.prototype.hasOwnProperty.call(then, field);
+      const isEdited = Boolean(now) && Object.prototype.hasOwnProperty.call(now, field);
+      const was = wasEdited ? then[field] : base[field];
+      const is = isEdited ? now[field] : base[field];
+      if (was !== is || (hasSourceFormulaError(index, field) && wasEdited !== isEdited)) count += 1;
     });
   });
   const apart = (a, b) => [...a].filter((item) => !b.has(item)).length + [...b].filter((item) => !a.has(item)).length;
   return count + apart(state.deletedRows, pending.deleted) + apart(state.droppedFields, pending.dropped);
 }
 
-// 重新体检: steps 1–9 of the sixth refresh path once, over what the waiting changes touched.
+// 重新体检: steps 1–9 of the sixth refresh path once, over what the waiting changes touched (no cause: the
+// line over the table says what v4.0.0 said).
 function recheckPendingChanges() {
   const pending = state.recheckPending;
   if (!pending) return false;
@@ -376,7 +422,8 @@ function listEditedParseWarnings() {
 // (spec, section 4): the stamp comes before anything reads the counted rows; the whole-file statistics
 // are built once; the filters stay. rowsTouched: the rows whose cells changed; fieldsTouched: the
 // columns changed, removed or restored.
-function recheckEditedTable(rowsTouched, fieldsTouched) {
+// cause: describeStepCause() of the step, undo or redo, or null (重新体检).
+function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   // ②c: the columns the filter selects offer before this change (they are made again when these change).
   const filterChoicesBefore = listFilterFieldChoices();
   // ③: how each column touched was read before, for the line over the 数据 table.
@@ -418,13 +465,17 @@ function recheckEditedTable(rowsTouched, fieldsTouched) {
     const rows = state.excludedRows[kind].filter((index) => !excludedBefore[kind].has(index));
     if (rows.length) again[kind] = rows;
   });
-  state.excludedAgain = Object.keys(again).length ? again : null;
+  // ②a (spec 6.7, U5): an undo or a redo only goes back; the rows stay left out as asked, unsaid.
+  const undoing = Boolean(cause) && (cause.how === "undo" || cause.how === "redo");
+  state.excludedAgain = Object.keys(again).length && !undoing ? again : null;
   // ③ (spec 5.3): the line over the 数据 table says what this change did, and only this one: the
   // columns read another way now (not one removed or brought back), the rows left out again (D2).
   const readings = [...fieldsTouched]
     .filter((field) => !droppedBefore.has(field) && !state.droppedFields.has(field) && getFieldProfile(field)?.typeKey !== typesBefore.get(field))
     .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey }));
-  state.dataEditNotice = readings.length || state.excludedAgain ? { readings, again: Boolean(state.excludedAgain), counted: null } : null;
+  // ②a (spec 6.6): after deleting or restoring rows (or undoing or redoing that) the readings say so first.
+  const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
+  state.dataEditNotice = readings.length || state.excludedAgain ? { readings, again: Boolean(state.excludedAgain), counted: null, cause: rowsCause } : null;
   setDataExportStatus("");
   // 6. The filters again over the counted rows; a condition whose column has another type now goes.
   const droppedFilters = dropFiltersOfOtherTypes();
@@ -591,7 +642,7 @@ function countExcludedAgainAnyway(kind, setMessage = (message, tone) => setExclu
   const exclusion = { kind, on: false, rows: rows.length, changed: rows.length, before: countedBefore, after: getIncludedRows().length };
   state.lastExclusion = exclusion;
   // ③: the line over the 数据 table says so too (the rows of the other kind left out again stay on it).
-  state.dataEditNotice = { readings: state.dataEditNotice ? state.dataEditNotice.readings : [], again: Boolean(state.excludedAgain), counted: { kind, rows: rows.length, before: countedBefore, after: exclusion.after } };
+  state.dataEditNotice = { readings: state.dataEditNotice ? state.dataEditNotice.readings : [], again: Boolean(state.excludedAgain), counted: { kind, rows: rows.length, before: countedBefore, after: exclusion.after }, cause: state.dataEditNotice ? state.dataEditNotice.cause : null };
   refreshAfterExclusion();
   setMessage(() => formatExclusionMessage(exclusion), "success");
   return true;
@@ -642,7 +693,7 @@ function applyDroppedFieldType(profile) {
 function replaceEditedRows(rowsTouched) {
   if (!rowsTouched.size) return;
   const rows = state.rows.slice();
-  rowsTouched.forEach((index) => { rows[index] = buildEditedRow(index); });
+  rowsTouched.forEach((index) => { rows[index] = buildCheckedRow(index); });
   state.rows = rows;
 }
 
@@ -661,11 +712,12 @@ function getAppliedDroppedFields() {
   return state.recheckPending ? state.recheckPending.dropped : state.droppedFields;
 }
 
-// The only reader of the edited table for the 数据 module, the exports and the change list.
+// The only reader of the edited table for the 数据 module, the exports and the change list. ②a: its rows
+// have the deleted rows with their cells (getDisplayRows()); state.rows has them blank.
 function getCurrentTable() {
   const applied = { deleted: getAppliedDeletedRows(), dropped: getAppliedDroppedFields() };
   return {
-    rows: state.recheckPending ? getWaitingRows() : state.rows,
+    rows: getDisplayRows(state.recheckPending ? getWaitingRows() : state.rows),
     fields: state.fields,
     version: state.dataVersion,
     isDeleted: (index) => state.deletedRows.has(index),

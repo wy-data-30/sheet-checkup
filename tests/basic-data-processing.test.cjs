@@ -17575,11 +17575,12 @@ test("v4.0.0 ①a: getCurrentTable() is the edited table; its checked view is th
   v400Commit(scope, V400_FIELDS, v400Rows());
   scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "城市", value: "苏州" }] }); applyTableStep({ kind: "deleteRows", rows: [0] }); applyTableStep({ kind: "dropField", field: "编号" })');
   assert.deepEqual(v400Json(scope, `(() => { const t = getCurrentTable(); return {
-    rows: t.rows === state.rows, fields: t.fields, version: t.version,
+    rows: t.rows === getDisplayRows(state.rows) && t.rows !== state.rows && t.rows.every((row, index) => index === 0 || row === state.rows[index]),
+    shown: [t.rows[0]["城市"] === state.baseRows[0]["城市"], Object.values(state.rows[0]).every((value) => value === "")], fields: t.fields, version: t.version,
     deleted: [0, 1].map(t.isDeleted), dropped: ["编号", "城市"].map(t.isDropped),
     edited: [t.isEdited(2, "城市"), t.isEdited(2, "金额"), t.isEdited(1, "城市")], original: t.originalOf(2, "城市"),
     checked: [t.checked.isDeleted(0), t.checked.isDeleted(1), t.checked.isDropped("编号"), t.checked.isDropped("城市")] }; })()`), {
-    rows: true, fields: V400_FIELDS, version: 3, deleted: [true, false], dropped: [true, false],
+    rows: true, shown: [true, true], fields: V400_FIELDS, version: 3, deleted: [true, false], dropped: [true, false],
     edited: [true, false, false], original: "上海", checked: [true, false, true, false]
   });
 });
@@ -17790,7 +17791,7 @@ test("v4.0.0 ②b: undoing two steps across a left-out duplicate brings it back 
   assert.equal(evaluate("state.excludedAgain"), null);
   evaluate("undoTableStep()");
   assert.deepEqual(v402Excluded(scope), { ex: [2, 4], counted: 3, asked: [2, 4] }, "the user left it out: it does not come back to the analysis");
-  assert.deepEqual(v400Json(scope, "state.excludedAgain"), { duplicateRows: [2] });
+  assert.equal(evaluate("state.excludedAgain"), null, "v4.1.0 ②a (U5): an undo says nothing");
   evaluate("redoTableStep()");
   assert.deepEqual(v402Excluded(scope), { ex: [4], counted: 4, asked: [2, 4] });
   // The counted rows follow the stamped array at once.
@@ -17850,8 +17851,8 @@ test("v4.0.0 ②b: 不计入分析 never remembers a deleted row (R32); the dele
   ({ evaluate } = await importCsvFile("地区,金额\n东,10\n西,20\n南,30\n合计,60", "t.csv"));
   assert.deepEqual(v400Json(scope(), "listExclusionCandidates('suspectedTotal')"), [3]);
   evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
-  assert.deepEqual(v400Json(scope(), "listExclusionCandidates('suspectedTotal')"), [], "D3: still found, but deleted");
-  assert.deepEqual(v400Json(scope(), "state.suspectedTotals.map((item) => item.index)"), [3]);
+  assert.deepEqual(v400Json(scope(), "listExclusionCandidates('suspectedTotal')"), [], "D3 乙: deleted, it is blank to the checks");
+  assert.deepEqual(v400Json(scope(), "state.suspectedTotals.map((item) => item.index)"), [], "D3 乙: not found either");
   assert.equal(evaluate('setRowExclusion("suspectedTotal", true)'), false);
   assert.deepEqual(v400Json(scope(), "[...state.userExcluded.suspectedTotal]"), []);
   evaluate("undoTableStep()");
@@ -17865,7 +17866,12 @@ test("v4.0.0 ②b: rows left out again by a change get a sentence and 仍要计�
   evaluate('setRowExclusion("duplicateRows", true)');
   evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
   assert.equal(evaluate("dom.duplicateExclusionMessage.textContent"), "", "a row no longer repeated says nothing");
+  // v4.1.0 ②a (U5): an undo only goes back: the row is left out again as asked, unsaid; so is the redo.
   evaluate("undoTableStep()");
+  assert.deepEqual([evaluate("state.excludedAgain"), evaluate("dom.duplicateExclusionMessage.textContent"), v402Excluded(scope)], [null, "", { ex: [2, 4], counted: 3, asked: [2, 4] }]);
+  evaluate("redoTableStep()");
+  assert.deepEqual([evaluate("state.excludedAgain"), evaluate("dom.duplicateExclusionMessage.textContent")], [null, ""]);
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "x" }] })');
   assert.deepEqual(v400Json(scope, "state.excludedAgain"), { duplicateRows: [2] });
   assert.equal(evaluate("dom.duplicateExclusionMessage.textContent"), "第 4 行又和别的行重复，你之前选了不计入，所以没有计入分析。");
   assert.equal(evaluate('dom.duplicateExclusionMessage.classList.contains("hidden")'), false);
@@ -17888,8 +17894,8 @@ test("v4.0.0 ②b: rows left out again by a change get a sentence and 仍要计�
   assert.equal(evaluate("state.excludedAgain"), null);
   assert.equal(evaluate("dom.duplicateExclusionMessage.textContent"), "已撤销：1 行重复的行重新计入分析，参与分析的行 3 → 4。");
   assert.doesNotMatch(evaluate("dom.duplicateExclusionAction.innerHTML"), /data-exclusion-again/);
-  assert.equal(evaluate("state.editPosition"), 0, "not a step: the undo above is still where it was");
-  assert.equal(evaluate("state.editSteps.length"), 1);
+  assert.equal(evaluate("state.editPosition"), 2, "not a step: the two steps above are still where they were");
+  assert.equal(evaluate("state.editSteps.length"), 2);
 });
 
 test("v4.0.0 ②b: the sentence of rows left out again ends when the user decides on the kind or a rebuild comes; 仍要计入 then does nothing", async () => {
@@ -17897,7 +17903,7 @@ test("v4.0.0 ②b: the sentence of rows left out again ends when the user decide
     const { evaluate } = await importCsvFile(V402_DUP, "dup.csv");
     evaluate('setRowExclusion("duplicateRows", true)');
     evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
-    evaluate("undoTableStep()");
+    evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "x" }] })');
     assert.deepEqual(v400Json({ evaluate }, "state.excludedAgain"), { duplicateRows: [2] });
     evaluate(after);
     assert.equal(evaluate("state.excludedAgain"), null, after);
@@ -18518,7 +18524,7 @@ test("v4.0.0 ③: rows left out again by a change are said over the table with �
   const { evaluate, context } = await importCsvFile(V402_DUP, "dup.csv");
   evaluate('setRowExclusion("duplicateRows", true)');
   evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
-  evaluate("undoTableStep()");
+  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "x" }] })');
   const again = evaluate("formatExcludedAgain('duplicateRows', [4])");
   assert.equal(again, "第 4 行又和别的行重复，你之前选了不计入，所以没有计入分析。");
   assert.equal(evaluate("dom.dataEditNotice.innerHTML"), `<span>${again}</span> <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-again="true">仍要计入</button>`);
@@ -18542,7 +18548,7 @@ test("v4.0.0 ③: another import, or a failed one, takes away the line over the 
     withFakeDataCells(scope);
     scope.evaluate('showModule("dataSection"); setRowExclusion("duplicateRows", true)');
     scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "w" }] })');
-    scope.evaluate("undoTableStep()");
+    scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "b", value: "x" }] })');
     scope.evaluate("selectDataCell(0, 1); startDataCellEdit(0, 1)");
     // Before: the line over the table, the editor's line and the editor in the cell.
     assert.deepEqual([scope.evaluate('dom.dataEditNotice.classList.contains("hidden")'), textOf(scope, "dataEditMessage") !== "", scope.context.__cells.parent.get(scope.evaluate("dom.dataCellEditor"))], [false, true, "0:1"], next);
@@ -18560,8 +18566,8 @@ test("v4.0.0 ③ (X3): a change that leaves a number or date column without data
   const selects = () => ["categoryFilterField", "numericFilterField", "dateFilterField"].map((id) => [v402cOptions(evaluate, id), evaluate(`dom.${id}.disabled`)]);
   assert.deepEqual(selects(), [["城市", false], ["数", false], ["日期", false]]);
   evaluate('applyTableStep({ kind: "deleteRows", rows: [0, 1] })');
-  assert.deepEqual(v400Json({ evaluate }, "state.profiles.map((profile) => profile.typeKey)"), ["category", "numeric", "date"]);
-  assert.deepEqual(selects(), [["城市", false], ["", true], ["", true]]);
+  assert.deepEqual(v400Json({ evaluate }, "state.profiles.map((profile) => profile.typeKey)"), ["category", "category", "category"]);
+  assert.deepEqual(selects(), [["日期,城市,数", false], ["", true], ["", true]], "as the file without rows 2 and 3");
   evaluate("undoTableStep()");
   assert.deepEqual(selects(), [["城市", false], ["数", false], ["日期", false]]);
 });
@@ -18840,7 +18846,7 @@ const v405Menu = (scope) => v403(scope, '[dom.dataRowMenu.classList.contains("hi
 // A row cell as an event's target: closest() finds it, the cells beside it say its row.
 const v405Line = (row) => `{ closest: (selector) => (selector === "td.data-line" ? { parentElement: { querySelector: () => ({ dataset: { row: "${row}" } }) } } : null) }`;
 const V405_DUP = "k,v\na,1\nb,2\na,1\nc,3\nb,2\nd,4";
-const V405_NOTE = "导出时不要，分析里也不算；随时能恢复。删掉的行还会参与判断每一列是什么类型。";
+const V405_NOTE = "导出时不要，分析里也不算；随时能恢复。";
 
 test("v4.0.0 ⑤ (spec 5.1): a deleted row stays in its place, gray, struck through, 已删除 by its number; the note says the deleted rows stay and are not exported, and that a cell can be changed", async () => {
   const scope = await v403Open();
@@ -18871,9 +18877,9 @@ test("v4.0.0 ⑤ (spec 3.2): a total left out, then deleted, is deleted: 已删�
   scope.evaluate('setRowExclusion("suspectedTotal", true)');
   assert.deepEqual(v405Rows(scope)[3], [3, "5", "is-excluded", "不计入"]);
   assert.equal(textOf(scope, "dataAreaNote"), "整份文件的 4 行，按文件里的顺序。点一格就能改；点行号可以删除这一行，点列名可以去掉这一列。筛选不影响这里。其中 1 行不计入分析，显示为灰色。");
-  // D3: the deleted total is still found; deleted, it is no candidate to leave out (spec 3.1), still not counted.
+  // D3 乙: the deleted total is blank to the checks, so not found; no candidate to leave out (spec 3.1), not counted.
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
-  assert.deepEqual([scope.evaluate("state.suspectedTotals.length"), scope.evaluate("[...state.excludedRows.suspectedTotal].join()"), scope.evaluate("getIncludedRows().length")], [1, "", 3]);
+  assert.deepEqual([scope.evaluate("state.suspectedTotals.length"), scope.evaluate("[...state.excludedRows.suspectedTotal].join()"), scope.evaluate("getIncludedRows().length")], [0, "", 3]);
   assert.deepEqual(v405Rows(scope)[3], [3, "5", "is-deleted", "已删除"]);
   assert.equal(textOf(scope, "dataAreaNote"), "整份文件的 4 行，按文件里的顺序；删掉的 1 行留在原处，导出时不要。点一格就能改；点行号可以删除这一行，点列名可以去掉这一列。筛选不影响这里。");
   scope.evaluate("undoTableStep()");
@@ -18891,7 +18897,7 @@ test("v4.0.0 ⑤ (spec 5.1, D3): a row cell's menu: 删除这一行 with its not
   assert.equal(scope.context.__menuLabel.slice(-1)[0], "第 3 行");
   // The language: the open menu is drawn again.
   scope.evaluate('setInterfaceLanguage("en")');
-  assert.deepEqual(v405Menu(scope), [false, 1, "Delete this row", "Left out of the export and the analysis; you can restore it at any time. A deleted row still counts when the type of each column is worked out.", false]);
+  assert.deepEqual(v405Menu(scope), [false, 1, "Delete this row", "Left out of the export and the analysis; you can restore it at any time.", false]);
   assert.equal(scope.context.__menuLabel.slice(-1)[0], "Row 3");
   scope.evaluate('setInterfaceLanguage("zh")');
   log();
@@ -19008,7 +19014,7 @@ test("v4.0.0 ⑤: the row cells take the focus and say they open a menu; an open
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [2] })');
   assert.equal(scope.evaluate("startDataCellEdit(2, 1)"), true);
   scope.evaluate('dom.dataCellEditor.value = "w"; commitDataCellEdit("enter")');
-  assert.deepEqual([v403(scope, "state.rows[2].b"), v403(scope, "[...state.deletedRows]"), v405Rows(scope)[2]], ["w", [2], [2, "4", "is-deleted", "已删除"]]);
+  assert.deepEqual([v403(scope, "getCurrentTable().rows[2].b"), v403(scope, "state.rows[2].b"), v403(scope, "[...state.deletedRows]"), v405Rows(scope)[2]], ["w", "", [2], [2, "4", "is-deleted", "已删除"]]);
   assert.match(scope.elements.get("dataTable").innerHTML, /<tr class="is-deleted"><td class="data-line">4<span class="data-excluded-tag">已删除<\/span><\/td><td data-row="2" data-col="0">3<\/td><td data-row="2" data-col="1" class="is-edited" title="原来是：（空值）">w<\/td><\/tr>/);
   // A new file: the menu closed, its row forgotten.
   scope.evaluate("openDataRowMenu(0, { focus: false })");
@@ -19456,7 +19462,7 @@ test("v4.0.0 ⑦ (R33 ① ⑨): while changes wait the checks read the deleted r
     isFieldDropped("c"), getFieldProfile("c").typeKey === __type,
     getCurrentTable().isDeleted(2), getCurrentTable().checked.isDeleted(2), getCurrentTable().isDropped("c"), getCurrentTable().checked.isDropped("c"),
     [...state.recheckPending.deleted], [...state.recheckPending.dropped], [...state.recheckPending.rows], [...state.recheckPending.fields].sort()]`),
-  [true, "y", "w", true, false, true, 0, false, true, true, false, true, false, [], [], [1], ["b", "c"]]);
+  [true, "y", "w", true, false, true, 0, false, true, true, false, true, false, [], [], [1, 2], ["a", "b", "c"]]);
   scope.evaluate("recheckPendingChanges()");
   assert.deepEqual(v403(scope, `[state.recheckPending, state.rows === __rows, state.rows[1].b, getExcludedIndexSet().has(2), countDeletedRows(), isFieldDropped("c"), getFieldProfile("c").typeKey,
     getCurrentTable().checked.isDeleted(2), getCurrentTable().checked.isDropped("c"), state.checkedSteps]`),
@@ -20371,10 +20377,17 @@ test("v4.0.0 ⑨ (D3, R40): a total whose details include a deleted row says （
   const scope = await importCsvFile("项目,金额\na,10\nb,20\nc,30\n合计,60\n", "合计.csv");
   assert.equal(scope.evaluate("JSON.stringify(state.suspectedTotals[0].matches[0])").includes("deletedLines"), false);
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
-  assert.deepEqual(v403(scope, "state.suspectedTotals.map((item) => item.matches.map((match) => match.deletedLines))"), [[[3]]]);
-  assert.equal(scope.evaluate("formatSuspectedTotal(state.suspectedTotals[0])"), "第 5 行「合计」：金额等于第 2–4 行之和（3 行）（含已删除的第 3 行）。");
+  assert.deepEqual(v403(scope, "state.suspectedTotals"), [], "D3 乙: 10 + 30 is not 60");
+  assert.doesNotMatch(scope.evaluate("JSON.stringify([state.suspectedTotals, buildReportData(new Date(2026, 11, 6)).quality.suspectedTotals])"), /deletedLines/);
+  assert.doesNotMatch(scope.evaluate("buildHtmlReport(buildReportData(new Date(2026, 11, 6)), [])"), /含已删除/);
+  const other = await importCsvFile("项目,金额\na,10\nb,20\nc,30\n合计,40\n", "合计.csv");
+  assert.deepEqual(v403(other, "state.suspectedTotals"), []);
+  other.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
+  assert.equal(other.evaluate("formatSuspectedTotal(state.suspectedTotals[0])"), "第 5 行「合计」：金额等于第 2–4 行中的明细之和（2 行）。");
+  assert.equal(other.evaluate("JSON.stringify(state.suspectedTotals)").includes("deletedLines"), false);
+  switchLanguage(other, "en");
+  assert.equal(other.evaluate("formatSuspectedTotal(state.suspectedTotals[0])"), "Row 5 “合计”: 金额 equals the sum of the detail rows among rows 2–4 (2 rows).");
   switchLanguage(scope, "en");
-  assert.equal(scope.evaluate("formatSuspectedTotal(state.suspectedTotals[0])"), "Row 5 “合计”: 金额 equals the sum of rows 2–4 (3 rows) (including deleted row 3).");
   assert.equal(scope.evaluate("formatTotalDeletedAddends({ deletedLines: [3, null] })"), " (including 2 deleted rows)");
   switchLanguage(scope, "zh");
   assert.equal(scope.evaluate("formatTotalDeletedAddends({ deletedLines: [3, null] })"), "（含已删除的 2 行）");
@@ -21257,6 +21270,269 @@ test("v4.1.0 ①b: the blanks table's column is 空值在哪些行 (Blank in row
     assert.equal([...outliers.matchAll(/<th[ >]/g)].length, 6);
     assert.doesNotMatch(quality + outliers, /<th>Rows<\/th>/);
   }
+});
+
+// ---- v4.1.0 ②a: D3 乙 (spec 6.4–6.8) ----
+
+// The checks of a scope, by file row (a stand-in keeps its file row), so a table with rows deleted and
+// the same table committed without them compare. The totals' contiguous is compared by file rows (6.8).
+const V410_PROJECT = `JSON.stringify((() => {
+  const L = (i) => (i === null || i === undefined ? null : getSourceRowNumber(state.rows[i]));
+  const P = {};
+  P.types = state.profiles.map((p) => [p.field, p.typeKey, p.inferredTypeKey, p.dateStrategy && p.dateStrategy.order, JSON.stringify(p.numberStrategy)].join("|"));
+  P.quality = getQualityProfiles().map((p) => [p.field, p.typeKey, p.missingCount, p.nonMissingCount, p.conversionFailureCount, p.uniqueCount, JSON.stringify(p.sampleValues)].join("|"));
+  P.rowCount = getQualityRowCount();
+  ["totalMissing", "duplicateRows", "placeholders", "dateStyles", "lookAlikes", "idDuplicates", "numericLooking", "constantFields", "formulaErrors", "parseWarnings"].forEach((k) => { P[k] = JSON.stringify(qualityOf(k)); });
+  P.totals = state.suspectedTotals.map((t) => [t.line, t.field, t.label, t.matches.map((m) => [m.scope, m.fields, m.firstLine, m.lastLine, m.rowCount, m.lastLine - m.firstLine + 1 === m.rowCount])]);
+  P.labelRows = state.totalLabelRows.map((r) => [L(r.index), r.field, r.label]);
+  P.groups = (state.duplicateRowGroups || []).map((g) => g.map(L));
+  const s = state.checkupSummary;
+  P.checkup = s && { rowCount: s.rowCount, kinds: s.kinds.map((k) => [k.kind, k.rows.map(L), k.cells.map((c) => [L(c.index), c.field])]) };
+  P.others = (state.checkupOthers || []).map((f) => [f.kind, f.field || null, f.count ?? null]);
+  P.included = getIncludedRows().map((row) => getSourceRowNumber(row));
+  P.numericStats = JSON.stringify(state.numericStats);
+  P.categoryStats = JSON.stringify(state.categoryStats);
+  P.qnum = JSON.stringify(getQualityNumericStats().map((x) => [x.field, x.count, x.min, x.max, x.median, x.lowerBound, x.upperBound, x.outlierCount]));
+  P.cleaned = (() => { const t = buildCleanedTable(); return JSON.stringify([t.fields, t.cells, t.blankRows]); })();
+  P.problemRows = state.problemCategories.map((c) => [c.kind, c.field || "", c.key || "", (listProblemRows(c)?.items || []).map((item) => [item.line, item.note])]);
+  return P;
+})())`;
+
+// The same table committed without its deleted rows (no cell is changed in these tests), the date columns
+// in the order of the import (D4), as fuzz3.cjs's reference.
+function v410Recommit(app) {
+  const data = JSON.parse(app.evaluate(`JSON.stringify((() => {
+    const keep = state.baseRows.map((row, index) => index).filter((index) => !state.deletedRows.has(index));
+    const lines = keep.map((index) => getSourceRowNumber(state.baseRows[index]));
+    const kept = new Set(lines);
+    return {
+      fields: state.fields, rows: keep.map((index) => state.baseRows[index]), sheet: state.sourceSheetName || "", hints: { ...state.numberFormatHints },
+      warnings: state.baseParseWarnings.filter((warning) => warning.row === null || warning.row === undefined || kept.has(warning.row)), lines,
+      formula: state.sourceHasFormulaErrors ? keep.map((index) => state.sourceFormulaErrors.get(state.baseRows[index]) || null) : null,
+      dates: state.sourceType === "excel" ? keep.map((index) => state.sourceDateCells.get(state.baseRows[index]) || null) : null,
+      orders: { ...state.baseDateOrders }
+    };
+  })())`));
+  const ref = createExcelContext({ language: app.evaluate("currentLanguage") });
+  put(ref.context, "__ref", data);
+  ref.evaluate("commitTabularData(__ref.fields, __ref.rows, 'ref', beginImport(), __ref.warnings, __ref.sheet, __ref.hints, null, __ref.lines, __ref.formula, __ref.dates)");
+  ref.evaluate(`(() => { state.baseDateOrders = Object.assign(Object.create(null), __ref.orders); Object.keys(__ref.orders).forEach((f) => { if (!getFieldProfile(f)) return; ["dateStyles", "writings", "dateStyleRows", "lookAlikeRows", "placeholderCells"].forEach((n) => state.formatScans[n].delete(f)); rebuildConfirmedFieldProfile(f); }); state.qualityLayerCache = null; rebuildAnalysisFromProfiles(() => ""); })()`);
+  return ref;
+}
+
+test("v4.1.0 ②a (spec 6.4): the checks after deleting rows are those of the table committed without them (totals, repeated rows, formula errors, date cells, a day-first column)", async () => {
+  const tables = [
+    ["tests/fixtures/checkup/messy.csv", "state.baseRows.map((r, i) => i).filter((i) => i % 11 === 3 || i === state.duplicateRowGroups[0][0] || i === state.suspectedTotals[0]?.index)"],
+    ["tests/fixtures/stage3/分区小计表.csv", "state.totalLabelRows.map((r) => r.index)"],
+    ["tests/fixtures/stage3/en-subtotal.csv", "[4, 7]"],
+    ["tests/fixtures/stage3/公式错误.xlsx", "state.baseRows.map((r, i) => i).filter((i) => state.sourceFormulaErrors.get(state.baseRows[i]) || i % 5 === 1)"],
+    ["tests/fixtures/stage3/en-formula-errors.xlsx", "state.baseRows.map((r, i) => i).filter((i) => state.sourceFormulaErrors.get(state.baseRows[i])).slice(0, 1)"],
+    ["tests/fixtures/stage3/花名册.xlsx", "state.baseRows.map((r, i) => i).filter((i) => state.sourceDateCells.get(state.baseRows[i])).slice(0, 2)"],
+    ["tests/fixtures/stage3/门店报表.xlsx", "state.baseRows.map((r, i) => i).filter((i) => i % 4 === 0)"],
+    ["e1.csv", "[0]", "日期,金额\n" + ["13/01/2025", "05/02/2025", "06/03/2025", "07/04/2025", "08/05/2025", "09/06/2025"].map((d, i) => `${d},${i + 1}`).join("\n")]
+  ];
+  const seen = { totals: 0, groups: 0, formula: 0, dates: 0, dmy: 0, typeChanged: 0 };
+  for (const [file, pick, text] of tables) {
+    const app = text ? await importRepoFile(file, { bytes: Buffer.from(text) }) : await importRepoFile(file);
+    const rows = JSON.parse(app.evaluate(`JSON.stringify(${pick})`));
+    assert.ok(rows.length > 0, file);
+    const before = JSON.parse(app.evaluate("JSON.stringify({ totals: state.suspectedTotals.length, groups: (state.duplicateRowGroups || []).length, formula: state.sourceHasFormulaErrors, dates: state.dateCellFields.size, dmy: Object.values(state.baseDateOrders).includes('dmy'), types: state.profiles.map((p) => p.typeKey).join() })"));
+    app.evaluate(`applyTableStep({ kind: "deleteRows", rows: ${JSON.stringify(rows)} })`);
+    const got = JSON.parse(app.evaluate(V410_PROJECT));
+    const ref = v410Recommit(app);
+    const want = JSON.parse(ref.evaluate(V410_PROJECT));
+    Object.keys(want).forEach((key) => assert.deepEqual(got[key], want[key], `${file} ${key}`));
+    // The app's own contiguous is by file rows (6.8): a gap of a deleted row is not contiguous.
+    JSON.parse(app.evaluate("JSON.stringify(state.suspectedTotals.flatMap((t) => t.matches.map((m) => [m.contiguous, m.lastLine - m.firstLine + 1 === m.rowCount, 'deletedLines' in m])))"))
+      .forEach(([contiguous, byLines, deletedLines]) => assert.deepEqual([contiguous, deletedLines], [byLines, false], file));
+    seen.totals += before.totals ? 1 : 0;
+    seen.groups += before.groups ? 1 : 0;
+    seen.formula += before.formula ? 1 : 0;
+    seen.dates += before.dates ? 1 : 0;
+    seen.dmy += before.dmy ? 1 : 0;
+    seen.typeChanged += before.types !== app.evaluate("state.profiles.map((p) => p.typeKey).join()") ? 1 : 0;
+    // Undone, every row is the import's very object again.
+    app.evaluate("undoTableStep()");
+    assert.equal(app.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true, file);
+  }
+  // Each kind of table was there: totals, repeated rows, formula errors, date cells, a day-first column, a column read another way.
+  Object.entries(seen).forEach(([kind, count]) => assert.ok(count > 0, kind));
+});
+
+test("v4.1.0 ②a (spec 6.4): a deleted row is a blank stand-in with its file row, no formula error, no date cell; the page, the exports and the change list show what it holds", async () => {
+  const app = await importRepoFile("tests/fixtures/stage3/公式错误.xlsx");
+  const index = Number(app.evaluate("state.baseRows.findIndex((row) => state.sourceFormulaErrors.get(row))"));
+  assert.ok(index >= 0);
+  const fields = JSON.parse(app.evaluate("JSON.stringify(state.fields)"));
+  const original = JSON.parse(app.evaluate(`JSON.stringify(state.baseRows[${index}])`));
+  const line = Number(app.evaluate(`getSourceRowNumber(state.baseRows[${index}])`));
+  app.evaluate(`applyTableStep({ kind: "deleteRows", rows: [${index}] })`);
+  assert.deepEqual(JSON.parse(app.evaluate(`JSON.stringify([
+    Object.keys(state.rows[${index}]), Object.values(state.rows[${index}]).every((value) => value === ""),
+    getSourceRowNumber(state.rows[${index}]), state.sourceFormulaErrors.has(state.rows[${index}]), state.sourceDateCells.has(state.rows[${index}]),
+    state.rows[${index}] === state.baseRows[${index}], getCurrentTable().rows[${index}] === state.baseRows[${index}]
+  ])`)), [fields, true, line, false, false, false, true]);
+  // The 数据 table: the row's own cells, struck through as 已删除.
+  app.evaluate(`showModule("dataSection"); state.dataPage = ${Math.floor(index / 50) + 1}; renderDataArea()`);
+  const html = app.elements.get("dataTable").innerHTML;
+  const tr = html.split("<tr").find((part) => part.includes(`data-row="${index}" `));
+  assert.ok(tr && tr.startsWith(' class="is-deleted"'), "the deleted row is drawn");
+  fields.forEach((field, column) => {
+    const cell = new RegExp(`<td data-row="${index}" data-col="${column}"(?: class="[^"]*")?>([^<]*)</td>`).exec(tr);
+    assert.ok(cell, field);
+    assert.equal(cell[1], app.evaluate(`escapeHtml(displayValue(${JSON.stringify(original[field] ?? "")}))`), field);
+  });
+  // The cleaned table: without the row, no blank row for it.
+  assert.equal(app.evaluate(`buildCleanedTable().rows.includes(state.rows[${index}]) || buildCleanedTable().rows.length !== getIncludedRows().length - buildCleanedTable().blankRows`), false);
+  // A cell of the deleted row changed: the change list has its original and its new text, and the row deleted.
+  const field = fields.find((name) => typeof original[name] === "string" && original[name] && !app.evaluate(`hasSourceFormulaError(${index}, ${JSON.stringify(name)})`));
+  app.evaluate(`applyTableStep({ kind: "cells", cells: [{ index: ${index}, field: ${JSON.stringify(field)}, value: "新的" }] })`);
+  const changes = JSON.parse(app.evaluate("JSON.stringify(listEditChanges())"));
+  assert.deepEqual(changes.filter((entry) => entry[0] === line), [[line, "", "", "", "删除这一行"], [line, field, original[field], "新的", "改了这一格"]]);
+  assert.equal(app.evaluate(`getCurrentTable().rows[${index}][${JSON.stringify(field)}]`), "新的");
+  assert.equal(app.evaluate(`state.rows[${index}][${JSON.stringify(field)}]`), "");
+  app.evaluate("undoTableStep()");
+  // Every other row is the same object in both.
+  assert.equal(app.evaluate(`getCurrentTable().rows.every((row, i) => i === ${index} || row === state.rows[i])`), true);
+  // Restored: the import's object everywhere.
+  app.evaluate(`applyTableStep({ kind: "restoreRows", rows: [${index}] })`);
+  assert.equal(app.evaluate(`state.rows[${index}] === state.baseRows[${index}] && getCurrentTable().rows === state.rows`), true);
+});
+
+test("v4.1.0 ②a: after deleting rows, editing, deleting the edited row and undoing it all, every row of state.rows is the import's object", async () => {
+  const app = await importRepoFile("tests/fixtures/checkup/messy.csv");
+  const field = app.evaluate("state.fields[1]");
+  app.evaluate(`applyTableStep({ kind: "cells", cells: [{ index: 5, field: ${JSON.stringify(field)}, value: "x1" }, { index: 9, field: ${JSON.stringify(field)}, value: "x2" }] })`);
+  app.evaluate('applyTableStep({ kind: "deleteRows", rows: [5, 6, 7] })');
+  app.evaluate('applyTableStep({ kind: "restoreRows", rows: [6] })');
+  app.evaluate('applyTableStep({ kind: "dropField", field: state.fields[2] })');
+  assert.equal(app.evaluate("getCurrentTable().rows[5][state.fields[1]]"), "x1");
+  assert.equal(app.evaluate("state.rows[5][state.fields[1]]"), "");
+  while (app.evaluate("state.editPosition") > 0) app.evaluate("undoTableStep()");
+  assert.equal(app.evaluate("state.rows.length === state.baseRows.length && state.rows.every((row, index) => row === state.baseRows[index])"), true);
+  assert.equal(app.evaluate("getCurrentTable().rows === state.rows"), true);
+});
+
+test("v4.1.0 ②a (spec 6.5): while changes wait, 改动 N 处 counts the cells as the user sees them; a row deleted or restored is one", async () => {
+  const scope = await v407Open();
+  const count = () => Number(scope.evaluate("countWaitingChanges()"));
+  // A row deleted: 1. Restored: 0 (nothing waits any more).
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [2] })');
+  assert.equal(count(), 1);
+  scope.evaluate('applyTableStep({ kind: "restoreRows", rows: [2] })');
+  assert.equal(count(), 0);
+  // A deleted row's cell changed: the row and the cell, 2; the cell typed back: 1.
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
+  scope.evaluate(v404Change([{ index: 3, field: "b", value: "q" }]));
+  assert.equal(count(), 2);
+  scope.evaluate(`applyTableStep({ kind: "cells", cells: [{ index: 3, field: "b", value: undefined }] })`);
+  assert.equal(count(), 1);
+  // A cell changed, then its row deleted: 2; the row restored: 1.
+  scope.evaluate(v404Change([{ index: 1, field: "b", value: "w" }]));
+  assert.equal(count(), 2);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
+  assert.equal(count(), 3);
+  scope.evaluate('applyTableStep({ kind: "restoreRows", rows: [1] })');
+  assert.equal(count(), 2);
+  // Checked again, then a row that was deleted before the check is changed: 1 (the stand-in is not compared).
+  scope.evaluate("recheckPendingChanges()");
+  assert.equal(count(), 0);
+  scope.evaluate(v404Change([{ index: 3, field: "b", value: "r" }]));
+  assert.equal(count(), 1);
+});
+
+test("v4.1.0 ②a (spec 6.6): deleting the subtotal rows makes 门店 text, and the line over the table says why; restoring, undoing and redoing too; both languages", async () => {
+  for (const [language, words] of [["zh", ["删掉 5 行以后，「门店」按文字读了。", "撤销以后，「门店」是 ID 列了。", "重做以后，「门店」按文字读了。", "恢复 5 行以后，「门店」是 ID 列了。", "删掉第 2 行以后，「数量」按数字读了。", "恢复第 2 行以后，「数量」按文字读了。"]],
+    ["en", ["After deleting 5 rows, “门店” reads as text.", "After undoing, “门店” is an ID column.", "After redoing, “门店” reads as text.", "After restoring 5 rows, “门店” is an ID column.", "After deleting row 2, “数量” reads as numbers.", "After restoring row 2, “数量” reads as text."]]]) {
+    const scope = await importRepoFile("tests/fixtures/stage3/分区小计表.csv", { language });
+    const say = () => scope.elements.get("dataEditNotice").innerHTML;
+    const labels = JSON.parse(scope.evaluate("JSON.stringify(state.totalLabelRows.map((row) => row.index))"));
+    assert.deepEqual(labels, [3, 6, 8, 12, 13]);
+    assert.equal(scope.evaluate('getFieldProfile("门店").typeKey'), "id");
+    scope.evaluate(`applyTableStep({ kind: "deleteRows", rows: ${JSON.stringify(labels)} })`);
+    assert.equal(say(), `<span>${words[0]}</span>`);
+    scope.evaluate("undoTableStep()");
+    assert.equal(say(), `<span>${words[1]}</span>`);
+    scope.evaluate("redoTableStep()");
+    assert.equal(say(), `<span>${words[2]}</span>`);
+    scope.evaluate(`applyTableStep({ kind: "restoreRows", rows: ${JSON.stringify(labels)} })`);
+    assert.equal(say(), `<span>${words[3]}</span>`);
+    // One row: its file row (数量 is text while x1 is in it: 3 numbers of 4). A cell's change: the words of v4.0.0.
+    const one = await importRepoFile("one.csv", { language, bytes: Buffer.from("名称,数量\n甲,x1\n乙,5\n丙,6\n丁,7\n") });
+    assert.equal(one.evaluate('getFieldProfile("数量").typeKey'), "category");
+    one.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+    assert.equal(one.elements.get("dataEditNotice").innerHTML, `<span>${words[4]}</span>`);
+    one.evaluate('applyTableStep({ kind: "restoreRows", rows: [0] })');
+    assert.equal(one.elements.get("dataEditNotice").innerHTML, `<span>${words[5]}</span>`);
+    const cells = await importRepoFile("tests/fixtures/stage3/分区小计表.csv", { language });
+    cells.evaluate(`applyTableStep({ kind: "cells", cells: ${JSON.stringify(labels.map((index) => ({ index, field: "门店", value: "人民路店" })))} })`);
+    assert.equal(cells.elements.get("dataEditNotice").innerHTML, language === "zh" ? "<span>「门店」现在按文字读了。</span>" : "<span>“门店” is now read as text.</span>");
+    cells.evaluate("undoTableStep()");
+    assert.equal(cells.elements.get("dataEditNotice").innerHTML, language === "zh" ? "<span>「门店」现在是 ID 列了。</span>" : "<span>“门店” is now an ID column.</span>");
+    // 重新体检 after waiting changes: the words of v4.0.0 (no cause).
+    assert.equal(cells.evaluate("formatDataReadingChanged({ field: '门店', typeKey: 'category' }, null)"), language === "zh" ? "「门店」现在按文字读了。" : "“门店” is now read as text.");
+  }
+});
+
+test("v4.1.0 ②a (spec 6.6): deleting rows that make a filtered column read another way says why over the table; the filter's own sentence is that of v4.0.0", async () => {
+  // 数量 is text while x1 and x2 are in it; a filter on it; deleting their rows makes it a number column.
+  const app = await importRepoFile("f.csv", { bytes: Buffer.from("名称,数量\n甲,x1\n乙,x2\n丙,5\n丁,6\n戊,7\n") });
+  assert.equal(app.evaluate('getFieldProfile("数量").typeKey'), "category");
+  app.evaluate(`(() => {
+    state.filters = { category: { field: "数量", values: ["5"] }, numeric: null, date: null };
+    state.filteredRows = filterRowsByConfig(state.rows, state.filters);
+    state.filterSourceRows = state.rows;
+    refreshFilteredAnalysis();
+  })()`);
+  app.evaluate('applyTableStep({ kind: "deleteRows", rows: [0, 1] })');
+  assert.equal(app.evaluate('getFieldProfile("数量").typeKey'), "numeric");
+  assert.equal(app.elements.get("dataEditNotice").innerHTML, "<span>删掉 2 行以后，「数量」按数字读了。</span>");
+  assert.equal(app.evaluate("state.filters.category"), null);
+  assert.match(app.evaluate("dom.filterMessage.textContent"), /「数量」现在按数字读了，按它的筛选已去掉。/);
+});
+
+test("v4.1.0 ②a (spec 6.7, U5): en-subtotal with its 5 totals left out, row 6 deleted and undone: nothing says 又被认作; rows 6 and 10 are left out as before", async () => {
+  const scope = await importRepoFile("tests/fixtures/stage3/en-subtotal.csv", { language: "zh" });
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotals.map((t) => t.line))")), [6, 10, 16, 20, 21]);
+  scope.evaluate('setRowExclusion("suspectedTotal", true)');
+  const left = () => JSON.parse(scope.evaluate("JSON.stringify(state.excludedRows.suspectedTotal.map((index) => getSourceRowNumber(state.rows[index])))"));
+  assert.deepEqual(left(), [6, 10, 16, 20, 21]);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [4] })');
+  assert.deepEqual(left(), [16, 20, 21], "row 6 deleted; row 10's details had row 6");
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(left(), [6, 10, 16, 20, 21]);
+  assert.equal(scope.evaluate("state.excludedAgain"), null);
+  assert.doesNotMatch(scope.elements.get("dataEditNotice").innerHTML, /又被认作|又和别的行重复|仍要计入/);
+  assert.equal(scope.evaluate('getExclusionMessageElement("suspectedTotal").textContent').includes("又被认作"), false);
+  // The 数据 table still marks them 不计入.
+  scope.evaluate('showModule("dataSection"); state.dataPage = 1; renderDataArea()');
+  const html = scope.elements.get("dataTable").innerHTML;
+  [6, 10].forEach((line) => assert.match(html, new RegExp(`<tr class="is-excluded"><td class="data-line">${line}<span class="data-excluded-tag">不计入</span>`)));
+  scope.evaluate("redoTableStep()");
+  assert.equal(scope.evaluate("state.excludedAgain"), null);
+  scope.evaluate("undoTableStep()");
+  assert.equal(scope.evaluate("state.excludedAgain"), null);
+});
+
+test("v4.1.0 ②a (spec 6.7): left out, deleted, then 恢复这一行 (a step forward) still says 又被认作 as v4.0.0 did", async () => {
+  const scope = await importRepoFile("tests/fixtures/stage3/en-subtotal.csv", { language: "zh" });
+  scope.evaluate('setRowExclusion("suspectedTotal", true)');
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [4] })');
+  scope.evaluate('applyTableStep({ kind: "restoreRows", rows: [4] })');
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.excludedAgain)")), { suspectedTotal: [4, 8] });
+  assert.match(scope.elements.get("dataEditNotice").innerHTML, /^<span>第 6、10 行又被认作疑似合计行，你之前选了不计入，所以没有计入分析。<\/span> <button [^>]*data-exclusion-again="true"[^>]*>仍要计入<\/button>$/);
+});
+
+test("v4.1.0 ②a (spec 6.8): a total whose details have a deleted row between them says 中的明细之和 (by file rows); （含已删除的第 N 行） never appears", async () => {
+  const scope = await importRepoFile("t.csv", { bytes: Buffer.from("项目,金额\na,10\nb,20\nc,30\n合计,40\n") });
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotals)")), []);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotals[0].matches[0])")), { scope: "segment", fields: ["金额"], firstLine: 2, lastLine: 4, rowCount: 2, contiguous: false });
+  assert.equal(scope.evaluate("formatSuspectedTotal(state.suspectedTotals[0])"), "第 5 行「合计」：金额等于第 2–4 行中的明细之和（2 行）。");
+  // Without a gap: 之和.
+  const plain = await importRepoFile("t.csv", { bytes: Buffer.from("项目,金额\na,10\nb,20\nc,30\n合计,50\n") });
+  plain.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.equal(plain.evaluate("formatSuspectedTotal(state.suspectedTotals[0])"), "第 5 行「合计」：金额等于第 3–4 行之和（2 行）。");
 });
 
 test("v4.1.0 ①: printing leaves out the buttons of the data area, the cards and the quality page, but not the row numbers", () => {
