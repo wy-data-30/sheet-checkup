@@ -137,9 +137,10 @@ function ruleFormulaErrorOf(row, field) {
   return (errors && errors[field]) || "";
 }
 
-// The date style of a shown cell: an Excel date cell first (contract 22), else dateStyleOf().
+// The date style of a shown cell: an Excel date cell first (contract 22), or a text written as one on
+// export in such a column (U3, the same isDateCellText() as forEachDateStyle()), else dateStyleOf().
 function ruleDateStyleOf(row, field, value, strategy) {
-  if (state.sourceDateCells.get(row)?.[field]) return DATE_STYLE_EXCEL_CELL;
+  if (state.sourceDateCells.get(row)?.[field] || isDateCellText(field, value)) return DATE_STYLE_EXCEL_CELL;
   return dateStyleOf(value, strategy);
 }
 

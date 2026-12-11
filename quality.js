@@ -571,8 +571,15 @@ function createFormatScans() {
   return { dateStyles: new Map(), writings: new Map(), dateStyleRows: new Map(), lookAlikeRows: new Map(), placeholderCells: new Map(), conversionRows: new WeakMap(), outlierRows: new WeakMap() };
 }
 
+// v4.1.0 ②c (spec 6.9, U3): in a column with Excel date cells (state.dateCellFields), a text the
+// xlsx export writes as a date cell (isEditDateText(), the export's own test) is in the date
+// cells' style. dateStyleOf() does not know the column and stays as it is.
+function isDateCellText(field, value) {
+  return typeof value === "string" && state.dateCellFields.has(field) && isEditDateText(value);
+}
+
 // Calls visit(index, style, value) for every row of a field with a date style, the Excel
-// date cell first. Each distinct text is classified once.
+// date cell first (and, U3, a text written as one on export). Each distinct text is classified once.
 function forEachDateStyle(rows, profile, getDateCells, visit) {
   const field = profile.field;
   const styleByText = new Map();
@@ -584,7 +591,7 @@ function forEachDateStyle(rows, profile, getDateCells, visit) {
     } else {
       style = styleByText.get(value);
       if (style === undefined) {
-        style = dateStyleOf(value, profile.dateStrategy);
+        style = isDateCellText(field, value) ? DATE_STYLE_EXCEL_CELL : dateStyleOf(value, profile.dateStrategy);
         styleByText.set(value, style);
       }
     }

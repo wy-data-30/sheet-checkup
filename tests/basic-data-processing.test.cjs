@@ -22078,3 +22078,79 @@ test("v4.1.0 ②b (v4.0.0 behaviour kept): a step of several cells of one row gi
   assert.equal(all.evaluate(edits), sequential, "redone");
   assert.equal(held(), JSON.stringify([true, true, kept]), "after the redo");
 });
+
+// v4.1.0 ②c (spec 6.9, U3): an Excel date column: date cells (2025-03-01 on, one a day) with texts in given rows
+// (by the cell's row in the sheet, 2 = the first row of data).
+function v41cDateBook(count, texts, sheet = "日期") {
+  const aoa = [["编号", "日期", "金额"]];
+  for (let i = 0; i < count; i += 1) aoa.push([`R${i + 1}`, new Date(Date.UTC(2025, 2, i + 1)), 100 + i]);
+  const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true });
+  for (let r = 1; r <= count; r += 1) ws[`B${r + 1}`].z = "yyyy-mm-dd";
+  Object.entries(texts).forEach(([row, text]) => { ws[`B${row}`] = { t: "s", v: text }; });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheet);
+  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+}
+const V41C_STYLES = `JSON.stringify(state.dateStyles.map((entry) => [entry.field, entry.mainKey, entry.otherCount, entry.styles.map((style) => [style.key, style.count, style.sample, style.firstLine])]))`;
+const V41C_CARD = `JSON.stringify(((buildCheckupSummary().kinds.find((item) => item.kind === "dateStyle") || { cells: [] }).cells).map((cell) => [getSourceRowNumber(state.rows[cell.index]), cell.field]))`;
+const V41C_ROWS = `JSON.stringify((listDateStyleRows("日期") || { items: [] }).items.map((item) => item.line))`;
+
+test("v4.1.0 ②c (spec 6.9, U3; review c06): in an Excel date column a YYYY-MM-DD text is a date cell's writing; the other text is all that is reported", async () => {
+  const scope = await importWorkbookFile(v41cDateBook(14, { 11: "2025-03-10", 12: "2025/03/11" }), "c06.xlsx");
+  assert.equal(scope.evaluate("JSON.stringify([...state.dateCellFields])"), JSON.stringify(["日期"]));
+  assert.equal(scope.evaluate(V41C_STYLES), JSON.stringify([["日期", "excelCell", 1, [["excelCell", 13, "2025-03-01", 2], ["ymdSlash", 1, "2025/03/11", 12]]]]));
+  assert.equal(scope.evaluate(V41C_CARD), JSON.stringify([[12, "日期"]]));
+  assert.equal(scope.evaluate(V41C_ROWS), JSON.stringify([12]));
+  // The panel: the main writing cannot be written, so every style to YYYY-MM-DD; the text one is no row of its own.
+  scope.evaluate(V41B_PRELUDE);
+  const panel = v400Json(scope, 'buildBatchPanel("dateStyle")');
+  assert.deepEqual(panel.rows.map((row) => [row.type, row.style, row.to, row.count, row.checked]), [["style", "ymdSlash", "iso", 1, true]]);
+  // A dates rule changes the other text; the card is gone (before U3 the YYYY-MM-DD text stayed on it).
+  const done = v400Json(scope, `(() => { const panel = buildBatchPanel("dateStyle"); const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(panel, {}))); if (state.recheckPending) recheckPendingChanges(); return { cells: step.cells.map((cell) => [getSourceRowNumber(getCurrentTable().rows[cell.index]), cell.field, cell.after]), styles: state.dateStyles.length, card: JSON.parse(${V41C_CARD}) }; })()`);
+  assert.deepEqual(done, { cells: [[12, "日期", "2025-03-11"]], styles: 0, card: [] });
+});
+
+test("v4.1.0 ②c (U3): YYYY-MM-DD texts mixed with other writings in a date column: only the others are reported, however many the texts", async () => {
+  // 5 date cells, 6 YYYY-MM-DD texts, 3 others: before U3 the texts were the main writing (6) and the date cells were reported.
+  const texts = { 3: "2025-03-02", 5: "2025-03-04", 7: "2025-03-06", 9: "2025-03-08", 11: "2025-03-10", 13: "2025-03-12", 4: "2025/3/3", 8: "2025年3月7日", 12: "2025.03.11" };
+  const scope = await importWorkbookFile(v41cDateBook(14, texts), "mixed.xlsx");
+  const styles = JSON.parse(scope.evaluate(V41C_STYLES));
+  assert.deepEqual(styles.map((entry) => [entry[0], entry[1], entry[2]]), [["日期", "excelCell", 3]]);
+  assert.deepEqual(styles[0][3].map((style) => [style[0], style[1], style[3]]), [["excelCell", 11, 2], ["ymdSlash", 1, 4], ["chinese", 1, 8], ["ymdDot", 1, 12]]);
+  assert.equal(scope.evaluate(V41C_CARD), JSON.stringify([[4, "日期"], [8, "日期"], [12, "日期"]]));
+});
+
+test("v4.1.0 ②c (U3): a YYYY-MM-DD text before 1900-03-01 (not written as a date cell on export) stays YYYY-MM-DD", async () => {
+  const scope = await importWorkbookFile(v41cDateBook(14, { 5: "1900-02-28", 6: "1899-12-31", 7: "2025-03-06" }), "old-dates.xlsx");
+  const styles = JSON.parse(scope.evaluate(V41C_STYLES));
+  assert.deepEqual(styles.map((entry) => [entry[0], entry[1], entry[2]]), [["日期", "excelCell", 2]]);
+  assert.deepEqual(styles[0][3].map((style) => [style[0], style[1], style[3]]), [["excelCell", 12, 2], ["ymdDash", 2, 5]]);
+  assert.equal(scope.evaluate(V41C_CARD), JSON.stringify([[5, "日期"], [6, "日期"]]));
+  // The export writes the same: date cells but for the two texts before 1900-03-01.
+  assert.deepEqual(v400Json(scope, '[isEditDateText("1900-02-28"), isEditDateText("1899-12-31"), isEditDateText("1900-03-01"), isEditDateText("2025-03-06")]'), [false, false, true, true]);
+});
+
+test("v4.1.0 ②c (U3): outside a column with Excel date cells nothing changes: a CSV, an Excel text column", async () => {
+  const dates = ["2025-03-01", "2025-03-02", "2025-03-03", "2025-03-04", "2025-03-05", "2025-03-06", "2025-03-07", "2025-03-08", "2025/03/09", "2025/03/10", "2025-03-11", "2025-03-12"];
+  const csv = await importCsvFile(v41bCsv([["编号", "日期", "金额"], ...v41bIds(12).map((id, i) => [id, dates[i], String(100 + i)])]), "iso.csv");
+  assert.equal(csv.evaluate("state.dateCellFields.size"), 0);
+  assert.deepEqual(JSON.parse(csv.evaluate(V41C_STYLES)).map((entry) => [entry[1], entry[2], entry[3].map((style) => [style[0], style[1]])]), [["ymdDash", 2, [["ymdDash", 10], ["ymdSlash", 2]]]]);
+  // An Excel sheet of text dates only: no date cell, the same as the CSV.
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["编号", "日期", "金额"], ...v41bIds(12).map((id, i) => [id, dates[i], 100 + i])]), "文字");
+  const book = await importWorkbookFile(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }), "text-dates.xlsx");
+  assert.equal(book.evaluate("state.dateCellFields.size"), 0);
+  assert.deepEqual(JSON.parse(book.evaluate(V41C_STYLES)).map((entry) => [entry[1], entry[2], entry[3].map((style) => [style[0], style[1]])]), [["ymdDash", 2, [["ymdDash", 10], ["ymdSlash", 2]]]]);
+});
+
+test("v4.1.0 ②c (U3): the batch panel reads the date styles as the card does: a YYYY-MM-DD text of a date column is in the date cells' row", async () => {
+  // 3 date cells, 2 YYYY-MM-DD texts, 9 others written 2025/3/x: the main writing is the slash, the date cells and the two texts one row.
+  const texts = { 3: "2025-03-02", 6: "2025-03-05" };
+  [5, 7, 8, 9, 10, 11, 12, 13, 15].forEach((row) => { texts[row] = `2025/03/${String(row - 1).padStart(2, "0")}`; });
+  const scope = await importWorkbookFile(v41cDateBook(14, texts), "slash-main.xlsx");
+  assert.deepEqual(JSON.parse(scope.evaluate(V41C_STYLES)).map((entry) => [entry[1], entry[2], entry[3].map((style) => [style[0], style[1]])]), [["ymdSlash", 5, [["ymdSlash", 9], ["excelCell", 5]]]]);
+  scope.evaluate(V41B_PRELUDE);
+  const panel = v400Json(scope, 'buildBatchPanel("dateStyle")');
+  assert.deepEqual(panel.rows.map((row) => [row.type, row.style, row.to, row.count, row.checked]), [["style", "excelCell", "ymdSlash", 5, true]]);
+  assert.deepEqual(v400Json(scope, `(() => { const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(buildBatchPanel("dateStyle"), {}))); return [step.cells.length, buildCheckupSummary().kinds.some((item) => item.kind === "dateStyle")]; })()`), [5, false]);
+});
