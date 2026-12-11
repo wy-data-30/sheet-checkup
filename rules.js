@@ -1,0 +1,806 @@
+// 批量处理的规则（v4.1.0 ②b）：一步的 source 和 rule（纯 JSON，{ v: 1, kind, … }）、applyTableStep() 用的校验、
+// 每一种规则在“这一步之前的表”上的重算（computeRuleStep()，只读 getCurrentTable() 的显示值、用户的设置和导入时
+// 固定的东西，返回 { cells, rows }，不改 state）、一起改各类面板的数据（从当前的检查结果做出面板的行、处数、
+// 建议值、默认勾不勾和说明；处数和要改的格都由规则算出），以及粘贴的剪贴板解析。范围（U2）：删掉的行不改，
+// 去掉的列拒绝，不计入分析的行照改；粘贴按位置，删掉的行照填。
+
+const RULE_VERSION = 1;
+const RULE_SOURCES = Object.freeze(["typed", "paste", "batch", "replace", "standardize", "fill"]);
+// The keys each kind has besides v and kind.
+const RULE_KIND_KEYS = Object.freeze({
+  placeholder: ["field", "keys"],
+  formulaError: ["field", "errors"],
+  mapValues: ["field", "pairs"],
+  writings: ["field", "trim", "invisible", "pairs"],
+  dates: ["field", "from", "to", "pad", "dropTime"],
+  deleteRepeated: [],
+  deleteTotals: [],
+  replace: ["fields", "find", "with", "whole", "matchCase"],
+  standardize: ["fields", "cleared"],
+  fillDown: ["field"],
+  list: ["rules"]
+});
+const RULE_ROW_KINDS = new Set(["deleteRepeated", "deleteTotals"]);
+const RULE_KINDS_BY_SOURCE = Object.freeze({
+  batch: new Set(["placeholder", "formulaError", "mapValues", "writings", "dates", "deleteRepeated", "deleteTotals", "list"]),
+  replace: new Set(["replace"]),
+  standardize: new Set(["standardize"]),
+  fill: new Set(["fillDown"])
+});
+// The date styles a date can be written back in (the main writing's own); any other main writing makes the
+// whole column YYYY-MM-DD ("iso").
+const RULE_WRITABLE_DATE_STYLES = new Set(["ymdDash", "ymdSlash", "ymdDot", "chinese"]);
+const RULE_ISO = "iso";
+const RULE_DATE_STYLE_KEYS = new Set(["excelCell", "ymdDash", "ymdSlash", "ymdDot", "chinese", "dmy", "mdy", "dayMonthSame", "english", "yearOnly", "twoDigitYear"]);
+const RULE_INVISIBLE = new RegExp(`[${INVISIBLE_CHARACTER_CLASS}]`, "g");
+
+// ---- 校验 ----
+
+// Whether a value is plain JSON (strings, finite numbers, booleans, null, arrays, plain objects) that a
+// JSON round trip gives back unchanged.
+function isPlainRuleJson(value) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value) && !Object.is(value, -0);
+  if (Array.isArray(value)) return value.every(isPlainRuleJson);
+  if (typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  return Object.keys(value).every((key) => value[key] !== undefined && isPlainRuleJson(value[key]));
+}
+
+function hasExactRuleKeys(object, keys) {
+  const own = Object.keys(object);
+  return own.length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(object, key));
+}
+
+function isLiveRuleField(field) {
+  return typeof field === "string" && state.fields.includes(field) && !state.droppedFields.has(field);
+}
+
+const isRuleText = (value) => typeof value === "string";
+const isRuleTextPair = (pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isRuleText);
+
+// One rule (not a list): its keys and their values.
+function isValidSingleRule(rule) {
+  if (!rule || typeof rule !== "object" || Array.isArray(rule) || rule.v !== RULE_VERSION) return false;
+  const keys = RULE_KIND_KEYS[rule.kind];
+  if (!keys || rule.kind === "list" || !hasExactRuleKeys(rule, ["v", "kind", ...keys])) return false;
+  switch (rule.kind) {
+    case "placeholder":
+      return isLiveRuleField(rule.field) && Array.isArray(rule.keys) && rule.keys.length > 0
+        && rule.keys.every((item) => item && typeof item === "object" && hasExactRuleKeys(item, ["key", "to"]) && placeholderTier(item.key) !== "" && isRuleText(item.to));
+    case "formulaError":
+      return isLiveRuleField(rule.field) && Array.isArray(rule.errors) && rule.errors.length > 0
+        && rule.errors.every((item) => item && typeof item === "object" && hasExactRuleKeys(item, ["error", "to"]) && isRuleText(item.error) && item.error !== "" && isRuleText(item.to));
+    case "mapValues":
+      return isLiveRuleField(rule.field) && Array.isArray(rule.pairs) && rule.pairs.length > 0 && rule.pairs.every(isRuleTextPair);
+    case "writings":
+      return isLiveRuleField(rule.field) && typeof rule.trim === "boolean" && typeof rule.invisible === "boolean"
+        && Array.isArray(rule.pairs) && rule.pairs.every(isRuleTextPair) && (rule.trim || rule.invisible || rule.pairs.length > 0);
+    case "dates":
+      return isLiveRuleField(rule.field) && Array.isArray(rule.from) && rule.from.length > 0 && rule.from.every((key) => RULE_DATE_STYLE_KEYS.has(key))
+        && (RULE_WRITABLE_DATE_STYLES.has(rule.to) || rule.to === RULE_ISO) && typeof rule.pad === "boolean" && typeof rule.dropTime === "boolean";
+    case "deleteRepeated":
+    case "deleteTotals":
+      return true;
+    case "replace":
+      return (rule.fields === null || (Array.isArray(rule.fields) && rule.fields.length > 0 && rule.fields.every(isLiveRuleField) && new Set(rule.fields).size === rule.fields.length))
+        && isRuleText(rule.find) && rule.find !== "" && isRuleText(rule.with) && typeof rule.whole === "boolean" && typeof rule.matchCase === "boolean";
+    case "standardize":
+      return (rule.fields === null || (Array.isArray(rule.fields) && rule.fields.length > 0 && rule.fields.every(isLiveRuleField) && new Set(rule.fields).size === rule.fields.length))
+        && Array.isArray(rule.cleared) && rule.cleared.every((item) => Array.isArray(item) && item.length === 2 && state.fields.includes(item[0]) && Array.isArray(item[1]) && item[1].every((key) => placeholderTier(key) !== ""));
+    case "fillDown":
+      return isLiveRuleField(rule.field);
+    default:
+      return false;
+  }
+}
+
+// The check applyTableStep() makes first (spec 6.1): typed and paste carry no rule; any other source a
+// rule of its own kinds, plain JSON, every field there and not removed; a rule that deletes rows only on
+// deleteRows, one that changes cells only on cells.
+function validateStepRule(input) {
+  const source = input.source === undefined ? "typed" : input.source;
+  const rule = input.rule === undefined ? null : input.rule;
+  if (!RULE_SOURCES.includes(source)) return false;
+  if (source === "typed" || source === "paste") return rule === null;
+  if (rule === null || !isPlainRuleJson(rule) || !RULE_KINDS_BY_SOURCE[source].has(rule.kind)) return false;
+  let rules = [rule];
+  if (rule.kind === "list") {
+    if (rule.v !== RULE_VERSION || !hasExactRuleKeys(rule, ["v", "kind", "rules"]) || !Array.isArray(rule.rules) || !rule.rules.length) return false;
+    rules = rule.rules;
+  }
+  if (!rules.every((item) => isValidSingleRule(item) && RULE_KINDS_BY_SOURCE[source].has(item.kind))) return false;
+  const deletes = rules.map((item) => RULE_ROW_KINDS.has(item.kind));
+  if (deletes.some((value) => value !== deletes[0])) return false;
+  return deletes[0] ? input.kind === "deleteRows" : input.kind === "cells";
+}
+
+// ---- 重算 ----
+
+function ruleCellText(value) {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+// Calls visit(index, row) for every row of the table as shown but the deleted ones (U2).
+function forEachRuleRow(rows, visit) {
+  for (let index = 0; index < rows.length; index += 1) {
+    if (!state.deletedRows.has(index)) visit(index, rows[index]);
+  }
+}
+
+function listRuleFields(fields) {
+  return (fields === null ? state.fields : fields).filter((field) => !state.droppedFields.has(field));
+}
+
+// The formula error a shown row's cell still has (an unchanged cell of a row imported with it), or "".
+function ruleFormulaErrorOf(row, field) {
+  const errors = state.sourceFormulaErrors.get(row);
+  return (errors && errors[field]) || "";
+}
+
+// The date style of a shown cell: an Excel date cell first (contract 22), else dateStyleOf().
+function ruleDateStyleOf(row, field, value, strategy) {
+  if (state.sourceDateCells.get(row)?.[field]) return DATE_STYLE_EXCEL_CELL;
+  return dateStyleOf(value, strategy);
+}
+
+// The parts of a year-first or Chinese date text: [month text, day text], or null.
+function ruleDateParts(raw) {
+  const chinese = matchChineseDate(raw);
+  if (chinese) return [chinese[2], chinese[3]];
+  const yearFirst = matchYearFirstDate(raw);
+  return yearFirst ? [yearFirst[3], yearFirst[4]] : null;
+}
+
+// A date written in a style; pad: two-digit month and day. "iso" is YYYY-MM-DD.
+function formatRuleDate(date, to, pad) {
+  if (to === RULE_ISO) return formatIsoDate(date);
+  const year = String(date.getUTCFullYear());
+  const two = (number) => (pad ? String(number).padStart(2, "0") : String(number));
+  const month = two(date.getUTCMonth() + 1);
+  const day = two(date.getUTCDate());
+  if (to === "ymdSlash") return `${year}/${month}/${day}`;
+  if (to === "ymdDot") return `${year}.${month}.${day}`;
+  if (to === "chinese") return `${year}年${month}月${day}日`;
+  return `${year}-${month}-${day}`;
+}
+
+// Literal replacement of every piece (left to right, not overlapping); without matchCase the pieces compare
+// by toLowerCase() (no full-width folding). Nothing is expanded: $& and $1 are text (R20).
+function replaceRuleText(text, find, replacement, matchCase) {
+  if (matchCase) return text.split(find).join(replacement);
+  const wanted = find.toLowerCase();
+  let out = "";
+  let index = 0;
+  while (index < text.length) {
+    if (index + find.length <= text.length && text.slice(index, index + find.length).toLowerCase() === wanted) {
+      out += replacement;
+      index += find.length;
+    } else {
+      out += text[index];
+      index += 1;
+    }
+  }
+  return out;
+}
+
+// The cells one rule changes (value: the text after), or the rows it deletes, on the table as shown now.
+// What a rule says is all it reads (the cards, the quality layer and the scans are not read). cells only
+// lists real changes; a formula error cell made "" is one (its text is "" already, the error goes).
+function computeSingleRule(rule) {
+  const rows = getCurrentTable().rows;
+  const cells = [];
+  const deleted = [];
+  const change = (index, field, value, text) => { if (value !== text) cells.push({ index, field, value }); };
+  switch (rule.kind) {
+    case "placeholder": {
+      const to = new Map(rule.keys.map((item) => [item.key, item.to]));
+      forEachRuleRow(rows, (index, row) => {
+        const key = placeholderKey(row[rule.field]);
+        if (key && to.has(key)) change(index, rule.field, to.get(key), ruleCellText(row[rule.field]));
+      });
+      break;
+    }
+    case "formulaError": {
+      const to = new Map(rule.errors.map((item) => [item.error, item.to]));
+      forEachRuleRow(rows, (index, row) => {
+        const error = ruleFormulaErrorOf(row, rule.field);
+        if (error && to.has(error)) cells.push({ index, field: rule.field, value: to.get(error) });
+      });
+      break;
+    }
+    case "mapValues": {
+      const to = new Map(rule.pairs);
+      forEachRuleRow(rows, (index, row) => {
+        const text = ruleCellText(row[rule.field]);
+        if (to.has(text)) change(index, rule.field, to.get(text), text);
+      });
+      break;
+    }
+    case "writings": {
+      // A writing of a group is its trimmed text (as the groups are made), so a pair matches the trimmed
+      // cell whatever trim says; trim alone takes the ends off the other cells.
+      const to = new Map(rule.pairs);
+      forEachRuleRow(rows, (index, row) => {
+        const value = row[rule.field];
+        if (typeof value !== "string" || isMissing(value) || placeholderKey(value)) return;
+        const trimmed = value.trim();
+        let text = to.has(trimmed) ? to.get(trimmed) : rule.trim ? trimmed : value;
+        if (rule.invisible && !text.replace(RULE_INVISIBLE, "").trim()) text = "";
+        change(index, rule.field, text, value);
+      });
+      break;
+    }
+    case "dates":
+      computeRuleDates(rule, rows).changed.forEach((cell) => cells.push(cell));
+      break;
+    case "deleteRepeated": {
+      const seen = new Set();
+      forEachRuleRow(rows, (index, row) => {
+        const key = buildExactRowKey(row, state.fields);
+        if (seen.has(key)) deleted.push(index);
+        else seen.add(key);
+      });
+      break;
+    }
+    case "deleteTotals":
+      listRuleTotalRows().forEach((index) => deleted.push(index));
+      break;
+    case "replace": {
+      const fields = listRuleFields(rule.fields);
+      const wanted = rule.matchCase ? rule.find : rule.find.toLowerCase();
+      forEachRuleRow(rows, (index, row) => fields.forEach((field) => {
+        const text = ruleCellText(row[field]);
+        if (rule.whole) {
+          if ((rule.matchCase ? text : text.toLowerCase()) === wanted) change(index, field, rule.with, text);
+        } else {
+          change(index, field, replaceRuleText(text, rule.find, rule.with, rule.matchCase), text);
+        }
+      }));
+      break;
+    }
+    case "standardize":
+      computeRuleStandardize(rule, rows).forEach((cell) => cells.push(cell));
+      break;
+    case "fillDown": {
+      let above = null;
+      forEachRuleRow(rows, (index, row) => {
+        // A formula error cell is no blank and no cell above (R19): the search goes on upwards.
+        if (ruleFormulaErrorOf(row, rule.field)) return;
+        const value = row[rule.field];
+        if (isMissing(value)) {
+          if (above !== null) change(index, rule.field, above, ruleCellText(value));
+        } else {
+          above = ruleCellText(value);
+        }
+      });
+      break;
+    }
+    default:
+      break;
+  }
+  return { cells, rows: deleted };
+}
+
+// The dates rule: changed cells, and the cells of its styles it leaves (kept: { index, field, reason }:
+// "time" a time not taken off, "unwritable" a text that would not read back as the same day, "already"
+// written so already).
+function computeRuleDates(rule, rows) {
+  const strategy = getFieldProfile(rule.field).dateStrategy;
+  const from = new Set(rule.from);
+  const changed = [];
+  const kept = [];
+  forEachRuleRow(rows, (index, row) => {
+    const value = row[rule.field];
+    const style = ruleDateStyleOf(row, rule.field, value, strategy);
+    if (!style || !from.has(style)) return;
+    const text = ruleCellText(value);
+    if (style !== DATE_STYLE_EXCEL_CELL && dateTextHasTime(text.trim()) && !rule.dropTime) {
+      kept.push({ index, field: rule.field, reason: "time" });
+      return;
+    }
+    const date = toDate(value, strategy);
+    const written = formatRuleDate(date, rule.to, rule.pad);
+    const back = toDate(written, strategy);
+    if (!back || back.getTime() !== date.getTime()) kept.push({ index, field: rule.field, reason: "unwritable" });
+    else if (written === text) kept.push({ index, field: rule.field, reason: "already" });
+    else changed.push({ index, field: rule.field, value: written });
+  });
+  return { changed, kept };
+}
+
+// 统一写法 (spec 2.5, R18): the one-cell rule of buildStandardizeRule() over the rows not deleted, with
+// the spellings the rule says were treated as blank (cleared) instead of the settings now.
+function computeRuleStandardize(rule, rows) {
+  const cleared = new Map(rule.cleared.map(([field, keys]) => [field, keys]));
+  const live = [];
+  forEachRuleRow(rows, (index, row) => live.push(row));
+  const cells = [];
+  listRuleFields(rule.fields).forEach((field) => {
+    const one = buildStandardizeRule(getFieldProfile(field), live, cleared.get(field) || []);
+    if (!one.standardize) return;
+    const memo = new Map();
+    forEachRuleRow(rows, (index, row) => {
+      const value = row[field];
+      let result = typeof value === "string" ? memo.get(value) : undefined;
+      if (!result) {
+        result = one.standardize(value);
+        if (typeof value === "string") memo.set(value, result);
+      }
+      if (!result.action || STANDARDIZE_KEPT_ACTIONS.includes(result.action)) return;
+      const text = ruleCellText(value);
+      const next = ruleCellText(result.value);
+      if (next !== text) cells.push({ index, field, value: next });
+    });
+  });
+  return cells;
+}
+
+// The suspected totals of the table as shown, its deleted rows blank (as the checks read it): the rows
+// whose total matches its details, as listExclusionCandidates() gives them after a check.
+function listRuleTotalRows() {
+  const shown = getCurrentTable().rows;
+  const checked = state.recheckPending ? shown.map((row, index) => (state.deletedRows.has(index) ? buildCheckedRow(index) : row)) : state.rows;
+  const deleted = new Set(state.deletedRows);
+  const result = checkSuspectedTotals(checked, state.fields, state.profiles, getSourceRowNumber, findTotalLabelRows(checked, state.fields), deleted);
+  return result.totals.map((item) => item.index).filter((index) => !deleted.has(index)).sort((a, b) => a - b);
+}
+
+// computeRuleStep(rule) → { cells: [{ index, field, value }], rows: [index] }: what the step of this rule
+// changes on the table as shown now. A list works each rule on the same table, in order; a cell a rule
+// before it changed is left to that one (the panels give each column and kind one rule). The cells are in
+// table order (row, then column), so a step's first cell (where undo and redo go) is its top-left one.
+function computeRuleStep(rule) {
+  const result = computeRuleStepCells(rule);
+  const position = new Map(state.fields.map((field, index) => [field, index]));
+  result.cells.sort((a, b) => a.index - b.index || position.get(a.field) - position.get(b.field));
+  return result;
+}
+
+function computeRuleStepCells(rule) {
+  if (rule.kind !== "list") return computeSingleRule(rule);
+  const cells = [];
+  const rows = new Set();
+  const taken = new Set();
+  rule.rules.forEach((item) => {
+    const result = computeSingleRule(item);
+    result.cells.forEach((cell) => {
+      const key = `${cell.index}\u0000${cell.field}`;
+      if (taken.has(key)) return;
+      taken.add(key);
+      cells.push(cell);
+    });
+    result.rows.forEach((index) => rows.add(index));
+  });
+  return { cells, rows: [...rows].sort((a, b) => a - b) };
+}
+
+// The applyTableStep() input of a rule: the cells or rows computeRuleStep() gives, with the source and the
+// rule itself (a copy).
+function buildRuleStepInput(source, rule) {
+  const copy = JSON.parse(JSON.stringify(rule));
+  const result = computeRuleStep(copy);
+  const deletes = (copy.kind === "list" ? copy.rules : [copy]).some((item) => RULE_ROW_KINDS.has(item.kind));
+  return deletes ? { kind: "deleteRows", source, rule: copy, rows: result.rows } : { kind: "cells", source, rule: copy, cells: result.cells };
+}
+
+// The cells of a step as computeRuleStep() lists them ({ index, field, value }: the text after), for the
+// self-consistency check (spec 6.2).
+function listRuleStepCells(step) {
+  return (step.cells || []).map(({ index, field, after }) => ({ index, field, value: after === undefined ? ruleCellText(state.baseRows[index][field]) : after }));
+}
+
+// Spec 6.2: the rule of a step, worked again on the table before it (call it before the step), gives
+// exactly its cells or rows. computed: computeRuleStep(step.rule) before the step.
+function isRuleStepConsistent(step, computed) {
+  const key = (cell) => `${cell.index}\u0000${cell.field}\u0000${cell.value}`;
+  const want = computed.cells.map(key).sort();
+  const got = listRuleStepCells(step).map(key).sort();
+  const rows = (list) => [...list].sort((a, b) => a - b).join();
+  return JSON.stringify(want) === JSON.stringify(got) && rows(computed.rows) === rows(step.rows || []);
+}
+
+// ---- 一起改的面板（spec 2.2）：只做数据，界面在 ③ ----
+// A panel is { kind, rows, notes }. A row: { id, field, type, count, cells: [{ index, field }] (what it
+// changes ticked, by the rule alone), to (the suggestion), checked (the default), note (a code or ""), …
+// per type }; notes are codes with their figures (contract 26: no sentence kept). explained: the cells the
+// panel says it leaves with the defaults (kept: { index, field, reason }). Call it on a checked table
+// (recheckBeforeAction() first, R16).
+
+function batchRuleCells(rule) {
+  return computeSingleRule({ v: RULE_VERSION, ...rule }).cells.map(({ index, field }) => ({ index, field }));
+}
+
+function buildBatchPlaceholderRows() {
+  return state.placeholders.filter((entry) => !entry.fieldIgnored && !state.droppedFields.has(entry.field)).map((entry) => {
+    const cells = batchRuleCells({ kind: "placeholder", field: entry.field, keys: [{ key: entry.key, to: "" }] });
+    const note = entry.confirmed ? "confirmed" : entry.tier === "maybe" ? "maybe" : "";
+    return { id: `placeholder|${entry.field}|${entry.key}`, type: "placeholder", field: entry.field, key: entry.key, tier: entry.tier, count: cells.length, cells, to: "", checked: note === "", note };
+  }).filter((row) => row.count > 0);
+}
+
+function buildBatchFormulaErrorRows() {
+  const rows = getCurrentTable().rows;
+  const found = new Map();
+  listRuleFields(null).forEach((field) => forEachRuleRow(rows, (index, row) => {
+    const error = ruleFormulaErrorOf(row, field);
+    if (!error) return;
+    const id = `formulaError|${field}|${error}`;
+    if (!found.has(id)) found.set(id, { id, type: "formulaError", field, error, count: 0, cells: [], to: "", checked: true, note: "" });
+    const item = found.get(id);
+    item.cells.push({ index, field });
+    item.count += 1;
+  }));
+  return [...found.values()];
+}
+
+// 认不出的数字或日期: every text of a number or date column its reading fails, by count; never ticked.
+// A placeholder spelling suggests blank; a text with one number in a number column suggests that number.
+function buildBatchConversionRows(notes) {
+  const rows = getCurrentTable().rows;
+  return state.profiles.filter((profile) => (profile.typeKey === "numeric" || profile.typeKey === "date") && !state.droppedFields.has(profile.field)).flatMap((profile) => {
+    const fails = getProfileConversionCheck(profile, profile.typeKey);
+    const field = profile.field;
+    const byText = new Map();
+    forEachRuleRow(rows, (index, row) => {
+      const value = row[field];
+      if (isMissingOrConfirmed(value, profile.confirmedKeys) || !fails(value)) return;
+      const text = ruleCellText(value);
+      if (!byText.has(text)) byText.set(text, []);
+      byText.get(text).push({ index, field });
+    });
+    const items = [...byText.entries()].map(([text, cells], order) => {
+      const numbers = text.match(/-?\d+(?:\.\d+)?/g) || [];
+      const to = placeholderKey(text) ? "" : profile.typeKey === "numeric" && numbers.length === 1 ? numbers[0] : "";
+      return { id: `conversion|${field}|${text}`, type: "conversion", field, text, count: cells.length, cells, to, checked: false, note: placeholderKey(text) ? "placeholder" : to ? "oneNumber" : "", order };
+    }).sort((a, b) => b.count - a.count || a.order - b.order);
+    if (items.length >= BATCH_SCATTERED_TEXTS) {
+      const oldYears = profile.typeKey === "date" && items.filter((item) => /^\d{4}$/.test(item.text.trim()) && Number(item.text.trim()) < 1900).length * 2 >= items.length;
+      notes.push({ code: "scattered", field, count: items.length, oldYears });
+    }
+    return items.map(({ order, ...item }) => item);
+  });
+}
+const BATCH_SCATTERED_TEXTS = 20;
+
+// 同一个值，写法不一样: per column one row for the ends, one for the cells of nothing but invisible
+// characters, one per group of the counted rows' writings (its main writing; a tie offers the tied ones,
+// the first to appear by default, R14).
+function buildBatchWritingRows(notes) {
+  const rows = getCurrentTable().rows;
+  return state.profiles.filter((profile) => isLookAlikeField(profile) && !state.droppedFields.has(profile.field)).flatMap((profile) => {
+    const field = profile.field;
+    const out = [];
+    const trim = batchRuleCells({ kind: "writings", field, trim: true, invisible: false, pairs: [] });
+    const invisible = batchRuleCells({ kind: "writings", field, trim: false, invisible: true, pairs: [] });
+    const invisibleKeys = new Set(invisible.map((cell) => cell.index));
+    const trimOnly = trim.filter((cell) => !invisibleKeys.has(cell.index));
+    const writings = getQualityWritings(field);
+    const firstSeen = new Map();
+    forEachRuleRow(rows, (index, row) => {
+      const value = row[field];
+      if (typeof value === "string" && !firstSeen.has(value.trim())) firstSeen.set(value.trim(), index);
+    });
+    const groupRows = writings.groups.map((group) => {
+      const main = lookAlikeMainText(group);
+      const top = group.variants.filter((variant) => variant.count === group.variants[0].count).map((variant) => variant.text);
+      const options = main === null ? top.slice().sort((a, b) => (firstSeen.get(a) ?? Infinity) - (firstSeen.get(b) ?? Infinity)) : [main];
+      const to = options[0];
+      const texts = group.variants.map((variant) => variant.text);
+      const pairs = texts.filter((text) => text !== to).map((text) => [text, to]);
+      const cells = batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }).filter((cell) => !invisibleKeys.has(cell.index));
+      return { id: `writings|${field}|${texts.join("\u0000")}`, type: "group", field, texts, options, count: cells.length, cells, to, checked: true, note: main === null ? "tie" : "" };
+    }).filter((row) => row.count > 0);
+    const groupKeys = new Set(groupRows.flatMap((row) => row.cells.map((cell) => cell.index)));
+    const edges = trimOnly.filter((cell) => !groupKeys.has(cell.index));
+    if (edges.length) out.push({ id: `writings|${field}|trim`, type: "trim", field, count: edges.length, cells: edges, to: "", checked: true, note: "" });
+    if (invisible.length) out.push({ id: `writings|${field}|invisible`, type: "invisible", field, count: invisible.length, cells: invisible, to: "", checked: true, note: "" });
+    groupRows.forEach((row) => {
+      if (row.note === "tie") notes.push({ code: "tie", field, options: row.options, already: row.texts.length ? countWritingCells(rows, field, row.to) : 0 });
+      out.push(row);
+    });
+    return out;
+  });
+}
+
+function countWritingCells(rows, field, text) {
+  let count = 0;
+  forEachRuleRow(rows, (index, row) => { if (typeof row[field] === "string" && row[field].trim() === text) count += 1; });
+  return count;
+}
+
+// The share of a main writing's cells written with zeros (R11): only cells with a month or day below 10
+// tell; more padded than not, or as many, pads.
+function isRulePaddedMain(rows, field, mainKey, strategy) {
+  let padded = 0;
+  let plain = 0;
+  forEachRuleRow(rows, (index, row) => {
+    const value = row[field];
+    if (ruleDateStyleOf(row, field, value, strategy) !== mainKey) return;
+    const parts = ruleDateParts(ruleCellText(value).trim());
+    if (!parts) return;
+    const telling = parts.filter((part) => Number(part) < 10);
+    if (!telling.length) return;
+    if (telling.every((part) => part.length === 2)) padded += 1;
+    else plain += 1;
+  });
+  return padded >= plain;
+}
+
+// 日期写法混用 (spec 2.2, V5): the main writing of the counted rows (as the card); one row per other style
+// (a main writing that cannot be written makes every style of the column a row, to YYYY-MM-DD), and one row
+// for the cells with a time (not ticked, R12). The time row is dropTime of the rule: it changes the timed
+// cells of the styles ticked (styles: the style of each of its cells); a style whose cells all have a time
+// keeps its row (0 cells, timedOnly), so ticking the time row reaches them.
+function buildBatchDateRows(notes, kept) {
+  const rows = getCurrentTable().rows;
+  return qualityOf("dateStyles").filter((entry) => !state.droppedFields.has(entry.field)).flatMap((entry) => {
+    const field = entry.field;
+    const strategy = getFieldProfile(field).dateStrategy;
+    const writable = RULE_WRITABLE_DATE_STYLES.has(entry.mainKey);
+    const to = writable ? entry.mainKey : RULE_ISO;
+    const pad = writable ? isRulePaddedMain(rows, field, entry.mainKey, strategy) : true;
+    const styles = new Set();
+    forEachRuleRow(rows, (index, row) => {
+      const style = ruleDateStyleOf(row, field, row[field], strategy);
+      if (style) styles.add(style);
+    });
+    const from = [...styles].filter((style) => !writable || style !== entry.mainKey);
+    if (!writable) notes.push({ code: "allIso", field, mainKey: entry.mainKey, sample: entry.styles[0].sample });
+    const out = from.map((style) => {
+      const result = computeRuleDates({ field, from: [style], to, pad, dropTime: false }, rows);
+      result.kept.filter((cell) => cell.reason !== "time").forEach((cell) => kept.push(cell));
+      const cells = result.changed.map(({ index }) => ({ index, field }));
+      return { id: `dates|${field}|${style}`, type: "style", field, style, count: cells.length, cells, to, pad, checked: true, note: "" };
+    });
+    const timed = [];
+    const timedStyles = [];
+    const withTimes = computeRuleDates({ field, from, to, pad, dropTime: true }, rows);
+    // A timed cell that would not read back (or is written so already) is kept for that reason.
+    withTimes.kept.forEach((cell) => kept.push(cell));
+    withTimes.changed.forEach((cell) => {
+      const style = ruleDateStyleOf(rows[cell.index], field, rows[cell.index][field], strategy);
+      if (style === DATE_STYLE_EXCEL_CELL || !dateTextHasTime(ruleCellText(rows[cell.index][field]).trim())) return;
+      timed.push({ index: cell.index, field });
+      timedStyles.push(style);
+    });
+    if (timed.length) out.push({ id: `dates|${field}|time`, type: "time", field, count: timed.length, cells: timed, styles: timedStyles, to, pad, checked: false, note: "time" });
+    const withTime = new Set(timedStyles);
+    return out.filter((row) => {
+      if (row.count > 0) return true;
+      if (row.type !== "style" || !withTime.has(row.style)) return false;
+      row.timedOnly = true;
+      return true;
+    });
+  });
+}
+
+// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings).
+function buildBatchPanel(kind) {
+  const notes = [];
+  const kept = [];
+  let rows;
+  switch (kind) {
+    case "placeholder": rows = buildBatchPlaceholderRows(); break;
+    case "formulaError": rows = buildBatchFormulaErrorRows(); break;
+    case "conversion": rows = buildBatchConversionRows(notes); break;
+    case "lookAlike": rows = buildBatchWritingRows(notes); break;
+    case "dateStyle": rows = buildBatchDateRows(notes, kept); break;
+    case "duplicateRows": {
+      const deleted = computeSingleRule({ v: RULE_VERSION, kind: "deleteRepeated" }).rows;
+      const gone = new Set(deleted);
+      (state.duplicateRowGroups || []).forEach((group) => group.forEach((index) => { if (!gone.has(index)) kept.push({ index, field: null, reason: "kept" }); }));
+      rows = deleted.length ? [{ id: "deleteRepeated", type: "deleteRepeated", field: null, count: deleted.length, cells: deleted.map((index) => ({ index, field: null })), to: "", checked: true, note: "" }] : [];
+      break;
+    }
+    case "suspectedTotal": {
+      const deleted = listRuleTotalRows();
+      rows = deleted.length ? [{ id: "deleteTotals", type: "deleteTotals", field: null, count: deleted.length, cells: deleted.map((index) => ({ index, field: null })), to: "", checked: true, note: "" }] : [];
+      break;
+    }
+    default:
+      return null;
+  }
+  // A card's cells in a removed column (the card still counts them): the panel leaves the column out (U2),
+  // so they stay, and are said to be in a removed column.
+  const card = state.checkupSummary ? state.checkupSummary.kinds.find((entry) => entry.kind === kind) : null;
+  if (card) card.cells.forEach((cell) => { if (typeof cell.field === "string" && state.droppedFields.has(cell.field)) kept.push({ index: cell.index, field: cell.field, reason: "dropped" }); });
+  return { kind, rows, notes, kept };
+}
+
+// The rule of a panel with its ticks and its "改成" (choices: id → { checked, to }; a row not in it keeps
+// its default). One rule per column and kind; several make a list. null when nothing is ticked.
+function buildBatchRule(panel, choices = {}) {
+  const pick = (row) => {
+    const choice = choices[row.id] || {};
+    const to = choice.to === undefined ? row.to : String(choice.to);
+    return { checked: choice.checked === undefined ? row.checked : Boolean(choice.checked), to: row.type === "group" && !row.options.includes(to) ? row.to : to };
+  };
+  const ticked = panel.rows.map((row) => ({ row, ...pick(row) })).filter((item) => item.checked);
+  if (!ticked.length) return null;
+  const byField = new Map();
+  ticked.forEach((item) => {
+    const field = item.row.field;
+    if (!byField.has(field)) byField.set(field, []);
+    byField.get(field).push(item);
+  });
+  const rules = [];
+  byField.forEach((items, field) => {
+    const v = RULE_VERSION;
+    switch (panel.kind) {
+      case "placeholder":
+        rules.push({ v, kind: "placeholder", field, keys: items.map((item) => ({ key: item.row.key, to: item.to })) });
+        break;
+      case "formulaError":
+        rules.push({ v, kind: "formulaError", field, errors: items.map((item) => ({ error: item.row.error, to: item.to })) });
+        break;
+      case "conversion":
+        rules.push({ v, kind: "mapValues", field, pairs: items.map((item) => [item.row.text, item.to]) });
+        break;
+      case "lookAlike":
+        rules.push({
+          v, kind: "writings", field,
+          trim: items.some((item) => item.row.type === "trim"),
+          invisible: items.some((item) => item.row.type === "invisible"),
+          pairs: items.filter((item) => item.row.type === "group").flatMap((item) => item.row.texts.filter((text) => text !== item.to).map((text) => [text, item.to]))
+        });
+        break;
+      case "dateStyle": {
+        // The time row adds no style: it takes the time off the cells of the styles ticked.
+        const styles = items.filter((item) => item.row.type === "style");
+        if (!styles.length) break;
+        rules.push({ v, kind: "dates", field, from: styles.map((item) => item.row.style), to: styles[0].row.to, pad: styles[0].row.pad, dropTime: items.some((item) => item.row.type === "time") });
+        break;
+      }
+      case "duplicateRows":
+        rules.push({ v, kind: "deleteRepeated" });
+        break;
+      case "suspectedTotal":
+        rules.push({ v, kind: "deleteTotals" });
+        break;
+      default:
+        break;
+    }
+  });
+  if (!rules.length) return null;
+  return rules.length === 1 ? rules[0] : { v: RULE_VERSION, kind: "list", rules };
+}
+
+// Whether a panel row is ticked with these choices (choices: id → { checked, to }; a row not in it keeps its
+// default).
+function isBatchRowTicked(row, choices = {}) {
+  const choice = choices[row.id] || {};
+  return choice.checked === undefined ? row.checked : Boolean(choice.checked);
+}
+
+// The styles ticked per column of a dates panel: field → Set of style keys.
+function listBatchTickedStyles(panel, choices = {}) {
+  const out = new Map();
+  panel.rows.forEach((row) => {
+    if (row.type !== "style" || !isBatchRowTicked(row, choices)) return;
+    if (!out.has(row.field)) out.set(row.field, new Set());
+    out.get(row.field).add(row.style);
+  });
+  return out;
+}
+
+// The cells the ticks change (the "改这 N 格" of the panel): the rows ticked, the time row only on the styles
+// ticked of its column.
+function countBatchChoice(panel, choices = {}) {
+  const styles = listBatchTickedStyles(panel, choices);
+  return panel.rows.filter((row) => isBatchRowTicked(row, choices)).reduce((sum, row) => {
+    if (row.type !== "time") return sum + row.count;
+    const ticked = styles.get(row.field) || new Set();
+    return sum + row.styles.filter((style) => ticked.has(style)).length;
+  }, 0);
+}
+
+// The cells a panel leaves with these choices and why (spec 6.2's two checks): the cells of the rows not
+// ticked ("unticked", or the row's own note such as "time"; a ticked time row's cells of a style not ticked,
+// "unticked"), the cells it keeps (kept), and for a ticked group of writings the cells already in the writing
+// it changes to ("already": a tie's card lists them, and the panel's tie note counts them).
+function listBatchExplained(panel, choices = {}) {
+  const out = panel.kept.slice();
+  const rows = getCurrentTable().rows;
+  const styles = listBatchTickedStyles(panel, choices);
+  panel.rows.forEach((row) => {
+    const choice = choices[row.id] || {};
+    const checked = isBatchRowTicked(row, choices);
+    if (!checked) {
+      row.cells.forEach((cell) => out.push({ index: cell.index, field: cell.field, reason: row.note || "unticked" }));
+      // A group of writings left unticked: its cells already in one of its writings stay too (a tie puts
+      // those of every writing on the card).
+      if (row.type === "group") {
+        const listed = new Set(row.cells.map((cell) => cell.index));
+        const options = new Set(row.options);
+        forEachRuleRow(rows, (index, line) => {
+          const value = line[row.field];
+          if (!listed.has(index) && typeof value === "string" && options.has(value.trim())) out.push({ index, field: row.field, reason: row.note || "unticked" });
+        });
+      }
+      return;
+    }
+    if (row.type === "time") {
+      const ticked = styles.get(row.field) || new Set();
+      row.cells.forEach((cell, at) => { if (!ticked.has(row.styles[at])) out.push({ index: cell.index, field: cell.field, reason: "unticked" }); });
+      return;
+    }
+    if (row.type !== "group") return;
+    const to = choice.to !== undefined && row.options.includes(String(choice.to)) ? String(choice.to) : row.to;
+    forEachRuleRow(rows, (index, line) => {
+      const value = line[row.field];
+      if (typeof value === "string" && value.trim() === to) out.push({ index, field: row.field, reason: "already" });
+    });
+  });
+  return out;
+}
+
+// ---- 粘贴（spec 4）----
+
+// Excel / WPS clipboard text → rows of cells: tabs between cells, line breaks between rows, one line break
+// at the end taken off; a cell starting with a quote is quoted when a quote closes it right before a tab,
+// a line break or the end ("" inside is one quote); otherwise the quote is text. An empty clipboard is no
+// cell; a lone line break is one empty cell (what Excel copies from one empty cell).
+function parseClipboardGrid(text) {
+  let source = String(text ?? "");
+  if (source === "") return [];
+  if (source.endsWith("\r\n")) source = source.slice(0, -2);
+  else if (source.endsWith("\n") || source.endsWith("\r")) source = source.slice(0, -1);
+  if (source === "") return [[""]];
+  const grid = [[]];
+  let index = 0;
+  const length = source.length;
+  for (;;) {
+    let cell = "";
+    let quoted = false;
+    if (source[index] === "\"") {
+      let at = index + 1;
+      let value = "";
+      while (at < length) {
+        if (source[at] === "\"") {
+          if (source[at + 1] === "\"") { value += "\""; at += 2; continue; }
+          break;
+        }
+        value += source[at];
+        at += 1;
+      }
+      const after = source[at + 1];
+      if (at < length && (at + 1 === length || after === "\t" || after === "\n" || after === "\r")) {
+        cell = value;
+        index = at + 1;
+        quoted = true;
+      }
+    }
+    if (!quoted) {
+      let at = index;
+      while (at < length && source[at] !== "\t" && source[at] !== "\n" && source[at] !== "\r") at += 1;
+      cell = source.slice(index, at);
+      index = at;
+    }
+    grid[grid.length - 1].push(cell);
+    if (index >= length) break;
+    if (source[index] === "\t") { index += 1; continue; }
+    index += source[index] === "\r" && source[index + 1] === "\n" ? 2 : 1;
+    grid.push([]);
+  }
+  return grid;
+}
+
+// The cells a grid fills from the cell (index, field) right and down, by the table as shown: a deleted row
+// is filled, a cell on a removed column is skipped, rows and columns past the table are cut.
+// { cells, rows, columns (pasted), cutRows, cutColumns, skipped }.
+function buildPasteCells(index, field, grid) {
+  const cells = [];
+  const start = state.fields.indexOf(field);
+  const rowCount = state.baseRows.length;
+  let skipped = 0;
+  let width = 0;
+  grid.forEach((line) => { width = Math.max(width, line.length); });
+  const rows = Math.max(0, Math.min(grid.length, rowCount - index));
+  const columns = start < 0 ? 0 : Math.max(0, Math.min(width, state.fields.length - start));
+  grid.slice(0, rows).forEach((line, r) => line.slice(0, columns).forEach((text, c) => {
+    const target = state.fields[start + c];
+    if (state.droppedFields.has(target)) { skipped += 1; return; }
+    cells.push({ index: index + r, field: target, value: text });
+  }));
+  return { cells, rows, columns, cutRows: grid.length - rows, cutColumns: width - columns, skipped };
+}

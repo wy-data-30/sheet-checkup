@@ -165,8 +165,11 @@ function recordCleanedExport() {
 // the imported text), { kind: "deleteRows" | "restoreRows", rows: [index] }, { kind: "dropField" |
 // "restoreField", field }. Returns the step, or null when refused (column drafts wait, a cell of a
 // removed column, a row or column that is not there) or when nothing would change.
+// v4.1.0 ②b (spec 6.1): input.source ("typed" when left out) and input.rule (null when left out) go into
+// the step; a source or rule validateStepRule() refuses returns false and changes nothing.
 function applyTableStep(input) {
   if (!state.rows.length || !input) return null;
+  if (!validateStepRule(input)) return false;
   if (!ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return null;
   const step = buildTableStep(input);
   if (!step) return null;
@@ -188,10 +191,14 @@ function describeStepCause(how, step) {
 }
 
 function buildTableStep(input) {
-  const base = { source: "typed", rule: null };
+  // v4.1.0 ②b: the source and rule the caller gives (the rule a copy: the step keeps it as it was).
+  const base = { source: input.source === undefined ? "typed" : input.source, rule: input.rule === undefined || input.rule === null ? null : JSON.parse(JSON.stringify(input.rule)) };
   if (input.kind === "cells") {
     if (!Array.isArray(input.cells)) return null;
     const cells = [];
+    // A cell given twice keeps its first change: the cells kept are looked up in a Set (index, NUL, field), not by
+    // scanning the cells (v4.1.0 ②b: the scan made a step of N cells N² comparisons; left from v4.0.0).
+    const kept = new Set();
     for (const { index, field, value } of input.cells) {
       if (!Number.isInteger(index) || index < 0 || index >= state.baseRows.length || !state.fields.includes(field)) return null;
       if (state.droppedFields.has(field)) return null;
@@ -200,7 +207,10 @@ function buildTableStep(input) {
       const text = value === undefined || value === null ? undefined : String(value);
       // The imported text again is no change kept, but for a formula error cell (its text is the error's).
       const after = text === undefined || (text === String(original ?? "") && !hasSourceFormulaError(index, field)) ? undefined : text;
-      if (before === after || cells.some((cell) => cell.index === index && cell.field === field)) continue;
+      if (before === after) continue;
+      const key = index + "\u0000" + field;
+      if (kept.has(key)) continue;
+      kept.add(key);
       cells.push({ index, field, before, after });
     }
     return cells.length ? { kind: "cells", ...base, cells } : null;
@@ -244,15 +254,25 @@ function applyStepToEdits(step, forward) {
   const rows = new Set();
   const fields = new Set();
   if (step.kind === "cells") {
+    // One copy of a row's changed cells a step, changed cell by cell and put back at the end (v4.1.0 ②b: a
+    // copy a cell made a row of k changed cells k² work; left from v4.0.0). The copy is a new object: an
+    // entry of state.cellEdits is replaced, never changed (the waiting changes keep the old one, R2).
+    const copies = new Map();
     (forward ? step.cells : step.cells.slice().reverse()).forEach(({ index, field, before, after }) => {
       const value = forward ? after : before;
-      const edits = Object.assign(Object.create(null), state.cellEdits.get(index));
+      let edits = copies.get(index);
+      if (!edits) {
+        edits = Object.assign(Object.create(null), state.cellEdits.get(index));
+        copies.set(index, edits);
+      }
       if (value === undefined) delete edits[field];
       else edits[field] = value;
-      if (Object.keys(edits).length) state.cellEdits.set(index, edits);
-      else state.cellEdits.delete(index);
       rows.add(index);
       fields.add(field);
+    });
+    copies.forEach((edits, index) => {
+      if (Object.keys(edits).length) state.cellEdits.set(index, edits);
+      else state.cellEdits.delete(index);
     });
   } else if (step.kind === "deleteRows" || step.kind === "restoreRows") {
     const deleting = (step.kind === "deleteRows") === forward;

@@ -4230,7 +4230,7 @@ test("v2.7.0 templates: templates.js, its markup, styles, startup check and repo
   ]);
   // The startup check names one representative function per remaining app script.
   assert.deepEqual([...repoFile("script.js").matchAll(/\["([a-z]+\.js)", typeof /g)].map((match) => match[1]), [
-    "parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "importer.js", "report.js"
+    "parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "rules.js", "importer.js", "report.js"
   ]);
 });
 
@@ -9759,12 +9759,12 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const withoutAdditions = stripI18nAttributes(raw)
     .replace(/ {2}<!-- v3\.2\.0: the one script[\s\S]*?<\/script>\n/, "")
     .replace(/\n\s*<button id="(?:languageSwitch|sidebarLanguageSwitch)"[^>]*>English<\/button>/g, "");
-  // The eleven cache parameters (?v=x.y.z of style.css and the ten scripts) are written as ?v=VERSION
+  // The twelve cache parameters (?v=x.y.z of style.css and the eleven scripts; v4.1.0 ②b added rules.js) are written as ?v=VERSION
   // before hashing, as the report hash blanks the version: a release changes them and nothing else,
   // and the version itself is pinned place by place by the version test (data-processing). So a
   // release stays 18 places, and this hash still sees every other character of the page.
   const cacheParameters = withoutAdditions.match(/\?v=\d+\.\d+\.\d+"/g) || [];
-  assert.equal(cacheParameters.length, 11);
+  assert.equal(cacheParameters.length, 12);
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // sha256 of index.html at 1001bb9 with LF line endings was 75fc338d…46851. Commit 10 changed the
   // Chinese page on purpose: the note above statistics / charts / custom analysis moved out of the
@@ -9821,9 +9821,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // first screen's title and sentence, the sample's title, its column 可以改成 (a head and one cell a row),
   // the hidden title 表格工作区, the navigation's 数据质量 before 字段配置 and #qualitySection before
   // #schemaSection, #dataJumpDeleteRow after #dataJumpDropColumn, and #qualityAsideEdited with
-  // #qualityAsideEditedExcluded after #qualityAsideExcluded. The value below is the old page with these,
-  // byte for byte.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "2f21f5ab3fde3a3873f953e394d0a3331f6b4bb7caf2225fd06147ea7dc7f4f5");
+  // #qualityAsideEditedExcluded after #qualityAsideExcluded. That page was 2f21f5ab…f4f5; v4.1.0 ②b only
+  // inserted one line, the <script> of rules.js between edits.js and importer.js. The value below is the old
+  // page with this, byte for byte.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "f86b3d5cd71e4473d68aa2adfc482e22196eaa30ae99f47b2585396be818096c");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -9987,7 +9988,8 @@ test("v3.2.0 static guard: rules 1 and 2 in every script (no Chinese outside L()
   const whitelist = i18nWhitelist();
   // Commit 9: the list of finished files (commits 5–8 added them one by one) is gone.
   assert.equal("I18N_DONE_FILES" in i18nGuard, false);
-  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 10);
+  // v4.1.0 ②b: rules.js makes eleven.
+  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 11);
   for (const file of i18nGuard.APP_SCRIPT_NAMES) {
     const { problems } = i18nGuard.checkScriptTokens(file, i18nGuard.lex(repoFile(file)), whitelist);
     assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.decl} ${problem.kind}: ${problem.text}`), [], file);
@@ -17615,7 +17617,8 @@ test("v4.0.0 ①a: the date order of every date column is kept at import (D4); e
   ]);
   assert.deepEqual(v400Json(scope, "state.baseDateOrders"), { 日: "dmy", 日2: "mdy" });
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
-  assert.deepEqual(APP_SCRIPT_FILES.slice(5, 8), ["app.js", "edits.js", "importer.js"]);
+  // v4.1.0 ②b: rules.js loads right after edits.js, before importer.js.
+  assert.deepEqual(APP_SCRIPT_FILES.slice(5, 9), ["app.js", "edits.js", "rules.js", "importer.js"]);
 });
 
 // ---- v4.0.0 ①b: refreshRowScans(), the scans of whole rows, out of commitTabularData() ----
@@ -21548,4 +21551,530 @@ test("v4.1.0 ①: printing leaves out the buttons of the data area, the cards an
 test("v4.1.0 ①: CI sets up Node 22 with actions/setup-node@v7", () => {
   const ci = repoFile(".github/workflows/ci.yml").replace(/\r\n/g, "\n");
   assert.match(ci, /\n        uses: actions\/setup-node@v7\n        with:\n          node-version: "22"\n/);
+});
+
+// ---- v4.1.0 ②b: rules.js (spec 6.1–6.3, 2.2, 2.4, 2.5, 3, 4, 5; no screen yet) ----
+
+// In a scope: one card's panel with its defaults ("default") or every row ticked ("all"), as one step:
+// spec 6.2's self-consistency (the rule worked again on the table before = the step), the card's cells
+// before ⊆ changed ∪ explained, and what is left of the card after is all explained. The step is undone.
+const V41B_PRELUDE = `globalThis.__v41bCard = function (kind, mode) {
+  const key = (cell) => cell.index + "|" + cell.field;
+  const before = buildCheckupSummary().kinds.find((item) => item.kind === kind);
+  const panel = buildBatchPanel(kind);
+  if (!panel) return { kind, mode, panel: false };
+  const choices = {};
+  if (mode === "all") panel.rows.forEach((row) => { choices[row.id] = { checked: true }; });
+  const rule = buildBatchRule(panel, choices);
+  const explained = new Set(listBatchExplained(panel, choices).map(key));
+  const cardCells = before ? before.cells.map(key) : [];
+  if (!rule) return { kind, mode, rule: null, notCovered: cardCells.filter((cell) => !explained.has(cell)) };
+  const roundTrip = JSON.stringify(JSON.parse(JSON.stringify(rule))) === JSON.stringify(rule) && isPlainRuleJson(rule);
+  const computed = computeRuleStep(rule);
+  const input = buildRuleStepInput("batch", rule);
+  const position = state.editPosition;
+  const step = applyTableStep(input);
+  if (state.recheckPending) recheckPendingChanges();
+  const consistent = step ? isRuleStepConsistent(step, computed) : computed.cells.length + computed.rows.length === 0;
+  const changed = new Set(step ? [...(step.cells || []).map(key), ...(step.rows || []).map((index) => index + "|null")] : []);
+  const after = buildCheckupSummary().kinds.find((item) => item.kind === kind);
+  const result = {
+    kind, mode, consistent, roundTrip, stepped: Boolean(step), source: step ? step.source : null, sameRule: step ? JSON.stringify(step.rule) === JSON.stringify(rule) : true,
+    count: changed.size, panelCount: countBatchChoice(panel, choices),
+    notCovered: cardCells.filter((cell) => !changed.has(cell) && !explained.has(cell)),
+    unexplained: (after ? after.cells.map(key) : []).filter((cell) => !explained.has(cell))
+  };
+  if (step) undoTableStep();
+  if (state.recheckPending) recheckPendingChanges();
+  result.back = state.editPosition === position;
+  return result;
+};`;
+
+const V41B_KINDS = ["placeholder", "formulaError", "conversion", "lookAlike", "dateStyle", "duplicateRows", "suspectedTotal"];
+
+function v41bCards(scope) {
+  scope.evaluate(V41B_PRELUDE);
+  const kinds = JSON.parse(scope.evaluate("JSON.stringify(buildCheckupSummary().kinds.map((item) => item.kind))")).filter((kind) => V41B_KINDS.includes(kind));
+  return kinds.flatMap((kind) => ["default", "all"].map((mode) => JSON.parse(scope.evaluate(`JSON.stringify(__v41bCard(${JSON.stringify(kind)}, ${JSON.stringify(mode)}))`))));
+}
+
+const v41bRule = (scope, rule) => JSON.parse(scope.evaluate(`JSON.stringify(computeRuleStep(${JSON.stringify(rule)}))`));
+const v41bCsv = (rows) => rows.map((row) => row.map((value) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)).join(",")).join("\n") + "\n";
+const v41bIds = (n) => Array.from({ length: n }, (_, i) => `R${String(i + 1).padStart(3, "0")}`);
+
+test("v4.1.0 ②b (spec 6.1): rules.js loads after edits.js; a step carries the source and rule it is given, typed and null by default", async () => {
+  const { APP_SCRIPT_FILES } = require("./test-context.cjs");
+  assert.equal(APP_SCRIPT_FILES[APP_SCRIPT_FILES.indexOf("edits.js") + 1], "rules.js");
+  const scope = createScriptContext();
+  v400Commit(scope, ["a", "b"], [{ a: "x", b: "1" }, { a: "y", b: "2" }, { a: "x", b: "3" }]);
+  const typed = v400Json(scope, 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "a", value: "z" }] })');
+  assert.deepEqual([typed.source, typed.rule], ["typed", null]);
+  const rule = { v: 1, kind: "replace", fields: ["a"], find: "x", with: "w", whole: true, matchCase: true };
+  scope.evaluate(`globalThis.__rule = ${JSON.stringify(rule)}`);
+  const step = v400Json(scope, 'applyTableStep(buildRuleStepInput("replace", __rule))');
+  assert.deepEqual([step.source, step.rule, step.cells.map((cell) => [cell.index, cell.after])], ["replace", rule, [[2, "w"]]]);
+  // The step keeps a copy: changing the rule given afterwards changes nothing kept.
+  scope.evaluate('__rule.find = "q"; state.editSteps[1].rule.find');
+  assert.equal(scope.evaluate("state.editSteps[1].rule.find"), "x");
+  const paste = v400Json(scope, 'applyTableStep({ kind: "cells", source: "paste", cells: [{ index: 1, field: "b", value: "9" }] })');
+  assert.deepEqual([paste.source, paste.rule], ["paste", null]);
+});
+
+test("v4.1.0 ②b (spec 6.1): applyTableStep() refuses a rule that is not plain JSON, has a key too many, a kind it does not know, a removed or unknown column, or the wrong source or step kind; nothing changes", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, ["a", "b"], [{ a: "N/A", b: "1" }, { a: "y", b: "2" }, { a: "N/A", b: "1" }]);
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "b" })');
+  const good = { v: 1, kind: "placeholder", field: "a", keys: [{ key: "N/A", to: "" }] };
+  const cells = [{ index: 0, field: "a", value: "" }];
+  const bad = [
+    ["typed with a rule", { kind: "cells", source: "typed", rule: good, cells }],
+    ["paste with a rule", { kind: "cells", source: "paste", rule: good, cells }],
+    ["an unknown source", { kind: "cells", source: "robot", rule: null, cells }],
+    ["batch without a rule", { kind: "cells", source: "batch", rule: null, cells }],
+    ["a key too many", { kind: "cells", source: "batch", rule: { ...good, extra: 1 }, cells }],
+    ["a key missing", { kind: "cells", source: "batch", rule: { v: 1, kind: "placeholder", field: "a" }, cells }],
+    ["an unknown kind", { kind: "cells", source: "batch", rule: { v: 1, kind: "shout", field: "a" }, cells }],
+    ["another version", { kind: "cells", source: "batch", rule: { ...good, v: 2 }, cells }],
+    ["a removed column", { kind: "cells", source: "batch", rule: { ...good, field: "b" }, cells }],
+    ["an unknown column", { kind: "cells", source: "batch", rule: { ...good, field: "c" }, cells }],
+    ["not a placeholder key", { kind: "cells", source: "batch", rule: { ...good, keys: [{ key: "x", to: "" }] }, cells }],
+    ["a kind of another source", { kind: "cells", source: "fill", rule: good, cells }],
+    ["a deleting rule on cells", { kind: "cells", source: "batch", rule: { v: 1, kind: "deleteRepeated" }, cells }],
+    ["a cells rule on deleteRows", { kind: "deleteRows", source: "batch", rule: good, rows: [2] }],
+    ["a list of both", { kind: "cells", source: "batch", rule: { v: 1, kind: "list", rules: [good, { v: 1, kind: "deleteTotals" }] }, cells }],
+    ["a list in a list", { kind: "cells", source: "batch", rule: { v: 1, kind: "list", rules: [{ v: 1, kind: "list", rules: [good] }] }, cells }],
+    ["an empty list", { kind: "cells", source: "batch", rule: { v: 1, kind: "list", rules: [] }, cells }],
+    ["replace finding nothing", { kind: "cells", source: "replace", rule: { v: 1, kind: "replace", fields: null, find: "", with: "", whole: false, matchCase: false }, cells }],
+    ["replace on a removed column", { kind: "cells", source: "replace", rule: { v: 1, kind: "replace", fields: ["b"], find: "y", with: "", whole: false, matchCase: false }, cells }],
+    ["fill a removed column", { kind: "cells", source: "fill", rule: { v: 1, kind: "fillDown", field: "b" }, cells }]
+  ];
+  // Made in the page's own realm (JSON.parse there): an object of the test's realm is no plain JSON there,
+  // and would be refused for that alone. The same input with the good rule passes the check.
+  const inPage = (value) => `JSON.parse(${JSON.stringify(JSON.stringify(value))})`;
+  assert.equal(scope.evaluate(`validateStepRule(${inPage({ kind: "cells", source: "batch", rule: good, cells })})`), true, "the good rule passes");
+  for (const [name, input] of bad) {
+    assert.equal(scope.evaluate(`validateStepRule(${inPage(input)})`), false, name);
+    assert.equal(scope.evaluate(`applyTableStep(${inPage(input)})`), false, name);
+  }
+  // Not plain JSON: undefined in an object, a date, a function, NaN, an object of another kind.
+  for (const expression of ['({ ...__good, keys: [{ key: "N/A", to: undefined }] })', "({ ...__good, to: new Date(0) })", "({ ...__good, keys: [{ key: \"N/A\", to: () => \"\" }] })", "({ v: NaN, kind: \"placeholder\", field: \"a\", keys: [] })", "Object.assign(Object.create({ x: 1 }), __good)"]) {
+    scope.evaluate(`globalThis.__good = ${inPage(good)}`);
+    assert.equal(scope.evaluate(`applyTableStep({ kind: "cells", source: "batch", rule: ${expression}, cells: ${JSON.stringify(cells)} })`), false, expression);
+  }
+  assert.deepEqual(v400Json(scope, "[state.editSteps.length, state.editPosition, [...state.cellEdits.keys()]]"), [1, 1, []]);
+  scope.evaluate(`globalThis.__good = ${inPage(good)}`);
+  assert.equal(scope.evaluate("Boolean(applyTableStep(buildRuleStepInput('batch', __good)))"), true);
+  assert.deepEqual(v400Json(scope, "state.editSteps[1].cells.map((cell) => cell.index)"), [0, 2]);
+});
+
+test("v4.1.0 ②b (spec 6.1): each kind worked out on the table as shown: deleted rows left, rows left out changed, the cells and rows it gives", () => {
+  const scope = createScriptContext();
+  const fields = ["名", "数", "日", "备"];
+  const rows = [
+    { 名: "SKU-001", 数: "N/A", 日: "2025/03/05", 备: "a" },
+    { 名: "sku-001 ", 数: "约300", 日: "2025-3-6", 备: "" },
+    { 名: "SKU-001", 数: "", 日: "2025/03/07", 备: "" },
+    { 名: "ＳＫＵ-001", 数: "n/a", 日: "2025/03/08 10:30", 备: "b" },
+    { 名: String.fromCharCode(0x200b), 数: "12", 日: "2025/03/09", 备: "" },
+    { 名: "SKU-001", 数: "N/A", 日: "2025-03-10", 备: "a" },
+    { 名: "SKU-001", 数: "N/A", 日: "2025-03-10", 备: "a" }
+  ];
+  v400Commit(scope, fields, rows, { formulaErrors: [null, null, { 备: "#DIV/0!" }, null, null, null, null] });
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [6] })');
+  const cells = (rule) => v41bRule(scope, rule).cells.map((cell) => [cell.index, cell.field, cell.value]);
+  assert.deepEqual(cells({ v: 1, kind: "placeholder", field: "数", keys: [{ key: "N/A", to: "" }] }), [[0, "数", ""], [5, "数", ""]], "n/a is a key of its own; row 7 is deleted");
+  assert.deepEqual(cells({ v: 1, kind: "placeholder", field: "数", keys: [{ key: "N/A", to: "-" }, { key: "n/a", to: "" }] }), [[0, "数", "-"], [3, "数", ""], [5, "数", "-"]]);
+  assert.deepEqual(cells({ v: 1, kind: "formulaError", field: "备", errors: [{ error: "#DIV/0!", to: "" }] }), [[2, "备", ""]], "the error cell's text is '' already: still a change");
+  assert.deepEqual(cells({ v: 1, kind: "mapValues", field: "数", pairs: [["约300", "300"]] }), [[1, "数", "300"]]);
+  assert.deepEqual(cells({ v: 1, kind: "writings", field: "名", trim: true, invisible: true, pairs: [["sku-001", "SKU-001"], ["ＳＫＵ-001", "SKU-001"]] }), [[1, "名", "SKU-001"], [3, "名", "SKU-001"], [4, "名", ""]]);
+  assert.deepEqual(cells({ v: 1, kind: "writings", field: "名", trim: false, invisible: false, pairs: [["sku-001", "SKU-001"]] }), [[1, "名", "SKU-001"]], "a pair matches the trimmed cell");
+  assert.deepEqual(cells({ v: 1, kind: "dates", field: "日", from: ["ymdDash"], to: "ymdSlash", pad: true, dropTime: false }), [[1, "日", "2025/03/06"], [5, "日", "2025/03/10"]]);
+  assert.deepEqual(cells({ v: 1, kind: "dates", field: "日", from: ["ymdSlash"], to: "ymdDash", pad: false, dropTime: true }), [[0, "日", "2025-3-5"], [2, "日", "2025-3-7"], [3, "日", "2025-3-8"], [4, "日", "2025-3-9"]]);
+  assert.deepEqual(cells({ v: 1, kind: "dates", field: "日", from: ["ymdSlash"], to: "iso", pad: false, dropTime: false }), [[0, "日", "2025-03-05"], [2, "日", "2025-03-07"], [4, "日", "2025-03-09"]], "iso pads; a time stays");
+  assert.deepEqual(cells({ v: 1, kind: "dates", field: "日", from: ["ymdSlash"], to: "chinese", pad: true, dropTime: false }).slice(0, 1), [[0, "日", "2025年03月05日"]]);
+  assert.deepEqual(v41bRule(scope, { v: 1, kind: "deleteRepeated" }).rows, [], "row 7 repeated row 6, but it is deleted");
+  scope.evaluate('applyTableStep({ kind: "restoreRows", rows: [6] })');
+  assert.deepEqual(v41bRule(scope, { v: 1, kind: "deleteRepeated" }).rows, [6]);
+  assert.deepEqual(cells({ v: 1, kind: "replace", fields: null, find: "sku", with: "X", whole: false, matchCase: false }), [[0, "名", "X-001"], [1, "名", "X-001 "], [2, "名", "X-001"], [5, "名", "X-001"], [6, "名", "X-001"]], "no full-width folding");
+  assert.deepEqual(cells({ v: 1, kind: "replace", fields: ["名"], find: "SKU-001", with: "", whole: true, matchCase: true }), [[0, "名", ""], [2, "名", ""], [5, "名", ""], [6, "名", ""]]);
+  assert.deepEqual(cells({ v: 1, kind: "fillDown", field: "备" }), [[1, "备", "a"], [4, "备", "b"]], "the formula error cell (row 3) is no blank and no cell above");
+  const list = v41bRule(scope, { v: 1, kind: "list", rules: [{ v: 1, kind: "placeholder", field: "数", keys: [{ key: "N/A", to: "-" }] }, { v: 1, kind: "mapValues", field: "数", pairs: [["N/A", "0"], ["约300", "300"]] }] });
+  assert.deepEqual(list.cells.map((cell) => [cell.index, cell.value]), [[0, "-"], [1, "300"], [5, "-"], [6, "-"]], "a cell an earlier rule changes is left to it (table order)");
+  // Nothing in state changed by working the rules out.
+  assert.deepEqual(v400Json(scope, "[state.editSteps.length, state.cellEdits.size, state.deletedRows.size]"), [2, 0, 0]);
+});
+
+test("v4.1.0 ②b (spec 6.1, R20): 查找替换 writes the replacement as it is: $&, $1 and $$ are text; without 区分大小写 it compares by toLowerCase()", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, ["a"], [{ a: "a$&b" }, { a: "AaA" }, { a: "xyz" }]);
+  const cells = (rule) => v41bRule(scope, { v: 1, kind: "replace", fields: ["a"], whole: false, matchCase: false, ...rule }).cells.map((cell) => cell.value);
+  assert.deepEqual(cells({ find: "a", with: "$&$1$$" }), ["$&$1$$$&b", "$&$1$$$&$1$$$&$1$$"]);
+  assert.deepEqual(cells({ find: "$&", with: "[$`]" }), ["a[$`]b"]);
+  assert.deepEqual(cells({ find: "a", with: "-", matchCase: true }), ["-$&b", "A-A"]);
+  assert.deepEqual(cells({ find: "a", with: "$&$1$$", matchCase: true }), ["$&$1$$$&b", "A$&$1$$A"], "with 区分大小写 too");
+  assert.deepEqual(cells({ find: "$&", with: "[$`$']", matchCase: true }), ["a[$`$']b"]);
+  assert.deepEqual(cells({ find: "AA", with: "." }), [".A"], "pieces do not overlap, left to right");
+});
+
+test("v4.1.0 ②b (spec 5, R19): 空格用上面一格填上 skips the deleted rows and the formula error cells, leaves the blanks before the first value, and fills rows left out", () => {
+  const scope = createScriptContext();
+  v400Commit(scope, ["部门", "x"], [
+    { 部门: "", x: "1" }, { 部门: " ", x: "2" }, { 部门: "销售 ", x: "3" }, { 部门: "", x: "4" },
+    { 部门: "技术", x: "5" }, { 部门: "", x: "6" }, { 部门: "", x: "7" }, { 部门: "", x: "8" }, { 部门: "N/A", x: "9" }, { 部门: "", x: "10" }
+  ], { formulaErrors: [null, null, null, null, null, null, { 部门: "#REF!" }, null, null, null] });
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [4] })');
+  const fill = () => v41bRule(scope, { v: 1, kind: "fillDown", field: "部门" }).cells.map((cell) => [cell.index, cell.value]);
+  // Row 5 (技术) is deleted: no cell above; row 7 is an error, neither filled nor the cell above row 8 (the
+  // search goes on up); N/A is a value (no blank), the cell above row 10.
+  assert.deepEqual(fill(), [[3, "销售 "], [5, "销售 "], [7, "销售 "], [9, "N/A"]]);
+  scope.evaluate('applyTableStep({ kind: "restoreRows", rows: [4] })');
+  assert.deepEqual(fill(), [[3, "销售 "], [5, "技术"], [7, "技术"], [9, "N/A"]]);
+  // An error cell changed by hand is an ordinary cell again.
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 6, field: "部门", value: "" }] })');
+  assert.deepEqual(fill(), [[3, "销售 "], [5, "技术"], [6, "技术"], [7, "技术"], [9, "N/A"]]);
+  assert.deepEqual(v41bRule(scope, { v: 1, kind: "fillDown", field: "x" }).cells, []);
+});
+
+test("v4.1.0 ②b (spec 2.5, R18): 统一写法 is buildStandardizeRule()'s one-cell rule over the rows not deleted, clearing the spellings the rule says were treated as blank", async () => {
+  const text = "日期,金额,门店\n2025/03/05,\"1,200\",东城 \n2025-03-06,300元,N/A\n2025/3/7 10:30,40,西城\n2025-03-08,50,N/A\n";
+  const scope = await importCsvFile(text, "s.csv");
+  const fields = (rule) => v41bRule(scope, { v: 1, kind: "standardize", fields: null, cleared: [], ...rule }).cells.map((cell) => [cell.index, cell.field, cell.value]);
+  const plain = fields({});
+  assert.deepEqual(plain.filter((cell) => cell[1] === "门店"), [[0, "门店", "东城"]]);
+  assert.ok(plain.some((cell) => cell[1] === "日期" && cell[2] === "2025-03-05"));
+  assert.ok(!plain.some((cell) => cell[0] === 2 && cell[1] === "日期"), "a time is kept");
+  assert.deepEqual(fields({ fields: ["门店"], cleared: [["门店", ["N/A"]]] }), [[0, "门店", "东城"], [1, "门店", ""], [3, "门店", ""]]);
+  // The same cells as the old export's check, one by one (the rows and fields of the cleaned table).
+  const exported = v400Json(scope, `(() => { const r = buildStandardizedExport(state.rows, state.fields, state.profiles, { 门店: ["N/A"] }); const out = []; r.cells.rows.forEach((row, i) => { if (r.cells.actions[i] > STANDARDIZE_LAST_CHANGE_CODE) return; const field = state.fields[r.cells.fields[i]]; if (String(r.cells.values[i]) !== String(state.rows[row][field] ?? "")) out.push([row, field, String(r.cells.values[i])]); }); return out.sort((a, b) => a[0] - b[0] || state.fields.indexOf(a[1]) - state.fields.indexOf(b[1])); })()`);
+  const mine = fields({ cleared: [["门店", ["N/A"]]] }).sort((a, b) => a[0] - b[0] || ["日期", "金额", "门店"].indexOf(a[1]) - ["日期", "金额", "门店"].indexOf(b[1]));
+  assert.deepEqual(mine, exported);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.ok(!fields({}).some((cell) => cell[0] === 0), "a deleted row is left");
+});
+
+test("v4.1.0 ②b (spec 4): the clipboard of Excel or WPS: tabs and line breaks, quoted cells, one line break at the end taken off; pasted from a cell, cut at the table, removed columns skipped, deleted rows filled", () => {
+  const scope = createScriptContext();
+  const grid = (text) => v400Json(scope, `parseClipboardGrid(${JSON.stringify(text)})`);
+  assert.deepEqual(grid("a\tb\r\nc\td\r\n"), [["a", "b"], ["c", "d"]]);
+  assert.deepEqual(grid("a\tb\nc\td\n"), [["a", "b"], ["c", "d"]]);
+  assert.deepEqual(grid("a\n\n"), [["a"], [""]], "only one line break is taken off");
+  assert.deepEqual(grid("\"x\ty\"\t\"line\nbreak\"\t\"say \"\"hi\"\"\"\r\n"), [["x\ty", "line\nbreak", "say \"hi\""]]);
+  assert.deepEqual(grid("\"ab\"c\td"), [["\"ab\"c", "d"]], "a quote not closing the cell is text");
+  assert.deepEqual(grid("5\" pipe\tx"), [["5\" pipe", "x"]]);
+  assert.deepEqual(grid("\t\n\t"), [["", ""], ["", ""]]);
+  assert.deepEqual(grid(""), []);
+  assert.deepEqual(grid("one"), [["one"]]);
+  v400Commit(scope, ["a", "b", "c"], [{ a: "1", b: "2", c: "3" }, { a: "4", b: "5", c: "6" }, { a: "7", b: "8", c: "9" }]);
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "b" }); applyTableStep({ kind: "deleteRows", rows: [2] })');
+  const paste = v400Json(scope, 'buildPasteCells(1, "a", parseClipboardGrid("x\\ty\\tz\\tw\\nu\\tv\\tq\\tr\\ns\\tt\\tp\\to\\n"))');
+  assert.deepEqual(paste, { cells: [{ index: 1, field: "a", value: "x" }, { index: 1, field: "c", value: "z" }, { index: 2, field: "a", value: "u" }, { index: 2, field: "c", value: "q" }], rows: 2, columns: 3, cutRows: 1, cutColumns: 1, skipped: 2 });
+  put(scope.context, "__paste", paste.cells);
+  const step = v400Json(scope, 'applyTableStep({ kind: "cells", source: "paste", cells: __paste })');
+  assert.deepEqual([step.source, step.rule, step.cells.length, scope.evaluate("getCurrentTable().rows[2].a")], ["paste", null, 4, "u"]);
+});
+
+test("v4.1.0 ②b (spec 6.2): every card of every fixture, its panel's defaults and every row ticked: the rule worked again is the step; the card's cells were changed or explained; what is left is explained", async () => {
+  const scopes = await importEveryCheckupFile();
+  assert.equal(scopes.length, 22);
+  const seen = new Set();
+  let runs = 0;
+  for (const [name, scope] of scopes) {
+    for (const result of v41bCards(scope)) {
+      runs += 1;
+      seen.add(result.kind);
+      const where = `${name} ${result.kind} ${result.mode}`;
+      assert.equal(result.panel, undefined, where);
+      assert.deepEqual(result.notCovered, [], `${where}: card cells neither changed nor explained`);
+      if (result.rule === null) continue;
+      assert.deepEqual([result.consistent, result.roundTrip, result.stepped, result.source, result.sameRule, result.back], [true, true, true, "batch", true, true], where);
+      assert.equal(result.count, result.panelCount, `${where}: the panel's figure is what the step changes`);
+      assert.deepEqual(result.unexplained, [], `${where}: what is left of the card is explained`);
+    }
+  }
+  assert.deepEqual([...seen].sort(), [...V41B_KINDS].sort(), "every kind ran");
+  assert.ok(runs >= 60, String(runs));
+});
+
+test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as the spec says", async () => {
+  const one = async (name, rows, kind, choose = () => ({})) => {
+    const scope = await importCsvFile(v41bCsv(rows), name);
+    scope.evaluate(V41B_PRELUDE);
+    const panel = v400Json(scope, `buildBatchPanel(${JSON.stringify(kind)})`);
+    return { scope, panel, kind, rule: (choices) => v400Json(scope, `buildBatchRule(buildBatchPanel(${JSON.stringify(kind)}), ${JSON.stringify(choices || {})})`) };
+  };
+  const apply = (scope, kind, choices = {}) => v400Json(scope, `(() => { const panel = buildBatchPanel(${JSON.stringify(kind)}); const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(panel, ${JSON.stringify(choices)}))); if (state.recheckPending) recheckPendingChanges(); const card = buildCheckupSummary().kinds.find((item) => item.kind === ${JSON.stringify(kind)}); return { cells: step.cells.map((cell) => [getSourceRowNumber(getCurrentTable().rows[cell.index]), cell.after]), left: card ? card.cells.length : 0 }; })()`);
+  // c01: a tie: SKU-001 ×3 and sku-001 ×3; the panel says the tie, offers both, the first to appear by default; 3 cells change.
+  {
+    const products = ["SKU-001", "sku-001", "SKU-001", "sku-001", "SKU-001", "sku-001", "笔", "本", "笔", "本", "尺", "胶", "笔", "本"];
+    const { scope, panel } = await one("c01-tie.csv", [["编号", "产品", "数量"], ...v41bIds(14).map((id, i) => [id, products[i], String(i + 1)])], "lookAlike");
+    const group = panel.rows.find((row) => row.type === "group");
+    assert.deepEqual([group.options, group.to, group.note, group.count], [["SKU-001", "sku-001"], "SKU-001", "tie", 3]);
+    assert.deepEqual(panel.notes, [{ code: "tie", field: "产品", options: ["SKU-001", "sku-001"], already: 3 }]);
+    assert.deepEqual(apply(scope, "lookAlike"), { cells: [[3, "SKU-001"], [5, "SKU-001"], [7, "SKU-001"]], left: 0 });
+    scope.evaluate("undoTableStep()");
+    assert.deepEqual(apply(scope, "lookAlike", { [group.id]: { to: "sku-001" } }).cells, [[2, "sku-001"], [4, "sku-001"], [6, "sku-001"]]);
+  }
+  // c02: cells of nothing but invisible characters are a row of their own and become blank; the trailing space
+  // goes; 3 cells, and the card is gone. A cell of a byte order mark alone is blank already (isMissing()).
+  {
+    const notes = ["加急", "\u200b", "普通", "\u200b\u200b", "加急", "\ufeff", "普通 ", "加急", "普通", "加急", "普通", "加急"];
+    const { scope, panel } = await one("c02-invisible.csv", [["编号", "备注", "数量"], ...v41bIds(12).map((id, i) => [id, notes[i], String(i + 2)])], "lookAlike");
+    assert.deepEqual(panel.rows.map((row) => [row.type, row.count, row.checked]), [["trim", 1, true], ["invisible", 2, true]]);
+    assert.deepEqual(apply(scope, "lookAlike"), { cells: [[3, ""], [5, ""], [8, "普通"]], left: 0 });
+  }
+  // c03: zero padding as most of the main writing's cells (its first sample is not padded).
+  {
+    const dates = ["2025/3/5", "2025/03/06", "2025/03/07", "2025/03/08", "2025/03/09", "2025/03/10", "2025/03/11", "2025/03/12", "2025/03/13", "2025/03/14", "2025-3-15", "2025-3-16", "2025-03-17", "2025/03/18"];
+    const { scope, panel } = await one("c03-datepad.csv", [["编号", "日期", "金额"], ...v41bIds(14).map((id, i) => [id, dates[i], String(100 + i)])], "dateStyle");
+    assert.deepEqual(panel.rows.map((row) => [row.type, row.style, row.to, row.pad, row.count, row.checked]), [["style", "ymdDash", "ymdSlash", true, 3, true]]);
+    assert.deepEqual(apply(scope, "dateStyle"), { cells: [[12, "2025/03/15"], [13, "2025/03/16"], [14, "2025/03/17"]], left: 0 });
+  }
+  // c04: dates with a time are a row of their own, not ticked; ticked, the time goes.
+  {
+    const dates = ["2025-03-01", "2025-03-02", "2025-03-03", "2025-03-04", "2025-03-05", "2025-03-06", "2025-03-07", "2025-03-08", "2025-03-09", "2025/03/10 10:30", "2025/03/11", "2025/03/12 08:00", "2025/03/13", "2025-03-14"];
+    const { scope, panel } = await one("c04-datetime.csv", [["编号", "日期", "金额"], ...v41bIds(14).map((id, i) => [id, dates[i], String(100 + i)])], "dateStyle");
+    assert.deepEqual(panel.rows.map((row) => [row.type, row.count, row.checked, row.note]), [["style", 2, true, ""], ["time", 2, false, "time"]]);
+    assert.deepEqual(apply(scope, "dateStyle"), { cells: [[12, "2025-03-11"], [14, "2025-03-13"]], left: 2 });
+    scope.evaluate("undoTableStep()");
+    const time = panel.rows.find((row) => row.type === "time");
+    assert.deepEqual(apply(scope, "dateStyle", { [time.id]: { checked: true } }), { cells: [[11, "2025-03-10"], [12, "2025-03-11"], [13, "2025-03-12"], [14, "2025-03-13"]], left: 0 });
+  }
+  // c05 and c07: the main writing (日/月/年) cannot be written: every date of the column becomes YYYY-MM-DD, read in the column's order (D4).
+  for (const [name, dates, ymd] of [
+    ["c05-dmy-main.csv", ["05/03/2025", "06/03/2025", "25/03/2025", "07/03/2025", "08/03/2025", "09/03/2025", "10/03/2025", "11/03/2025", "12/03/2025", "2025-03-13", "2025-03-14", "2025-03-15", "13/03/2025", "14/03/2025"], 11],
+    ["c07-d4.csv", ["03/04/2025", "04/04/2025", "25/04/2025", "05/04/2025", "06/04/2025", "07/04/2025", "08/04/2025", "09/04/2025", "10/04/2025", "11/04/2025", "2025-04-12", "2025-04-13", "12/04/2025", "01/04/2025"], 12]
+  ]) {
+    const { scope, panel } = await one(name, [["编号", "日期", "金额"], ...v41bIds(14).map((id, i) => [id, dates[i], String(100 + i)])], "dateStyle");
+    assert.deepEqual(panel.notes.map((note) => [note.code, note.mainKey]), [["allIso", "dmy"]], name);
+    assert.deepEqual(panel.rows.map((row) => [row.style, row.to, row.count]), [["dmy", "iso", ymd]], name);
+    const result = apply(scope, "dateStyle");
+    assert.equal(result.cells.length, ymd, name);
+    assert.ok(result.cells.every(([line, after]) => after === `2025-${dates[line - 2].slice(3, 5)}-${dates[line - 2].slice(0, 2)}`), name);
+    assert.equal(result.left, 0, name);
+  }
+  // c08: both tiers listed; the second (-) not ticked, with its note; one already treated as blank listed, not ticked.
+  {
+    const amounts = ["120", "N/A", "130", "-", "140", "N/A", "-", "150", "160", "-", "170", "180", "190", "200"];
+    const { scope, panel } = await one("c08-placeholder-tiers.csv", [["编号", "金额", "门店"], ...v41bIds(14).map((id, i) => [id, amounts[i], i % 2 ? "西城" : "东城"])], "placeholder");
+    assert.deepEqual(panel.rows.map((row) => [row.key, row.tier, row.count, row.checked, row.note]), [["N/A", "common", 2, true, ""], ["-", "maybe", 3, false, "maybe"]]);
+    assert.deepEqual(apply(scope, "placeholder"), { cells: [[3, ""], [7, ""]], left: 0 });
+  }
+  // c09: one text with a number suggests that number, not ticked; ticked, every such cell takes it.
+  {
+    const amounts = ["120", "约300", "130", "140", "约300", "150", "approx 300", "160", "170", "175", "180", "190", "200", "210", "220", "230", "240", "250", "260", "270"];
+    const { scope, panel } = await one("c09-conversion-repeat.csv", [["编号", "金额", "门店"], ...v41bIds(20).map((id, i) => [id, amounts[i], "东城"])], "conversion");
+    assert.deepEqual(panel.rows.map((row) => [row.text, row.count, row.to, row.checked, row.note]), [["约300", 2, "300", false, "oneNumber"], ["approx 300", 1, "300", false, "oneNumber"]]);
+    const all = Object.fromEntries(panel.rows.map((row) => [row.id, { checked: true }]));
+    assert.deepEqual(apply(scope, "conversion", all), { cells: [[3, "300"], [6, "300"], [8, "300"]], left: 0 });
+  }
+  // c10: an Excel date column with a number cell and a boolean cell; a number column with a boolean.
+  {
+    const wb = XLSX.utils.book_new();
+    const aoa = [["编号", "日期", "金额"]];
+    for (let i = 0; i < 14; i += 1) aoa.push([`R${i + 1}`, new Date(Date.UTC(2025, 2, i + 1)), 100 + i]);
+    const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true });
+    for (let r = 1; r <= 14; r += 1) ws[`B${r + 1}`].z = "yyyy-mm-dd";
+    ws.B11 = { t: "n", v: 12345.5 };
+    ws.B12 = { t: "b", v: true };
+    ws.C5 = { t: "b", v: false };
+    XLSX.utils.book_append_sheet(wb, ws, "非文字");
+    const scope = await importWorkbookFile(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }), "c10.xlsx");
+    scope.evaluate(V41B_PRELUDE);
+    const panel = v400Json(scope, 'buildBatchPanel("conversion")');
+    assert.deepEqual(panel.rows.map((row) => [row.field, row.count, row.checked]), [["日期", 1, false], ["日期", 1, false], ["金额", 1, false]]);
+    const all = Object.fromEntries(panel.rows.map((row) => [row.id, { checked: true }]));
+    assert.deepEqual(apply(scope, "conversion", all).left, 0);
+    assert.deepEqual(v400Json(scope, "state.editSteps[0].cells.map((cell) => [cell.index, cell.field, cell.after])"), [[3, "金额", ""], [9, "日期", ""], [10, "日期", ""]]);
+  }
+});
+
+test("v4.1.0 ②b (U2): a batch step changes the rows left out too, so the repeated row left out stays repeated (messy.csv row 153); the deletes take the rows left out", async () => {
+  const scope = await importCheckupFixture("messy.csv");
+  scope.evaluate(V41B_PRELUDE);
+  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  const left = v400Json(scope, "state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index]))");
+  assert.ok(left.includes(153), JSON.stringify(left));
+  const result = v400Json(scope, '__v41bCard("lookAlike", "default")');
+  assert.deepEqual([result.consistent, result.unexplained, result.notCovered], [true, [], []]);
+  const step = v400Json(scope, '(() => { const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(buildBatchPanel("lookAlike")))); return step.cells.map((cell) => getSourceRowNumber(state.rows[cell.index])); })()');
+  assert.ok(step.includes(153), "the row left out is changed with its group's first row");
+  assert.deepEqual(v400Json(scope, "state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index]))"), left, "still repeated, still left out");
+  assert.equal(v400Json(scope, 'buildCheckupSummary().kinds.some((item) => item.kind === "lookAlike")'), false);
+  scope.evaluate("undoTableStep()");
+  // The deletes: every repeated row past its group's first, every matching total, those left out included.
+  const orders = await sampleWithExclusions();
+  const excluded = v400Json(orders, "state.excludedRows");
+  assert.ok(excluded.duplicateRows.length > 0 && excluded.suspectedTotal.length > 0);
+  const repeated = v400Json(orders, 'computeRuleStep({ v: 1, kind: "deleteRepeated" }).rows');
+  const totals = v400Json(orders, 'computeRuleStep({ v: 1, kind: "deleteTotals" }).rows');
+  assert.deepEqual(repeated, v400Json(orders, "listExclusionCandidates('duplicateRows')"));
+  assert.deepEqual(totals, v400Json(orders, "listExclusionCandidates('suspectedTotal')").sort((a, b) => a - b));
+  assert.ok(excluded.duplicateRows.every((index) => repeated.includes(index)) && excluded.suspectedTotal.every((index) => totals.includes(index)));
+  const step2 = v400Json(orders, 'applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "list", rules: [{ v: 1, kind: "deleteRepeated" }, { v: 1, kind: "deleteTotals" }] }))');
+  assert.deepEqual([step2.kind, step2.source, step2.rows], ["deleteRows", "batch", [...new Set([...repeated, ...totals])].sort((a, b) => a - b)]);
+  // Undone, what the user left out is left out again (v4.0.0 3.1).
+  orders.evaluate("undoTableStep()");
+  assert.deepEqual(v400Json(orders, "state.excludedRows"), excluded);
+});
+
+test("v4.1.0 ②b (R16): while changes wait, a rule works on the table as shown (the waiting changes in it); after 重新体检 the panel is the checked table's", async () => {
+  const scope = await importCsvFile(v41bCsv([["名", "数"], ["a", "N/A"], ["b", "N/A"], ["c", "1"], ["d", "2"]]), "w.csv");
+  scope.evaluate("globalThis.__batch = true; shouldBatchEdits = () => globalThis.__batch");
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "数", value: "N/A" }] })');
+  assert.equal(scope.evaluate("Boolean(state.recheckPending)"), true);
+  assert.deepEqual(v41bRule(scope, { v: 1, kind: "placeholder", field: "数", keys: [{ key: "N/A", to: "" }] }).cells.map((cell) => cell.index), [0, 1, 2]);
+  scope.evaluate("recheckPendingChanges()");
+  assert.deepEqual(v400Json(scope, 'buildBatchPanel("placeholder").rows.map((row) => [row.key, row.count])'), [["N/A", 3]]);
+});
+
+test("v4.1.0 ②b (spec 2.2, R12): a style whose cells all have a time keeps its row (0 cells); the time row takes the time off the styles ticked, its other cells stay as not ticked", async () => {
+  const dates = ["2025-03-01", "2025-03-02", "2025-03-03", "2025-03-04", "2025-03-05", "2025-03-06", "2025-03-07", "2025-03-08", "2025-03-09", "2025-03-10", "2025/03/11 10:30", "2025.03.12", "2025/03/13 09:00", "2025.03.14", "2025.03.15 08:00"];
+  const scope = await importCsvFile(v41bCsv([["编号", "日期", "金额"], ...v41bIds(15).map((id, i) => [id, dates[i], String(100 + i)])]), "timed.csv");
+  scope.evaluate(V41B_PRELUDE);
+  const panel = v400Json(scope, 'buildBatchPanel("dateStyle")');
+  assert.deepEqual(panel.rows.map((row) => [row.type, row.style || null, row.count, row.checked, Boolean(row.timedOnly)]), [["style", "ymdSlash", 0, true, true], ["style", "ymdDot", 2, true, false], ["time", null, 3, false, false]]);
+  assert.deepEqual(panel.rows[2].styles, ["ymdSlash", "ymdSlash", "ymdDot"], "the style of each of its cells");
+  const run = (choices) => v400Json(scope, `(() => { const panel = buildBatchPanel("dateStyle"); const choices = ${JSON.stringify(choices)}; const count = countBatchChoice(panel, choices); const explained = listBatchExplained(panel, choices).map((cell) => getSourceRowNumber(state.rows[cell.index]) + ":" + cell.reason).sort(); const rule = buildBatchRule(panel, choices); const step = rule ? applyTableStep(buildRuleStepInput("batch", rule)) : null; const out = { count, explained, cells: step ? step.cells.map((cell) => [getSourceRowNumber(state.rows[cell.index]), cell.after]) : [], left: (buildCheckupSummary().kinds.find((item) => item.kind === "dateStyle") || { cells: [] }).cells.length }; if (step) undoTableStep(); return out; })()`);
+  const [slash, dot, time] = panel.rows.map((row) => row.id);
+  assert.deepEqual(run({}), { count: 2, explained: ["12:time", "14:time", "16:time"], cells: [[13, "2025-03-12"], [15, "2025-03-14"]], left: 3 });
+  assert.deepEqual(run({ [time]: { checked: true } }), { count: 5, explained: [], cells: [[12, "2025-03-11"], [13, "2025-03-12"], [14, "2025-03-13"], [15, "2025-03-14"], [16, "2025-03-15"]], left: 0 });
+  assert.deepEqual(run({ [dot]: { checked: false }, [time]: { checked: true } }), { count: 2, explained: ["13:unticked", "15:unticked", "16:unticked"], cells: [[12, "2025-03-11"], [14, "2025-03-13"]], left: 3 });
+  assert.deepEqual(run({ [slash]: { checked: false }, [dot]: { checked: false }, [time]: { checked: true } }).cells, []);
+  assert.deepEqual(v41bCards(scope).filter((result) => result.kind === "dateStyle").map((result) => [result.mode, result.consistent, result.count, result.panelCount, result.notCovered, result.unexplained]), [["default", true, 2, 2, [], []], ["all", true, 5, 5, [], []]]);
+});
+
+test("v4.1.0 ②b: the cells of a rule step are in table order (row, then column), whatever the rule's own order; undo selects the first", async () => {
+  const scope = await importCsvFile(v41bCsv([["日期", "门店"], ["2025/03/05", "东城 "], ["2025-03-06", " 西城"], ["2025/3/7", "南城"]]), "order.csv");
+  const order = (rule) => v400Json(scope, `computeRuleStep(${JSON.stringify(rule)}).cells.map((cell) => [cell.index, cell.field])`);
+  assert.deepEqual(order({ v: 1, kind: "standardize", fields: null, cleared: [] }), [[0, "日期"], [0, "门店"], [1, "门店"], [2, "日期"]]);
+  assert.deepEqual(order({ v: 1, kind: "list", rules: [{ v: 1, kind: "replace", fields: ["门店"], find: "城", with: "x", whole: false, matchCase: true }, { v: 1, kind: "replace", fields: ["日期"], find: "2025", with: "y", whole: false, matchCase: true }] }),
+    [[0, "日期"], [0, "门店"], [1, "日期"], [1, "门店"], [2, "日期"], [2, "门店"]]);
+  const step = v400Json(scope, 'applyTableStep(buildRuleStepInput("standardize", { v: 1, kind: "standardize", fields: null, cleared: [] }))');
+  assert.deepEqual(step.cells.map((cell) => [cell.index, cell.field]), [[0, "日期"], [0, "门店"], [1, "门店"], [2, "日期"]]);
+});
+
+test("v4.1.0 ②b (spec 6.2, U2): a card's cells in a removed column are explained: the panel leaves the column out and they stay", async () => {
+  const scopes = await importEveryCheckupFile();
+  const cellKinds = ["placeholder", "formulaError", "conversion", "lookAlike", "dateStyle"];
+  let runs = 0;
+  const dropped = [];
+  for (const [name, scope] of scopes) {
+    scope.evaluate(V41B_PRELUDE);
+    const cards = JSON.parse(scope.evaluate("JSON.stringify(buildCheckupSummary().kinds.map((item) => [item.kind, item.cells.map((cell) => cell.field)]))"));
+    for (const [kind, fields] of cards) {
+      if (!cellKinds.includes(kind)) continue;
+      const field = fields.find((value) => typeof value === "string");
+      if (!field) continue;
+      const position = scope.evaluate("state.editPosition");
+      assert.ok(scope.evaluate(`Boolean(applyTableStep({ kind: "dropField", field: ${JSON.stringify(field)} }))`), `${name} ${kind}: drop ${field}`);
+      if (scope.evaluate("Boolean(state.recheckPending)")) scope.evaluate("recheckPendingChanges()");
+      const left = JSON.parse(scope.evaluate(`JSON.stringify((buildCheckupSummary().kinds.find((item) => item.kind === ${JSON.stringify(kind)}) || { cells: [] }).cells.filter((cell) => cell.field === ${JSON.stringify(field)}).length)`));
+      if (left) {
+        dropped.push(`${name} ${kind}`);
+        const reasons = JSON.parse(scope.evaluate(`JSON.stringify((() => { const panel = buildBatchPanel(${JSON.stringify(kind)}); return panel ? listBatchExplained(panel).filter((cell) => cell.field === ${JSON.stringify(field)}).map((cell) => cell.reason) : null; })())`));
+        assert.deepEqual([...new Set(reasons)], ["dropped"], `${name} ${kind}: the cells of ${field} are said to be in a removed column`);
+        assert.equal(reasons.length, left, `${name} ${kind}: each cell of ${field} once`);
+      }
+      for (const mode of ["default", "all"]) {
+        const result = JSON.parse(scope.evaluate(`JSON.stringify(__v41bCard(${JSON.stringify(kind)}, ${JSON.stringify(mode)}))`));
+        runs += 1;
+        const where = `${name} ${kind} ${mode}, ${field} removed`;
+        assert.deepEqual(result.notCovered, [], `${where}: card cells neither changed nor explained`);
+        if (result.rule === null || result.panel === false) continue;
+        assert.deepEqual([result.consistent, result.stepped, result.back], [true, true, true], where);
+        assert.equal(result.count, result.panelCount, where);
+        assert.deepEqual(result.unexplained, [], `${where}: what is left of the card is explained`);
+      }
+      assert.ok(scope.evaluate("undoTableStep()"), `${name} ${kind}: undo the drop`);
+      if (scope.evaluate("Boolean(state.recheckPending)")) scope.evaluate("recheckPendingChanges()");
+      assert.equal(scope.evaluate("state.editPosition"), position);
+    }
+  }
+  // Only the formula errors are found in a removed column too (the other cards leave it out already).
+  assert.deepEqual(dropped.sort(), ["en-formula-errors.xlsx formulaError", "公式错误.xlsx formulaError"], "the cards that keep cells of a removed column");
+  assert.ok(runs >= 20, String(runs));
+});
+
+test("v4.1.0 ②b (spec 4): one empty cell copied (a lone line break) pastes an empty cell; an empty clipboard pastes nothing", async () => {
+  const scope = await importCsvFile(v41bCsv([["门店", "金额"], ["东城", "1"], ["西城", "2"]]), "empty-cell.csv");
+  const grid = (text) => v400Json(scope, `parseClipboardGrid(${JSON.stringify(text)})`);
+  assert.deepEqual(grid(""), []);
+  assert.deepEqual(grid("\r\n"), [[""]]);
+  assert.deepEqual(grid("\n"), [[""]]);
+  assert.deepEqual(grid("\r"), [[""]]);
+  assert.deepEqual(grid("a\r\n\r\n"), [["a"], [""]]);
+  assert.deepEqual(grid("\t\r\n"), [["", ""]]);
+  const cells = v400Json(scope, 'buildPasteCells(1, "门店", parseClipboardGrid("\\r\\n")).cells');
+  assert.deepEqual(cells, [{ index: 1, field: "门店", value: "" }]);
+  assert.deepEqual(v400Json(scope, 'buildPasteCells(1, "门店", parseClipboardGrid("")).cells'), []);
+});
+
+test("v4.1.0 ②b (spec 6.2): a tie of writings left unticked: every cell of both writings on the card is explained, none changed", async () => {
+  const products = ["SKU-001", "sku-001", "SKU-001", "sku-001", "SKU-001", "sku-001", "笔", "本", "笔", "本", "尺", "胶", "笔", "本"];
+  const scope = await importCsvFile(v41bCsv([["编号", "产品", "数量"], ...v41bIds(14).map((id, i) => [id, products[i], String(i + 1)])]), "tie-unticked.csv");
+  const check = (choose) => v400Json(scope, `(() => {
+    const key = (cell) => cell.index + "|" + cell.field;
+    const panel = buildBatchPanel("lookAlike");
+    const group = panel.rows.find((row) => row.type === "group");
+    const choices = { [group.id]: ${JSON.stringify(choose)} };
+    const card = buildCheckupSummary().kinds.find((item) => item.kind === "lookAlike").cells.map(key);
+    const explained = listBatchExplained(panel, choices);
+    const said = new Set(explained.map(key));
+    const rule = buildBatchRule(panel, choices);
+    const step = rule ? applyTableStep(buildRuleStepInput("batch", rule)) : null;
+    const changed = new Set(step ? step.cells.map(key) : []);
+    const after = (buildCheckupSummary().kinds.find((item) => item.kind === "lookAlike") || { cells: [] }).cells.map(key);
+    if (step) undoTableStep();
+    return { card: card.length, notCovered: card.filter((cell) => !changed.has(cell) && !said.has(cell)), unexplained: after.filter((cell) => !said.has(cell)), changed: changed.size, count: countBatchChoice(panel, choices), reasons: [...new Set(explained.filter((cell) => cell.field === "产品").map((cell) => cell.reason))].sort() };
+  })()`);
+  assert.deepEqual(check({ checked: false }), { card: 6, notCovered: [], unexplained: [], changed: 0, count: 0, reasons: ["tie"] }, "unticked");
+  assert.deepEqual(check({ checked: false, to: "sku-001" }), { card: 6, notCovered: [], unexplained: [], changed: 0, count: 0, reasons: ["tie"] }, "unticked, the other writing chosen");
+  assert.deepEqual(check({ checked: true, to: "sku-001" }), { card: 6, notCovered: [], unexplained: [], changed: 3, count: 3, reasons: ["already"] }, "ticked, the other writing");
+});
+
+test("v4.1.0 ②b (v4.0.0 behaviour kept): one cell given twice in a step keeps the first value; a first that changes nothing leaves room for the next", async () => {
+  const scope = await importCsvFile(v41bCsv([["门店", "金额"], ["东城", "1"], ["西城", "2"], ["南城", "3"]]), "same-cell-twice.csv");
+  const run = (cells) => v400Json(scope, `(() => {
+    const step = applyTableStep({ kind: "cells", cells: ${JSON.stringify(cells)} });
+    const out = { cells: step ? step.cells.map((cell) => [cell.index, cell.field, cell.before === undefined ? null : cell.before, cell.after === undefined ? null : cell.after]) : null, rows: state.rows.map((row) => row["金额"] + "/" + row["门店"]) };
+    if (step) undoTableStep();
+    return out;
+  })()`);
+  assert.deepEqual(run([{ index: 1, field: "金额", value: "9" }, { index: 0, field: "门店", value: "北城" }, { index: 1, field: "金额", value: "7" }]),
+    { cells: [[1, "金额", null, "9"], [0, "门店", null, "北城"]], rows: ["1/北城", "9/西城", "3/南城"] }, "the first value kept, order as given");
+  assert.deepEqual(run([{ index: 2, field: "金额", value: "3" }, { index: 2, field: "金额", value: "5" }, { index: 2, field: "金额", value: "6" }]),
+    { cells: [[2, "金额", null, "5"]], rows: ["1/东城", "2/西城", "5/南城"] }, "a first that is no change does not hold the cell");
+  assert.deepEqual(run([{ index: 0, field: "金额", value: "1" }, { index: 0, field: "金额", value: "1" }]), { cells: null, rows: ["1/东城", "2/西城", "3/南城"] }, "no change at all, no step");
+});
+
+test("v4.1.0 ②b (v4.0.0 behaviour kept): a step of several cells of one row gives the cell edits of one cell a step, undo and redo too; the copy the waiting changes kept is not touched", async () => {
+  const rows = [["门店", "金额", "数量", "备注"], ["东城", "1", "5", "甲"], ["西城", "2", "6", "乙"], ["南城", "3", "7", "丙"]];
+  const cells = [{ index: 1, field: "数量", value: "60" }, { index: 0, field: "备注", value: "子" }, { index: 1, field: "金额", value: "2" }, { index: 1, field: "备注", value: "乙乙" }, { index: 0, field: "金额", value: "10" }, { index: 1, field: "门店", value: "西" }];
+  const edits = 'JSON.stringify([...state.cellEdits].sort((a, b) => a[0] - b[0]).map(([index, row]) => [index, Object.keys(row).sort().map((field) => [field, row[field]])]))';
+  // One cell a step: the reference.
+  const one = await importCsvFile(v41bCsv(rows), "row-copy.csv");
+  one.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "金额", value: "20" }] })');
+  const first = one.evaluate(edits);
+  cells.forEach((cell) => one.evaluate(`applyTableStep({ kind: "cells", cells: [${JSON.stringify(cell)}] })`));
+  const sequential = one.evaluate(edits);
+  assert.equal(sequential, JSON.stringify([[0, [["备注", "子"], ["金额", "10"]]], [1, [["备注", "乙乙"], ["数量", "60"], ["门店", "西"]]]]));
+  // The same cells as one step, while changes wait (the first change made before they wait).
+  const all = await importCsvFile(v41bCsv(rows), "row-copy.csv");
+  all.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "金额", value: "20" }] })');
+  all.evaluate('globalThis.__heldRow = state.cellEdits.get(1); globalThis.__heldText = JSON.stringify(Object.entries(__heldRow)); shouldBatchEdits = () => true');
+  assert.equal(all.evaluate(edits), first);
+  assert.ok(all.evaluate(`Boolean(applyTableStep({ kind: "cells", cells: ${JSON.stringify(cells)} }))`));
+  const held = () => all.evaluate('JSON.stringify([state.recheckPending ? state.recheckPending.edits.get(1) === __heldRow : null, JSON.stringify(Object.entries(__heldRow)) === __heldText, __heldText])');
+  const kept = JSON.stringify([["金额", "20"]]);
+  assert.equal(all.evaluate(edits), sequential, "the step");
+  assert.equal(held(), JSON.stringify([true, true, kept]), "the copy kept while changes wait, after the step");
+  // Undone, the table is as at the last check: nothing waits (R33 ⑥); the object kept is as it was.
+  assert.ok(all.evaluate("undoTableStep()"));
+  assert.equal(all.evaluate(edits), first, "undone");
+  assert.equal(held(), JSON.stringify([null, true, kept]), "after the undo");
+  // The redo waits again and keeps the row as it is now.
+  all.evaluate('globalThis.__heldRow = state.cellEdits.get(1); globalThis.__heldText = JSON.stringify(Object.entries(__heldRow))');
+  assert.ok(all.evaluate("redoTableStep()"));
+  assert.equal(all.evaluate(edits), sequential, "redone");
+  assert.equal(held(), JSON.stringify([true, true, kept]), "after the redo");
 });
