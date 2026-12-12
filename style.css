@@ -2513,6 +2513,112 @@ body.has-results .app-sidebar {
   line-height: 20px;
 }
 
+/* v4.1.0 ③ (spec 2.1): the 一起改 panel, where the bar is and the same white card; its preview in the
+   table: the text now struck through in gray, the text after in blue. */
+.data-batch {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+}
+
+.data-batch.hidden,
+.data-batch .hidden {
+  display: none;
+}
+
+.data-batch-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.data-batch-notes p {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+}
+
+.data-batch-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.data-batch-table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.data-batch-table th,
+.data-batch-table td {
+  padding: 4px 10px 4px 0;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.data-batch-table th {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.data-batch-table td.data-batch-count {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.data-batch-table .data-batch-row-note {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: normal;
+}
+
+.data-batch-table input[type="text"] {
+  width: 10em;
+  min-height: 28px;
+}
+
+.data-batch-more {
+  margin: 4px 0 0;
+}
+
+.data-batch-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.data-batch-summary {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.data-batch-summary.is-warning {
+  color: var(--warning);
+}
+
+.data-batch-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.data-table td.is-batch-preview .data-batch-was {
+  margin-right: 6px;
+  color: var(--text-secondary);
+}
+
+.data-table td.is-batch-preview .data-batch-to {
+  color: var(--primary);
+}
+
 /* ⑦: the strip while changes wait, and the sentence after a check a press started. */
 .data-recheck {
   display: flex;
@@ -4863,6 +4969,7 @@ select:focus-visible,
   .data-go-to,
   .data-recheck,
   .data-jump,
+  .data-batch,
   .data-row-menu,
   .row-pager-buttons,
   .checkup-card-foot,
@@ -4871,6 +4978,17 @@ select:focus-visible,
   .problem-view-button,
   .row-exclusion-button {
     display: none !important;
+  }
+
+  /* v4.1.0 ③: a preview of the 一起改 panel prints as the table is. */
+  .data-table td.is-batch-preview .data-batch-to {
+    display: none !important;
+  }
+
+  .data-table td.is-batch-preview .data-batch-was {
+    margin: 0;
+    color: inherit;
+    text-decoration: none;
   }
 
   /* The field table prints whole: no height limit, and every field even while a search or a

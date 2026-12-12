@@ -259,6 +259,25 @@ dom.dataCellEditor.addEventListener("blur", handleDataCellEditorBlur);
 
 dom.dataEditNotice.addEventListener("click", handleDataEditNoticeClick);
 
+// v4.1.0 ③ (spec 2.1): the 一起改 panel: its ticks and boxes, its row numbers, its buttons; Esc closes it.
+dom.dataBatchTable.addEventListener("change", handleDataBatchTableChange);
+
+dom.dataBatchTable.addEventListener("input", handleDataBatchTableInput);
+
+dom.dataBatchTable.addEventListener("click", handleDataBatchTableClick);
+
+dom.dataBatchMore.addEventListener("click", showAllDataBatch);
+
+dom.dataBatchApply.addEventListener("click", () => applyDataBatch());
+
+dom.dataBatchCancel.addEventListener("click", () => closeDataBatch({ focus: true }));
+
+dom.dataBatchAskConfirm.addEventListener("click", () => applyDataBatch({ confirmed: true }));
+
+dom.dataBatchAskCancel.addEventListener("click", cancelDataBatchAsk);
+
+dom.dataBatch.addEventListener("keydown", handleDataBatchKeydown);
+
 // v4.0.0 ④ (spec 5.1, R41, R44): undo and redo, their keys anywhere in the 数据 module, the list of the
 // changes (a line shows its cell; Esc or a press elsewhere closes it).
 dom.dataUndo.addEventListener("click", () => moveDataStep(-1, dom.dataUndo));

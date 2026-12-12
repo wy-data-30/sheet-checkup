@@ -172,6 +172,7 @@ const I18N_EN = Object.freeze({
   "data.jumpNext": "Next ›",
   "data.jumpBack": "Back to Checkup",
   "data.jumpClose": "Close",
+  "data.batchCancel": "Cancel",
   "data.recheck": "Check again",
   // v4.0.0 ④: the bar of undo, redo and the changes, and the list of the changes.
   "data.editBar": "Changes",
@@ -957,6 +958,90 @@ const DATA_COLUMN_DROP = Lp("去掉这一列", "Remove this column");
 // v4.1.0 ① (spec 1.3): on the bar of a whole-row place.
 const DATA_JUMP_DELETE_ROW = Lp("删除这一行", "Delete this row");
 const DATA_COLUMN_RESTORE = Lp("恢复这一列", "Restore this column");
+
+// ---- v4.1.0 ③: the 一起改 panel over the 数据 table (spec 2.1, 2.2, 6.3) ----
+function formatDataBatchTitle(kind) {
+  return L(`一起改：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `Fix all: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
+}
+
+// The panel table's heads: 勾选 (for a screen reader) · 列 · 原来的写法 · 处数 · 改成 · 在哪些行.
+const DATA_BATCH_HEADS = Lp(["勾选", "列", "原来的写法", "处数", "改成", "在哪些行"], ["Tick", "Column", "Written as", "Cells", "Change to", "Rows"]);
+const DATA_BATCH_BLANK = Lp("（空值）", "(Blank)");
+const DATA_BATCH_CANCEL = Lp("取消", "Cancel");
+const DATA_BATCH_NOTHING = Lp("没有可以一起改的格。", "There are no cells to fix together.");
+
+// A panel row's note (codes of buildBatchPanel(); contract 26).
+function formatDataBatchRowNote(note) {
+  if (note === "maybe") return L("可能就是 0，默认不改", "May mean 0; not changed by default");
+  if (note === "confirmed") return L("已按空值处理（保留原文）", "Already treated as blank (text kept)");
+  return "";
+}
+
+// The panel's notes over its table (codes and figures of buildBatchPanel()).
+function formatDataBatchNote(note) {
+  if (note.code === "scattered") {
+    return note.oldYears
+      ? L(
+        `「${note.field}」里认不出的写法很散（${formatInteger(note.count)} 种），多是 1900 年以前的年份：这是工具读不了，不是数据错。`,
+        `The values of “${note.field}” that cannot be read vary a lot (${formatInteger(note.count)} kinds); most are years before 1900, which the tool cannot read. The data is not wrong.`
+      )
+      : L(
+        `「${note.field}」里认不出的写法很散（${formatInteger(note.count)} 种），这一列可能本来就不全是数字或日期。`,
+        `The values of “${note.field}” that cannot be read vary a lot (${formatInteger(note.count)} kinds); the column may not be all numbers or dates.`
+      );
+  }
+  return "";
+}
+
+// 另有 34 种，点开全部.
+function formatDataBatchMore(count) {
+  return L(`另有 ${formatInteger(count)} 种，点开全部`, `${formatInteger(count)} more; show all`);
+}
+
+// The sentence under the panel: 将改 9 格，算一步，可以撤销。 / with the cells of rows left out of the analysis.
+function formatDataBatchSummary(count, excluded) {
+  if (!count) return L("没有要改的格。", "No cells to change.");
+  if (excluded) {
+    return L(
+      `将改 ${formatInteger(count)} 格（其中 ${formatInteger(excluded)} 格在不计入分析的行里），算一步，可以撤销。`,
+      `Will change ${enCount(count, "cell", "cells")} (${formatInteger(excluded)} of them in rows excluded from analysis) in one step. You can undo it.`
+    );
+  }
+  return L(`将改 ${formatInteger(count)} 格，算一步，可以撤销。`, `Will change ${enCount(count, "cell", "cells")} in one step. You can undo it.`);
+}
+
+// The panel's main button: 改这 9 格.
+function formatDataBatchApply(count) {
+  return L(`改这 ${formatInteger(count)} 格`, count === 1 ? "Change this cell" : `Change these ${formatInteger(count)} cells`);
+}
+
+// Spec 6.3 (appendix D 1): more than 200,000 cells in a step asks; more than 3,000,000 is refused.
+function formatStepSizeAsk(count) {
+  return L(`要改 ${formatInteger(count)} 格，确定吗？`, `Change ${enCount(count, "cell", "cells")}?`);
+}
+const STEP_SIZE_ASK_BUTTONS = Lp(["确定", "不改了"], ["Change them", "Do not change"]);
+const STEP_SIZE_REFUSAL = Lp(
+  "一次最多改 300 万格。先去掉用不到的列，或者分几列做。",
+  "You can change at most 3,000,000 cells at once. Remove the columns you do not need first, or do a few columns at a time."
+);
+
+// The panel's sentence over the limit: 要改 3,100,000 格。一次最多改 300 万格。……
+function formatStepSizeRefused(count) {
+  return L(`要改 ${formatInteger(count)} 格。${STEP_SIZE_REFUSAL[0]}`, `That is ${enCount(count, "cell", "cells")}. ${STEP_SIZE_REFUSAL[1]}`);
+}
+
+// A panel row's tick and box, for a screen reader: 「金额」N/A / 「金额」N/A 改成.
+function formatDataBatchRowLabel(field, written, box = false) {
+  return box ? L(`「${field}」${written} 改成`, `“${field}” ${written}: change to`) : L(`「${field}」${written}`, `“${field}” ${written}`);
+}
+
+// The line over the table after the panel's step (R17): 一起改了 9 格，都改成了空值 / 都改成了 SKU-001 / 一起改了 15 格.
+// to: the one text every cell got, or null.
+function formatDataBatchDone(count, to) {
+  if (to === null) return L(`一起改了 ${formatInteger(count)} 格`, `Changed ${enCount(count, "cell", "cells")} together`);
+  if (to === "") return L(`一起改了 ${formatInteger(count)} 格，都改成了空值`, `Changed ${enCount(count, "cell", "cells")} together, all to blank`);
+  return L(`一起改了 ${formatInteger(count)} 格，都改成了 ${to}`, `Changed ${enCount(count, "cell", "cells")} together, all to “${to}”`);
+}
 const DATA_COLUMN_DROP_NOTE = Lp(
   "导出时不要；分析里当作“忽略”；整行重复仍按所有列判断。",
   "Left out of the export; the analysis treats it as “Ignored”; duplicate rows are still found by all columns."
@@ -1410,6 +1495,14 @@ function formatCheckupOneByOneLabel(kind, one) {
   return L(`${formatCheckupOneByOne(kind, one)}：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `${formatCheckupOneByOne(kind, one)}: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
 }
 
+// v4.1.0 ③ (spec 2.1, U1): a card's right button that opens the 一起改 panel, without a number (the panel
+// says how many), and its words for a screen reader.
+const CHECKUP_BATCH_ACTION = Lp("一起改…", "Fix all…");
+
+function formatCheckupBatchLabel(kind) {
+  return L(`一起改：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `Fix all: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
+}
+
 function formatCheckupExclude(count) {
   return L(`多出来的 ${formatInteger(count)} 行不计入分析`, `Exclude the ${formatInteger(count)} extra ${count === 1 ? "row" : "rows"}`);
 }
@@ -1452,10 +1545,6 @@ function formatViewerExcluded(lines, count) {
     `第 ${shown.join("、")} 行${more ? "等" : ""}已不计入分析。`,
     `${lines.length === 1 ? "Row" : "Rows"} ${shown.join(", ")}${more ? " and more" : ""} ${lines.length === 1 ? "is" : "are"} excluded from analysis.`
   );
-}
-
-function formatCheckupTreat(count) {
-  return L(`按空值处理（${formatInteger(count)} 处）`, `Treat as blank (${formatInteger(count)})`);
 }
 
 // Nothing needs attention (board orig-04's words).

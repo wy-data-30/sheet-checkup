@@ -276,6 +276,14 @@
             <button id="dataJumpClose" class="secondary-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=data.jumpClose">×</button>
           </span>
         </div>
+        <!-- v4.1.0 ③ (spec 2.1): the 一起改 panel, where the bar is (the bar folds away while it is open). -->
+        <div id="dataBatch" class="data-batch hidden" role="group" aria-labelledby="dataBatchTitle">
+          <h3 id="dataBatchTitle" class="data-batch-title" tabindex="-1"></h3>
+          <div id="dataBatchNotes" class="data-batch-notes"></div>
+          <div class="data-batch-table-wrap"><table id="dataBatchTable" class="data-batch-table"></table></div>
+          <button id="dataBatchMore" class="text-button data-batch-more hidden" type="button"></button>
+          <div class="data-batch-foot"><p id="dataBatchSummary" class="data-batch-summary" role="status"></p><span class="data-batch-buttons"><button id="dataBatchApply" type="button"></button><button id="dataBatchCancel" class="secondary-button" type="button" data-i18n="data.batchCancel">取消</button><button id="dataBatchAskConfirm" class="hidden" type="button"></button><button id="dataBatchAskCancel" class="secondary-button hidden" type="button"></button></span></div>
+        </div>
         <div id="dataJumpExclusion" class="problem-rows-exclusion hidden"><p id="dataJumpExclusionText"></p><span id="dataJumpExclusionAction"></span></div>
         <p id="dataJumpMessage" class="data-jump-message" role="status"></p>
         <p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>

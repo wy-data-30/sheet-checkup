@@ -601,10 +601,7 @@ function buildBatchPanel(kind) {
     default:
       return null;
   }
-  // A card's cells in a removed column (the card still counts them): the panel leaves the column out (U2),
-  // so they stay, and are said to be in a removed column.
-  const card = state.checkupSummary ? state.checkupSummary.kinds.find((entry) => entry.kind === kind) : null;
-  if (card) card.cells.forEach((cell) => { if (typeof cell.field === "string" && state.droppedFields.has(cell.field)) kept.push({ index: cell.index, field: cell.field, reason: "dropped" }); });
+  // v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column, so none is left to explain here.
   return { kind, rows, notes, kept };
 }
 
@@ -733,6 +730,17 @@ function listBatchExplained(panel, choices = {}) {
     });
   });
   return out;
+}
+
+// ---- 一步的大小（spec 6.3, appendix D 1）----
+// One judgment for every batch entry (一起改, and later 查找替换, 统一写法, 粘贴, 空格填充): a step of more
+// than STEP_ASK_CELLS cells (or rows) asks first; more than STEP_MAX_CELLS is refused. "ok" / "ask" / "refuse".
+const STEP_ASK_CELLS = 200000;
+const STEP_MAX_CELLS = 3000000;
+
+function judgeStepSize(count) {
+  if (count > STEP_MAX_CELLS) return "refuse";
+  return count > STEP_ASK_CELLS ? "ask" : "ok";
 }
 
 // ---- 粘贴（spec 4）----

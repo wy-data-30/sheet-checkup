@@ -34,6 +34,8 @@ function resetEditState() {
   state.dataCellEdit = null;
   state.dataEditNotice = null;
   state.dataJumpStepTaken = false;
+  // v4.1.0 ③: an import or another worksheet closes the 一起改 panel.
+  state.dataBatch = null;
   state.dataRowMenu = null;
   state.dataRowMenuTaken = false;
   state.dataColumnMenu = null;

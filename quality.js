@@ -1228,9 +1228,13 @@ function buildCheckupSummary() {
   const scans = state.formatScans;
   const excluded = getExcludedIndexSet();
   const cells = Object.fromEntries(CHECKUP_KINDS.map((kind) => [kind, []]));
+  // v4.1.0 ③ (appendix D 3): a cell of a removed column is not counted: the cleaned table has no such
+  // column. The kinds of whole rows count rows, as before.
+  const dropped = getAppliedDroppedFields();
   // Conversion and placeholder cells also carry their placeholder key (null for a value that is none).
   const add = (kind, index, field = null, key) => {
-    if (!excluded.has(index)) cells[kind].push(key === undefined ? { index, field } : { index, field, key });
+    if (excluded.has(index) || (field !== null && dropped.has(field))) return;
+    cells[kind].push(key === undefined ? { index, field } : { index, field, key });
   };
   // v3.4.1: every kind from the quality layer (the rows in analysis): the spellings, the main date
   // style and the main writing of each column may change with the rows left out.
