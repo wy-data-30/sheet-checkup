@@ -38,6 +38,8 @@ function resetEditState() {
   state.dataBatch = null;
   state.dataRowMenu = null;
   state.dataRowMenuTaken = false;
+  // v4.1.0 ⑤: the rows chosen by their numbers.
+  state.dataRowPick = null;
   state.dataColumnMenu = null;
   state.dataColumnMenuTaken = false;
   state.displayRowsCache = new WeakMap();
@@ -300,6 +302,8 @@ function applyStepToEdits(step, forward) {
 // the steps now count as checked.
 function finishTableStep(touched, cause = null) {
   state.dataVersion += 1;
+  // v4.1.0 ⑤: the rows chosen by their numbers were of the table before.
+  state.dataRowPick = null;
   touched.fields.forEach((field) => state.columnVersions.set(field, (state.columnVersions.get(field) || 0) + 1));
   // The sentence after a check is about the changes before this one.
   setDataRecheckMessage("");

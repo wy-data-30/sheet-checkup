@@ -953,6 +953,40 @@ function formatDataRowMenuLabel(line) {
   return line === null ? L("没有行号的一行", "A row without a file row number") : L(`第 ${line} 行`, `Row ${line}`);
 }
 
+// v4.1.0 ⑤ (V12): the menu of several rows. Their file rows as ranges, at most DATA_ROW_RANGE_LIMIT of them
+// (then 等), or "" when one has none: 7–9、12.
+const DATA_ROW_RANGE_LIMIT = 5;
+function formatDataRowRanges(lines) {
+  if (lines.some((line) => line === null || line === undefined)) return "";
+  const ranges = [];
+  lines.forEach((line) => {
+    const last = ranges[ranges.length - 1];
+    if (last && line === last[1] + 1) last[1] = line;
+    else ranges.push([line, line]);
+  });
+  const texts = ranges.slice(0, DATA_ROW_RANGE_LIMIT).map(([from, to]) => (from === to ? formatInteger(from) : `${formatInteger(from)}–${formatInteger(to)}`));
+  const more = ranges.length > DATA_ROW_RANGE_LIMIT;
+  return L(`第 ${texts.join("、")} 行${more ? "等" : ""}`, `${lines.length === 1 ? "row" : "rows"} ${texts.join(", ")}${more ? " and more" : ""}`);
+}
+
+// 删除这 3 行（第 7–9 行）, the rows not deleted among those chosen.
+function formatDataRowsDelete(lines) {
+  const ranges = formatDataRowRanges(lines);
+  return L(
+    `删除这 ${formatInteger(lines.length)} 行${ranges ? `（${ranges}）` : ""}`,
+    `${lines.length === 1 ? "Delete this row" : `Delete these ${formatInteger(lines.length)} rows`}${ranges ? ` (${ranges})` : ""}`
+  );
+}
+
+// 恢复这 2 行, the deleted ones.
+function formatDataRowsRestore(count) {
+  return L(`恢复这 ${formatInteger(count)} 行`, count === 1 ? "Restore this row" : `Restore these ${formatInteger(count)} rows`);
+}
+
+function formatDataRowsMenuLabel(count) {
+  return L(`选中的 ${formatInteger(count)} 行`, `${enCount(count, "row", "rows")} selected`);
+}
+
 // v4.0.0 ⑥ (spec 5.1 去掉列, 3.3): a column name's menu, and the bar of 整列为空 / 整列只有一个值.
 const DATA_COLUMN_DROP = Lp("去掉这一列", "Remove this column");
 // v4.1.0 ① (spec 1.3): on the bar of a whole-row place.
@@ -969,6 +1003,47 @@ const DATA_BATCH_HEADS = Lp(["勾选", "列", "原来的写法", "处数", "改�
 const DATA_BATCH_BLANK = Lp("（空值）", "(Blank)");
 const DATA_BATCH_CANCEL = Lp("取消", "Cancel");
 const DATA_BATCH_NOTHING = Lp("没有可以一起改的格。", "There are no cells to fix together.");
+
+// v4.1.0 ⑤ (V4): the panel of 整行重复 and 疑似合计 deletes rows: its heads, its one row, the tag of a row it
+// would delete, its sentence and button, and the line over the table when it is done.
+const DATA_BATCH_DELETE_HEADS = Lp(["勾选", "要删除的行", "在哪些行"], ["Tick", "Rows to delete", "Rows"]);
+const DATA_BATCH_GOING_TAG = Lp("将删除", "To be deleted");
+const DATA_BATCH_LINE_LIMIT = 10;
+
+// 删除多出来的 12 行（每组留第一行）.
+function formatDataBatchDeleteRepeated(count) {
+  return L(`删除多出来的 ${formatInteger(count)} 行（每组留第一行）`, `Delete the ${formatInteger(count)} extra ${count === 1 ? "row" : "rows"} (the first of each group stays)`);
+}
+
+// 删除这 5 行（第 6、10、16、20、21 行）; a row without a file row number: the count alone.
+function formatDataBatchDeleteTotals(count, lines) {
+  const shown = lines.slice(0, DATA_BATCH_LINE_LIMIT).map((line) => (line === null ? null : formatInteger(line)));
+  const more = lines.length > DATA_BATCH_LINE_LIMIT;
+  const named = !lines.includes(null);
+  return L(
+    `删除这 ${formatInteger(count)} 行${named ? `（第 ${shown.join("、")} 行${more ? "等" : ""}）` : ""}`,
+    `${count === 1 ? "Delete this row" : `Delete these ${formatInteger(count)} rows`}${named ? ` (${formatEnglishRows(shown, more)})` : ""}`
+  );
+}
+
+function formatDataBatchDeleteSummary(count, excluded) {
+  if (!count) return L("没有要删除的行。", "No rows to delete.");
+  if (excluded) {
+    return L(
+      `将删除 ${formatInteger(count)} 行（其中 ${formatInteger(excluded)} 行本来就不计入分析），算一步，可以撤销。`,
+      `Will delete ${enCount(count, "row", "rows")} (${formatInteger(excluded)} of them already excluded from analysis) in one step. You can undo it.`
+    );
+  }
+  return L(`将删除 ${formatInteger(count)} 行，算一步，可以撤销。`, `Will delete ${enCount(count, "row", "rows")} in one step. You can undo it.`);
+}
+
+function formatDataBatchDeleteApply(count) {
+  return L(`删除这 ${formatInteger(count)} 行`, count === 1 ? "Delete this row" : `Delete these ${formatInteger(count)} rows`);
+}
+
+function formatDataBatchRowsDeleted(count) {
+  return L(`删除了 ${formatInteger(count)} 行`, `Deleted ${enCount(count, "row", "rows")}`);
+}
 
 // v4.1.0 ④: what the rows of 日期写法混用 and 写法不一样 are written as, and their 改成 in words (spec 2.2).
 // 2025/08/22 这样.

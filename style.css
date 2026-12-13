@@ -2627,6 +2627,22 @@ body.has-results .app-sidebar {
     clip-path: inset(50%);
   }
 
+  /* v4.1.0 ⑤: a panel that deletes rows has no 处数 and 改成. */
+  .data-batch-table.is-rows tr {
+    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-areas:
+      "check field"
+      "check written";
+  }
+
+  .data-batch-table.is-rows th:nth-child(3) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
   .data-batch-table :is(th, td):nth-child(1) {
     grid-area: check;
   }
@@ -2698,6 +2714,21 @@ body.has-results .app-sidebar {
 }
 
 .data-table td.is-batch-preview .data-batch-to {
+  color: var(--primary);
+}
+
+/* v4.1.0 ⑤: a row the panel would delete, and the rows chosen by their numbers. */
+.data-table tr.is-batch-deleting td:not(.data-line) {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.data-table .data-batch-going {
+  color: var(--primary);
+}
+
+.data-table tr.is-picked td.data-line {
+  background: var(--primary-soft);
   color: var(--primary);
 }
 
@@ -5071,6 +5102,15 @@ select:focus-visible,
     margin: 0;
     color: inherit;
     text-decoration: none;
+  }
+
+  .data-table tr.is-batch-deleting td:not(.data-line) {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .data-table .data-batch-going {
+    display: none !important;
   }
 
   /* The field table prints whole: no height limit, and every field even while a search or a

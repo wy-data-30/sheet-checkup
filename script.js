@@ -303,6 +303,8 @@ dom.dataTable.addEventListener("click", handleDataLineClick);
 dom.dataTable.addEventListener("keydown", handleDataLineKeydown);
 
 dom.dataRowMenuAction.addEventListener("click", applyDataRowMenu);
+// v4.1.0 ⑤: 恢复这 N 行, with several rows chosen.
+dom.dataRowMenuRestore.addEventListener("click", () => applyDataRowMenu({ restore: true }));
 
 dom.dataRowMenu.addEventListener("keydown", handleDataRowMenuKeydown);
 

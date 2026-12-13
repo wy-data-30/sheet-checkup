@@ -9826,8 +9826,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // f86b3d5c…096c; v4.1.0 ③ only inserted one block of 8 lines before #dataJumpExclusion: a comment and the
   // 一起改 panel (#dataBatch with #dataBatchTitle, #dataBatchNotes, #dataBatchTable in its frame, #dataBatchMore
   // and the foot: #dataBatchSummary, #dataBatchApply, #dataBatchCancel, #dataBatchAskConfirm, #dataBatchAskCancel).
-  // The value below is the old page with this, byte for byte (taken out again, the page is f86b3d5c…096c).
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "4d7500c61d0b92e3230e9d0724d010259a6a01c9d6b0db4cba6ddc4fbbc78f7c");
+  // That page was 4d7500c6…8f7c; v4.1.0 ⑤ only inserted #dataRowMenuRestore after #dataRowMenuNote.
+  // The value below is the old page with this, byte for byte (taken out again, the page is 4d7500c6…8f7c).
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "5f9a99c3485652d09099b3e8acf6d56cb1f06a94c15e72de525ebfe1bc1ac23f");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -13855,21 +13856,21 @@ test("v3.4.0 cards: the kinds in their order, only those with rows, with counts,
 
 test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in English", async () => {
   assert.deepEqual(checkupCards(await clickSampleButton(sampleOrdersFetchedText())), [
-    ["suspectedTotal", 1, 0, "44 合计 | 800 | 123440", "它被当成了一条普通数据，总和与平均值会偏大", "exclude", "这一行不计入分析"],
-    ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "这两行内容完全相同", "exclude", "多出来的 1 行不计入分析"],
+    ["suspectedTotal", 1, 0, "44 合计 | 800 | 123440", "它被当成了一条普通数据，总和与平均值会偏大", "batch", "一起改…"],
+    ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "这两行内容完全相同", "batch", "一起改…"],
     ["placeholder", 2, 0, "16 — | 29 N/A", "「—」、N/A 常用来表示这一格是空的。第 29 行的 N/A 现在认不出是数字，确认后按空值算", "batch", "一起改…"],
     ["dateStyle", 5, 0, "2025/2/18 | 2025年4月16日", "第 12、19、25、36、39 行。其余 36 行写成 2025-01-03 这样", "batch", "一起改…"],
     ["lookAlike", 2, 0, "10 华南␣ | 32 华东␣", "「地区」后面多了空格，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
   ]);
   assert.deepEqual(checkupCards(await sampleOrdersEn()), [
-    ["suspectedTotal", 1, 0, "44 Total | 800 | 123440", "It counts as an ordinary row, so sums and averages come out too high", "exclude", "Exclude this row"],
-    ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "These two rows are exactly the same", "exclude", "Exclude the 1 extra row"],
+    ["suspectedTotal", 1, 0, "44 Total | 800 | 123440", "It counts as an ordinary row, so sums and averages come out too high", "batch", "Fix all…"],
+    ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "These two rows are exactly the same", "batch", "Fix all…"],
     ["placeholder", 2, 0, "16 — | 29 N/A", "“—”, N/A usually mean the cell is blank. N/A in row 29 cannot be read as a number yet; once confirmed it counts as blank", "batch", "Fix all…"],
     ["dateStyle", 5, 0, "02/18/2025 | Apr 16, 2025", "Rows 12, 19, 25, 36, 39. The other 36 rows look like 2025-01-03", "batch", "Fix all…"],
     ["lookAlike", 4, 0, "10 South␣ | 32 East␣", "“Region” mixes upper and lower case, like “east”; “Sales rep” has extra spaces at the start, so groups and VLOOKUP may not match", "batch", "Fix all…"]
   ]);
   assert.deepEqual(checkupCards(await importCheckupFixture("messy.csv")), [
-    ["duplicateRows", 24, 2, "2 A20269 | 22 A20206", "12 组内容完全相同的行：第 2、22、42、46 行等", "exclude", "多出来的 12 行不计入分析"],
+    ["duplicateRows", 24, 2, "2 A20269 | 22 A20206", "12 组内容完全相同的行：第 2、22、42、46 行等", "batch", "一起改…"],
     ["conversion", 22, 4, "24 约300 | 26 约300", "「金额」有 14 格读不成数字，像“约300”，没有算进统计；「日期」还有 8 格", "batch", "一起改…"],
     ["placeholder", 9, 0, "30 N/A | 61 N/A", "N/A 常用来表示这一格是空的。第 30、61、122、128 行等的 N/A 现在认不出是数字，确认后按空值算", "batch", "一起改…"],
     ["dateStyle", 9, 0, "2025/08/22", "第 13、54、81、88、138 行等。其余 276 行写成 2025-07-04 这样", "batch", "一起改…"],
@@ -13877,7 +13878,7 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
     ["parseWarnings", 1, 1, "299 只有 3 列", "这一行的列数少于表头（表头有 7 列），缺少的格按空值处理", "view", "去看这一行"]
   ]);
   assert.deepEqual(checkupCards(await importCheckupFixture("messy-en.csv", "en")), [
-    ["duplicateRows", 24, 2, "6 A20197 | 34 A20032", "12 groups of identical rows: rows 6, 34, 46, 49 and more", "exclude", "Exclude the 12 extra rows"],
+    ["duplicateRows", 24, 2, "6 A20197 | 34 A20032", "12 groups of identical rows: rows 6, 34, 46, 49 and more", "batch", "Fix all…"],
     ["conversion", 24, 6, "17 approx 300 | 49 approx 300", "16 cells in “Amount” cannot be read as numbers, like “approx 300”, so statistics leave them out; 8 more in “Date”", "batch", "Fix all…"],
     ["placeholder", 10, 0, "2 N/A | 23 N/A", "N/A usually means the cell is blank. N/A in rows 2, 23, 59, 89 and more cannot be read as a number yet; once confirmed it counts as blank", "batch", "Fix all…"],
     ["dateStyle", 10, 0, "11/19/2025", "Rows 5, 41, 82, 109, 118 and more. The other 275 rows look like 2025-06-05", "batch", "Fix all…"],
@@ -13908,7 +13909,7 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   // The view buttons carry the viewer's own aria-label. (v4.1.0 ①: the card's own words and kind.)
   // v4.1.0 ③: the conversion card's 逐个改 is the left button, 一起改… the right one.
   assert.match(checkupHtml(messy, "checkupCards"), /<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="conversion" aria-label="逐个改：认不出的数字或日期">逐个改<\/button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="conversion" aria-label="一起改：认不出的数字或日期">一起改…<\/button><\/div>/);
-  assert.match(checkupHtml(messy, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="exclude" data-checkup-kind="duplicateRows">多出来的 12 行不计入分析<\/button>/);
+  assert.match(checkupHtml(messy, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="duplicateRows" aria-label="一起改：整行重复">一起改…<\/button>/);
   checkupClick(messy, { checkupAction: "open", checkupKind: "conversion" });
   assert.equal(messy.context.document.body.dataset.module, "dataSection");
   // v3.5.0: everything on the card, 22 cells (14 of 金额); the quality page's viewer is not opened. It would
@@ -13932,7 +13933,8 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length, state.problemView])")), ["parseWarnings", null, 1, null]);
   // The duplicate rows: left out as the quality page's button does; N 73 -> 50 - … (the kept rows too).
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  checkupClick(orders, { checkupAction: "exclude", checkupKind: "duplicateRows" });
+  // v4.1.0 ⑤ (V4): the card deletes; leaving its rows out is the quality page's button and the bar's strip.
+  orders.evaluate('setRowExclusion("duplicateRows", true)');
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index])))")), [21]);
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 10);
   // The common placeholders treated as blank: v4.1.0 ③ (V3) only the quality page's 常见写法全部按空值处理 does it.
@@ -13997,7 +13999,7 @@ test("v3.4.0 cards: their figures are made with the checkup counts; filters and 
   messy.evaluate('dom.categoryFilterField.value = "门店"; updateCategoryFilterField(); state.categoryFilterDraftValues = new Set(["东城店"]); applyFilters()');
   messy.evaluate("clearAllFilters()");
   messy.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.match(checkupHtml(messy, "checkupCards"), /Exclude the 12 extra rows/);
+  assert.match(checkupHtml(messy, "checkupCards"), /data-checkup-action="batch" data-checkup-kind="duplicateRows" aria-label="Fix all: Duplicate rows">Fix all…</);
   messy.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
   assert.deepEqual(calls(), [0, 0]);
   assert.equal(checkupHtml(messy, "checkupCards"), zh);
@@ -14409,7 +14411,8 @@ test("v3.4.0 handled: N 12 → 11 → 9 and back, 按空值处理 12 → 10 and 
   // The total row, then the card's duplicate row: only the last operation is said, with 撤销.
   orders.evaluate('setCheckupExclusion("suspectedTotal", true)');
   assert.deepEqual(toastOf(orders), ["第 44 行（合计）不再计入分析。需要处理的行从 12 变成 11。", "success", true]);
-  cardClick(orders, "duplicateRows");
+  // v4.1.0 ⑤ (V4): the cards delete now; leaving out from the first screen is the toast's and 已处理's own call.
+  orders.evaluate('setCheckupExclusion("duplicateRows", true)');
   assert.equal(rowCountOf(orders), 9);
   assert.deepEqual(toastOf(orders), ["第 21 行（重复的那一行）不再计入分析，第 20 行保留。需要处理的行从 11 变成 9。", "success", true]);
   assert.equal(isHidden(orders, "checkupHandledSection"), false);
@@ -14447,7 +14450,7 @@ test("v3.4.0 handled: N 12 → 11 → 9 and back, 按空值处理 12 → 10 and 
   assert.deepEqual(checkupCards(orders), cardsBefore);
   // Several groups of duplicate rows (乱表): counted, not named.
   const messy = await importCheckupFixture("messy.csv");
-  cardClick(messy, "duplicateRows");
+  messy.evaluate('setCheckupExclusion("duplicateRows", true)');
   assert.deepEqual(toastOf(messy), ["多出来的 12 行重复行不再计入分析，每组保留第一行。需要处理的行从 73 变成 50。", "success", true]);
   assert.equal(handledOf(messy), "整行重复：多出来的 12 行不计入分析 每组保留第一行 撤销");
   switchLanguage(messy, "en");
@@ -14466,9 +14469,9 @@ test("v3.4.0 toast: role=status, the focus stays, it goes with another module or
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   // Nothing takes the focus: neither the quality page's messages (hidden module) nor the toast.
   orders.evaluate("globalThis.__focused = []; for (const id of ['placeholderMessage', 'duplicateExclusionMessage', 'suspectedTotalMessage', 'checkupToastText', 'checkupToast']) { dom[id].focus = () => __focused.push(id); }");
-  cardClick(orders, "duplicateRows");
-  // v4.1.0 ③: the placeholder card no longer treats; the total card's operation in its place.
-  cardClick(orders, "suspectedTotal");
+  // v4.1.0 ③: the placeholder card no longer treats; v4.1.0 ⑤: nor do these two cards leave out: the toast's calls.
+  orders.evaluate('setCheckupExclusion("duplicateRows", true)');
+  orders.evaluate('setCheckupExclusion("suspectedTotal", true)');
   orders.evaluate("undoCheckupToast()");
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__focused)")), []);
   // The quality page's messages are not written from the first screen.
@@ -14499,8 +14502,14 @@ test("v3.4.0 R9: with drafts waiting, the first screen's refusals are written on
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   orders.evaluate('stageFieldTypeChange("产品", "ignore")');
   assert.equal(orders.evaluate("hasFieldConfigDraftChanges()"), true);
-  cardClick(orders, "duplicateRows");
+  orders.evaluate('setCheckupExclusion("duplicateRows", true)');
   assert.deepEqual(toastOf(orders), ["字段配置有未应用的修改。请先点击“应用字段配置”，再设置不计入分析。", "warning", false]);
+  // v4.1.0 ⑤: the duplicate and total cards' 一起改… deletes: refused as any change of the data, no panel.
+  for (const kind of ["duplicateRows", "suspectedTotal"]) {
+    cardClick(orders, kind);
+    assert.deepEqual(toastOf(orders), ["字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。", "warning", false]);
+    assert.deepEqual([orders.evaluate("state.dataBatch"), orders.evaluate("state.deletedRows.size")], [null, 0]);
+  }
   assert.equal(orders.elements.get("checkupToast").classList.contains("is-empty"), false);
   // v4.1.0 ③: the placeholder card's 一起改… changes the data: refused with those words, no panel.
   cardClick(orders, "placeholder");
@@ -14681,32 +14690,32 @@ test("v3.4.1 bar: the card a segment leads to flashes for a second, the focus st
 const excludedLinesOf = (scope, kind) => JSON.parse(scope.evaluate(`JSON.stringify(state.excludedRows.${kind}.map((index) => getSourceRowNumber(state.rows[index])))`));
 const cardAction = (scope, kind) => JSON.parse(scope.evaluate(`JSON.stringify(buildCheckupCards().filter((card) => card.kind === ${JSON.stringify(kind)}).map((card) => [card.action.type, card.action.label]))`))[0];
 
-test("v3.4.1 total card: its action leaves the rows out, with the toast, 已处理 and undo; the duplicate card leaves its own rows out", async () => {
+test("v3.4.1 total card (v4.1.0 ⑤: its action is 一起改…, as the duplicate card's): leaving the rows out from the first screen, with the toast, 已处理 and undo; each kind its own rows", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  assert.deepEqual(cardAction(orders, "suspectedTotal"), ["exclude", "这一行不计入分析"]);
-  assert.deepEqual(cardAction(orders, "duplicateRows"), ["exclude", "多出来的 1 行不计入分析"]);
+  assert.deepEqual(cardAction(orders, "suspectedTotal"), ["batch", "一起改…"]);
+  assert.deepEqual(cardAction(orders, "duplicateRows"), ["batch", "一起改…"]);
   // The card's button says it too (the action foot of the card).
-  assert.match(checkupHtml(orders, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="exclude" data-checkup-kind="suspectedTotal"[^>]*>这一行不计入分析<\/button>/);
-  // The clicked button: gone from the page once its card is redrawn away (isConnected false).
-  const cardClick0b = (kind, connected = false) => orders.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: ${connected}, dataset: { checkupAction: "exclude", checkupKind: ${JSON.stringify(kind)} } }) } })`);
-  orders.evaluate("globalThis.__undoFocused = 0; dom.checkupToastUndo.focus = () => { __undoFocused += 1; }");
+  assert.match(checkupHtml(orders, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="suspectedTotal"[^>]*>一起改…<\/button>/);
+  // v4.1.0 ⑤ (V4): an old "exclude" of the card leaves nothing out (the panel opens); the rows are left out on
+  // the quality page and the bar's strip, and from the toast and 已处理 (setCheckupExclusion()).
+  orders.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: true, dataset: { checkupAction: "exclude", checkupKind: "suspectedTotal" } }) } })`);
+  assert.deepEqual([excludedLinesOf(orders, "suspectedTotal"), toastOf(orders), orders.evaluate("state.dataBatch.kind")], [[], ["", "", false], "suspectedTotal"]);
+  orders.evaluate("closeDataBatch(); showModule('overviewSection')");
+  const cardClick0b = (kind) => orders.evaluate(`setCheckupExclusion(${JSON.stringify(kind)}, true)`);
   cardClick0b("suspectedTotal");
   assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), [44]);
   assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), []);
   assert.deepEqual(toastOf(orders), ["第 44 行（合计）不再计入分析。需要处理的行从 12 变成 11。", "success", true]);
   assert.match(handledOf(orders), /疑似合计.*撤销/);
-  // The button went with its card: the focus goes to the toast's 撤销.
-  assert.equal(orders.evaluate("__undoFocused"), 1);
-  // The duplicate card leaves the duplicate rows out (its own kind, not an extra field of the action).
+  // The duplicate rows: its own kind.
   cardClick0b("duplicateRows");
   assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), [21]);
   assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), [44]);
-  assert.equal(orders.evaluate("__undoFocused"), 2);
-  // A button still on the page keeps the focus where it is (撤销 from 已处理 first, then the card again).
+  // 撤销 from 已处理 first, then once more.
   orders.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupUndo: "duplicateRows" } }) } })`);
-  cardClick0b("duplicateRows", true);
+  assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), []);
+  cardClick0b("duplicateRows");
   assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), [21]);
-  assert.equal(orders.evaluate("__undoFocused"), 2);
   // v4.1.0 ③ (V3): the card has no 按空值处理 any more; an old "treat" does nothing.
   const treat = await clickSampleButton(sampleOrdersFetchedText());
   treat.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: false, dataset: { checkupAction: "treat", checkupKind: "placeholder" } }) } })`);
@@ -14716,15 +14725,15 @@ test("v3.4.1 total card: its action leaves the rows out, with the toast, 已处�
   assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), []);
   // English, several totals.
   const totals = await importStage3Fixture("分区小计表.csv", "en");
-  assert.deepEqual(cardAction(totals, "suspectedTotal"), ["exclude", "Exclude these 5 rows"]);
+  assert.deepEqual(cardAction(totals, "suspectedTotal"), ["batch", "Fix all…"]);
   totals.evaluate("setInterfaceLanguage(\"zh\"); rerenderForLanguage()");
-  assert.deepEqual(cardAction(totals, "suspectedTotal"), ["exclude", "这 5 行不计入分析"]);
+  assert.deepEqual(cardAction(totals, "suspectedTotal"), ["batch", "一起改…"]);
   const english = await clickSampleButton(sampleOrdersFetchedText(), "en");
-  assert.deepEqual(cardAction(english, "suspectedTotal"), ["exclude", "Exclude this row"]);
+  assert.deepEqual(cardAction(english, "suspectedTotal"), ["batch", "Fix all…"]);
   // With a field draft waiting: refused on the first screen, nothing left out.
   const drafts = await clickSampleButton(sampleOrdersFetchedText());
   drafts.evaluate('stageFieldTypeChange("产品", "ignore")');
-  drafts.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { dataset: { checkupAction: "exclude", checkupKind: "suspectedTotal" } }) } })`);
+  drafts.evaluate('setCheckupExclusion("suspectedTotal", true)');
   assert.deepEqual(excludedLinesOf(drafts, "suspectedTotal"), []);
   assert.deepEqual(toastOf(drafts).slice(0, 2), ["字段配置有未应用的修改。请先点击“应用字段配置”，再设置不计入分析。", "warning"]);
 });
@@ -14934,8 +14943,9 @@ const withoutV410Rows = (html) => html
 // card had 按空值处理（N 处） there and the other two a 逐个改 as their only button; now all three have 逐个改
 // on the left and 一起改… on the right. Each is one token with the left button's words, on both sides.
 // v4.1.0 ④: the same for the date and writing cards (before, 导出写法统一的表 there, or a writing card's 逐个改 alone).
+// v4.1.0 ⑤: the same for the duplicate and total cards (before, 不计入分析 there).
 const withoutV410BatchButtons = (html) => html
-  .replace(/<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="(placeholder|conversion|formulaError|dateStyle|lookAlike)" aria-label="[^"<>]+">([^<]*)<\/button><button class="checkup-action" type="button" data-checkup-action="(?:batch|treat|standardize)" data-checkup-kind="\1"[^>]*>[^<]*<\/button><\/div>/g, "‹A:$1:$2›")
+  .replace(/<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="(placeholder|conversion|formulaError|dateStyle|lookAlike|duplicateRows|suspectedTotal)" aria-label="[^"<>]+">([^<]*)<\/button><button class="checkup-action" type="button" data-checkup-action="(?:batch|treat|standardize|exclude)" data-checkup-kind="\1"[^>]*>[^<]*<\/button><\/div>/g, "‹A:$1:$2›")
   .replace(/<button class="checkup-action" type="button" data-checkup-action="view" data-checkup-kind="(conversion|formulaError|lookAlike)" aria-label="[^"<>]+">([^<]*)<\/button>/g, "‹A:$1:$2›");
 
 const withoutCardEntries = (html) => html
@@ -14965,6 +14975,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // code gives the same six values (the other four did not change: no such card after treating or retyping).
   // v4.1.0 ④: the date and writing cards' right button too: all six last values are 2fb8912's computed the same
   // way, and the new code gives the same.
+  // v4.1.0 ⑤: the duplicate and total cards' right button too: the six values are ④'s computed the same way, and
+  // the new code gives the same.
   const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
   const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
   // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
@@ -14981,7 +14993,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // are hidden and empty, undo and redo gray.
   const BAR_IDS = ["dataUndo", "dataRedo", "dataChanges", "dataChangeList", "dataChangeItems"];
   // v4.0.0 ⑤: a row's menu, closed (hidden) and empty here.
-  const ROW_MENU_IDS = ["dataRowMenu", "dataRowMenuAction", "dataRowMenuNote"];
+  // v4.1.0 ⑤: and its 恢复这 N 行, empty and never shown here (hidden in index.html, the ⑤ menu test).
+  const ROW_MENU_IDS = ["dataRowMenu", "dataRowMenuAction", "dataRowMenuNote", "dataRowMenuRestore"];
   // v4.0.0 ⑥: a column's menu, closed (hidden) and empty here; the bar's 去掉这一列, hidden and empty.
   const COLUMN_MENU_IDS = ["dataColumnMenu", "dataColumnMenuAction", "dataColumnMenuNote", "dataJumpDropColumn"];
   // v4.0.0 ⑦: the strip of the changes waiting (hidden: nothing waits here) and the sentence after a check (empty).
@@ -15001,12 +15014,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? ["共 ", " 行", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "导出改动清单（0 条）"]
     : ["", " rows", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", "Export the change list (0 lines)"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "6790225f5a8c237f2fddcd196330920ca4463cbb588f235f888850e325d63173"],
-    ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "7148155548c6bb5ffc2d7ac9101931d5858e1dbc25a98fa54f06d5991902bfac"],
-    ["examples/sample-orders.csv", "retyped", "cb437c746a97b9b2f203f58839cd0047fed2183200ddd3dea378f9d577df9e34", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "3c8da854faa4b1aa58b2bb0c2310a1ae168769519fdf7f11e318584a890f8d0d"],
-    ["examples/sample-orders-en.csv", "import", "5f11d66a6cc8164b2e876b3fbbc5e72df65ba803a4c29dd381c40545dea9fffd", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "4767762c5accefff9fbb9e18902cea9eae27091792373187558f88fa55892595"],
-    ["examples/sample-orders-en.csv", "treated", "a2ffed58f14959ede72e364e75c54f1dbde8a13c27eda9f05d99a55c515c3789", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "42b16e3b7bf9dceb250fb85bed7a46d7f1e3facf2abc22658014ebf1ca93daaa"],
-    ["examples/sample-orders-en.csv", "retyped", "940f165c310dc73833a882a82684105667433f069e8bbe870ed66989e22c06a6", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "d98b9432bc680a376d8e890fafd3ce8fadecf9988fbd94906373241679169a51"]
+    ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
+    ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
+    ["examples/sample-orders.csv", "retyped", "cb437c746a97b9b2f203f58839cd0047fed2183200ddd3dea378f9d577df9e34", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
+    ["examples/sample-orders-en.csv", "import", "5f11d66a6cc8164b2e876b3fbbc5e72df65ba803a4c29dd381c40545dea9fffd", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
+    ["examples/sample-orders-en.csv", "treated", "a2ffed58f14959ede72e364e75c54f1dbde8a13c27eda9f05d99a55c515c3789", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
+    ["examples/sample-orders-en.csv", "retyped", "940f165c310dc73833a882a82684105667433f069e8bbe870ed66989e22c06a6", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -15040,7 +15053,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
       assert.deepEqual(BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([dom.dataUndo.disabled, dom.dataRedo.disabled])")), [true, true], `${file} ${name}`);
-      assert.deepEqual(ROW_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
+      assert.deepEqual(ROW_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(COLUMN_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null]], `${file} ${name}`);
       assert.deepEqual(RECHECK_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       const [before, after, note, link] = cleanedWords(language);
@@ -16678,7 +16691,7 @@ test("v3.5.0 entries: every card opens the data area with its own places: 查看
       scope.evaluate("closeDataJump(); showModule('overviewSection')");
     }
   }
-  assert.deepEqual([...seen].map(([kind, types]) => [kind, [...types].sort()]).sort(), [["conversion", ["batch"]], ["dateStyle", ["batch"]], ["duplicateRows", ["exclude"]], ["formulaError", ["batch"]], ["lookAlike", ["batch"]], ["parseWarnings", ["view"]], ["placeholder", ["batch"]], ["suspectedTotal", ["exclude"]]]);
+  assert.deepEqual([...seen].map(([kind, types]) => [kind, [...types].sort()]).sort(), [["conversion", ["batch"]], ["dateStyle", ["batch"]], ["duplicateRows", ["batch"]], ["formulaError", ["batch"]], ["lookAlike", ["batch"]], ["parseWarnings", ["view"]], ["placeholder", ["batch"]], ["suspectedTotal", ["batch"]]]);
   const en = await sampleOrdersEn();
   assert.match(cardHtml(en, "duplicateRows"), /<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="duplicateRows" aria-label="Fix one by one: Duplicate rows">Fix one by one<\/button>/);
 });
@@ -18992,7 +19005,9 @@ test("v4.0.0 ⑤: the menu by a click, Enter or Space on a row cell; Esc back to
   };
   assert.deepEqual(key("Enter"), [true, true, 2]);
   assert.deepEqual(key(" "), [true, true, 2]);
-  for (const [k, more] of [["Enter", "ctrlKey: true"], ["Enter", "metaKey: true"], ["Enter", "altKey: true"], ["Enter", "shiftKey: true"], [" ", "isComposing: true"], ["Enter", "keyCode: 229"], ["a", ""], ["Delete", ""]]) {
+  // v4.1.0 ⑤ (V12): with Ctrl, ⌘ or Shift they choose rows, the menu on that row (here the first chosen).
+  for (const more of ["ctrlKey: true", "metaKey: true", "shiftKey: true"]) assert.deepEqual(key("Enter", more), [true, true, 2], more);
+  for (const [k, more] of [["Enter", "altKey: true"], [" ", "isComposing: true"], ["Enter", "keyCode: 229"], ["a", ""], ["Delete", ""]]) {
     assert.deepEqual(key(k, more), [false, false, null], `${k} ${more}`);
   }
   assert.deepEqual(key("Enter", "", "{ closest: () => null }"), [false, false, null]);
@@ -19120,7 +19135,7 @@ test("v4.0.0 ⑤: a row deleted under the bar over places: the bar stays at the 
 
 test("v4.0.0 ⑤: the row menu is under the table's box, closed, with its item and note; deleted rows struck through but their row cell; the menu as the change list looks", () => {
   const html = indexHtmlSource();
-  assert.match(html, /<table id="dataTable" class="data-table" aria-label="数据"><\/table>\r?\n {8}<\/div>\r?\n {8}<div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"><\/button><p id="dataRowMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n/);
+  assert.match(html, /<table id="dataTable" class="data-table" aria-label="数据"><\/table>\r?\n {8}<\/div>\r?\n {8}<div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"><\/button><p id="dataRowMenuNote" class="data-row-menu-note"><\/p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"><\/button><\/div>\r?\n/);
   const css = repoFile("style.css");
   assert.match(css, /\.data-table tr\.is-deleted td \{\s*background: #f2f2f4;\s*color: var\(--text-secondary\);\s*\}/);
   assert.match(css, /\.data-table tr\.is-deleted td:not\(\.data-line\) \{\s*text-decoration: line-through;\s*\}/);
@@ -19363,7 +19378,7 @@ test("v4.0.0 ⑥ (spec 5.1, 5.2): the bar of 整列为空 and 整列只有一个
 
 test("v4.0.0 ⑥: the column menu after the row menu, the bar's button before 回到体检结果; a removed column striped, its name struck through; the names focusable", () => {
   const html = indexHtmlSource();
-  assert.match(html, /<p id="dataRowMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n {8}<div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"><\/button><p id="dataColumnMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n/);
+  assert.match(html, /<p id="dataRowMenuNote" class="data-row-menu-note"><\/p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"><\/button><\/div>\r?\n {8}<div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"><\/button><p id="dataColumnMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n/);
   assert.match(html, /<button id="dataJumpNext"[^>]*>[^<]*<\/button>\r?\n {12}<button id="dataJumpDropColumn" class="secondary-button hidden" type="button"><\/button>\r?\n {12}<button id="dataJumpDeleteRow" class="secondary-button hidden" type="button"><\/button>\r?\n {12}<button id="dataJumpBack"/);
   const css = repoFile("style.css");
   assert.match(css, /\.data-table td\.is-dropped \{\s*background: repeating-linear-gradient\(135deg, #f6f6f8 0, #f6f6f8 6px, #ececf0 6px, #ececf0 12px\);\s*color: var\(--text-secondary\);\s*\}/);
@@ -22664,4 +22679,206 @@ test("v4.1.0 ④ (12-13): in a narrow panel 在哪些行 goes under 原来的写
   assert.match(block, /\.data-batch-table td \{\s*height: auto;/);
   // Every table is at least 640 px wide elsewhere (that kept the panel scrolling at 390).
   assert.match(block, /\.data-batch-table tbody \{[^}]*min-width: 0;/);
+});
+
+// ---- v4.1.0 ⑤: 整行重复 and 疑似合计 deleted from the card, several rows chosen (spec 2.4, 1.3, V4, V12) ----
+// The rows of a panel that deletes rows: [ticked, what it deletes, the rows' numbers].
+const v41fRows = (page) => [...page.elements.get("dataBatchTable").innerHTML.matchAll(/<tr><td><input type="checkbox" data-batch-check="\d+"( checked)?[^>]*><\/td><td>([^<]*)<\/td><td>(.*?)<\/td><\/tr>/g)].map((match) => [Boolean(match[1]), match[2], match[3].replace(/<[^>]+>/g, "").replace(/ /g, "").trim()]);
+// The table's rows drawn as to be deleted: [row, tag].
+const v41fGoing = (page) => [...page.elements.get("dataTable").innerHTML.matchAll(/<tr class="([^"]*)"><td class="data-line">[^<]*(?:<span class="[^"]*">([^<]*)<\/span>)*<\/td><td data-row="(\d+)"/g)].filter((match) => match[1].split(" ").includes("is-batch-deleting")).map((match) => [Number(match[3]), match[2]]);
+const V41F_DUP = "订单,店,金额\n" + ["1,东,10", "2,西,20", "1,东,10", "3,南,30", "2,西,20", "1,东,10", "4,北,40", "5,东,50", "6,西,60", "7,南,70", "8,北,80", "9,东,90"].join("\n") + "\n";
+const V41F_TOTALS = "名称,金额\n" + ["a,1", "b,2", "小计,3", "c,4", "d,5", "小计,9", "合计,12"].join("\n") + "\n";
+const v41fCard = (page, kind) => v400Json(page, `state.checkupCards.filter((card) => card.kind === ${JSON.stringify(kind)}).map((card) => card.action)`);
+
+test("v4.1.0 ⑤ (V4): the duplicate and total cards have 逐个改 and 一起改… only; 不计入分析 stays on the quality page and the bar's strip", async () => {
+  for (const [text, kind] of [[V41F_DUP, "duplicateRows"], [V41F_TOTALS, "suspectedTotal"]]) for (const language of ["zh", "en"]) {
+    const page = await v410Page({ text, language });
+    assert.deepEqual(v41fCard(page, kind), [{ type: "batch" }]);
+    const html = page.elements.get("checkupCards").innerHTML;
+    assert.match(html, new RegExp(`data-checkup-action="batch" data-checkup-kind="${kind}"[^>]*>${language === "zh" ? "一起改…" : "Fix all…"}<`));
+    assert.doesNotMatch(html, /不计入分析<|Exclude th/);
+    checkupClick(page, { checkupAction: "open", checkupKind: kind });
+    assert.equal(isHidden(page, "dataJumpExclusion"), false);
+    assert.match(page.elements.get("dataJumpExclusionAction").innerHTML, new RegExp(`data-exclusion-kind="${kind}" data-exclusion-on="true"`));
+    assert.ok(page.evaluate(`exclusionToggleButton("${kind}", false)`).includes(`data-exclusion-kind="${kind}"`));
+  }
+});
+
+test("v4.1.0 ⑤ (spec 2.4): 一起改 of the duplicates: one row (每组留第一行), the rows shown as to be deleted, one step deleting them, 删除了 N 行 · 撤销; undo brings every row back", async () => {
+  const page = await v410Page({ text: V41F_DUP });
+  v41eOpen(page, "duplicateRows");
+  assert.deepEqual(v41fRows(page), [[true, "删除多出来的 3 行（每组留第一行）", "第4、6、7行"]]);
+  assert.deepEqual(v41dPanel(page), { open: true, title: "一起改：整行重复", notes: "", summary: "将删除 3 行，算一步，可以撤销。", apply: "删除这 3 行", disabled: false });
+  assert.deepEqual(v41fGoing(page), [[2, "将删除"], [4, "将删除"], [5, "将删除"]]);
+  v41dTick(page, 0, false);
+  assert.deepEqual([v41dPanel(page).summary, v41dPanel(page).apply, v41dPanel(page).disabled, v41fGoing(page)], ["没有要删除的行。", "删除这 0 行", true, []]);
+  v41dTick(page, 0, true);
+  page.fire("dataBatchApply", "click");
+  const step = v400Json(page, "state.editSteps[0]");
+  assert.deepEqual([step.kind, step.source, step.rule, step.rows], ["deleteRows", "batch", { v: 1, kind: "deleteRepeated" }, [2, 4, 5]]);
+  assert.equal(htmlText(page, "dataEditNotice"), "删除了 3 行 · 撤销");
+  assert.deepEqual([isHidden(page, "dataBatch"), v41fGoing(page), v41fCard(page, "duplicateRows")], [true, [], []]);
+  page.fire("dataEditNotice", "click", { target: { closest: (selector) => (selector === "button[data-edit-undo]" ? { dataset: { editUndo: "true" } } : null) } });
+  assert.equal(page.evaluate("state.rows.every((row, index) => row === state.baseRows[index]) && state.deletedRows.size === 0"), true);
+  // Rows left out of the analysis are extra rows too: deleted, and said.
+  page.evaluate('setRowExclusion("duplicateRows", true); state.checkupSummary; buildBatchPanel("duplicateRows")');
+  assert.deepEqual(v400Json(page, 'buildBatchPanel("duplicateRows").rows.map((row) => row.count)'), [3]);
+  assert.equal(page.evaluate("formatDataBatchDeleteSummary(12, 2)"), "将删除 12 行（其中 2 行本来就不计入分析），算一步，可以撤销。");
+});
+
+test("v4.1.0 ⑤ (spec 2.4): 一起改 of the totals names the rows; English", async () => {
+  const page = await v410Page({ text: V41F_TOTALS });
+  v41eOpen(page, "suspectedTotal");
+  const lines = v400Json(page, 'computeRuleStep({ v: 1, kind: "deleteTotals" }).rows.map((index) => index + 2)');
+  assert.ok(lines.length >= 2, `totals found: ${lines}`);
+  assert.deepEqual(v41fRows(page), [[true, `删除这 ${lines.length} 行（第 ${lines.join("、")} 行）`, `第${lines.slice(0, 3).join("、")}行`]]);
+  page.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual(v41fRows(page)[0].slice(0, 2), [true, `Delete these ${lines.length} rows (rows ${lines.join(", ")})`]);
+  assert.deepEqual([v41dPanel(page).summary, v41dPanel(page).apply, v41fGoing(page)[0][1]], [`Will delete ${lines.length} rows in one step. You can undo it.`, `Delete these ${lines.length} rows`, "To be deleted"]);
+  page.fire("dataBatchApply", "click");
+  assert.deepEqual(v400Json(page, "[state.editSteps[0].rule, state.editSteps[0].rows.map((index) => index + 2)]"), [{ v: 1, kind: "deleteTotals" }, lines]);
+  assert.equal(htmlText(page, "dataEditNotice"), `Deleted ${lines.length} rows · Undo`);
+  assert.deepEqual([page.evaluate("formatDataBatchDeleteTotals(1, [44])"), page.evaluate("formatDataBatchDeleteRepeated(1)")], ["Delete this row (row 44)", "Delete the 1 extra row (the first of each group stays)"]);
+  page.evaluate('setInterfaceLanguage("zh")');
+  assert.deepEqual([page.evaluate("formatDataBatchDeleteTotals(1, [44])"), page.evaluate("formatDataBatchDeleteTotals(1, [null])"), page.evaluate("formatDataBatchDeleteTotals(12, Array.from({ length: 12 }, (_, i) => i + 1))")], ["删除这 1 行（第 44 行）", "删除这 1 行", "删除这 12 行（第 1、2、3、4、5、6、7、8、9、10 行等）"]);
+});
+
+test("v4.1.0 ⑤: rows to delete that are left out of the analysis already are said in the panel's sentence", async () => {
+  const page = await v410Page({ text: "店,额\n甲,10\n甲,10\n乙,20\n丙,30\n合计,70\n合计,70" });
+  page.evaluate('setRowExclusion("suspectedTotal", true)');
+  const left = v400Json(page, "[...getExcludedIndexSet()].sort((a, b) => a - b)");
+  v41eOpen(page, "duplicateRows");
+  const going = v400Json(page, "[...state.dataBatch.deleting].sort((a, b) => a - b)");
+  assert.deepEqual([going, going.filter((index) => left.includes(index))], [[1, 5], [5]]);
+  assert.equal(v41dPanel(page).summary, "将删除 2 行（其中 1 行本来就不计入分析），算一步，可以撤销。");
+  page.evaluate('setInterfaceLanguage("en")');
+  assert.equal(v41dPanel(page).summary, "Will delete 2 rows (1 of them already excluded from analysis) in one step. You can undo it.");
+});
+
+test("v4.1.0 ⑤: the table opens at the page of the first row to delete", async () => {
+  const page = await v410Page({ text: "k,v\n" + Array.from({ length: 120 }, (_, i) => `r${i === 80 ? 70 : i},${i === 80 ? 70 : i}`).join("\n") });
+  v41eOpen(page, "duplicateRows");
+  assert.deepEqual(v400Json(page, "[[...state.dataBatch.deleting], state.dataPage]"), [[80], 2]);
+});
+
+// A click or a key on a row cell; the menu as [hidden, 删除, note hidden, 恢复 (null: hidden)].
+const v41fClick = (scope, row, more = "") => scope.evaluate(`handleDataLineClick({ ${more}target: ${v405Line(row)}, preventDefault() {} })`);
+const v41fKey = (scope, row, key, more = "") => scope.evaluate(`handleDataLineKeydown({ key: ${JSON.stringify(key)}, ${more}target: ${v405Line(row)}, preventDefault() {} })`);
+const v41fMenu = (scope) => [isHidden(scope, "dataRowMenu"), isHidden(scope, "dataRowMenuAction") ? null : textOf(scope, "dataRowMenuAction"), isHidden(scope, "dataRowMenuNote"), isHidden(scope, "dataRowMenuRestore") ? null : textOf(scope, "dataRowMenuRestore")];
+const v41fPicked = (scope) => v403(scope, "listPickedDataRows()");
+const V41F_ROWS = "k,v\n" + Array.from({ length: 12 }, (_, i) => `r${i},${i}`).join("\n");
+
+test("v4.1.0 ⑤ (V12): Shift takes a range of rows, Ctrl / ⌘ adds or takes off one; the menu says 删除这 3 行（第 7–9 行）; one step, source typed, rule null", async () => {
+  const scope = await v403Open(V41F_ROWS, [0, 0]);
+  withFakeDataCells(scope);
+  v41fClick(scope, 5);
+  assert.deepEqual([v41fMenu(scope), v41fPicked(scope)], [[false, "删除这一行", false, null], [5]]);
+  v41fClick(scope, 7, "shiftKey: true, ");
+  assert.deepEqual([v41fMenu(scope), v41fPicked(scope)], [[false, "删除这 3 行（第 7–9 行）", false, null], [5, 6, 7]]);
+  // Shift again: from the same first row, the other way too.
+  v41fClick(scope, 4, "shiftKey: true, ");
+  assert.deepEqual([v41fMenu(scope)[1], v41fPicked(scope)], ["删除这 2 行（第 6–7 行）", [4, 5]]);
+  v41fClick(scope, 8, "ctrlKey: true, ");
+  v41fClick(scope, 9, "metaKey: true, ");
+  v41fClick(scope, 11, "ctrlKey: true, ");
+  assert.equal(v41fMenu(scope)[1], "删除这 5 行（第 6–7、10–11、13 行）");
+  v41fClick(scope, 11, "ctrlKey: true, ");
+  assert.deepEqual([v41fMenu(scope)[1], v41fPicked(scope)], ["删除这 4 行（第 6–7、10–11 行）", [4, 5, 8, 9]]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(v41fMenu(scope)[1], "Delete these 4 rows (rows 6–7, 10–11)");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  const step = v403(scope, "applyDataRowMenu()");
+  assert.deepEqual([step.kind, step.source, step.rule, step.rows], ["deleteRows", "typed", null, [4, 5, 8, 9]]);
+  assert.deepEqual([v41fMenu(scope)[0], v41fPicked(scope), v403(scope, "state.editSteps.length")], [true, [], 1]);
+  // The one left taken off: the menu goes.
+  v41fClick(scope, 1, "ctrlKey: true, ");
+  assert.equal(v41fMenu(scope)[1], "删除这一行");
+  v41fClick(scope, 1, "ctrlKey: true, ");
+  assert.deepEqual([v41fMenu(scope)[0], v41fPicked(scope)], [true, []]);
+});
+
+test("v4.1.0 ⑤: deleted and live rows chosen together: 删除 names the live ones, 恢复这 2 行 the others, one step each; a plain click, Esc, a press elsewhere, a change or a new file drop the choice", async () => {
+  const scope = await v403Open(V41F_ROWS, [0, 0]);
+  withFakeDataCells(scope);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [2, 3] })');
+  const pick = () => { v41fClick(scope, 1); v41fClick(scope, 5, "shiftKey: true, "); };
+  pick();
+  assert.deepEqual(v41fMenu(scope), [false, "删除这 3 行（第 3、6–7 行）", false, "恢复这 2 行"]);
+  assert.deepEqual(v403(scope, "applyDataRowMenu()").rows, [1, 4, 5]);
+  scope.evaluate("undoTableStep()");
+  pick();
+  const restored = v403(scope, "applyDataRowMenu({ restore: true })");
+  assert.deepEqual([restored.kind, restored.source, restored.rule, restored.rows, v403(scope, "state.editSteps.length")], ["restoreRows", "typed", null, [2, 3], 2]);
+  scope.evaluate("undoTableStep()");
+  // Deleted rows only: 恢复 alone.
+  v41fClick(scope, 2); v41fClick(scope, 3, "shiftKey: true, ");
+  assert.deepEqual(v41fMenu(scope), [false, null, true, "恢复这 2 行"]);
+  // What drops the choice.
+  v41fClick(scope, 0);
+  assert.deepEqual(v41fPicked(scope), [0]);
+  for (const end of ['handleDataRowMenuKeydown({ key: "Escape", preventDefault() {} })', "handleDataRowMenuOutside({ target: { closest: () => null } })", 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "k", value: String(Math.random()) }] })']) {
+    pick();
+    assert.equal(v41fPicked(scope).length, 5);
+    scope.evaluate(end);
+    assert.deepEqual(v41fPicked(scope), [], end);
+  }
+  pick();
+  commitGuardRows(scope, ["城市"], Array.from({ length: 12 }, (_, index) => ({ 城市: index % 2 ? "上海" : "北京" })), "b.csv");
+  assert.deepEqual([v41fPicked(scope), v41fMenu(scope)[0]], [[], true]);
+});
+
+test("v4.1.0 ⑤: one row left after another was taken off: the menu names that row and acts on it, not on the row pressed", async () => {
+  const scope = await v403Open(V41F_ROWS, [0, 0]);
+  withFakeDataCells(scope);
+  const one = () => { v41fClick(scope, 5); v41fClick(scope, 7, "ctrlKey: true, "); v41fClick(scope, 7, "ctrlKey: true, "); };
+  one();
+  assert.deepEqual([v41fMenu(scope), v41fPicked(scope)], [[false, "删除这 1 行（第 7 行）", false, null], [5]]);
+  assert.deepEqual(v403(scope, "applyDataRowMenu()").rows, [5]);
+  one();
+  assert.deepEqual(v41fMenu(scope), [false, null, true, "恢复这 1 行"]);
+  const step = v403(scope, "applyDataRowMenu({ restore: true })");
+  assert.deepEqual([step.kind, step.rows, v403(scope, "state.deletedRows.size")], ["restoreRows", [5], 0]);
+});
+
+test("v4.1.0 ⑤: the range goes over a page: the choice stays when the page turns, the menu comes back with the next press", async () => {
+  const scope = await v403Open("k\n" + Array.from({ length: 130 }, (_, i) => `r${i}`).join("\n"), [0, 0]);
+  withFakeDataCells(scope);
+  v41fClick(scope, 48);
+  scope.evaluate('goToDataPage("next")');
+  assert.deepEqual([v41fMenu(scope)[0], v41fPicked(scope)], [true, [48]]);
+  v41fClick(scope, 51, "shiftKey: true, ");
+  assert.deepEqual([v41fMenu(scope)[1], v41fPicked(scope)], ["删除这 4 行（第 50–53 行）", [48, 49, 50, 51]]);
+});
+
+test("v4.1.0 ⑤: by keys on a row cell: Shift+Space or Shift+Enter a range, Ctrl+Space or Ctrl+Enter one more, the focus stays on the row cell; Enter goes into the menu, Esc drops the choice", async () => {
+  const scope = await v403Open(V41F_ROWS, [0, 0]);
+  withFakeDataCells(scope);
+  scope.evaluate("globalThis.__item = 0; dom.dataRowMenuAction.focus = () => { __item += 1; };");
+  for (const key of [" ", "Enter"]) {
+    assert.equal(v41fKey(scope, 1, key, "ctrlKey: true, "), true);
+    assert.equal(v41fKey(scope, 3, key, "shiftKey: true, "), true);
+    assert.equal(v41fKey(scope, 6, key, "metaKey: true, "), true);
+    assert.deepEqual([v41fPicked(scope), v41fMenu(scope)[1], v403(scope, "__item")], [[1, 2, 3, 6], "删除这 4 行（第 3–5、8 行）", 0]);
+    assert.equal(v41fKey(scope, 6, "Escape"), true);
+    assert.deepEqual([v41fPicked(scope), v41fMenu(scope)[0]], [[], true]);
+  }
+  v41fKey(scope, 1, " ", "ctrlKey: true, "); v41fKey(scope, 3, " ", "shiftKey: true, ");
+  assert.equal(v41fKey(scope, 3, "Enter"), true);
+  assert.deepEqual([v403(scope, "__item"), v41fPicked(scope)], [1, [1, 2, 3]]);
+  // A plain key on a row not chosen: that row alone, as before.
+  assert.equal(v41fKey(scope, 8, "Enter"), true);
+  assert.deepEqual([v41fPicked(scope), v41fMenu(scope)[1]], [[8], "删除这一行"]);
+  // Alt, an IME: not taken.
+  assert.equal(v41fKey(scope, 8, " ", "altKey: true, "), false);
+  assert.equal(v41fKey(scope, 8, " ", "isComposing: true, "), false);
+});
+
+test("v4.1.0 ⑤: the rows chosen are marked in the table; a press on a row cell with Shift or Ctrl selects no text; the preview of deleted rows prints as the table is", () => {
+  const style = repoFile("style.css").toString("utf8");
+  assert.match(style, /\.data-table tr\.is-picked td\.data-line \{/);
+  assert.match(style, /\.data-table tr\.is-batch-deleting td:not\(\.data-line\) \{[^}]*text-decoration: line-through;/);
+  const print = style.slice(style.indexOf("@media print"));
+  assert.match(print, /\.data-table tr\.is-batch-deleting td:not\(\.data-line\) \{[^}]*text-decoration: none;/);
+  assert.match(print, /\.data-table \.data-batch-going \{\s*display: none !important;/);
+  assert.match(repoFile("script.js").toString("utf8"), /dom\.dataRowMenuRestore\.addEventListener\("click", \(\) => applyDataRowMenu\(\{ restore: true \}\)\);/);
 });

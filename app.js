@@ -59,6 +59,8 @@ const state = {
   // opened its menu (the editor was open), so the click that follows does not close it again.
   dataRowMenu: null,
   dataRowMenuTaken: false,
+  // v4.1.0 ⑤: the rows chosen by their numbers: { rows (Set of indexes), anchor (where a Shift range starts) }.
+  dataRowPick: null,
   // ⑥: the column (position in state.fields) whose menu is open, or null; taken as the row's.
   dataColumnMenu: null,
   dataColumnMenuTaken: false,
@@ -301,6 +303,8 @@ const dom = {
   dataRowMenu: document.getElementById("dataRowMenu"),
   dataRowMenuAction: document.getElementById("dataRowMenuAction"),
   dataRowMenuNote: document.getElementById("dataRowMenuNote"),
+  // v4.1.0 ⑤: 恢复这 N 行, for the deleted rows among those chosen.
+  dataRowMenuRestore: document.getElementById("dataRowMenuRestore"),
   // ⑥: a column name's menu, its item and its note; the bar's 去掉这一列.
   dataColumnMenu: document.getElementById("dataColumnMenu"),
   dataColumnMenuAction: document.getElementById("dataColumnMenuAction"),
@@ -1574,9 +1578,8 @@ function buildCheckupCardData(summary) {
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
         card.places = [{ index: total.index, field: null }, ...values.map(() => null)];
         card.detail = { count: card.rows };
-        // v3.4.1 (I): the card leaves its rows out, as the duplicate card does (the viewer was far
-        // from the quality page's button); the quality page still lists and views them.
-        card.action = { type: "exclude", count: card.rows };
+        // v4.1.0 ⑤ (V4): 一起改… deletes the rows; 不计入分析 is on the quality page and the bar's strip.
+        card.action = { type: "batch" };
         break;
       }
       case "duplicateRows": {
@@ -1586,7 +1589,7 @@ function buildCheckupCardData(summary) {
         card.samples = shown.map((index) => text(index, state.fields[0]));
         card.places = shown.map((index) => ({ index, field: null }));
         card.detail = { groups: groups.length, size: groups[0].length, ...checkupLines(groups.map((group) => group[0]), CHECKUP_GROUP_LINE_LIMIT) };
-        card.action = { type: "exclude", count: groups.reduce((sum, group) => sum + group.length - 1, 0) };
+        card.action = { type: "batch" };
         break;
       }
       case "formulaError": {
@@ -1755,8 +1758,7 @@ function buildCheckupCards() {
     }
     const action = card.action;
     let label = "";
-    if (action.type === "exclude") label = card.kind === "suspectedTotal" ? formatCheckupExcludeTotals(action.count) : formatCheckupExclude(action.count);
-    else if (action.type === "batch") label = Lpick(CHECKUP_BATCH_ACTION);
+    if (action.type === "batch") label = Lpick(CHECKUP_BATCH_ACTION);
     // v4.1.0 ① (spec 1.1): a card whose action is to go to its places says 逐个改 (or its one place).
     else label = formatCheckupOneByOne(card.kind, checkupHasOnePlace(card.kind));
     const samples = card.samples.map((sample) => ({
@@ -2174,11 +2176,6 @@ function handleCheckupClick(event) {
     case "view":
       openDataJump({ cardKind: card.kind });
       break;
-    case "exclude":
-      // The card's own kind (suspectedTotal or duplicateRows); the action carries no kind of its own.
-      setCheckupExclusion(card.kind, true);
-      focusCheckupToastIfGone(button);
-      break;
     case "batch":
       // v4.1.0 ③: the 一起改 panel over the 数据 table; 取消 and Esc come back to this button.
       openDataBatch(card.kind, { module: "overviewSection", kind: card.kind });
@@ -2186,12 +2183,6 @@ function handleCheckupClick(event) {
     default:
       break;
   }
-}
-
-// v3.4.1: a card's action that took its own button off the page (the card went to 已处理) leaves
-// the focus on the toast's 撤销, not on <body>; a button still there keeps it.
-function focusCheckupToastIfGone(button) {
-  if (!button.isConnected) dom.checkupToastUndo.focus();
 }
 
 // v3.0.0: a quality subsection's note shows its first line; 展开 / 收起 shows the rest. The text
@@ -2376,6 +2367,7 @@ function renderDataArea() {
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
   const deletedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
+  const goingTag = `<span class="data-excluded-tag data-batch-going">${escapeHtml(Lpick(DATA_BATCH_GOING_TAG))}</span>`;
   const droppedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>`;
   const body = [];
   // v4.1.0 ③: while the 一起改 panel is open the bar folds away, and its places are not marked; the cells
@@ -2396,7 +2388,9 @@ function renderDataArea() {
     // The open bar's places: whole rows (null) or fields; the place it is on has an outline.
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
-    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    // v4.1.0 ⑤: a row the open panel would delete.
+    const isGoing = Boolean(batch) && batch.deleting.has(index);
+    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", isGoing ? "is-batch-deleting" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
     const placeOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
     // ⑥: a removed column's cells are striped (is-dropped) and cannot be changed.
     const markOf = (field) => [placeOf(field), dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
@@ -2411,7 +2405,7 @@ function renderDataArea() {
       // v4.1.0 ④: the panel of writings shows the spaces and characters that cannot be seen.
       return { now: error ? String(error) : batch.kind === "lookAlike" ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: changes.get(field) };
     };
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
   }
   // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
@@ -2434,7 +2428,7 @@ function renderDataArea() {
     if (getDataLineCell(state.dataRowMenu)) {
       renderDataRowMenu();
       placeDataRowMenu();
-    } else closeDataRowMenu({ focus: false });
+    } else closeDataRowMenu({ focus: false, keep: true });
   }
   // ⑥: the column names open the column's menu; an open one follows its column.
   markDataHeadCells();
@@ -2762,7 +2756,12 @@ function handleDataTablePointerDown(event) {
     const index = getDataLineRow(line);
     event.preventDefault();
     finishDataCellEdit();
-    if (index !== null && openDataRowMenu(index)) state.dataRowMenuTaken = true;
+    if (index !== null && pressDataRow(index, event)) state.dataRowMenuTaken = true;
+    return;
+  }
+  // v4.1.0 ⑤: Shift or Ctrl on a row number chooses rows, it selects no text.
+  if (line && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
     return;
   }
   // ⑥: the same for a column name.
@@ -2813,7 +2812,8 @@ function renderDataEditNotice() {
     const last = state.editSteps[state.editPosition - 1];
     const undo = last && last.id === notice.done.step ? ` · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button>` : "";
     const left = notice.done.timeLeft ? ` · ${formatDataBatchTimeLeft(notice.done.timeLeft)}` : "";
-    parts.push(`<span>${escapeHtml(formatDataBatchDone(notice.done.count, notice.done.to) + left)}</span>${undo}`);
+    const words = notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
+    parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
   if (notice && notice.again) {
@@ -2855,7 +2855,8 @@ function handleDataEditNoticeClick(event) {
 // all (every row shown, not only the first BATCH_PANEL_ROW_LIMIT), version / summary / rows (the table, the
 // check and the import it was made on: another one closes it), opener ({ module, kind }: what opened it, for
 // the focus when it closes), input (the step the ticks make, buildRuleStepInput(), or null), preview (index →
-// field → the text after), count, excludedCount (cells in rows left out of the analysis), size
+// field → the text after), deleting (v4.1.0 ⑤: the rows a panel of duplicates or totals deletes, a Set), count
+// (cells, or rows), excludedCount (those in rows left out of the analysis), size
 // (judgeStepSize()), asking }. The panel's numbers, the preview and the step pressed are one computation
 // (computeDataBatch()); the rows and the rule come from rules.js, the page writes no judgment of its own.
 const BATCH_PANEL_ROW_LIMIT = 20;
@@ -2889,11 +2890,12 @@ function openDataBatch(kind, opener) {
     writeCheckupToast(() => Lpick(DATA_BATCH_NOTHING), "warning");
     return false;
   }
-  state.dataBatch = { kind, panel, choices: Object.create(null), all: false, version: state.dataVersion, summary: state.checkupSummary, rows: state.baseRows, opener, input: null, preview: new Map(), count: 0, excludedCount: 0, size: "ok", asking: false };
+  state.dataBatch = { kind, panel, choices: Object.create(null), all: false, version: state.dataVersion, summary: state.checkupSummary, rows: state.baseRows, opener, input: null, preview: new Map(), deleting: new Set(), count: 0, excludedCount: 0, size: "ok", asking: false };
   computeDataBatch();
-  // The table opens at the page of the first cell to change.
-  const first = state.dataBatch.input && state.dataBatch.input.cells ? state.dataBatch.input.cells[0] : null;
-  if (first) state.dataPage = Math.floor(first.index / ROW_TABLE_PAGE_SIZE) + 1;
+  // The table opens at the page of the first cell to change, or of the first row to delete.
+  const input = state.dataBatch.input;
+  const first = input && input.cells ? input.cells[0]?.index : input && input.rows ? input.rows[0] : undefined;
+  if (first !== undefined) state.dataPage = Math.floor(first / ROW_TABLE_PAGE_SIZE) + 1;
   showModule("dataSection");
   if (document.body.dataset.module !== "dataSection") {
     state.dataBatch = null;
@@ -2926,7 +2928,11 @@ function computeDataBatch() {
     fields.set(field, value);
     if (excluded.has(index)) batch.excludedCount += 1;
   });
-  batch.count = cells.length;
+  batch.deleting = new Set(batch.input && batch.input.rows ? batch.input.rows : []);
+  batch.deleting.forEach((index) => {
+    if (excluded.has(index)) batch.excludedCount += 1;
+  });
+  batch.count = cells.length || batch.deleting.size;
   batch.size = judgeStepSize(batch.count);
   batch.asking = false;
 }
@@ -2980,6 +2986,31 @@ function buildDataBatchToHtml(batch, row, position, label) {
   }
 }
 
+// v4.1.0 ⑤: the rows a panel row stands for are deleted whole (duplicates, totals).
+function isBatchRowDeleting(row) {
+  return row.type === "deleteRepeated" || row.type === "deleteTotals";
+}
+
+// The first file rows of a panel row's cells, each a button to its cell (a whole row: its first column).
+function buildDataBatchLinesHtml(cells, shown) {
+  const buttons = cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {
+    const line = getSourceRowNumber(shown[cell.index]);
+    if (line === null) return [];
+    const text = formatInteger(line);
+    return [`<button type="button" class="problem-line-button" data-batch-line-row="${cell.index}" data-batch-line-col="${cell.field === null ? 0 : state.fields.indexOf(cell.field)}" aria-label="${escapeHtml(formatDataRowButton(text))}">${escapeHtml(text)}</button>`];
+  });
+  return buttons.length ? formatQualityLineButtons(buttons, cells.length > QUALITY_LINE_LIMIT) : "—";
+}
+
+// A row of a panel that deletes rows: 勾选 · 要删除的行 · 在哪些行.
+function buildDataBatchDeleteRowHtml(batch, row, position, shown) {
+  const text = row.type === "deleteTotals"
+    ? formatDataBatchDeleteTotals(row.count, row.cells.map((cell) => getSourceRowNumber(shown[cell.index])))
+    : formatDataBatchDeleteRepeated(row.count);
+  return `<tr><td><input type="checkbox" data-batch-check="${position}"${isBatchRowTicked(row, batch.choices) ? " checked" : ""} aria-label="${escapeHtml(text)}"></td>`
+    + `<td>${escapeHtml(text)}</td><td>${buildDataBatchLinesHtml(row.cells, shown)}</td></tr>`;
+}
+
 // One row of the panel's table: 勾选 · 列 · 原来的写法 (and its note) · 处数 · 改成 · 在哪些行 (the first 3 file
 // rows, each a button to its cell).
 function buildDataBatchRowHtml(batch, row, position, shown) {
@@ -2989,13 +3020,7 @@ function buildDataBatchRowHtml(batch, row, position, shown) {
   const note = row.type === "group" && row.note === "tie"
     ? formatDataBatchTie(row.tied, countWritingCells(row.field, getBatchGroupTo(row, batch.choices)))
     : formatDataBatchRowNote(row.type === "trim" && !cells.length ? "inGroups" : row.note);
-  const buttons = cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {
-    const line = getSourceRowNumber(shown[cell.index]);
-    if (line === null) return [];
-    const text = formatInteger(line);
-    return [`<button type="button" class="problem-line-button" data-batch-line-row="${cell.index}" data-batch-line-col="${state.fields.indexOf(cell.field)}" aria-label="${escapeHtml(formatDataRowButton(text))}">${escapeHtml(text)}</button>`];
-  });
-  const lines = buttons.length ? formatQualityLineButtons(buttons, cells.length > QUALITY_LINE_LIMIT) : "—";
+  const lines = buildDataBatchLinesHtml(cells, shown);
   return `<tr><td><input type="checkbox" data-batch-check="${position}"${checked ? " checked" : ""} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, written))}"></td>`
     + `<td>${escapeHtml(row.field)}</td>`
     + `<td>${escapeHtml(written)}${note ? `<span class="data-batch-row-note">${escapeHtml(note)}</span>` : ""}</td>`
@@ -3020,10 +3045,12 @@ function renderDataBatch() {
   dom.dataBatchTitle.textContent = formatDataBatchTitle(batch.kind);
   dom.dataBatchNotes.innerHTML = batch.panel.notes.map(formatDataBatchNote).filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
   const rows = batch.all ? batch.panel.rows : batch.panel.rows.slice(0, BATCH_PANEL_ROW_LIMIT);
-  const heads = Lpick(DATA_BATCH_HEADS);
+  const deletes = batch.panel.rows.some(isBatchRowDeleting);
+  const heads = Lpick(deletes ? DATA_BATCH_DELETE_HEADS : DATA_BATCH_HEADS);
+  dom.dataBatchTable.classList.toggle("is-rows", deletes);
   const shown = getDataAreaRows();
   dom.dataBatchTable.innerHTML = `<thead><tr><th><span class="visually-hidden">${escapeHtml(heads[0])}</span></th>${heads.slice(1).map((head) => `<th>${escapeHtml(head)}</th>`).join("")}</tr></thead>`
-    + `<tbody>${rows.map((row, position) => buildDataBatchRowHtml(batch, row, position, shown)).join("")}</tbody>`;
+    + `<tbody>${rows.map((row, position) => (deletes ? buildDataBatchDeleteRowHtml : buildDataBatchRowHtml)(batch, row, position, shown)).join("")}</tbody>`;
   const more = batch.panel.rows.length - rows.length;
   dom.dataBatchMore.classList.toggle("hidden", !more);
   dom.dataBatchMore.textContent = more ? formatDataBatchMore(more) : "";
@@ -3036,9 +3063,10 @@ function renderDataBatchFoot() {
   const batch = state.dataBatch;
   if (!batch) return;
   const refused = batch.size === "refuse";
-  dom.dataBatchSummary.textContent = batch.asking ? formatStepSizeAsk(batch.count) : refused ? formatStepSizeRefused(batch.count) : formatDataBatchSummary(batch.count, batch.excludedCount);
+  const deletes = batch.panel.rows.some(isBatchRowDeleting);
+  dom.dataBatchSummary.textContent = deletes ? formatDataBatchDeleteSummary(batch.count, batch.excludedCount) : batch.asking ? formatStepSizeAsk(batch.count) : refused ? formatStepSizeRefused(batch.count) : formatDataBatchSummary(batch.count, batch.excludedCount);
   dom.dataBatchSummary.classList.toggle("is-warning", refused);
-  dom.dataBatchApply.textContent = formatDataBatchApply(batch.count);
+  dom.dataBatchApply.textContent = deletes ? formatDataBatchDeleteApply(batch.count) : formatDataBatchApply(batch.count);
   dom.dataBatchApply.disabled = !batch.count || refused;
   [dom.dataBatchApply, dom.dataBatchCancel].forEach((button) => button.classList.toggle("hidden", batch.asking));
   [dom.dataBatchAskConfirm, dom.dataBatchAskCancel].forEach((button) => button.classList.toggle("hidden", !batch.asking));
@@ -3117,7 +3145,7 @@ function applyDataBatch({ confirmed = false } = {}) {
     return null;
   }
   const input = batch.input;
-  const values = new Set(input.cells.map((cell) => cell.value));
+  const values = new Set((input.cells || []).map((cell) => cell.value));
   const to = values.size === 1 ? [...values][0] : null;
   // v4.1.0 ④ (R12): the dates with a time it leaves, of the counted rows (as the card counts them).
   const excluded = getExcludedIndexSet();
@@ -3132,7 +3160,7 @@ function applyDataBatch({ confirmed = false } = {}) {
     if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
     return null;
   }
-  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: step.cells.length, to, timeLeft } };
+  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: batch.count, to, timeLeft, rows: step.kind === "deleteRows" } };
   renderDataBatch();
   renderDataEditNotice();
   renderDataJump();
@@ -3338,21 +3366,79 @@ function getDataLineCell(index) {
   return row && row.cells ? row.cells[0] : null;
 }
 
+// v4.1.0 ⑤ (V12): the rows chosen by their numbers, in table order. A change of the table drops them.
+function listPickedDataRows() {
+  return state.dataRowPick ? [...state.dataRowPick.rows].sort((a, b) => a - b) : [];
+}
+
+// Whether the menu is of the rows chosen and not of its own row: several, or the one left after another was
+// taken off (the menu is on the one pressed).
+function isDataRowMenuOfPicked(picked, index) {
+  return picked.length > 1 || (picked.length === 1 && picked[0] !== index);
+}
+
+// A press on a row number: alone, that row; with Shift, the rows from the last one pressed without Shift to
+// it; with Ctrl or ⌘, one more, or one less. The menu opens on it for all the rows chosen; focus: the focus
+// goes to its item. Returns whether the menu is open.
+function pressDataRow(index, { shiftKey = false, ctrlKey = false, metaKey = false } = {}, { focus = true } = {}) {
+  const before = state.dataRowPick;
+  if (shiftKey && before) {
+    const from = Math.min(before.anchor, index);
+    const to = Math.max(before.anchor, index);
+    state.dataRowPick = { rows: new Set(Array.from({ length: to - from + 1 }, (_, offset) => from + offset)), anchor: before.anchor };
+  } else if ((ctrlKey || metaKey) && before) {
+    const rows = new Set(before.rows);
+    if (!rows.delete(index)) rows.add(index);
+    state.dataRowPick = rows.size ? { rows, anchor: index } : null;
+  } else {
+    state.dataRowPick = { rows: new Set([index]), anchor: index };
+  }
+  if (!state.dataRowPick) {
+    closeDataRowMenu();
+    getDataLineCell(index)?.focus?.({ preventScroll: true });
+    return false;
+  }
+  return openDataRowMenu(index, { focus, picked: true });
+}
+
 // The row cells take the focus and say they open a menu (set on the cells drawn: the table's HTML stays
 // as it was).
 function markDataLineCells() {
+  const picked = listPickedDataRows();
   dom.dataTable.querySelectorAll?.("tbody td.data-line").forEach((cell) => {
     cell.tabIndex = 0;
     cell.setAttribute("aria-haspopup", "menu");
     cell.setAttribute("aria-expanded", String(state.dataRowMenu !== null && getDataLineRow(cell) === state.dataRowMenu));
+    // v4.1.0 ⑤: the rows chosen, unless it is the menu's own row alone.
+    const several = isDataRowMenuOfPicked(picked, state.dataRowMenu);
+    cell.parentElement?.classList?.toggle("is-picked", several && state.dataRowPick.rows.has(getDataLineRow(cell)));
   });
 }
 
-// The menu's words for its row: 恢复这一行 on a deleted row, else 删除这一行 and its note (D3).
+// The menu's words for its row: 恢复这一行 on a deleted row, else 删除这一行 and its note (D3). v4.1.0 ⑤:
+// for several rows 删除这 3 行（第 7–9 行） names those not deleted, 恢复这 2 行 the deleted ones.
 function renderDataRowMenu() {
   const index = state.dataRowMenu;
   if (index === null) return;
-  const deleted = getCurrentTable().isDeleted(index);
+  const picked = listPickedDataRows();
+  const table = getCurrentTable();
+  if (isDataRowMenuOfPicked(picked, index)) {
+    const rows = getDataAreaRows();
+    const live = picked.filter((row) => !table.isDeleted(row));
+    const gone = picked.length - live.length;
+    dom.dataRowMenuAction.classList.toggle("hidden", !live.length);
+    dom.dataRowMenuAction.textContent = live.length ? formatDataRowsDelete(live.map((row) => getSourceRowNumber(rows[row]))) : "";
+    dom.dataRowMenuNote.textContent = live.length ? Lpick(DATA_ROW_DELETE_NOTE) : "";
+    dom.dataRowMenuNote.classList.toggle("hidden", !live.length);
+    dom.dataRowMenuRestore.classList.toggle("hidden", !gone);
+    dom.dataRowMenuRestore.textContent = gone ? formatDataRowsRestore(gone) : "";
+    dom.dataRowMenu.setAttribute("aria-label", formatDataRowsMenuLabel(picked.length));
+    return;
+  }
+  dom.dataRowMenuAction.classList.remove("hidden");
+  dom.dataRowMenuRestore.classList.add("hidden");
+  dom.dataRowMenuRestore.textContent = "";
+  const deleted = table.isDeleted(index);
   dom.dataRowMenuAction.textContent = Lpick(deleted ? DATA_ROW_RESTORE : DATA_ROW_DELETE);
   dom.dataRowMenuNote.textContent = deleted ? "" : Lpick(DATA_ROW_DELETE_NOTE);
   dom.dataRowMenuNote.classList.toggle("hidden", deleted);
@@ -3372,9 +3458,11 @@ function placeDataRowMenu() {
   menu.style.top = `${at.bottom - box.top + 2}px`;
 }
 
-// Opens the menu of a row on the page drawn; the focus goes to its item.
-function openDataRowMenu(index, { focus = true } = {}) {
+// Opens the menu of a row on the page drawn; the focus goes to its item. picked: for the rows chosen
+// (pressDataRow()), else for that row alone.
+function openDataRowMenu(index, { focus = true, picked = false } = {}) {
   if (!getDataAreaRows()[index] || !getDataLineCell(index)) return false;
+  if (!picked) state.dataRowPick = { rows: new Set([index]), anchor: index };
   // ⑥: one menu at a time.
   if (state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
   state.dataRowMenu = index;
@@ -3382,37 +3470,45 @@ function openDataRowMenu(index, { focus = true } = {}) {
   dom.dataRowMenu.classList.remove("hidden");
   placeDataRowMenu();
   markDataLineCells();
-  if (focus) dom.dataRowMenuAction.focus?.({ preventScroll: true });
+  if (focus) (dom.dataRowMenuAction.classList.contains("hidden") ? dom.dataRowMenuRestore : dom.dataRowMenuAction).focus?.({ preventScroll: true });
   return true;
 }
 
-// Closes the menu; focus: the focus goes back to its row cell.
-function closeDataRowMenu({ focus = true } = {}) {
+// Closes the menu; focus: the focus goes back to its row cell. keep: the rows chosen stay (another page).
+function closeDataRowMenu({ focus = true, keep = false } = {}) {
   const index = state.dataRowMenu;
+  if (!keep) state.dataRowPick = null;
   state.dataRowMenu = null;
   dom.dataRowMenu.classList.add("hidden");
   dom.dataRowMenuAction.textContent = "";
   dom.dataRowMenuNote.textContent = "";
+  dom.dataRowMenuRestore.textContent = "";
   markDataLineCells();
   if (focus && index !== null) getDataLineCell(index)?.focus?.({ preventScroll: true });
 }
 
 // The menu's item: the row deleted, or restored, one step (undo takes it back). The focus goes back to
-// the row cell. Refused while column drafts wait, with the words of the refusal.
-function applyDataRowMenu() {
+// the row cell. Refused while column drafts wait, with the words of the refusal. v4.1.0 ⑤: of several rows
+// the item deletes those not deleted, the other (restore) brings the deleted ones back.
+function applyDataRowMenu({ restore = false } = {}) {
   const index = state.dataRowMenu;
   if (index === null) return null;
-  const deleting = !getCurrentTable().isDeleted(index);
+  const table = getCurrentTable();
+  const picked = listPickedDataRows();
+  const several = isDataRowMenuOfPicked(picked, index);
+  const deleting = several ? !restore : !table.isDeleted(index);
+  const rows = several ? picked.filter((row) => table.isDeleted(row) !== deleting) : [index];
   closeDataRowMenu({ focus: false });
   setDataEditMessage("");
-  const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows: [index] });
+  const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows });
   if (!step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
   renderDataArea();
   getDataLineCell(index)?.focus?.({ preventScroll: true });
   return step;
 }
 
-// A click on a row cell: its menu opens, or closes when it is open. A click whose press already opened
+// A click on a row cell: its menu opens, or closes when it is open (v4.1.0 ⑤: with Shift, Ctrl or ⌘ the rows
+// chosen change, see pressDataRow()). A click whose press already opened
 // the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
 function handleDataLineClick(event) {
   const cell = event.target.closest?.("td.data-line");
@@ -3423,25 +3519,34 @@ function handleDataLineClick(event) {
   }
   const index = getDataLineRow(cell);
   if (index === null) return false;
-  if (state.dataRowMenu === index) closeDataRowMenu();
-  else openDataRowMenu(index);
+  const more = Boolean(event.shiftKey || event.ctrlKey || event.metaKey);
+  if (!more && state.dataRowMenu === index && listPickedDataRows().length < 2) closeDataRowMenu();
+  else pressDataRow(index, event);
   return true;
 }
 
-// Enter or Space on a row cell opens its menu.
+// Enter or Space on a row cell opens its menu. v4.1.0 ⑤: with Shift, the rows from the last one chosen to
+// this one; with Ctrl or ⌘, one more or one less: the focus stays on the row cell, to go on choosing with
+// Tab; Enter or Space on one of the rows chosen goes into the menu; Esc drops them.
 function handleDataLineKeydown(event) {
   const cell = event.target.closest?.("td.data-line");
-  if (!cell || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  if (!cell || isComposingKey(event) || event.altKey) return false;
+  if (event.key === "Escape") return handleDataRowMenuKeydown(event);
   if (event.key !== "Enter" && event.key !== " ") return false;
   const index = getDataLineRow(cell);
   if (index === null) return false;
   event.preventDefault();
-  return openDataRowMenu(index);
+  if (event.shiftKey || event.ctrlKey || event.metaKey) {
+    pressDataRow(index, event, { focus: false });
+    return true;
+  }
+  const picked = listPickedDataRows();
+  return openDataRowMenu(index, { picked: picked.includes(index) });
 }
 
 // Esc in the menu: it closes, the focus back on the row cell.
 function handleDataRowMenuKeydown(event) {
-  if (event.key !== "Escape" || state.dataRowMenu === null) return false;
+  if (event.key !== "Escape" || (state.dataRowMenu === null && !state.dataRowPick)) return false;
   event.preventDefault();
   closeDataRowMenu();
   return true;
@@ -3457,9 +3562,10 @@ function handleDataTableScroll() {
 // A press anywhere but the menu and the row cells closes it (a row cell's click opens or closes it).
 function handleDataRowMenuOutside(event) {
   // (A pointerdown comes before the table's mousedown: the press that opens a menu finds it closed.)
-  if (state.dataRowMenu === null) return;
+  if (state.dataRowMenu === null && !state.dataRowPick) return;
   if (event.target.closest?.("#dataRowMenu, #dataTable td.data-line")) return;
-  closeDataRowMenu({ focus: false });
+  // v4.1.0 ⑤: the pager and the table's scroll bar keep the rows chosen: a range may go over a page.
+  closeDataRowMenu({ focus: false, keep: event.target === dom.dataTableWrap || Boolean(event.target.closest?.("#dataSection .row-pager")) });
 }
 
 // ---- v4.0.0 ⑥: removing and restoring a column (spec 5.1 去掉列, 3.3, 5.4) ----
