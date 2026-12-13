@@ -1415,7 +1415,7 @@ test("median() and the statistics table agree for odd, even, unsorted and overfl
   assert.deepEqual(stats.map((item) => [item.field, item.median]), [["乱序", 35], ["巨大", 1.7e308]]);
 });
 
-// v2.10.0: one-cell rules of the standardized export (parsing.js). Invisible characters are
+// v2.10.0: one-cell rules of 统一写法 (parsing.js; before v4.1.0 ⑥ of the standardized export). Invisible characters are
 // written as escapes only.
 function standardizeCases(expression, cases) {
   const { context, evaluate } = createScriptContext();
@@ -1524,7 +1524,7 @@ test("v2.10.0 standardizeNumberCell: the safety net keeps a rewrite that would r
   evaluate('var __realToNumber = toNumber; toNumber = (value, strategy) => (value === "2,200" ? 2201 : __realToNumber(value, strategy))');
   assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, [], ""))'), JSON.stringify({ value: "2,200", action: "keptUnsafe" }));
   assert.equal(evaluate('JSON.stringify(standardizeNumberCell("1,500", {}, [], ""))'), JSON.stringify({ value: "1500", action: "number" }));
-  assert.equal(evaluate('formatStandardizeAction("keptUnsafe")'), "无法安全改写，保持原值");
+  assert.equal(evaluate("formatDataStandardizeKept({ kept: 1, keptByAction: { keptUnsafe: 1 } })"), "1 格（不能安全改写 1）");
 });
 
 test("v2.10.0 standardizeTextCell: edge whitespace goes, invisible characters and look-alikes stay", () => {
@@ -1541,12 +1541,13 @@ test("v2.10.0 standardizeTextCell: edge whitespace goes, invisible characters an
 });
 
 test("v2.10.0 the action texts", () => {
+  // v4.1.0 ⑥: the words of the panel of 统一写法: what is done to the cells changed, why the others are kept.
   const { context, evaluate } = createScriptContext();
   context.__actions = ["date", "number", "placeholder", "trim", "keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"];
-  assert.deepEqual(JSON.parse(evaluate("JSON.stringify(__actions.map(formatStandardizeAction))")), [
-    "日期改写为 YYYY-MM-DD", "数字改写为纯数字", "已按空值处理的写法，清空", "去首尾空格", "带时间，保持原值", "百分比，不改写", "科学计数法，不改写",
-    "货币符号不一致，保持原值", "像是空值的写法，未确认", "读不成日期，保持原值", "日月顺序无法确定，保持原值", "读不成数字，保持原值", "无法安全改写，保持原值"
+  assert.deepEqual(JSON.parse(evaluate("JSON.stringify(__actions.map((action) => Lpick(DATA_STANDARDIZE_PARTS[action] || DATA_STANDARDIZE_KEPT[action])))")), [
+    "日期", "数字", "清空", "首尾空格", "带时间", "百分号", "科学计数法", "货币符号不一致", "像是空值，没确认", "读不成日期", "日月顺序不确定", "读不成数字", "不能安全改写"
   ]);
+  assert.deepEqual(JSON.parse(evaluate("JSON.stringify([Object.keys(DATA_STANDARDIZE_PARTS), Object.keys(DATA_STANDARDIZE_KEPT)])")), [["date", "number", "trim", "placeholder"], context.__actions.slice(4)]);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(STANDARDIZE_KEPT_ACTIONS)")), context.__actions.filter((action) => action.startsWith("kept")));
 });
 
@@ -2070,7 +2071,7 @@ const V410_PROFILE_READS = {
   ],
   "edits.js": ["dropFiltersOfOtherTypes", "initEditState", "recheckEditedTable"],
   // Whether there are columns; the cleaned table's and its question's key (the same array); the reading of each column.
-  "report.js": ["canExportReport", "checkStandardizedExport", "exportCleanedTable", "isCleanedXlsxAskOpen"],
+  "report.js": ["canExportReport", "exportCleanedTable", "isCleanedXlsxAskOpen"],
   "format.js": [],
   "script.js": []
 };

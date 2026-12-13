@@ -1,4 +1,4 @@
-// 显示格式化：数值、整数、百分比和字段格式的展示文本，带单位的字段标签，表头位置说明，编号重复的行号列表和说明文字，像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法、整列只有一个值和“同一个值，写法不一样”的说明文字，CSV 读取时有疑问的中文消息，问题行的按钮、类别和摘要文字，写法统一的表的处理文字、检查表说明和状态行，以及 HTML 转义。
+// 显示格式化：数值、整数、百分比和字段格式的展示文本，带单位的字段标签，表头位置说明，编号重复的行号列表和说明文字，像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法、整列只有一个值和“同一个值，写法不一样”的说明文字，CSV 读取时有疑问的中文消息，问题行的按钮、类别和摘要文字，数据区各面板（一起改、查找替换、统一写法、填充）的文字，以及 HTML 转义。
 // v3.2.0 起还有界面语言：currentLanguage、L()、Lp() / Lpick()、enCount()、pickInterfaceLanguage()、readNavigatorLanguages()、languageSwitchLabel() 和 index.html 的英文表 I18N_EN。
 
 // ---- Interface language (v3.2.0) ----
@@ -173,6 +173,12 @@ const I18N_EN = Object.freeze({
   "data.jumpBack": "Back to Checkup",
   "data.jumpClose": "Close",
   "data.batchCancel": "Cancel",
+  "data.standardize": "Standardize…",
+  "data.replaceFind": "Find",
+  "data.replaceWith": "Replace with",
+  "data.replaceScope": "Look in",
+  "data.replaceWhole": "Only cells that match entirely",
+  "data.replaceCase": "Match upper and lower case",
   "data.recheck": "Check again",
   // v4.0.0 ④: the bar of undo, redo and the changes, and the list of the changes.
   "data.editBar": "Changes",
@@ -304,12 +310,6 @@ const I18N_EN = Object.freeze({
   "export.analysisRows": "Rows in analysis",
   "export.analysisNote": "Exports the rows the statistics and charts use (the rows after filtering).",
   "export.analysisButton": "Export rows in analysis",
-  "export.standardized": "Standardized table",
-  "export.standardizedNote": "All original rows: dates written as YYYY-MM-DD; numbers without units, thousands separators or currency signs; values treated as blank emptied; leading and trailing spaces removed from text. Check which cells will change first.",
-  "export.check": "Check which cells will change",
-  "export.changesWrap": "Standardized changes table, scrolls sideways",
-  "export.standardizedButton": "Export the standardized table",
-  "export.changesButton": "Export the change list",
   "export.report": "Report",
   "export.reportTitle": "Create the report in this browser",
   "export.reportHint": "The report includes the current charts and can be printed to PDF from the browser. Nothing is uploaded during the export.",
@@ -633,7 +633,7 @@ function formatAllIncludedRows(includedCount, excludedCount, deletedCount = 0) {
 }
 
 // v3.2.0 commit 10: the words around an export option's row count: “共 42 行” / “42 rows”. The
-// number itself is written into its own <strong> (dataExportFilteredCount, dataExportOriginalCount).
+// number itself is written into its own <strong> (dataExportFilteredCount).
 function formatExportRowCount(count) {
   return L({ before: "共 ", after: " 行" }, { before: "", after: count === 1 ? " row" : " rows" });
 }
@@ -730,8 +730,8 @@ function formatDataPageInfo(page, pageCount, rowCount) {
 // are not exported. excludedCount: the rows left out and not deleted.
 function formatDataAreaNote(rowCount, excludedCount, deletedCount = 0) {
   return L(
-    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改；点行号可以删除这一行，点列名可以去掉这一列。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
-    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; click a row number to delete the row, or a column name to remove the column. Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
+    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改；点行号可以删除这一行，点列名可以查找替换、去掉这一列。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
+    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; click a row number to delete the row, or a column name to find and replace in the column or remove it. Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
   );
 }
 
@@ -994,7 +994,11 @@ const DATA_JUMP_DELETE_ROW = Lp("删除这一行", "Delete this row");
 const DATA_COLUMN_RESTORE = Lp("恢复这一列", "Restore this column");
 
 // ---- v4.1.0 ③: the 一起改 panel over the 数据 table (spec 2.1, 2.2, 6.3) ----
-function formatDataBatchTitle(kind) {
+// v4.1.0 ⑥: or a tool of the 数据 module, on one column (field) or on all.
+function formatDataBatchTitle(kind, field = null) {
+  if (kind === "replace") return L("查找替换", "Find and replace");
+  if (kind === "standardize") return field === null ? L("统一写法", "Standardize") : L(`统一写法：「${field}」`, `Standardize: “${field}”`);
+  if (kind === "fillDown") return L(`空格用上面一格填上：「${field}」`, `Fill blanks from the cell above: “${field}”`);
   return L(`一起改：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `Fix all: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
 }
 
@@ -1043,6 +1047,122 @@ function formatDataBatchDeleteApply(count) {
 
 function formatDataBatchRowsDeleted(count) {
   return L(`删除了 ${formatInteger(count)} 行`, `Deleted ${enCount(count, "row", "rows")}`);
+}
+
+// v4.1.0 ⑥ (spec 2.5, 3, 5): the panels of 统一写法, 查找替换 and 空格用上面一格填上.
+const DATA_STANDARDIZE_HEADS = Lp(["勾选", "列", "会改哪些格", "处数", "保持原样", "在哪些行"], ["Tick", "Column", "What changes", "Cells", "Kept as is", "Rows"]);
+const DATA_STANDARDIZE_PARTS = Object.freeze({
+  date: Lp("日期", "dates"),
+  number: Lp("数字", "numbers"),
+  trim: Lp("首尾空格", "leading or trailing spaces"),
+  placeholder: Lp("清空", "cleared")
+});
+// Why a cell is kept as written (STANDARDIZE_KEPT_ACTIONS).
+const DATA_STANDARDIZE_KEPT = Object.freeze({
+  keptTime: Lp("带时间", "with a time"),
+  keptPercent: Lp("百分号", "percentages"),
+  keptScientific: Lp("科学计数法", "scientific notation"),
+  keptCurrencyMix: Lp("货币符号不一致", "mixed currency symbols"),
+  keptPendingPlaceholder: Lp("像是空值，没确认", "may mean blank, not confirmed"),
+  keptDateUnreadable: Lp("读不成日期", "not read as dates"),
+  keptDateOrder: Lp("日月顺序不确定", "day and month order unclear"),
+  keptNumberUnreadable: Lp("读不成数字", "not read as numbers"),
+  keptUnsafe: Lp("不能安全改写", "cannot be rewritten safely")
+});
+
+// 日期 276 格、首尾空格 15 格; none: 没有要改的格.
+function formatDataStandardizeParts(row) {
+  const parts = Object.keys(DATA_STANDARDIZE_PARTS).filter((key) => row[key]);
+  if (!parts.length) return L("没有要改的格", "No cells to change");
+  return parts.map((key) => L(`${DATA_STANDARDIZE_PARTS[key][0]} ${formatInteger(row[key])} 格`, `${DATA_STANDARDIZE_PARTS[key][1]}: ${formatInteger(row[key])}`)).join(Lpick(LIST_SEPARATOR));
+}
+
+// 3 格（带时间 2、百分号 1）, or —.
+function formatDataStandardizeKept(row) {
+  if (!row.kept) return "—";
+  const reasons = STANDARDIZE_KEPT_ACTIONS.filter((action) => row.keptByAction[action])
+    .map((action) => `${Lpick(DATA_STANDARDIZE_KEPT[action])} ${formatInteger(row.keptByAction[action])}`).join(Lpick(LIST_SEPARATOR));
+  return L(`${formatInteger(row.kept)} 格（${reasons}）`, `${enCount(row.kept, "cell", "cells")} (${reasons})`);
+}
+
+// Up to three of the texts kept: 如「2024-05-08 10:30」、「待定」.
+function formatDataStandardizeKeptSamples(samples) {
+  return samples.length ? L(
+    `如${samples.map((sample) => `「${formatVisibleText(sample)}」`).join("、")}`,
+    `such as ${samples.map((sample) => `“${formatVisibleText(sample)}”`).join(", ")}`
+  ) : "";
+}
+
+// The notes under a column: read by year; its unit not written; the day-month order a second import may
+// not find (v2.10.0 D8).
+function formatDataStandardizeNotes(row) {
+  const notes = [];
+  if (row.kind === "year") notes.push(L("按年份读取，不改写日期", "Read as years, dates not rewritten"));
+  if (row.unit && row.number) notes.push(L(`单位「${row.unit}」不再写在格子里，列名还是「${row.field}」`, `The unit “${row.unit}” is no longer written in the cells; the column name stays “${row.field}”`));
+  if (row.orderHint) {
+    notes.push(L(
+      "改完以后，剩下的日或月在前的写法没有了确定顺序的依据；导出再导入本工具时，可能读不成日期。",
+      "After this, the dates left as written no longer show whether the day or the month comes first; if you export the table and import it again, they may not be read as dates."
+    ));
+  }
+  return notes;
+}
+
+// The choices of 查找替换's 范围: the column of the menu, every column.
+function formatDataReplaceScope(field) {
+  return [L(`「${field}」这一列`, `Column “${field}”`), L("所有列", "All columns")];
+}
+
+// The gray words of an empty 替换为: what leaving it empty does.
+function formatDataReplaceBlank(whole) {
+  return whole ? Lpick(DATA_BATCH_BLANK) : L("空着就是删掉这一段", "Leave empty to remove the text");
+}
+const DATA_REPLACE_NOTE = Lp("删掉的行不找；不计入分析的行也会换。", "Deleted rows are skipped; rows excluded from analysis are changed too.");
+const DATA_REPLACE_LOOKING = Lp("正在找…", "Looking…");
+
+// 找到 15 格（其中 2 格在不计入分析的行里），替换算一步，可以撤销。 reason with 0 cells: "empty" nothing to
+// find is written yet; "same" the replacement is the text looked for; else none found.
+function formatDataReplaceSummary(count, excluded, reason) {
+  if (!count) {
+    if (reason === "empty") return L("先写要查找的字。", "Type the text to find first.");
+    if (reason === "same") return L("换完和原来一样，没有要改的格。", "The replacement is the same text, so nothing would change.");
+    return L("没有找到。", "Nothing found.");
+  }
+  const part = excluded ? L(`（其中 ${formatInteger(excluded)} 格在不计入分析的行里）`, ` (${formatInteger(excluded)} of them in rows excluded from analysis)`) : "";
+  return L(`找到 ${formatInteger(count)} 格${part}，替换算一步，可以撤销。`, `Found ${enCount(count, "cell", "cells")}${part}. Replacing is one step; you can undo it.`);
+}
+
+function formatDataFillSummary(count, excluded) {
+  if (!count) return L("没有要填的空格。", "No blank cells to fill.");
+  const part = excluded ? L(`（其中 ${formatInteger(excluded)} 格在不计入分析的行里）`, ` (${formatInteger(excluded)} of them in rows excluded from analysis)`) : "";
+  return L(`将填 ${formatInteger(count)} 格${part}，算一步，可以撤销。`, `Will fill ${enCount(count, "cell", "cells")}${part} in one step. You can undo it.`);
+}
+
+// The main button of 查找替换 and of 空格用上面一格填上.
+function formatDataToolApply(kind, count) {
+  if (kind === "replace") return L(`替换这 ${formatInteger(count)} 格`, count === 1 ? "Replace in this cell" : `Replace in these ${formatInteger(count)} cells`);
+  return L(`填上这 ${formatInteger(count)} 格`, count === 1 ? "Fill this cell" : `Fill these ${formatInteger(count)} cells`);
+}
+
+// The line over the table after a tool's step.
+function formatDataToolDone(kind, count) {
+  if (kind === "replace") return L(`替换了 ${formatInteger(count)} 格`, `Replaced text in ${enCount(count, "cell", "cells")}`);
+  if (kind === "standardize") return L(`统一写法改了 ${formatInteger(count)} 格`, `Standardized ${enCount(count, "cell", "cells")}`);
+  return L(`填上了 ${formatInteger(count)} 格`, `Filled ${enCount(count, "cell", "cells")}`);
+}
+
+// One of the first cells a tool changes: 第 11 行「门店」东城店␣ → 东城店; long texts from a little before where
+// they differ.
+function formatDataToolSample(line, field, before, after) {
+  const cut = (text, start) => (start ? `…${Array.from(text).slice(start).join("")}` : text);
+  const [was, now] = [Array.from(before), Array.from(after)];
+  let start = 0;
+  if (was.length > 60 || now.length > 60) {
+    while (start < was.length && was[start] === now[start]) start += 1;
+    start = Math.max(0, start - 15);
+  }
+  const shown = (text) => formatVisibleText(cut(text, start));
+  return formatDataChange({ kind: "cell", line: line === null ? null : formatInteger(line), field, before: shown(before), after: shown(after) }, false);
 }
 
 // v4.1.0 ④: what the rows of 日期写法混用 and 写法不一样 are written as, and their 改成 in words (spec 2.2).
@@ -1099,6 +1219,12 @@ function formatDataBatchNote(note) {
         `The main format of “${note.field}”, ${formatVisibleText(note.sample)}, cannot be written one way, so all its dates are written like ${note.after}.`
       );
   }
+  if (note.code === "ignored") {
+    return L(`设成“忽略”的 ${formatInteger(note.count)} 列不改。`, `${enCount(note.count, "column set to “Ignored” is", "columns set to “Ignored” are")} left as is.`);
+  }
+  if (note.code === "fillLeft") {
+    return L(`最上面 ${formatInteger(note.count)} 格的上面没有内容，留空。`, `${enCount(note.count, "blank cell at the top has", "blank cells at the top have")} nothing above, so ${note.count === 1 ? "it stays" : "they stay"} blank.`);
+  }
   if (note.code === "scattered") {
     return note.oldYears
       ? L(
@@ -1114,7 +1240,8 @@ function formatDataBatchNote(note) {
 }
 
 // 另有 34 种，点开全部.
-function formatDataBatchMore(count) {
+function formatDataBatchMore(count, columns = false) {
+  if (columns) return L(`另有 ${formatInteger(count)} 列，点开全部`, `${enCount(count, "more column", "more columns")}; show all`);
   return L(`另有 ${formatInteger(count)} 种，点开全部`, `${formatInteger(count)} more; show all`);
 }
 
@@ -1171,6 +1298,16 @@ const DATA_COLUMN_DROP_NOTE = Lp(
   "导出时不要；分析里当作“忽略”；整行重复仍按所有列判断。",
   "Left out of the export; the analysis treats it as “Ignored”; duplicate rows are still found by all columns."
 );
+
+// v4.1.0 ⑥ (spec 5): the column menu's tools. count: the cells 统一写法 would change in the column, null when
+// changes wait for a check.
+const DATA_COLUMN_REPLACE = Lp("查找替换…", "Find and replace…");
+const DATA_COLUMN_FILL = Lp("空格用上面一格填上…", "Fill blanks from the cell above…");
+function formatDataColumnStandardize(count) {
+  if (count === null) return L("统一写法…", "Standardize…");
+  if (!count) return L("统一写法…（没有要改的格）", "Standardize… (no cells to change)");
+  return L(`统一写法…（${formatInteger(count)} 格）`, `Standardize… (${enCount(count, "cell", "cells")})`);
+}
 
 // The column menu's name, for a screen reader.
 function formatDataColumnMenuLabel(field) {
@@ -2531,81 +2668,6 @@ function formatLookAlikeRowNote(value, group, hasEdge, invisibleOnly) {
   return words.value(parts.join(words.joiner), formatVisibleText(value));
 }
 
-// The 处理 of a standardized cell (v2.10.0), for the check table's samples and the change list.
-const STANDARDIZE_ACTION_LABELS = Object.freeze({
-  date: Lp("日期改写为 YYYY-MM-DD", "Date rewritten as YYYY-MM-DD"),
-  number: Lp("数字改写为纯数字", "Number rewritten as a plain number"),
-  placeholder: Lp("已按空值处理的写法，清空", "Treated as blank, cleared"),
-  trim: Lp("去首尾空格", "Leading and trailing spaces removed"),
-  keptTime: Lp("带时间，保持原值", "Has a time, kept as is"),
-  keptPercent: Lp("百分比，不改写", "Percentage, not rewritten"),
-  keptScientific: Lp("科学计数法，不改写", "Scientific notation, not rewritten"),
-  keptCurrencyMix: Lp("货币符号不一致，保持原值", "Mixed currency symbols, kept as is"),
-  keptPendingPlaceholder: Lp("像是空值的写法，未确认", "May mean blank, not confirmed"),
-  keptDateUnreadable: Lp("读不成日期，保持原值", "Not recognized as a date, kept as is"),
-  keptDateOrder: Lp("日月顺序无法确定，保持原值", "Day and month order unclear, kept as is"),
-  keptNumberUnreadable: Lp("读不成数字，保持原值", "Not recognized as a number, kept as is"),
-  keptUnsafe: Lp("无法安全改写，保持原值", "Cannot be rewritten safely, kept as is")
-});
-
-function formatStandardizeAction(action) {
-  const pair = STANDARDIZE_ACTION_LABELS[action];
-  return pair ? Lpick(pair) : "";
-}
-
-const STANDARDIZE_ORDER_HINT = Lp(
-  "导出后这一列剩下的日或月在前的写法没有了确定顺序的依据，再次导入本工具时可能读不成日期。",
-  "After export, the dates left in this column no longer show whether the day or the month comes first, so this tool may not read them as dates when the file is imported again."
-);
-
-// Why 检查标准化改动 is unavailable, or "" when it is.
-function formatStandardizedExportGate(hasRows, hasDrafts, analysisDone) {
-  if (!hasRows) return L("请先上传并解析有效的数据文件。", "Upload and read a valid data file first.");
-  if (hasDrafts) return L("字段配置有未应用的修改，请先应用或撤销后再检查。", "Column settings have changes that are not applied; apply or undo them, then check again.");
-  if (!analysisDone) return L("分析尚未完成。", "The analysis is not finished yet.");
-  return "";
-}
-
-// The notes under a field name in the check table: read by year, a unit left out of the
-// export, the day-month order a second import may not find (D8).
-function formatStandardizeFieldNotes(count) {
-  const notes = [];
-  if (count.kind === "year") notes.push(L("按年份读取，不改写日期", "Read as years, dates not rewritten"));
-  if (count.unit && count.number) notes.push(L(`单位「${count.unit}」不写进导出文件，表头仍是「${count.field}」`, `The unit “${count.unit}” is not written to the exported file; the header stays “${count.field}”`));
-  if (count.orderHint) notes.push(Lpick(STANDARDIZE_ORDER_HINT));
-  return notes;
-}
-
-// 2（如「2024-05-08 10:30」、「待定」）
-function formatStandardizeKept(count) {
-  if (!count.kept) return "—";
-  return L(
-    `${formatInteger(count.kept)}（如${count.keptSamples.map((sample) => `「${formatVisibleText(sample)}」`).join("、")}）`,
-    `${formatInteger(count.kept)} (e.g. ${count.keptSamples.map((sample) => `“${formatVisibleText(sample)}”`).join(", ")})`
-  );
-}
-
-// The status after 导出改动清单: all of it, or the first `exported` of `total` (D13).
-function formatStandardizedChangesStatus(exported, total, fileName) {
-  return exported < total
-    ? L(`只导出了前 ${formatInteger(exported)} 条，共 ${formatInteger(total)} 条：${fileName}`, `Exported only the first ${formatInteger(exported)} of ${enCount(total, "change", "changes")}: ${fileName}`)
-    : L(`已导出改动清单 ${formatInteger(total)} 条：${fileName}`, `Exported the change list, ${enCount(total, "change", "changes")}: ${fileName}`);
-}
-
-// The sentence above the check table.
-function formatStandardizedSummary({ changed, kept, quietCount, ignoredCount }) {
-  const ignored = ignoredCount
-    ? L(`已忽略的 ${formatInteger(ignoredCount)} 个字段原样导出。`, `${enCount(ignoredCount, "ignored column is", "ignored columns are")} exported as is.`)
-    : "";
-  if (!changed && !kept) {
-    return L(`没有需要统一写法的单元格，导出的数据与原始数据相同。${ignored}`, `No cells need standardizing; the exported data is the same as the original.${ignored ? ` ${ignored}` : ""}`);
-  }
-  const quiet = quietCount ? L(`其余 ${formatInteger(quietCount)} 个字段没有改动。`, `The other ${enCount(quietCount, "column has", "columns have")} no changes.`) : "";
-  return L(
-    `共改写 ${formatInteger(changed)} 格，保持原值 ${formatInteger(kept)} 格。${quiet}${ignored}`,
-    `Rewrote ${enCount(changed, "cell", "cells")}, kept ${enCount(kept, "cell", "cells")} as is.${[quiet, ignored].filter(Boolean).map((text) => ` ${text}`).join("")}`
-  );
-}
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")

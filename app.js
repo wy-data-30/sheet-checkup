@@ -1,4 +1,4 @@
-// 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染，还有写法统一的表的检查表显示和作废。
+// 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染。
 
 const state = {
   rows: [],
@@ -197,9 +197,6 @@ const state = {
   // v3.2.0: the figures behind chartInsights.trend (computeTrendInsight()), or null.
   trendInsightData: null,
   customAnalysis: null,
-  // buildStandardizedExport() as of the last 检查标准化改动, or null. Imports, field
-  // configuration and placeholder confirmations clear it; filters never.
-  standardizedExport: null,
   // v3.0.0: the import's message { message, tone, hasNote, summary }, set by every commit and
   // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
   importStatus: null,
@@ -307,6 +304,11 @@ const dom = {
   dataRowMenuRestore: document.getElementById("dataRowMenuRestore"),
   // ⑥: a column name's menu, its item and its note; the bar's 去掉这一列.
   dataColumnMenu: document.getElementById("dataColumnMenu"),
+  // v4.1.0 ⑥: its tools, and the line before 去掉这一列.
+  dataColumnMenuReplace: document.getElementById("dataColumnMenuReplace"),
+  dataColumnMenuStandardize: document.getElementById("dataColumnMenuStandardize"),
+  dataColumnMenuFill: document.getElementById("dataColumnMenuFill"),
+  dataColumnMenuLine: document.getElementById("dataColumnMenuLine"),
   dataColumnMenuAction: document.getElementById("dataColumnMenuAction"),
   dataColumnMenuNote: document.getElementById("dataColumnMenuNote"),
   dataRecheck: document.getElementById("dataRecheck"),
@@ -336,6 +338,15 @@ const dom = {
   dataBatchTitle: document.getElementById("dataBatchTitle"),
   dataBatchNotes: document.getElementById("dataBatchNotes"),
   dataBatchTable: document.getElementById("dataBatchTable"),
+  // v4.1.0 ⑥: the boxes of 查找替换, the first cells a tool changes, and 统一写法… on the module's first line.
+  dataReplace: document.getElementById("dataReplace"),
+  dataReplaceFind: document.getElementById("dataReplaceFind"),
+  dataReplaceWith: document.getElementById("dataReplaceWith"),
+  dataReplaceScope: document.getElementById("dataReplaceScope"),
+  dataReplaceWhole: document.getElementById("dataReplaceWhole"),
+  dataReplaceCase: document.getElementById("dataReplaceCase"),
+  dataBatchSamples: document.getElementById("dataBatchSamples"),
+  dataStandardize: document.getElementById("dataStandardize"),
   dataBatchMore: document.getElementById("dataBatchMore"),
   dataBatchSummary: document.getElementById("dataBatchSummary"),
   dataBatchApply: document.getElementById("dataBatchApply"),
@@ -471,12 +482,9 @@ const dom = {
   v2SumTable: document.getElementById("v2SumTable"),
   v2AvgTable: document.getElementById("v2AvgTable"),
   v2TrendCard: document.getElementById("v2TrendCard"),
-  dataExportOriginalCount: document.getElementById("dataExportOriginalCount"),
   dataExportFilteredCount: document.getElementById("dataExportFilteredCount"),
   dataExportFilteredBefore: document.getElementById("dataExportFilteredBefore"),
   dataExportFilteredAfter: document.getElementById("dataExportFilteredAfter"),
-  dataExportOriginalBefore: document.getElementById("dataExportOriginalBefore"),
-  dataExportOriginalAfter: document.getElementById("dataExportOriginalAfter"),
   dataExportExcludedNote: document.getElementById("dataExportExcludedNote"),
   exportFilteredCsv: document.getElementById("exportFilteredCsv"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
@@ -490,14 +498,6 @@ const dom = {
   exportCleanedXlsxAnyway: document.getElementById("exportCleanedXlsxAnyway"),
   exportEditChanges: document.getElementById("exportEditChanges"),
   dataExportStatus: document.getElementById("dataExportStatus"),
-  checkStandardizedExport: document.getElementById("checkStandardizedExport"),
-  standardizedExportGate: document.getElementById("standardizedExportGate"),
-  standardizedExportPanel: document.getElementById("standardizedExportPanel"),
-  standardizedExportSummary: document.getElementById("standardizedExportSummary"),
-  standardizedExportTable: document.getElementById("standardizedExportTable"),
-  exportStandardizedCsv: document.getElementById("exportStandardizedCsv"),
-  exportStandardizedChanges: document.getElementById("exportStandardizedChanges"),
-  standardizedExportStatus: document.getElementById("standardizedExportStatus"),
   exportHtmlReport: document.getElementById("exportHtmlReport"),
   reportExportStatus: document.getElementById("reportExportStatus"),
   // v3.2.0: the language switch, in the top bar of the upload page and at the sidebar's foot.
@@ -750,7 +750,7 @@ function setInterfaceLanguage(language) {
 // v3.2.0 commit 11: everything the scripts wrote, written again in the current language from the
 // state, nothing computed again (契约 5 of the plan): the filters, the rows left out, the module,
 // the selects of the charts and the custom analysis, its result, the problem-row viewer's category
-// and page, the preview page, unapplied column drafts and the standardized check all stay. Order
+// and page, the preview page and unapplied column drafts all stay. Order
 // as the refresh paths. Charts are destroyed and drawn again (契约 11).
 function rerenderForLanguage() {
   // The messages on screen now: a render below may clear one (opening the problem rows again
@@ -790,7 +790,6 @@ function rerenderForLanguage() {
   state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
   setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
   if (state.customAnalysis && !dom.v2AnalysisResults.classList.contains("hidden")) drawV2Analysis();
-  if (state.standardizedExport) renderStandardizedExport();
   updateExportButtons();
   // The messages the render functions above cleared or wrote over, back in the new language.
   messages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
@@ -1287,6 +1286,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.returnModule = null;
 
   renderOverview();
+  // v4.1.0 ⑥: the table is a new one; a panel open on the old one goes (its state went with it).
+  renderDataBatch();
   renderDataArea();
   renderSchema();
   renderSidebar();
@@ -1298,7 +1299,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   refreshCharts();
   renderChartInsights();
   resetV2AnalysisState();
-  clearStandardizedExport();
   updateExportButtons();
   showResultsWorkspace();
 }
@@ -1321,46 +1321,6 @@ function buildHeaderDetectionState(headerDetection) {
 // come through commitTabularData() or an import without row numbers.
 function getSourceRowNumber(row) {
   return state.sourceRowNumbers.get(row) ?? null;
-}
-
-// Drops the last 检查标准化改动 (v2.10.0) and its panel: imports, field configuration,
-// placeholder confirmations and resets call it; filters never do. The buttons follow
-// updateExportButtons().
-function clearStandardizedExport() {
-  state.standardizedExport = null;
-  dom.standardizedExportPanel.classList.add("hidden");
-  dom.standardizedExportSummary.textContent = "";
-  dom.standardizedExportTable.innerHTML = "";
-  setStandardizedExportStatus("");
-}
-
-const STANDARDIZE_COUNT_KEYS = Object.freeze(["date", "number", "placeholder", "trim", "kept"]);
-
-// The check table: one row per field with a change, a kept cell, a note or a year reading;
-// ignored fields only in the sentence above it; then the total.
-function renderStandardizedExport() {
-  const result = state.standardizedExport;
-  dom.standardizedExportPanel.classList.toggle("hidden", !result);
-  if (!result) return;
-  const listed = result.counts.filter((count) => count.kind !== "ignored"
-    && (count.kind === "year" || count.orderHint || STANDARDIZE_COUNT_KEYS.some((key) => count[key])));
-  const ignoredCount = result.counts.filter((count) => count.kind === "ignored").length;
-  const { totals } = result;
-  dom.standardizedExportSummary.textContent = formatStandardizedSummary({
-    changed: totals.date + totals.number + totals.placeholder + totals.trim,
-    kept: totals.kept,
-    quietCount: result.counts.length - listed.length - ignoredCount,
-    ignoredCount
-  });
-  const cell = (value) => `<td>${value ? formatInteger(value) : "—"}</td>`;
-  const rows = listed.map((count) => {
-    const notes = formatStandardizeFieldNotes(count).map((note) => `<span class="standardize-note">${escapeHtml(note)}</span>`).join("");
-    return `<tr><td>${escapeHtml(count.field)}${notes}</td><td>${escapeHtml(Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, count.typeKey) ? fieldTypeLabel(count.typeKey) : "")}</td>${cell(count.date)}${cell(count.number)}${cell(count.placeholder)}${cell(count.trim)}<td>${escapeHtml(formatStandardizeKept(count))}</td></tr>`;
-  }).join("");
-  const total = `<tr class="standardize-total"><td>${L("合计", "Total")}</td><td></td>${STANDARDIZE_COUNT_KEYS.map((key) => cell(totals[key])).join("")}</tr>`;
-  dom.standardizedExportTable.innerHTML = listed.length
-    ? `<thead><tr>${L(["字段", "类型", "日期改写", "数字改写", "清空空值写法", "去首尾空格", "保持原值"], ["Column", "Type", "Dates rewritten", "Numbers rewritten", "Blank-like cleared", "Spaces trimmed", "Kept as is"]).map((title) => `<th>${title}</th>`).join("")}</tr></thead><tbody>${rows}${total}</tbody>`
-    : "";
 }
 
 function renderOverview() {
@@ -2403,7 +2363,9 @@ function renderDataArea() {
       if (!changes || !changes.has(field)) return undefined;
       const error = state.sourceFormulaErrors.get(row)?.[field];
       // v4.1.0 ④: the panel of writings shows the spaces and characters that cannot be seen.
-      return { now: error ? String(error) : batch.kind === "lookAlike" ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: changes.get(field) };
+      // ⑥: so do the tools (spaces found, trimmed or written by a replacement).
+      const visible = batch.kind === "lookAlike" || isDataTool(batch.kind);
+      return { now: error ? String(error) : visible && !isMissing(row[field]) ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: isDataTool(batch.kind) ? formatVisibleText(changes.get(field)) : changes.get(field) };
     };
     body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
   }
@@ -2812,7 +2774,7 @@ function renderDataEditNotice() {
     const last = state.editSteps[state.editPosition - 1];
     const undo = last && last.id === notice.done.step ? ` · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button>` : "";
     const left = notice.done.timeLeft ? ` · ${formatDataBatchTimeLeft(notice.done.timeLeft)}` : "";
-    const words = notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
+    const words = notice.done.tool ? formatDataToolDone(notice.done.tool, notice.done.count) : notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
     parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
@@ -2860,6 +2822,19 @@ function handleDataEditNoticeClick(event) {
 // (judgeStepSize()), asking }. The panel's numbers, the preview and the step pressed are one computation
 // (computeDataBatch()); the rows and the rule come from rules.js, the page writes no judgment of its own.
 const BATCH_PANEL_ROW_LIMIT = 20;
+// v4.1.0 ⑥: the same panel is the tools' of the 数据 module (spec 2.5, 3, 5): 统一写法 (from its button, every
+// column; from a column's menu, that column), 查找替换 and 空格用上面一格填上 (from a column's menu). kind → the
+// source of their step. opener: { module: "dataSection", field (null: the button) }. 查找替换 keeps its boxes in
+// choices.replace; looking: typed on a large table, the search waits for a pause (REPLACE_PAUSE_CELLS,
+// REPLACE_PAUSE_MS), and nothing can be pressed until it is done.
+const DATA_TOOL_SOURCES = Object.freeze({ replace: "replace", standardize: "standardize", fillDown: "fill" });
+const DATA_TOOL_SAMPLE_LIMIT = 5;
+const REPLACE_PAUSE_CELLS = 100000;
+const REPLACE_PAUSE_MS = 250;
+
+function isDataTool(kind) {
+  return Object.prototype.hasOwnProperty.call(DATA_TOOL_SOURCES, kind);
+}
 
 // The open panel, or null; a panel made on another table, check or import closes here.
 function getOpenDataBatch() {
@@ -2873,9 +2848,12 @@ function getOpenDataBatch() {
 
 // 一起改… on a card (opener: { module, kind }). Refused, on the first screen, while column drafts wait; while
 // changes wait they are checked first and the panel opens on the checked table (R16).
+// v4.1.0 ⑥: a tool's refusal is said in the 数据 module.
 function openDataBatch(kind, opener) {
+  const tool = isDataTool(kind);
+  if (!state.rows.length) return false;
   if (hasFieldConfigDraftChanges()) {
-    writeCheckupToast(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    (tool ? setDataEditMessage : writeCheckupToast)(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
     return false;
   }
   if (state.recheckPending) {
@@ -2885,12 +2863,14 @@ function openDataBatch(kind, opener) {
     return false;
   }
   finishDataCellEdit();
-  const panel = buildBatchPanel(kind);
-  if (!panel || !panel.rows.length) {
+  setDataEditMessage("");
+  const panel = buildBatchPanel(kind, tool ? opener.field : null);
+  if (!panel || (!tool && !panel.rows.length)) {
     writeCheckupToast(() => Lpick(DATA_BATCH_NOTHING), "warning");
     return false;
   }
-  state.dataBatch = { kind, panel, choices: Object.create(null), all: false, version: state.dataVersion, summary: state.checkupSummary, rows: state.baseRows, opener, input: null, preview: new Map(), deleting: new Set(), count: 0, excludedCount: 0, size: "ok", asking: false };
+  state.dataBatch = { kind, panel, choices: Object.create(null), all: false, version: state.dataVersion, summary: state.checkupSummary, rows: state.baseRows, opener, input: null, preview: new Map(), deleting: new Set(), count: 0, excludedCount: 0, size: "ok", asking: false, looking: false };
+  if (kind === "replace") openDataReplaceBoxes();
   computeDataBatch();
   // The table opens at the page of the first cell to change, or of the first row to delete.
   const input = state.dataBatch.input;
@@ -2905,8 +2885,52 @@ function openDataBatch(kind, opener) {
   renderDataArea();
   renderDataJump();
   dom.dataBatch.scrollIntoView?.({ block: "start", behavior: "instant" });
-  dom.dataBatchTitle.focus?.({ preventScroll: true });
+  (kind === "replace" ? dom.dataReplaceFind : dom.dataBatchTitle).focus?.({ preventScroll: true });
   return true;
+}
+
+// 查找替换 opens with empty boxes, on the column of its menu.
+function openDataReplaceBoxes() {
+  state.dataBatch.choices.replace = { find: "", with: "", all: false, whole: false, matchCase: false };
+  [dom.dataReplaceFind, dom.dataReplaceWith].forEach((input) => { input.value = ""; });
+  [dom.dataReplaceWhole, dom.dataReplaceCase].forEach((input) => { input.checked = false; });
+}
+
+// A box, the list or a tick of 查找替换 changed: the search again, at once or (typed on a large table) after a
+// pause; a newer change starts the pause again.
+function handleDataReplaceInput() {
+  const batch = getOpenDataBatch();
+  if (!batch || batch.kind !== "replace") return;
+  const form = {
+    find: String(dom.dataReplaceFind.value),
+    with: String(dom.dataReplaceWith.value),
+    all: dom.dataReplaceScope.value === "all",
+    whole: Boolean(dom.dataReplaceWhole.checked),
+    matchCase: Boolean(dom.dataReplaceCase.checked)
+  };
+  batch.choices.replace = form;
+  dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
+  if (state.baseRows.length * (form.all ? state.fields.length : 1) < REPLACE_PAUSE_CELLS) {
+    lookDataReplace(batch, form);
+    return;
+  }
+  batch.looking = true;
+  renderDataBatchFoot();
+  setTimeout(() => {
+    if (getOpenDataBatch() === batch && batch.choices.replace === form) lookDataReplace(batch, form);
+  }, REPLACE_PAUSE_MS);
+}
+
+// The search, the table at the first cell found when the page shown has none.
+function lookDataReplace(batch, form) {
+  if (batch.choices.replace !== form) return;
+  batch.looking = false;
+  computeDataBatch();
+  const cells = batch.input ? batch.input.cells : [];
+  const start = (state.dataPage - 1) * ROW_TABLE_PAGE_SIZE;
+  if (cells.length && !cells.some((cell) => cell.index >= start && cell.index < start + ROW_TABLE_PAGE_SIZE)) state.dataPage = Math.floor(cells[0].index / ROW_TABLE_PAGE_SIZE) + 1;
+  renderDataBatchFoot();
+  renderDataArea();
 }
 
 // The step the ticks and the boxes make now, and what it changes: the panel's sentence, its button and the
@@ -2914,7 +2938,7 @@ function openDataBatch(kind, opener) {
 function computeDataBatch() {
   const batch = state.dataBatch;
   const rule = buildBatchRule(batch.panel, batch.choices);
-  batch.input = rule ? buildRuleStepInput("batch", rule) : null;
+  batch.input = rule ? buildRuleStepInput(isDataTool(batch.kind) ? DATA_TOOL_SOURCES[batch.kind] : "batch", rule) : null;
   const cells = batch.input && batch.input.cells ? batch.input.cells : [];
   const excluded = getExcludedIndexSet();
   batch.preview = new Map();
@@ -3029,6 +3053,30 @@ function buildDataBatchRowHtml(batch, row, position, shown) {
     + `<td>${lines}</td></tr>`;
 }
 
+// A row of 统一写法: 勾选 · 列 (and its notes) · 会改哪些格 · 处数 · 保持原样 · 在哪些行. A column with nothing to
+// change cannot be ticked.
+function buildDataStandardizeRowHtml(batch, row, position, shown) {
+  const parts = formatDataStandardizeParts(row);
+  const small = (texts) => texts.filter(Boolean).map((text) => `<span class="data-batch-row-note">${escapeHtml(text)}</span>`).join("");
+  return `<tr><td><input type="checkbox" data-batch-check="${position}"${isBatchRowTicked(row, batch.choices) ? " checked" : ""}${row.count ? "" : " disabled"} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, parts))}"></td>`
+    + `<td>${escapeHtml(row.field)}</td>`
+    + `<td>${escapeHtml(parts)}${small(formatDataStandardizeNotes(row))}</td>`
+    + `<td class="data-batch-count">${escapeHtml(formatInteger(row.count))}</td>`
+    + `<td>${escapeHtml(formatDataStandardizeKept(row))}${small([formatDataStandardizeKeptSamples(row.keptSamples)])}</td>`
+    + `<td>${buildDataBatchLinesHtml(row.cells, shown)}</td></tr>`;
+}
+
+// The first cells 查找替换 and 空格用上面一格填上 change, each a button to its cell.
+function renderDataBatchSamples(batch) {
+  const listed = batch && (batch.kind === "replace" || batch.kind === "fillDown") && batch.input && !batch.looking ? batch.input.cells.slice(0, DATA_TOOL_SAMPLE_LIMIT) : [];
+  const shown = listed.length ? getDataAreaRows() : [];
+  dom.dataBatchSamples.classList.toggle("hidden", !listed.length);
+  dom.dataBatchSamples.innerHTML = listed.map(({ index, field, value }) => {
+    const row = shown[index];
+    return `<li><button type="button" class="text-button" data-batch-line-row="${index}" data-batch-line-col="${state.fields.indexOf(field)}">${escapeHtml(formatDataToolSample(getSourceRowNumber(row), field, ruleCellText(row[field]), value))}</button></li>`;
+  }).join("");
+}
+
 // The panel, drawn when it opens, shows every row or the language changes (a tick or a box only changes its
 // foot and the table, so a box being typed in is not drawn again; the panel of writings has no box, and its
 // rows are drawn again: a choice moves cells between them).
@@ -3039,22 +3087,49 @@ function renderDataBatch() {
     dom.dataBatchTitle.textContent = "";
     dom.dataBatchNotes.innerHTML = "";
     dom.dataBatchTable.innerHTML = "";
-    dom.dataBatchSummary.textContent = "";
+    [dom.dataBatchSummary, dom.dataBatchApply, dom.dataBatchAskConfirm, dom.dataBatchAskCancel].forEach((element) => { element.textContent = ""; });
+    dom.dataReplaceScope.innerHTML = "";
+    renderDataBatchSamples(null);
     return;
   }
-  dom.dataBatchTitle.textContent = formatDataBatchTitle(batch.kind);
-  dom.dataBatchNotes.innerHTML = batch.panel.notes.map(formatDataBatchNote).filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
+  dom.dataBatchTitle.textContent = formatDataBatchTitle(batch.kind, batch.panel.field);
+  const replacing = batch.kind === "replace";
+  dom.dataReplace.classList.toggle("hidden", !replacing);
+  if (replacing) {
+    const form = batch.choices.replace;
+    dom.dataReplaceScope.innerHTML = formatDataReplaceScope(batch.panel.field).map((text, at) => `<option value="${at ? "all" : "one"}"${form.all === Boolean(at) ? " selected" : ""}>${escapeHtml(text)}</option>`).join("");
+    dom.dataReplaceScope.value = form.all ? "all" : "one";
+    dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
+  }
+  dom.dataBatchNotes.innerHTML = [...batch.panel.notes.map(formatDataBatchNote), replacing ? Lpick(DATA_REPLACE_NOTE) : ""].filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
   const rows = batch.all ? batch.panel.rows : batch.panel.rows.slice(0, BATCH_PANEL_ROW_LIMIT);
   const deletes = batch.panel.rows.some(isBatchRowDeleting);
-  const heads = Lpick(deletes ? DATA_BATCH_DELETE_HEADS : DATA_BATCH_HEADS);
+  const standardizing = batch.kind === "standardize";
+  const buildRow = deletes ? buildDataBatchDeleteRowHtml : standardizing ? buildDataStandardizeRowHtml : buildDataBatchRowHtml;
+  const heads = Lpick(deletes ? DATA_BATCH_DELETE_HEADS : standardizing ? DATA_STANDARDIZE_HEADS : DATA_BATCH_HEADS);
   dom.dataBatchTable.classList.toggle("is-rows", deletes);
   const shown = getDataAreaRows();
-  dom.dataBatchTable.innerHTML = `<thead><tr><th><span class="visually-hidden">${escapeHtml(heads[0])}</span></th>${heads.slice(1).map((head) => `<th>${escapeHtml(head)}</th>`).join("")}</tr></thead>`
-    + `<tbody>${rows.map((row, position) => (deletes ? buildDataBatchDeleteRowHtml : buildDataBatchRowHtml)(batch, row, position, shown)).join("")}</tbody>`;
+  // The panels of 查找替换 and 空格用上面一格填上 have no table, nor has one of 统一写法 with nothing to say.
+  dom.dataBatchTable.innerHTML = replacing || batch.kind === "fillDown" || !rows.length ? "" : `<thead><tr><th><span class="visually-hidden">${escapeHtml(heads[0])}</span></th>${heads.slice(1).map((head) => `<th>${escapeHtml(head)}</th>`).join("")}</tr></thead>`
+    + `<tbody>${rows.map((row, position) => buildRow(batch, row, position, shown)).join("")}</tbody>`;
   const more = batch.panel.rows.length - rows.length;
   dom.dataBatchMore.classList.toggle("hidden", !more);
-  dom.dataBatchMore.textContent = more ? formatDataBatchMore(more) : "";
+  dom.dataBatchMore.textContent = more ? formatDataBatchMore(more, standardizing) : "";
   renderDataBatchFoot();
+}
+
+// The sentence under the panel.
+function describeDataBatchSummary(batch, deletes) {
+  if (batch.looking) return Lpick(DATA_REPLACE_LOOKING);
+  if (deletes) return formatDataBatchDeleteSummary(batch.count, batch.excludedCount);
+  if (batch.asking) return formatStepSizeAsk(batch.count);
+  if (batch.size === "refuse") return formatStepSizeRefused(batch.count);
+  if (batch.kind === "replace") {
+    const form = batch.choices.replace;
+    return formatDataReplaceSummary(batch.count, batch.excludedCount, !form.find ? "empty" : form.find === form.with ? "same" : "");
+  }
+  if (batch.kind === "fillDown") return formatDataFillSummary(batch.count, batch.excludedCount);
+  return formatDataBatchSummary(batch.count, batch.excludedCount);
 }
 
 // The sentence and the buttons under the panel: 将改 N 格… and 改这 N 格 (gray at 0); over the limit the
@@ -3064,10 +3139,12 @@ function renderDataBatchFoot() {
   if (!batch) return;
   const refused = batch.size === "refuse";
   const deletes = batch.panel.rows.some(isBatchRowDeleting);
-  dom.dataBatchSummary.textContent = deletes ? formatDataBatchDeleteSummary(batch.count, batch.excludedCount) : batch.asking ? formatStepSizeAsk(batch.count) : refused ? formatStepSizeRefused(batch.count) : formatDataBatchSummary(batch.count, batch.excludedCount);
-  dom.dataBatchSummary.classList.toggle("is-warning", refused);
-  dom.dataBatchApply.textContent = deletes ? formatDataBatchDeleteApply(batch.count) : formatDataBatchApply(batch.count);
-  dom.dataBatchApply.disabled = !batch.count || refused;
+  renderDataBatchSamples(batch);
+  dom.dataBatchSummary.textContent = describeDataBatchSummary(batch, deletes);
+  dom.dataBatchSummary.classList.toggle("is-warning", refused && !batch.looking);
+  const tool = batch.kind === "replace" || batch.kind === "fillDown";
+  dom.dataBatchApply.textContent = deletes ? formatDataBatchDeleteApply(batch.count) : tool ? formatDataToolApply(batch.kind, batch.looking ? 0 : batch.count) : formatDataBatchApply(batch.count);
+  dom.dataBatchApply.disabled = !batch.count || refused || batch.looking;
   [dom.dataBatchApply, dom.dataBatchCancel].forEach((button) => button.classList.toggle("hidden", batch.asking));
   [dom.dataBatchAskConfirm, dom.dataBatchAskCancel].forEach((button) => button.classList.toggle("hidden", !batch.asking));
   [dom.dataBatchAskConfirm.textContent, dom.dataBatchAskCancel.textContent] = Lpick(STEP_SIZE_ASK_BUTTONS);
@@ -3137,7 +3214,7 @@ function showAllDataBatch() {
 // closes and the line over the table says what was done, with 撤销 (R17).
 function applyDataBatch({ confirmed = false } = {}) {
   const batch = getOpenDataBatch();
-  if (!batch || !batch.input || !batch.count || batch.size === "refuse") return null;
+  if (!batch || !batch.input || !batch.count || batch.size === "refuse" || batch.looking) return null;
   if (batch.size === "ask" && !confirmed) {
     batch.asking = true;
     renderDataBatchFoot();
@@ -3160,7 +3237,7 @@ function applyDataBatch({ confirmed = false } = {}) {
     if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
     return null;
   }
-  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: batch.count, to, timeLeft, rows: step.kind === "deleteRows" } };
+  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: batch.count, to, timeLeft, rows: step.kind === "deleteRows", ...(isDataTool(batch.kind) ? { tool: batch.kind } : {}) } };
   renderDataBatch();
   renderDataEditNotice();
   renderDataJump();
@@ -3186,6 +3263,12 @@ function closeDataBatch({ focus = false } = {}) {
   renderDataArea();
   renderDataJump();
   if (!focus) return;
+  if (isDataTool(batch.kind)) {
+    // v4.1.0 ⑥: back to the column's name, or to 统一写法….
+    const head = batch.opener.field === null ? dom.dataStandardize : getDataHeadCell(state.fields.indexOf(batch.opener.field));
+    (head || dom.dataTableWrap).focus?.({ preventScroll: true });
+    return;
+  }
   if (batch.opener && batch.opener.module && batch.opener.module !== "dataSection") showModule(batch.opener.module);
   const opener = batch.opener && batch.opener.kind ? document.getElementById(`checkupCard-${batch.opener.kind}`)?.querySelector?.('button[data-checkup-action="batch"]') : null;
   if (opener) opener.focus?.();
@@ -3595,11 +3678,24 @@ function markDataHeadCells() {
   });
 }
 
-// The menu's words for its column: 恢复这一列 on a removed column, else 去掉这一列 and its note.
+// v4.1.0 ⑥ (spec 5): the menu's items in order: 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
+// 填上…, 去掉这一列; a removed column has 恢复这一列 alone.
+function listDataColumnMenuItems() {
+  return [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
+}
+
+// The menu's words for its column: 恢复这一列 on a removed column, else the tools, 去掉这一列 and its note.
 function renderDataColumnMenu() {
   const field = state.fields[state.dataColumnMenu];
   if (field === undefined) return;
   const dropped = getCurrentTable().isDropped(field);
+  // How many cells 统一写法 would change here; not said while changes wait (the panel checks them first).
+  const count = dropped || state.recheckPending ? null : buildStandardizeCheck([field], getConfirmedPlaceholderKeys)[0].cells.length;
+  dom.dataColumnMenuReplace.textContent = dropped ? "" : Lpick(DATA_COLUMN_REPLACE);
+  dom.dataColumnMenuStandardize.textContent = dropped ? "" : formatDataColumnStandardize(count);
+  dom.dataColumnMenuStandardize.disabled = count === 0;
+  dom.dataColumnMenuFill.textContent = dropped ? "" : Lpick(DATA_COLUMN_FILL);
+  [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuLine].forEach((item) => item.classList.toggle("hidden", dropped));
   dom.dataColumnMenuAction.textContent = Lpick(dropped ? DATA_COLUMN_RESTORE : DATA_COLUMN_DROP);
   dom.dataColumnMenuNote.textContent = dropped ? "" : Lpick(DATA_COLUMN_DROP_NOTE);
   dom.dataColumnMenuNote.classList.toggle("hidden", dropped);
@@ -3628,7 +3724,7 @@ function openDataColumnMenu(column, { focus = true } = {}) {
   dom.dataColumnMenu.classList.remove("hidden");
   placeDataColumnMenu();
   markDataHeadCells();
-  if (focus) dom.dataColumnMenuAction.focus?.({ preventScroll: true });
+  if (focus) listDataColumnMenuItems()[0].focus?.({ preventScroll: true });
   return true;
 }
 
@@ -3637,7 +3733,7 @@ function closeDataColumnMenu({ focus = true } = {}) {
   const column = state.dataColumnMenu;
   state.dataColumnMenu = null;
   dom.dataColumnMenu.classList.add("hidden");
-  dom.dataColumnMenuAction.textContent = "";
+  [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].forEach((item) => { item.textContent = ""; });
   dom.dataColumnMenuNote.textContent = "";
   markDataHeadCells();
   if (focus && column !== null) getDataHeadCell(column)?.focus?.({ preventScroll: true });
@@ -3662,6 +3758,19 @@ function applyDataColumnMenu() {
   renderDataArea();
   getDataHeadCell(column)?.focus?.({ preventScroll: true });
   return step;
+}
+
+// v4.1.0 ⑥: a tool of the menu: its panel over the table, on the menu's column.
+function openDataColumnTool(kind) {
+  const column = state.dataColumnMenu;
+  if (column === null) return false;
+  closeDataColumnMenu({ focus: false });
+  return openDataBatch(kind, { module: "dataSection", field: state.fields[column] });
+}
+
+// 统一写法… on the module's first line: every column.
+function openDataStandardize() {
+  return openDataBatch("standardize", { module: "dataSection", field: null });
 }
 
 // A click on a column name: its menu opens, or closes when it is open. A click whose press already
@@ -3691,9 +3800,18 @@ function handleDataHeadKeydown(event) {
   return openDataColumnMenu(column);
 }
 
-// Esc in the menu: it closes, the focus back on the column name.
+// Esc in the menu: it closes, the focus back on the column name. v4.1.0 ⑥: ↑ ↓ Home End go through its items.
 function handleDataColumnMenuKeydown(event) {
-  if (event.key !== "Escape" || state.dataColumnMenu === null) return false;
+  if (state.dataColumnMenu === null) return false;
+  if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    const items = listDataColumnMenuItems();
+    const at = items.indexOf(event.target);
+    const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1, Home: 0, End: items.length - 1 }[event.key];
+    event.preventDefault();
+    items[(to + items.length) % items.length].focus?.();
+    return true;
+  }
+  if (event.key !== "Escape") return false;
   event.preventDefault();
   closeDataColumnMenu();
   return true;
@@ -5075,8 +5193,7 @@ function refreshFilteredAnalysis() {
 // v4.0.0 ②a: the quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
 // duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the
 // rows left out (setExclusions, called once the totals are known; the rebuild passes
-// intersectExcludedTotals, the edited table its own), the format consistency, and the standardized
-// table made stale. Returns what setExclusions returned. Draws nothing and leaves the filters.
+// intersectExcludedTotals, the edited table its own) and the format consistency. Returns what setExclusions returned. Draws nothing and leaves the filters.
 function rebuildQualityFromProfiles(setExclusions) {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
@@ -5089,7 +5206,6 @@ function rebuildQualityFromProfiles(setExclusions) {
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
   const exclusionChanges = setExclusions();
   refreshFormatConsistency();
-  clearStandardizedExport();
   return exclusionChanges;
 }
 
@@ -6652,7 +6768,6 @@ function resetAnalysisState() {
   state.filters = createEmptyFilterConfig();
   state.categoryFilterOptions = [];
   state.categoryFilterDraftValues = new Set();
-  clearStandardizedExport();
 
   document.body.classList.remove("has-results");
   setDataExportStatus("");
@@ -6746,6 +6861,7 @@ function resetAnalysisState() {
   renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, []);
   renderRowNoteSection(dom.lookAlikeSection, dom.lookAlikeDetails, []);
   hideProblemView();
+  renderDataBatch();
   dom.qualityTable.innerHTML = "";
   dom.outlierTable.innerHTML = "";
   dom.outlierTable.classList.remove("is-empty-table");

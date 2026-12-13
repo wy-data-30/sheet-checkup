@@ -170,6 +170,8 @@ function formatRuleDate(date, to, pad) {
 function replaceRuleText(text, find, replacement, matchCase) {
   if (matchCase) return text.split(find).join(replacement);
   const wanted = find.toLowerCase();
+  // Most cells have no such piece. (A word-final Σ is the one letter whose lower case depends on its neighbors.)
+  if (!text.toLowerCase().includes(wanted) && !text.includes("\u03a3")) return text;
   let out = "";
   let index = 0;
   while (index < text.length) {
@@ -259,9 +261,12 @@ function computeSingleRule(rule) {
       }));
       break;
     }
-    case "standardize":
-      computeRuleStandardize(rule, rows).forEach((cell) => cells.push(cell));
+    case "standardize": {
+      // The spellings the rule says were treated as blank, not the settings now.
+      const cleared = new Map(rule.cleared);
+      buildStandardizeCheck(listRuleFields(rule.fields), (field) => cleared.get(field) || []).forEach((count) => count.cells.forEach((cell) => cells.push(cell)));
       break;
+    }
     case "fillDown": {
       let above = null;
       forEachRuleRow(rows, (index, row) => {
@@ -309,16 +314,66 @@ function computeRuleDates(rule, rows) {
   return { changed, kept };
 }
 
-// 统一写法 (spec 2.5, R18): the one-cell rule of buildStandardizeRule() over the rows not deleted, with
-// the spellings the rule says were treated as blank (cleared) instead of the settings now.
-function computeRuleStandardize(rule, rows) {
-  const cleared = new Map(rule.cleared.map(([field, keys]) => [field, keys]));
+// ---- 统一写法（spec 2.5；v2.10.0 起的单格规则在 parsing.js）----
+const STANDARDIZE_SAMPLE_LIMIT = 3;
+
+// "mixed" when the cells the field reads as numbers (percent and scientific ones too) carry
+// two or more currency signs, "single" for one, "" for none. Each distinct text is read once.
+function findCurrencyMode(rows, profile, confirmedKeys) {
+  const parse = getNumberParser(profile.numberStrategy);
+  const fullwidth = Boolean(profile.numberStrategy && profile.numberStrategy.fullwidth);
+  const currencies = new Set();
+  const seen = new Set();
+  for (let index = 0; index < rows.length; index += 1) {
+    const value = rows[index][profile.field];
+    if (typeof value !== "string" || seen.has(value)) continue;
+    seen.add(value);
+    if (!CURRENCY_SYMBOL_PATTERN.test(value) || isMissingOrConfirmed(value, confirmedKeys) || parse(value) === null) continue;
+    const text = value.trim();
+    currencies.add(currencyOfNumberText(fullwidth ? toHalfwidthNumberText(text) : text));
+    if (currencies.size > 1) return "mixed";
+  }
+  return currencies.size ? "single" : "";
+}
+
+// The one-cell rule of a field, taken once outside the row loop: { kind, currencyMode, standardize }.
+// A field read by year is not rewritten as dates; its cells follow the text rule.
+function buildStandardizeRule(profile, rows, confirmedKeys) {
+  const typeKey = profile ? profile.typeKey : "ignore";
+  if (typeKey === "ignore") return { kind: "ignored", currencyMode: "", standardize: null };
+  if (typeKey === "date") {
+    if (profile.dateStrategy.granularity === "year") {
+      return { kind: "year", currencyMode: "", standardize: (value) => standardizeTextCell(value, confirmedKeys) };
+    }
+    return { kind: "date", currencyMode: "", standardize: (value) => standardizeDateCell(value, profile.dateStrategy, confirmedKeys) };
+  }
+  if (typeKey === "numeric") {
+    const currencyMode = findCurrencyMode(rows, profile, confirmedKeys);
+    return { kind: "number", currencyMode, standardize: (value) => standardizeNumberCell(value, profile.numberStrategy, confirmedKeys, currencyMode) };
+  }
+  return { kind: "text", currencyMode: "", standardize: (value) => standardizeTextCell(value, confirmedKeys) };
+}
+
+// What 统一写法 does to each of fields on the table as shown, its deleted rows aside (U2). keysOf(field): the
+// spellings treated as blank, cleared. One entry per field, in the order given: { field, kind, currencyMode,
+// unit, date, number, placeholder, trim (the cells changed, by what is done to them), kept (those left as
+// written), keptByAction, keptSamples, orderHint, cells: [{ index, field, value }] }. The panel's figures and
+// the step's cells are both read from here. orderHint: a date field read in dmy / mdy order whose texts after
+// it no longer give that order to buildDateStrategy(), and some of which a second import would then not read.
+function buildStandardizeCheck(fields, keysOf) {
+  const rows = getCurrentTable().rows;
   const live = [];
   forEachRuleRow(rows, (index, row) => live.push(row));
-  const cells = [];
-  listRuleFields(rule.fields).forEach((field) => {
-    const one = buildStandardizeRule(getFieldProfile(field), live, cleared.get(field) || []);
-    if (!one.standardize) return;
+  return fields.map((field) => {
+    const profile = getFieldProfile(field);
+    const one = buildStandardizeRule(profile, live, keysOf(field));
+    const count = {
+      field, kind: one.kind, currencyMode: one.currencyMode,
+      unit: one.kind === "number" ? profile.numberStrategy.unit || "" : "",
+      date: 0, number: 0, placeholder: 0, trim: 0, kept: 0, keptByAction: {}, keptSamples: [], orderHint: false, cells: []
+    };
+    if (!one.standardize) return count;
+    const ordered = one.kind === "date" && ["dmy", "mdy"].includes(profile.dateStrategy.order) ? [] : null;
     const memo = new Map();
     forEachRuleRow(rows, (index, row) => {
       const value = row[field];
@@ -327,13 +382,28 @@ function computeRuleStandardize(rule, rows) {
         result = one.standardize(value);
         if (typeof value === "string") memo.set(value, result);
       }
-      if (!result.action || STANDARDIZE_KEPT_ACTIONS.includes(result.action)) return;
-      const text = ruleCellText(value);
+      if (ordered && !isMissing(result.value)) ordered.push(result.value);
+      if (!result.action) return;
+      if (STANDARDIZE_KEPT_ACTIONS.includes(result.action)) {
+        count.kept += 1;
+        count.keptByAction[result.action] = (count.keptByAction[result.action] || 0) + 1;
+        if (count.keptSamples.length < STANDARDIZE_SAMPLE_LIMIT && !count.keptSamples.includes(value)) count.keptSamples.push(value);
+        return;
+      }
       const next = ruleCellText(result.value);
-      if (next !== text) cells.push({ index, field, value: next });
+      if (next === ruleCellText(value)) return;
+      count[result.action] += 1;
+      count.cells.push({ index, field, value: next });
     });
+    // A hint only when the order changes and some text that reads now would not read with the order a
+    // second import finds.
+    if (ordered) {
+      const again = buildDateStrategy(field, ordered);
+      count.orderHint = again.order !== profile.dateStrategy.order
+        && ordered.some((value) => toDate(value, profile.dateStrategy) !== null && toDate(value, again) === null);
+    }
+    return count;
   });
-  return cells;
 }
 
 // The suspected totals of the table as shown, its deleted rows blank (as the checks read it): the rows
@@ -508,6 +578,25 @@ function listBatchGroupCells(field, texts, to) {
   return batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }).filter((cell) => rows[cell.index][field].replace(RULE_INVISIBLE, "").trim() !== "");
 }
 
+// v4.1.0 ⑥: 统一写法, a row per column with something to change, kept as written or worth a note (count 0: it
+// cannot be ticked). field: that column alone. notes: the columns read as ignored, left as they are.
+function buildBatchStandardizeRows(field, notes) {
+  const counts = buildStandardizeCheck(listRuleFields(field === null ? null : [field]), getConfirmedPlaceholderKeys);
+  const ignored = counts.filter((count) => count.kind === "ignored").length;
+  if (ignored) notes.push({ code: "ignored", count: ignored });
+  return counts.filter((count) => count.kind !== "ignored" && (count.kind === "year" || count.orderHint || count.kept || count.cells.length))
+    .map((count) => ({ ...count, id: `standardize|${count.field}`, type: "standardize", count: count.cells.length, first: 0, to: "", checked: count.cells.length > 0, note: "" }));
+}
+
+// v4.1.0 ⑥: 空格用上面一格填上, one row: the blanks filled; notes: the blanks at the top, with no cell above.
+function buildBatchFillRows(field, notes) {
+  const cells = batchRuleCells({ kind: "fillDown", field });
+  let blanks = 0;
+  forEachRuleRow(getCurrentTable().rows, (index, row) => { if (isMissing(row[field]) && !ruleFormulaErrorOf(row, field)) blanks += 1; });
+  if (blanks > cells.length) notes.push({ code: "fillLeft", field, count: blanks - cells.length });
+  return [{ id: `fillDown|${field}`, type: "fillDown", field, count: cells.length, cells, first: 0, to: "", checked: true, note: "" }];
+}
+
 // The cells already in a writing (the ends aside): a tie's 另外 N 格已经是这种写法.
 function countWritingCells(field, text) {
   const rows = getCurrentTable().rows;
@@ -594,8 +683,11 @@ function buildBatchDateRows(notes, kept) {
   });
 }
 
-// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings).
-function buildBatchPanel(kind) {
+// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). v4.1.0 ⑥: or
+// a tool of the 数据 module: standardize (field: that column, null all), fillDown and replace (field: the column
+// of its menu). The panel of replace has no rows: its boxes make the rule (choices.replace: { find, with, all,
+// whole, matchCase }).
+function buildBatchPanel(kind, field = null) {
   const notes = [];
   const kept = [];
   let rows;
@@ -605,6 +697,9 @@ function buildBatchPanel(kind) {
     case "conversion": rows = buildBatchConversionRows(notes); break;
     case "lookAlike": rows = buildBatchWritingRows(); break;
     case "dateStyle": rows = buildBatchDateRows(notes, kept); break;
+    case "standardize": rows = buildBatchStandardizeRows(field, notes); break;
+    case "fillDown": rows = buildBatchFillRows(field, notes); break;
+    case "replace": rows = []; break;
     case "duplicateRows": {
       const deleted = computeSingleRule({ v: RULE_VERSION, kind: "deleteRepeated" }).rows;
       const gone = new Set(deleted);
@@ -621,7 +716,7 @@ function buildBatchPanel(kind) {
       return null;
   }
   // v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column, so none is left to explain here.
-  return { kind, rows: sortBatchRows(rows), notes, kept };
+  return { kind, field, rows: sortBatchRows(rows), notes, kept };
 }
 
 // v4.1.0 ④: the order of every panel's rows, whatever the column: ticked by default first, then by cells,
@@ -634,6 +729,11 @@ function sortBatchRows(rows) {
 // The rule of a panel with its ticks and its "改成" (choices: id → { checked, to }; a row not in it keeps
 // its default). One rule per column and kind; several make a list. null when nothing is ticked.
 function buildBatchRule(panel, choices = {}) {
+  if (panel.kind === "replace") {
+    const form = choices.replace || {};
+    if (!form.find) return null;
+    return { v: RULE_VERSION, kind: "replace", fields: form.all ? null : [panel.field], find: form.find, with: form.with || "", whole: Boolean(form.whole), matchCase: Boolean(form.matchCase) };
+  }
   const pick = (row) => {
     const choice = choices[row.id] || {};
     const to = choice.to === undefined ? row.to : String(choice.to);
@@ -641,6 +741,14 @@ function buildBatchRule(panel, choices = {}) {
   };
   const ticked = panel.rows.map((row) => ({ row, ...pick(row) })).filter((item) => item.checked);
   if (!ticked.length) return null;
+  if (panel.kind === "fillDown") return { v: RULE_VERSION, kind: "fillDown", field: panel.field };
+  if (panel.kind === "standardize") {
+    // One rule for the columns ticked, in the table's order, with what each has treated as blank now.
+    const names = new Set(ticked.filter((item) => item.row.count).map((item) => item.row.field));
+    const fields = state.fields.filter((field) => names.has(field));
+    if (!fields.length) return null;
+    return { v: RULE_VERSION, kind: "standardize", fields, cleared: fields.map((field) => [field, [...getConfirmedPlaceholderKeys(field)]]).filter(([, keys]) => keys.length) };
+  }
   const byField = new Map();
   ticked.forEach((item) => {
     const field = item.row.field;

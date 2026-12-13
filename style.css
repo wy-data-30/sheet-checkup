@@ -525,7 +525,7 @@ button:hover,
 }
 
 /* One blue button per group (二·7), by id only: the markup and its classes stay. 导出当前分析的行
-   looks secondary (the data group's blue button is 导出写法统一的表, in the check panel), and so
+   looks secondary (the data group's blue buttons are the cleaned table's), and so
    does 按空值处理 on each line (常见写法全部按空值处理 stays blue). */
 #exportFilteredCsv:not(:disabled) {
   border-color: rgba(28, 28, 30, 0.14);
@@ -2680,6 +2680,57 @@ body.has-results .app-sidebar {
   }
 }
 
+/* v4.1.0 ⑥: 查找替换's boxes and the first cells a tool changes. */
+.data-replace {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 320px);
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.data-replace input[type="text"],
+.data-replace select {
+  width: 100%;
+  min-height: 30px;
+}
+
+/* The same box as 跳到第 N 行's. */
+.data-replace input[type="text"] {
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+}
+
+.data-replace-options {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: 4px 16px;
+}
+
+.data-replace-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.data-batch-samples {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-batch-samples button {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+
 .data-batch-more {
   margin: 4px 0 0;
 }
@@ -2874,6 +2925,21 @@ body.has-results .app-sidebar {
 .data-row-menu-item:hover,
 .data-row-menu-item:focus-visible {
   background: var(--fill);
+}
+
+.data-row-menu-item:disabled {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.data-row-menu-line {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--border);
+}
+
+.data-row-menu .hidden {
+  display: none;
 }
 
 .data-row-menu-note {
@@ -4404,46 +4470,6 @@ select:hover {
   margin-top: 8px;
 }
 
-.standardize-gate {
-  margin-top: 6px;
-  color: var(--warning);
-}
-
-.standardize-gate:empty {
-  display: none;
-}
-
-.standardized-export {
-  padding: 16px 0 0;
-}
-
-.standardized-export > p:first-child {
-  margin: 0 0 10px;
-  font-size: 13px;
-}
-
-.standardized-export .table-wrap:has(> table:empty) {
-  display: none;
-}
-
-.standardize-note {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.standardize-total td {
-  font-weight: 600;
-}
-
-.standardized-export-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 12px;
-}
-
 .report-export-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -5071,7 +5097,6 @@ select:focus-visible,
   .schema-filter,
   .filter-toolbar-actions,
   .data-export-option button,
-  .standardized-export-actions,
   .report-actions,
   .app-footer {
     display: none !important;

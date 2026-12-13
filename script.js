@@ -164,10 +164,6 @@ dom.exportCleanedXlsx.addEventListener("click", () => exportCleanedTable("xlsx")
 dom.exportCleanedXlsxAnyway.addEventListener("click", () => exportCleanedTable("xlsx", { confirmed: true }));
 dom.exportEditChanges.addEventListener("click", exportEditChanges);
 
-dom.checkStandardizedExport.addEventListener("click", checkStandardizedExport);
-dom.exportStandardizedCsv.addEventListener("click", () => exportStandardizedData("data"));
-dom.exportStandardizedChanges.addEventListener("click", () => exportStandardizedData("changes"));
-
 dom.exportHtmlReport.addEventListener("click", exportHtmlReport);
 // v3.4.0: the checkup's 导出体检报告 is the same HTML report, with the same gate (exportHtmlReport());
 // commit 6: a refusal for drafts is written on the first screen (exportCheckupReport()).
@@ -277,6 +273,17 @@ dom.dataBatchAskConfirm.addEventListener("click", () => applyDataBatch({ confirm
 dom.dataBatchAskCancel.addEventListener("click", cancelDataBatchAsk);
 
 dom.dataBatch.addEventListener("keydown", handleDataBatchKeydown);
+// v4.1.0 ⑥ (spec 2.5, 3, 5): 统一写法… on the first line, the boxes of 查找替换, the first cells a tool changes, the
+// tools of a column's menu.
+dom.dataStandardize.addEventListener("click", openDataStandardize);
+
+dom.dataReplace.addEventListener("input", handleDataReplaceInput);
+
+dom.dataBatchSamples.addEventListener("click", handleDataBatchTableClick);
+
+dom.dataColumnMenuReplace.addEventListener("click", () => openDataColumnTool("replace"));
+dom.dataColumnMenuStandardize.addEventListener("click", () => openDataColumnTool("standardize"));
+dom.dataColumnMenuFill.addEventListener("click", () => openDataColumnTool("fillDown"));
 
 // v4.0.0 ④ (spec 5.1, R41, R44): undo and redo, their keys anywhere in the 数据 module, the list of the
 // changes (a line shows its cell; Esc or a press elsewhere closes it).
