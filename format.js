@@ -1151,6 +1151,43 @@ function formatDataToolDone(kind, count) {
   return L(`填上了 ${formatInteger(count)} 格`, `Filled ${enCount(count, "cell", "cells")}`);
 }
 
+// v4.1.0 ⑦ (spec 4): what a paste did: 粘贴了 3 行 × 2 列（6 格）。超出表格的 1 行没有粘贴（这里不能加行）。 One cell
+// is 粘贴了 1 格. Without anything left out there is no full stop (· 撤销 follows).
+const DATA_PASTE_ASK_BUTTONS = Lp(["确定", "不粘贴了"], ["Paste", "Do not paste"]);
+
+function formatDataPasteSkipped(count) {
+  return L(`落在去掉的列上的 ${formatInteger(count)} 格没有粘贴。`, `${enCount(count, "cell in a removed column was", "cells in removed columns were")} not pasted.`);
+}
+
+function listDataPasteLeft({ cutRows, cutColumns, skipped }) {
+  const left = [];
+  if (cutRows || cutColumns) {
+    const cut = [cutRows ? L(`${formatInteger(cutRows)} 行`, enCount(cutRows, "row", "rows")) : "", cutColumns ? L(`${formatInteger(cutColumns)} 列`, enCount(cutColumns, "column", "columns")) : ""].filter(Boolean).join(L("、", " and "));
+    const kinds = [cutRows ? L("行", "rows") : "", cutColumns ? L("列", "columns") : ""].filter(Boolean).join(L("和", " and "));
+    left.push(L(`超出表格的 ${cut}没有粘贴（这里不能加${kinds}）。`, `${cut} past the edge of the table ${cutRows + cutColumns === 1 ? "was" : "were"} not pasted (${kinds} cannot be added here).`));
+  }
+  if (skipped) left.push(formatDataPasteSkipped(skipped));
+  return left;
+}
+
+function formatDataPasted(paste) {
+  if (paste.one) return L("粘贴了 1 格", "Pasted 1 cell");
+  const left = listDataPasteLeft(paste);
+  const done = L(
+    `粘贴了 ${formatInteger(paste.rows)} 行 × ${formatInteger(paste.columns)} 列（${formatInteger(paste.count)} 格）`,
+    `Pasted ${enCount(paste.rows, "row", "rows")} × ${enCount(paste.columns, "column", "columns")} (${enCount(paste.count, "cell", "cells")})`
+  );
+  return left.length ? [`${done}${L("。", ".")}`, ...left].join(L("", " ")) : done;
+}
+
+function formatDataPasteSame(paste) {
+  return [L("粘贴的内容和原来一样，没有要改的格。", "The pasted text is the same as before, so no cells changed."), ...listDataPasteLeft(paste)].join(L("", " "));
+}
+
+function formatDataPasteAsk(count) {
+  return L(`要粘贴 ${formatInteger(count)} 格，确定吗？`, `Paste ${enCount(count, "cell", "cells")}?`);
+}
+
 // One of the first cells a tool changes: 第 11 行「门店」东城店␣ → 东城店; long texts from a little before where
 // they differ.
 function formatDataToolSample(line, field, before, after) {

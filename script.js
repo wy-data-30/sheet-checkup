@@ -247,6 +247,16 @@ dom.dataCellInput.addEventListener("input", (event) => {
 
 dom.dataCellInput.addEventListener("compositionend", () => takeDataCellInput(dom.dataCellInput.value));
 
+// v4.1.0 ⑦ (spec 4): the cells copied in Excel or WPS pasted from the selected cell on, not while an IME composes;
+// the cell's own copy.
+dom.dataCellInput.addEventListener("compositionstart", () => { state.dataCellComposing = true; });
+
+dom.dataCellInput.addEventListener("compositionend", () => { state.dataCellComposing = false; });
+
+dom.dataCellInput.addEventListener("paste", handleDataCellPaste);
+
+dom.dataCellInput.addEventListener("copy", handleDataCellCopy);
+
 dom.dataCellEditor.addEventListener("keydown", handleDataCellEditorKeydown);
 
 dom.dataCellEditor.addEventListener("input", sizeDataCellEditor);
@@ -254,6 +264,8 @@ dom.dataCellEditor.addEventListener("input", sizeDataCellEditor);
 dom.dataCellEditor.addEventListener("blur", handleDataCellEditorBlur);
 
 dom.dataEditNotice.addEventListener("click", handleDataEditNoticeClick);
+
+dom.dataEditNotice.addEventListener("keydown", handleDataEditNoticeKeydown);
 
 // v4.1.0 ③ (spec 2.1): the 一起改 panel: its ticks and boxes, its row numbers, its buttons; Esc closes it.
 dom.dataBatchTable.addEventListener("change", handleDataBatchTableChange);

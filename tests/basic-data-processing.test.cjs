@@ -23130,3 +23130,179 @@ test("v4.1.0 ⑥: another file while a panel is open closes it on the page too, 
     assert.deepEqual([page.evaluate("state.dataBatch"), ...closed()], [null, true, "", "", "", ""]);
   }
 });
+
+// ---- v4.1.0 ⑦: cells pasted from Excel or WPS, a cell copied (spec 4) ----
+
+const V41H_TABLE = "a,b,c,d\n1,x,10,p\n2,y,20,q\n3,z,30,r\n4,w,40,s\n5,v,50,t\n";
+async function v41hPage({ text = V41H_TABLE, language, cell = [1, 1] } = {}) {
+  const page = await v410Page({ text, name: "t.csv", language });
+  withFakeDataCells(page);
+  page.evaluate(`showModule("dataSection"); selectDataCell(${cell[0]}, ${cell[1]})`);
+  return page;
+}
+// Ctrl / ⌘+V as the browser fires it: whether the browser's own paste was stopped.
+const v41hPaste = (page, text, more = {}) => {
+  let stopped = false;
+  page.fire("dataCellInput", "paste", { clipboardData: { getData: (type) => (type === "text/plain" ? text : "<table></table>") }, preventDefault() { stopped = true; }, ...more });
+  return stopped;
+};
+const v41hCopy = (page) => {
+  const out = { stopped: false, set: [] };
+  page.fire("dataCellInput", "copy", { clipboardData: { setData: (type, text) => out.set.push([type, text]) }, preventDefault() { out.stopped = true; } });
+  return out;
+};
+const v41hTable = (page) => v400Json(page, "getDataAreaRows().map((row) => state.fields.map((field) => row[field] ?? \"\"))");
+const v41hNotice = (page) => [htmlText(page, "dataEditNotice"), textOf(page, "dataEditMessage")];
+const v41hAnswer = (page, word) => page.fire("dataEditNotice", "click", { target: { closest: (selector) => (selector === "button[data-paste-ask]" ? { dataset: { pasteAsk: word } } : null) } });
+
+test("v4.1.0 ⑦ (spec 4): cells copied in Excel go right and down from the selected cell, one step of source paste without a rule; the cell stays selected, 撤销 takes it back", async () => {
+  const page = await v41hPage();
+  assert.equal(v41hPaste(page, "X1\t100\r\nX2\t200\r\nX3\t300\r\n"), true);
+  assert.deepEqual(v41hTable(page), [["1", "x", "10", "p"], ["2", "X1", "100", "q"], ["3", "X2", "200", "r"], ["4", "X3", "300", "s"], ["5", "v", "50", "t"]]);
+  assert.deepEqual(v400Json(page, "[state.editSteps.length, state.editSteps[0].source, state.editSteps[0].rule, state.editSteps[0].kind, state.dataCell, state.dataCellEdit]"), [1, "paste", null, "cells", { row: 1, col: 1 }, null]);
+  assert.deepEqual(v41hNotice(page), ["粘贴了 3 行 × 2 列（6 格） · 撤销", ""]);
+  page.fire("dataEditNotice", "click", { target: { closest: (selector) => (selector === "button[data-edit-undo]" ? { dataset: { editUndo: "true" } } : null) } });
+  assert.equal(page.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true);
+  // The page binds both on the input that is always in the selected cell.
+  assert.deepEqual(["paste", "copy"].map((type) => (page.listeners.get(page.elements.get("dataCellInput")) || []).filter(([kind]) => kind === type).length), [1, 1]);
+});
+
+test("v4.1.0 ⑦ (spec 4): what is past the table is not pasted and is said: rows, columns, both; in both languages", async () => {
+  const page = await v41hPage({ cell: [3, 2] });
+  v41hPaste(page, "1\t2\r\n3\t4\r\n5\t6\r\n");
+  assert.equal(v41hNotice(page)[0], "粘贴了 2 行 × 2 列（4 格）。超出表格的 1 行没有粘贴（这里不能加行）。 · 撤销");
+  assert.deepEqual(v41hTable(page).slice(3), [["4", "w", "1", "2"], ["5", "v", "3", "4"]]);
+  page.evaluate('undoTableStep(); selectDataCell(3, 2); setInterfaceLanguage("en")');
+  v41hPaste(page, "1\t2\r\n3\t4\r\n5\t6\r\n");
+  assert.equal(v41hNotice(page)[0], "Pasted 2 rows × 2 columns (4 cells). 1 row past the edge of the table was not pasted (rows cannot be added here). · Undo");
+  page.evaluate('setInterfaceLanguage("zh")');
+  assert.equal(v41hNotice(page)[0], "粘贴了 2 行 × 2 列（4 格）。超出表格的 1 行没有粘贴（这里不能加行）。 · 撤销");
+  page.evaluate("undoTableStep(); selectDataCell(0, 3)");
+  v41hPaste(page, "1\t2\t3\r\n");
+  assert.equal(v41hNotice(page)[0], "粘贴了 1 行 × 1 列（1 格）。超出表格的 2 列没有粘贴（这里不能加列）。 · 撤销");
+  page.evaluate("undoTableStep(); selectDataCell(4, 3)");
+  v41hPaste(page, "1\t2\r\n3\t4\r\n5\t6\r\n");
+  assert.equal(v41hNotice(page)[0], "粘贴了 1 行 × 1 列（1 格）。超出表格的 2 行、1 列没有粘贴（这里不能加行和列）。 · 撤销");
+  page.evaluate('setInterfaceLanguage("en")');
+  assert.equal(v41hNotice(page)[0], "Pasted 1 row × 1 column (1 cell). 2 rows and 1 column past the edge of the table were not pasted (rows and columns cannot be added here). · Undo");
+});
+
+test("v4.1.0 ⑦ (spec 4): a removed column is passed over and said; deleted rows are filled; column drafts refuse", async () => {
+  const page = await v41hPage();
+  page.evaluate('applyTableStep({ kind: "dropField", field: "c" }); applyTableStep({ kind: "deleteRows", rows: [2] }); selectDataCell(1, 1)');
+  v41hPaste(page, "A\tB\tC\r\nD\tE\tF\r\n");
+  assert.equal(v41hNotice(page)[0], "粘贴了 2 行 × 3 列（4 格）。落在去掉的列上的 2 格没有粘贴。 · 撤销");
+  assert.deepEqual(v41hTable(page).slice(1, 3), [["2", "A", "20", "C"], ["3", "D", "30", "F"]]);
+  assert.equal(page.evaluate("state.deletedRows.has(2)"), true);
+  const steps = () => page.evaluate("state.editPosition");
+  const before = steps();
+  // Nothing but the removed column: one cell says what typing there says, more say how many.
+  page.evaluate("selectDataCell(0, 2)");
+  v41hPaste(page, "only\r\n");
+  assert.deepEqual([steps(), textOf(page, "dataEditMessage")], [before, page.evaluate('formatDataCellDropped("c")')]);
+  v41hPaste(page, "one\r\ntwo\r\n");
+  assert.deepEqual([steps(), textOf(page, "dataEditMessage")], [before, "落在去掉的列上的 2 格没有粘贴。"]);
+  page.evaluate('state.fieldTypeDrafts["a"] = "category"; selectDataCell(0, 0)');
+  assert.equal(v41hPaste(page, "1\t2\r\n"), true);
+  assert.deepEqual([steps(), textOf(page, "dataEditMessage")], [before, "字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。"]);
+});
+
+test("v4.1.0 ⑦ (spec 4): one cell goes into the selected cell; quotes, commas, line breaks, blanks, an empty last column and a lone blank are read as Excel writes them", async () => {
+  const page = await v41hPage();
+  const cellNow = (row, col) => v41hTable(page)[row][col];
+  v41hPaste(page, "one\r\n");
+  assert.deepEqual([cellNow(1, 1), v41hNotice(page)[0], page.evaluate("state.editPosition")], ["one", "粘贴了 1 格 · 撤销", 1]);
+  v41hPaste(page, "\"a \"\"b\"\", c\nd\"\tz\r\n");
+  assert.deepEqual([cellNow(1, 1), cellNow(1, 2)], ["a \"b\", c\nd", "z"]);
+  // A blank in the middle, an empty last column.
+  v41hPaste(page, "1\t\t\r\n\t2\t\r\n");
+  assert.deepEqual(v41hTable(page).slice(1, 3), [["2", "1", "", ""], ["3", "", "2", ""]]);
+  assert.equal(v41hNotice(page)[0], "粘贴了 2 行 × 3 列（6 格） · 撤销");
+  // A blank cell copied in Excel is a lone line break: the cell is cleared.
+  page.evaluate("selectDataCell(0, 1)");
+  v41hPaste(page, "\r\n");
+  assert.equal(cellNow(0, 1), "");
+  // The same text: no step, and it is said.
+  const steps = page.evaluate("state.editPosition");
+  v41hPaste(page, "\r\n");
+  assert.deepEqual([page.evaluate("state.editPosition"), textOf(page, "dataEditMessage")], [steps, "粘贴的内容和原来一样，没有要改的格。"]);
+});
+
+test("v4.1.0 ⑦ (spec 4, appendix D 4): nothing is pasted from an empty clipboard, while an IME composes, or in the editor (the browser's own paste)", async () => {
+  const page = await v41hPage();
+  assert.equal(v41hPaste(page, ""), true, "the browser puts nothing in the input either");
+  page.fire("dataCellInput", "compositionstart");
+  assert.equal(v41hPaste(page, "x\ty\r\n"), false);
+  assert.equal(v41hCopy(page).stopped, false);
+  page.elements.get("dataCellInput").value = "";
+  page.fire("dataCellInput", "compositionend");
+  assert.equal(v41hPaste(page, "x\ty\r\n", { clipboardData: undefined }), false);
+  page.evaluate("startDataCellEdit(1, 1)");
+  assert.equal(v41hPaste(page, "x\ty\r\n"), false);
+  assert.deepEqual(v400Json(page, "[state.editPosition, Boolean(state.dataCellEdit)]"), [0, true]);
+  page.evaluate("state.dataCellEdit = null");
+  assert.equal(v41hPaste(page, "x\ty\r\n"), true);
+  assert.equal(page.evaluate("state.editPosition"), 1);
+  // Without a selected cell there is nowhere to paste.
+  page.evaluate("state.dataCell = null");
+  assert.equal(v41hPaste(page, "x\ty\r\n"), false);
+});
+
+test("v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C copies the selected cell's text as it is; pasted back it is one cell whatever breaks or tabs it has; a blank cell copies Excel's line break", async () => {
+  const page = await v41hPage({ text: "a,b\n\" 1,200 \nx\ty\",p\n,q\n\"\"\"z\"\"\",r\n", cell: [0, 0] });
+  assert.deepEqual(v41hCopy(page), { stopped: true, set: [["text/plain", " 1,200 \nx\ty"]] });
+  page.evaluate("selectDataCell(1, 1)");
+  // The clipboard of Windows gives the line break as \r\n.
+  v41hPaste(page, " 1,200 \r\nx\ty");
+  assert.deepEqual(v41hTable(page), [[" 1,200 \nx\ty", "p"], ["", " 1,200 \nx\ty"], ["\"z\"", "r"]]);
+  page.evaluate("undoTableStep(); selectDataCell(2, 0)");
+  assert.deepEqual(v41hCopy(page).set, [["text/plain", "\"z\""]]);
+  page.evaluate("selectDataCell(1, 1)");
+  v41hPaste(page, "\"z\"");
+  assert.equal(v41hTable(page)[1][1], "\"z\"");
+  page.evaluate("selectDataCell(1, 0)");
+  assert.deepEqual(v41hCopy(page).set, [["text/plain", "\r\n"]]);
+  // Copied elsewhere since: read as Excel writes it.
+  v41hPaste(page, "1\t2\r\n");
+  assert.deepEqual(v41hTable(page)[1], ["1", "2"]);
+  // Another file: the text copied before is no cell of it.
+  page.evaluate("resetEditState()");
+  assert.equal(page.evaluate("state.dataCellCopied"), null);
+});
+
+test("v4.1.0 ⑦: a formula error cell copies its error text", async () => {
+  const scope = await importStage3Fixture("en-formula-errors.xlsx");
+  withFakeDataCells(scope);
+  const [row, field, text] = v400Json(scope, 'state.rows.flatMap((row, index) => state.fields.filter((field) => ruleFormulaErrorOf(row, field)).map((field) => [index, field, ruleFormulaErrorOf(row, field)]))[0]');
+  put(scope.context, "__set", []);
+  scope.evaluate(`selectDataCell(${row}, state.fields.indexOf(${JSON.stringify(field)})); handleDataCellCopy({ clipboardData: { setData: (type, text) => __set.push(text) }, preventDefault() {} })`);
+  assert.match(text, /^#/);
+  assert.deepEqual(v400Json(scope, "__set"), [text]);
+});
+
+test("v4.1.0 ⑦ (spec 4, 6.3): more than 200,000 cells asks over the table first (确定, 不粘贴了, Esc), more than 3,000,000 is refused, by the one judgment", async () => {
+  const page = await v41hPage();
+  page.evaluate('judgeStepSize = (count) => (count > 5 ? "refuse" : count > 2 ? "ask" : "ok")');
+  v41hPaste(page, "1\t2\r\n3\t4\r\n");
+  assert.deepEqual([v41hNotice(page), page.evaluate("state.editPosition")], [["要粘贴 4 格，确定吗？ 确定 不粘贴了", ""], 0]);
+  page.evaluate('setInterfaceLanguage("en")');
+  assert.equal(v41hNotice(page)[0], "Paste 4 cells? Paste Do not paste");
+  page.evaluate('setInterfaceLanguage("zh")');
+  v41hAnswer(page, "no");
+  assert.deepEqual([v41hNotice(page)[0], isHidden(page, "dataEditNotice"), page.evaluate("state.editPosition")], ["", true, 0]);
+  v41hPaste(page, "1\t2\r\n3\t4\r\n");
+  page.fire("dataEditNotice", "keydown", { key: "Escape", preventDefault() {} });
+  assert.deepEqual([v41hNotice(page)[0], page.evaluate("state.editPosition")], ["", 0]);
+  v41hPaste(page, "1\t2\r\n3\t4\r\n");
+  v41hAnswer(page, "yes");
+  assert.deepEqual([v41hNotice(page)[0], page.evaluate("state.editPosition"), v41hTable(page)[2]], ["粘贴了 2 行 × 2 列（4 格） · 撤销", 1, ["3", "3", "4", "r"]]);
+  // A change made meanwhile takes the question away.
+  page.evaluate("selectDataCell(0, 0)");
+  v41hPaste(page, "1\t2\r\n3\t4\r\n");
+  page.evaluate("undoTableStep()");
+  assert.doesNotMatch(v41hNotice(page)[0], /确定/);
+  v41hAnswer(page, "yes");
+  assert.equal(page.evaluate("state.editPosition"), 0);
+  v41hPaste(page, "1\t2\t3\r\n3\t4\t5\r\n");
+  assert.deepEqual([page.evaluate("state.editPosition"), textOf(page, "dataEditMessage")], [0, "要改 6 格。一次最多改 300 万格。先去掉用不到的列，或者分几列做。"]);
+});

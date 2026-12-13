@@ -2670,6 +2670,94 @@ function handleDataCellInputKeydown(event) {
 }
 
 // What reached the input (typed, or what a composition ended with): the editor opens with it.
+// v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C on the selected cell copies its text as it is (a formula error its error text);
+// a blank cell copies the line break Excel writes for one. The text is kept: pasted back here it is one cell,
+// whatever line breaks or tabs it has.
+function handleDataCellCopy(event) {
+  const at = state.dataCell;
+  const row = at ? getDataAreaRows()[at.row] : null;
+  if (!row || state.dataCellEdit || state.dataCellComposing || !event.clipboardData) return false;
+  const field = state.fields[at.col];
+  const text = ruleFormulaErrorOf(row, field) || ruleCellText(row[field]);
+  state.dataCellCopied = text;
+  event.clipboardData.setData("text/plain", text || "\r\n");
+  event.preventDefault();
+  return true;
+}
+
+// v4.1.0 ⑦ (spec 4): Ctrl / ⌘+V on the selected cell: the cells copied in Excel or WPS go right and down from
+// it, one step (source paste, no rule). In the editor, and while an IME composes, the paste is the browser's.
+// An empty clipboard (or one without text) does nothing.
+function handleDataCellPaste(event) {
+  const at = state.dataCell;
+  if (!at || state.dataCellEdit || state.dataCellComposing || event.isComposing || !event.clipboardData) return false;
+  event.preventDefault();
+  const text = String(event.clipboardData.getData("text/plain") || "");
+  const lines = (value) => value.replace(/\r\n?/g, "\n");
+  const own = state.dataCellCopied;
+  const grid = own && lines(own) === lines(text) ? [[own]] : parseClipboardGrid(text);
+  if (grid.length) pasteDataCells(at.row, at.col, grid);
+  return true;
+}
+
+// Fills the grid from a cell: says why not, asks over 200,000 cells, or makes the step.
+function pasteDataCells(row, col, grid) {
+  setDataEditMessage("");
+  if (hasFieldConfigDraftChanges()) {
+    setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    return null;
+  }
+  const { cells, ...said } = buildPasteCells(row, state.fields[col], grid);
+  const paste = { ...said, count: cells.length, one: grid.length === 1 && grid[0].length === 1 };
+  if (!cells.length) {
+    const field = state.fields[col];
+    setDataEditMessage(() => (paste.one ? formatDataCellDropped(field) : formatDataPasteSkipped(paste.skipped)), "warning");
+    return null;
+  }
+  const size = judgeStepSize(cells.length);
+  if (size === "refuse") {
+    setDataEditMessage(() => formatStepSizeRefused(cells.length), "warning");
+    return null;
+  }
+  const ask = { row, col, cells, paste, version: state.dataVersion };
+  if (size === "ask") {
+    state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), ask };
+    renderDataEditNotice();
+    dom.dataEditNotice.querySelector?.("button[data-paste-ask]")?.focus?.();
+    return null;
+  }
+  return applyDataPaste(ask);
+}
+
+function applyDataPaste({ row, col, cells, paste }) {
+  const step = applyTableStep({ kind: "cells", source: "paste", cells });
+  selectDataCell(row, col);
+  if (!step) {
+    setDataEditMessage(() => (hasFieldConfigDraftChanges() ? formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT) : formatDataPasteSame(paste)), "warning");
+    return null;
+  }
+  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: cells.length, paste } };
+  renderDataEditNotice();
+  return step;
+}
+
+// 确定 or 不粘贴了 (Esc) of the question. A table changed meanwhile has taken the question away.
+function answerDataPaste(yes) {
+  const ask = state.dataEditNotice && state.dataEditNotice.ask;
+  if (!ask) return null;
+  state.dataEditNotice = { ...state.dataEditNotice, ask: null };
+  renderDataEditNotice();
+  if (yes && ask.version === state.dataVersion) return applyDataPaste(ask);
+  selectDataCell(ask.row, ask.col);
+  return null;
+}
+
+function handleDataEditNoticeKeydown(event) {
+  if (event.key !== "Escape" || isComposingKey(event) || !state.dataEditNotice || !state.dataEditNotice.ask) return;
+  event.preventDefault();
+  answerDataPaste(false);
+}
+
 function takeDataCellInput(text) {
   const at = state.dataCell;
   dom.dataCellInput.value = "";
@@ -2767,6 +2855,11 @@ function handleDataJumpStepPointerDown() {
 function renderDataEditNotice() {
   const notice = state.dataEditNotice;
   const parts = [];
+  // v4.1.0 ⑦: a paste over 200,000 cells asks here first.
+  if (notice && notice.ask) {
+    const [yes, no] = Lpick(DATA_PASTE_ASK_BUTTONS);
+    parts.push(`<span>${escapeHtml(formatDataPasteAsk(notice.ask.cells.length))}</span> <button type="button" class="secondary-button" data-paste-ask="yes">${escapeHtml(yes)}</button> <button type="button" class="secondary-button" data-paste-ask="no">${escapeHtml(no)}</button>`);
+  }
   // v4.1.0 ②a (spec 6.6): after deleting or restoring rows the sentence says so first (the stand-ins keep the file rows).
   const cause = notice && notice.cause ? { ...notice.cause, lines: notice.cause.rows.map((index) => getSourceRowNumber(state.rows[index])) } : null;
   // v4.1.0 ③ (R17): after the 一起改 panel's step, what it did, with 撤销 while it is the last step.
@@ -2774,7 +2867,7 @@ function renderDataEditNotice() {
     const last = state.editSteps[state.editPosition - 1];
     const undo = last && last.id === notice.done.step ? ` · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button>` : "";
     const left = notice.done.timeLeft ? ` · ${formatDataBatchTimeLeft(notice.done.timeLeft)}` : "";
-    const words = notice.done.tool ? formatDataToolDone(notice.done.tool, notice.done.count) : notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
+    const words = notice.done.paste ? formatDataPasted(notice.done.paste) : notice.done.tool ? formatDataToolDone(notice.done.tool, notice.done.count) : notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
     parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
@@ -2798,6 +2891,11 @@ function handleDataEditNoticeClick(event) {
   const undo = event.target.closest?.("button[data-edit-undo]");
   if (undo && undo.dataset && undo.dataset.editUndo) {
     moveDataStep(-1);
+    return;
+  }
+  const asked = event.target.closest?.("button[data-paste-ask]");
+  if (asked && asked.dataset && asked.dataset.pasteAsk) {
+    answerDataPaste(asked.dataset.pasteAsk === "yes");
     return;
   }
   const button = event.target.closest?.("button[data-exclusion-again]");

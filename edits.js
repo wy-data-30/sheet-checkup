@@ -32,6 +32,9 @@ function resetEditState() {
   state.excludedAgain = null;
   state.dataCell = null;
   state.dataCellEdit = null;
+  // v4.1.0 ⑦: the text of the cell copied last, and an IME composing on the selected cell.
+  state.dataCellCopied = null;
+  state.dataCellComposing = false;
   state.dataEditNotice = null;
   state.dataJumpStepTaken = false;
   // v4.1.0 ③: an import or another worksheet closes the 一起改 panel.
