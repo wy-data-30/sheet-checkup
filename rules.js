@@ -464,9 +464,10 @@ function buildBatchConversionRows(notes) {
 const BATCH_SCATTERED_TEXTS = 20;
 
 // 同一个值，写法不一样: per column one row for the ends, one for the cells of nothing but invisible
-// characters, one per group of the counted rows' writings (its main writing; a tie offers the tied ones,
-// the first to appear by default, R14).
-function buildBatchWritingRows(notes) {
+// characters, one per group of the counted rows' writings (to its main writing; its options are the group's
+// own writings, the suggested one first; a tie suggests the tied one that appears first, R14, tied: those).
+// A trim row keeps every cell trimming changes (ends); listBatchRowCells() leaves the other ticked rows theirs.
+function buildBatchWritingRows() {
   const rows = getCurrentTable().rows;
   return state.profiles.filter((profile) => isLookAlikeField(profile) && !state.droppedFields.has(profile.field)).flatMap((profile) => {
     const field = profile.field;
@@ -484,26 +485,32 @@ function buildBatchWritingRows(notes) {
     const groupRows = writings.groups.map((group) => {
       const main = lookAlikeMainText(group);
       const top = group.variants.filter((variant) => variant.count === group.variants[0].count).map((variant) => variant.text);
-      const options = main === null ? top.slice().sort((a, b) => (firstSeen.get(a) ?? Infinity) - (firstSeen.get(b) ?? Infinity)) : [main];
-      const to = options[0];
+      const tied = main === null ? top.slice().sort((a, b) => (firstSeen.get(a) ?? Infinity) - (firstSeen.get(b) ?? Infinity)) : [main];
+      const to = tied[0];
       const texts = group.variants.map((variant) => variant.text);
-      const pairs = texts.filter((text) => text !== to).map((text) => [text, to]);
-      const cells = batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }).filter((cell) => !invisibleKeys.has(cell.index));
-      return { id: `writings|${field}|${texts.join("\u0000")}`, type: "group", field, texts, options, count: cells.length, cells, to, checked: true, note: main === null ? "tie" : "" };
+      const options = [...tied, ...texts.filter((text) => !tied.includes(text))];
+      const cells = listBatchGroupCells(field, texts, to);
+      return { id: `writings|${field}|${texts.join("\u0000")}`, type: "group", field, texts, options, tied, count: cells.length, cells, to, checked: true, note: main === null ? "tie" : "" };
     }).filter((row) => row.count > 0);
     const groupKeys = new Set(groupRows.flatMap((row) => row.cells.map((cell) => cell.index)));
     const edges = trimOnly.filter((cell) => !groupKeys.has(cell.index));
-    if (edges.length) out.push({ id: `writings|${field}|trim`, type: "trim", field, count: edges.length, cells: edges, to: "", checked: true, note: "" });
+    if (trimOnly.length) out.push({ id: `writings|${field}|trim`, type: "trim", field, count: edges.length, cells: edges, ends: trim, to: "", checked: true, note: "" });
     if (invisible.length) out.push({ id: `writings|${field}|invisible`, type: "invisible", field, count: invisible.length, cells: invisible, to: "", checked: true, note: "" });
-    groupRows.forEach((row) => {
-      if (row.note === "tie") notes.push({ code: "tie", field, options: row.options, already: row.texts.length ? countWritingCells(rows, field, row.to) : 0 });
-      out.push(row);
-    });
-    return out;
+    return out.concat(groupRows);
   });
 }
 
-function countWritingCells(rows, field, text) {
+// The cells a group of writings changes with to as its one writing (a cell of nothing but invisible
+// characters has a row of its own).
+function listBatchGroupCells(field, texts, to) {
+  const rows = getCurrentTable().rows;
+  const pairs = texts.filter((text) => text !== to).map((text) => [text, to]);
+  return batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }).filter((cell) => rows[cell.index][field].replace(RULE_INVISIBLE, "").trim() !== "");
+}
+
+// The cells already in a writing (the ends aside): a tie's 另外 N 格已经是这种写法.
+function countWritingCells(field, text) {
+  const rows = getCurrentTable().rows;
   let count = 0;
   forEachRuleRow(rows, (index, row) => { if (typeof row[field] === "string" && row[field].trim() === text) count += 1; });
   return count;
@@ -527,11 +534,13 @@ function isRulePaddedMain(rows, field, mainKey, strategy) {
   return padded >= plain;
 }
 
-// 日期写法混用 (spec 2.2, V5): the main writing of the counted rows (as the card); one row per other style
-// (a main writing that cannot be written makes every style of the column a row, to YYYY-MM-DD), and one row
-// for the cells with a time (not ticked, R12). The time row is dropTime of the rule: it changes the timed
-// cells of the styles ticked (styles: the style of each of its cells); a style whose cells all have a time
-// keeps its row (0 cells, timedOnly), so ticking the time row reaches them.
+// 日期写法混用 (spec 2.2, V5): the main writing of the counted rows (as the card); one row per other style.
+// A main writing that cannot be written makes every date of the column YYYY-MM-DD, the main writing's too, in
+// one row (type "allDates", appendix D 12-12: a style of it left unticked would stay the column's main writing
+// and put the dates changed on the card). One more row for the cells with a time (not ticked, R12): it is
+// dropTime of the rule, so it changes the timed cells of the styles ticked (styles: the style of each of its
+// cells). A row whose cells all have a time stays (0 cells, timedOnly), so ticking the time row reaches them.
+// from: the styles a row stands for; sample: a text of it now and after.
 function buildBatchDateRows(notes, kept) {
   const rows = getCurrentTable().rows;
   return qualityOf("dateStyles").filter((entry) => !state.droppedFields.has(entry.field)).flatMap((entry) => {
@@ -546,15 +555,20 @@ function buildBatchDateRows(notes, kept) {
       if (style) styles.add(style);
     });
     const from = [...styles].filter((style) => !writable || style !== entry.mainKey);
-    if (!writable) notes.push({ code: "allIso", field, mainKey: entry.mainKey, sample: entry.styles[0].sample });
-    const out = from.map((style) => {
-      const result = computeRuleDates({ field, from: [style], to, pad, dropTime: false }, rows);
+    const mainSample = entry.styles[0].sample;
+    const isoSample = writable ? "" : formatIsoDate(toDate(mainSample, strategy));
+    if (!writable) notes.push({ code: "allIso", field, mainKey: entry.mainKey, sample: mainSample, after: isoSample });
+    const makeRow = (type, styleKeys) => {
+      const result = computeRuleDates({ field, from: styleKeys, to, pad, dropTime: false }, rows);
       result.kept.filter((cell) => cell.reason !== "time").forEach((cell) => kept.push(cell));
       const cells = result.changed.map(({ index }) => ({ index, field }));
-      return { id: `dates|${field}|${style}`, type: "style", field, style, count: cells.length, cells, to, pad, checked: true, note: "" };
-    });
+      const sample = type === "allDates" ? { before: mainSample, after: isoSample } : cells.length ? { before: ruleCellText(rows[cells[0].index][field]), after: result.changed[0].value } : null;
+      return { id: `dates|${field}|${type === "allDates" ? "all" : styleKeys[0]}`, type, field, from: styleKeys, count: cells.length, cells, sample, to, pad, checked: true, note: "" };
+    };
+    const out = writable ? from.map((style) => ({ ...makeRow("style", [style]), style })) : [makeRow("allDates", from)];
     const timed = [];
     const timedStyles = [];
+    const timedAfter = [];
     const withTimes = computeRuleDates({ field, from, to, pad, dropTime: true }, rows);
     // A timed cell that would not read back (or is written so already) is kept for that reason.
     withTimes.kept.forEach((cell) => kept.push(cell));
@@ -563,13 +577,18 @@ function buildBatchDateRows(notes, kept) {
       if (style === DATE_STYLE_EXCEL_CELL || !dateTextHasTime(ruleCellText(rows[cell.index][field]).trim())) return;
       timed.push({ index: cell.index, field });
       timedStyles.push(style);
+      timedAfter.push(cell.value);
     });
-    if (timed.length) out.push({ id: `dates|${field}|time`, type: "time", field, count: timed.length, cells: timed, styles: timedStyles, to, pad, checked: false, note: "time" });
-    const withTime = new Set(timedStyles);
+    const timedSample = (at) => ({ before: ruleCellText(rows[timed[at].index][field]), after: timedAfter[at] });
+    if (timed.length) out.push({ id: `dates|${field}|time`, type: "time", field, count: timed.length, cells: timed, styles: timedStyles, sample: timedSample(0), to, pad, checked: false, note: "time" });
     return out.filter((row) => {
       if (row.count > 0) return true;
-      if (row.type !== "style" || !withTime.has(row.style)) return false;
+      const at = timedStyles.findIndex((style) => row.from.includes(style));
+      if (at < 0) return false;
       row.timedOnly = true;
+      row.note = "timedOnly";
+      row.first = timed[at].index;
+      if (!row.sample) row.sample = timedSample(at);
       return true;
     });
   });
@@ -584,7 +603,7 @@ function buildBatchPanel(kind) {
     case "placeholder": rows = buildBatchPlaceholderRows(); break;
     case "formulaError": rows = buildBatchFormulaErrorRows(); break;
     case "conversion": rows = buildBatchConversionRows(notes); break;
-    case "lookAlike": rows = buildBatchWritingRows(notes); break;
+    case "lookAlike": rows = buildBatchWritingRows(); break;
     case "dateStyle": rows = buildBatchDateRows(notes, kept); break;
     case "duplicateRows": {
       const deleted = computeSingleRule({ v: RULE_VERSION, kind: "deleteRepeated" }).rows;
@@ -602,7 +621,14 @@ function buildBatchPanel(kind) {
       return null;
   }
   // v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column, so none is left to explain here.
-  return { kind, rows, notes, kept };
+  return { kind, rows: sortBatchRows(rows), notes, kept };
+}
+
+// v4.1.0 ④: the order of every panel's rows, whatever the column: ticked by default first, then by cells,
+// then the first to appear in the file (the same row: the column on the left first).
+function sortBatchRows(rows) {
+  const first = (row) => (row.cells.length ? row.cells[0].index : row.first);
+  return rows.sort((a, b) => Number(b.checked) - Number(a.checked) || b.count - a.count || first(a) - first(b) || state.fields.indexOf(a.field) - state.fields.indexOf(b.field));
 }
 
 // The rule of a panel with its ticks and its "改成" (choices: id → { checked, to }; a row not in it keeps
@@ -611,7 +637,7 @@ function buildBatchRule(panel, choices = {}) {
   const pick = (row) => {
     const choice = choices[row.id] || {};
     const to = choice.to === undefined ? row.to : String(choice.to);
-    return { checked: choice.checked === undefined ? row.checked : Boolean(choice.checked), to: row.type === "group" && !row.options.includes(to) ? row.to : to };
+    return { checked: choice.checked === undefined ? row.checked : Boolean(choice.checked), to: row.type === "group" ? getBatchGroupTo(row, choices) : to };
   };
   const ticked = panel.rows.map((row) => ({ row, ...pick(row) })).filter((item) => item.checked);
   if (!ticked.length) return null;
@@ -644,9 +670,9 @@ function buildBatchRule(panel, choices = {}) {
         break;
       case "dateStyle": {
         // The time row adds no style: it takes the time off the cells of the styles ticked.
-        const styles = items.filter((item) => item.row.type === "style");
+        const styles = items.filter((item) => item.row.from);
         if (!styles.length) break;
-        rules.push({ v, kind: "dates", field, from: styles.map((item) => item.row.style), to: styles[0].row.to, pad: styles[0].row.pad, dropTime: items.some((item) => item.row.type === "time") });
+        rules.push({ v, kind: "dates", field, from: styles.flatMap((item) => item.row.from), to: styles[0].row.to, pad: styles[0].row.pad, dropTime: items.some((item) => item.row.type === "time") });
         break;
       }
       case "duplicateRows":
@@ -674,11 +700,33 @@ function isBatchRowTicked(row, choices = {}) {
 function listBatchTickedStyles(panel, choices = {}) {
   const out = new Map();
   panel.rows.forEach((row) => {
-    if (row.type !== "style" || !isBatchRowTicked(row, choices)) return;
+    if (!row.from || !isBatchRowTicked(row, choices)) return;
     if (!out.has(row.field)) out.set(row.field, new Set());
-    out.get(row.field).add(row.style);
+    row.from.forEach((style) => out.get(row.field).add(style));
   });
   return out;
+}
+
+// The writing a group's row changes to with these choices: one of its own, else the suggested one.
+function getBatchGroupTo(row, choices = {}) {
+  const to = (choices[row.id] || {}).to;
+  return to !== undefined && row.options.includes(String(to)) ? String(to) : row.to;
+}
+
+// The cells a panel row changes (ticked) with these choices: a group's by the writing chosen; the ends but
+// the cells a ticked group, or the ticked invisible row, of the column changes (a cell is one change, spec 6.1).
+function listBatchRowCells(panel, row, choices = {}) {
+  if (row.type === "group") {
+    const to = getBatchGroupTo(row, choices);
+    return to === row.to ? row.cells : listBatchGroupCells(row.field, row.texts, to);
+  }
+  if (row.type !== "trim") return row.cells;
+  const taken = new Set();
+  panel.rows.forEach((other) => {
+    if (other.type === "trim" || other.field !== row.field || !isBatchRowTicked(other, choices)) return;
+    listBatchRowCells(panel, other, choices).forEach((cell) => taken.add(cell.index));
+  });
+  return row.ends.filter((cell) => !taken.has(cell.index));
 }
 
 // The cells the ticks change (the "改这 N 格" of the panel): the rows ticked, the time row only on the styles
@@ -686,7 +734,7 @@ function listBatchTickedStyles(panel, choices = {}) {
 function countBatchChoice(panel, choices = {}) {
   const styles = listBatchTickedStyles(panel, choices);
   return panel.rows.filter((row) => isBatchRowTicked(row, choices)).reduce((sum, row) => {
-    if (row.type !== "time") return sum + row.count;
+    if (row.type !== "time") return sum + listBatchRowCells(panel, row, choices).length;
     const ticked = styles.get(row.field) || new Set();
     return sum + row.styles.filter((style) => ticked.has(style)).length;
   }, 0);
@@ -701,15 +749,16 @@ function listBatchExplained(panel, choices = {}) {
   const rows = getCurrentTable().rows;
   const styles = listBatchTickedStyles(panel, choices);
   panel.rows.forEach((row) => {
-    const choice = choices[row.id] || {};
     const checked = isBatchRowTicked(row, choices);
     if (!checked) {
-      row.cells.forEach((cell) => out.push({ index: cell.index, field: cell.field, reason: row.note || "unticked" }));
+      // An unticked group stays whole, whatever writing was chosen before it was unticked: its own cells.
+      const cells = row.type === "group" ? row.cells : listBatchRowCells(panel, row, choices);
+      cells.forEach((cell) => out.push({ index: cell.index, field: cell.field, reason: row.note || "unticked" }));
       // A group of writings left unticked: its cells already in one of its writings stay too (a tie puts
       // those of every writing on the card).
       if (row.type === "group") {
-        const listed = new Set(row.cells.map((cell) => cell.index));
-        const options = new Set(row.options);
+        const listed = new Set(cells.map((cell) => cell.index));
+        const options = new Set(row.tied);
         forEachRuleRow(rows, (index, line) => {
           const value = line[row.field];
           if (!listed.has(index) && typeof value === "string" && options.has(value.trim())) out.push({ index, field: row.field, reason: row.note || "unticked" });
@@ -723,7 +772,7 @@ function listBatchExplained(panel, choices = {}) {
       return;
     }
     if (row.type !== "group") return;
-    const to = choice.to !== undefined && row.options.includes(String(choice.to)) ? String(choice.to) : row.to;
+    const to = getBatchGroupTo(row, choices);
     forEachRuleRow(rows, (index, line) => {
       const value = line[row.field];
       if (typeof value === "string" && value.trim() === to) out.push({ index, field: row.field, reason: "already" });

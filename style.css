@@ -2542,6 +2542,7 @@ body.has-results .app-sidebar {
 }
 
 .data-batch-table-wrap {
+  container-type: inline-size;
   max-width: 100%;
   overflow-x: auto;
 }
@@ -2577,9 +2578,90 @@ body.has-results .app-sidebar {
   white-space: normal;
 }
 
-.data-batch-table input[type="text"] {
+.data-batch-table input[type="text"],
+.data-batch-table select {
   width: 10em;
   min-height: 28px;
+}
+
+/* v4.1.0 ④: a narrow panel (a phone): the tick, the writing (under its column's name), the cells and 改成
+   share the first line, 在哪些行 goes under the writing; nothing is scrolled sideways to reach 改成. */
+@container (max-width: 639px) {
+  .data-batch-table,
+  .data-batch-table thead,
+  .data-batch-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .data-batch-table tr {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) minmax(32px, auto) 116px;
+    grid-template-areas:
+      "check field count to"
+      "check written count to"
+      "check lines lines lines";
+    column-gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .data-batch-table th,
+  .data-batch-table td {
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  /* The heads of the column's name and 在哪些行 stay for a screen reader only. */
+  .data-batch-table th:nth-child(2),
+  .data-batch-table th:nth-child(6) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-batch-table :is(th, td):nth-child(1) {
+    grid-area: check;
+  }
+
+  .data-batch-table :is(th, td):nth-child(2) {
+    grid-area: field;
+  }
+
+  .data-batch-table :is(th, td):nth-child(3) {
+    grid-area: written;
+  }
+
+  .data-batch-table :is(th, td):nth-child(4) {
+    grid-area: count;
+    align-self: center;
+  }
+
+  .data-batch-table :is(th, td):nth-child(5) {
+    grid-area: to;
+    align-self: center;
+  }
+
+  .data-batch-table :is(th, td):nth-child(6) {
+    grid-area: lines;
+  }
+
+  .data-batch-table td:nth-child(2) {
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .data-batch-table input[type="text"],
+  .data-batch-table select {
+    width: 100%;
+  }
 }
 
 .data-batch-more {

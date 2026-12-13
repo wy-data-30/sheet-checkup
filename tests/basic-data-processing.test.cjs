@@ -13858,30 +13858,30 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
     ["suspectedTotal", 1, 0, "44 合计 | 800 | 123440", "它被当成了一条普通数据，总和与平均值会偏大", "exclude", "这一行不计入分析"],
     ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "这两行内容完全相同", "exclude", "多出来的 1 行不计入分析"],
     ["placeholder", 2, 0, "16 — | 29 N/A", "「—」、N/A 常用来表示这一格是空的。第 29 行的 N/A 现在认不出是数字，确认后按空值算", "batch", "一起改…"],
-    ["dateStyle", 5, 0, "2025/2/18 | 2025年4月16日", "第 12、19、25、36、39 行。其余 36 行写成 2025-01-03 这样", "standardize", "导出写法统一的表"],
-    ["lookAlike", 2, 0, "10 华南␣ | 32 华东␣", "「地区」后面多了空格，分组和 VLOOKUP 可能对不上", "standardize", "导出写法统一的表"]
+    ["dateStyle", 5, 0, "2025/2/18 | 2025年4月16日", "第 12、19、25、36、39 行。其余 36 行写成 2025-01-03 这样", "batch", "一起改…"],
+    ["lookAlike", 2, 0, "10 华南␣ | 32 华东␣", "「地区」后面多了空格，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
   ]);
   assert.deepEqual(checkupCards(await sampleOrdersEn()), [
     ["suspectedTotal", 1, 0, "44 Total | 800 | 123440", "It counts as an ordinary row, so sums and averages come out too high", "exclude", "Exclude this row"],
     ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "These two rows are exactly the same", "exclude", "Exclude the 1 extra row"],
     ["placeholder", 2, 0, "16 — | 29 N/A", "“—”, N/A usually mean the cell is blank. N/A in row 29 cannot be read as a number yet; once confirmed it counts as blank", "batch", "Fix all…"],
-    ["dateStyle", 5, 0, "02/18/2025 | Apr 16, 2025", "Rows 12, 19, 25, 36, 39. The other 36 rows look like 2025-01-03", "standardize", "Export the standardized table"],
-    ["lookAlike", 4, 0, "10 South␣ | 32 East␣", "“Region” mixes upper and lower case, like “east”; “Sales rep” has extra spaces at the start, so groups and VLOOKUP may not match", "view", "Fix one by one"]
+    ["dateStyle", 5, 0, "02/18/2025 | Apr 16, 2025", "Rows 12, 19, 25, 36, 39. The other 36 rows look like 2025-01-03", "batch", "Fix all…"],
+    ["lookAlike", 4, 0, "10 South␣ | 32 East␣", "“Region” mixes upper and lower case, like “east”; “Sales rep” has extra spaces at the start, so groups and VLOOKUP may not match", "batch", "Fix all…"]
   ]);
   assert.deepEqual(checkupCards(await importCheckupFixture("messy.csv")), [
     ["duplicateRows", 24, 2, "2 A20269 | 22 A20206", "12 组内容完全相同的行：第 2、22、42、46 行等", "exclude", "多出来的 12 行不计入分析"],
     ["conversion", 22, 4, "24 约300 | 26 约300", "「金额」有 14 格读不成数字，像“约300”，没有算进统计；「日期」还有 8 格", "batch", "一起改…"],
     ["placeholder", 9, 0, "30 N/A | 61 N/A", "N/A 常用来表示这一格是空的。第 30、61、122、128 行等的 N/A 现在认不出是数字，确认后按空值算", "batch", "一起改…"],
-    ["dateStyle", 9, 0, "2025/08/22", "第 13、54、81、88、138 行等。其余 276 行写成 2025-07-04 这样", "standardize", "导出写法统一的表"],
-    ["lookAlike", 15, 7, "11 东城店␣ | 38 海淀店␣", "「门店」后面多了空格，分组和 VLOOKUP 可能对不上", "standardize", "导出写法统一的表"],
+    ["dateStyle", 9, 0, "2025/08/22", "第 13、54、81、88、138 行等。其余 276 行写成 2025-07-04 这样", "batch", "一起改…"],
+    ["lookAlike", 15, 7, "11 东城店␣ | 38 海淀店␣", "「门店」后面多了空格，分组和 VLOOKUP 可能对不上", "batch", "一起改…"],
     ["parseWarnings", 1, 1, "299 只有 3 列", "这一行的列数少于表头（表头有 7 列），缺少的格按空值处理", "view", "去看这一行"]
   ]);
   assert.deepEqual(checkupCards(await importCheckupFixture("messy-en.csv", "en")), [
     ["duplicateRows", 24, 2, "6 A20197 | 34 A20032", "12 groups of identical rows: rows 6, 34, 46, 49 and more", "exclude", "Exclude the 12 extra rows"],
     ["conversion", 24, 6, "17 approx 300 | 49 approx 300", "16 cells in “Amount” cannot be read as numbers, like “approx 300”, so statistics leave them out; 8 more in “Date”", "batch", "Fix all…"],
     ["placeholder", 10, 0, "2 N/A | 23 N/A", "N/A usually means the cell is blank. N/A in rows 2, 23, 59, 89 and more cannot be read as a number yet; once confirmed it counts as blank", "batch", "Fix all…"],
-    ["dateStyle", 10, 0, "11/19/2025", "Rows 5, 41, 82, 109, 118 and more. The other 275 rows look like 2025-06-05", "standardize", "Export the standardized table"],
-    ["lookAlike", 13, 5, "3 Riverside␣ | 39 mall", "“Store” mixes upper and lower case, like “airport”, so groups and VLOOKUP may not match", "view", "Fix one by one"],
+    ["dateStyle", 10, 0, "11/19/2025", "Rows 5, 41, 82, 109, 118 and more. The other 275 rows look like 2025-06-05", "batch", "Fix all…"],
+    ["lookAlike", 13, 5, "3 Riverside␣ | 39 mall", "“Store” mixes upper and lower case, like “airport”, so groups and VLOOKUP may not match", "batch", "Fix all…"],
     ["parseWarnings", 1, 1, "299 3 columns only", "This row has fewer columns than the header (7); the missing cells count as blank", "view", "View this row"]
   ]);
   assert.deepEqual(checkupCards(await importStage3Fixture("公式错误.xlsx")), [
@@ -13894,11 +13894,11 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
   assert.deepEqual(checkupCards(await importStage3Fixture("写法不一致.csv")), [
     ["conversion", 1, 0, "15 待定", "「下单日期」有 1 格读不成日期，像“待定”，没有算进统计", "batch", "一起改…"],
     ["placeholder", 3, 2, "11 N/A | 12 N/A", "N/A、n/a 常用来表示这一格是空的。确认后按空值算", "batch", "一起改…"],
-    ["dateStyle", 6, 5, "2024/03/07 | 2024年3月9日", "第 4、8、9、11、13 行等。其余 16 行写成 2024-03-01 这样", "standardize", "导出写法统一的表"],
-    ["lookAlike", 10, 3, "2 SKU-001 | 3 sku-001", "「商品编号」大小写不一（如「sku-001」）；「区域」有看不见的字符；还有 1 列有类似情况，分组和 VLOOKUP 可能对不上", "view", "逐个改"]
+    ["dateStyle", 6, 5, "2024/03/07 | 2024年3月9日", "第 4、8、9、11、13 行等。其余 16 行写成 2024-03-01 这样", "batch", "一起改…"],
+    ["lookAlike", 10, 3, "2 SKU-001 | 3 sku-001", "「商品编号」大小写不一（如「sku-001」）；「区域」有看不见的字符；还有 1 列有类似情况，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
   ]);
   assert.deepEqual(checkupCards(await importStage3Fixture("en-issues.csv", "en")), [
-    ["lookAlike", 3, 0, "4 sales | 7 Sales[zero-width character]", "“Team” mixes upper and lower case, like “sales”; “Note” has cells of only invisible characters, so groups and VLOOKUP may not match", "view", "Fix one by one"],
+    ["lookAlike", 3, 0, "4 sales | 7 Sales[zero-width character]", "“Team” mixes upper and lower case, like “sales”; “Note” has cells of only invisible characters, so groups and VLOOKUP may not match", "batch", "Fix all…"],
     ["parseWarnings", 2, 0, "13 5 columns only", "2 rows have reading issues; each has its note when you view it", "view", "View one by one"]
   ]);
 });
@@ -13939,10 +13939,11 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   orders.evaluate("confirmAllCommonPlaceholders()");
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(state.placeholders.filter((entry) => entry.confirmed).map((entry) => [entry.field, entry.key]))")), [["金额", "N/A"], ["销售代表", "—"]]);
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 8);
-  // The standardized table: the export module and its check.
-  checkupClick(orders, { checkupAction: "standardize", checkupKind: "dateStyle" });
-  assert.equal(orders.context.document.body.dataset.module, "exportSection");
-  assert.equal(orders.evaluate("state.standardizedExport !== null"), true);
+  // v4.1.0 ④: the dates' 一起改… opens its panel in the 数据 module; the standardized table's check is not run.
+  checkupClick(orders, { checkupAction: "batch", checkupKind: "dateStyle" });
+  assert.equal(orders.context.document.body.dataset.module, "dataSection");
+  assert.equal(orders.evaluate("state.dataBatch.kind"), "dateStyle");
+  assert.equal(orders.evaluate("state.standardizedExport"), null);
   // script.js binds the bar and the cards to the one handler.
   const script = repoFile("script.js");
   assert.match(script, /dom\.checkupBar\.addEventListener\("click", handleCheckupClick\);\r?\ndom\.checkupCards\.addEventListener\("click", handleCheckupClick\);/);
@@ -14521,17 +14522,22 @@ test("v3.4.0 R9: with drafts waiting, the first screen's refusals are written on
   orders.evaluate("confirmAllCommonPlaceholders()");
   assert.equal(textOf(orders, "placeholderMessage"), "字段配置有未应用的修改。请先点击“应用字段配置”，再处理像是空值的写法。");
   assert.equal(textOf(orders, "checkupToastText"), "字段配置有未应用的修改，请先应用配置后再导出。");
-  // 导出写法统一的表 with the gate closed: the export module, its gate's sentence, the focus on it.
-  orders.evaluate("globalThis.__focused = []; dom.standardizedExportGate.focus = () => __focused.push('gate');");
+  // v4.1.0 ④: the dates' card opens the 一起改 panel, so it is refused as the placeholder card is; the standardized
+  // table's check (the export module's own button) keeps its gate's sentence.
   cardClick(orders, "dateStyle");
-  assert.equal(orders.context.document.body.dataset.module, "exportSection");
+  assert.deepEqual(toastOf(orders), ["字段配置有未应用的修改。请先点击“应用字段配置”，再改数据。", "warning", false]);
+  assert.equal(orders.evaluate("state.dataBatch"), null);
+  assert.equal(orders.context.document.body.dataset.module, "overviewSection");
+  orders.evaluate("checkStandardizedExport()");
+  assert.equal(orders.evaluate("state.standardizedExport"), null);
   assert.notEqual(textOf(orders, "standardizedExportGate"), "");
-  assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__focused)")), ["gate"]);
   // Without drafts the report is exported as before, and the check runs.
   orders.evaluate("restoreAutomaticFieldTypes()");
   orders.evaluate('showModule("overviewSection"); exportCheckupReport()');
   assert.equal(orders.evaluate("__reports"), 1);
   cardClick(orders, "dateStyle");
+  assert.equal(orders.evaluate("state.dataBatch.kind"), "dateStyle");
+  orders.evaluate("checkStandardizedExport()");
   assert.notEqual(orders.evaluate("state.standardizedExport"), null);
   assert.equal(textOf(orders, "standardizedExportGate"), "");
 });
@@ -14927,9 +14933,10 @@ const withoutV410Rows = (html) => html
 // v4.1.0 ③: the right button of the placeholder, conversion and formula error cards. Before ③ the placeholder
 // card had 按空值处理（N 处） there and the other two a 逐个改 as their only button; now all three have 逐个改
 // on the left and 一起改… on the right. Each is one token with the left button's words, on both sides.
+// v4.1.0 ④: the same for the date and writing cards (before, 导出写法统一的表 there, or a writing card's 逐个改 alone).
 const withoutV410BatchButtons = (html) => html
-  .replace(/<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="(placeholder|conversion|formulaError)" aria-label="[^"<>]+">([^<]*)<\/button><button class="checkup-action" type="button" data-checkup-action="(?:batch|treat)" data-checkup-kind="\1"[^>]*>[^<]*<\/button><\/div>/g, "‹A:$1:$2›")
-  .replace(/<button class="checkup-action" type="button" data-checkup-action="view" data-checkup-kind="(conversion|formulaError)" aria-label="[^"<>]+">([^<]*)<\/button>/g, "‹A:$1:$2›");
+  .replace(/<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="(placeholder|conversion|formulaError|dateStyle|lookAlike)" aria-label="[^"<>]+">([^<]*)<\/button><button class="checkup-action" type="button" data-checkup-action="(?:batch|treat|standardize)" data-checkup-kind="\1"[^>]*>[^<]*<\/button><\/div>/g, "‹A:$1:$2›")
+  .replace(/<button class="checkup-action" type="button" data-checkup-action="view" data-checkup-kind="(conversion|formulaError|lookAlike)" aria-label="[^"<>]+">([^<]*)<\/button>/g, "‹A:$1:$2›");
 
 const withoutCardEntries = (html) => html
   .replace(/<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="[A-Za-z]+" data-checkup-sample="\d" aria-label="(?:在数据里看第 ([\d,]+) 行|Show row ([\d,]+) in the data)">([\d,]+)<\/button>/g, (all, zh, en, line) => ((zh || en) === line ? `<span class="checkup-sample-line">${line}</span>` : all))
@@ -14956,6 +14963,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // v4.1.0 ③: and the right button of the placeholder, conversion and formula error cards is one token
   // (withoutV410BatchButtons()); the two import values are 5f7d972's computed the same way, and the new
   // code gives the same six values (the other four did not change: no such card after treating or retyping).
+  // v4.1.0 ④: the date and writing cards' right button too: all six last values are 2fb8912's computed the same
+  // way, and the new code gives the same.
   const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
   const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
   // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
@@ -14992,12 +15001,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? ["共 ", " 行", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "导出改动清单（0 条）"]
     : ["", " rows", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", "Export the change list (0 lines)"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "38c2cf2b74a5bd24d863195e1bbfd27cd131395fdda7473c6726a1737692ea09"],
-    ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "295b158334241bdb2f50b1cc17016d8c39c7140c470e65ecdff790729f8741f9"],
-    ["examples/sample-orders.csv", "retyped", "cb437c746a97b9b2f203f58839cd0047fed2183200ddd3dea378f9d577df9e34", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "f85b2074c6de62d729ed5b55c4d05314e85b2a765785d2da6a0c839322881a2c"],
-    ["examples/sample-orders-en.csv", "import", "5f11d66a6cc8164b2e876b3fbbc5e72df65ba803a4c29dd381c40545dea9fffd", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "c494aec48ddcd91eb09fba798d43c518df3ad57a6d07e6dca89cbe2b288a32e0"],
-    ["examples/sample-orders-en.csv", "treated", "a2ffed58f14959ede72e364e75c54f1dbde8a13c27eda9f05d99a55c515c3789", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "20d1e291d88ad38116c71cb3425274794060189dfde66bb17ecae1e092c50d2c"],
-    ["examples/sample-orders-en.csv", "retyped", "940f165c310dc73833a882a82684105667433f069e8bbe870ed66989e22c06a6", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "e1fb4c04f8b00f7a142c5865cca556fb5618bb8c769b266ab7c7f9af8b4d9854"]
+    ["examples/sample-orders.csv", "import", "db6498ebc114d7d24398bbbfb572c62a27045baa6f20d6bfd92845aa08f12bbb", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "6790225f5a8c237f2fddcd196330920ca4463cbb588f235f888850e325d63173"],
+    ["examples/sample-orders.csv", "treated", "2145100b5b2191ac5e8142dafbe876e57f9ff33861e29b9948cbbc6a69d6f47d", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "7148155548c6bb5ffc2d7ac9101931d5858e1dbc25a98fa54f06d5991902bfac"],
+    ["examples/sample-orders.csv", "retyped", "cb437c746a97b9b2f203f58839cd0047fed2183200ddd3dea378f9d577df9e34", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "3c8da854faa4b1aa58b2bb0c2310a1ae168769519fdf7f11e318584a890f8d0d"],
+    ["examples/sample-orders-en.csv", "import", "5f11d66a6cc8164b2e876b3fbbc5e72df65ba803a4c29dd381c40545dea9fffd", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "4767762c5accefff9fbb9e18902cea9eae27091792373187558f88fa55892595"],
+    ["examples/sample-orders-en.csv", "treated", "a2ffed58f14959ede72e364e75c54f1dbde8a13c27eda9f05d99a55c515c3789", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "42b16e3b7bf9dceb250fb85bed7a46d7f1e3facf2abc22658014ebf1ca93daaa"],
+    ["examples/sample-orders-en.csv", "retyped", "940f165c310dc73833a882a82684105667433f069e8bbe870ed66989e22c06a6", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "d98b9432bc680a376d8e890fafd3ce8fadecf9988fbd94906373241679169a51"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -15651,11 +15660,13 @@ test("v3.4.1 checkup: 查看这 N 行 counts only the rows the viewer lists", as
   let checked = 0;
   for (const scope of [await importCheckupFixture("messy.csv"), await importCheckupFixture("messy-en.csv", "en")]) {
     scope.evaluate('setRowExclusion("duplicateRows", true)');
-    const cards = JSON.parse(scope.evaluate('JSON.stringify(state.checkupCards.filter((card) => card.action.type === "view" && card.action.view.mode === "rows").map((card) => [card.kind, card.action.view.count, new Set(listProblemRows(card.action.category).items.map((item) => item.index)).size]))'));
+    // v4.1.0 ④: the writing card's right button is 一起改…; its view is what checkupViewAction() gives.
+    const cards = JSON.parse(scope.evaluate('JSON.stringify(state.checkupCards.filter((card) => ["lookAlike", "parseWarnings"].includes(card.kind)).map((card) => [card.kind, checkupViewAction(card.kind, state.checkupSummary.kinds.find((item) => item.kind === card.kind).cells, card.rows)]).filter(([, action]) => action.view.mode === "rows").map(([kind, action]) => [kind, action.view.count, new Set(listProblemRows(action.category).items.map((item) => item.index)).size]))'));
     cards.forEach(([kind, count, listed]) => assert.equal(count, listed, kind));
     checked += cards.length;
   }
-  assert.equal(checked, 3);
+  // Two of each kind (before ④ the writing card of messy.csv, with edge spaces alone, had no such button and was not counted: 3).
+  assert.equal(checked, 4);
 });
 
 // T12: 「sales」 is written 3 times in the file (one row twice more) and 「Sales」 twice, so the whole
@@ -16667,7 +16678,7 @@ test("v3.5.0 entries: every card opens the data area with its own places: 查看
       scope.evaluate("closeDataJump(); showModule('overviewSection')");
     }
   }
-  assert.deepEqual([...seen].map(([kind, types]) => [kind, [...types].sort()]).sort(), [["conversion", ["batch"]], ["dateStyle", ["standardize"]], ["duplicateRows", ["exclude"]], ["formulaError", ["batch"]], ["lookAlike", ["standardize", "view"]], ["parseWarnings", ["view"]], ["placeholder", ["batch"]], ["suspectedTotal", ["exclude"]]]);
+  assert.deepEqual([...seen].map(([kind, types]) => [kind, [...types].sort()]).sort(), [["conversion", ["batch"]], ["dateStyle", ["batch"]], ["duplicateRows", ["exclude"]], ["formulaError", ["batch"]], ["lookAlike", ["batch"]], ["parseWarnings", ["view"]], ["placeholder", ["batch"]], ["suspectedTotal", ["exclude"]]]);
   const en = await sampleOrdersEn();
   assert.match(cardHtml(en, "duplicateRows"), /<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="duplicateRows" aria-label="Fix one by one: Duplicate rows">Fix one by one<\/button>/);
 });
@@ -21829,7 +21840,9 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
     const { scope, panel } = await one("c01-tie.csv", [["编号", "产品", "数量"], ...v41bIds(14).map((id, i) => [id, products[i], String(i + 1)])], "lookAlike");
     const group = panel.rows.find((row) => row.type === "group");
     assert.deepEqual([group.options, group.to, group.note, group.count], [["SKU-001", "sku-001"], "SKU-001", "tie", 3]);
-    assert.deepEqual(panel.notes, [{ code: "tie", field: "产品", options: ["SKU-001", "sku-001"], already: 3 }]);
+    // v4.1.0 ④: the tie is said on its row, for the writing chosen (how many are written so already), not over the panel.
+    assert.deepEqual([group.tied, panel.notes], [["SKU-001", "sku-001"], []]);
+    assert.deepEqual(v400Json(scope, '["SKU-001", "sku-001"].map((text) => countWritingCells("产品", text))'), [3, 3]);
     assert.deepEqual(apply(scope, "lookAlike"), { cells: [[3, "SKU-001"], [5, "SKU-001"], [7, "SKU-001"]], left: 0 });
     scope.evaluate("undoTableStep()");
     assert.deepEqual(apply(scope, "lookAlike", { [group.id]: { to: "sku-001" } }).cells, [[2, "sku-001"], [4, "sku-001"], [6, "sku-001"]]);
@@ -21839,7 +21852,7 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
   {
     const notes = ["加急", "\u200b", "普通", "\u200b\u200b", "加急", "\ufeff", "普通 ", "加急", "普通", "加急", "普通", "加急"];
     const { scope, panel } = await one("c02-invisible.csv", [["编号", "备注", "数量"], ...v41bIds(12).map((id, i) => [id, notes[i], String(i + 2)])], "lookAlike");
-    assert.deepEqual(panel.rows.map((row) => [row.type, row.count, row.checked]), [["trim", 1, true], ["invisible", 2, true]]);
+    assert.deepEqual(panel.rows.map((row) => [row.type, row.count, row.checked]), [["invisible", 2, true], ["trim", 1, true]]);
     assert.deepEqual(apply(scope, "lookAlike"), { cells: [[3, ""], [5, ""], [8, "普通"]], left: 0 });
   }
   // c03: zero padding as most of the main writing's cells (its first sample is not padded).
@@ -21866,7 +21879,7 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
   ]) {
     const { scope, panel } = await one(name, [["编号", "日期", "金额"], ...v41bIds(14).map((id, i) => [id, dates[i], String(100 + i)])], "dateStyle");
     assert.deepEqual(panel.notes.map((note) => [note.code, note.mainKey]), [["allIso", "dmy"]], name);
-    assert.deepEqual(panel.rows.map((row) => [row.style, row.to, row.count]), [["dmy", "iso", ymd]], name);
+    assert.deepEqual(panel.rows.map((row) => [row.type, row.from.includes("dmy"), row.to, row.count]), [["allDates", true, "iso", ymd]], name);
     const result = apply(scope, "dateStyle");
     assert.equal(result.cells.length, ymd, name);
     assert.ok(result.cells.every(([line, after]) => after === `2025-${dates[line - 2].slice(3, 5)}-${dates[line - 2].slice(0, 2)}`), name);
@@ -21901,7 +21914,7 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
     const scope = await importWorkbookFile(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }), "c10.xlsx");
     scope.evaluate(V41B_PRELUDE);
     const panel = v400Json(scope, 'buildBatchPanel("conversion")');
-    assert.deepEqual(panel.rows.map((row) => [row.field, row.count, row.checked]), [["日期", 1, false], ["日期", 1, false], ["金额", 1, false]]);
+    assert.deepEqual(panel.rows.map((row) => [row.field, row.count, row.checked]), [["金额", 1, false], ["日期", 1, false], ["日期", 1, false]]);
     const all = Object.fromEntries(panel.rows.map((row) => [row.id, { checked: true }]));
     assert.deepEqual(apply(scope, "conversion", all).left, 0);
     assert.deepEqual(v400Json(scope, "state.editSteps[0].cells.map((cell) => [cell.index, cell.field, cell.after])"), [[3, "金额", ""], [9, "日期", ""], [10, "日期", ""]]);
@@ -21952,10 +21965,10 @@ test("v4.1.0 ②b (spec 2.2, R12): a style whose cells all have a time keeps its
   const scope = await importCsvFile(v41bCsv([["编号", "日期", "金额"], ...v41bIds(15).map((id, i) => [id, dates[i], String(100 + i)])]), "timed.csv");
   scope.evaluate(V41B_PRELUDE);
   const panel = v400Json(scope, 'buildBatchPanel("dateStyle")');
-  assert.deepEqual(panel.rows.map((row) => [row.type, row.style || null, row.count, row.checked, Boolean(row.timedOnly)]), [["style", "ymdSlash", 0, true, true], ["style", "ymdDot", 2, true, false], ["time", null, 3, false, false]]);
+  assert.deepEqual(panel.rows.map((row) => [row.type, row.style || null, row.count, row.checked, Boolean(row.timedOnly)]), [["style", "ymdDot", 2, true, false], ["style", "ymdSlash", 0, true, true], ["time", null, 3, false, false]]);
   assert.deepEqual(panel.rows[2].styles, ["ymdSlash", "ymdSlash", "ymdDot"], "the style of each of its cells");
   const run = (choices) => v400Json(scope, `(() => { const panel = buildBatchPanel("dateStyle"); const choices = ${JSON.stringify(choices)}; const count = countBatchChoice(panel, choices); const explained = listBatchExplained(panel, choices).map((cell) => getSourceRowNumber(state.rows[cell.index]) + ":" + cell.reason).sort(); const rule = buildBatchRule(panel, choices); const step = rule ? applyTableStep(buildRuleStepInput("batch", rule)) : null; const out = { count, explained, cells: step ? step.cells.map((cell) => [getSourceRowNumber(state.rows[cell.index]), cell.after]) : [], left: (buildCheckupSummary().kinds.find((item) => item.kind === "dateStyle") || { cells: [] }).cells.length }; if (step) undoTableStep(); return out; })()`);
-  const [slash, dot, time] = panel.rows.map((row) => row.id);
+  const [dot, slash, time] = panel.rows.map((row) => row.id);
   assert.deepEqual(run({}), { count: 2, explained: ["12:time", "14:time", "16:time"], cells: [[13, "2025-03-12"], [15, "2025-03-14"]], left: 3 });
   assert.deepEqual(run({ [time]: { checked: true } }), { count: 5, explained: [], cells: [[12, "2025-03-11"], [13, "2025-03-12"], [14, "2025-03-13"], [15, "2025-03-14"], [16, "2025-03-15"]], left: 0 });
   assert.deepEqual(run({ [dot]: { checked: false }, [time]: { checked: true } }), { count: 2, explained: ["13:unticked", "15:unticked", "16:unticked"], cells: [[12, "2025-03-11"], [14, "2025-03-13"]], left: 3 });
@@ -22123,7 +22136,8 @@ test("v4.1.0 ②c (spec 6.9, U3; review c06): in an Excel date column a YYYY-MM-
   // The panel: the main writing cannot be written, so every style to YYYY-MM-DD; the text one is no row of its own.
   scope.evaluate(V41B_PRELUDE);
   const panel = v400Json(scope, 'buildBatchPanel("dateStyle")');
-  assert.deepEqual(panel.rows.map((row) => [row.type, row.style, row.to, row.count, row.checked]), [["style", "ymdSlash", "iso", 1, true]]);
+  // v4.1.0 ④: one row for the column (the date cells are written so already: 1 cell changes).
+  assert.deepEqual(panel.rows.map((row) => [row.type, [...row.from].sort(), row.to, row.count, row.checked]), [["allDates", ["excelCell", "ymdSlash"], "iso", 1, true]]);
   // A dates rule changes the other text; the card is gone (before U3 the YYYY-MM-DD text stayed on it).
   const done = v400Json(scope, `(() => { const panel = buildBatchPanel("dateStyle"); const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(panel, {}))); if (state.recheckPending) recheckPendingChanges(); return { cells: step.cells.map((cell) => [getSourceRowNumber(getCurrentTable().rows[cell.index]), cell.field, cell.after]), styles: state.dateStyles.length, card: JSON.parse(${V41C_CARD}) }; })()`);
   assert.deepEqual(done, { cells: [[12, "日期", "2025-03-11"]], styles: 0, card: [] });
@@ -22235,9 +22249,9 @@ test("v4.1.0 ③ (spec 2.1, 2.2): 一起改… on the placeholder card opens the
   assert.deepEqual(v41dPanel(page), { open: true, title: "一起改：像是空值的写法", notes: "", summary: "将改 3 格，算一步，可以撤销。", apply: "改这 3 格", disabled: false });
   assert.deepEqual(v41dRows(page), [
     [true, "金额", "N/A", "1", "", "第 3 行"],
+    [true, "备注", "NULL", "1", "", "第 3 行"],
     [true, "金额", "n/a␣", "1", "", "第 5 行"],
-    [false, "金额", "- 可能就是 0，默认不改", "1", "", "第 6 行"],
-    [true, "备注", "NULL", "1", "", "第 3 行"]
+    [false, "金额", "- 可能就是 0，默认不改", "1", "", "第 6 行"]
   ]);
   assert.match(page.elements.get("dataBatchTable").innerHTML, /<th><span class="visually-hidden">勾选<\/span><\/th><th>列<\/th><th>原来的写法<\/th><th>处数<\/th><th>改成<\/th><th>在哪些行<\/th>/);
   assert.match(page.elements.get("dataBatchTable").innerHTML, /placeholder="（空值）"/);
@@ -22285,8 +22299,8 @@ test("v4.1.0 ③ (spec 2.1, 2.2): ticks and boxes change the count at once; typi
   v41dTick(page, 0, false);
   assert.deepEqual([v41dPanel(page).summary, v41dPanel(page).apply], ["将改 2 格，算一步，可以撤销。", "改这 2 格"]);
   assert.deepEqual(v41dPreview(page).map((cell) => cell[0]), [1, 3]);
-  // The tick of row 2 (the maybe tier) by typing 0 in its box.
-  v41dType(page, 2, "0");
+  // The tick of the last row (the maybe tier) by typing 0 in its box.
+  v41dType(page, 3, "0");
   assert.deepEqual([v41dPanel(page).summary, v400Json(page, 'state.dataBatch.choices["placeholder|金额|-"]')], ["将改 3 格，算一步，可以撤销。", { to: "0", checked: true }]);
   assert.deepEqual(v41dPreview(page).find((cell) => cell[0] === 4), [4, 1, "-", "0"]);
   page.evaluate('showModule("overviewSection")');
@@ -22427,4 +22441,227 @@ test("v4.1.0 ③ (spec 5): the panel is not printed; a preview prints as the tab
   const print = css.slice(css.indexOf("@media print"));
   assert.match(print, /\.data-jump,\s*\.data-batch,/);
   assert.match(print, /\.data-table td\.is-batch-preview \.data-batch-to \{\s*display: none !important;/);
+});
+
+// ---- v4.1.0 ④: the 一起改 panel for 日期写法混用 and 写法不一样, the order of a panel's rows, the narrow panel (spec 2.2) ----
+
+// The panel's rows as drawn, whatever their 改成 is: [ticked, column, written as (and note), cells, change to, rows].
+// 改成: the box's text, a list's choices with the one chosen in 【】, or the words.
+const v41eRows = (page) => [...page.elements.get("dataBatchTable").innerHTML.matchAll(/<tr><td><input type="checkbox" data-batch-check="\d+"( checked)?[^>]*><\/td><td>([^<]*)<\/td><td>(.*?)<\/td><td class="data-batch-count">([^<]*)<\/td><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/g)].map((match) => {
+  const words = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const box = match[5].match(/^<input type="text"[^>]*value="([^"]*)"/);
+  const to = box ? box[1] : match[5].startsWith("<select") ? [...match[5].matchAll(/<option value="[^"]*"( selected)?>([^<]*)<\/option>/g)].map((option) => (option[1] ? `【${option[2]}】` : option[2])).join(" ") : words(match[5]);
+  return [Boolean(match[1]), match[2], words(match[3]), match[4], to, words(match[6]).replace(/ /g, "")];
+});
+const v41eOpen = (page, kind) => { page.evaluate('showModule("overviewSection")'); checkupClick(page, { checkupAction: "batch", checkupKind: kind }); };
+// A writing chosen by its text, as the browser gives it: the value of its option (its place among the row's writings).
+const v41ePick = (page, position, text) => v41eSelect(page, position, String(page.evaluate(`state.dataBatch.panel.rows[${position}].options.indexOf(${JSON.stringify(text)})`)));
+const v41eSelect = (page, position, value) => page.fire("dataBatchTable", "change", { target: { closest: (selector) => (selector === "select[data-batch-to]" ? { dataset: { batchTo: String(position) }, value } : null) } });
+const v41eDates = (dates) => v41bCsv([["编号", "日期", "金额"], ...v41bIds(dates.length).map((id, i) => [id, dates[i], String(100 + i)])]);
+const V41E_DMY = ["22/08/2025", "23/08/2025", "25/08/2025", "26/08/2025", "27/08/2025", "28/08/2025", "29/08/2025", "30/08/2025", "2025-08-01", "2025/08/02", "2025.08.03", "2025/08/04 10:30", "31/08/2025 09:00", "21/08/2025"];
+
+test("v4.1.0 ④ (appendix D, 12-12): a main writing that cannot be written gives one row for every date of the column; field-inference-edge-cases.csv: no choice of ticks leaves a date it changed on the card unexplained", async () => {
+  const scope = await importCsvFile(repoFile("tests/fixtures/field-inference-edge-cases.csv"), "field-inference-edge-cases.csv");
+  scope.evaluate(V41B_PRELUDE);
+  const panel = v400Json(scope, 'buildBatchPanel("dateStyle")');
+  const own = panel.rows.filter((row) => row.field === "日期");
+  assert.deepEqual(panel.notes.filter((note) => note.field === "日期").map((note) => [note.code, note.mainKey]), [["allIso", "dmy"]]);
+  assert.deepEqual(own.map((row) => [row.type, row.checked]), [["allDates", true], ["time", false]], "one row for the dates, one for those with a time");
+  // Every set of ticks of the panel (the random ticks of rulecheck found two cells left on the card and not said).
+  const bad = v400Json(scope, `(() => {
+    const out = [];
+    const key = (cell) => cell.index + "|" + cell.field;
+    const panel = buildBatchPanel("dateStyle");
+    for (let mask = 0; mask < 2 ** panel.rows.length; mask += 1) {
+      const choices = {};
+      panel.rows.forEach((row, at) => { choices[row.id] = { checked: Boolean(mask & (1 << at)) }; });
+      const rule = buildBatchRule(panel, choices);
+      const explained = new Set(listBatchExplained(panel, choices).map(key));
+      const before = buildCheckupSummary().kinds.find((item) => item.kind === "dateStyle").cells.map(key);
+      const count = countBatchChoice(panel, choices);
+      const step = rule ? applyTableStep(buildRuleStepInput("batch", rule)) : null;
+      const changed = new Set(step ? step.cells.map(key) : []);
+      const card = buildCheckupSummary().kinds.find((item) => item.kind === "dateStyle");
+      const left = (card ? card.cells.map(key) : []).filter((cell) => !explained.has(cell));
+      const missed = before.filter((cell) => !changed.has(cell) && !explained.has(cell));
+      if (left.length || missed.length || changed.size !== count) out.push([mask, left, missed, changed.size, count]);
+      if (step) undoTableStep();
+    }
+    return out;
+  })()`);
+  assert.deepEqual(bad, []);
+});
+
+test("v4.1.0 ④ (appendix D, 12-12): the one row says 全部日期写成 … 这样（N 格）, the main writing's cells in it; ticked or not as one; the row with a time stays apart, not ticked; done, it says what is left", async () => {
+  const page = await v410Page({ text: v41eDates(V41E_DMY), name: "dmy.csv" });
+  v41eOpen(page, "dateStyle");
+  assert.equal(v41dPanel(page).title, "一起改：日期写法混用");
+  assert.equal(v41dPanel(page).notes, "「日期」的主写法 22/08/2025 不好统一，全部日期写成 2025-08-22 这样。");
+  assert.deepEqual(v41eRows(page), [
+    [true, "日期", "全部日期写成 2025-08-22 这样（11 格）", "11", "2025-08-22 这样", "第2、3、4行等"],
+    [false, "日期", "带时间，如 2025/08/04 10:30 去掉时间会丢信息，默认不改；只改勾上的写法", "2", "去掉时间，只留日期", "第13、14行"]
+  ]);
+  assert.equal(v41dPanel(page).summary, "将改 11 格，算一步，可以撤销。");
+  // Both or nothing.
+  v41dTick(page, 0, false);
+  assert.deepEqual([v41dPanel(page).summary, v41dPanel(page).disabled], ["没有要改的格。", true]);
+  v41dTick(page, 0, true);
+  page.fire("dataBatchApply", "click");
+  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => cell.after)"), ["2025-08-22", "2025-08-23", "2025-08-25", "2025-08-26", "2025-08-27", "2025-08-28", "2025-08-29", "2025-08-30", "2025-08-02", "2025-08-03", "2025-08-21"]);
+  assert.equal(htmlText(page, "dataEditNotice"), "一起改了 11 格 · 还剩 2 处，带时间 · 撤销");
+  assert.equal(page.evaluate('state.checkupSummary.kinds.find((item) => item.kind === "dateStyle").cells.length'), 2);
+  page.evaluate("undoTableStep()");
+  v41eOpen(page, "dateStyle");
+  v41dTick(page, 1, true);
+  assert.equal(v41dPanel(page).summary, "将改 13 格，算一步，可以撤销。");
+  page.fire("dataBatchApply", "click");
+  assert.equal(htmlText(page, "dataEditNotice"), "一起改了 13 格 · 撤销");
+  assert.equal(page.evaluate('state.checkupSummary.kinds.some((item) => item.kind === "dateStyle")'), false);
+  // In English.
+  page.evaluate("undoTableStep()");
+  page.evaluate('setInterfaceLanguage("en")');
+  v41eOpen(page, "dateStyle");
+  assert.equal(v41dPanel(page).notes, "The main format of “日期”, 22/08/2025, cannot be written one way, so all its dates are written like 2025-08-22.");
+  assert.deepEqual(v41eRows(page).map((row) => row[2]), ["Write all dates like 2025-08-22 (11 cells)", "With a time, such as 2025/08/04 10:30 The time would be lost; not changed by default. Applies only to the formats ticked"]);
+});
+
+test("v4.1.0 ④ (spec 2.2, V5): a main writing that can be written keeps one row per other writing, ticked apart: 2025/08/22 这样 → 2025-08-22 这样; a writing with nothing but times says so", async () => {
+  const dates = ["2025-03-01", "2025-03-02", "2025-03-03", "2025-03-04", "2025-03-05", "2025-03-06", "2025-03-07", "2025-03-08", "2025-03-09", "2025-03-10", "2025/03/11 10:30", "2025.03.12", "2025年3月13日", "2025.03.14", "2025/03/15 08:00"];
+  const page = await v410Page({ text: v41eDates(dates), name: "dash.csv" });
+  v41eOpen(page, "dateStyle");
+  assert.equal(v41dPanel(page).notes, "");
+  assert.deepEqual(v41eRows(page), [
+    [true, "日期", "2025.03.12 这样", "2", "2025-03-12 这样", "第13、15行"],
+    [true, "日期", "2025年3月13日 这样", "1", "2025-03-13 这样", "第14行"],
+    [true, "日期", "2025/03/11 10:30 这样 都带时间，要连“带时间”那一行一起勾", "0", "2025-03-11 这样", "—"],
+    [false, "日期", "带时间，如 2025/03/11 10:30 去掉时间会丢信息，默认不改；只改勾上的写法", "2", "去掉时间，只留日期", "第12、16行"]
+  ]);
+  v41dTick(page, 0, false);
+  assert.deepEqual([v41dPanel(page).summary, v41dPreview(page)], ["将改 1 格，算一步，可以撤销。", [[12, 1, "2025年3月13日", "2025-03-13"]]]);
+});
+
+test("v4.1.0 ④ (spec 2.2, R14): writings: the ends, the cells with nothing to see, one row per group with a list of its own writings; another choice changes the cells, the figures and the note at once", async () => {
+  const products = ["sku-001", "SKU-001", "笔 ", "SKU-001", "sku-001", "​", "本", "Ａ4纸", "A4纸", "A4纸", "笔", "本", "尺", " 本", "尺"];
+  const page = await v410Page({ text: v41bCsv([["编号", "产品", "数量"], ...v41bIds(products.length).map((id, i) => [id, products[i], String(i + 1)])]), name: "w.csv" });
+  v41eOpen(page, "lookAlike");
+  assert.deepEqual(v41eRows(page), [
+    [true, "产品", "SKU-001 「sku-001」和「SKU-001」一样多，选一种；另外 2 格已经是这种写法", "2", "【sku-001】 SKU-001", "第3、5行"],
+    [true, "产品", "首尾空格，如 笔␣", "2", "去掉首尾空格", "第4、15行"],
+    [true, "产品", "只有看不见的字符", "1", "（空值）", "第7行"],
+    [true, "产品", "Ａ4纸", "1", "【A4纸】 Ａ4纸", "第9行"]
+  ]);
+  assert.equal(v41dPanel(page).notes, "");
+  assert.equal(v41dPanel(page).summary, "将改 6 格，算一步，可以撤销。");
+  // The preview shows the spaces and the characters that cannot be seen.
+  assert.deepEqual(v41dPreview(page).filter((cell) => cell[0] === 2 || cell[0] === 5), [[2, 1, "笔␣", "笔"], [5, 1, "[零宽字符]", "（空值）"]]);
+  v41ePick(page, 3, "Ａ4纸");
+  v41ePick(page, 0, "SKU-001");
+  assert.deepEqual(v41eRows(page).filter((row) => row[4].includes("【") ), [
+    [true, "产品", "sku-001 「sku-001」和「SKU-001」一样多，选一种；另外 2 格已经是这种写法", "2", "sku-001 【SKU-001】", "第2、6行"],
+    [true, "产品", "A4纸", "2", "A4纸 【Ａ4纸】", "第10、11行"]
+  ]);
+  assert.equal(v41dPanel(page).summary, "将改 7 格，算一步，可以撤销。");
+  // A place that is not one of the list is not taken.
+  for (const value of ["9", "x", ""]) v41eSelect(page, 0, value);
+  assert.equal(v400Json(page, "getBatchGroupTo(state.dataBatch.panel.rows[0], state.dataBatch.choices)"), "SKU-001");
+  v41ePick(page, 0, "SKU-001");
+  page.fire("dataBatchApply", "click");
+  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => [cell.index, cell.after])"), [[0, "SKU-001"], [2, "笔"], [4, "SKU-001"], [5, ""], [8, "Ａ4纸"], [9, "Ａ4纸"], [13, "本"]]);
+  assert.equal(htmlText(page, "dataEditNotice"), "一起改了 7 格 · 撤销");
+  assert.equal(page.evaluate('state.checkupSummary.kinds.some((item) => item.kind === "lookAlike")'), false);
+});
+
+test("v4.1.0 ④: a writing with a line break in it can be chosen (the browser writes \\r\\n in an option's value as \\n, so the option carries its place)", async () => {
+  const products = ["a\r\nb", "a\r\nb", "A\r\nb", "本", "尺"];
+  const page = await v410Page({ text: v41bCsv([["编号", "产品"], ...v41bIds(5).map((id, i) => [id, products[i]])]), name: "breaks.csv" });
+  v41eOpen(page, "lookAlike");
+  const values = [...page.elements.get("dataBatchTable").innerHTML.matchAll(/<option value="([^"]*)"/g)].map((match) => match[1]);
+  assert.deepEqual(values, ["0", "1"]);
+  v41eSelect(page, 0, "1");
+  page.fire("dataBatchApply", "click");
+  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => [cell.index, cell.after])"), [[0, "A\r\nb"], [1, "A\r\nb"]]);
+});
+
+test("v4.1.0 ④: 写法不一致.csv: any writing chosen for a group, ticked or then unticked: what is left on the card is said", async () => {
+  const scope = await importCsvFile(repoFile("tests/fixtures/stage3/写法不一致.csv"), "写法不一致.csv");
+  const bad = v400Json(scope, `(() => {
+    const out = []; const key = (cell) => cell.index + "|" + cell.field; const panel = buildBatchPanel("lookAlike");
+    const before = state.checkupSummary.kinds.find((item) => item.kind === "lookAlike").cells.map(key);
+    panel.rows.filter((row) => row.type === "group").forEach((group) => group.options.forEach((to) => [true, false].forEach((checked) => {
+      const choices = { [group.id]: { to, checked } };
+      const rule = buildBatchRule(panel, choices); const changed = new Set(rule ? computeRuleStep(rule).cells.map(key) : []);
+      const said = new Set(listBatchExplained(panel, choices).map(key));
+      const not = before.filter((cell) => !changed.has(cell) && !said.has(cell));
+      if (not.length) out.push([to, checked, not]);
+    })));
+    return out;
+  })()`);
+  assert.deepEqual(bad, []);
+});
+
+test("v4.1.0 ④: the figure of a choice is what the step changes, the ends and the groups in any ticks and any writing (a cell of both is counted once)", async () => {
+  const products = ["sku-001 ", "SKU-001", "SKU-001 ", "SKU-001", "sku-001", "sku-001", " Sku-001", "本", "本 ", "尺", "笔", "笔", "本", "尺"];
+  const scope = await importCsvFile(v41bCsv([["编号", "产品", "数量"], ...v41bIds(products.length).map((id, i) => [id, products[i], String(i + 1)])]), "overlap.csv");
+  const bad = v400Json(scope, `(() => {
+    const out = []; const panel = buildBatchPanel("lookAlike"); const group = panel.rows.find((row) => row.type === "group");
+    if (group.options.length !== 3) return ["options " + group.options];
+    for (let mask = 0; mask < 2 ** panel.rows.length; mask += 1) group.options.forEach((to) => {
+      const choices = {}; panel.rows.forEach((row, at) => { choices[row.id] = { checked: Boolean(mask & (1 << at)) }; }); choices[group.id].to = to;
+      const rule = buildBatchRule(panel, choices); const cells = rule ? computeRuleStep(rule).cells.length : 0;
+      if (countBatchChoice(panel, choices) !== cells) out.push([mask, to, countBatchChoice(panel, choices), cells]);
+    });
+    return out;
+  })()`);
+  assert.deepEqual(bad, []);
+});
+
+test("v4.1.0 ④ (12-13): a panel's rows: ticked by default first, then by cells, then the first to appear in the file, whatever the column; messy.csv and messy-en.csv the same way; every kind", async () => {
+  const zh = await importCheckupFixture("messy.csv");
+  const en = await importCheckupFixture("messy-en.csv");
+  const rows = (scope) => v400Json(scope, 'buildBatchPanel("placeholder").rows.map((row) => [row.key, row.count, row.checked])');
+  assert.deepEqual(rows(zh), [["N/A", 9, true], ["-", 4, false]]);
+  assert.deepEqual(rows(en).map((row) => row[2]), [...rows(en).map((row) => row[2])].sort((a, b) => Number(b) - Number(a)));
+  assert.ok(rows(en).length > 1);
+  for (const scope of [zh, en]) assert.deepEqual(rows(scope).map((row) => [row[1], row[2]]), rows(scope).map((row) => [row[1], row[2]]).sort((a, b) => Number(b[1]) - Number(a[1]) || b[0] - a[0]));
+  // Two columns in one order, and a tie by the first row.
+  const text = ["订单,金额,备注", "A1,1,NULL", "A2,-,好", "A3,N/A,好", "A4,-,好", "A5,n/a,NULL", "A6,-,好", "A7,N/A,好", "A8,N/A,好", ...Array.from({ length: 12 }, (_, i) => `B${i},${i + 2},好`)].join("\n") + "\n";
+  const page = await v410Page({ text });
+  assert.deepEqual(v400Json(page, 'buildBatchPanel("placeholder").rows.map((row) => [row.field, row.key, row.count, row.checked])'), [["金额", "N/A", 3, true], ["备注", "NULL", 2, true], ["金额", "n/a", 1, true], ["金额", "-", 3, false]]);
+  let checked = 0;
+  for (const [name, scope] of await importEveryCheckupFile()) {
+    for (const kind of v400Json(scope, "state.checkupSummary.kinds.map((item) => item.kind)")) {
+      const list = v400Json(scope, `((panel) => (panel ? panel.rows.map((row) => [row.checked ? 0 : 1, -row.count, row.cells.length ? row.cells[0].index : row.first]) : null))(buildBatchPanel(${JSON.stringify(kind)}))`);
+      if (!list) continue;
+      assert.deepEqual(list, list.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]), `${name} ${kind}`);
+      checked += list.length > 1 ? 1 : 0;
+    }
+  }
+  assert.ok(checked >= 10, String(checked));
+});
+
+test("v4.1.0 ④ (spec 2.2, 2.5): 日期写法混用 and 写法不一样 have 一起改… on the right; no card exports the standardized table any more", async () => {
+  for (const language of ["zh", "en"]) {
+    const page = await importCheckupFixture("messy.csv", language);
+    const cards = page.elements.get("checkupCards").innerHTML;
+    for (const kind of ["dateStyle", "lookAlike"]) {
+      assert.match(cards, new RegExp(`data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix one by one" : "逐个改"}</button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="${kind}" aria-label="[^"]+">${language === "en" ? "Fix all…" : "一起改…"}</button>`), `${language} ${kind}`);
+    }
+    assert.doesNotMatch(cards, /data-checkup-action="standardize"|写法统一的表|standardized table/);
+  }
+  assert.doesNotMatch(repoFile("app.js"), /openStandardizedExportFromCheckup|CHECKUP_STANDARDIZE_ACTION/);
+});
+
+test("v4.1.0 ④ (12-13): in a narrow panel 在哪些行 goes under 原来的写法: the tick, the writing, the cells and 改成 share the first line", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(css, /\.data-batch-table-wrap \{[^}]*container-type: inline-size;/);
+  const narrow = css.slice(css.indexOf("@container (max-width: 639px) {"));
+  assert.ok(css.includes("@container (max-width: 639px) {"));
+  const block = narrow.slice(0, narrow.indexOf("\n}\n"));
+  assert.match(block, /\.data-batch-table tr \{[^}]*display: grid;[^}]*grid-template-columns: [^;]+;[^}]*grid-template-areas:\s*"check field count to"\s*"check written count to"\s*"check lines lines lines";/);
+  ["check", "field", "written", "count", "to", "lines"].forEach((area, at) => assert.match(block, new RegExp(`:nth-child\\(${at + 1}\\) \\{[^}]*grid-area: ${area};`), area));
+  assert.match(block, /white-space: normal;/);
+  // The tables' own row height let a wrapped writing run over the line under it.
+  assert.match(block, /\.data-batch-table td \{\s*height: auto;/);
+  // Every table is at least 640 px wide elsewhere (that kept the panel scrolling at 390).
+  assert.match(block, /\.data-batch-table tbody \{[^}]*min-width: 0;/);
 });

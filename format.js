@@ -970,8 +970,42 @@ const DATA_BATCH_BLANK = Lp("（空值）", "(Blank)");
 const DATA_BATCH_CANCEL = Lp("取消", "Cancel");
 const DATA_BATCH_NOTHING = Lp("没有可以一起改的格。", "There are no cells to fix together.");
 
+// v4.1.0 ④: what the rows of 日期写法混用 and 写法不一样 are written as, and their 改成 in words (spec 2.2).
+// 2025/08/22 这样.
+function formatDataBatchLike(sample) {
+  return L(`${formatVisibleText(sample)} 这样`, `Like ${formatVisibleText(sample)}`);
+}
+
+// The one row of a column whose dates are all written again: 全部日期写成 2025-08-22 这样（11 格）.
+function formatDataBatchAllDates(sample, count) {
+  return L(`全部日期写成 ${sample} 这样（${formatInteger(count)} 格）`, `Write all dates like ${sample} (${enCount(count, "cell", "cells")})`);
+}
+
+function formatDataBatchTimed(sample) {
+  return L(`带时间，如 ${formatVisibleText(sample)}`, `With a time, such as ${formatVisibleText(sample)}`);
+}
+
+function formatDataBatchEnds(sample) {
+  return L(`首尾空格，如 ${formatVisibleText(sample)}`, `Leading or trailing spaces, such as ${formatVisibleText(sample)}`);
+}
+const DATA_BATCH_TIME_OFF = Lp("去掉时间，只留日期", "Date only, the time removed");
+const DATA_BATCH_TRIMMED = Lp("去掉首尾空格", "Remove leading and trailing spaces");
+const DATA_BATCH_INVISIBLE = Lp("只有看不见的字符", "Only invisible characters");
+
+// A group whose writings are as many (R14): which, and how many cells are written as chosen already.
+function formatDataBatchTie(texts, already) {
+  const names = texts.map(formatVisibleText);
+  return L(
+    `${names.map((name) => `「${name}」`).join(names.length === 2 ? "和" : "")}一样多，选一种${already ? `；另外 ${formatInteger(already)} 格已经是这种写法` : ""}`,
+    `${names.map((name) => `“${name}”`).join(names.length === 2 ? " and " : ", ")} appear equally often; pick one${already ? `. ${enCount(already, "more cell is", "more cells are")} already written this way` : ""}`
+  );
+}
+
 // A panel row's note (codes of buildBatchPanel(); contract 26).
 function formatDataBatchRowNote(note) {
+  if (note === "time") return L("去掉时间会丢信息，默认不改；只改勾上的写法", "The time would be lost; not changed by default. Applies only to the formats ticked");
+  if (note === "inGroups") return L("这些格已经算在同一列的其他行里", "These cells are already in the other rows of this column");
+  if (note === "timedOnly") return L("都带时间，要连“带时间”那一行一起勾", "All have a time; tick the row for dates with a time as well");
   if (note === "maybe") return L("可能就是 0，默认不改", "May mean 0; not changed by default");
   if (note === "confirmed") return L("已按空值处理（保留原文）", "Already treated as blank (text kept)");
   return "";
@@ -979,6 +1013,17 @@ function formatDataBatchRowNote(note) {
 
 // The panel's notes over its table (codes and figures of buildBatchPanel()).
 function formatDataBatchNote(note) {
+  if (note.code === "allIso") {
+    return note.mainKey === "excelCell"
+      ? L(
+        `「${note.field}」多是 Excel 日期单元格，全部日期写成 ${note.after} 这样。`,
+        `Most dates in “${note.field}” are Excel date cells, so all its dates are written like ${note.after}.`
+      )
+      : L(
+        `「${note.field}」的主写法 ${formatVisibleText(note.sample)} 不好统一，全部日期写成 ${note.after} 这样。`,
+        `The main format of “${note.field}”, ${formatVisibleText(note.sample)}, cannot be written one way, so all its dates are written like ${note.after}.`
+      );
+  }
   if (note.code === "scattered") {
     return note.oldYears
       ? L(
@@ -1041,6 +1086,11 @@ function formatDataBatchDone(count, to) {
   if (to === null) return L(`一起改了 ${formatInteger(count)} 格`, `Changed ${enCount(count, "cell", "cells")} together`);
   if (to === "") return L(`一起改了 ${formatInteger(count)} 格，都改成了空值`, `Changed ${enCount(count, "cell", "cells")} together, all to blank`);
   return L(`一起改了 ${formatInteger(count)} 格，都改成了 ${to}`, `Changed ${enCount(count, "cell", "cells")} together, all to “${to}”`);
+}
+
+// v4.1.0 ④ (R12): dates with a time not taken off stay on the card: 还剩 2 处，带时间.
+function formatDataBatchTimeLeft(count) {
+  return L(`还剩 ${formatInteger(count)} 处，带时间`, `${formatInteger(count)} left, with a time`);
 }
 const DATA_COLUMN_DROP_NOTE = Lp(
   "导出时不要；分析里当作“忽略”；整行重复仍按所有列判断。",
@@ -1357,7 +1407,6 @@ function formatCheckupUnit(count) {
 }
 
 const CHECKUP_AFFECTS_TAG = Lp("影响统计结果", "Changes the statistics");
-const CHECKUP_STANDARDIZE_ACTION = Lp("导出写法统一的表", "Export the standardized table");
 
 function formatCheckupOthers(count) {
   return L(`其中 ${formatInteger(count)} 行还有别的问题`, count === 1 ? "1 of them also has other problems" : `${formatInteger(count)} of them also have other problems`);

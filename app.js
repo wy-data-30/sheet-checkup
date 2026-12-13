@@ -1680,7 +1680,8 @@ function buildCheckupCardData(summary) {
           mainSample: first.styles[0].sample,
           others: rest.map((entry) => ({ field: entry.field, count: item.cells.filter((cell) => cell.field === entry.field).length }))
         };
-        card.action = { type: "standardize" };
+        // v4.1.0 ④ (spec 2.2): the column's dates in one writing, in the 一起改 panel.
+        card.action = { type: "batch" };
         break;
       }
       case "lookAlike": {
@@ -1704,8 +1705,7 @@ function buildCheckupCardData(summary) {
           return { field, issue: "invisibleOnly", example: "" };
         });
         card.detail = { parts: parts.slice(0, 2), more: Math.max(0, parts.length - 2) };
-        // Edge spaces alone are what the standardized table fixes; other writings need a look.
-        card.action = parts.every((part) => part.issue.startsWith("edge")) ? { type: "standardize" } : checkupViewAction("lookAlike", item.cells, card.rows);
+        card.action = { type: "batch" };
         break;
       }
       case "parseWarnings": {
@@ -1756,7 +1756,6 @@ function buildCheckupCards() {
     const action = card.action;
     let label = "";
     if (action.type === "exclude") label = card.kind === "suspectedTotal" ? formatCheckupExcludeTotals(action.count) : formatCheckupExclude(action.count);
-    else if (action.type === "standardize") label = Lpick(CHECKUP_STANDARDIZE_ACTION);
     else if (action.type === "batch") label = Lpick(CHECKUP_BATCH_ACTION);
     // v4.1.0 ① (spec 1.1): a card whose action is to go to its places says 逐个改 (or its one place).
     else label = formatCheckupOneByOne(card.kind, checkupHasOnePlace(card.kind));
@@ -2120,18 +2119,6 @@ function openDataChangesFromCheckup() {
   toggleDataChangeList(true);
 }
 
-// 导出写法统一的表 (G6): the export module, then its check; when the gate refuses, the gate's own
-// sentence (#standardizedExportGate, written by updateExportButtons()) takes the focus, as the check
-// button is disabled then.
-function openStandardizedExportFromCheckup() {
-  showModule("exportSection");
-  checkStandardizedExport();
-  if (!canCheckStandardizedExport()) {
-    dom.standardizedExportGate.setAttribute("tabindex", "-1");
-    dom.standardizedExportGate.focus();
-  }
-}
-
 // v3.4.1: the card a segment leads to flashes for a second (.is-flash, style.css). The class is
 // taken off and read back first, so a second click starts the animation again; a timer takes it off
 // (with reduced motion there is no animation to end); a click before it ends clears it. The focus
@@ -2195,9 +2182,6 @@ function handleCheckupClick(event) {
     case "batch":
       // v4.1.0 ③: the 一起改 panel over the 数据 table; 取消 and Esc come back to this button.
       openDataBatch(card.kind, { module: "overviewSection", kind: card.kind });
-      break;
-    case "standardize":
-      openStandardizedExportFromCheckup();
       break;
     default:
       break;
@@ -2424,7 +2408,8 @@ function renderDataArea() {
     const previewOf = (field) => {
       if (!changes || !changes.has(field)) return undefined;
       const error = state.sourceFormulaErrors.get(row)?.[field];
-      return { now: error ? String(error) : displayValue(row[field]), after: changes.get(field) };
+      // v4.1.0 ④: the panel of writings shows the spaces and characters that cannot be seen.
+      return { now: error ? String(error) : batch.kind === "lookAlike" ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: changes.get(field) };
     };
     body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
   }
@@ -2827,7 +2812,8 @@ function renderDataEditNotice() {
   if (notice && notice.done) {
     const last = state.editSteps[state.editPosition - 1];
     const undo = last && last.id === notice.done.step ? ` · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button>` : "";
-    parts.push(`<span>${escapeHtml(formatDataBatchDone(notice.done.count, notice.done.to))}</span>${undo}`);
+    const left = notice.done.timeLeft ? ` · ${formatDataBatchTimeLeft(notice.done.timeLeft)}` : "";
+    parts.push(`<span>${escapeHtml(formatDataBatchDone(notice.done.count, notice.done.to) + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
   if (notice && notice.again) {
@@ -2946,10 +2932,23 @@ function computeDataBatch() {
 }
 
 // What a panel row's cells are written as now: a formula error's error, a text not read (spaces shown), the
-// placeholder spellings of its cells (up to 3, in row order).
-function describeDataBatchWriting(row, shown) {
-  if (row.type === "formulaError") return row.error;
-  if (row.type === "conversion") return formatVisibleText(row.text);
+// placeholder spellings of its cells (up to 3, in row order); v4.1.0 ④: a date like its cells, a group's
+// writings but the one chosen, the ends by a sample.
+function describeDataBatchWriting(batch, row, shown) {
+  switch (row.type) {
+    case "formulaError": return row.error;
+    case "conversion": return formatVisibleText(row.text);
+    case "style": return formatDataBatchLike(row.sample.before);
+    case "allDates": return formatDataBatchAllDates(row.sample.after, row.count);
+    case "time": return formatDataBatchTimed(row.sample.before);
+    case "trim": return formatDataBatchEnds(ruleCellText(shown[row.ends[0].index][row.field]));
+    case "invisible": return Lpick(DATA_BATCH_INVISIBLE);
+    case "group": {
+      const to = getBatchGroupTo(row, batch.choices);
+      return row.texts.filter((text) => text !== to).map(formatVisibleText).join(Lpick(LIST_SEPARATOR));
+    }
+    default: break;
+  }
   const texts = [];
   for (const cell of row.cells) {
     const text = ruleCellText(shown[cell.index][cell.field]);
@@ -2959,31 +2958,55 @@ function describeDataBatchWriting(row, shown) {
   return texts.map(formatVisibleText).join(Lpick(LIST_SEPARATOR));
 }
 
+// The 改成 of a panel row: a box (a placeholder, an error, a text not read), a list of the group's own
+// writings, or words where nothing is chosen (a date, the ends, the invisible characters).
+function buildDataBatchToHtml(batch, row, position, label) {
+  switch (row.type) {
+    case "style":
+    case "allDates": return escapeHtml(formatDataBatchLike(row.sample.after));
+    case "time": return escapeHtml(Lpick(DATA_BATCH_TIME_OFF));
+    case "trim": return escapeHtml(Lpick(DATA_BATCH_TRIMMED));
+    case "invisible": return escapeHtml(Lpick(DATA_BATCH_BLANK));
+    case "group": {
+      const to = getBatchGroupTo(row, batch.choices);
+      const options = row.options.map((text, at) => `<option value="${at}"${text === to ? " selected" : ""}>${escapeHtml(formatVisibleText(text))}</option>`).join("");
+      return `<select data-batch-to="${position}" aria-label="${escapeHtml(label)}">${options}</select>`;
+    }
+    default: {
+      const choice = batch.choices[row.id] || {};
+      const to = choice.to === undefined ? row.to : choice.to;
+      return `<input type="text" data-batch-to="${position}" value="${escapeHtml(to)}" placeholder="${escapeHtml(Lpick(DATA_BATCH_BLANK))}" autocomplete="off" spellcheck="false" aria-label="${escapeHtml(label)}">`;
+    }
+  }
+}
+
 // One row of the panel's table: 勾选 · 列 · 原来的写法 (and its note) · 处数 · 改成 · 在哪些行 (the first 3 file
 // rows, each a button to its cell).
 function buildDataBatchRowHtml(batch, row, position, shown) {
-  const choice = batch.choices[row.id] || {};
   const checked = isBatchRowTicked(row, batch.choices);
-  const to = choice.to === undefined ? row.to : choice.to;
-  const written = describeDataBatchWriting(row, shown);
-  const note = formatDataBatchRowNote(row.note);
-  const buttons = row.cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {
+  const written = describeDataBatchWriting(batch, row, shown);
+  const cells = listBatchRowCells(batch.panel, row, batch.choices);
+  const note = row.type === "group" && row.note === "tie"
+    ? formatDataBatchTie(row.tied, countWritingCells(row.field, getBatchGroupTo(row, batch.choices)))
+    : formatDataBatchRowNote(row.type === "trim" && !cells.length ? "inGroups" : row.note);
+  const buttons = cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {
     const line = getSourceRowNumber(shown[cell.index]);
     if (line === null) return [];
     const text = formatInteger(line);
     return [`<button type="button" class="problem-line-button" data-batch-line-row="${cell.index}" data-batch-line-col="${state.fields.indexOf(cell.field)}" aria-label="${escapeHtml(formatDataRowButton(text))}">${escapeHtml(text)}</button>`];
   });
-  const lines = buttons.length ? formatQualityLineButtons(buttons, row.cells.length > QUALITY_LINE_LIMIT) : "—";
+  const lines = buttons.length ? formatQualityLineButtons(buttons, cells.length > QUALITY_LINE_LIMIT) : "—";
   return `<tr><td><input type="checkbox" data-batch-check="${position}"${checked ? " checked" : ""} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, written))}"></td>`
     + `<td>${escapeHtml(row.field)}</td>`
     + `<td>${escapeHtml(written)}${note ? `<span class="data-batch-row-note">${escapeHtml(note)}</span>` : ""}</td>`
-    + `<td class="data-batch-count">${escapeHtml(formatInteger(row.count))}</td>`
-    + `<td><input type="text" data-batch-to="${position}" value="${escapeHtml(to)}" placeholder="${escapeHtml(Lpick(DATA_BATCH_BLANK))}" autocomplete="off" spellcheck="false" aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, written, true))}"></td>`
+    + `<td class="data-batch-count">${escapeHtml(formatInteger(cells.length))}</td>`
+    + `<td>${buildDataBatchToHtml(batch, row, position, formatDataBatchRowLabel(row.field, written, true))}</td>`
     + `<td>${lines}</td></tr>`;
 }
 
 // The panel, drawn when it opens, shows every row or the language changes (a tick or a box only changes its
-// foot and the table, so a box being typed in is not drawn again).
+// foot and the table, so a box being typed in is not drawn again; the panel of writings has no box, and its
+// rows are drawn again: a choice moves cells between them).
 function renderDataBatch() {
   const batch = state.dataBatch ? getOpenDataBatch() : null;
   dom.dataBatch.classList.toggle("hidden", !batch);
@@ -3022,22 +3045,35 @@ function renderDataBatchFoot() {
   [dom.dataBatchAskConfirm.textContent, dom.dataBatchAskCancel.textContent] = Lpick(STEP_SIZE_ASK_BUTTONS);
 }
 
-// A tick or a box changed: the step again, the foot and the table's preview (not the panel's own rows).
-function refreshDataBatchChoice() {
+// A tick or a box changed: the step again, the foot and the table's preview (not the panel's own rows, but
+// those of the panel of writings: then the control changed, by its selector, keeps the focus).
+function refreshDataBatchChoice(control) {
   computeDataBatch();
-  renderDataBatchFoot();
+  if (state.dataBatch.kind === "lookAlike") {
+    renderDataBatch();
+    dom.dataBatchTable.querySelector?.(control)?.focus?.();
+  } else {
+    renderDataBatchFoot();
+  }
   renderDataArea();
 }
 
-// A tick (change) and a box (input; typing in a row's box ticks it) of the panel's table.
+// A tick or a list (change) and a box (input) of the panel's table; a choice of writing or a text typed ticks
+// its row.
 function handleDataBatchTableChange(event) {
   const batch = getOpenDataBatch();
+  if (!batch) return;
   const box = event.target.closest?.("input[data-batch-check]");
-  if (!batch || !box) return;
-  const row = batch.panel.rows[Number(box.dataset.batchCheck)];
+  const list = box ? null : event.target.closest?.("select[data-batch-to]");
+  if (!box && !list) return;
+  const position = Number(box ? box.dataset.batchCheck : list.dataset.batchTo);
+  const row = batch.panel.rows[position];
   if (!row) return;
-  batch.choices[row.id] = { ...batch.choices[row.id], checked: Boolean(box.checked) };
-  refreshDataBatchChoice();
+  // An option's value is its place in row.options: a browser writes a line break in a value its own way.
+  const to = list && /^\d+$/.test(list.value) ? row.options?.[Number(list.value)] : undefined;
+  if (list && to === undefined) return;
+  batch.choices[row.id] = { ...batch.choices[row.id], ...(box ? { checked: Boolean(box.checked) } : { to, checked: true }) };
+  refreshDataBatchChoice(box ? `input[data-batch-check="${position}"]` : `select[data-batch-to="${position}"]`);
 }
 
 function handleDataBatchTableInput(event) {
@@ -3083,6 +3119,9 @@ function applyDataBatch({ confirmed = false } = {}) {
   const input = batch.input;
   const values = new Set(input.cells.map((cell) => cell.value));
   const to = values.size === 1 ? [...values][0] : null;
+  // v4.1.0 ④ (R12): the dates with a time it leaves, of the counted rows (as the card counts them).
+  const excluded = getExcludedIndexSet();
+  const timeLeft = batch.panel.rows.filter((row) => row.type === "time").reduce((sum, row) => sum + row.cells.filter((cell) => !excluded.has(cell.index) && !batch.preview.get(cell.index)?.has(cell.field)).length, 0);
   state.dataBatch = null;
   const step = applyTableStep(input);
   if (!step) {
@@ -3093,7 +3132,7 @@ function applyDataBatch({ confirmed = false } = {}) {
     if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
     return null;
   }
-  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: step.cells.length, to } };
+  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: step.cells.length, to, timeLeft } };
   renderDataBatch();
   renderDataEditNotice();
   renderDataJump();
