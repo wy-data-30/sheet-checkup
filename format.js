@@ -258,6 +258,9 @@ const I18N_EN = Object.freeze({
   "filter.end": "End date",
   "filter.none": "No filter is applied; the analysis uses all rows.",
   "filter.clearAll": "Clear all filters",
+  "filter.export": "Filtered rows",
+  "filter.exportNote": "The rows the statistics and charts use, as CSV.",
+  "filter.exportButton": "Export the filtered rows",
   "filter.apply": "Apply filters",
   "statistics.title": "Number and text stats",
   "statistics.numeric": "Number columns",
@@ -300,20 +303,17 @@ const I18N_EN = Object.freeze({
   "custom.avgTable": "Average by group",
   "custom.avgWrap": "Average by group, scrolls sideways",
   "export.title": "Save the data and the report",
-  "export.data": "Export the data",
-  "export.dataNote": "The export happens only in this browser. Files are UTF-8 with a BOM and keep the original column order; the original file is not changed or overwritten.",
+  "export.note": "The files are created in this browser and nothing is uploaded; the original file is not changed.",
   "export.cleaned": "Cleaned table",
-  "export.cleanedFormats": "In CSV, text starting with = + - @ gets a ' in front, so Excel does not calculate it; in Excel, line breaks in cells are written as \\n.",
-  "export.cleanedCsv": "Export CSV",
-  "export.cleanedXlsx": "Export Excel",
-  "export.cleanedAnyway": "Export Excel anyway",
-  "export.analysisRows": "Rows in analysis",
-  "export.analysisNote": "Exports the rows the statistics and charts use (the rows after filtering).",
-  "export.analysisButton": "Export rows in analysis",
-  "export.report": "Report",
-  "export.reportTitle": "Create the report in this browser",
-  "export.reportHint": "The report includes the current charts and can be printed to PDF from the browser. Nothing is uploaded during the export.",
-  "export.reportButton": "Export report",
+  "export.format": "File format",
+  "export.changes": "Change list",
+  "export.changesNote": "One line for each change: file row, column, original, changed to, how. CSV; Excel opens it directly.",
+  "export.report": "Checkup report",
+  "export.reportNote": "What was found, what was changed and what is left, with charts. It opens in the browser and can be printed to PDF.",
+  "export.download": "Download…",
+  "export.confirm": "Download this file?",
+  "export.confirmCancel": "Cancel",
+  "export.confirmDownload": "Download",
   "footer.github": "GitHub repository"
 });
 
@@ -670,10 +670,33 @@ function formatCleanedExportNote({ cells, dropped, deleted, excluded, blank }) {
   ].filter(Boolean).join(L("", " "));
 }
 
-// “导出改动清单（5 条）”.
-function formatEditChangesLink(count) {
-  return L(`导出改动清单（${formatInteger(count)} 条）`, `Export the change list (${enCount(count, "line", "lines")})`);
+// v4.1.0 ⑧ (spec 1.4): “297 行 × 7 列”; on the page the first number is in its own <strong>.
+function formatExportTableAfter(rows, columns) {
+  return L(` 行 × ${formatInteger(columns)} 列`, ` ${rows === 1 ? "row" : "rows"} × ${enCount(columns, "column", "columns")}`);
 }
+
+// “ 条” / “ lines” after the change list's number.
+function formatExportLinesAfter(count) {
+  return L(" 条", count === 1 ? " line" : " lines");
+}
+
+// What the cleaned table's file does to some texts, by its format.
+function formatCleanedFormatNote(format) {
+  return format === "csv"
+    ? L("以 = + - @ 开头的文字前面会加一个 '，防止 Excel 当公式算。", "Text starting with = + - @ gets a ' in front, so Excel does not calculate it.")
+    : L("格子里的换行统一成换行符 \\n。", "Line breaks in cells are written as \\n.");
+}
+
+// The box under 下载…: the file's format and size.
+function formatExportConfirmNote({ kind, format, rows, columns, lines }) {
+  if (kind === "report") return L("网页文件（HTML），在浏览器里打开", "Web page (HTML), opens in the browser");
+  if (kind === "changes") return L(`CSV · ${formatInteger(lines)} 行`, `CSV · ${enCount(lines, "line", "lines")}`);
+  const size = `${formatInteger(rows)}${formatExportTableAfter(rows, columns)}`;
+  return format === "csv" ? `CSV · ${size}` : L(`Excel 工作簿 · ${size} · 一张工作表`, `Excel workbook · ${size} · one worksheet`);
+}
+
+const EXPORT_MANY_LINES = Lp("行数很多，Excel 打开会比较慢。", "There are many lines; Excel may open the file slowly.");
+const EXPORT_LARGE_XLSX = Lp("这张表很大，生成 Excel 要多等一会儿，建议改选 CSV。", "This table is large: creating the Excel file takes longer, and CSV is the better choice.");
 
 function formatCleanedExported(count, fileName) {
   return L(`已导出整理好的表 ${formatInteger(count)} 行：${fileName}`, `Exported the cleaned table, ${enCount(count, "row", "rows")}: ${fileName}`);

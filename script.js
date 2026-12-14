@@ -158,13 +158,18 @@ dom.appSidebar.addEventListener("keydown", handleSidebarKeydown);
 if (typeof window.matchMedia === "function") window.matchMedia(SIDEBAR_WIDE_QUERY).addEventListener("change", syncSidebarToggle);
 
 dom.exportFilteredCsv.addEventListener("click", () => exportProcessedCsv("filtered"));
-// v4.0.0 ⑧: the cleaned table, CSV or Excel (仍要导出 Excel after the large-table note), and the change list.
-dom.exportCleanedCsv.addEventListener("click", () => exportCleanedTable("csv"));
-dom.exportCleanedXlsx.addEventListener("click", () => exportCleanedTable("xlsx"));
-dom.exportCleanedXlsxAnyway.addEventListener("click", () => exportCleanedTable("xlsx", { confirmed: true }));
-dom.exportEditChanges.addEventListener("click", exportEditChanges);
-
-dom.exportHtmlReport.addEventListener("click", exportHtmlReport);
+// v4.1.0 ⑧: the export page: the cleaned table's format, 下载… of each file, the box under it.
+dom.exportFormatCsv.addEventListener("change", () => setExportFormat("csv"));
+dom.exportFormatXlsx.addEventListener("change", () => setExportFormat("xlsx"));
+dom.exportCleaned.addEventListener("click", () => openExportConfirm("cleaned"));
+dom.exportEditChanges.addEventListener("click", () => openExportConfirm("changes"));
+dom.exportHtmlReport.addEventListener("click", () => openExportConfirm("report"));
+dom.exportConfirmDownload.addEventListener("click", confirmExport);
+dom.exportConfirmCancel.addEventListener("click", () => closeExportConfirm());
+dom.exportFiles.addEventListener("keydown", handleExportConfirmKeydown);
+dom.exportConfirm.addEventListener("focusout", handleExportConfirmFocusOut);
+window.addEventListener("pointerdown", handleExportConfirmOutside);
+window.addEventListener("resize", placeExportConfirm);
 // v3.4.0: the checkup's 导出体检报告 is the same HTML report, with the same gate (exportHtmlReport());
 // commit 6: a refusal for drafts is written on the first screen (exportCheckupReport()).
 dom.checkupExportReport.addEventListener("click", exportCheckupReport);
@@ -309,7 +314,7 @@ dom.dataChanges.addEventListener("click", () => toggleDataChangeList());
 
 dom.dataChangeList.addEventListener("click", handleDataChangeListClick);
 dom.dataExportCleaned.addEventListener("click", openCleanedExport);
-dom.dataChangeExport.addEventListener("click", exportEditChanges);
+dom.dataChangeExport.addEventListener("click", () => exportEditChanges());
 
 dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
 

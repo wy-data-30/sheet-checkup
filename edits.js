@@ -23,9 +23,11 @@ function resetEditState() {
   state.recheckRunning = null;
   state.checkedSteps = "";
   state.exportedFingerprint = null;
-  // ⑧: the export page's count of the cleaned rows (once a version), and the large table asked about.
+  // ⑧: the export page's count of the cleaned rows (once a version); v4.1.0 ⑧: the cleaned table's format
+  // chosen there, and the box under 下载… (openExportConfirm()).
   state.cleanedRowCount = null;
-  state.cleanedXlsxAsk = null;
+  state.exportFormat = "xlsx";
+  state.exportConfirm = null;
   state.sourceColumns = null;
   state.sourceHasFormulaErrors = false;
   state.dateCellFields = new Set();
@@ -505,7 +507,7 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   // ②a (spec 6.6): after deleting or restoring rows (or undoing or redoing that) the readings say so first.
   const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
   state.dataEditNotice = readings.length || state.excludedAgain ? { readings, again: Boolean(state.excludedAgain), counted: null, cause: rowsCause } : null;
-  setDataExportStatus("");
+  clearDataExportStatus();
   // 6. The filters again over the counted rows; a condition whose column has another type now goes.
   const droppedFilters = dropFiltersOfOtherTypes();
   const included = refilterIncludedRows();

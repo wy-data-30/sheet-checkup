@@ -2070,8 +2070,8 @@ const V410_PROFILE_READS = {
     "restoreAutomaticFieldTypes", "updatePlaceholderConfirmations"
   ],
   "edits.js": ["dropFiltersOfOtherTypes", "initEditState", "recheckEditedTable"],
-  // Whether there are columns; the cleaned table's and its question's key (the same array); the reading of each column.
-  "report.js": ["canExportReport", "exportCleanedTable", "isCleanedXlsxAskOpen"],
+  // Whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).
+  "report.js": ["canExportReport", "exportCleanedTable", "exportConfirmKey"],
   "format.js": [],
   "script.js": []
 };

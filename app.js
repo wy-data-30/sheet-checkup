@@ -489,14 +489,27 @@ const dom = {
   exportFilteredCsv: document.getElementById("exportFilteredCsv"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
   cleanedExportTitle: document.getElementById("cleanedExportTitle"),
-  cleanedExportBefore: document.getElementById("cleanedExportBefore"),
   cleanedExportCount: document.getElementById("cleanedExportCount"),
   cleanedExportAfter: document.getElementById("cleanedExportAfter"),
   cleanedExportNote: document.getElementById("cleanedExportNote"),
-  exportCleanedCsv: document.getElementById("exportCleanedCsv"),
-  exportCleanedXlsx: document.getElementById("exportCleanedXlsx"),
-  exportCleanedXlsxAnyway: document.getElementById("exportCleanedXlsxAnyway"),
+  exportFormatCsv: document.getElementById("exportFormatCsv"),
+  exportFormatXlsx: document.getElementById("exportFormatXlsx"),
+  cleanedExportFormatNote: document.getElementById("cleanedExportFormatNote"),
+  cleanedExportFile: document.getElementById("cleanedExportFile"),
+  exportCleaned: document.getElementById("exportCleaned"),
+  changesExportCount: document.getElementById("changesExportCount"),
+  changesExportAfter: document.getElementById("changesExportAfter"),
+  changesExportFile: document.getElementById("changesExportFile"),
   exportEditChanges: document.getElementById("exportEditChanges"),
+  reportExportFile: document.getElementById("reportExportFile"),
+  exportFiles: document.getElementById("exportFiles"),
+  exportConfirm: document.getElementById("exportConfirm"),
+  exportConfirmFile: document.getElementById("exportConfirmFile"),
+  exportConfirmNote: document.getElementById("exportConfirmNote"),
+  exportConfirmWarning: document.getElementById("exportConfirmWarning"),
+  exportConfirmCancel: document.getElementById("exportConfirmCancel"),
+  exportConfirmDownload: document.getElementById("exportConfirmDownload"),
+  filterExportStatus: document.getElementById("filterExportStatus"),
   dataExportStatus: document.getElementById("dataExportStatus"),
   exportHtmlReport: document.getElementById("exportHtmlReport"),
   reportExportStatus: document.getElementById("reportExportStatus"),
@@ -5258,7 +5271,7 @@ function refreshFilteredAnalysis() {
   const rerunV2Analysis = Boolean(
     state.customAnalysis && !dom.v2AnalysisResults.classList.contains("hidden")
   );
-  setDataExportStatus("");
+  clearDataExportStatus();
   state.analysisCompletedAt = null;
   updateExportButtons();
   const analysisRows = getAnalysisRows();
@@ -5318,7 +5331,7 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   state.analysisCompletedAt = null;
   updateExportButtons();
   resetFilterState();
-  setDataExportStatus("");
+  clearDataExportStatus();
   // The filter was just reset, so the analysis rows are the counted rows: while nothing is left
   // out they are the original rows and one calculation serves both, shared as in
   // commitTabularData(); otherwise the analysis gets its own (v3.1.0).
@@ -6867,7 +6880,7 @@ function resetAnalysisState() {
   state.categoryFilterDraftValues = new Set();
 
   document.body.classList.remove("has-results");
-  setDataExportStatus("");
+  clearDataExportStatus();
   setReportExportStatus("");
 
   dom.sourceName.textContent = "";

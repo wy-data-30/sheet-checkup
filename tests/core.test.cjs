@@ -794,11 +794,11 @@ assert.doesNotMatch(reportHtml, /<(?:script|link)[^>]+(?:src|href)=["']https?:/i
 
 assert.match(
   evaluate('buildReportFileName("html", new Date(2026, 6, 17, 14, 30, 5))'),
-  /^销售 数据(?:\.xlsx)?[-_].*20260717.*143005.*\.html$/
+  /^销售 数据_体检报告_20260717\.html$/
 );
 evaluate('state.sourceFileName = "客户:销售?.xlsx"');
 const unsafeHtmlFileName = evaluate('buildReportFileName("html", new Date(2026, 6, 17, 14, 30, 5))');
-assert.match(unsafeHtmlFileName, /20260717.*143005.*\.html$/);
+assert.match(unsafeHtmlFileName, /_体检报告_20260717\.html$/);
 assert.doesNotMatch(unsafeHtmlFileName, /[<>:"/\\|?*]/);
 evaluate('state.sourceFileName = "report\\u202Egnp.exe.csv"');
 const bidiSafeFileName = evaluate('buildDataExportFileName("filtered", new Date(2026, 6, 17))');
@@ -815,7 +815,7 @@ evaluate("updateExportButtons()");
 assert.equal(elements.get("exportHtmlReport").disabled, true);
 // v3.2.0: one report. The fake getElementById answers any id, so only the page source can tell.
 assert.ok(!htmlSource.includes('id="exportMarkdownReport"'));
-assert.ok(htmlSource.includes('disabled>导出报告</button>'));
+assert.ok(htmlSource.includes('aria-labelledby="exportHtmlReport reportExportTitle" disabled>下载…</button>'));
 assert.equal(typeof context.buildMarkdownReport, "undefined");
 evaluate("state.analysisCompletedAt = new Date(2026, 6, 17, 14, 30, 5); state.rows = []");
 assert.equal(evaluate("canExportReport()"), false);

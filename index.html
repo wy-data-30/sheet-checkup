@@ -542,6 +542,17 @@
             <button id="applyFilters" type="button" data-i18n="filter.apply">应用筛选</button>
           </div>
         </div>
+        <div class="data-export-options filter-export">
+          <div class="data-export-option">
+            <div>
+              <h3 data-i18n="filter.export">筛选后的行</h3>
+              <p class="export-count"><span id="dataExportFilteredBefore"></span><strong id="dataExportFilteredCount">0</strong><span id="dataExportFilteredAfter"></span></p>
+              <p data-i18n="filter.exportNote">统计、图表用的那批行，导出成 CSV。<span id="dataExportExcludedNote"></span></p>
+            </div>
+            <button id="exportFilteredCsv" type="button" disabled data-i18n="filter.exportButton">导出筛选后的行</button>
+          </div>
+        </div>
+        <p id="filterExportStatus" class="inline-status" aria-live="polite"></p>
       </section>
 
       <section id="statisticsSection" class="section-block">
@@ -677,54 +688,55 @@
             <h2 id="exportSectionTitle" tabindex="-1" data-i18n="export.title">保存数据与分析报告</h2>
           </div>
         </div>
-        <section id="dataExportSection" class="export-module" aria-labelledby="dataExportTitle">
-          <div class="export-module-heading">
-            <h3 id="dataExportTitle" data-i18n="export.data">保存处理后的数据</h3>
-          </div>
-          <p class="section-note" data-i18n="export.dataNote">导出过程仅在浏览器本地完成。下载文件使用 UTF-8 BOM，并保留原始字段顺序；不会修改或覆盖原始文件。</p>
+        <p class="export-note section-note" data-i18n="export.note">文件都在这个浏览器里生成，不会上传；原来的文件不会被改动。</p>
 
+        <div id="exportFiles" class="export-files">
           <div class="data-export-options">
-            <div class="data-export-option cleaned-export-option">
+            <div class="data-export-option">
               <div>
                 <h3 id="cleanedExportTitle" tabindex="-1" data-i18n="export.cleaned">整理好的表</h3>
-                <p class="export-count"><span id="cleanedExportBefore"></span><strong id="cleanedExportCount">0</strong><span id="cleanedExportAfter"></span></p>
+                <p class="export-count"><strong id="cleanedExportCount">0</strong><span id="cleanedExportAfter"></span></p>
                 <p id="cleanedExportNote"></p>
-                <p data-i18n="export.cleanedFormats">导出 CSV 时，以 = + - @ 开头的文字前面会加一个 '，防止 Excel 当公式算；导出 Excel 时，格子里的换行统一成换行符 \n。</p>
+                <div class="export-format" role="radiogroup" aria-label="文件格式" data-i18n-attr="aria-label=export.format">
+                  <label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label>
+                  <label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label>
+                </div>
+                <p id="cleanedExportFormatNote"></p>
+                <p id="cleanedExportFile" class="export-file"></p>
               </div>
-              <div class="cleaned-export-actions">
-                <button id="exportCleanedCsv" type="button" disabled data-i18n="export.cleanedCsv">导出 CSV</button>
-                <button id="exportCleanedXlsx" class="secondary-button" type="button" disabled data-i18n="export.cleanedXlsx">导出 Excel</button>
-                <button id="exportEditChanges" class="text-button" type="button" disabled></button>
-              </div>
+              <button id="exportCleaned" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportCleaned cleanedExportTitle" disabled data-i18n="export.download">下载…</button>
             </div>
             <div class="data-export-option">
               <div>
-                <h3 data-i18n="export.analysisRows">当前分析的行</h3>
-                <p class="export-count"><span id="dataExportFilteredBefore"></span><strong id="dataExportFilteredCount">0</strong><span id="dataExportFilteredAfter"></span></p>
-                <p data-i18n="export.analysisNote">导出统计、图表用的那批行（筛选后的行）。<span id="dataExportExcludedNote"></span></p>
+                <h3 id="changesExportTitle" data-i18n="export.changes">改动清单</h3>
+                <p class="export-count"><strong id="changesExportCount">0</strong><span id="changesExportAfter"></span></p>
+                <p data-i18n="export.changesNote">每一处改动一行：文件行号、列、原来、改后、怎么改的。CSV，Excel 能直接打开。</p>
+                <p id="changesExportFile" class="export-file"></p>
               </div>
-              <button id="exportFilteredCsv" type="button" disabled data-i18n="export.analysisButton">导出当前分析的行</button>
+              <button id="exportEditChanges" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportEditChanges changesExportTitle" disabled data-i18n="export.download">下载…</button>
+            </div>
+            <div class="data-export-option">
+              <div>
+                <h3 id="reportExportTitle" data-i18n="export.report">体检报告</h3>
+                <p data-i18n="export.reportNote">查出了什么、改了什么、还剩什么，带图表。在浏览器里打开，可以打印成 PDF。</p>
+                <p id="reportExportFile" class="export-file"></p>
+              </div>
+              <button id="exportHtmlReport" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportHtmlReport reportExportTitle" disabled data-i18n="export.download">下载…</button>
             </div>
           </div>
-          <p id="dataExportStatus" class="inline-status" aria-live="polite"></p>
-          <button id="exportCleanedXlsxAnyway" class="secondary-button hidden" type="button" data-i18n="export.cleanedAnyway">仍要导出 Excel</button>
-        </section>
-
-        <section id="reportSection" class="export-module report-section" aria-labelledby="reportExportTitle">
-          <div class="export-module-heading">
-            <h3 id="reportExportTitle" data-i18n="export.report">保存分析结果</h3>
-          </div>
-          <div class="report-export-layout">
-            <div class="report-export-copy">
-              <h3 id="reportActionsTitle" data-i18n="export.reportTitle">在浏览器本地生成报告</h3>
-              <p id="reportExportHint" data-i18n="export.reportHint">报告包含当前图表，可以在浏览器里打印成 PDF。导出过程不会上传数据。</p>
-            </div>
-            <div class="report-actions" aria-labelledby="reportExportHint">
-              <button id="exportHtmlReport" type="button" aria-describedby="reportExportHint" disabled data-i18n="export.reportButton">导出报告</button>
+          <div id="exportConfirm" class="export-confirm hidden" role="dialog" aria-labelledby="exportConfirmTitle" aria-describedby="exportConfirmFile exportConfirmNote exportConfirmWarning">
+            <p id="exportConfirmTitle" class="export-confirm-title" data-i18n="export.confirm">下载这个文件？</p>
+            <p id="exportConfirmFile" class="export-confirm-file"></p>
+            <p id="exportConfirmNote" class="export-confirm-note"></p>
+            <p id="exportConfirmWarning" class="export-confirm-warning"></p>
+            <div class="export-confirm-actions">
+              <button id="exportConfirmCancel" class="secondary-button" type="button" data-i18n="export.confirmCancel">取消</button>
+              <button id="exportConfirmDownload" type="button" data-i18n="export.confirmDownload">下载</button>
             </div>
           </div>
-          <p id="reportExportStatus" class="inline-status" aria-live="polite"></p>
-        </section>
+        </div>
+        <p id="dataExportStatus" class="inline-status" aria-live="polite"></p>
+        <p id="reportExportStatus" class="inline-status" aria-live="polite"></p>
       </section>
       </div>
     </section>

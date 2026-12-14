@@ -65,6 +65,7 @@ function updateExportButtons() {
 
 function renderDataExportSummary() {
   renderCleanedExportSummary();
+  renderExportConfirm();
   const filteredCount = getAnalysisRows().length;
   dom.dataExportFilteredCount.textContent = formatInteger(filteredCount);
   // v3.2.0 commit 10: “共 42 行” / “42 rows”, the words written around the number.
@@ -80,7 +81,7 @@ function renderDataExportSummary() {
 function exportProcessedCsv(mode) {
   if (!recheckBeforeAction()) return;
   if (!canExportProcessedData()) {
-    setDataExportStatus(() => L("请先上传并解析有效的数据文件。", "Upload and read a valid data file first."), "warning");
+    setFilterExportStatus(() => L("请先上传并解析有效的数据文件。", "Upload and read a valid data file first."), "warning");
     return;
   }
 
@@ -91,9 +92,9 @@ function exportProcessedCsv(mode) {
     const content = buildCsvExportContent(rows, listCleanedFields());
     const fileName = buildDataExportFileName(mode, exportedAt);
     downloadUtf8TextFile(content, fileName, "text/csv;charset=utf-8");
-    setDataExportStatus(() => L(`已导出当前分析的 ${formatInteger(rows.length)} 行：${fileName}`, `Exported ${enCount(rows.length, "row in analysis", "rows in analysis")}: ${fileName}`), "success");
+    setFilterExportStatus(() => L(`已导出当前分析的 ${formatInteger(rows.length)} 行：${fileName}`, `Exported ${enCount(rows.length, "row in analysis", "rows in analysis")}: ${fileName}`), "success");
   } catch (error) {
-    setDataExportStatus(() => L(`数据导出失败：${errorText(error)}`, `The data export failed: ${errorText(error)}`), "error");
+    setFilterExportStatus(() => L(`数据导出失败：${errorText(error)}`, `The data export failed: ${errorText(error)}`), "error");
   }
 }
 
@@ -492,13 +493,11 @@ function buildCleanedFileName(kind, now = new Date()) {
 
 const XLSX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-// 导出 CSV / 导出 Excel of the cleaned table. Excel: a cell it cannot hold refuses it, a large table
-// asks first (仍要导出 Excel goes on: confirmed), then 正在生成… and a frame; it is written only if
-// the table is still the same.
-function exportCleanedTable(format, { confirmed = false } = {}) {
+// The cleaned table's file, after 下载 in the box under 下载… (or 先导出整理好的表 before another file). Excel: a
+// cell it cannot hold refuses it, then 正在生成… and a frame; it is written only if the table is still the
+// same. at: the time of the file name.
+function exportCleanedTable(format, { at = new Date() } = {}) {
   if (!recheckBeforeAction()) return;
-  state.cleanedXlsxAsk = null;
-  updateExportButtons();
   if (!canExportCleanedTable()) {
     setDataExportStatus(() => (canExportProcessedData()
       ? L("每一列都去掉了，没有可以导出的列。", "Every column was removed; there is no column to export.")
@@ -509,7 +508,7 @@ function exportCleanedTable(format, { confirmed = false } = {}) {
   const count = table.cells.length;
   if (format === "csv") {
     try {
-      const fileName = buildCleanedFileName("csv", new Date());
+      const fileName = buildCleanedFileName("csv", at);
       downloadUtf8TextFile(buildCleanedCsvContent(table), fileName, "text/csv;charset=utf-8");
       recordCleanedExport();
       setDataExportStatus(() => formatCleanedExported(count, fileName), "success");
@@ -524,24 +523,19 @@ function exportCleanedTable(format, { confirmed = false } = {}) {
     return;
   }
   const key = { base: state.baseRows, rows: getIncludedRows(), version: state.dataVersion, profiles: state.profiles };
-  if (!confirmed && isCleanedXlsxLarge(table)) {
-    state.cleanedXlsxAsk = key;
-    updateExportButtons();
-    setDataExportStatus(() => L("这张表很大，建议导出 CSV。仍要导出 Excel 可以点下面的按钮。", "This table is large; CSV is the better choice. To export Excel anyway, use the button below."), "warning");
-    return;
-  }
   const slow = estimateCleanedXlsxBytes(table, CLEANED_XLSX_SLOW_BYTES) > CLEANED_XLSX_SLOW_BYTES;
   setDataExportStatus(() => (slow ? L("正在生成…大表要几秒。", "Creating the file… A large table takes a few seconds.") : L("正在生成…", "Creating the file…")), "loading");
-  [dom.exportCleanedCsv, dom.exportCleanedXlsx].forEach((button) => { button.disabled = true; });
+  dom.exportCleaned.disabled = true;
   window.requestAnimationFrame(() => setTimeout(() => {
     const same = state.baseRows === key.base && getIncludedRows() === key.rows && state.dataVersion === key.version && state.profiles === key.profiles;
     if (!same) {
       setDataExportStatus("");
       updateExportButtons();
+      restoreExportFocus();
       return;
     }
     try {
-      const fileName = buildCleanedFileName("xlsx", new Date());
+      const fileName = buildCleanedFileName("xlsx", at);
       downloadBinaryFile(writeCleanedXlsx(table), fileName, XLSX_MIME_TYPE);
       recordCleanedExport();
       setDataExportStatus(() => formatCleanedExported(count, fileName), "success");
@@ -549,14 +543,15 @@ function exportCleanedTable(format, { confirmed = false } = {}) {
       setDataExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");
     } finally {
       updateExportButtons();
+      restoreExportFocus();
     }
   }, 0));
 }
 
-// Whether 仍要导出 Excel is offered: asked about this very table.
-function isCleanedXlsxAskOpen() {
-  const ask = state.cleanedXlsxAsk;
-  return Boolean(ask) && ask.base === state.baseRows && ask.rows === getIncludedRows() && ask.version === state.dataVersion && ask.profiles === state.profiles;
+// 下载… was disabled while the Excel file was made, and the browser took the focus from it.
+function restoreExportFocus() {
+  if (document.body.dataset.module !== "exportSection") return;
+  if (!document.activeElement || document.activeElement === document.body) dom.exportCleaned.focus?.({ preventScroll: true });
 }
 
 const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值", "改后", "怎么改的"]), Object.freeze(["File row", "Column", "Original", "Changed to", "Change"]));
@@ -587,7 +582,7 @@ function listEditChanges() {
   return entries.map((entry) => entry[2]);
 }
 
-// How many lines the change list has, for 导出改动清单（N 条）.
+// How many lines the change list has, for the export page.
 function countEditChanges() {
   if (!state.rows.length) return 0;
   const left = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
@@ -599,8 +594,8 @@ function buildEditChangesCsvContent() {
   return buildCsvTableContent([...Lpick(EDIT_CHANGE_HEADERS)], listEditChanges());
 }
 
-// 导出改动清单: the export page's link and the one under the list of the changes.
-function exportEditChanges() {
+// The change list's file: after 下载 on the export page, and 导出改动清单 under the list of the changes.
+function exportEditChanges({ at = new Date() } = {}) {
   if (!recheckBeforeAction()) return;
   const count = countEditChanges();
   if (!count) {
@@ -608,7 +603,7 @@ function exportEditChanges() {
     return;
   }
   try {
-    const fileName = buildCleanedFileName("changes", new Date());
+    const fileName = buildCleanedFileName("changes", at);
     downloadUtf8TextFile(buildEditChangesCsvContent(), fileName, "text/csv;charset=utf-8");
     setDataExportStatus(() => L(`已导出改动清单 ${formatInteger(count)} 条：${fileName}`, `Exported the change list, ${enCount(count, "line", "lines")}: ${fileName}`), "success");
   } catch (error) {
@@ -622,29 +617,166 @@ function openCleanedExport() {
   if (document.body.dataset.module === "exportSection") dom.cleanedExportTitle.focus({ preventScroll: false });
 }
 
-// The cleaned table's option on the export page: its rows, what it holds, its buttons.
+// The three files of the export page (v4.1.0 ⑧, spec 1.4): what each holds, its name today, its 下载….
 function renderCleanedExportSummary() {
   const enabled = canExportCleanedTable();
   const counted = enabled ? countCleanedRows() : { count: 0, blank: 0 };
+  const now = new Date();
   dom.cleanedExportCount.textContent = formatInteger(counted.count);
-  const words = formatExportRowCount(counted.count);
-  dom.cleanedExportBefore.textContent = words.before;
-  dom.cleanedExportAfter.textContent = words.after;
+  dom.cleanedExportAfter.textContent = formatExportTableAfter(counted.count, enabled ? listCleanedFields().length : 0);
   let cells = 0;
   state.cellEdits.forEach((edits) => { cells += Object.keys(edits).length; });
   dom.cleanedExportNote.textContent = state.rows.length
     ? formatCleanedExportNote({ cells, dropped: getAppliedDroppedFields().size, deleted: getAppliedDeletedRows().size, excluded: countExcludedRows(), blank: counted.blank })
     : "";
-  [dom.exportCleanedCsv, dom.exportCleanedXlsx, dom.dataExportCleaned].forEach((button) => {
-    button.disabled = !enabled;
-    button.setAttribute("aria-disabled", String(!enabled));
-  });
-  const ask = enabled && isCleanedXlsxAskOpen();
-  dom.exportCleanedXlsxAnyway.classList.toggle("hidden", !ask);
+  dom.exportFormatCsv.checked = state.exportFormat === "csv";
+  dom.exportFormatXlsx.checked = state.exportFormat !== "csv";
+  dom.cleanedExportFormatNote.textContent = formatCleanedFormatNote(state.exportFormat);
   const changes = countEditChanges();
-  dom.exportEditChanges.textContent = formatEditChangesLink(changes);
-  dom.exportEditChanges.disabled = !changes;
-  dom.exportEditChanges.setAttribute("aria-disabled", String(!changes));
+  dom.changesExportCount.textContent = formatInteger(changes);
+  dom.changesExportAfter.textContent = formatExportLinesAfter(changes);
+  [["cleaned", dom.cleanedExportFile], ["changes", dom.changesExportFile], ["report", dom.reportExportFile]].forEach(([kind, element]) => {
+    element.textContent = state.rows.length ? buildExportFileName(kind, now) : "";
+  });
+  [[dom.exportCleaned, enabled], [dom.dataExportCleaned, enabled], [dom.exportEditChanges, changes > 0]].forEach(([button, on]) => {
+    button.disabled = !on;
+    button.setAttribute("aria-disabled", String(!on));
+  });
+}
+
+// ---- v4.1.0 ⑧: the box under 下载… on the export page (spec 1.4, V7) ----
+// One box for the three files: its name, format and size; 下载 (the focus is on it: Enter) and 取消 (Esc).
+// state.exportConfirm: { kind, at (the time of the file name), large, base, rows, version, profiles }.
+
+const EXPORT_MANY_LINES_FROM = 200000;
+
+function setExportFormat(format) {
+  closeExportConfirm({ focus: false });
+  state.exportFormat = format === "csv" ? "csv" : "xlsx";
+  renderCleanedExportSummary();
+}
+
+function getExportFileButton(kind) {
+  return { cleaned: dom.exportCleaned, changes: dom.exportEditChanges, report: dom.exportHtmlReport }[kind];
+}
+
+function canExportFile(kind) {
+  if (kind === "report") return canExportReport();
+  return kind === "changes" ? countEditChanges() > 0 : canExportCleanedTable();
+}
+
+function buildExportFileName(kind, at) {
+  if (kind === "report") return buildReportFileName("html", at);
+  return buildCleanedFileName(kind === "changes" ? "changes" : state.exportFormat, at);
+}
+
+function downloadExportFile(kind, at) {
+  if (kind === "report") exportHtmlReport({ at });
+  else if (kind === "changes") exportEditChanges({ at });
+  else exportCleanedTable(state.exportFormat, { at });
+}
+
+// 下载…: the box opens, or closes when it is open for this file. A file that cannot be made says why, as
+// its download does.
+function openExportConfirm(kind) {
+  if (!recheckBeforeAction()) return false;
+  if (state.exportConfirm && state.exportConfirm.kind === kind) {
+    closeExportConfirm();
+    return false;
+  }
+  closeExportConfirm({ focus: false });
+  const at = new Date();
+  if (!canExportFile(kind)) {
+    downloadExportFile(kind, at);
+    return false;
+  }
+  const large = kind === "cleaned" && state.exportFormat !== "csv" && isCleanedXlsxLarge(buildCleanedTable());
+  state.exportConfirm = { kind, at, large, key: exportConfirmKey() };
+  renderExportConfirm();
+  dom.exportConfirm.classList.remove("hidden");
+  getExportFileButton(kind).setAttribute("aria-expanded", "true");
+  placeExportConfirm();
+  dom.exportConfirmDownload.focus?.({ preventScroll: true });
+  dom.exportConfirm.scrollIntoView?.({ block: "nearest" });
+  return true;
+}
+
+// What the box was opened about: the file, its rows, its changes and the columns' types.
+function exportConfirmKey() {
+  return [state.baseRows, getIncludedRows(), state.dataVersion, state.profiles];
+}
+
+// Writes the open box (again in another language); a table that changed under it closes it.
+function renderExportConfirm() {
+  const open = state.exportConfirm;
+  if (!open) {
+    if (!dom.exportConfirm.classList.contains("hidden")) closeExportConfirm({ focus: false });
+    return;
+  }
+  const same = exportConfirmKey().every((part, index) => part === open.key[index]);
+  if (!same || !canExportFile(open.kind)) {
+    closeExportConfirm({ focus: false });
+    return;
+  }
+  const lines = open.kind === "changes" ? countEditChanges() : 0;
+  dom.exportConfirmFile.textContent = buildExportFileName(open.kind, open.at);
+  dom.exportConfirmNote.textContent = formatExportConfirmNote({ kind: open.kind, format: state.exportFormat, rows: countCleanedRows().count, columns: listCleanedFields().length, lines });
+  dom.exportConfirmWarning.textContent = lines > EXPORT_MANY_LINES_FROM ? Lpick(EXPORT_MANY_LINES) : open.large ? Lpick(EXPORT_LARGE_XLSX) : "";
+}
+
+// Right under its 下载…, its right edge under the button's. Under the last file the page gets the room the box needs.
+function placeExportConfirm() {
+  const open = state.exportConfirm;
+  const box = dom.exportConfirm;
+  if (!open || !box.style || !dom.exportFiles.getBoundingClientRect) return;
+  dom.exportFiles.style.marginBottom = "";
+  const button = getExportFileButton(open.kind).getBoundingClientRect();
+  const files = dom.exportFiles.getBoundingClientRect();
+  box.style.top = `${button.bottom - files.top + 6}px`;
+  box.style.right = `${Math.max(0, files.right - button.right)}px`;
+  const below = box.getBoundingClientRect().bottom - files.bottom;
+  if (below > 0) dom.exportFiles.style.marginBottom = `${Math.ceil(below) + 16}px`;
+}
+
+// focus: the focus goes back to 下载….
+function closeExportConfirm({ focus = true } = {}) {
+  const open = state.exportConfirm;
+  state.exportConfirm = null;
+  dom.exportConfirm.classList.add("hidden");
+  [dom.exportConfirmFile, dom.exportConfirmNote, dom.exportConfirmWarning].forEach((element) => { element.textContent = ""; });
+  if (dom.exportFiles.style) dom.exportFiles.style.marginBottom = "";
+  [dom.exportCleaned, dom.exportEditChanges, dom.exportHtmlReport].forEach((button) => button.setAttribute("aria-expanded", "false"));
+  if (focus && open) getExportFileButton(open.kind).focus?.({ preventScroll: true });
+}
+
+// 下载: the box closes, the file it named is made.
+function confirmExport() {
+  const open = state.exportConfirm;
+  if (!open) return false;
+  closeExportConfirm();
+  downloadExportFile(open.kind, open.at);
+  return true;
+}
+
+// Esc is 取消, also from the button the box is under.
+function handleExportConfirmKeydown(event) {
+  if (!state.exportConfirm || event.key !== "Escape") return false;
+  event.preventDefault();
+  closeExportConfirm();
+  return true;
+}
+
+// The focus moved on (Tab): the box closes. A press on its text moves the focus nowhere.
+function handleExportConfirmFocusOut(event) {
+  const to = event.relatedTarget;
+  if (!state.exportConfirm || !to || to.closest?.("#exportConfirm") || to === getExportFileButton(state.exportConfirm.kind)) return;
+  closeExportConfirm({ focus: false });
+}
+
+// A press anywhere but the box and its 下载… closes it.
+function handleExportConfirmOutside(event) {
+  if (!state.exportConfirm || event.target.closest?.("#exportConfirm") || event.target === getExportFileButton(state.exportConfirm.kind)) return;
+  closeExportConfirm({ focus: false });
 }
 
 function sanitizeCsvExportValue(value) {
@@ -659,12 +791,12 @@ function sanitizeCsvExportValue(value) {
   return `'${text}`;
 }
 
-function exportHtmlReport() {
-  exportAnalysisReport();
+function exportHtmlReport({ at = new Date() } = {}) {
+  exportAnalysisReport(at);
 }
 
-// v3.2.0: one report, HTML (the Markdown report is gone).
-function exportAnalysisReport() {
+// v3.2.0: one report, HTML (the Markdown report is gone). at: the time of the file name (v4.1.0 ⑧).
+function exportAnalysisReport(at) {
   if (!recheckBeforeAction()) return;
   if (!canExportReport()) {
     if (state.rows.length && hasFieldConfigDraftChanges()) {
@@ -692,7 +824,7 @@ function exportAnalysisReport() {
     drawStaleCharts();
     const reportData = buildReportData(exportedAt);
     const content = buildHtmlReport(reportData, captureCurrentChartImages());
-    const fileName = buildReportFileName("html", exportedAt);
+    const fileName = buildReportFileName("html", at);
     downloadUtf8TextFile(content, fileName, "text/html;charset=utf-8");
     setStatus(() => L(`报告已生成：${fileName}`, `The report is ready: ${fileName}`), "success");
     setReportExportStatus(() => L(`报告已生成：${fileName}`, `The report is ready: ${fileName}`), "success");
@@ -1630,13 +1762,10 @@ function buildHtmlReportTable(headers, rows, emptyMessage) {
   </table></div>`;
 }
 
-// v3.2.0: always .html; the extension parameter stays so the callers do not change.
+// v4.1.0 ⑧ (spec 1.4): <原文件名>_体检报告_<yyyymmdd>.html (English _checkup-report_), as the other files; a
+// multi-sheet file adds _<表名> (contract 27). Always .html; the extension parameter stays so the callers do not change.
 function buildReportFileName(extension, now = new Date()) {
-  // v3.2.1 (R2): with the worksheet, both parts may be cut; a CSV and a single-sheet file as before.
-  if (getSheetFileNamePart()) return `${buildLabeledFileName(getSourceFileNameParts("data-report"))}-${formatReportFileTimestamp(now)}.html`;
-  const originalName = getReportSourceFileName().split(/[\\/]/).pop() || "data-report";
-  const stem = originalName.replace(/\.(?:csv|xlsx|xls)$/i, "") || "data-report";
-  return `${sanitizeFileName(stem)}-${formatReportFileTimestamp(now)}.html`;
+  return `${buildLabeledFileName([...getSourceFileNameParts("data"), { text: L("体检报告", "checkup-report"), cut: false }])}_${formatReportFileDate(now)}.html`;
 }
 
 function buildDataExportFileName(mode, now = new Date()) {
@@ -1657,11 +1786,6 @@ function normalizeReportDate(value, fallback = new Date()) {
 function formatReportDateTime(value) {
   const date = normalizeReportDate(value);
   return `${date.getFullYear()}-${padReportNumber(date.getMonth() + 1)}-${padReportNumber(date.getDate())} ${padReportNumber(date.getHours())}:${padReportNumber(date.getMinutes())}:${padReportNumber(date.getSeconds())}`;
-}
-
-function formatReportFileTimestamp(value) {
-  const date = normalizeReportDate(value);
-  return `${date.getFullYear()}${padReportNumber(date.getMonth() + 1)}${padReportNumber(date.getDate())}-${padReportNumber(date.getHours())}${padReportNumber(date.getMinutes())}${padReportNumber(date.getSeconds())}`;
 }
 
 function formatReportFileDate(value) {
@@ -1724,6 +1848,18 @@ function setReportExportStatus(message, tone = "") {
 function setProblemRowsExportStatus(message, tone = "") {
   if (!dom.problemRowsExportStatus) return;
   writeOneOffMessage(dom.problemRowsExportStatus, "inline-status", message, tone);
+}
+
+// v4.1.0 ⑧: under 导出筛选后的行 on the filter page.
+function setFilterExportStatus(message, tone = "") {
+  if (!dom.filterExportStatus) return;
+  writeOneOffMessage(dom.filterExportStatus, "inline-status", message, tone);
+}
+
+// The data changed: what was exported before is said no more, on either page.
+function clearDataExportStatus() {
+  setDataExportStatus("");
+  setFilterExportStatus("");
 }
 
 function setDataExportStatus(message, tone = "") {
