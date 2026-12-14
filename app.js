@@ -1,4 +1,4 @@
-// 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染，还有写法统一的表的检查表显示和作废。
+// 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染。
 
 const state = {
   rows: [],
@@ -19,7 +19,7 @@ const state = {
   // after }, or null.
   lastExclusion: null,
   // v4.0.0: the editing layer (edits.js). baseRows: the rows as imported, never changed; state.rows is
-  // the edited table. cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
+  // the edited table the checks read (v4.1.0 ②a: a deleted row is a blank stand-in there). cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
   // differ from the import); deletedRows, droppedFields: Sets; userExcluded: the rows the user asked to
   // leave out, by kind; editSteps / editPosition: the steps and how many are in effect (editStepSerial
   // numbers them); dataVersion / columnVersions: +1 per step, undo or redo; baseDateOrders: each date
@@ -45,16 +45,22 @@ const state = {
   sourceHasFormulaErrors: false,
   dateCellFields: new Set(),
   excludedAgain: null,
+  // v4.1.0 ②a: getDisplayRows()'s copies, by the array they come from (resetEditState() renews it).
+  displayRowsCache: new WeakMap(),
   // v4.0.0 ③: the 数据 module's selected cell and open editor, the line over its table (what the last
   // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
   dataCell: null,
   dataCellEdit: null,
   dataEditNotice: null,
   dataJumpStepTaken: false,
+  // v4.1.0 ③: the open 一起改 panel, or null (see openDataBatch()).
+  dataBatch: null,
   // ⑤: the row (index into state.rows) whose menu is open, or null; a press on a row cell that already
   // opened its menu (the editor was open), so the click that follows does not close it again.
   dataRowMenu: null,
   dataRowMenuTaken: false,
+  // v4.1.0 ⑤: the rows chosen by their numbers: { rows (Set of indexes), anchor (where a Shift range starts) }.
+  dataRowPick: null,
   // ⑥: the column (position in state.fields) whose menu is open, or null; taken as the row's.
   dataColumnMenu: null,
   dataColumnMenuTaken: false,
@@ -191,9 +197,6 @@ const state = {
   // v3.2.0: the figures behind chartInsights.trend (computeTrendInsight()), or null.
   trendInsightData: null,
   customAnalysis: null,
-  // buildStandardizedExport() as of the last 检查标准化改动, or null. Imports, field
-  // configuration and placeholder confirmations clear it; filters never.
-  standardizedExport: null,
   // v3.0.0: the import's message { message, tone, hasNote, summary }, set by every commit and
   // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
   importStatus: null,
@@ -297,8 +300,15 @@ const dom = {
   dataRowMenu: document.getElementById("dataRowMenu"),
   dataRowMenuAction: document.getElementById("dataRowMenuAction"),
   dataRowMenuNote: document.getElementById("dataRowMenuNote"),
+  // v4.1.0 ⑤: 恢复这 N 行, for the deleted rows among those chosen.
+  dataRowMenuRestore: document.getElementById("dataRowMenuRestore"),
   // ⑥: a column name's menu, its item and its note; the bar's 去掉这一列.
   dataColumnMenu: document.getElementById("dataColumnMenu"),
+  // v4.1.0 ⑥: its tools, and the line before 去掉这一列.
+  dataColumnMenuReplace: document.getElementById("dataColumnMenuReplace"),
+  dataColumnMenuStandardize: document.getElementById("dataColumnMenuStandardize"),
+  dataColumnMenuFill: document.getElementById("dataColumnMenuFill"),
+  dataColumnMenuLine: document.getElementById("dataColumnMenuLine"),
   dataColumnMenuAction: document.getElementById("dataColumnMenuAction"),
   dataColumnMenuNote: document.getElementById("dataColumnMenuNote"),
   dataRecheck: document.getElementById("dataRecheck"),
@@ -306,6 +316,7 @@ const dom = {
   dataRecheckButton: document.getElementById("dataRecheckButton"),
   dataRecheckMessage: document.getElementById("dataRecheckMessage"),
   dataJumpDropColumn: document.getElementById("dataJumpDropColumn"),
+  dataJumpDeleteRow: document.getElementById("dataJumpDeleteRow"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
   dataJumpKind: document.getElementById("dataJumpKind"),
@@ -322,6 +333,26 @@ const dom = {
   dataJumpExclusionAction: document.getElementById("dataJumpExclusionAction"),
   dataJumpMessage: document.getElementById("dataJumpMessage"),
   dataJumpLive: document.getElementById("dataJumpLive"),
+  // v4.1.0 ③: the 一起改 panel.
+  dataBatch: document.getElementById("dataBatch"),
+  dataBatchTitle: document.getElementById("dataBatchTitle"),
+  dataBatchNotes: document.getElementById("dataBatchNotes"),
+  dataBatchTable: document.getElementById("dataBatchTable"),
+  // v4.1.0 ⑥: the boxes of 查找替换, the first cells a tool changes, and 统一写法… on the module's first line.
+  dataReplace: document.getElementById("dataReplace"),
+  dataReplaceFind: document.getElementById("dataReplaceFind"),
+  dataReplaceWith: document.getElementById("dataReplaceWith"),
+  dataReplaceScope: document.getElementById("dataReplaceScope"),
+  dataReplaceWhole: document.getElementById("dataReplaceWhole"),
+  dataReplaceCase: document.getElementById("dataReplaceCase"),
+  dataBatchSamples: document.getElementById("dataBatchSamples"),
+  dataStandardize: document.getElementById("dataStandardize"),
+  dataBatchMore: document.getElementById("dataBatchMore"),
+  dataBatchSummary: document.getElementById("dataBatchSummary"),
+  dataBatchApply: document.getElementById("dataBatchApply"),
+  dataBatchCancel: document.getElementById("dataBatchCancel"),
+  dataBatchAskConfirm: document.getElementById("dataBatchAskConfirm"),
+  dataBatchAskCancel: document.getElementById("dataBatchAskCancel"),
   dataTableWrap: document.getElementById("dataTableWrap"),
   // v4.0.0 ③: the line over the table, a refusal or the editor's keys, the selected cell's input and
   // the editor (both wait in their holder while no cell of the page drawn is selected).
@@ -369,6 +400,8 @@ const dom = {
   qualityScopeNote: document.getElementById("qualityScopeNote"),
   qualityAside: document.getElementById("qualityAside"),
   qualityAsideExcluded: document.getElementById("qualityAsideExcluded"),
+  qualityAsideEdited: document.getElementById("qualityAsideEdited"),
+  qualityAsideEditedExcluded: document.getElementById("qualityAsideEditedExcluded"),
   duplicateExclusion: document.getElementById("duplicateExclusion"),
   duplicateExclusionText: document.getElementById("duplicateExclusionText"),
   duplicateExclusionAction: document.getElementById("duplicateExclusionAction"),
@@ -449,33 +482,35 @@ const dom = {
   v2SumTable: document.getElementById("v2SumTable"),
   v2AvgTable: document.getElementById("v2AvgTable"),
   v2TrendCard: document.getElementById("v2TrendCard"),
-  dataExportOriginalCount: document.getElementById("dataExportOriginalCount"),
   dataExportFilteredCount: document.getElementById("dataExportFilteredCount"),
   dataExportFilteredBefore: document.getElementById("dataExportFilteredBefore"),
   dataExportFilteredAfter: document.getElementById("dataExportFilteredAfter"),
-  dataExportOriginalBefore: document.getElementById("dataExportOriginalBefore"),
-  dataExportOriginalAfter: document.getElementById("dataExportOriginalAfter"),
   dataExportExcludedNote: document.getElementById("dataExportExcludedNote"),
   exportFilteredCsv: document.getElementById("exportFilteredCsv"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
   cleanedExportTitle: document.getElementById("cleanedExportTitle"),
-  cleanedExportBefore: document.getElementById("cleanedExportBefore"),
   cleanedExportCount: document.getElementById("cleanedExportCount"),
   cleanedExportAfter: document.getElementById("cleanedExportAfter"),
   cleanedExportNote: document.getElementById("cleanedExportNote"),
-  exportCleanedCsv: document.getElementById("exportCleanedCsv"),
-  exportCleanedXlsx: document.getElementById("exportCleanedXlsx"),
-  exportCleanedXlsxAnyway: document.getElementById("exportCleanedXlsxAnyway"),
+  exportFormatCsv: document.getElementById("exportFormatCsv"),
+  exportFormatXlsx: document.getElementById("exportFormatXlsx"),
+  cleanedExportFormatNote: document.getElementById("cleanedExportFormatNote"),
+  cleanedExportFile: document.getElementById("cleanedExportFile"),
+  exportCleaned: document.getElementById("exportCleaned"),
+  changesExportCount: document.getElementById("changesExportCount"),
+  changesExportAfter: document.getElementById("changesExportAfter"),
+  changesExportFile: document.getElementById("changesExportFile"),
   exportEditChanges: document.getElementById("exportEditChanges"),
+  reportExportFile: document.getElementById("reportExportFile"),
+  exportFiles: document.getElementById("exportFiles"),
+  exportConfirm: document.getElementById("exportConfirm"),
+  exportConfirmFile: document.getElementById("exportConfirmFile"),
+  exportConfirmNote: document.getElementById("exportConfirmNote"),
+  exportConfirmWarning: document.getElementById("exportConfirmWarning"),
+  exportConfirmCancel: document.getElementById("exportConfirmCancel"),
+  exportConfirmDownload: document.getElementById("exportConfirmDownload"),
+  filterExportStatus: document.getElementById("filterExportStatus"),
   dataExportStatus: document.getElementById("dataExportStatus"),
-  checkStandardizedExport: document.getElementById("checkStandardizedExport"),
-  standardizedExportGate: document.getElementById("standardizedExportGate"),
-  standardizedExportPanel: document.getElementById("standardizedExportPanel"),
-  standardizedExportSummary: document.getElementById("standardizedExportSummary"),
-  standardizedExportTable: document.getElementById("standardizedExportTable"),
-  exportStandardizedCsv: document.getElementById("exportStandardizedCsv"),
-  exportStandardizedChanges: document.getElementById("exportStandardizedChanges"),
-  standardizedExportStatus: document.getElementById("standardizedExportStatus"),
   exportHtmlReport: document.getElementById("exportHtmlReport"),
   reportExportStatus: document.getElementById("reportExportStatus"),
   // v3.2.0: the language switch, in the top bar of the upload page and at the sidebar's foot.
@@ -728,7 +763,7 @@ function setInterfaceLanguage(language) {
 // v3.2.0 commit 11: everything the scripts wrote, written again in the current language from the
 // state, nothing computed again (契约 5 of the plan): the filters, the rows left out, the module,
 // the selects of the charts and the custom analysis, its result, the problem-row viewer's category
-// and page, the preview page, unapplied column drafts and the standardized check all stay. Order
+// and page, the preview page and unapplied column drafts all stay. Order
 // as the refresh paths. Charts are destroyed and drawn again (契约 11).
 function rerenderForLanguage() {
   // The messages on screen now: a render below may clear one (opening the problem rows again
@@ -743,6 +778,8 @@ function rerenderForLanguage() {
 
   renderOverview();
   renderFilterCounts();
+  // v4.1.0 ③: an open 一起改 panel in the new language (its ticks and boxes kept in state).
+  renderDataBatch();
   renderDataArea();
   renderSchema();
   renderSidebar();
@@ -766,7 +803,6 @@ function rerenderForLanguage() {
   state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
   setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
   if (state.customAnalysis && !dom.v2AnalysisResults.classList.contains("hidden")) drawV2Analysis();
-  if (state.standardizedExport) renderStandardizedExport();
   updateExportButtons();
   // The messages the render functions above cleared or wrote over, back in the new language.
   messages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
@@ -927,11 +963,16 @@ function renderSidebar() {
   const confirmedCount = Object.values(state.placeholderConfirmations).reduce((sum, keys) => sum + keys.length, 0);
   dom.sidebarPlaceholderRow.classList.toggle("hidden", confirmedCount === 0);
   dom.sidebarPlaceholderValue.textContent = confirmedCount ? L(`${formatInteger(confirmedCount)} 处`, formatInteger(confirmedCount)) : "";
-  // ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar.
+  renderSidebarTableChanges();
+  renderSheetSwitches();
+}
+
+// ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar. v4.1.0 ⑨: drawn with that bar too, so the
+// two say the same while changes wait (the rest of the sidebar stays as at the last check).
+function renderSidebarTableChanges() {
   const changeCount = state.rows.length ? countTableChanges() : 0;
   dom.sidebarChangesRow.classList.toggle("hidden", changeCount === 0);
   dom.sidebarChangesValue.textContent = changeCount ? formatSidebarTableChanges(changeCount) : "";
-  renderSheetSwitches();
 }
 
 // ---- 换一个工作表 (v3.2.1) ----
@@ -1263,6 +1304,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.returnModule = null;
 
   renderOverview();
+  // v4.1.0 ⑥: the table is a new one; a panel open on the old one goes (its state went with it).
+  renderDataBatch();
   renderDataArea();
   renderSchema();
   renderSidebar();
@@ -1274,7 +1317,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   refreshCharts();
   renderChartInsights();
   resetV2AnalysisState();
-  clearStandardizedExport();
   updateExportButtons();
   showResultsWorkspace();
 }
@@ -1297,46 +1339,6 @@ function buildHeaderDetectionState(headerDetection) {
 // come through commitTabularData() or an import without row numbers.
 function getSourceRowNumber(row) {
   return state.sourceRowNumbers.get(row) ?? null;
-}
-
-// Drops the last 检查标准化改动 (v2.10.0) and its panel: imports, field configuration,
-// placeholder confirmations and resets call it; filters never do. The buttons follow
-// updateExportButtons().
-function clearStandardizedExport() {
-  state.standardizedExport = null;
-  dom.standardizedExportPanel.classList.add("hidden");
-  dom.standardizedExportSummary.textContent = "";
-  dom.standardizedExportTable.innerHTML = "";
-  setStandardizedExportStatus("");
-}
-
-const STANDARDIZE_COUNT_KEYS = Object.freeze(["date", "number", "placeholder", "trim", "kept"]);
-
-// The check table: one row per field with a change, a kept cell, a note or a year reading;
-// ignored fields only in the sentence above it; then the total.
-function renderStandardizedExport() {
-  const result = state.standardizedExport;
-  dom.standardizedExportPanel.classList.toggle("hidden", !result);
-  if (!result) return;
-  const listed = result.counts.filter((count) => count.kind !== "ignored"
-    && (count.kind === "year" || count.orderHint || STANDARDIZE_COUNT_KEYS.some((key) => count[key])));
-  const ignoredCount = result.counts.filter((count) => count.kind === "ignored").length;
-  const { totals } = result;
-  dom.standardizedExportSummary.textContent = formatStandardizedSummary({
-    changed: totals.date + totals.number + totals.placeholder + totals.trim,
-    kept: totals.kept,
-    quietCount: result.counts.length - listed.length - ignoredCount,
-    ignoredCount
-  });
-  const cell = (value) => `<td>${value ? formatInteger(value) : "—"}</td>`;
-  const rows = listed.map((count) => {
-    const notes = formatStandardizeFieldNotes(count).map((note) => `<span class="standardize-note">${escapeHtml(note)}</span>`).join("");
-    return `<tr><td>${escapeHtml(count.field)}${notes}</td><td>${escapeHtml(Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, count.typeKey) ? fieldTypeLabel(count.typeKey) : "")}</td>${cell(count.date)}${cell(count.number)}${cell(count.placeholder)}${cell(count.trim)}<td>${escapeHtml(formatStandardizeKept(count))}</td></tr>`;
-  }).join("");
-  const total = `<tr class="standardize-total"><td>${L("合计", "Total")}</td><td></td>${STANDARDIZE_COUNT_KEYS.map((key) => cell(totals[key])).join("")}</tr>`;
-  dom.standardizedExportTable.innerHTML = listed.length
-    ? `<thead><tr>${L(["字段", "类型", "日期改写", "数字改写", "清空空值写法", "去首尾空格", "保持原值"], ["Column", "Type", "Dates rewritten", "Numbers rewritten", "Blank-like cleared", "Spaces trimmed", "Kept as is"]).map((title) => `<th>${title}</th>`).join("")}</tr></thead><tbody>${rows}${total}</tbody>`
-    : "";
 }
 
 function renderOverview() {
@@ -1537,24 +1539,25 @@ function checkupKeysInRowOrder(cells, runs) {
 // number is shown, so it can open the 数据 module there, else null.
 function buildCheckupCardData(summary) {
   if (!summary) return null;
+  // v4.1.0 ②a: the cells as the page shows them (the samples are of counted rows: the same objects).
+  const shown = getDisplayRows(state.rows);
   return summary.kinds.map((item) => {
     const card = { kind: item.kind, rows: item.rows.length, others: item.otherKindRows, affects: item.affectsStatistics, samples: [], places: [], detail: null, action: null };
     const placesOf = (cells) => cells.map(({ index, field }) => ({ index, field }));
     // The rows of this kind, as a set, for the two kinds that need one (a large kind need not build it).
     const counted = () => new Set(item.rows);
-    const text = (index, field) => ({ line: checkupLineOf(index), value: displayValue(state.rows[index][field]), form: "text" });
+    const text = (index, field) => ({ line: checkupLineOf(index), value: displayValue(shown[index][field]), form: "text" });
     switch (item.kind) {
       case "suspectedTotal": {
         const rows = counted();
         const total = state.suspectedTotals.find((entry) => rows.has(entry.index));
-        const row = state.rows[total.index];
+        const row = shown[total.index];
         const values = (total.matches[0]?.fields || []).slice(0, 2).map((field) => ({ line: null, value: displayValue(row[field]), form: "text" }));
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
         card.places = [{ index: total.index, field: null }, ...values.map(() => null)];
         card.detail = { count: card.rows };
-        // v3.4.1 (I): the card leaves its rows out, as the duplicate card does (the viewer was far
-        // from the quality page's button); the quality page still lists and views them.
-        card.action = { type: "exclude", count: card.rows };
+        // v4.1.0 ⑤ (V4): 一起改… deletes the rows; 不计入分析 is on the quality page and the bar's strip.
+        card.action = { type: "batch" };
         break;
       }
       case "duplicateRows": {
@@ -1564,15 +1567,16 @@ function buildCheckupCardData(summary) {
         card.samples = shown.map((index) => text(index, state.fields[0]));
         card.places = shown.map((index) => ({ index, field: null }));
         card.detail = { groups: groups.length, size: groups[0].length, ...checkupLines(groups.map((group) => group[0]), CHECKUP_GROUP_LINE_LIMIT) };
-        card.action = { type: "exclude", count: groups.reduce((sum, group) => sum + group.length - 1, 0) };
+        card.action = { type: "batch" };
         break;
       }
       case "formulaError": {
         const byRow = item.cells.slice().sort((x, y) => x.index - y.index || state.fields.indexOf(x.field) - state.fields.indexOf(y.field));
-        card.samples = byRow.slice(0, 3).map((cell) => ({ line: checkupLineOf(cell.index), value: state.sourceFormulaErrors.get(state.rows[cell.index])?.[cell.field] || "", form: "text" }));
+        card.samples = byRow.slice(0, 3).map((cell) => ({ line: checkupLineOf(cell.index), value: state.sourceFormulaErrors.get(shown[cell.index])?.[cell.field] || "", form: "text" }));
         card.places = placesOf(byRow.slice(0, 3));
         card.detail = { fields: item.fields, cells: item.cells.length };
-        card.action = checkupViewAction("formulaError", item.cells, card.rows);
+        // v4.1.0 ③ (spec 2.1): 逐个改 on the left, 一起改… on the right.
+        card.action = { type: "batch" };
         break;
       }
       case "conversion": {
@@ -1597,10 +1601,10 @@ function buildCheckupCardData(summary) {
             field: entry.field,
             count: entry.cells.length,
             date: getFieldProfile(entry.field)?.typeKey === "date",
-            example: displayValue(state.rows[(values(entry.cells, 1)[0] || entry.cells[0]).index][entry.field])
+            example: displayValue(shown[(values(entry.cells, 1)[0] || entry.cells[0]).index][entry.field])
           }))
         };
-        card.action = checkupViewAction("conversion", item.cells, card.rows);
+        card.action = { type: "batch" };
         break;
       }
       case "placeholder": {
@@ -1643,7 +1647,8 @@ function buildCheckupCardData(summary) {
           };
         }
         card.detail = { keys: checkupKeysInRowOrder(cells, runs), failing };
-        card.action = { type: "treat", count: cells.length };
+        // v4.1.0 ③ (V3): 一起改… really blanks them; 按空值处理 stays on the quality page only.
+        card.action = { type: "batch" };
         break;
       }
       case "dateStyle": {
@@ -1656,11 +1661,12 @@ function buildCheckupCardData(summary) {
           mainSample: first.styles[0].sample,
           others: rest.map((entry) => ({ field: entry.field, count: item.cells.filter((cell) => cell.field === entry.field).length }))
         };
-        card.action = { type: "standardize" };
+        // v4.1.0 ④ (spec 2.2): the column's dates in one writing, in the 一起改 panel.
+        card.action = { type: "batch" };
         break;
       }
       case "lookAlike": {
-        card.samples = item.cells.slice(0, 2).map((cell) => ({ line: checkupLineOf(cell.index), value: state.rows[cell.index][cell.field], form: "visible" }));
+        card.samples = item.cells.slice(0, 2).map((cell) => ({ line: checkupLineOf(cell.index), value: shown[cell.index][cell.field], form: "visible" }));
         card.places = placesOf(item.cells.slice(0, 2));
         const parts = item.fields.map((field) => {
           const summaryOfField = qualityOf("lookAlikes").find((entry) => entry.field === field);
@@ -1672,7 +1678,7 @@ function buildCheckupCardData(summary) {
             return { field, issue: group.reasons[0], example };
           }
           if (summaryOfField.edgeSpaceCount) {
-            const edges = item.cells.filter((cell) => cell.field === field).map((cell) => state.rows[cell.index][field]).filter((value) => typeof value === "string" && hasEdgeWhitespace(value));
+            const edges = item.cells.filter((cell) => cell.field === field).map((cell) => shown[cell.index][field]).filter((value) => typeof value === "string" && hasEdgeWhitespace(value));
             const start = edges.some((value) => value !== value.trimStart());
             const end = edges.some((value) => value !== value.trimEnd());
             return { field, issue: start && end ? "edgeBoth" : start ? "edgeStart" : "edgeEnd", example: "" };
@@ -1680,8 +1686,7 @@ function buildCheckupCardData(summary) {
           return { field, issue: "invisibleOnly", example: "" };
         });
         card.detail = { parts: parts.slice(0, 2), more: Math.max(0, parts.length - 2) };
-        // Edge spaces alone are what the standardized table fixes; other writings need a look.
-        card.action = parts.every((part) => part.issue.startsWith("edge")) ? { type: "standardize" } : checkupViewAction("lookAlike", item.cells, card.rows);
+        card.action = { type: "batch" };
         break;
       }
       case "parseWarnings": {
@@ -1731,16 +1736,20 @@ function buildCheckupCards() {
     }
     const action = card.action;
     let label = "";
-    if (action.type === "exclude") label = card.kind === "suspectedTotal" ? formatCheckupExcludeTotals(action.count) : formatCheckupExclude(action.count);
-    else if (action.type === "treat") label = formatCheckupTreat(action.count);
-    else if (action.type === "standardize") label = Lpick(CHECKUP_STANDARDIZE_ACTION);
-    else label = formatCheckupView(action.view);
+    if (action.type === "batch") label = Lpick(CHECKUP_BATCH_ACTION);
+    // v4.1.0 ① (spec 1.1): a card whose action is to go to its places says 逐个改 (or its one place).
+    else label = formatCheckupOneByOne(card.kind, checkupHasOnePlace(card.kind));
     const samples = card.samples.map((sample) => ({
       line: sample.line,
       text: sample.form === "columns" ? formatCheckupColumns(sample.value) : sample.form === "visible" ? formatVisibleText(sample.value) : sample.value
     }));
     return { kind: card.kind, rows: card.rows, others: card.others, affects: card.affects, samples, detail: sentence, action: { type: action.type, category: action.category, label } };
   });
+}
+
+// v4.1.0 ①: whether a card's kind has a single place (a cell, or a row), from the checkup's cells.
+function checkupHasOnePlace(kind) {
+  return state.checkupSummary?.kinds.find((item) => item.kind === kind)?.cells.length === 1;
 }
 
 // A sample's text: escaped, each shown space (␣) as a light element of its own, as on the boards.
@@ -1758,7 +1767,8 @@ function renderCheckupCards(summary) {
       `${sample.line !== null ? `<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="${card.kind}" data-checkup-sample="${sample.position}" aria-label="${escapeHtml(formatDataRowButton(formatInteger(sample.line)))}">${escapeHtml(formatInteger(sample.line))}</button>` : ""}${sample.text !== "" ? `<span class="checkup-sample">${checkupSampleHtml(sample.text)}</span>` : ""}`
     )).join("");
     const action = card.action;
-    const label = action.type === "view" ? ` aria-label="${escapeHtml(formatProblemViewLabel(action.category))}"` : "";
+    const one = checkupHasOnePlace(card.kind);
+    const label = action.type === "view" ? ` aria-label="${escapeHtml(formatCheckupOneByOneLabel(card.kind, one))}"` : action.type === "batch" ? ` aria-label="${escapeHtml(formatCheckupBatchLabel(card.kind))}"` : "";
     return `<article id="checkupCard-${card.kind}" class="checkup-card" data-kind="${card.kind}">`
       + '<div class="checkup-card-body">'
       + `<div class="checkup-card-head"><span class="checkup-card-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${CHECKUP_ICON_PATHS[card.kind]}</svg></span>`
@@ -1769,8 +1779,8 @@ function renderCheckupCards(summary) {
       + `<p class="checkup-detail">${escapeHtml(card.detail)}</p>`
       + (card.others ? `<p class="checkup-others">${escapeHtml(formatCheckupOthers(card.others))}</p>` : "")
       + "</div>"
-      // v3.5.0: a card whose own action is something else has a 查看 of its own, to the left.
-      + (action.type === "view" ? "" : `<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${card.kind}" aria-label="${escapeHtml(formatCheckupOpenLabel(card.kind))}">${escapeHtml(Lpick(VIEW_LABEL))}</button>`)
+      // v3.5.0: a card whose own action is something else has a 查看 of its own, to the left (v4.1.0 ①: 逐个改).
+      + (action.type === "view" ? "" : `<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${card.kind}" aria-label="${escapeHtml(formatCheckupOneByOneLabel(card.kind, one))}">${escapeHtml(formatCheckupOneByOne(card.kind, one))}</button>`)
       + `<button class="checkup-action" type="button" data-checkup-action="${action.type}" data-checkup-kind="${card.kind}"${label}>${escapeHtml(action.label)}</button>`
       + (action.type === "view" ? "" : "</div>")
       + "</article>";
@@ -1892,7 +1902,8 @@ function buildCheckupCheckedData(summary) {
     numeric: active.filter((profile) => profile.typeKey === "numeric").length,
     dates: active.filter((profile) => profile.typeKey === "date").map((profile) => ({
       field: profile.field,
-      sample: state.formatScans.dateStyles.get(profile.field)?.[0]?.sample ?? displayValue(profile.sampleValues?.[0] ?? "")
+      // v4.1.0 ②a (spec 6.4): the counted rows' sample, through the getter (contract 25).
+      sample: state.formatScans.dateStyles.get(profile.field)?.[0]?.sample ?? displayValue(getQualityProfile(profile.field)?.sampleValues?.[0] ?? "")
     }))
   };
 }
@@ -1906,7 +1917,9 @@ function renderCheckupOthers(summary) {
     const { title, note } = CHECKUP_FINDING_WORDS[finding.kind](finding);
     return `<button type="button" class="checkup-finding" data-checkup-finding="${position}"><b class="checkup-finding-title">${escapeHtml(title)}</b>`
       + `<span class="checkup-finding-note">${escapeHtml(note)}</span>`
-      + `<span class="checkup-finding-tag">${escapeHtml(Lpick(CHECKUP_FINDING_TAGS[CHECKUP_FINDING_TAG_OF[finding.kind]]))}</span></button>`;
+      + `<span class="checkup-finding-tag">${escapeHtml(Lpick(CHECKUP_FINDING_TAGS[CHECKUP_FINDING_TAG_OF[finding.kind]]))}</span>`
+      // v4.1.0 ① (spec 1.1): where it goes, in blue.
+      + `<span class="checkup-finding-go">${escapeHtml(Lpick(CHECKUP_FINDING_GO[CHECKUP_FINDING_TAG_OF[finding.kind] === "check" ? "check" : "fix"]))}</span></button>`;
   }).join("");
 }
 
@@ -2043,23 +2056,16 @@ function countTreatedCells() {
 // The confirmations become target (field -> keys) from the first screen: updatePlaceholderConfirmations()
 // with the toast, no focus moved. on: cells were treated as blank (count of them), or no longer.
 // The toast's 撤销 sets the confirmations back. The quality page's message stays as it was.
-function setCheckupConfirmations(target, count, on, confirm = null) {
+function setCheckupConfirmations(target, count, on) {
   const before = state.checkupSummary ? state.checkupSummary.rowCount : 0;
   const previous = copyPlaceholderConfirmations();
   const message = () => `${formatCheckupTreatToast(count, on)}${L("", " ")}${formatCheckupRowsChange(before, state.checkupSummary ? state.checkupSummary.rowCount : 0)}`;
   const setMessage = (text, tone) => writeCheckupToast(text, tone, tone === "success" ? () => setCheckupConfirmations(previous, count, !on) : null);
-  if (confirm) return confirm({ message, setMessage, focus: false });
   const keysByField = Object.create(null);
   new Set([...Object.keys(previous), ...Object.keys(target)]).forEach((field) => {
     keysByField[field] = target[field] ? [...target[field]] : [];
   });
   return updatePlaceholderConfirmations(keysByField, message, { setMessage, focus: false });
-}
-
-// 按空值处理（N 处） on the card: the quality page's confirm-all, with the toast.
-function treatFromCheckup() {
-  const count = getPendingCommonPlaceholders().reduce((sum, entry) => sum + entry.count, 0);
-  return setCheckupConfirmations(null, count, true, (options) => confirmAllCommonPlaceholders(options));
 }
 
 // 导出体检报告: refused while drafts wait, with the refusal on the first screen (report.js stays as
@@ -2091,18 +2097,6 @@ function openDataChangesFromCheckup() {
   showModule("dataSection");
   if (document.body.dataset.module !== "dataSection") return;
   toggleDataChangeList(true);
-}
-
-// 导出写法统一的表 (G6): the export module, then its check; when the gate refuses, the gate's own
-// sentence (#standardizedExportGate, written by updateExportButtons()) takes the focus, as the check
-// button is disabled then.
-function openStandardizedExportFromCheckup() {
-  showModule("exportSection");
-  checkStandardizedExport();
-  if (!canCheckStandardizedExport()) {
-    dom.standardizedExportGate.setAttribute("tabindex", "-1");
-    dom.standardizedExportGate.focus();
-  }
 }
 
 // v3.4.1: the card a segment leads to flashes for a second (.is-flash, style.css). The class is
@@ -2160,27 +2154,13 @@ function handleCheckupClick(event) {
     case "view":
       openDataJump({ cardKind: card.kind });
       break;
-    case "exclude":
-      // The card's own kind (suspectedTotal or duplicateRows); the action carries no kind of its own.
-      setCheckupExclusion(card.kind, true);
-      focusCheckupToastIfGone(button);
-      break;
-    case "treat":
-      treatFromCheckup();
-      focusCheckupToastIfGone(button);
-      break;
-    case "standardize":
-      openStandardizedExportFromCheckup();
+    case "batch":
+      // v4.1.0 ③: the 一起改 panel over the 数据 table; 取消 and Esc come back to this button.
+      openDataBatch(card.kind, { module: "overviewSection", kind: card.kind });
       break;
     default:
       break;
   }
-}
-
-// v3.4.1: a card's action that took its own button off the page (the card went to 已处理) leaves
-// the focus on the toast's 撤销, not on <body>; a button still there keeps it.
-function focusCheckupToastIfGone(button) {
-  if (!button.isConnected) dom.checkupToastUndo.focus();
 }
 
 // v3.0.0: a quality subsection's note shows its first line; 展开 / 收起 shows the rest. The text
@@ -2320,10 +2300,15 @@ function getDataAreaRows() {
 // mark: the classes of a place of the open bar, or "". was (v4.0.0 ③): the text the cell had at import
 // when it was changed (a formula error's with its note), else undefined: a small blue triangle and
 // “原来是：…” (a blank one “（空值）”) on hover.
-function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "", was = undefined) {
-  const classes = [mark, was === undefined ? "" : "is-edited"].filter(Boolean).join(" ");
+// v4.1.0 ③: preview, while the 一起改 panel is open: { now (what it shows now), after } for a cell it changes:
+// the text now struck through in gray, then the text after in blue (a blank “（空值）”).
+function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "", was = undefined, preview = undefined) {
+  const classes = [mark, was === undefined ? "" : "is-edited", preview === undefined ? "" : "is-batch-preview"].filter(Boolean).join(" ");
   const title = was === undefined ? "" : ` title="${escapeHtml(formatDataCellWas(was))}"`;
-  return `<td data-row="${rowIndex}" data-col="${colIndex}"${classes ? ` class="${classes}"` : ""}${title}>${escapeHtml(displayValue(value))}</td>`;
+  const content = preview === undefined
+    ? escapeHtml(displayValue(value))
+    : `<s class="data-batch-was">${escapeHtml(preview.now)}</s><span class="data-batch-to">${escapeHtml(preview.after === "" ? Lpick(DATA_BATCH_BLANK) : preview.after)}</span>`;
+  return `<td data-row="${rowIndex}" data-col="${colIndex}"${classes ? ` class="${classes}"` : ""}${title}>${content}</td>`;
 }
 
 // What a changed cell had at import, for its title: the text, “（空值）” for a blank, the error of a
@@ -2360,9 +2345,13 @@ function renderDataArea() {
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
   const deletedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
+  const goingTag = `<span class="data-excluded-tag data-batch-going">${escapeHtml(Lpick(DATA_BATCH_GOING_TAG))}</span>`;
   const droppedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>`;
   const body = [];
-  const jump = state.dataJump;
+  // v4.1.0 ③: while the 一起改 panel is open the bar folds away, and its places are not marked; the cells
+  // the panel changes show the change.
+  const batch = getOpenDataBatch();
+  const jump = batch ? null : state.dataJump;
   const current = jump ? jump.items[jump.position] : null;
   // A bar over columns: the one it is on.
   const currentColumn = jump && jump.columns ? jump.columns[jump.position] : undefined;
@@ -2377,14 +2366,26 @@ function renderDataArea() {
     // The open bar's places: whole rows (null) or fields; the place it is on has an outline.
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
-    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    // v4.1.0 ⑤: a row the open panel would delete.
+    const isGoing = Boolean(batch) && batch.deleting.has(index);
+    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", isGoing ? "is-batch-deleting" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
     const placeOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
     // ⑥: a removed column's cells are striped (is-dropped) and cannot be changed.
     const markOf = (field) => [placeOf(field), dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
     // v4.0.0 ③: a changed cell says what it was.
     const edited = state.cellEdits.get(index);
     const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field))).join("")}</tr>`);
+    // A formula error cell shows blank; its preview strikes through its error.
+    const changes = batch ? batch.preview.get(index) : undefined;
+    const previewOf = (field) => {
+      if (!changes || !changes.has(field)) return undefined;
+      const error = state.sourceFormulaErrors.get(row)?.[field];
+      // v4.1.0 ④: the panel of writings shows the spaces and characters that cannot be seen.
+      // ⑥: so do the tools (spaces found, trimmed or written by a replacement).
+      const visible = batch.kind === "lookAlike" || isDataTool(batch.kind);
+      return { now: error ? String(error) : visible && !isMissing(row[field]) ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: isDataTool(batch.kind) ? formatVisibleText(changes.get(field)) : changes.get(field) };
+    };
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
   }
   // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
@@ -2407,7 +2408,7 @@ function renderDataArea() {
     if (getDataLineCell(state.dataRowMenu)) {
       renderDataRowMenu();
       placeDataRowMenu();
-    } else closeDataRowMenu({ focus: false });
+    } else closeDataRowMenu({ focus: false, keep: true });
   }
   // ⑥: the column names open the column's menu; an open one follows its column.
   markDataHeadCells();
@@ -2687,6 +2688,93 @@ function handleDataCellInputKeydown(event) {
 }
 
 // What reached the input (typed, or what a composition ended with): the editor opens with it.
+// v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C on the selected cell copies its text (a formula error its error text), written
+// by formatClipboardCell(). The text is kept: pasted back here it has its own line breaks, not the clipboard's.
+function handleDataCellCopy(event) {
+  const at = state.dataCell;
+  const row = at ? getDataAreaRows()[at.row] : null;
+  if (!row || state.dataCellEdit || state.dataCellComposing || !event.clipboardData) return false;
+  const field = state.fields[at.col];
+  const text = ruleFormulaErrorOf(row, field) || ruleCellText(row[field]);
+  state.dataCellCopied = text;
+  event.clipboardData.setData("text/plain", formatClipboardCell(text));
+  event.preventDefault();
+  return true;
+}
+
+// v4.1.0 ⑦ (spec 4): Ctrl / ⌘+V on the selected cell: the cells copied in Excel or WPS go right and down from
+// it, one step (source paste, no rule). In the editor, and while an IME composes, the paste is the browser's.
+// An empty clipboard (or one without text) does nothing.
+function handleDataCellPaste(event) {
+  const at = state.dataCell;
+  if (!at || state.dataCellEdit || state.dataCellComposing || event.isComposing || !event.clipboardData) return false;
+  event.preventDefault();
+  const text = String(event.clipboardData.getData("text/plain") || "");
+  const lines = (value) => value.replace(/\r\n?/g, "\n");
+  const own = state.dataCellCopied;
+  const grid = own && lines(formatClipboardCell(own)) === lines(text) ? [[own]] : parseClipboardGrid(text);
+  if (grid.length) pasteDataCells(at.row, at.col, grid);
+  return true;
+}
+
+// Fills the grid from a cell: says why not, asks over 200,000 cells, or makes the step.
+function pasteDataCells(row, col, grid) {
+  setDataEditMessage("");
+  if (hasFieldConfigDraftChanges()) {
+    setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    return null;
+  }
+  const { cells, ...said } = buildPasteCells(row, state.fields[col], grid);
+  const paste = { ...said, count: cells.length, one: grid.length === 1 && grid[0].length === 1 };
+  if (!cells.length) {
+    const field = state.fields[col];
+    setDataEditMessage(() => (paste.one ? formatDataCellDropped(field) : formatDataPasteSkipped(paste.skipped)), "warning");
+    return null;
+  }
+  const size = judgeStepSize(cells.length);
+  if (size === "refuse") {
+    setDataEditMessage(() => formatStepSizeRefused(cells.length), "warning");
+    return null;
+  }
+  const ask = { row, col, cells, paste, version: state.dataVersion };
+  if (size === "ask") {
+    state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), ask };
+    renderDataEditNotice();
+    dom.dataEditNotice.querySelector?.("button[data-paste-ask]")?.focus?.();
+    return null;
+  }
+  return applyDataPaste(ask);
+}
+
+function applyDataPaste({ row, col, cells, paste }) {
+  const step = applyTableStep({ kind: "cells", source: "paste", cells });
+  selectDataCell(row, col);
+  if (!step) {
+    setDataEditMessage(() => (hasFieldConfigDraftChanges() ? formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT) : formatDataPasteSame(paste)), "warning");
+    return null;
+  }
+  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: cells.length, paste } };
+  renderDataEditNotice();
+  return step;
+}
+
+// 确定 or 不粘贴了 (Esc) of the question. A table changed meanwhile has taken the question away.
+function answerDataPaste(yes) {
+  const ask = state.dataEditNotice && state.dataEditNotice.ask;
+  if (!ask) return null;
+  state.dataEditNotice = { ...state.dataEditNotice, ask: null };
+  renderDataEditNotice();
+  if (yes && ask.version === state.dataVersion) return applyDataPaste(ask);
+  selectDataCell(ask.row, ask.col);
+  return null;
+}
+
+function handleDataEditNoticeKeydown(event) {
+  if (event.key !== "Escape" || isComposingKey(event) || !state.dataEditNotice || !state.dataEditNotice.ask) return;
+  event.preventDefault();
+  answerDataPaste(false);
+}
+
 function takeDataCellInput(text) {
   const at = state.dataCell;
   dom.dataCellInput.value = "";
@@ -2735,7 +2823,12 @@ function handleDataTablePointerDown(event) {
     const index = getDataLineRow(line);
     event.preventDefault();
     finishDataCellEdit();
-    if (index !== null && openDataRowMenu(index)) state.dataRowMenuTaken = true;
+    if (index !== null && pressDataRow(index, event)) state.dataRowMenuTaken = true;
+    return;
+  }
+  // v4.1.0 ⑤: Shift or Ctrl on a row number chooses rows, it selects no text.
+  if (line && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
     return;
   }
   // ⑥: the same for a column name.
@@ -2779,7 +2872,22 @@ function handleDataJumpStepPointerDown() {
 function renderDataEditNotice() {
   const notice = state.dataEditNotice;
   const parts = [];
-  if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading))}</span>`));
+  // v4.1.0 ⑦: a paste over 200,000 cells asks here first.
+  if (notice && notice.ask) {
+    const [yes, no] = Lpick(DATA_PASTE_ASK_BUTTONS);
+    parts.push(`<span>${escapeHtml(formatDataPasteAsk(notice.ask.cells.length))}</span> <button type="button" class="secondary-button" data-paste-ask="yes">${escapeHtml(yes)}</button> <button type="button" class="secondary-button" data-paste-ask="no">${escapeHtml(no)}</button>`);
+  }
+  // v4.1.0 ②a (spec 6.6): after deleting or restoring rows the sentence says so first (the stand-ins keep the file rows).
+  const cause = notice && notice.cause ? { ...notice.cause, lines: notice.cause.rows.map((index) => getSourceRowNumber(state.rows[index])) } : null;
+  // v4.1.0 ③ (R17): after the 一起改 panel's step, what it did, with 撤销 while it is the last step.
+  if (notice && notice.done) {
+    const last = state.editSteps[state.editPosition - 1];
+    const undo = last && last.id === notice.done.step ? ` · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button>` : "";
+    const left = notice.done.timeLeft ? ` · ${formatDataBatchTimeLeft(notice.done.timeLeft)}` : "";
+    const words = notice.done.paste ? formatDataPasted(notice.done.paste) : notice.done.tool ? formatDataToolDone(notice.done.tool, notice.done.count) : notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
+    parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
+  }
+  if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
   if (notice && notice.again) {
     ["suspectedTotal", "duplicateRows"].forEach((kind) => {
       const rows = state.excludedAgain && state.excludedAgain[kind];
@@ -2795,6 +2903,18 @@ function renderDataEditNotice() {
 
 // 仍要计入 on the line over the table: the rows of the kind counted again, said on the same line.
 function handleDataEditNoticeClick(event) {
+  // v4.1.0 ③: 撤销 after the 一起改 panel's step.
+  // The button's own mark, not only the selector: a button of the line is one or the other.
+  const undo = event.target.closest?.("button[data-edit-undo]");
+  if (undo && undo.dataset && undo.dataset.editUndo) {
+    moveDataStep(-1);
+    return;
+  }
+  const asked = event.target.closest?.("button[data-paste-ask]");
+  if (asked && asked.dataset && asked.dataset.pasteAsk) {
+    answerDataPaste(asked.dataset.pasteAsk === "yes");
+    return;
+  }
   const button = event.target.closest?.("button[data-exclusion-again]");
   if (!button) return;
   const kind = button.dataset.exclusionKind;
@@ -2807,6 +2927,477 @@ function handleDataEditNoticeClick(event) {
   dom.dataTableWrap.focus?.();
 }
 
+// ---- v4.1.0 ③: the 一起改 panel (spec 2.1, 2.2, 6.3) ----
+// state.dataBatch: { kind (a card's kind), panel (buildBatchPanel()), choices (row id → { checked, to }),
+// all (every row shown, not only the first BATCH_PANEL_ROW_LIMIT), version / summary / rows (the table, the
+// check and the import it was made on: another one closes it), opener ({ module, kind }: what opened it, for
+// the focus when it closes), input (the step the ticks make, buildRuleStepInput(), or null), preview (index →
+// field → the text after), deleting (v4.1.0 ⑤: the rows a panel of duplicates or totals deletes, a Set), count
+// (cells, or rows), excludedCount (those in rows left out of the analysis), size
+// (judgeStepSize()), asking }. The panel's numbers, the preview and the step pressed are one computation
+// (computeDataBatch()); the rows and the rule come from rules.js, the page writes no judgment of its own.
+const BATCH_PANEL_ROW_LIMIT = 20;
+// v4.1.0 ⑥: the same panel is the tools' of the 数据 module (spec 2.5, 3, 5): 统一写法 (from its button, every
+// column; from a column's menu, that column), 查找替换 and 空格用上面一格填上 (from a column's menu). kind → the
+// source of their step. opener: { module: "dataSection", field (null: the button) }. 查找替换 keeps its boxes in
+// choices.replace; looking: typed on a large table, the search waits for a pause (REPLACE_PAUSE_CELLS,
+// REPLACE_PAUSE_MS), and nothing can be pressed until it is done.
+const DATA_TOOL_SOURCES = Object.freeze({ replace: "replace", standardize: "standardize", fillDown: "fill" });
+const DATA_TOOL_SAMPLE_LIMIT = 5;
+const REPLACE_PAUSE_CELLS = 100000;
+const REPLACE_PAUSE_MS = 250;
+
+function isDataTool(kind) {
+  return Object.prototype.hasOwnProperty.call(DATA_TOOL_SOURCES, kind);
+}
+
+// The open panel, or null; a panel made on another table, check or import closes here.
+function getOpenDataBatch() {
+  const batch = state.dataBatch;
+  if (!batch) return null;
+  if (batch.version === state.dataVersion && batch.summary === state.checkupSummary && batch.rows === state.baseRows) return batch;
+  state.dataBatch = null;
+  renderDataBatch();
+  return null;
+}
+
+// 一起改… on a card (opener: { module, kind }). Refused, on the first screen, while column drafts wait; while
+// changes wait they are checked first and the panel opens on the checked table (R16).
+// v4.1.0 ⑥: a tool's refusal is said in the 数据 module.
+function openDataBatch(kind, opener) {
+  const tool = isDataTool(kind);
+  if (!state.rows.length) return false;
+  if (hasFieldConfigDraftChanges()) {
+    (tool ? setDataEditMessage : writeCheckupToast)(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    return false;
+  }
+  if (state.recheckPending) {
+    showModule("dataSection");
+    if (document.body.dataset.module !== "dataSection") return false;
+    startRecheck(() => openDataBatch(kind, opener));
+    return false;
+  }
+  finishDataCellEdit();
+  setDataEditMessage("");
+  const panel = buildBatchPanel(kind, tool ? opener.field : null);
+  if (!panel || (!tool && !panel.rows.length)) {
+    writeCheckupToast(() => Lpick(DATA_BATCH_NOTHING), "warning");
+    return false;
+  }
+  state.dataBatch = { kind, panel, choices: Object.create(null), all: false, version: state.dataVersion, summary: state.checkupSummary, rows: state.baseRows, opener, input: null, preview: new Map(), deleting: new Set(), count: 0, excludedCount: 0, size: "ok", asking: false, looking: false };
+  if (kind === "replace") openDataReplaceBoxes();
+  computeDataBatch();
+  // The table opens at the page of the first cell to change, or of the first row to delete.
+  const input = state.dataBatch.input;
+  const first = input && input.cells ? input.cells[0]?.index : input && input.rows ? input.rows[0] : undefined;
+  if (first !== undefined) state.dataPage = Math.floor(first / ROW_TABLE_PAGE_SIZE) + 1;
+  showModule("dataSection");
+  if (document.body.dataset.module !== "dataSection") {
+    state.dataBatch = null;
+    return false;
+  }
+  renderDataBatch();
+  renderDataArea();
+  renderDataJump();
+  dom.dataBatch.scrollIntoView?.({ block: "start", behavior: "instant" });
+  (kind === "replace" ? dom.dataReplaceFind : dom.dataBatchTitle).focus?.({ preventScroll: true });
+  return true;
+}
+
+// 查找替换 opens with empty boxes, on the column of its menu.
+function openDataReplaceBoxes() {
+  state.dataBatch.choices.replace = { find: "", with: "", all: false, whole: false, matchCase: false };
+  [dom.dataReplaceFind, dom.dataReplaceWith].forEach((input) => { input.value = ""; });
+  [dom.dataReplaceWhole, dom.dataReplaceCase].forEach((input) => { input.checked = false; });
+}
+
+// A box, the list or a tick of 查找替换 changed: the search again, at once or (typed on a large table) after a
+// pause; a newer change starts the pause again.
+function handleDataReplaceInput() {
+  const batch = getOpenDataBatch();
+  if (!batch || batch.kind !== "replace") return;
+  const form = {
+    find: String(dom.dataReplaceFind.value),
+    with: String(dom.dataReplaceWith.value),
+    all: dom.dataReplaceScope.value === "all",
+    whole: Boolean(dom.dataReplaceWhole.checked),
+    matchCase: Boolean(dom.dataReplaceCase.checked)
+  };
+  batch.choices.replace = form;
+  dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
+  if (state.baseRows.length * (form.all ? state.fields.length : 1) < REPLACE_PAUSE_CELLS) {
+    lookDataReplace(batch, form);
+    return;
+  }
+  batch.looking = true;
+  renderDataBatchFoot();
+  setTimeout(() => {
+    if (getOpenDataBatch() === batch && batch.choices.replace === form) lookDataReplace(batch, form);
+  }, REPLACE_PAUSE_MS);
+}
+
+// The search, the table at the first cell found when the page shown has none.
+function lookDataReplace(batch, form) {
+  if (batch.choices.replace !== form) return;
+  batch.looking = false;
+  computeDataBatch();
+  const cells = batch.input ? batch.input.cells : [];
+  const start = (state.dataPage - 1) * ROW_TABLE_PAGE_SIZE;
+  if (cells.length && !cells.some((cell) => cell.index >= start && cell.index < start + ROW_TABLE_PAGE_SIZE)) state.dataPage = Math.floor(cells[0].index / ROW_TABLE_PAGE_SIZE) + 1;
+  renderDataBatchFoot();
+  renderDataArea();
+}
+
+// The step the ticks and the boxes make now, and what it changes: the panel's sentence, its button and the
+// table's preview all read this.
+function computeDataBatch() {
+  const batch = state.dataBatch;
+  const rule = buildBatchRule(batch.panel, batch.choices);
+  batch.input = rule ? buildRuleStepInput(isDataTool(batch.kind) ? DATA_TOOL_SOURCES[batch.kind] : "batch", rule) : null;
+  const cells = batch.input && batch.input.cells ? batch.input.cells : [];
+  const excluded = getExcludedIndexSet();
+  batch.preview = new Map();
+  batch.excludedCount = 0;
+  cells.forEach(({ index, field, value }) => {
+    let fields = batch.preview.get(index);
+    if (!fields) {
+      fields = new Map();
+      batch.preview.set(index, fields);
+    }
+    fields.set(field, value);
+    if (excluded.has(index)) batch.excludedCount += 1;
+  });
+  batch.deleting = new Set(batch.input && batch.input.rows ? batch.input.rows : []);
+  batch.deleting.forEach((index) => {
+    if (excluded.has(index)) batch.excludedCount += 1;
+  });
+  batch.count = cells.length || batch.deleting.size;
+  batch.size = judgeStepSize(batch.count);
+  batch.asking = false;
+}
+
+// What a panel row's cells are written as now: a formula error's error, a text not read (spaces shown), the
+// placeholder spellings of its cells (up to 3, in row order); v4.1.0 ④: a date like its cells, a group's
+// writings but the one chosen, the ends by a sample.
+function describeDataBatchWriting(batch, row, shown) {
+  switch (row.type) {
+    case "formulaError": return row.error;
+    case "conversion": return formatVisibleText(row.text);
+    case "style": return formatDataBatchLike(row.sample.before);
+    case "allDates": return formatDataBatchAllDates(row.sample.after, row.count);
+    case "time": return formatDataBatchTimed(row.sample.before);
+    case "trim": return formatDataBatchEnds(ruleCellText(shown[row.ends[0].index][row.field]));
+    case "invisible": return Lpick(DATA_BATCH_INVISIBLE);
+    case "group": {
+      const to = getBatchGroupTo(row, batch.choices);
+      return row.texts.filter((text) => text !== to).map(formatVisibleText).join(Lpick(LIST_SEPARATOR));
+    }
+    default: break;
+  }
+  const texts = [];
+  for (const cell of row.cells) {
+    const text = ruleCellText(shown[cell.index][cell.field]);
+    if (!texts.includes(text)) texts.push(text);
+    if (texts.length === 3) break;
+  }
+  return texts.map(formatVisibleText).join(Lpick(LIST_SEPARATOR));
+}
+
+// The 改成 of a panel row: a box (a placeholder, an error, a text not read), a list of the group's own
+// writings, or words where nothing is chosen (a date, the ends, the invisible characters).
+function buildDataBatchToHtml(batch, row, position, label) {
+  switch (row.type) {
+    case "style":
+    case "allDates": return escapeHtml(formatDataBatchLike(row.sample.after));
+    case "time": return escapeHtml(Lpick(DATA_BATCH_TIME_OFF));
+    case "trim": return escapeHtml(Lpick(DATA_BATCH_TRIMMED));
+    case "invisible": return escapeHtml(Lpick(DATA_BATCH_BLANK));
+    case "group": {
+      const to = getBatchGroupTo(row, batch.choices);
+      const options = row.options.map((text, at) => `<option value="${at}"${text === to ? " selected" : ""}>${escapeHtml(formatVisibleText(text))}</option>`).join("");
+      return `<select data-batch-to="${position}" aria-label="${escapeHtml(label)}">${options}</select>`;
+    }
+    default: {
+      const choice = batch.choices[row.id] || {};
+      const to = choice.to === undefined ? row.to : choice.to;
+      return `<input type="text" data-batch-to="${position}" value="${escapeHtml(to)}" placeholder="${escapeHtml(Lpick(DATA_BATCH_BLANK))}" autocomplete="off" spellcheck="false" aria-label="${escapeHtml(label)}">`;
+    }
+  }
+}
+
+// v4.1.0 ⑤: the rows a panel row stands for are deleted whole (duplicates, totals).
+function isBatchRowDeleting(row) {
+  return row.type === "deleteRepeated" || row.type === "deleteTotals";
+}
+
+// The first file rows of a panel row's cells, each a button to its cell (a whole row: its first column).
+function buildDataBatchLinesHtml(cells, shown) {
+  const buttons = cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {
+    const line = getSourceRowNumber(shown[cell.index]);
+    if (line === null) return [];
+    const text = formatInteger(line);
+    return [`<button type="button" class="problem-line-button" data-batch-line-row="${cell.index}" data-batch-line-col="${cell.field === null ? 0 : state.fields.indexOf(cell.field)}" aria-label="${escapeHtml(formatDataRowButton(text))}">${escapeHtml(text)}</button>`];
+  });
+  return buttons.length ? formatQualityLineButtons(buttons, cells.length > QUALITY_LINE_LIMIT) : "—";
+}
+
+// A row of a panel that deletes rows: 勾选 · 要删除的行 · 在哪些行.
+function buildDataBatchDeleteRowHtml(batch, row, position, shown) {
+  const text = row.type === "deleteTotals"
+    ? formatDataBatchDeleteTotals(row.count, row.cells.map((cell) => getSourceRowNumber(shown[cell.index])))
+    : formatDataBatchDeleteRepeated(row.count);
+  return `<tr><td><input type="checkbox" data-batch-check="${position}"${isBatchRowTicked(row, batch.choices) ? " checked" : ""} aria-label="${escapeHtml(text)}"></td>`
+    + `<td>${escapeHtml(text)}</td><td>${buildDataBatchLinesHtml(row.cells, shown)}</td></tr>`;
+}
+
+// One row of the panel's table: 勾选 · 列 · 原来的写法 (and its note) · 处数 · 改成 · 在哪些行 (the first 3 file
+// rows, each a button to its cell).
+function buildDataBatchRowHtml(batch, row, position, shown) {
+  const checked = isBatchRowTicked(row, batch.choices);
+  const written = describeDataBatchWriting(batch, row, shown);
+  const cells = listBatchRowCells(batch.panel, row, batch.choices);
+  const note = row.type === "group" && row.note === "tie"
+    ? formatDataBatchTie(row.tied, countWritingCells(row.field, getBatchGroupTo(row, batch.choices)))
+    : formatDataBatchRowNote(row.type === "trim" && !cells.length ? "inGroups" : row.note);
+  const lines = buildDataBatchLinesHtml(cells, shown);
+  return `<tr><td><input type="checkbox" data-batch-check="${position}"${checked ? " checked" : ""} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, written))}"></td>`
+    + `<td>${escapeHtml(row.field)}</td>`
+    + `<td>${escapeHtml(written)}${note ? `<span class="data-batch-row-note">${escapeHtml(note)}</span>` : ""}</td>`
+    + `<td class="data-batch-count">${escapeHtml(formatInteger(cells.length))}</td>`
+    + `<td>${buildDataBatchToHtml(batch, row, position, formatDataBatchRowLabel(row.field, written, true))}</td>`
+    + `<td>${lines}</td></tr>`;
+}
+
+// A row of 统一写法: 勾选 · 列 (and its notes) · 会改哪些格 · 处数 · 保持原样 · 在哪些行. A column with nothing to
+// change cannot be ticked.
+function buildDataStandardizeRowHtml(batch, row, position, shown) {
+  const parts = formatDataStandardizeParts(row);
+  const small = (texts) => texts.filter(Boolean).map((text) => `<span class="data-batch-row-note">${escapeHtml(text)}</span>`).join("");
+  return `<tr><td><input type="checkbox" data-batch-check="${position}"${isBatchRowTicked(row, batch.choices) ? " checked" : ""}${row.count ? "" : " disabled"} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, parts))}"></td>`
+    + `<td>${escapeHtml(row.field)}</td>`
+    + `<td>${escapeHtml(parts)}${small(formatDataStandardizeNotes(row))}</td>`
+    + `<td class="data-batch-count">${escapeHtml(formatInteger(row.count))}</td>`
+    + `<td>${escapeHtml(formatDataStandardizeKept(row))}${small([formatDataStandardizeKeptSamples(row.keptSamples)])}</td>`
+    + `<td>${buildDataBatchLinesHtml(row.cells, shown)}</td></tr>`;
+}
+
+// The first cells 查找替换 and 空格用上面一格填上 change, each a button to its cell.
+function renderDataBatchSamples(batch) {
+  const listed = batch && (batch.kind === "replace" || batch.kind === "fillDown") && batch.input && !batch.looking ? batch.input.cells.slice(0, DATA_TOOL_SAMPLE_LIMIT) : [];
+  const shown = listed.length ? getDataAreaRows() : [];
+  dom.dataBatchSamples.classList.toggle("hidden", !listed.length);
+  dom.dataBatchSamples.innerHTML = listed.map(({ index, field, value }) => {
+    const row = shown[index];
+    return `<li><button type="button" class="text-button" data-batch-line-row="${index}" data-batch-line-col="${state.fields.indexOf(field)}">${escapeHtml(formatDataToolSample(getSourceRowNumber(row), field, ruleCellText(row[field]), value))}</button></li>`;
+  }).join("");
+}
+
+// The panel, drawn when it opens, shows every row or the language changes (a tick or a box only changes its
+// foot and the table, so a box being typed in is not drawn again; the panel of writings has no box, and its
+// rows are drawn again: a choice moves cells between them).
+function renderDataBatch() {
+  const batch = state.dataBatch ? getOpenDataBatch() : null;
+  dom.dataBatch.classList.toggle("hidden", !batch);
+  if (!batch) {
+    dom.dataBatchTitle.textContent = "";
+    dom.dataBatchNotes.innerHTML = "";
+    dom.dataBatchTable.innerHTML = "";
+    [dom.dataBatchSummary, dom.dataBatchApply, dom.dataBatchAskConfirm, dom.dataBatchAskCancel].forEach((element) => { element.textContent = ""; });
+    dom.dataReplaceScope.innerHTML = "";
+    renderDataBatchSamples(null);
+    return;
+  }
+  dom.dataBatchTitle.textContent = formatDataBatchTitle(batch.kind, batch.panel.field);
+  const replacing = batch.kind === "replace";
+  dom.dataReplace.classList.toggle("hidden", !replacing);
+  if (replacing) {
+    const form = batch.choices.replace;
+    dom.dataReplaceScope.innerHTML = formatDataReplaceScope(batch.panel.field).map((text, at) => `<option value="${at ? "all" : "one"}"${form.all === Boolean(at) ? " selected" : ""}>${escapeHtml(text)}</option>`).join("");
+    dom.dataReplaceScope.value = form.all ? "all" : "one";
+    dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
+  }
+  dom.dataBatchNotes.innerHTML = [...batch.panel.notes.map(formatDataBatchNote), replacing ? Lpick(DATA_REPLACE_NOTE) : ""].filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
+  const rows = batch.all ? batch.panel.rows : batch.panel.rows.slice(0, BATCH_PANEL_ROW_LIMIT);
+  const deletes = batch.panel.rows.some(isBatchRowDeleting);
+  const standardizing = batch.kind === "standardize";
+  const buildRow = deletes ? buildDataBatchDeleteRowHtml : standardizing ? buildDataStandardizeRowHtml : buildDataBatchRowHtml;
+  const heads = Lpick(deletes ? DATA_BATCH_DELETE_HEADS : standardizing ? DATA_STANDARDIZE_HEADS : DATA_BATCH_HEADS);
+  dom.dataBatchTable.classList.toggle("is-rows", deletes);
+  const shown = getDataAreaRows();
+  // The panels of 查找替换 and 空格用上面一格填上 have no table, nor has one of 统一写法 with nothing to say.
+  dom.dataBatchTable.innerHTML = replacing || batch.kind === "fillDown" || !rows.length ? "" : `<thead><tr><th><span class="visually-hidden">${escapeHtml(heads[0])}</span></th>${heads.slice(1).map((head) => `<th>${escapeHtml(head)}</th>`).join("")}</tr></thead>`
+    + `<tbody>${rows.map((row, position) => buildRow(batch, row, position, shown)).join("")}</tbody>`;
+  const more = batch.panel.rows.length - rows.length;
+  dom.dataBatchMore.classList.toggle("hidden", !more);
+  dom.dataBatchMore.textContent = more ? formatDataBatchMore(more, standardizing) : "";
+  renderDataBatchFoot();
+}
+
+// The sentence under the panel.
+function describeDataBatchSummary(batch, deletes) {
+  if (batch.looking) return Lpick(DATA_REPLACE_LOOKING);
+  if (deletes) return formatDataBatchDeleteSummary(batch.count, batch.excludedCount);
+  if (batch.asking) return formatStepSizeAsk(batch.count);
+  if (batch.size === "refuse") return formatStepSizeRefused(batch.count);
+  if (batch.kind === "replace") {
+    const form = batch.choices.replace;
+    return formatDataReplaceSummary(batch.count, batch.excludedCount, !form.find ? "empty" : form.find === form.with ? "same" : "");
+  }
+  if (batch.kind === "fillDown") return formatDataFillSummary(batch.count, batch.excludedCount);
+  return formatDataBatchSummary(batch.count, batch.excludedCount);
+}
+
+// The sentence and the buttons under the panel: 将改 N 格… and 改这 N 格 (gray at 0); over the limit the
+// refusal; asking (more than 200,000 cells) the question with 确定 / 不改了.
+function renderDataBatchFoot() {
+  const batch = state.dataBatch;
+  if (!batch) return;
+  const refused = batch.size === "refuse";
+  const deletes = batch.panel.rows.some(isBatchRowDeleting);
+  renderDataBatchSamples(batch);
+  dom.dataBatchSummary.textContent = describeDataBatchSummary(batch, deletes);
+  dom.dataBatchSummary.classList.toggle("is-warning", refused && !batch.looking);
+  const tool = batch.kind === "replace" || batch.kind === "fillDown";
+  dom.dataBatchApply.textContent = deletes ? formatDataBatchDeleteApply(batch.count) : tool ? formatDataToolApply(batch.kind, batch.looking ? 0 : batch.count) : formatDataBatchApply(batch.count);
+  dom.dataBatchApply.disabled = !batch.count || refused || batch.looking;
+  [dom.dataBatchApply, dom.dataBatchCancel].forEach((button) => button.classList.toggle("hidden", batch.asking));
+  [dom.dataBatchAskConfirm, dom.dataBatchAskCancel].forEach((button) => button.classList.toggle("hidden", !batch.asking));
+  [dom.dataBatchAskConfirm.textContent, dom.dataBatchAskCancel.textContent] = Lpick(STEP_SIZE_ASK_BUTTONS);
+}
+
+// A tick or a box changed: the step again, the foot and the table's preview (not the panel's own rows, but
+// those of the panel of writings: then the control changed, by its selector, keeps the focus).
+function refreshDataBatchChoice(control) {
+  computeDataBatch();
+  if (state.dataBatch.kind === "lookAlike") {
+    renderDataBatch();
+    dom.dataBatchTable.querySelector?.(control)?.focus?.();
+  } else {
+    renderDataBatchFoot();
+  }
+  renderDataArea();
+}
+
+// A tick or a list (change) and a box (input) of the panel's table; a choice of writing or a text typed ticks
+// its row.
+function handleDataBatchTableChange(event) {
+  const batch = getOpenDataBatch();
+  if (!batch) return;
+  const box = event.target.closest?.("input[data-batch-check]");
+  const list = box ? null : event.target.closest?.("select[data-batch-to]");
+  if (!box && !list) return;
+  const position = Number(box ? box.dataset.batchCheck : list.dataset.batchTo);
+  const row = batch.panel.rows[position];
+  if (!row) return;
+  // An option's value is its place in row.options: a browser writes a line break in a value its own way.
+  const to = list && /^\d+$/.test(list.value) ? row.options?.[Number(list.value)] : undefined;
+  if (list && to === undefined) return;
+  batch.choices[row.id] = { ...batch.choices[row.id], ...(box ? { checked: Boolean(box.checked) } : { to, checked: true }) };
+  refreshDataBatchChoice(box ? `input[data-batch-check="${position}"]` : `select[data-batch-to="${position}"]`);
+}
+
+function handleDataBatchTableInput(event) {
+  const batch = getOpenDataBatch();
+  const input = event.target.closest?.("input[data-batch-to]");
+  if (!batch || !input) return;
+  const position = Number(input.dataset.batchTo);
+  const row = batch.panel.rows[position];
+  if (!row) return;
+  batch.choices[row.id] = { ...batch.choices[row.id], to: String(input.value), checked: true };
+  const box = dom.dataBatchTable.querySelector?.(`input[data-batch-check="${position}"]`);
+  if (box) box.checked = true;
+  refreshDataBatchChoice();
+}
+
+// A row number of 在哪些行: the table at that cell.
+function handleDataBatchTableClick(event) {
+  const button = event.target.closest?.("button[data-batch-line-row]");
+  if (!button || !getOpenDataBatch()) return;
+  selectDataCell(Number(button.dataset.batchLineRow), Number(button.dataset.batchLineCol));
+}
+
+// 另有 N 种，点开全部.
+function showAllDataBatch() {
+  const batch = getOpenDataBatch();
+  if (!batch) return;
+  batch.all = true;
+  renderDataBatch();
+}
+
+// 改这 N 格: more than 200,000 cells asks first (confirmed: 确定 was pressed); over the limit nothing is done.
+// The step is the one the panel computed (spec 6.2: the cells it said are the cells it changes). Then the panel
+// closes and the line over the table says what was done, with 撤销 (R17).
+function applyDataBatch({ confirmed = false } = {}) {
+  const batch = getOpenDataBatch();
+  if (!batch || !batch.input || !batch.count || batch.size === "refuse" || batch.looking) return null;
+  if (batch.size === "ask" && !confirmed) {
+    batch.asking = true;
+    renderDataBatchFoot();
+    dom.dataBatchAskConfirm.focus?.();
+    return null;
+  }
+  const input = batch.input;
+  const values = new Set((input.cells || []).map((cell) => cell.value));
+  const to = values.size === 1 ? [...values][0] : null;
+  // v4.1.0 ④ (R12): the dates with a time it leaves, of the counted rows (as the card counts them).
+  const excluded = getExcludedIndexSet();
+  const timeLeft = batch.panel.rows.filter((row) => row.type === "time").reduce((sum, row) => sum + row.cells.filter((cell) => !excluded.has(cell.index) && !batch.preview.get(cell.index)?.has(cell.field)).length, 0);
+  state.dataBatch = null;
+  const step = applyTableStep(input);
+  if (!step) {
+    // Refused (column drafts wait): the panel stays as it was.
+    state.dataBatch = batch;
+    batch.asking = false;
+    renderDataBatch();
+    if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    return null;
+  }
+  state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: batch.count, to, timeLeft, rows: step.kind === "deleteRows", ...(isDataTool(batch.kind) ? { tool: batch.kind } : {}) } };
+  renderDataBatch();
+  renderDataEditNotice();
+  renderDataJump();
+  dom.dataEditNotice.querySelector?.("button[data-edit-undo]")?.focus?.();
+  return step;
+}
+
+// 不改了 (or Esc while asking): back to the panel's sentence.
+function cancelDataBatchAsk() {
+  const batch = getOpenDataBatch();
+  if (!batch) return;
+  batch.asking = false;
+  renderDataBatchFoot();
+  dom.dataBatchApply.focus?.();
+}
+
+// 取消 and Esc: the panel goes, nothing changed; with focus, back to the button that opened it (its module).
+function closeDataBatch({ focus = false } = {}) {
+  const batch = state.dataBatch;
+  if (!batch) return;
+  state.dataBatch = null;
+  renderDataBatch();
+  renderDataArea();
+  renderDataJump();
+  if (!focus) return;
+  if (isDataTool(batch.kind)) {
+    // v4.1.0 ⑥: back to the column's name, or to 统一写法….
+    const head = batch.opener.field === null ? dom.dataStandardize : getDataHeadCell(state.fields.indexOf(batch.opener.field));
+    (head || dom.dataTableWrap).focus?.({ preventScroll: true });
+    return;
+  }
+  if (batch.opener && batch.opener.module && batch.opener.module !== "dataSection") showModule(batch.opener.module);
+  const opener = batch.opener && batch.opener.kind ? document.getElementById(`checkupCard-${batch.opener.kind}`)?.querySelector?.('button[data-checkup-action="batch"]') : null;
+  if (opener) opener.focus?.();
+  else dom.dataTableWrap.focus?.();
+}
+
+// Esc in the panel: the question goes, else the panel.
+function handleDataBatchKeydown(event) {
+  if (event.key !== "Escape" || isComposingKey(event)) return;
+  event.preventDefault();
+  if (state.dataBatch && state.dataBatch.asking) cancelDataBatchAsk();
+  else closeDataBatch({ focus: true });
+}
+
 // ---- v4.0.0 ④: undo, redo and the list of the changes (spec 5.1, R18, R41, R44) ----
 // How many changes the table has now, the N of “改动 N 处” (R18): the cells changed, the rows deleted,
 // the columns removed, as the change list will list them (⑧); the rows left out of the analysis have
@@ -2815,7 +3406,8 @@ function countTableChanges() {
   return describeTableChanges().count;
 }
 
-// ⑨: the changes by kind: { count, cells, rows, columns }.
+// ⑨: the changes by kind: { count, cells, rows, columns }. v4.1.0 ⑨: steps too, how many are in effect, only
+// when one of them changed several places (the cells are counted, never listed one by one).
 function describeTableChanges() {
   let cells = 0;
   state.cellEdits.forEach((edits) => {
@@ -2823,7 +3415,8 @@ function describeTableChanges() {
   });
   const rows = state.deletedRows.size;
   const columns = state.droppedFields.size;
-  return { count: cells + rows + columns, cells, rows, columns };
+  const many = state.editSteps.slice(0, state.editPosition).some((step) => (step.cells || step.rows || []).length > 1);
+  return { count: cells + rows + columns, cells, rows, columns, ...(many ? { steps: state.editPosition } : {}) };
 }
 
 // ⑨ with ⑦: the changes of the table the checks read: while changes wait, those of the last check (the
@@ -2841,22 +3434,55 @@ function renderDataEditBar() {
   const count = countTableChanges();
   dom.dataChanges.textContent = count ? formatDataChangeCount(count) : "";
   dom.dataChanges.classList.toggle("hidden", !count);
+  renderSidebarTableChanges();
   if (!count) toggleDataChangeList(false);
   else if (!dom.dataChangeList.classList.contains("hidden")) renderDataChangeList();
 }
 
 // A step as the list says it: one cell with what it showed before and after (the imported text when
-// the step has none), several cells by their number, rows by the first one's file row number, a column.
+// the step has none), several cells by their number, rows by their file row numbers, a column.
+// v4.1.0 ⑨ (spec 5): by the step's source. A paste: the rows it filled, one cell as above; a step with a rule
+// (一起改, the tools): its source, the kind of its card, the columns it changed (one: its name), what became
+// what when the rule is one writing, the cells; a card's rows deleted: which card's.
 function describeTableStep(step) {
   const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? null;
+  if (step.kind === "cells" && step.rule) {
+    const fields = new Set(step.cells.map((cell) => cell.field));
+    return { kind: "rule", source: step.source, card: describeRuleCard(step.rule), field: fields.size === 1 ? step.cells[0].field : null, columns: fields.size, change: describeRuleChange(step, fields.size), count: step.cells.length };
+  }
   if (step.kind === "cells") {
-    if (step.cells.length > 1) return { kind: "cells", count: step.cells.length };
+    if (step.cells.length > 1) {
+      if (step.source === "paste") return { kind: "paste", lines: [lineOf(step.cells[0].index), lineOf(step.cells[step.cells.length - 1].index)], count: step.cells.length };
+      return { kind: "cells", count: step.cells.length };
+    }
     const { index, field, before, after } = step.cells[0];
     const original = describeDataCellOriginal(index, field).text;
-    return { kind: "cell", line: lineOf(index), field, before: before === undefined ? original : before, after: after === undefined ? original : after };
+    return { kind: "cell", source: step.source, line: lineOf(index), field, before: before === undefined ? original : before, after: after === undefined ? original : after };
   }
-  if (step.kind === "deleteRows" || step.kind === "restoreRows") return { kind: step.kind, line: lineOf(step.rows[0]), count: step.rows.length };
+  if (step.kind === "deleteRows" || step.kind === "restoreRows") return { kind: step.kind, card: step.rule ? describeRuleCard(step.rule) : null, lines: step.rows.map(lineOf) };
   return { kind: step.kind, field: step.field };
+}
+
+// The kind of the card a rule of 一起改 comes from (its rules are all of one card), or null (a tool's).
+const RULE_CARD_KINDS = Object.freeze({ placeholder: "placeholder", formulaError: "formulaError", mapValues: "conversion", writings: "lookAlike", dates: "dateStyle", deleteRepeated: "duplicateRows", deleteTotals: "suspectedTotal" });
+function describeRuleCard(rule) {
+  return RULE_CARD_KINDS[rule.kind === "list" ? rule.rules[0].kind : rule.kind] || null;
+}
+
+// What became what, when the rule says it once: 查找替换's two texts, or one writing of one column in 一起改
+// (a writing read as blank as its first cell has it). { before, after, part (the text only a part of the cell) } or null.
+function describeRuleChange(step, columns) {
+  const rule = step.rule.kind === "list" && step.rule.rules.length === 1 ? step.rule.rules[0] : step.rule;
+  if (rule.kind === "replace") return { before: rule.find, after: rule.with, part: !rule.whole };
+  if (columns !== 1) return null;
+  if (rule.kind === "placeholder" && rule.keys.length === 1) {
+    const { index, field, before } = step.cells[0];
+    return { before: before === undefined ? describeDataCellOriginal(index, field).text : before, after: rule.keys[0].to, part: false };
+  }
+  if (rule.kind === "formulaError" && rule.errors.length === 1) return { before: rule.errors[0].error, after: rule.errors[0].to, part: false };
+  if (rule.kind === "mapValues" && rule.pairs.length === 1) return { before: rule.pairs[0][0], after: rule.pairs[0][1], part: false };
+  if (rule.kind === "writings" && rule.pairs.length === 1 && !rule.trim && !rule.invisible) return { before: rule.pairs[0][0], after: rule.pairs[0][1], part: false };
+  return null;
 }
 
 // The list, newest first; an undone step gray with （已撤销）. Each line is a button that shows its
@@ -2973,28 +3599,90 @@ function getDataLineCell(index) {
   return row && row.cells ? row.cells[0] : null;
 }
 
+// v4.1.0 ⑤ (V12): the rows chosen by their numbers, in table order. A change of the table drops them.
+function listPickedDataRows() {
+  return state.dataRowPick ? [...state.dataRowPick.rows].sort((a, b) => a - b) : [];
+}
+
+// Whether the menu is of the rows chosen and not of its own row: several, or the one left after another was
+// taken off (the menu is on the one pressed).
+function isDataRowMenuOfPicked(picked, index) {
+  return picked.length > 1 || (picked.length === 1 && picked[0] !== index);
+}
+
+// A press on a row number: alone, that row; with Shift, the rows from the last one pressed without Shift to
+// it; with Ctrl or ⌘, one more, or one less. The menu opens on it for all the rows chosen; focus: the focus
+// goes to its item. Returns whether the menu is open.
+function pressDataRow(index, { shiftKey = false, ctrlKey = false, metaKey = false } = {}, { focus = true } = {}) {
+  const before = state.dataRowPick;
+  if (shiftKey && before) {
+    const from = Math.min(before.anchor, index);
+    const to = Math.max(before.anchor, index);
+    state.dataRowPick = { rows: new Set(Array.from({ length: to - from + 1 }, (_, offset) => from + offset)), anchor: before.anchor };
+  } else if ((ctrlKey || metaKey) && before) {
+    const rows = new Set(before.rows);
+    if (!rows.delete(index)) rows.add(index);
+    state.dataRowPick = rows.size ? { rows, anchor: index } : null;
+  } else {
+    state.dataRowPick = { rows: new Set([index]), anchor: index };
+  }
+  if (!state.dataRowPick) {
+    closeDataRowMenu();
+    getDataLineCell(index)?.focus?.({ preventScroll: true });
+    return false;
+  }
+  return openDataRowMenu(index, { focus, picked: true });
+}
+
 // The row cells take the focus and say they open a menu (set on the cells drawn: the table's HTML stays
 // as it was).
 function markDataLineCells() {
+  const picked = listPickedDataRows();
   dom.dataTable.querySelectorAll?.("tbody td.data-line").forEach((cell) => {
     cell.tabIndex = 0;
     cell.setAttribute("aria-haspopup", "menu");
     cell.setAttribute("aria-expanded", String(state.dataRowMenu !== null && getDataLineRow(cell) === state.dataRowMenu));
+    // v4.1.0 ⑤: the rows chosen, unless it is the menu's own row alone.
+    const several = isDataRowMenuOfPicked(picked, state.dataRowMenu);
+    cell.parentElement?.classList?.toggle("is-picked", several && state.dataRowPick.rows.has(getDataLineRow(cell)));
   });
 }
 
-// The menu's words for its row: 恢复这一行 on a deleted row, else 删除这一行 and its note (D3).
+// The menu's words for its row: 恢复这一行 on a deleted row, else 删除这一行 and its note (D3). v4.1.0 ⑤:
+// for several rows 删除这 3 行（第 7–9 行） names those not deleted, 恢复这 2 行 the deleted ones.
 function renderDataRowMenu() {
   const index = state.dataRowMenu;
   if (index === null) return;
-  const deleted = getCurrentTable().isDeleted(index);
+  const picked = listPickedDataRows();
+  const table = getCurrentTable();
+  if (isDataRowMenuOfPicked(picked, index)) {
+    const rows = getDataAreaRows();
+    const live = picked.filter((row) => !table.isDeleted(row));
+    const gone = picked.length - live.length;
+    dom.dataRowMenuAction.classList.toggle("hidden", !live.length);
+    dom.dataRowMenuAction.textContent = live.length ? formatDataRowsDelete(live.map((row) => getSourceRowNumber(rows[row]))) : "";
+    dom.dataRowMenuNote.textContent = live.length ? Lpick(DATA_ROW_DELETE_NOTE) : "";
+    dom.dataRowMenuNote.classList.toggle("hidden", !live.length);
+    dom.dataRowMenuRestore.classList.toggle("hidden", !gone);
+    dom.dataRowMenuRestore.textContent = gone ? formatDataRowsRestore(gone) : "";
+    dom.dataRowMenu.setAttribute("aria-label", formatDataRowsMenuLabel(picked.length));
+    return;
+  }
+  dom.dataRowMenuAction.classList.remove("hidden");
+  dom.dataRowMenuRestore.classList.add("hidden");
+  dom.dataRowMenuRestore.textContent = "";
+  const deleted = table.isDeleted(index);
   dom.dataRowMenuAction.textContent = Lpick(deleted ? DATA_ROW_RESTORE : DATA_ROW_DELETE);
   dom.dataRowMenuNote.textContent = deleted ? "" : Lpick(DATA_ROW_DELETE_NOTE);
   dom.dataRowMenuNote.classList.toggle("hidden", deleted);
   dom.dataRowMenu.setAttribute("aria-label", formatDataRowMenuLabel(getSourceRowNumber(getDataAreaRows()[index]) ?? null));
 }
 
-// Under the row cell, inside the module's width.
+// v4.1.0 ⑪: to the right of the row cell, the top at the cell's, so the menu covers no row number (Shift or
+// Ctrl / ⌘ presses on them choose more rows while it is open). The row column is as wide in every row, so the
+// menu never moves left: without the room for its widest (DATA_ROW_MENU_WIDTH) it gets narrower.
+const DATA_ROW_MENU_GAP = 6;
+const DATA_ROW_MENU_WIDTH = 360;
 function placeDataRowMenu() {
   const cell = getDataLineCell(state.dataRowMenu);
   const menu = dom.dataRowMenu;
@@ -3002,14 +3690,18 @@ function placeDataRowMenu() {
   if (!cell || !parent || !cell.getBoundingClientRect || !menu.style) return;
   const at = cell.getBoundingClientRect();
   const box = parent.getBoundingClientRect();
-  const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
+  const left = at.right - box.left + DATA_ROW_MENU_GAP;
+  const room = box.width - left;
   menu.style.left = `${left}px`;
-  menu.style.top = `${at.bottom - box.top + 2}px`;
+  menu.style.top = `${at.top - box.top}px`;
+  menu.style.maxWidth = room < DATA_ROW_MENU_WIDTH ? `${room}px` : "";
 }
 
-// Opens the menu of a row on the page drawn; the focus goes to its item.
-function openDataRowMenu(index, { focus = true } = {}) {
+// Opens the menu of a row on the page drawn; the focus goes to its item. picked: for the rows chosen
+// (pressDataRow()), else for that row alone.
+function openDataRowMenu(index, { focus = true, picked = false } = {}) {
   if (!getDataAreaRows()[index] || !getDataLineCell(index)) return false;
+  if (!picked) state.dataRowPick = { rows: new Set([index]), anchor: index };
   // ⑥: one menu at a time.
   if (state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
   state.dataRowMenu = index;
@@ -3017,37 +3709,45 @@ function openDataRowMenu(index, { focus = true } = {}) {
   dom.dataRowMenu.classList.remove("hidden");
   placeDataRowMenu();
   markDataLineCells();
-  if (focus) dom.dataRowMenuAction.focus?.({ preventScroll: true });
+  if (focus) (dom.dataRowMenuAction.classList.contains("hidden") ? dom.dataRowMenuRestore : dom.dataRowMenuAction).focus?.({ preventScroll: true });
   return true;
 }
 
-// Closes the menu; focus: the focus goes back to its row cell.
-function closeDataRowMenu({ focus = true } = {}) {
+// Closes the menu; focus: the focus goes back to its row cell. keep: the rows chosen stay (another page).
+function closeDataRowMenu({ focus = true, keep = false } = {}) {
   const index = state.dataRowMenu;
+  if (!keep) state.dataRowPick = null;
   state.dataRowMenu = null;
   dom.dataRowMenu.classList.add("hidden");
   dom.dataRowMenuAction.textContent = "";
   dom.dataRowMenuNote.textContent = "";
+  dom.dataRowMenuRestore.textContent = "";
   markDataLineCells();
   if (focus && index !== null) getDataLineCell(index)?.focus?.({ preventScroll: true });
 }
 
 // The menu's item: the row deleted, or restored, one step (undo takes it back). The focus goes back to
-// the row cell. Refused while column drafts wait, with the words of the refusal.
-function applyDataRowMenu() {
+// the row cell. Refused while column drafts wait, with the words of the refusal. v4.1.0 ⑤: of several rows
+// the item deletes those not deleted, the other (restore) brings the deleted ones back.
+function applyDataRowMenu({ restore = false } = {}) {
   const index = state.dataRowMenu;
   if (index === null) return null;
-  const deleting = !getCurrentTable().isDeleted(index);
+  const table = getCurrentTable();
+  const picked = listPickedDataRows();
+  const several = isDataRowMenuOfPicked(picked, index);
+  const deleting = several ? !restore : !table.isDeleted(index);
+  const rows = several ? picked.filter((row) => table.isDeleted(row) !== deleting) : [index];
   closeDataRowMenu({ focus: false });
   setDataEditMessage("");
-  const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows: [index] });
+  const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows });
   if (!step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
   renderDataArea();
   getDataLineCell(index)?.focus?.({ preventScroll: true });
   return step;
 }
 
-// A click on a row cell: its menu opens, or closes when it is open. A click whose press already opened
+// A click on a row cell: its menu opens, or closes when it is open (v4.1.0 ⑤: with Shift, Ctrl or ⌘ the rows
+// chosen change, see pressDataRow()). A click whose press already opened
 // the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
 function handleDataLineClick(event) {
   const cell = event.target.closest?.("td.data-line");
@@ -3058,31 +3758,40 @@ function handleDataLineClick(event) {
   }
   const index = getDataLineRow(cell);
   if (index === null) return false;
-  if (state.dataRowMenu === index) closeDataRowMenu();
-  else openDataRowMenu(index);
+  const more = Boolean(event.shiftKey || event.ctrlKey || event.metaKey);
+  if (!more && state.dataRowMenu === index && listPickedDataRows().length < 2) closeDataRowMenu();
+  else pressDataRow(index, event);
   return true;
 }
 
-// Enter or Space on a row cell opens its menu.
+// Enter or Space on a row cell opens its menu. v4.1.0 ⑤: with Shift, the rows from the last one chosen to
+// this one; with Ctrl or ⌘, one more or one less: the focus stays on the row cell, to go on choosing with
+// Tab; Enter or Space on one of the rows chosen goes into the menu; Esc drops them.
 function handleDataLineKeydown(event) {
   const cell = event.target.closest?.("td.data-line");
-  if (!cell || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  if (!cell || isComposingKey(event) || event.altKey) return false;
+  if (event.key === "Escape") return handleDataRowMenuKeydown(event);
   if (event.key !== "Enter" && event.key !== " ") return false;
   const index = getDataLineRow(cell);
   if (index === null) return false;
   event.preventDefault();
-  return openDataRowMenu(index);
+  if (event.shiftKey || event.ctrlKey || event.metaKey) {
+    pressDataRow(index, event, { focus: false });
+    return true;
+  }
+  const picked = listPickedDataRows();
+  return openDataRowMenu(index, { picked: picked.includes(index) });
 }
 
 // Esc in the menu: it closes, the focus back on the row cell.
 function handleDataRowMenuKeydown(event) {
-  if (event.key !== "Escape" || state.dataRowMenu === null) return false;
+  if (event.key !== "Escape" || (state.dataRowMenu === null && !state.dataRowPick)) return false;
   event.preventDefault();
   closeDataRowMenu();
   return true;
 }
 
-// The table scrolled in its box: an open menu stays under its row cell.
+// The table scrolled in its box: an open menu stays beside its row cell.
 function handleDataTableScroll() {
   if (state.dataRowMenu !== null) placeDataRowMenu();
   // ⑥: and an open column menu under its column name.
@@ -3092,9 +3801,10 @@ function handleDataTableScroll() {
 // A press anywhere but the menu and the row cells closes it (a row cell's click opens or closes it).
 function handleDataRowMenuOutside(event) {
   // (A pointerdown comes before the table's mousedown: the press that opens a menu finds it closed.)
-  if (state.dataRowMenu === null) return;
+  if (state.dataRowMenu === null && !state.dataRowPick) return;
   if (event.target.closest?.("#dataRowMenu, #dataTable td.data-line")) return;
-  closeDataRowMenu({ focus: false });
+  // v4.1.0 ⑤: the pager and the table's scroll bar keep the rows chosen: a range may go over a page.
+  closeDataRowMenu({ focus: false, keep: event.target === dom.dataTableWrap || Boolean(event.target.closest?.("#dataSection .row-pager")) });
 }
 
 // ---- v4.0.0 ⑥: removing and restoring a column (spec 5.1 去掉列, 3.3, 5.4) ----
@@ -3124,11 +3834,24 @@ function markDataHeadCells() {
   });
 }
 
-// The menu's words for its column: 恢复这一列 on a removed column, else 去掉这一列 and its note.
+// v4.1.0 ⑥ (spec 5): the menu's items in order: 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
+// 填上…, 去掉这一列; a removed column has 恢复这一列 alone.
+function listDataColumnMenuItems() {
+  return [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
+}
+
+// The menu's words for its column: 恢复这一列 on a removed column, else the tools, 去掉这一列 and its note.
 function renderDataColumnMenu() {
   const field = state.fields[state.dataColumnMenu];
   if (field === undefined) return;
   const dropped = getCurrentTable().isDropped(field);
+  // How many cells 统一写法 would change here; not said while changes wait (the panel checks them first).
+  const count = dropped || state.recheckPending ? null : buildStandardizeCheck([field], getConfirmedPlaceholderKeys)[0].cells.length;
+  dom.dataColumnMenuReplace.textContent = dropped ? "" : Lpick(DATA_COLUMN_REPLACE);
+  dom.dataColumnMenuStandardize.textContent = dropped ? "" : formatDataColumnStandardize(count);
+  dom.dataColumnMenuStandardize.disabled = count === 0;
+  dom.dataColumnMenuFill.textContent = dropped ? "" : Lpick(DATA_COLUMN_FILL);
+  [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuLine].forEach((item) => item.classList.toggle("hidden", dropped));
   dom.dataColumnMenuAction.textContent = Lpick(dropped ? DATA_COLUMN_RESTORE : DATA_COLUMN_DROP);
   dom.dataColumnMenuNote.textContent = dropped ? "" : Lpick(DATA_COLUMN_DROP_NOTE);
   dom.dataColumnMenuNote.classList.toggle("hidden", dropped);
@@ -3157,7 +3880,7 @@ function openDataColumnMenu(column, { focus = true } = {}) {
   dom.dataColumnMenu.classList.remove("hidden");
   placeDataColumnMenu();
   markDataHeadCells();
-  if (focus) dom.dataColumnMenuAction.focus?.({ preventScroll: true });
+  if (focus) listDataColumnMenuItems()[0].focus?.({ preventScroll: true });
   return true;
 }
 
@@ -3166,7 +3889,7 @@ function closeDataColumnMenu({ focus = true } = {}) {
   const column = state.dataColumnMenu;
   state.dataColumnMenu = null;
   dom.dataColumnMenu.classList.add("hidden");
-  dom.dataColumnMenuAction.textContent = "";
+  [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].forEach((item) => { item.textContent = ""; });
   dom.dataColumnMenuNote.textContent = "";
   markDataHeadCells();
   if (focus && column !== null) getDataHeadCell(column)?.focus?.({ preventScroll: true });
@@ -3191,6 +3914,19 @@ function applyDataColumnMenu() {
   renderDataArea();
   getDataHeadCell(column)?.focus?.({ preventScroll: true });
   return step;
+}
+
+// v4.1.0 ⑥: a tool of the menu: its panel over the table, on the menu's column.
+function openDataColumnTool(kind) {
+  const column = state.dataColumnMenu;
+  if (column === null) return false;
+  closeDataColumnMenu({ focus: false });
+  return openDataBatch(kind, { module: "dataSection", field: state.fields[column] });
+}
+
+// 统一写法… on the module's first line: every column.
+function openDataStandardize() {
+  return openDataBatch("standardize", { module: "dataSection", field: null });
 }
 
 // A click on a column name: its menu opens, or closes when it is open. A click whose press already
@@ -3220,9 +3956,18 @@ function handleDataHeadKeydown(event) {
   return openDataColumnMenu(column);
 }
 
-// Esc in the menu: it closes, the focus back on the column name.
+// Esc in the menu: it closes, the focus back on the column name. v4.1.0 ⑥: ↑ ↓ Home End go through its items.
 function handleDataColumnMenuKeydown(event) {
-  if (event.key !== "Escape" || state.dataColumnMenu === null) return false;
+  if (state.dataColumnMenu === null) return false;
+  if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    const items = listDataColumnMenuItems();
+    const at = items.indexOf(event.target);
+    const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1, Home: 0, End: items.length - 1 }[event.key];
+    event.preventDefault();
+    items[(to + items.length) % items.length].focus?.();
+    return true;
+  }
+  if (event.key !== "Escape") return false;
   event.preventDefault();
   closeDataColumnMenu();
   return true;
@@ -3253,6 +3998,32 @@ function dropDataJumpColumn() {
   dom.dataJumpLive.textContent = Lpick(DATA_JUMP_FINDING_GONE);
   dom.dataJumpBack.focus?.({ preventScroll: true });
   return step;
+}
+
+// v4.1.0 ① (spec 1.3): the bar's 删除这一行, one step as the row menu's (source typed); the bar goes on
+// with the places left. Refused while column drafts wait, with the words of the refusal.
+function deleteDataJumpRow() {
+  const jump = state.dataJump;
+  const item = jump && jump.items[jump.position];
+  if (!item || !DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump)) || isDataJumpKeptRow(jump, item)) return null;
+  finishDataCellEdit();
+  setDataJumpMessage("");
+  const step = applyTableStep({ kind: "deleteRows", rows: [item.index] });
+  if (!step) {
+    if (hasFieldConfigDraftChanges()) setDataJumpMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
+    return null;
+  }
+  // The step's own refresh draws the bar again (the row deleted: no button), as after the row menu.
+  renderDataArea();
+  return step;
+}
+
+// v4.1.0 ①b: the row a group of repeated rows keeps (the place whose note says （保留）, from the same
+// list) is not deleted from the bar; only the rows more than it are. Listed once per taking of places.
+function isDataJumpKeptRow(jump, item) {
+  if (dataJumpKind(jump) !== "duplicateRows") return false;
+  if (!jump.keptRows) jump.keptRows = new Set((listProblemRows({ kind: "duplicateRows" })?.items || []).filter((entry) => entry.kept).map((entry) => entry.index));
+  return jump.keptRows.has(item.index);
 }
 
 // ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
@@ -3357,6 +4128,7 @@ function takeDataJumpItems(jump) {
   }
   setDataJumpAnchor(jump);
   jump.notes = null;
+  jump.keptRows = null;
 }
 
 // The cell of the place a bar over places is at (R31), or null.
@@ -3374,6 +4146,11 @@ function refreshDataJump() {
 // Opens the bar in the 数据 module: everything on a card (cardKind) or in a finding of 其他发现 (kept as
 // its kind and ID column: a rebuild makes the findings again), or a problem category; at the place of index (and field) when given, else the first. False, with nothing changed, without a place.
 function openDataJump({ cardKind = null, finding = null, category = null, index = null, field } = {}) {
+  // v4.1.0 ③: the bar takes the place of an open 一起改 panel.
+  if (state.dataBatch) {
+    state.dataBatch = null;
+    renderDataBatch();
+  }
   const jump = { cardKind, finding: finding && { kind: finding.kind, field: finding.field }, category: category && { kind: category.kind, field: category.field, key: category.key }, wanted: 0 };
   takeDataJumpItems(jump);
   if (!(jump.columns || jump.items).length) return false;
@@ -3400,7 +4177,7 @@ function dataJumpKind(jump) {
 // a question): from the category's own list, listed once per category and language, when shown.
 function dataJumpNote(jump, item) {
   const listed = jump.finding ? dataJumpFindingCategories(findDataJumpFinding(jump)) : state.problemCategories.filter((entry) => entry.kind === jump.cardKind);
-  const category = jump.category || listed.find((entry) => DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(state.rows[item.index][item.field]))));
+  const category = jump.category || listed.find((entry) => DATA_JUMP_ROW_KINDS.has(entry.kind) || (entry.field === item.field && (entry.kind !== "placeholder" || entry.key === placeholderKey(getDisplayRows(state.rows)[item.index][item.field]))));
   if (!category) return "";
   if (!jump.notes) jump.notes = new Map();
   const id = JSON.stringify([category.kind, category.field, category.key]);
@@ -3417,7 +4194,9 @@ function dataJumpNote(jump, item) {
 // The bar itself, in the current language; with no place left only 回到体检结果 and × stay.
 function renderDataJump() {
   const jump = state.dataJump;
-  dom.dataJumpBar.classList.toggle("hidden", !jump);
+  // v4.1.0 ③: folded away (not closed) while the 一起改 panel is open.
+  const folded = Boolean(getOpenDataBatch());
+  dom.dataJumpBar.classList.toggle("hidden", !jump || folded);
   const item = jump ? jump.items[jump.position] : null;
   const columnFinding = jump && jump.columns ? findDataJumpFinding(jump) : null;
   const columnCount = columnFinding ? jump.columns.length : 0;
@@ -3435,6 +4214,11 @@ function renderDataJump() {
   const offersDrop = columnCount > 0 && DATA_JUMP_DROP_KINDS.has(kind);
   dom.dataJumpDropColumn.classList.toggle("hidden", !offersDrop);
   dom.dataJumpDropColumn.textContent = offersDrop ? Lpick(DATA_COLUMN_DROP) : "";
+  // v4.1.0 ① (spec 1.3): 删除这一行 on a whole-row place (a total, a repeated row, a reading issue) not deleted;
+  // ①b: not on the row a group of repeated rows keeps.
+  const offersDelete = Boolean(item) && DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump)) && !getCurrentTable().isDeleted(item.index) && !isDataJumpKeptRow(jump, item);
+  dom.dataJumpDeleteRow.classList.toggle("hidden", !offersDelete);
+  dom.dataJumpDeleteRow.textContent = offersDelete ? Lpick(DATA_JUMP_DELETE_ROW) : "";
   if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
   const whole = jump && jump.finding ? DATA_JUMP_WHOLE_FINDING : DATA_JUMP_WHOLE_CARD;
@@ -3453,7 +4237,7 @@ function renderDataJump() {
   dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : columnWords ? `· ${columnWords.note}` : "";
   dom.dataJumpPrev.disabled = !(item || columnCount) || jump.position === 0;
   dom.dataJumpNext.disabled = !(item || columnCount) || jump.position === (jump.columns || jump.items).length - 1;
-  renderExclusionStrip(dom.dataJumpExclusion, dom.dataJumpExclusionText, dom.dataJumpExclusionAction, kind, "data");
+  renderExclusionStrip(dom.dataJumpExclusion, dom.dataJumpExclusionText, dom.dataJumpExclusionAction, folded ? null : kind, "data");
   if (!jump) dom.dataJumpLive.textContent = "";
 }
 
@@ -4034,9 +4818,8 @@ function undoPlaceholderConfirmation(field, key) {
   }));
 }
 
-// options (v3.4.0, the first screen): message replaces the quality page's, and setMessage and focus
-// go to updatePlaceholderConfirmations().
-function confirmAllCommonPlaceholders(options = {}) {
+// v4.1.0 ③ (V3): only the quality page confirms them all (the card's 按空值处理 that passed options went).
+function confirmAllCommonPlaceholders() {
   const entries = getPendingCommonPlaceholders();
   const keysByField = Object.create(null);
   entries.forEach((entry) => {
@@ -4044,7 +4827,6 @@ function confirmAllCommonPlaceholders(options = {}) {
     keysByField[entry.field].push(entry.key);
   });
   const typesBefore = Object.fromEntries(entries.map((entry) => [entry.field, getFieldProfile(entry.field).typeKey]));
-  if (options.message) return updatePlaceholderConfirmations(keysByField, options.message, options);
   return updatePlaceholderConfirmations(keysByField, () => {
     // Fields whose type changed first, as the confirm-all note names them first.
     const changed = (entry) => getFieldProfile(entry.field).typeKey !== typesBefore[entry.field];
@@ -4535,7 +5317,7 @@ function refreshFilteredAnalysis() {
   const rerunV2Analysis = Boolean(
     state.customAnalysis && !dom.v2AnalysisResults.classList.contains("hidden")
   );
-  setDataExportStatus("");
+  clearDataExportStatus();
   state.analysisCompletedAt = null;
   updateExportButtons();
   const analysisRows = getAnalysisRows();
@@ -4567,8 +5349,7 @@ function refreshFilteredAnalysis() {
 // v4.0.0 ②a: the quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
 // duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the
 // rows left out (setExclusions, called once the totals are known; the rebuild passes
-// intersectExcludedTotals, the edited table its own), the format consistency, and the standardized
-// table made stale. Returns what setExclusions returned. Draws nothing and leaves the filters.
+// intersectExcludedTotals, the edited table its own) and the format consistency. Returns what setExclusions returned. Draws nothing and leaves the filters.
 function rebuildQualityFromProfiles(setExclusions) {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
@@ -4581,7 +5362,6 @@ function rebuildQualityFromProfiles(setExclusions) {
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
   const exclusionChanges = setExclusions();
   refreshFormatConsistency();
-  clearStandardizedExport();
   return exclusionChanges;
 }
 
@@ -4597,7 +5377,7 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   state.analysisCompletedAt = null;
   updateExportButtons();
   resetFilterState();
-  setDataExportStatus("");
+  clearDataExportStatus();
   // The filter was just reset, so the analysis rows are the counted rows: while nothing is left
   // out they are the original rows and one calculation serves both, shared as in
   // commitTabularData(); otherwise the analysis gets its own (v3.1.0).
@@ -4869,6 +5649,7 @@ function renderQuality() {
         <th class="num">${L("空值数量", "Blanks")}</th>
         <th class="num">${L("空值占比", "Blank share")}</th>
         <th class="num">${L("认不出", "Unrecognized")}</th>
+        <th>${L("空值在哪些行", "Blank in rows")}</th>
         <th>${L("查看", "View")}</th>
       </tr>
     </thead>
@@ -4880,6 +5661,7 @@ function renderQuality() {
           <td class="num">${formatInteger(profile.missingCount)}</td>
           <td class="num">${formatPercent(profile.missingRate)}</td>
           <td class="num${profile.conversionFailureCount ? " cell-warning" : ""}">${escapeHtml(formatConversionFailures(profile.conversionFailureCount, profile.conversionFailureSamples, formatInteger(profile.conversionFailureCount)))}</td>
+          <td class="problem-lines">${problemLinesCell({ kind: "missing", field: profile.field })}</td>
           <td>${problemViewCell([
             problemViewButton({ kind: "missing", field: profile.field }, L("空值", "Blanks")),
             problemViewButton({ kind: "conversion", field: profile.field }, L("认不出", "Unrecognized"))
@@ -4903,6 +5685,7 @@ function renderQuality() {
         <th class="num">${L("偏大或偏小的个数", "High or low values")}</th>
         <th class="num">${L("下界", "Lower bound")}</th>
         <th class="num">${L("上界", "Upper bound")}</th>
+        <th>${L("在哪些行", "In rows")}</th>
         <th>${L("查看", "View")}</th>
       </tr>
     </thead>
@@ -4913,6 +5696,7 @@ function renderQuality() {
           <td class="num">${formatInteger(stat.outlierCount)}</td>
           <td class="num">${formatFieldNumber(stat.field, stat.lowerBound)}</td>
           <td class="num">${formatFieldNumber(stat.field, stat.upperBound)}</td>
+          <td class="problem-lines">${problemLinesCell({ kind: "outlier", field: stat.field })}</td>
           <td>${problemViewCell([problemViewButton({ kind: "outlier", field: stat.field }, Lpick(VIEW_LABEL))])}</td>
         </tr>
       `).join("")}
@@ -4933,6 +5717,27 @@ function problemViewButton(category, text) {
   const index = state.problemCategories.findIndex((item) => isSameProblemCategory(item, category));
   if (index < 0) return "";
   return `<button type="button" class="secondary-button problem-view-button" data-problem-index="${index}" aria-label="${escapeHtml(formatProblemViewLabel(state.problemCategories[index]))}">${escapeHtml(text)}</button>`;
+}
+
+// v4.1.0 ① (V9): the first rows of a category of state.problemCategories, as buttons that open the 数据
+// module there (第 30、61、122 行等), or "" when the category has nothing to show. The rows are the
+// category's own (listProblemRows()'s), read from what the import keeps (listProblemFirstRows()).
+const QUALITY_LINE_LIMIT = 3;
+
+function problemLinesHtml(category) {
+  const position = state.problemCategories.findIndex((item) => isSameProblemCategory(item, category));
+  const first = position < 0 ? null : listProblemFirstRows(category, QUALITY_LINE_LIMIT);
+  if (!first || !first.indexes.length) return "";
+  const buttons = first.indexes.filter((index) => getSourceRowNumber(state.rows[index]) !== null).map((index) => {
+    const text = formatInteger(getSourceRowNumber(state.rows[index]));
+    return `<button type="button" class="problem-line-button" data-problem-line="${position}" data-data-row="${index}" aria-label="${escapeHtml(formatDataRowButton(text))}">${escapeHtml(text)}</button>`;
+  });
+  return buttons.length ? formatQualityLineButtons(buttons, first.more) : "";
+}
+
+// A 在哪些行 cell: the rows, or the 查看 column's short note so the cell is never empty.
+function problemLinesCell(category) {
+  return problemLinesHtml(category) || `<span class="problem-view-none">${L("无", "None")}</span>`;
 }
 
 // The content of a 查看 cell: its buttons, or a short note so the cell is never empty.
@@ -5051,8 +5856,12 @@ function renderExclusionControls() {
   const note = formatQualityExcludedScope(excludedCount, lines, deletedCount, deletedLines);
   dom.qualityScopeNote.textContent = note;
   dom.qualityScopeNote.classList.toggle("hidden", !note);
-  dom.qualityAside.classList.toggle("hidden", Boolean(note));
-  dom.qualityAsideExcluded.classList.toggle("hidden", !note);
+  // v4.1.0 ① (spec 1.2): with a change, the table changed in 数据 (no change: the words of v4.0.0).
+  const edited = describeCheckedTableChanges().count > 0;
+  dom.qualityAside.classList.toggle("hidden", Boolean(note) || edited);
+  dom.qualityAsideExcluded.classList.toggle("hidden", !note || edited);
+  dom.qualityAsideEdited.classList.toggle("hidden", Boolean(note) || !edited);
+  dom.qualityAsideEditedExcluded.classList.toggle("hidden", !note || !edited);
   renderSuspectedTotalDetails();
   const duplicateExcluded = state.exclusionSourceRows === state.rows ? state.excludedRows.duplicateRows.length : 0;
   dom.duplicateExclusion.classList.toggle("hidden", !state.duplicateRows);
@@ -5130,6 +5939,13 @@ function renderFormulaErrorDetails() {
 
 // Delegated click handler of #qualitySection for the 查看 buttons, bound in script.js.
 function handleProblemViewClick(event) {
+  // v4.1.0 ① (V9): a row of 在哪些行 opens the 数据 module at that row, with its category.
+  const line = event.target.closest("button[data-problem-line]");
+  if (line && line.dataset.problemLine !== undefined) {
+    const category = state.problemCategories[Number(line.dataset.problemLine)];
+    if (category) openDataJump({ category, index: Number(line.dataset.dataRow) });
+    return;
+  }
   const button = event.target.closest("button[data-problem-index]");
   if (!button) return;
   const category = state.problemCategories[Number(button.dataset.problemIndex)];
@@ -5202,8 +6018,9 @@ function renderProblemView() {
   // v3.4.1: the rows left out are not listed, so no note says （不计入分析）.
   dom.problemRowsExport.disabled = false;
   setProblemRowsTableShown(true);
+  const shown = getDisplayRows(state.rows);
   dom.problemRowsTable.innerHTML = buildRowTableHtml(state.fields, view.list.items.slice(start, end).map((item) => ({
-    row: item.index === null ? null : state.rows[item.index],
+    row: item.index === null ? null : shown[item.index],
     line: item.line,
     note: item.note,
     place: item.index,
@@ -5333,12 +6150,18 @@ function refreshProblemView() {
 // button: every row looks the same. They come before the early return of renderQuality().
 function renderFormatConsistencySections() {
   renderRowNoteSection(dom.dateStyleSection, dom.dateStyleDetails, qualityOf("dateStyles").map((item) => (
-    `${escapeHtml(formatDateStyleLine(item))} ${problemViewButton({ kind: "dateStyle", field: item.field }, Lpick(VIEW_LABEL))}`
+    `${escapeHtml(formatDateStyleLine(item))} ${qualityLineRows({ kind: "dateStyle", field: item.field })}${problemViewButton({ kind: "dateStyle", field: item.field }, Lpick(VIEW_LABEL))}`
   )));
   renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, qualityOf("constantFields").map(formatConstantField));
   renderRowNoteSection(dom.lookAlikeSection, dom.lookAlikeDetails, qualityOf("lookAlikes").map((item) => (
-    `${escapeHtml(formatLookAlikeLine(item))} ${problemViewButton({ kind: "lookAlike", field: item.field }, Lpick(VIEW_LABEL))}`
+    `${escapeHtml(formatLookAlikeLine(item))} ${qualityLineRows({ kind: "lookAlike", field: item.field })}${problemViewButton({ kind: "lookAlike", field: item.field }, Lpick(VIEW_LABEL))}`
   )));
+}
+
+// v4.1.0 ① (V9): a line's rows, before its 查看.
+function qualityLineRows(category) {
+  const html = problemLinesHtml(category);
+  return html ? `<span class="problem-lines">${html}</span> ` : "";
 }
 
 // "按单位读取的数字" and "疑似数值列": one line per field, the whole subsection
@@ -6101,10 +6924,9 @@ function resetAnalysisState() {
   state.filters = createEmptyFilterConfig();
   state.categoryFilterOptions = [];
   state.categoryFilterDraftValues = new Set();
-  clearStandardizedExport();
 
   document.body.classList.remove("has-results");
-  setDataExportStatus("");
+  clearDataExportStatus();
   setReportExportStatus("");
 
   dom.sourceName.textContent = "";
@@ -6178,6 +7000,8 @@ function resetAnalysisState() {
   dom.qualityScopeNote.classList.add("hidden");
   dom.qualityAside.classList.remove("hidden");
   dom.qualityAsideExcluded.classList.add("hidden");
+  dom.qualityAsideEdited.classList.add("hidden");
+  dom.qualityAsideEditedExcluded.classList.add("hidden");
   dom.duplicateExclusion.classList.add("hidden");
   dom.duplicateExclusionText.textContent = "";
   dom.duplicateExclusionAction.innerHTML = "";
@@ -6193,6 +7017,7 @@ function resetAnalysisState() {
   renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, []);
   renderRowNoteSection(dom.lookAlikeSection, dom.lookAlikeDetails, []);
   hideProblemView();
+  renderDataBatch();
   dom.qualityTable.innerHTML = "";
   dom.outlierTable.innerHTML = "";
   dom.outlierTable.classList.remove("is-empty-table");

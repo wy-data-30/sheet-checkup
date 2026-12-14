@@ -524,8 +524,8 @@ button:hover,
   color: var(--text);
 }
 
-/* One blue button per group (二·7), by id only: the markup and its classes stay. 导出当前分析的行
-   looks secondary (the data group's blue button is 导出写法统一的表, in the check panel), and so
+/* One blue button per group (二·7), by id only: the markup and its classes stay. 导出筛选后的行
+   looks secondary (the filter page's blue button is 应用筛选), and so
    does 按空值处理 on each line (常见写法全部按空值处理 stays blue). */
 #exportFilteredCsv:not(:disabled) {
   border-color: rgba(28, 28, 30, 0.14);
@@ -667,6 +667,12 @@ body.is-loading .file-button {
 
 .sample-preview-table td.mark-note {
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* v4.1.0 ① (spec 1.5): what it can be fixed to. */
+.sample-preview-table td.sample-fix {
+  color: var(--primary);
   white-space: nowrap;
 }
 
@@ -1384,7 +1390,6 @@ body.has-results .app-sidebar {
 .table-wrap,
 .frequency-card,
 .data-export-options,
-.report-export-layout,
 .filter-condition,
 .filter-toolbar,
 .chart-card {
@@ -1749,7 +1754,19 @@ body.has-results .app-sidebar {
   white-space: nowrap;
 }
 
-.checkup-finding-tag::after {
+/* v4.1.0 ① (spec 1.1): where the finding goes, in blue, after the gray kind; the chevron is after it. */
+.checkup-finding-go {
+  flex: none;
+  color: var(--primary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.checkup-finding-tag + .checkup-finding-go {
+  margin-left: -6px;
+}
+
+.checkup-finding-go::after {
   display: inline-block;
   width: 6px;
   height: 6px;
@@ -2122,7 +2139,8 @@ body.has-results .app-sidebar {
 }
 
 .checkup-cards button.checkup-sample-line,
-.data-row-button {
+.data-row-button,
+.problem-line-button {
   min-height: 24px;
   padding: 0 4px;
   border: 0;
@@ -2137,14 +2155,21 @@ body.has-results .app-sidebar {
   font-weight: 400;
 }
 
-.data-row-button {
+.data-row-button,
+.problem-line-button {
   font-size: 13px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
+.problem-lines {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 .checkup-cards button.checkup-sample-line:hover,
-.data-row-button:hover {
+.data-row-button:hover,
+.problem-line-button:hover {
   background: rgba(0, 104, 224, 0.08);
   color: var(--primary);
 }
@@ -2487,6 +2512,276 @@ body.has-results .app-sidebar {
   line-height: 20px;
 }
 
+/* v4.1.0 ③ (spec 2.1): the 一起改 panel, where the bar is and the same white card; its preview in the
+   table: the text now struck through in gray, the text after in blue. */
+.data-batch {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+}
+
+.data-batch.hidden,
+.data-batch .hidden {
+  display: none;
+}
+
+.data-batch-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.data-batch-notes p {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+}
+
+.data-batch-table-wrap {
+  container-type: inline-size;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.data-batch-table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.data-batch-table th,
+.data-batch-table td {
+  padding: 4px 10px 4px 0;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.data-batch-table th {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.data-batch-table td.data-batch-count {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.data-batch-table .data-batch-row-note {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: normal;
+}
+
+.data-batch-table input[type="text"],
+.data-batch-table select {
+  width: 10em;
+  min-height: 28px;
+}
+
+/* v4.1.0 ④: a narrow panel (a phone): the tick, the writing (under its column's name), the cells and 改成
+   share the first line, 在哪些行 goes under the writing; nothing is scrolled sideways to reach 改成. */
+@container (max-width: 639px) {
+  .data-batch-table,
+  .data-batch-table thead,
+  .data-batch-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .data-batch-table tr {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) minmax(32px, auto) 116px;
+    grid-template-areas:
+      "check field count to"
+      "check written count to"
+      "check lines lines lines";
+    column-gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .data-batch-table th,
+  .data-batch-table td {
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  /* The heads of the column's name and 在哪些行 stay for a screen reader only. */
+  .data-batch-table th:nth-child(2),
+  .data-batch-table th:nth-child(6) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* v4.1.0 ⑤: a panel that deletes rows has no 处数 and 改成. */
+  .data-batch-table.is-rows tr {
+    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-areas:
+      "check field"
+      "check written";
+  }
+
+  .data-batch-table.is-rows th:nth-child(3) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-batch-table :is(th, td):nth-child(1) {
+    grid-area: check;
+  }
+
+  .data-batch-table :is(th, td):nth-child(2) {
+    grid-area: field;
+  }
+
+  .data-batch-table :is(th, td):nth-child(3) {
+    grid-area: written;
+  }
+
+  .data-batch-table :is(th, td):nth-child(4) {
+    grid-area: count;
+    align-self: center;
+  }
+
+  .data-batch-table :is(th, td):nth-child(5) {
+    grid-area: to;
+    align-self: center;
+  }
+
+  .data-batch-table :is(th, td):nth-child(6) {
+    grid-area: lines;
+  }
+
+  .data-batch-table td:nth-child(2) {
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .data-batch-table input[type="text"],
+  .data-batch-table select {
+    width: 100%;
+  }
+}
+
+/* v4.1.0 ⑥: 查找替换's boxes and the first cells a tool changes. */
+.data-replace {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 320px);
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.data-replace input[type="text"],
+.data-replace select {
+  width: 100%;
+  min-height: 30px;
+}
+
+/* The same box as 跳到第 N 行's. */
+.data-replace input[type="text"] {
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+}
+
+.data-replace-options {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: 4px 16px;
+}
+
+.data-replace-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.data-batch-samples {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-batch-samples button {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+
+.data-batch-more {
+  margin: 4px 0 0;
+}
+
+.data-batch-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.data-batch-summary {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.data-batch-summary.is-warning {
+  color: var(--warning);
+}
+
+.data-batch-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.data-table td.is-batch-preview .data-batch-was {
+  margin-right: 6px;
+  color: var(--text-secondary);
+}
+
+.data-table td.is-batch-preview .data-batch-to {
+  color: var(--primary);
+}
+
+/* v4.1.0 ⑤: a row the panel would delete, and the rows chosen by their numbers. */
+.data-table tr.is-batch-deleting td:not(.data-line) {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.data-table .data-batch-going {
+  color: var(--primary);
+}
+
+.data-table tr.is-picked td.data-line {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
 /* ⑦: the strip while changes wait, and the sentence after a check a press started. */
 .data-recheck {
   display: flex;
@@ -2550,6 +2845,22 @@ body.has-results .app-sidebar {
   outline-offset: -2px;
 }
 
+/* v4.1.0 ① (spec 1.3): a row number shows it opens a menu when pointed at or focused; a column name
+   always does. Not read out (the cells say so already). */
+.data-table tbody td.data-line:hover::after,
+.data-table tbody td.data-line:focus-visible::after {
+  content: "⋯" / "";
+  margin-left: 4px;
+  color: var(--text-secondary);
+}
+
+.data-table thead th:not(.data-line-head):not(.is-dropped)::after {
+  content: "▾" / "";
+  margin-left: 4px;
+  color: #c7c7cc;
+  font-size: 12px;
+}
+
 /* v4.0.0 ⑥: a removed column stays in its place, its cells striped light gray, its name struck through;
    a column name opens the column's menu (the same look as the row menu). */
 .data-table td.is-dropped {
@@ -2583,7 +2894,8 @@ body.has-results .app-sidebar {
   font-size: 12px;
 }
 
-/* The row menu, under its row cell (placeDataRowMenu()), as the change list looks. */
+/* The row menu, beside its row cell (placeDataRowMenu(), v4.1.0 ⑪), and the column menu, under its column
+   name; as the change list looks. */
 .data-row-menu {
   position: absolute;
   z-index: 20;
@@ -2613,6 +2925,21 @@ body.has-results .app-sidebar {
 .data-row-menu-item:hover,
 .data-row-menu-item:focus-visible {
   background: var(--fill);
+}
+
+.data-row-menu-item:disabled {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.data-row-menu-line {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--border);
+}
+
+.data-row-menu .hidden {
+  display: none;
 }
 
 .data-row-menu-note {
@@ -4065,22 +4392,6 @@ select:hover {
   display: none;
 }
 
-.export-module + .export-module {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
-}
-
-.export-module-heading {
-  margin-bottom: 14px;
-}
-
-.export-module-heading h3 {
-  margin: 2px 0 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
 .data-export-option h3,
 .export-count {
   display: inline;
@@ -4096,7 +4407,8 @@ select:hover {
   color: var(--text);
 }
 
-.data-export-option h3 + .export-count + p {
+.data-export-option h3 + .export-count + p,
+.data-export-option h3 + p:not(.export-count) {
   margin-top: 4px;
 }
 
@@ -4129,84 +4441,121 @@ select:hover {
   min-width: 164px;
 }
 
-/* v4.0.0 ⑧: the cleaned table's two buttons, the change list's link under them. */
-.cleaned-export-actions {
-  display: grid;
-  gap: 8px;
+/* v4.1.0 ⑧ (spec 1.4): the three files of the export page: the format's two segments, the file's name,
+   and the box under 下载…. */
+.filter-export {
+  margin-top: 16px;
 }
 
-.cleaned-export-actions .text-button {
-  min-width: 0;
+/* v4.1.0 ⑪b: the module holds the margin placeExportConfirm() puts under the files for its box; in a plain
+   block the margin went through the module's end (the status lines are empty at first) and the stage cut the
+   box off. */
+.export-section {
+  display: flow-root;
 }
 
-#exportCleanedXlsxAnyway {
-  margin-top: 8px;
+.export-files {
+  position: relative;
 }
 
-.standardize-gate {
-  margin-top: 6px;
-  color: var(--warning);
+.export-format {
+  display: inline-flex;
+  margin: 10px 0 8px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--fill);
 }
 
-.standardize-gate:empty {
-  display: none;
-}
-
-.standardized-export {
-  padding: 16px 0 0;
-}
-
-.standardized-export > p:first-child {
-  margin: 0 0 10px;
-  font-size: 13px;
-}
-
-.standardized-export .table-wrap:has(> table:empty) {
-  display: none;
-}
-
-.standardize-note {
+.export-format label {
+  position: relative;
   display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12px;
+  margin: 0;
+  cursor: pointer;
 }
 
-.standardize-total td {
+.export-format input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.export-format span {
+  display: block;
+  min-width: 72px;
+  padding: 5px 14px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+}
+
+.export-format input:checked + span {
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(28, 28, 30, 0.08);
   font-weight: 600;
 }
 
-.standardized-export-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 12px;
+.export-format input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 
-.report-export-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 24px;
-  align-items: center;
+.data-export-option .export-file {
+  margin-top: 6px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.export-confirm {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  width: min(380px, calc(100% - 34px));
   padding: 14px 16px;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow: 0 0 0 1px rgba(28, 28, 30, 0.08), 0 12px 40px rgba(28, 28, 30, 0.18);
+  font-size: 13px;
 }
 
-.report-export-copy h3 {
-  margin-bottom: 6px;
+.export-confirm.hidden {
+  display: none;
+}
+
+.export-confirm p {
+  margin: 0;
+}
+
+.export-confirm .export-confirm-title {
   font-size: 15px;
   font-weight: 600;
 }
 
-.report-export-copy p {
-  max-width: 720px;
-  margin-bottom: 0;
-  color: var(--muted);
-  font-size: 13px;
+.export-confirm .export-confirm-file {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
 }
 
-.report-actions {
+.export-confirm .export-confirm-note,
+.export-confirm .export-confirm-warning {
+  margin-top: 4px;
+  color: var(--text-secondary);
+}
+
+.export-confirm-warning:empty {
+  display: none;
+}
+
+.export-confirm-actions {
   display: flex;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .inline-status {
@@ -4390,13 +4739,6 @@ select:focus-visible,
     grid-template-columns: 1fr;
   }
 
-  .report-export-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .report-actions {
-    justify-content: flex-start;
-  }
 }
 
 @media (max-width: 640px) {
@@ -4630,13 +4972,15 @@ select:focus-visible,
   }
 
   .sample-preview-table td.mark-note,
-  .sample-preview-table th:last-child {
+  .sample-preview-table td.sample-fix,
+  .sample-preview-table th:nth-last-child(-n + 2) {
     grid-column: 1 / -1;
     padding-top: 0;
     white-space: normal;
   }
 
-  .sample-preview-table td.mark-note:empty {
+  .sample-preview-table td.mark-note:empty,
+  .sample-preview-table td.sample-fix:empty {
     display: none;
   }
 
@@ -4808,9 +5152,51 @@ select:focus-visible,
   .schema-filter,
   .filter-toolbar-actions,
   .data-export-option button,
-  .standardized-export-actions,
-  .report-actions,
+  .export-format,
+  .export-confirm,
   .app-footer {
+    display: none !important;
+  }
+
+  /* v4.1.0 ① (spec 5): the buttons of the data area, the cards and the quality page are not printed;
+     the row numbers (buttons too) are. */
+  .data-go-to,
+  .data-recheck,
+  .data-jump,
+  .data-batch,
+  .data-row-menu,
+  .row-pager-buttons,
+  .checkup-card-foot,
+  .checkup-action,
+  .checkup-finding-go,
+  .problem-view-button,
+  .row-exclusion-button {
+    display: none !important;
+  }
+
+  /* v4.1.0 ⑪c: no button at all, so a new one is not printed either; kept are the row numbers (the quality
+     page's rows, the problem rows, the cards' samples) and 其他发现, whose button is the finding's text. */
+  button:not(.problem-line-button):not(.data-row-button):not(.checkup-sample-line):not(.checkup-finding) {
+    display: none !important;
+  }
+
+  /* v4.1.0 ③: a preview of the 一起改 panel prints as the table is. */
+  .data-table td.is-batch-preview .data-batch-to {
+    display: none !important;
+  }
+
+  .data-table td.is-batch-preview .data-batch-was {
+    margin: 0;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .data-table tr.is-batch-deleting td:not(.data-line) {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .data-table .data-batch-going {
     display: none !important;
   }
 

@@ -198,7 +198,7 @@ const HAN_ALL = /\p{Script=Han}/gu;
 // English punctuation too, so they are allowed there.
 const CJK_PUNCT_STRICT = /[\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/u;
 
-const APP_SCRIPT_NAMES = ["parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "importer.js", "report.js", "script.js"];
+const APP_SCRIPT_NAMES = ["parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js"];
 
 // Literals with Chinese that are data or detection rules, not interface text: file + top-level
 // declaration + how many such literals it holds (a new Chinese text inside one of them fails).
@@ -220,6 +220,7 @@ const I18N_WHITELIST = Object.freeze([
   ["profiling.js", "isIdFieldName", 3, "编号字段名"],
   ["profiling.js", "isYearFieldName", 1, "年份字段名"],
   ["profiling.js", "buildDateStrategy", 1, "只写年份"],
+  ["rules.js", "formatRuleDate", 3, "中文日期 年月日（一起改写日期，数据）"],
   ["importer.js", "isSkippableHeaderRow", 1, "说明：两格行"],
   ["format.js", "LANGUAGE_NAME_ZH", 1, "切换按钮上的“中文”"],
   ["format.js", "formatFieldLabelWithUnit", 2, "字段名结尾已有单位的识别规则：【单位】"],

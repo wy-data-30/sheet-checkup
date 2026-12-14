@@ -1,4 +1,4 @@
-// 单元格值的缺失判断与解析：像是空值的写法清单，合计 / 小计行的标签，日期的写法，首尾空格和“同一个值，写法不一样”，把原始文本安全地转换为数值（可按字段的数字策略读取单位、万/亿和全角数字）和日历日期（按书写的日历日，不受时区影响），以及导出写法统一的表时单个单元格的标准写法。
+// 单元格值的缺失判断与解析：像是空值的写法清单，合计 / 小计行的标签，日期的写法，首尾空格和“同一个值，写法不一样”，把原始文本安全地转换为数值（可按字段的数字策略读取单位、万/亿和全角数字）和日历日期（按书写的日历日，不受时区影响），以及统一写法时单个单元格的标准写法。
 
 // v3.3.0: a 12-hour clock with AM / PM ("2:30 PM", "12:05:09 a.m.", hours 1-12) after a space,
 // never after T (R5); or the 24-hour clock after a space or T, with an optional zone.
@@ -511,9 +511,8 @@ function buildUtcDate(year, month, day) {
   return parsed;
 }
 
-// The standardized export (v2.10.0): one cell at a time, { value, action }. action "" means
-// the cell is exported as it is and is not listed; a kept action exports the cell exactly as
-// written, edge whitespace included.
+// 统一写法 (v2.10.0; since v4.1.0 ⑥ a step of the 数据 module): one cell at a time, { value, action }. action ""
+// means the cell is as it should be; a kept action leaves the cell exactly as written, edge whitespace included.
 const STANDARDIZE_KEPT_ACTIONS = Object.freeze(["keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"]);
 const PLAIN_NUMBER_TEXT_PATTERN = /^-?\d+(?:\.\d+)?$/;
 const CURRENCY_SYMBOL_PATTERN = /[$￥¥€£]/;

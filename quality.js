@@ -571,8 +571,15 @@ function createFormatScans() {
   return { dateStyles: new Map(), writings: new Map(), dateStyleRows: new Map(), lookAlikeRows: new Map(), placeholderCells: new Map(), conversionRows: new WeakMap(), outlierRows: new WeakMap() };
 }
 
+// v4.1.0 ②c (spec 6.9, U3): in a column with Excel date cells (state.dateCellFields), a text the
+// xlsx export writes as a date cell (isEditDateText(), the export's own test) is in the date
+// cells' style. dateStyleOf() does not know the column and stays as it is.
+function isDateCellText(field, value) {
+  return typeof value === "string" && state.dateCellFields.has(field) && isEditDateText(value);
+}
+
 // Calls visit(index, style, value) for every row of a field with a date style, the Excel
-// date cell first. Each distinct text is classified once.
+// date cell first (and, U3, a text written as one on export). Each distinct text is classified once.
 function forEachDateStyle(rows, profile, getDateCells, visit) {
   const field = profile.field;
   const styleByText = new Map();
@@ -584,7 +591,7 @@ function forEachDateStyle(rows, profile, getDateCells, visit) {
     } else {
       style = styleByText.get(value);
       if (style === undefined) {
-        style = dateStyleOf(value, profile.dateStrategy);
+        style = isDateCellText(field, value) ? DATE_STYLE_EXCEL_CELL : dateStyleOf(value, profile.dateStrategy);
         styleByText.set(value, style);
       }
     }
@@ -1001,6 +1008,56 @@ function listLookAlikeRows(field) {
   });
   return { items: [...byGroup.flat(), ...others], count: summary.rowCount };
 }
+
+// v4.1.0 ① (V9): the first rows (file order) of a line of the quality page with rows (blanks, high or
+// low values, date formats, writings): the rows listProblemRows() lists for it, read from what the
+// import and the rebuilds keep (the checkup's lists), so no cell is read again. { indexes, more } or null.
+function listProblemFirstRows(category, limit) {
+  const field = category?.field;
+  let listed = null;
+  switch (category?.kind) {
+    case "missing": {
+      const profile = getQualityProfile(field);
+      if (!profile) return null;
+      listed = [];
+      for (let index = 0; index < state.rows.length && listed.length <= limit; index += 1) {
+        if (!isQualityExcluded(index) && isMissingOrConfirmed(state.rows[index][field], profile.confirmedKeys)) listed.push(index);
+      }
+      break;
+    }
+    case "outlier": {
+      const stat = getQualityNumericStats().find((item) => item.field === field);
+      const profile = getFieldProfile(field);
+      if (!stat || !profile) return null;
+      listed = checkupOutlierRows(profile, stat, state.formatScans).indexes;
+      break;
+    }
+    case "dateStyle": {
+      const summary = qualityOf("dateStyles").find((item) => item.field === field);
+      const rowStyles = state.formatScans.dateStyleRows.get(field);
+      if (!summary || !rowStyles) return null;
+      listed = rowStyles.indexes.filter((index, position) => rowStyles.keys[position] !== summary.mainKey);
+      break;
+    }
+    case "lookAlike":
+      if (!qualityOf("lookAlikes").some((item) => item.field === field)) return null;
+      listed = getQualityLookAlikeRows(field);
+      break;
+    default:
+      return null;
+  }
+  const indexes = [];
+  let more = false;
+  for (const index of listed) {
+    if (isQualityExcluded(index)) continue;
+    if (indexes.length === limit) {
+      more = true;
+      break;
+    }
+    indexes.push(index);
+  }
+  return { indexes, more };
+}
 // Categories with rows to show, in this order: missing, formula errors, format problems,
 // date styles (per field), outliers (per field), duplicate rows, suspected totals, ID duplicates
 // (per field), look-alike values (per field), placeholders (per field and key), parse warnings. count / unit describe the quality figure for labels:
@@ -1171,9 +1228,13 @@ function buildCheckupSummary() {
   const scans = state.formatScans;
   const excluded = getExcludedIndexSet();
   const cells = Object.fromEntries(CHECKUP_KINDS.map((kind) => [kind, []]));
+  // v4.1.0 ③ (appendix D 3): a cell of a removed column is not counted: the cleaned table has no such
+  // column. The kinds of whole rows count rows, as before.
+  const dropped = getAppliedDroppedFields();
   // Conversion and placeholder cells also carry their placeholder key (null for a value that is none).
   const add = (kind, index, field = null, key) => {
-    if (!excluded.has(index)) cells[kind].push(key === undefined ? { index, field } : { index, field, key });
+    if (excluded.has(index) || (field !== null && dropped.has(field))) return;
+    cells[kind].push(key === undefined ? { index, field } : { index, field, key });
   };
   // v3.4.1: every kind from the quality layer (the rows in analysis): the spellings, the main date
   // style and the main writing of each column may change with the rows left out.

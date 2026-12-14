@@ -175,6 +175,7 @@ assert.deepEqual(APP_SCRIPT_FILES, [
   "quality.js",
   "app.js",
   "edits.js",
+  "rules.js",
   "importer.js",
   "report.js",
   "script.js"
@@ -215,8 +216,8 @@ assert.match(source, /fetch\(`examples\/\$\{sampleName\}`\)/);
 assert.match(source, /const sampleName = L\("sample-orders\.csv", "sample-orders-en\.csv"\);/);
 const resultSectionOrder = [
   "overviewSection",
-  "schemaSection",
   "qualitySection",
+  "schemaSection",
   "filterSection",
   "statisticsSection",
   "chartsSection",
@@ -231,7 +232,7 @@ assert.match(htmlSource, /id="globalFilterSummary"/);
 assert.match(htmlSource, /id="globalClearFilters"/);
 assert.match(htmlSource, /href="#exportSection"/);
 assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);
-assert.match(htmlSource, /<title>表格体检 \| 检查 CSV、Excel 表格的数据问题<\/title>/);
+assert.match(htmlSource, /<title>表格体检 \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
 // v3.0.0 look2: the top bar shows the name only; the footer only the GitHub link.
 const coreHeaderHtml = htmlSource.slice(htmlSource.indexOf('<header class="app-header">'), htmlSource.indexOf("</header>"));
 assert.match(coreHeaderHtml, /<strong>表格体检<\/strong>/);
@@ -793,11 +794,11 @@ assert.doesNotMatch(reportHtml, /<(?:script|link)[^>]+(?:src|href)=["']https?:/i
 
 assert.match(
   evaluate('buildReportFileName("html", new Date(2026, 6, 17, 14, 30, 5))'),
-  /^销售 数据(?:\.xlsx)?[-_].*20260717.*143005.*\.html$/
+  /^销售 数据_体检报告_20260717\.html$/
 );
 evaluate('state.sourceFileName = "客户:销售?.xlsx"');
 const unsafeHtmlFileName = evaluate('buildReportFileName("html", new Date(2026, 6, 17, 14, 30, 5))');
-assert.match(unsafeHtmlFileName, /20260717.*143005.*\.html$/);
+assert.match(unsafeHtmlFileName, /_体检报告_20260717\.html$/);
 assert.doesNotMatch(unsafeHtmlFileName, /[<>:"/\\|?*]/);
 evaluate('state.sourceFileName = "report\\u202Egnp.exe.csv"');
 const bidiSafeFileName = evaluate('buildDataExportFileName("filtered", new Date(2026, 6, 17))');
@@ -814,7 +815,7 @@ evaluate("updateExportButtons()");
 assert.equal(elements.get("exportHtmlReport").disabled, true);
 // v3.2.0: one report. The fake getElementById answers any id, so only the page source can tell.
 assert.ok(!htmlSource.includes('id="exportMarkdownReport"'));
-assert.ok(htmlSource.includes('disabled>导出报告</button>'));
+assert.ok(htmlSource.includes('aria-labelledby="exportHtmlReport reportExportTitle" disabled>下载…</button>'));
 assert.equal(typeof context.buildMarkdownReport, "undefined");
 evaluate("state.analysisCompletedAt = new Date(2026, 6, 17, 14, 30, 5); state.rows = []");
 assert.equal(evaluate("canExportReport()"), false);

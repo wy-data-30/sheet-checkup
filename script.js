@@ -1,7 +1,7 @@
 // 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
 // The eight modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "dataSection", "schemaSection", "qualitySection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];
+const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "schemaSection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];
 
 ensureDomElementsPresent();
 
@@ -20,6 +20,7 @@ function ensureDomElementsPresent() {
     ["quality.js", typeof countDuplicateRows],
     ["app.js", typeof commitTabularData],
     ["edits.js", typeof applyTableStep],
+    ["rules.js", typeof computeRuleStep],
     ["importer.js", typeof parseDataFile],
     ["report.js", typeof buildReportData]
   ].filter(([, type]) => type !== "function").map(([file]) => file);
@@ -157,17 +158,18 @@ dom.appSidebar.addEventListener("keydown", handleSidebarKeydown);
 if (typeof window.matchMedia === "function") window.matchMedia(SIDEBAR_WIDE_QUERY).addEventListener("change", syncSidebarToggle);
 
 dom.exportFilteredCsv.addEventListener("click", () => exportProcessedCsv("filtered"));
-// v4.0.0 ⑧: the cleaned table, CSV or Excel (仍要导出 Excel after the large-table note), and the change list.
-dom.exportCleanedCsv.addEventListener("click", () => exportCleanedTable("csv"));
-dom.exportCleanedXlsx.addEventListener("click", () => exportCleanedTable("xlsx"));
-dom.exportCleanedXlsxAnyway.addEventListener("click", () => exportCleanedTable("xlsx", { confirmed: true }));
-dom.exportEditChanges.addEventListener("click", exportEditChanges);
-
-dom.checkStandardizedExport.addEventListener("click", checkStandardizedExport);
-dom.exportStandardizedCsv.addEventListener("click", () => exportStandardizedData("data"));
-dom.exportStandardizedChanges.addEventListener("click", () => exportStandardizedData("changes"));
-
-dom.exportHtmlReport.addEventListener("click", exportHtmlReport);
+// v4.1.0 ⑧: the export page: the cleaned table's format, 下载… of each file, the box under it.
+dom.exportFormatCsv.addEventListener("change", () => setExportFormat("csv"));
+dom.exportFormatXlsx.addEventListener("change", () => setExportFormat("xlsx"));
+dom.exportCleaned.addEventListener("click", () => openExportConfirm("cleaned"));
+dom.exportEditChanges.addEventListener("click", () => openExportConfirm("changes"));
+dom.exportHtmlReport.addEventListener("click", () => openExportConfirm("report"));
+dom.exportConfirmDownload.addEventListener("click", confirmExport);
+dom.exportConfirmCancel.addEventListener("click", () => closeExportConfirm());
+dom.exportFiles.addEventListener("keydown", handleExportConfirmKeydown);
+dom.exportConfirm.addEventListener("focusout", handleExportConfirmFocusOut);
+window.addEventListener("pointerdown", handleExportConfirmOutside);
+window.addEventListener("resize", placeExportConfirm);
 // v3.4.0: the checkup's 导出体检报告 is the same HTML report, with the same gate (exportHtmlReport());
 // commit 6: a refusal for drafts is written on the first screen (exportCheckupReport()).
 dom.checkupExportReport.addEventListener("click", exportCheckupReport);
@@ -250,6 +252,16 @@ dom.dataCellInput.addEventListener("input", (event) => {
 
 dom.dataCellInput.addEventListener("compositionend", () => takeDataCellInput(dom.dataCellInput.value));
 
+// v4.1.0 ⑦ (spec 4): the cells copied in Excel or WPS pasted from the selected cell on, not while an IME composes;
+// the cell's own copy.
+dom.dataCellInput.addEventListener("compositionstart", () => { state.dataCellComposing = true; });
+
+dom.dataCellInput.addEventListener("compositionend", () => { state.dataCellComposing = false; });
+
+dom.dataCellInput.addEventListener("paste", handleDataCellPaste);
+
+dom.dataCellInput.addEventListener("copy", handleDataCellCopy);
+
 dom.dataCellEditor.addEventListener("keydown", handleDataCellEditorKeydown);
 
 dom.dataCellEditor.addEventListener("input", sizeDataCellEditor);
@@ -257,6 +269,38 @@ dom.dataCellEditor.addEventListener("input", sizeDataCellEditor);
 dom.dataCellEditor.addEventListener("blur", handleDataCellEditorBlur);
 
 dom.dataEditNotice.addEventListener("click", handleDataEditNoticeClick);
+
+dom.dataEditNotice.addEventListener("keydown", handleDataEditNoticeKeydown);
+
+// v4.1.0 ③ (spec 2.1): the 一起改 panel: its ticks and boxes, its row numbers, its buttons; Esc closes it.
+dom.dataBatchTable.addEventListener("change", handleDataBatchTableChange);
+
+dom.dataBatchTable.addEventListener("input", handleDataBatchTableInput);
+
+dom.dataBatchTable.addEventListener("click", handleDataBatchTableClick);
+
+dom.dataBatchMore.addEventListener("click", showAllDataBatch);
+
+dom.dataBatchApply.addEventListener("click", () => applyDataBatch());
+
+dom.dataBatchCancel.addEventListener("click", () => closeDataBatch({ focus: true }));
+
+dom.dataBatchAskConfirm.addEventListener("click", () => applyDataBatch({ confirmed: true }));
+
+dom.dataBatchAskCancel.addEventListener("click", cancelDataBatchAsk);
+
+dom.dataBatch.addEventListener("keydown", handleDataBatchKeydown);
+// v4.1.0 ⑥ (spec 2.5, 3, 5): 统一写法… on the first line, the boxes of 查找替换, the first cells a tool changes, the
+// tools of a column's menu.
+dom.dataStandardize.addEventListener("click", openDataStandardize);
+
+dom.dataReplace.addEventListener("input", handleDataReplaceInput);
+
+dom.dataBatchSamples.addEventListener("click", handleDataBatchTableClick);
+
+dom.dataColumnMenuReplace.addEventListener("click", () => openDataColumnTool("replace"));
+dom.dataColumnMenuStandardize.addEventListener("click", () => openDataColumnTool("standardize"));
+dom.dataColumnMenuFill.addEventListener("click", () => openDataColumnTool("fillDown"));
 
 // v4.0.0 ④ (spec 5.1, R41, R44): undo and redo, their keys anywhere in the 数据 module, the list of the
 // changes (a line shows its cell; Esc or a press elsewhere closes it).
@@ -270,7 +314,7 @@ dom.dataChanges.addEventListener("click", () => toggleDataChangeList());
 
 dom.dataChangeList.addEventListener("click", handleDataChangeListClick);
 dom.dataExportCleaned.addEventListener("click", openCleanedExport);
-dom.dataChangeExport.addEventListener("click", exportEditChanges);
+dom.dataChangeExport.addEventListener("click", () => exportEditChanges());
 
 dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
 
@@ -283,6 +327,8 @@ dom.dataTable.addEventListener("click", handleDataLineClick);
 dom.dataTable.addEventListener("keydown", handleDataLineKeydown);
 
 dom.dataRowMenuAction.addEventListener("click", applyDataRowMenu);
+// v4.1.0 ⑤: 恢复这 N 行, with several rows chosen.
+dom.dataRowMenuRestore.addEventListener("click", () => applyDataRowMenu({ restore: true }));
 
 dom.dataRowMenu.addEventListener("keydown", handleDataRowMenuKeydown);
 
@@ -302,6 +348,7 @@ dom.dataColumnMenu.addEventListener("keydown", handleDataColumnMenuKeydown);
 window.addEventListener("pointerdown", handleDataColumnMenuOutside);
 
 dom.dataJumpDropColumn.addEventListener("click", dropDataJumpColumn);
+dom.dataJumpDeleteRow.addEventListener("click", deleteDataJumpRow);
 
 // v4.0.0 ⑦: 重新体检 on the strip.
 dom.dataRecheckButton.addEventListener("click", handleDataRecheckClick);

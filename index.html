@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title data-i18n="page.title">表格体检 | 检查 CSV、Excel 表格的数据问题</title>
+  <title data-i18n="page.title">表格体检 | 查出并改好 CSV、Excel 表格里的问题</title>
   <!-- v3.2.0: the one script that runs before script.js. It only reads ?lang= and the browser's
        languages (the rule of pickInterfaceLanguage() in format.js) and, for English, marks <html>
        so style.css hides the Chinese page until script.js has switched it (at most 3 s). -->
@@ -16,7 +16,7 @@
       if (language === "en") document.documentElement.setAttribute("data-lang-pending", "");
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=4.0.0">
+  <link rel="stylesheet" href="style.css?v=4.1.0">
   <script src="vendor/papaparse-5.4.1.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"></script>
   <script src="vendor/chart-4.4.1.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"></script>
   <script src="vendor/xlsx-0.20.3.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"></script>
@@ -42,8 +42,8 @@
       <nav id="moduleNav" class="module-nav" aria-label="分析模块目录" data-i18n-attr="aria-label=nav.label">
         <a class="active" href="#overviewSection" aria-current="page" data-i18n="nav.overview">体检结果</a>
         <a href="#dataSection" data-i18n="nav.data">数据</a>
-        <a href="#schemaSection" data-i18n="nav.schema">字段配置</a>
         <a href="#qualitySection" data-i18n="nav.quality">数据质量</a>
+        <a href="#schemaSection" data-i18n="nav.schema">字段配置</a>
         <a href="#filterSection" data-i18n="nav.filter">筛选</a>
         <a href="#statisticsSection" data-i18n="nav.statistics">统计</a>
         <a href="#chartsSection" data-i18n="nav.charts">图表</a>
@@ -99,8 +99,8 @@
 
   <main id="mainContent" class="app-shell">
     <div class="upload-hero">
-      <h1 id="heroTitle" data-i18n="hero.title">上传表格，先做一次体检</h1>
-      <p class="product-description" data-i18n="hero.description">不用安装，表格不会离开这台电脑。</p>
+      <h1 id="heroTitle" data-i18n="hero.title">把表格整理干净</h1>
+      <p class="product-description" data-i18n="hero.description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</p>
       <div class="return-row">
         <button id="returnToAnalysis" class="secondary-button return-to-analysis hidden" type="button"></button>
         <button id="uploadSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="uploadSheetPanel"><span data-i18n="sheetSwitch.toggle">换一个工作表</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></button>
@@ -175,26 +175,26 @@
 
     <section class="sample-preview" aria-labelledby="samplePreviewTitle">
       <div class="sample-preview-heading">
-        <h2 id="samplePreviewTitle" data-i18n="sample.title">会帮你查这些</h2>
+        <h2 id="samplePreviewTitle" data-i18n="sample.title">会帮你查出来，也能一起改掉</h2>
         <span class="sample-preview-note" data-i18n="sample.note">示例数据里的几行</span>
       </div>
       <div class="table-wrap" tabindex="0" aria-label="示例数据里的几行，可横向滚动" data-i18n-attr="aria-label=sample.tableWrap">
         <table class="sample-preview-table" aria-label="示例数据里的几行" data-i18n-attr="aria-label=sample.note">
-          <thead><tr><th data-i18n="sample.row">行</th><th data-i18n="sample.orderId">订单编号</th><th data-i18n="sample.orderDate">下单日期</th><th data-i18n="sample.region">地区</th><th data-i18n="sample.amount">金额</th><th data-i18n="sample.flagged">会标出来</th></tr></thead>
+          <thead><tr><th data-i18n="sample.row">行</th><th data-i18n="sample.orderId">订单编号</th><th data-i18n="sample.orderDate">下单日期</th><th data-i18n="sample.region">地区</th><th data-i18n="sample.amount">金额</th><th data-i18n="sample.flagged">会标出来</th><th data-i18n="sample.fixedTo">可以改成</th></tr></thead>
           <tbody>
-            <tr><td>10</td><td>SO-1008</td><td>2025-02-11</td><td class="mark mark-look-alike" data-i18n="sample.south">华南<span class="visible-space" aria-hidden="true">␣</span></td><td>1800</td><td class="mark-note mark-look-alike" data-i18n="sample.noteSpace">后面多了一个空格</td></tr>
-            <tr><td>12</td><td>SO-1010</td><td class="mark mark-date" data-i18n="sample.otherDate">2025/2/18</td><td data-i18n="sample.southwest">西南</td><td>3120</td><td class="mark-note mark-date" data-i18n="sample.noteDate">日期写法和别的行不一样</td></tr>
-            <tr><td>20</td><td class="mark mark-duplicate">SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td>3900</td><td class="mark-note"></td></tr>
-            <tr><td>21</td><td class="mark mark-duplicate">SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td>3900</td><td class="mark-note mark-duplicate" data-i18n="sample.noteDuplicate">和上一行完全相同</td></tr>
-            <tr><td>29</td><td>SO-1026</td><td>2025-05-09</td><td data-i18n="sample.northwest">西北</td><td class="mark mark-placeholder">N/A</td><td class="mark-note mark-placeholder" data-i18n="sample.notePlaceholder">像是空值的写法，认不出是数字</td></tr>
-            <tr><td>44</td><td class="mark mark-total" data-i18n="sample.total">合计</td><td></td><td></td><td>123440</td><td class="mark-note mark-total" data-i18n="sample.noteTotal">合计行混在数据里</td></tr>
+            <tr><td>10</td><td>SO-1008</td><td>2025-02-11</td><td class="mark mark-look-alike" data-i18n="sample.south">华南<span class="visible-space" aria-hidden="true">␣</span></td><td>1800</td><td class="mark-note mark-look-alike" data-i18n="sample.noteSpace">后面多了一个空格</td><td class="sample-fix" data-i18n="sample.fixSouth">华南</td></tr>
+            <tr><td>12</td><td>SO-1010</td><td class="mark mark-date" data-i18n="sample.otherDate">2025/2/18</td><td data-i18n="sample.southwest">西南</td><td>3120</td><td class="mark-note mark-date" data-i18n="sample.noteDate">日期写法和别的行不一样</td><td class="sample-fix" data-i18n="sample.fixDate">2025-02-18</td></tr>
+            <tr><td>20</td><td class="mark mark-duplicate">SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td>3900</td><td class="mark-note"></td><td class="sample-fix"></td></tr>
+            <tr><td>21</td><td class="mark mark-duplicate">SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td>3900</td><td class="mark-note mark-duplicate" data-i18n="sample.noteDuplicate">和上一行完全相同</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
+            <tr><td>29</td><td>SO-1026</td><td>2025-05-09</td><td data-i18n="sample.northwest">西北</td><td class="mark mark-placeholder">N/A</td><td class="mark-note mark-placeholder" data-i18n="sample.notePlaceholder">像是空值的写法，认不出是数字</td><td class="sample-fix" data-i18n="sample.fixBlank">（空值）或填上金额</td></tr>
+            <tr><td>44</td><td class="mark mark-total" data-i18n="sample.total">合计</td><td></td><td></td><td>123440</td><td class="mark-note mark-total" data-i18n="sample.noteTotal">合计行混在数据里</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
     <section id="results" class="results hidden" aria-labelledby="reportTitle">
-      <h2 id="reportTitle" class="visually-hidden" tabindex="-1" data-i18n="workspace.title">数据分析工作区</h2>
+      <h2 id="reportTitle" class="visually-hidden" tabindex="-1" data-i18n="workspace.title">表格工作区</h2>
 
       <div id="moduleStage" class="module-stage">
       <section id="overviewSection" class="section-block">
@@ -257,7 +257,7 @@
           </div>
         </div>
         <p id="dataAreaNote" class="data-area-note"></p>
-        <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar"><button id="dataUndo" class="secondary-button" type="button" disabled data-i18n="data.undo">↶ 撤销</button><button id="dataRedo" class="secondary-button" type="button" disabled data-i18n="data.redo">↷ 重做</button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"></button><button id="dataExportCleaned" type="button" disabled data-i18n="data.exportCleaned">导出整理好的表</button></span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表" data-i18n-attr="aria-label=data.changeList"><ol id="dataChangeItems" class="data-change-items"></ol><p class="data-change-note" data-i18n="data.changeNote">只在这个页面里，刷新或换文件会丢。</p><button id="dataChangeExport" class="text-button data-change-export" type="button" data-i18n="data.changeExport">导出改动清单</button></div></div>
+        <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar"><button id="dataUndo" class="secondary-button" type="button" disabled data-i18n="data.undo">↶ 撤销</button><button id="dataRedo" class="secondary-button" type="button" disabled data-i18n="data.redo">↷ 重做</button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"></button><button id="dataStandardize" class="secondary-button" type="button" data-i18n="data.standardize">统一写法…</button><button id="dataExportCleaned" type="button" disabled data-i18n="data.exportCleaned">导出整理好的表</button></span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表" data-i18n-attr="aria-label=data.changeList"><ol id="dataChangeItems" class="data-change-items"></ol><p class="data-change-note" data-i18n="data.changeNote">只在这个页面里，刷新或换文件会丢。</p><button id="dataChangeExport" class="text-button data-change-export" type="button" data-i18n="data.changeExport">导出改动清单</button></div></div>
         <div id="dataRecheck" class="data-recheck hidden"><span id="dataRecheckText"></span><button id="dataRecheckButton" class="secondary-button" type="button" data-i18n="data.recheck">重新体检</button></div>
         <p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>
         <div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看" data-i18n-attr="aria-label=data.jump">
@@ -271,9 +271,26 @@
             <button id="dataJumpPrev" class="secondary-button" type="button" data-i18n="data.jumpPrev">‹ 上一处</button>
             <button id="dataJumpNext" class="secondary-button" type="button" data-i18n="data.jumpNext">下一处 ›</button>
             <button id="dataJumpDropColumn" class="secondary-button hidden" type="button"></button>
+            <button id="dataJumpDeleteRow" class="secondary-button hidden" type="button"></button>
             <button id="dataJumpBack" class="secondary-button" type="button" data-i18n="data.jumpBack">回到体检结果</button>
             <button id="dataJumpClose" class="secondary-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=data.jumpClose">×</button>
           </span>
+        </div>
+        <!-- v4.1.0 ③ (spec 2.1): the 一起改 panel, where the bar is (the bar folds away while it is open). -->
+        <div id="dataBatch" class="data-batch hidden" role="group" aria-labelledby="dataBatchTitle">
+          <h3 id="dataBatchTitle" class="data-batch-title" tabindex="-1"></h3>
+          <div id="dataBatchNotes" class="data-batch-notes"></div>
+          <!-- v4.1.0 ⑥ (spec 3): the boxes of 查找替换. -->
+          <div id="dataReplace" class="data-replace hidden">
+            <label for="dataReplaceFind" data-i18n="data.replaceFind">查找</label><input id="dataReplaceFind" type="text" autocomplete="off" spellcheck="false">
+            <label for="dataReplaceWith" data-i18n="data.replaceWith">替换为</label><input id="dataReplaceWith" type="text" autocomplete="off" spellcheck="false">
+            <label for="dataReplaceScope" data-i18n="data.replaceScope">范围</label><select id="dataReplaceScope"></select>
+            <span class="data-replace-options"><label><input id="dataReplaceWhole" type="checkbox"><span data-i18n="data.replaceWhole">整格相同才换</span></label><label><input id="dataReplaceCase" type="checkbox"><span data-i18n="data.replaceCase">区分大小写</span></label></span>
+          </div>
+          <div class="data-batch-table-wrap"><table id="dataBatchTable" class="data-batch-table"></table></div>
+          <ul id="dataBatchSamples" class="data-batch-samples hidden"></ul>
+          <button id="dataBatchMore" class="text-button data-batch-more hidden" type="button"></button>
+          <div class="data-batch-foot"><p id="dataBatchSummary" class="data-batch-summary" role="status"></p><span class="data-batch-buttons"><button id="dataBatchApply" type="button"></button><button id="dataBatchCancel" class="secondary-button" type="button" data-i18n="data.batchCancel">取消</button><button id="dataBatchAskConfirm" class="hidden" type="button"></button><button id="dataBatchAskCancel" class="secondary-button hidden" type="button"></button></span></div>
         </div>
         <div id="dataJumpExclusion" class="problem-rows-exclusion hidden"><p id="dataJumpExclusionText"></p><span id="dataJumpExclusionAction"></span></div>
         <p id="dataJumpMessage" class="data-jump-message" role="status"></p>
@@ -283,8 +300,8 @@
         <div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0" aria-label="数据表，可横向和纵向滚动" data-i18n-attr="aria-label=data.tableWrap">
           <table id="dataTable" class="data-table" aria-label="数据" data-i18n-attr="aria-label=data.title"></table>
         </div>
-        <div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataRowMenuNote" class="data-row-menu-note"></p></div>
-        <div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataColumnMenuNote" class="data-row-menu-note"></p></div>
+        <div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataRowMenuNote" class="data-row-menu-note"></p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"></button></div>
+        <div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuReplace" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuStandardize" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuFill" class="data-row-menu-item" type="button" role="menuitem"></button><div id="dataColumnMenuLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataColumnMenuNote" class="data-row-menu-note"></p></div>
         <div class="row-pager">
           <p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>
           <p id="dataEditMessage" class="data-edit-message" role="status"></p>
@@ -297,35 +314,11 @@
         </div>
       </section>
 
-      <section id="schemaSection" class="section-block">
-        <div class="section-heading">
-          <div class="section-title-line">
-            <h2 id="schemaSectionTitle" tabindex="-1" data-i18n="schema.title">确认字段类型</h2>
-            <p class="section-aside" data-i18n="schema.aside">识别不准时再改；应用后统一重新计算</p>
-          </div>
-        </div>
-        <div id="schemaFilter" class="schema-filter hidden">
-          <input id="schemaSearch" class="schema-search" type="search" autocomplete="off" aria-label="搜索字段" data-i18n-attr="aria-label=schema.search">
-          <div id="schemaKinds" class="schema-kinds" role="group" aria-label="按类型筛选字段" data-i18n-attr="aria-label=schema.kinds"></div>
-        </div>
-        <p id="schemaFilterEmpty" class="empty-state hidden" data-i18n="schema.empty">没有符合条件的字段。</p>
-        <div class="table-wrap schema-table-wrap" tabindex="0" aria-label="字段配置表，可横向滚动" data-i18n-attr="aria-label=schema.tableWrap">
-          <table id="schemaTable" aria-label="字段类型配置" aria-describedby="fieldConfigMessage" data-i18n-attr="aria-label=schema.table"></table>
-        </div>
-        <div id="fieldConfigToolbar" class="field-config-toolbar">
-          <p id="fieldConfigMessage" class="field-config-message" aria-live="polite"></p>
-          <div class="field-config-actions">
-            <button id="restoreAutoFieldTypes" class="secondary-button" type="button" disabled data-i18n="schema.restore">恢复自动识别</button>
-            <button id="applyFieldConfig" type="button" disabled data-i18n="schema.apply">应用字段配置</button>
-          </div>
-        </div>
-      </section>
-
       <section id="qualitySection" class="section-block">
         <div class="section-heading">
           <div class="section-title-line">
             <h2 id="qualitySectionTitle" tabindex="-1" data-i18n="quality.title">空值、重复和其他问题</h2>
-            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideExcluded" data-i18n="quality.asideExcluded">按计入分析的行算，不受筛选影响</p>
+            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideExcluded" data-i18n="quality.asideExcluded">按计入分析的行算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideEdited" data-i18n="quality.asideEdited">按“数据”里改过的表算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideEditedExcluded" data-i18n="quality.asideEditedExcluded">按“数据”里改过的表、计入分析的行算，不受筛选影响</p>
           </div>
         </div>
         <p id="qualityCountNote" class="quality-count-note" data-i18n="quality.countNote">这里多数按格数算；体检结果的“需要处理”按行数算，同一行有几处问题只算一次。</p>
@@ -432,6 +425,30 @@
         </div>
       </section>
 
+      <section id="schemaSection" class="section-block">
+        <div class="section-heading">
+          <div class="section-title-line">
+            <h2 id="schemaSectionTitle" tabindex="-1" data-i18n="schema.title">确认字段类型</h2>
+            <p class="section-aside" data-i18n="schema.aside">识别不准时再改；应用后统一重新计算</p>
+          </div>
+        </div>
+        <div id="schemaFilter" class="schema-filter hidden">
+          <input id="schemaSearch" class="schema-search" type="search" autocomplete="off" aria-label="搜索字段" data-i18n-attr="aria-label=schema.search">
+          <div id="schemaKinds" class="schema-kinds" role="group" aria-label="按类型筛选字段" data-i18n-attr="aria-label=schema.kinds"></div>
+        </div>
+        <p id="schemaFilterEmpty" class="empty-state hidden" data-i18n="schema.empty">没有符合条件的字段。</p>
+        <div class="table-wrap schema-table-wrap" tabindex="0" aria-label="字段配置表，可横向滚动" data-i18n-attr="aria-label=schema.tableWrap">
+          <table id="schemaTable" aria-label="字段类型配置" aria-describedby="fieldConfigMessage" data-i18n-attr="aria-label=schema.table"></table>
+        </div>
+        <div id="fieldConfigToolbar" class="field-config-toolbar">
+          <p id="fieldConfigMessage" class="field-config-message" aria-live="polite"></p>
+          <div class="field-config-actions">
+            <button id="restoreAutoFieldTypes" class="secondary-button" type="button" disabled data-i18n="schema.restore">恢复自动识别</button>
+            <button id="applyFieldConfig" type="button" disabled data-i18n="schema.apply">应用字段配置</button>
+          </div>
+        </div>
+      </section>
+
       <section id="filterSection" class="section-block">
         <div class="section-heading">
           <div class="section-title-line">
@@ -525,6 +542,17 @@
             <button id="applyFilters" type="button" data-i18n="filter.apply">应用筛选</button>
           </div>
         </div>
+        <div class="data-export-options filter-export">
+          <div class="data-export-option">
+            <div>
+              <h3 data-i18n="filter.export">筛选后的行</h3>
+              <p class="export-count"><span id="dataExportFilteredBefore"></span><strong id="dataExportFilteredCount">0</strong><span id="dataExportFilteredAfter"></span></p>
+              <p data-i18n="filter.exportNote">统计、图表用的那批行，导出成 CSV。<span id="dataExportExcludedNote"></span></p>
+            </div>
+            <button id="exportFilteredCsv" type="button" disabled data-i18n="filter.exportButton">导出筛选后的行</button>
+          </div>
+        </div>
+        <p id="filterExportStatus" class="inline-status" aria-live="polite"></p>
       </section>
 
       <section id="statisticsSection" class="section-block">
@@ -660,72 +688,55 @@
             <h2 id="exportSectionTitle" tabindex="-1" data-i18n="export.title">保存数据与分析报告</h2>
           </div>
         </div>
-        <section id="dataExportSection" class="export-module" aria-labelledby="dataExportTitle">
-          <div class="export-module-heading">
-            <h3 id="dataExportTitle" data-i18n="export.data">保存处理后的数据</h3>
-          </div>
-          <p class="section-note" data-i18n="export.dataNote">导出过程仅在浏览器本地完成。下载文件使用 UTF-8 BOM，并保留原始字段顺序；不会修改或覆盖原始文件。</p>
+        <p class="export-note section-note" data-i18n="export.note">文件都在这个浏览器里生成，不会上传；原来的文件不会被改动。</p>
 
+        <div id="exportFiles" class="export-files">
           <div class="data-export-options">
-            <div class="data-export-option cleaned-export-option">
+            <div class="data-export-option">
               <div>
                 <h3 id="cleanedExportTitle" tabindex="-1" data-i18n="export.cleaned">整理好的表</h3>
-                <p class="export-count"><span id="cleanedExportBefore"></span><strong id="cleanedExportCount">0</strong><span id="cleanedExportAfter"></span></p>
+                <p class="export-count"><strong id="cleanedExportCount">0</strong><span id="cleanedExportAfter"></span></p>
                 <p id="cleanedExportNote"></p>
-                <p data-i18n="export.cleanedFormats">导出 CSV 时，以 = + - @ 开头的文字前面会加一个 '，防止 Excel 当公式算；导出 Excel 时，格子里的换行统一成换行符 \n。</p>
+                <div class="export-format" role="radiogroup" aria-label="文件格式" data-i18n-attr="aria-label=export.format">
+                  <label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label>
+                  <label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label>
+                </div>
+                <p id="cleanedExportFormatNote"></p>
+                <p id="cleanedExportFile" class="export-file"></p>
               </div>
-              <div class="cleaned-export-actions">
-                <button id="exportCleanedCsv" type="button" disabled data-i18n="export.cleanedCsv">导出 CSV</button>
-                <button id="exportCleanedXlsx" class="secondary-button" type="button" disabled data-i18n="export.cleanedXlsx">导出 Excel</button>
-                <button id="exportEditChanges" class="text-button" type="button" disabled></button>
-              </div>
+              <button id="exportCleaned" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportCleaned cleanedExportTitle" disabled data-i18n="export.download">下载…</button>
             </div>
             <div class="data-export-option">
               <div>
-                <h3 data-i18n="export.analysisRows">当前分析的行</h3>
-                <p class="export-count"><span id="dataExportFilteredBefore"></span><strong id="dataExportFilteredCount">0</strong><span id="dataExportFilteredAfter"></span></p>
-                <p data-i18n="export.analysisNote">导出统计、图表用的那批行（筛选后的行）。<span id="dataExportExcludedNote"></span></p>
+                <h3 id="changesExportTitle" data-i18n="export.changes">改动清单</h3>
+                <p class="export-count"><strong id="changesExportCount">0</strong><span id="changesExportAfter"></span></p>
+                <p data-i18n="export.changesNote">每一处改动一行：文件行号、列、原来、改后、怎么改的。CSV，Excel 能直接打开。</p>
+                <p id="changesExportFile" class="export-file"></p>
               </div>
-              <button id="exportFilteredCsv" type="button" disabled data-i18n="export.analysisButton">导出当前分析的行</button>
+              <button id="exportEditChanges" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportEditChanges changesExportTitle" disabled data-i18n="export.download">下载…</button>
             </div>
             <div class="data-export-option">
               <div>
-                <h3 data-i18n="export.standardized">写法统一的表</h3>
-                <p class="export-count"><span id="dataExportOriginalBefore"></span><strong id="dataExportOriginalCount">0</strong><span id="dataExportOriginalAfter"></span></p>
-                <p data-i18n="export.standardizedNote">全部原始行：日期写成 YYYY-MM-DD，数字去掉单位、千分位和货币符号，清空已按空值处理的写法，去掉文本首尾空格。先检查会改哪些单元格。</p>
-                <p id="standardizedExportGate" class="standardize-gate"></p>
+                <h3 id="reportExportTitle" data-i18n="export.report">体检报告</h3>
+                <p data-i18n="export.reportNote">查出了什么、改了什么、还剩什么，带图表。在浏览器里打开，可以打印成 PDF。</p>
+                <p id="reportExportFile" class="export-file"></p>
               </div>
-              <button id="checkStandardizedExport" class="secondary-button" type="button" disabled data-i18n="export.check">检查会改哪些格</button>
+              <button id="exportHtmlReport" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportHtmlReport reportExportTitle" disabled data-i18n="export.download">下载…</button>
             </div>
           </div>
-          <div id="standardizedExportPanel" class="standardized-export hidden">
-            <p id="standardizedExportSummary"></p>
-            <div class="table-wrap compact" tabindex="0" aria-label="写法统一改动表，可横向滚动" data-i18n-attr="aria-label=export.changesWrap"><table id="standardizedExportTable"></table></div>
-            <div class="standardized-export-actions">
-              <button id="exportStandardizedCsv" type="button" disabled data-i18n="export.standardizedButton">导出写法统一的表</button>
-              <button id="exportStandardizedChanges" class="secondary-button" type="button" disabled data-i18n="export.changesButton">导出改动清单</button>
-            </div>
-            <p id="standardizedExportStatus" class="inline-status" aria-live="polite"></p>
-          </div>
-          <p id="dataExportStatus" class="inline-status" aria-live="polite"></p>
-          <button id="exportCleanedXlsxAnyway" class="secondary-button hidden" type="button" data-i18n="export.cleanedAnyway">仍要导出 Excel</button>
-        </section>
-
-        <section id="reportSection" class="export-module report-section" aria-labelledby="reportExportTitle">
-          <div class="export-module-heading">
-            <h3 id="reportExportTitle" data-i18n="export.report">保存分析结果</h3>
-          </div>
-          <div class="report-export-layout">
-            <div class="report-export-copy">
-              <h3 id="reportActionsTitle" data-i18n="export.reportTitle">在浏览器本地生成报告</h3>
-              <p id="reportExportHint" data-i18n="export.reportHint">报告包含当前图表，可以在浏览器里打印成 PDF。导出过程不会上传数据。</p>
-            </div>
-            <div class="report-actions" aria-labelledby="reportExportHint">
-              <button id="exportHtmlReport" type="button" aria-describedby="reportExportHint" disabled data-i18n="export.reportButton">导出报告</button>
+          <div id="exportConfirm" class="export-confirm hidden" role="dialog" aria-labelledby="exportConfirmTitle" aria-describedby="exportConfirmFile exportConfirmNote exportConfirmWarning">
+            <p id="exportConfirmTitle" class="export-confirm-title" data-i18n="export.confirm">下载这个文件？</p>
+            <p id="exportConfirmFile" class="export-confirm-file"></p>
+            <p id="exportConfirmNote" class="export-confirm-note"></p>
+            <p id="exportConfirmWarning" class="export-confirm-warning"></p>
+            <div class="export-confirm-actions">
+              <button id="exportConfirmCancel" class="secondary-button" type="button" data-i18n="export.confirmCancel">取消</button>
+              <button id="exportConfirmDownload" type="button" data-i18n="export.confirmDownload">下载</button>
             </div>
           </div>
-          <p id="reportExportStatus" class="inline-status" aria-live="polite"></p>
-        </section>
+        </div>
+        <p id="dataExportStatus" class="inline-status" aria-live="polite"></p>
+        <p id="reportExportStatus" class="inline-status" aria-live="polite"></p>
       </section>
       </div>
     </section>
@@ -747,15 +758,16 @@
     </div>
   </div>
 
-  <script src="parsing.js?v=4.0.0"></script>
-  <script src="profiling.js?v=4.0.0"></script>
-  <script src="format.js?v=4.0.0"></script>
-  <script src="stats.js?v=4.0.0"></script>
-  <script src="quality.js?v=4.0.0"></script>
-  <script src="app.js?v=4.0.0"></script>
-  <script src="edits.js?v=4.0.0"></script>
-  <script src="importer.js?v=4.0.0"></script>
-  <script src="report.js?v=4.0.0"></script>
-  <script src="script.js?v=4.0.0"></script>
+  <script src="parsing.js?v=4.1.0"></script>
+  <script src="profiling.js?v=4.1.0"></script>
+  <script src="format.js?v=4.1.0"></script>
+  <script src="stats.js?v=4.1.0"></script>
+  <script src="quality.js?v=4.1.0"></script>
+  <script src="app.js?v=4.1.0"></script>
+  <script src="edits.js?v=4.1.0"></script>
+  <script src="rules.js?v=4.1.0"></script>
+  <script src="importer.js?v=4.1.0"></script>
+  <script src="report.js?v=4.1.0"></script>
+  <script src="script.js?v=4.1.0"></script>
 </body>
 </html>

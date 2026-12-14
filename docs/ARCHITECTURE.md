@@ -1,4 +1,4 @@
-# 表格体检 v4.0.0 架构说明
+# 表格体检 v4.1.0 架构说明
 
 本文描述当前发布版本的实际实现，而不是未来目标架构。它面向维护者，用于理解状态、导入、分析、渲染和导出之间的关系。
 
@@ -8,8 +8,8 @@
 
 - `index.html` 定义页面结构，并从仓库内的 `vendor/` 目录加载 PapaParse、Chart.js 和 SheetJS。
 - `style.css` 提供桌面端与移动端样式。
-- 浏览器端逻辑按职责分在 10 个普通 `<script>` 文件里（经典脚本，共享同一个全局作用域，没有打包器或模块系统），加载顺序和职责见下方“应用脚本”表。
-- 启动自检：`script.js` 一开始就调用 `ensureDomElementsPresent()`。它先用 `typeof` 检查前 9 个应用脚本各一个代表函数（如 `toNumber`、`commitTabularData`、`applyTableStep`），缺失说明缓存里的旧 `index.html` 只加载了 `script.js`，或某个文件没有加载成功；脚本齐全时再检查 `dom` 映射中的元素是否都存在，缺失说明缓存里的旧 `index.html` 缺少新元素。任一项缺失，就在页面顶部插入内联样式的“页面已更新，请刷新后再使用。”提示条和“刷新页面”按钮，并抛出列出缺失文件或键名的错误，阻止 `script.js` 后续代码执行，因此不会绑定任何业务事件；全部齐全时什么都不做。`index.html` 引用 `style.css?v=<版本>`，全部 10 个应用脚本也都带 `?v=<版本>`，发版时随版本号一起更新，以减少新旧文件混用。
+- 浏览器端逻辑按职责分在 11 个普通 `<script>` 文件里（经典脚本，共享同一个全局作用域，没有打包器或模块系统），加载顺序和职责见下方“应用脚本”表。
+- 启动自检：`script.js` 一开始就调用 `ensureDomElementsPresent()`。它先用 `typeof` 检查前 10 个应用脚本各一个代表函数（如 `toNumber`、`commitTabularData`、`applyTableStep`），缺失说明缓存里的旧 `index.html` 只加载了 `script.js`，或某个文件没有加载成功；脚本齐全时再检查 `dom` 映射中的元素是否都存在，缺失说明缓存里的旧 `index.html` 缺少新元素。任一项缺失，就在页面顶部插入内联样式的“页面已更新，请刷新后再使用。”提示条和“刷新页面”按钮，并抛出列出缺失文件或键名的错误，阻止 `script.js` 后续代码执行，因此不会绑定任何业务事件；全部齐全时什么都不做。`index.html` 引用 `style.css?v=<版本>`，全部 11 个应用脚本也都带 `?v=<版本>`，发版时随版本号一起更新，以减少新旧文件混用。
 - CSV、Excel、筛选、统计和报告生成均在浏览器本地完成。
 - 当前导入上限由 `IMPORT_LIMITS` 统一控制：25 MB、100,000 行数据、200 列。
 
@@ -24,13 +24,14 @@
 | 3 | `format.js` | 显示格式化：数值、整数、百分比和字段格式的展示文本，带单位的字段标签，表头位置说明，编号重复的行号列表和说明文字，像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法、整列只有一个值和“同一个值，写法不一样”的说明文字，CSV 读取时有疑问的中文消息，问题行的按钮、类别和摘要文字，写法统一的表的处理文字、检查表说明和状态行，以及 HTML 转义。 |
 | 4 | `stats.js` | 统计计算：描述统计、IQR 异常值、分类频数、分组聚合、日期趋势、趋势结论和直方图分箱。 |
 | 5 | `quality.js` | 数据质量：类型转换失败计数与样例、精确重复行判断和多出来的行（`findRepeatedRowIndexes()`）、编号重复、像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法混用、整列只有一个值、“同一个值，写法不一样”的汇总、缺失率等级、质量页使用的原始数据数值统计，以及每类质量计数背后的问题行列表。 |
-| 6 | `app.js` | 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（含逐处跳转条，v3.5.0；改格、删行、去列的界面，v4.0.0）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染，还有写法统一的表的检查表显示和作废。 |
+| 6 | `app.js` | 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（含逐处跳转条，v3.5.0；改格、删行、去列的界面，v4.0.0）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染，批量处理的面板和表内预览、粘贴和复制、多选行（v4.1.0）。 |
 | 7 | `edits.js` | 改数据（v4.0.0）：导入的原样 `state.baseRows` 和改过的表 `state.rows`、一步改动、撤销 / 重做（唯一的入口 `applyTableStep()` / `undoTableStep()` / `redoTableStep()`）、第 6 条刷新路径 `recheckEditedTable()`、大表攒着改、唯一的读入口 `getCurrentTable()`、不计入分析的记忆、去掉的列、内容指纹。见“改数据（v4.0.0）”。 |
-| 8 | `importer.js` | 文件导入：CSV / Excel 的读取、编码识别、解析、表头保护、导入上限校验和导入并发保护，还原 Excel 日期格式下的文本和布尔单元格，读出 Excel 的公式错误单元格，记下日期单元格，最后交给 commitTabularData() 提交。 |
-| 9 | `report.js` | 报告与导出：报告快照、HTML 报告生成、处理后 CSV 导出、问题行 CSV 导出和写法统一的表的导出（整表检查、写法统一的 CSV 和改动清单）、整理好的表（CSV / xlsx）和改动清单（v4.0.0）、导出门禁、文件名和下载。 |
-| 10 | `script.js` | 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。 |
+| 8 | `rules.js` | 批量处理（v4.1.0）：规则（纯 JSON）的校验和重算 `computeRuleStep()`、一起改 / 查找替换 / 统一写法 / 填充面板的数据、自洽检查、一步大小的判断、剪贴板的读写。只算，不改 `state`。见“批量处理（v4.1.0）”。 |
+| 9 | `importer.js` | 文件导入：CSV / Excel 的读取、编码识别、解析、表头保护、导入上限校验和导入并发保护，还原 Excel 日期格式下的文本和布尔单元格，读出 Excel 的公式错误单元格，记下日期单元格，最后交给 commitTabularData() 提交。 |
+| 10 | `report.js` | 报告与导出：报告快照、HTML 报告生成、处理后 CSV 导出、问题行 CSV 导出、整理好的表（CSV / xlsx）和改动清单（v4.0.0）、导出页的确认框（v4.1.0）、导出门禁、文件名和下载。 |
+| 11 | `script.js` | 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。 |
 
-- 所有加载时立即执行的代码（启动自检、Chart.js 全局样式、导航设置和全部事件绑定）只放在最后的 `script.js`。唯一的例外是 v3.2.0 `index.html` `<head>` 里定语言的内联脚本，边界见“界面语言（v3.2.0）”。前 9 个文件只声明函数和常量，加载时唯一的 DOM 操作是 `app.js` 构造 `dom` 映射时调用 `getElementById()`。
+- 所有加载时立即执行的代码（启动自检、Chart.js 全局样式、导航设置和全部事件绑定）只放在最后的 `script.js`。唯一的例外是 v3.2.0 `index.html` `<head>` 里定语言的内联脚本，边界见“界面语言（v3.2.0）”。前 10 个文件只声明函数和常量，加载时唯一的 DOM 操作是 `app.js` 构造 `dom` 映射时调用 `getElementById()`。
 - `parsing.js`、`profiling.js`、`format.js`、`stats.js`、`quality.js` 是纯逻辑层，不直接访问 DOM 或第三方全局对象；但其中部分函数会在调用时读取 `state`（例如经由 `getFieldProfile()`）和 `getAnalysisRows()`（两者都定义在 `app.js`），所以还不是纯函数。
 - 经典脚本共享全局作用域：重复的顶层 `const` / `let` 会让后加载的整个文件无法执行，重复的函数声明会静默覆盖前一个。`tests/core.test.cjs` 会检查全部应用脚本的顶层名字不重复。
 
@@ -51,10 +52,11 @@
 ├── format.js                   # 界面语言（L()、Lp()、I18N_EN）、显示格式化、表头位置 / 编号重复 / 像是空值的写法 / 读取时有疑问 / 问题行 / 格式一致性 / 写法统一的表文字、HTML 转义
 ├── stats.js                    # 描述统计、IQR、分组、趋势、直方图
 ├── quality.js                  # 转换失败、重复行、编号重复、像是空值的写法、格式一致性、缺失率等级、问题行列表
-├── app.js                      # state / dom、刷新路径、页面渲染（含数据区和逐处跳转条、问题行查看区和写法统一的表的检查表）
+├── app.js                      # state / dom、刷新路径、页面渲染（含数据区和逐处跳转条、问题行查看区、批量处理的面板）
 ├── edits.js                    # 改数据（v4.0.0）：改过的表、步骤和撤销 / 重做、第 6 条刷新路径、攒着改、getCurrentTable()
+├── rules.js                    # 批量处理（v4.1.0）：规则的校验和重算、面板的数据、剪贴板
 ├── importer.js                 # CSV / Excel 导入和导入并发保护
-├── report.js                   # 报告生成、数据导出、问题行导出、标准化导出、整理好的表和改动清单
+├── report.js                   # 报告生成、数据导出、问题行导出、整理好的表、改动清单和确认框
 ├── script.js                   # 启动入口（最后加载）：自检、导航和事件绑定
 ├── package.json                # Node 测试命令
 ├── .nojekyll                   # 空文件，让 GitHub Pages 跳过 Jekyll、原样发布 vendor/
@@ -103,7 +105,7 @@ flowchart LR
 
 当前实现依赖以下不变量：
 
-1. `state.baseRows` 是导入的原样，谁都不能改它和它的行对象；`state.rows` 是改过的表（v4.0.0），只经 `applyTableStep()` / `undoTableStep()` / `redoTableStep()`（和攒着时的“重新体检”）换成新数组，前 `baseRows.length` 行和原样一一对应、顺序不变，没改过的行就是原样的对象。筛选和不计入分析都不得改写它，任何地方不得原地修改行对象。
+1. `state.baseRows` 是导入的原样，谁都不能改它和它的行对象；`state.rows` 是检查用的表（改过的表，v4.1.0 起删掉的行在里面是空白替身；显示和导出读 `getCurrentTable()`），只经 `applyTableStep()` / `undoTableStep()` / `redoTableStep()`（和攒着时的“重新体检”）换成新数组，前 `baseRows.length` 行和原样一一对应、顺序不变，没改过的行就是原样的对象。筛选和不计入分析都不得改写它，任何地方不得原地修改行对象。
 2. 普通分析统一通过 `getAnalysisRows()` 读取当前范围；筛选从计入分析的行（`getIncludedRows()`，v3.1.0；v4.0.0 起也不含删掉的行）里筛。四层见“改数据（v4.0.0）”。
 3. 质量页不随筛选变化：筛选不会改变缺失、重复、ID 重复值、疑似缺失值和异常值口径。没有不计入分析的行时它基于原始 `state.rows`；有的时候按计入分析的行算（v3.4.1，见“质量页跟随不计入分析（v3.4.1）”）。
 4. 字段类型修正只更新 profile，不改写原始单元格；转换发生在统计时。
@@ -143,7 +145,7 @@ flowchart LR
 | 表头检测 | `headerDetection` | `null`，或 `{ headerRowNumber, skippedRows: [{ rowNumber, preview }] }`：导入时跳过了表头上方的标题行才有值。只由 `commitTabularData()` 写入（每次提交整体替换），`resetAnalysisState()` 清空；筛选和字段配置两条刷新路径不改它 |
 | 导入控制 | `pendingExcel`, `activeFileReader`, `activeImportId` | 多工作表等待选表时的 `{ bytes, fileName, sheetNames, importId }`（v3.2.1 起存文件字节，不存工作簿）、当前读取器和导入版本号 |
 | 换工作表（v3.2.1） | `keptExcel` | `null`，或工作表多于一张的 Excel 文件的 `{ bytes, fileName, sheetNames }`（`bytes` 是 `readFileAsArrayBuffer()` 读到的 ArrayBuffer），供换工作表。不由 `commitTabularData()` 写，由 `importExcelSheet(…, kept)` 在提交前写；换表时先拿在局部变量里，`beginImport()` 清掉旧分析后再放回。`resetAnalysisState()` 清空；单表 Excel 和 CSV 从来没有（见“换工作表（v3.2.1）”） |
-| 标准化导出（v2.10.0） | `standardizedExport` | `null`，或 `buildStandardizedExport()` 的结果（每列计数、按行再按字段排的四个平行数组、合计）。只由“检查会改哪些格”（`checkStandardizedExport()`）写入；`commitTabularData()`、`rebuildAnalysisFromProfiles()`、`resetAnalysisState()` 经 `clearStandardizedExport()` 清成 `null` 并收起面板，筛选不改它（见“标准化导出（v2.10.0）”） |
+| 批量处理（v4.1.0） | `dataBatch`, `dataRowPick`, `dataCellCopied`, `dataCellComposing`, `displayRowsCache`, `exportFormat`, `exportConfirm` | 打开的面板（`{ kind, panel, choices, input, preview, … }`，存规则和代码，不存句子）；选中的几行；复制过的格和输入法状态；显示用的表的缓存；导出页选的格式和打开的确认框。都在 `resetEditState()` 清空。v2.10.0 的 `standardizedExport` 没有了 |
 | 改数据（v4.0.0） | `baseRows`, `baseParseWarnings`, `cellEdits`, `deletedRows`, `droppedFields`, `userExcluded`, `editSteps`, `editPosition`, `editStepSerial`, `dataVersion`, `columnVersions`, `baseDateOrders`, `recheckPending`, `recheckRunning`, `checkedSteps`, `exportedFingerprint`, `sourceColumns`, `sourceHasFormulaErrors`, `dateCellFields`, `excludedAgain`, `cleanedRowCount`, `cleanedXlsxAsk` 和数据区的 `dataCell`、`dataCellEdit`、`dataEditNotice`、`dataJumpStepTaken`、`dataRowMenu`、`dataRowMenuTaken`、`dataColumnMenu`、`dataColumnMenuTaken` | 见“改数据（v4.0.0）”的 state 表。`resetEditState()`（`resetAnalysisState()` 调用）全部清空，`commitTabularData()` 经 `initEditState()` 整体替换 |
 | 来源与完成状态 | `sourceFileName`, `sourceSheetName`, `sourceType`, `analysisCompletedAt` | 报告元信息和导出门禁 |
 | 图表与筛选 UI | `charts`, `chartsStale`, `categoryFilterOptions`, `categoryFilterDraftValues` | Chart 实例；图表模块的三张图还等着画（v3.5.1，`resetAnalysisState()` 清空，见“Visualization”）；分类筛选草稿 |
@@ -162,7 +164,7 @@ flowchart LR
 - `updatePlaceholderConfirmations()`：第 4 条刷新路径，疑似缺失值的确认、撤销和全部确认都经过它（见“疑似缺失值”）。
 - `setRowExclusion(kind, on)`（v3.1.0）：第 5 个触发点，点“不计入分析”/“撤销”；走筛选那条路径，不走重建（见“不计入分析的行（v3.1.0）”）。
 - `applyTableStep(input)`、`undoTableStep()`、`redoTableStep()`（v4.0.0，`edits.js`）：改数据的唯一入口；第 6 条刷新路径 `recheckEditedTable(rowsTouched, fieldsTouched)`（见“改数据（v4.0.0）”）。
-- `clearStandardizedExport()`（v2.10.0）：作废上一次“检查会改哪些格”并收起面板。`commitTabularData()`、`rebuildAnalysisFromProfiles()`（含疑似缺失值的确认 / 撤销）和 `resetAnalysisState()` 调用它，`refreshFilteredAnalysis()` 不调用；刷新路径都不计算标准化导出（见“标准化导出（v2.10.0）”）。
+- `computeRuleStep(rule)`、`buildRuleStepInput(source, rule)`（v4.1.0，`rules.js`）：算出一条规则改哪些格、删哪些行，再交给 `applyTableStep()`（见“批量处理（v4.1.0）”）。
 - `resetAnalysisState()`：销毁图表，同时清空领域状态和结果 DOM；不会把 `activeImportId` 重置为旧值。
 
 **输入 / 输出**
@@ -694,7 +696,7 @@ Excel 公式算出错误的格，`sheet_to_json` 读成 `null` 或 `""`，导入
 用户可以把疑似合计 / 小计行和整行重复里多出来的行设为不计入分析。不点按钮时一切和 v3.0.1 逐字段相同（`v2.8.1-guard.json` 和报告哈希护栏照常通过）。新词只用“不计入分析”，不用“排除”“剔除”“移除”；新句子都在 `format.js` 的函数里，带数量参数。
 
 - **三层数据**：`state.rows`（文件里的全部行）→ `getIncludedRows()`（计入分析的行）→ `getAnalysisRows()`（筛选后的行）。
-  - 全部行（v3.4.1 起叫“找”）：字段类型和读法、疑似合计行和带合计字样的行、整行重复的分组、不计入分析的候选、写法统一的表和改动清单。v3.1.0 到 v3.4.0 质量页全部内容、字段配置表、问题行列表和“导出这一类”、报告的质量部分也在这一层。
+  - 全部行（v3.4.1 起叫“找”；v4.1.0 起不含删掉的行）：字段类型和读法、疑似合计行和带合计字样的行、整行重复的分组、不计入分析的候选、写法统一的表和改动清单。v3.1.0 到 v3.4.0 质量页全部内容、字段配置表、问题行列表和“导出这一类”、报告的质量部分也在这一层。
   - 整份文件、不跟筛选、不计入分析的行也显示（灰色）：数据区（v3.5.0，只经 `getDataAreaRows()` 读行）。
   - 计入的行里的“算”（v3.4.1）：质量页全部数字、问题行和“导出这一类”、字段配置表的个数和示例、报告的字段类型结果和质量部分、按空值处理的预估、体检结果（见“质量页跟随不计入分析（v3.4.1）”）。
   - 计入的行：筛选从这里筛；筛选面板的分类选项、数值和日期范围；报告“筛选条件”里“共 M 个类别”的 M。
@@ -922,7 +924,9 @@ exportProblemRows()
 - 文件名 `<原文件名>_问题行_<类别>[_<字段>][_<写法>]_<yyyymmdd>.csv`，类别用中文短名（`PROBLEM_KIND_FILE_NAMES`：空值、认不出、偏大或偏小、整行重复、编号重复、像是空值的写法、读取有疑问、疑似合计、公式错误、日期写法、写法不一样）。只对日期之前的部分做 `sanitizeFileName()`（含截到 80 个字符），日期总在末尾；写法 N/A 变成 N-A。
 - 结果写到查看区的状态行：“已导出 N 条：文件名”或“导出失败：…”。打开、切换类别和关闭查看区时清空。
 
-### 标准化导出（v2.10.0）
+### 标准化导出（v2.10.0；v4.1.0 起变成“统一写法”这一步）
+
+> v4.1.0 起导出页没有这个选项，`checkStandardizedExport()`、`buildStandardizedExport()`、`exportStandardizedData()`、`clearStandardizedExport()` 和 `state.standardizedExport` 都去掉了。**下面的单格规则没变**，由数据区的“统一写法”用（`buildStandardizeRule()`、`standardizeDateCell()` 等，`source: "standardize"`）；页面、两份导出和作废的部分是 v2.10.0–v4.0.0 时的说明。
 
 导出区的第二个选项（v3.1.0 删去去重后的导出之前是第三个）。先点“检查会改哪些格”，按已应用的字段配置把全部原始行逐格过一遍，页面列出每列会改写多少格、哪些格保持原值；再导出“写法统一的表”和“改动清单”。**只多一个导出，现有结果一律不变**：`state.rows`、profile、类型、缺失计数、统计、图表、筛选、质量页数字、问题行、报告、筛选后 / 去重后两种 CSV 都不变（护栏测试在 stage3 和全部示例上核对检查前后 `state.rows` 和两种导出逐字相同）。
 
@@ -1095,7 +1099,7 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 | 编号重复 | 编号重复 | ID 字段重复值、ID 重复 | `idDuplicate`；`state.idDuplicates` | `buildIdDuplicateSummary()`、`renderIdDuplicateDetails()` |
 | 整列只有一个值 | — | 常量列 | `state.constantFields` | `buildConstantFieldSummary()`、`formatConstantField()` |
 | 像是数字的文本列 | — | 疑似数值列 | `state.numericLooking` | `buildNumericLookingSummary()`、`formatNumericLookingHint()` |
-| 写法统一的表（导出区） | 写法统一；检查表列头“清空空值写法” | 标准化数据 | `state.standardizedExport` | `checkStandardizedExport()`、`buildStandardizedExport()`、`exportStandardizedData()` |
+| 写法统一的表（v4.1.0 起没有了，变成“统一写法”） | 写法统一；检查表列头“清空空值写法” | 标准化数据 | `state.standardizedExport` | `checkStandardizedExport()`、`buildStandardizedExport()`、`exportStandardizedData()` |
 | 不计入分析（v3.1.0） | — | （新说法；不用“排除”“剔除”“移除”） | `state.excludedRows`；`getIncludedRows()` | `setRowExclusion()`、`renderExclusionControls()` |
 | 当前分析的行（导出区，v3.1.0） | 文件名片段“当前分析” | 筛选后 CSV、当前筛选结果 | `exportProcessedCsv("filtered")` | `getProcessedExportRows()`、`buildDataExportFileName()` |
 | 体检结果（第一个模块，v3.4.0） | — | 数据概览（导航旧名）、数据规模与预览（标题旧名） | DOM id 仍是 `overviewSection`；`state.checkupSummary` | `buildCheckupSummary()`、`renderCheckup()` |
@@ -1248,7 +1252,7 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 
 ### 一步改动和唯一的入口
 
-一步是 `{ id, kind: "cells" | "deleteRows" | "restoreRows" | "dropField" | "restoreField", source: "typed", rule: null, cells: [{ index, field, before, after }], rows, field }`：`before` / `after` 只存文字，`undefined` 是导入时的原文；`rows` 只放真的变了的行。一步可以改很多格，撤销一次退回一整步，新改动扔掉撤销掉的步，记录没有上限；和现在的文字一样就不算一步。
+一步是 `{ id, kind: "cells" | "deleteRows" | "restoreRows" | "dropField" | "restoreField", source: "typed", rule: null, cells: [{ index, field, before, after }], rows, field }`：v4.1.0 起 `source` 和 `rule` 由调用方给（见“批量处理（v4.1.0）”）。`before` / `after` 只存文字，`undefined` 是导入时的原文；`rows` 只放真的变了的行。一步可以改很多格，撤销一次退回一整步，新改动扔掉撤销掉的步，记录没有上限；和现在的文字一样就不算一步。
 
 改数据只经 `applyTableStep(input)`、`undoTableStep()`、`redoTableStep()`：有未应用的字段草稿时拒绝（提示照 `ensureFieldConfigurationApplied()`），在去掉的列里改格时拒绝。别处不改 `state.rows`、`cellEdits`、`deletedRows`、`droppedFields`。读的入口 `getCurrentTable()`：`{ rows（攒着时是改后的叠加）, fields, version, isDeleted, isDropped, isEdited, originalOf, checked: { isDeleted, isDropped } }`，数据区、导出、改动清单只经它读。
 
@@ -1273,7 +1277,7 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 ### 规则
 
 - **不计入分析**：生效的 = `userExcluded[kind]` ∩ 现在的候选（候选不含删掉的行）。点“不计入分析”把当时的候选并进记忆，点“撤销”清空这一类（`rememberRowExclusion()`）；改数据不动记忆，撤销、重做只是重算。记忆里的行因为改数据又变回候选时说一句，带“仍要计入”（D2、D5）。
-- **删掉的行**：只在“算”里去掉；不参与整行重复的分组（D1）；仍参与类型识别和合计核对（D3 甲），合计句子用到删掉的明细行时加“（含已删除的第 N 行）”。一行既删又不计入算删掉；`countExcludedRows()` 只数不计入，`countDeletedRows()` 数删掉的。
+- **删掉的行**：只在“算”里去掉；不参与整行重复的分组（D1）；v4.1.0 起也不参与类型识别和合计核对（D3 乙，见“批量处理（v4.1.0）”；v4.0.0 时仍参与，合计句子加“（含已删除的第 N 行）”）。一行既删又不计入算删掉；`countExcludedRows()` 只数不计入，`countDeletedRows()` 数删掉的。
 - **去掉的列**：有效类型是“忽略”（不写手动类型，契约 17 不受影响）；不计入空值总数和空值类发现；字段表、报告写“已去掉”；所有数据导出都不含；整行重复、编号重复仍按全部列。
 - **日期**：改过的格只要是合法 `YYYY-MM-DD`（1900-03-01 起）、这一列在导入的原样里有日期格，就记作日期格（R7）；每个日期列的日 / 月顺序固定为导入时的（D4）。
 - **按空值处理、手动类型**：改数据不撤掉、不清。
@@ -1281,37 +1285,128 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 ### 导出、报告、提醒
 
 - **整理好的表**（`buildCleanedTable()`）：改过的表 − 删掉的行 − 不计入分析的行 − 去掉的列，不跟筛选，整行全空的行不写。CSV 经 `buildCsvTableContent()`；xlsx（SheetJS，一张表、共享字符串、只有数据）：数字列里页面能读成数的格写成数字格、格式尽量还原（`excelNumberFormatOf()`），超过 15 位有效数字的照原文写文本（`countExcelSignificantDigits()`；去掉空格后少于 16 个字符的不数，⑩b），合法日期写序列号加 `yyyy-mm-dd`，没改过的公式错误格写成错误，其余写文本；列宽按显示的宽度（`createColumnWidthCounter()`，ASCII 不含换行的直接取长度，⑩b）。写之前查单格超长、孤立代理项（`findCleanedXlsxProblem()`），大表先提示建议 CSV。
-- **改动清单**（CSV）：文件行号、字段、原值、改后、怎么改的。
+- **改动清单**（CSV）：文件行号、字段、原值、改后、怎么改的（v4.1.0 带来源）。
 - **别的导出**：当前分析的行、写法统一的表、问题行都不含去掉的列；写法统一的表读改过的表、不含删掉的行。
 - **报告**：概览一句“在页面里改了 N 处……”，“删掉的行”一行，范围句分开写删掉的和不计入的，字段表写“已去掉”。没有改动时报告逐字节不变。
 - **换文件前和离开页面**（⑩）：`hasUnexportedChanges()` = “数据”里有改动，而且内容指纹（`buildContentFingerprint()`：生效的步骤、两类生效的不计入、按空值处理的确认、去掉的列）和上次导出整理好的表时不同。这时离开页面由 `beforeunload` 提醒（自动化浏览器里不提醒）；选文件、拖进文件、示例数据、换工作表先弹页面内对话框（`askBeforeReplacing()`），按钮“先导出整理好的表（CSV）”“不要了，继续”“取消”；能不能导入先查，不能导入的直接报错、不弹。对话框开着时页面其余部分 inert，Esc = 取消，Tab 在按钮间循环。只在“数据”里有改动时才问：只点了不计入分析或按空值处理的照旧不问（导出过改动以后再点会问）。
 
-### 契约对照（编号照 v3.5.1 的 CLAUDE.md）
+### 契约对照（编号照 v3.5.1 的 CLAUDE.md；v4.1.0 改了的在行里写明）
 
-| 契约 | v4.0.0 |
+| 契约 | v4.0.0 起 |
 | --- | --- |
-| 1 | 重写：`baseRows` 是导入的原样、谁都不能改；`state.rows` 是改过的表，只经三个入口（和“重新体检”）换成新数组；没改过的行是原样的对象；不得原地修改行对象 |
-| 2 | 四层；删掉的行和不计入分析的行一样只在“算”里去掉 |
+| 1 | 重写：`baseRows` 是导入的原样、谁都不能改；`state.rows` 是**检查用的表**：没改过的行是原样的对象，改过的行是新对象，删掉的行是空白替身、只带原行的文件行号（v4.1.0）。显示、导出、改动清单读 `getCurrentTable()`，那里删掉的行是原来的内容。只经三个入口（和“重新体检”）换成新数组；不得原地修改行对象 |
+| 2 | 四层；v4.1.0：删掉的行在不计入的集合里，“找”和“算”都不含它，也不参与类型识别和合计核对。`state.profiles`、`state.constantFields` 等整份文件的结果把替身算成空值：页面和报告的质量数一律经 getter 读，不直接读它们的计数（两条静态护栏） |
 | 4 | 不变；改数据不清筛选；攒着时打开字段草稿前先重新体检 |
 | 5 | 新 state 全部在 `resetAnalysisState()`（经 `resetEditState()`）清空、每次提交整体替换 |
 | 6 | 加第 6 条“改数据”，顺序照上面；盖章在任何读计入的行之前 |
-| 7 | 整行重复每次改动重算；删掉的行不参与分组；仍按全部列 |
+| 7 | 整行重复每次改动重算；删掉的行不参与分组；仍按全部列。v4.1.0：一起改删除多出来的行时，包括不计入分析的那些 |
 | 11 | 改数据保住图表选择；也只标过期 |
 | 13 | 加 xlsx 写法；整理好的表的 CSV 照旧经 `buildCsvTableContent()` |
-| 16 | 新行对象带上原行的文件行号 |
+| 16 | 改过的行和替身（v4.1.0）都带原行的文件行号；`getCurrentTable().rows` 的行也带 |
 | 17 | 不变（去掉列不写手动类型） |
-| 21 | 标签行、公式错误在导入和改数据时找 |
-| 22 | 改到的列重扫；日期格按列；日期顺序固定（D4） |
-| 23 | 写法统一的表基于改过的表，不含删掉的行和去掉的列；改数据作废上一次检查 |
-| 25 | `userExcluded` ∩ 候选；删掉的行走同一套“找 / 算”（D3：仍参与类型和合计），说法分开 |
+| 21 | 标签行、公式错误在导入和改数据时找。v4.1.0：删掉的行不参与合计核对，“含已删除的第 N 行”不再出现；明细连不连续按文件行号判断，中间有删掉的行就不连续 |
+| 22 | 改到的列重扫；日期格按列；日期顺序固定（D4）。v4.1.0：日期格列里 `isEditDateText()` 为真的文字算日期格那一种写法（U3）；删、恢复一行重扫全部列 |
+| 23 | v4.1.0：写法统一的表变成数据区“统一写法”这一步（`source: "standardize"`），导出页不再有。单格规则不变：只做字符串变换、不经过浮点，读回来不等就保持原值；范围和别的批量步骤相同 |
+| 25 | `userExcluded` ∩ 候选；删掉的行走同一套“找 / 算”（v4.1.0 起也不参与类型和合计），说法分开；撤销和重做时不说“又被认作……” |
 | 27 | 有未导出的改动时换工作表先问；整理好的表、改动清单的文件名也带表名 |
-| 28 | 加改数据（攒着时等“重新体检”）；“已处理”最上面一行是改动 |
-| 29 | 能改；读行经 `getCurrentTable()`；格仍由 `buildDataAreaCellHtml()` 生成（加改过标记） |
-| 30（新） | 改动记录：步骤格式照上面；`before` / `after` 只存文字；全部撤销后 `state.rows` 每一项是 `baseRows` 的同一对象；改完的状态等于把改过的表重新提交、再按同样的用户设置（不计入的记忆、手动类型、按空值处理、去掉的列、筛选、图表选择、固定的日期顺序）设好 |
+| 28 | 加改数据（攒着时等“重新体检”）；“已处理”最上面一行是改动（v4.1.0：有一步改了几处时写几步几处）。v4.1.0：卡片左边“逐个改”、右边“一起改…”（不带数字；读取时有疑问没有）；要改几格以面板为准，可以和卡片的处数不同；卡片上不再有“按空值处理”和“不计入分析”（留在数据质量页）；去掉的列里的格不算 |
+| 29 | 能改；读行经 `getCurrentTable()`；格仍由 `buildDataAreaCellHtml()` 生成（加改过标记）。v4.1.0：加一起改 / 查找替换 / 统一写法 / 填充的面板和表内预览、多选行、粘贴、列菜单的几项；格照旧带 `data-row` / `data-col` |
+| 30（新） | 改动记录：步骤格式照上面；`before` / `after` 只存文字；全部撤销后 `state.rows` 每一项是 `baseRows` 的同一对象；改完的状态等于把改过的表重新提交、再按同样的用户设置（不计入的记忆、手动类型、按空值处理、去掉的列、筛选、图表选择、固定的日期顺序）设好。v4.1.0：步骤的 `source` 是 `typed` / `paste` / `batch` / `replace` / `standardize` / `fill`，`rule` 是纯 JSON 或 `null`，`applyTableStep()` 先校验；带规则的步骤自洽；批量步骤不改删掉的行、照改不计入的行，粘贴照填删掉的行；一步超过 20 万格先问，超过 300 万格拒绝；攒着改时 `countWaitingChanges()` 用上次体检时的 `cellEdits` 副本比，删、恢复一行算 1 处 |
+
+## 批量处理（v4.1.0）
+
+一类问题一次改好。规则和面板的数据在 `rules.js`（第 8 个脚本，`edits.js` 之后、`importer.js` 之前）：它只算，不改 `state`；改数据仍只经 `applyTableStep()`。界面在 `app.js`。设计口径是 `v4.1.0-batch-spec.md`（第 3 稿，附录 D 是实施时定下的），这里写实际实现。
+
+### 入口
+
+| 入口 | `source` | 说明 |
+| --- | --- | --- |
+| 卡片右边的“一起改…”（7 类；读取时有疑问没有） | `batch` | `openDataBatch(kind, opener)` 打开数据区表上方的面板：每列、每种写法一行，可以勾选、改“改成”。整行重复和疑似合计是删除，勾一行删全部 |
+| 列菜单“查找替换…” | `replace` | 这一列或所有列；整格相同才换、区分大小写。替换文字照原样写（`replaceRuleText()` 逐段拼，`$&`、`$1` 不展开） |
+| 列菜单“统一写法…”、数据区第一行的“统一写法…” | `standardize` | v2.10.0 的单格规则（`buildStandardizeRule()`），一列或勾选的几列。代替了导出页的“写法统一的表” |
+| 列菜单“空格用上面一格填上…” | `fill` | 向下填充；跳过删掉的行和公式错误格，最上面没有可用的值时留空 |
+| 选中一格按 Ctrl / ⌘+V | `paste` | `parseClipboardGrid()` 读 Excel / WPS 的写法，`buildPasteCells()` 从选中的格往右、往下放；超出表格的不贴、落在去掉的列上的跳过，都说一句 |
+| 点行号（Shift 连选、Ctrl / ⌘ 加选）后的菜单 | `typed` | 一步删除或恢复几行，`rule` 是 `null`。菜单在行号格右边、上边对齐（`placeDataRowMenu()`），不盖住任何行号，开着时还能接着点别的行号；右边不够宽时菜单变窄，不往左挪 |
+
+复制一格（Ctrl / ⌘+C，`formatClipboardCell()`）：有换行、制表符或双引号时外面加双引号、里面的双引号写两个，和 Excel 一样；空格子写一个换行。
+
+### 规则
+
+`rule` 是纯 JSON：`{ v: 1, kind, … }`，字段按名字存，`JSON.parse(JSON.stringify(rule))` 和原来相等。手动和粘贴的步骤是 `null`。
+
+| kind | 其他键 | 改什么 |
+| --- | --- | --- |
+| `placeholder` | `field`, `keys: [{ key, to }]` | `placeholderKey(值)` 在 `keys` 里的格 |
+| `formulaError` | `field`, `errors: [{ error, to }]` | 导入时是这个错误、还没改过的格 |
+| `mapValues` | `field`, `pairs: [[原文, 改成]]` | 原文完全相同的格 |
+| `writings` | `field`, `trim`, `invisible`, `pairs: [[写法, 主写法]]` | 先去首尾空白（`trim`），再按 `pairs` 换（匹配时不看首尾空白）；`invisible`：只有看不见字符的格改成空 |
+| `dates` | `field`, `from: [写法键]`, `to`（写法键或 `"iso"`）, `pad`, `dropTime` | 写法在 `from` 里的格；带时间的只在 `dropTime` 时改；读回来不是同一天就不写 |
+| `deleteRepeated`、`deleteTotals` | — | 多出来的重复行；和明细对得上的合计行 |
+| `replace` | `fields`（`null` = 所有列）, `find`, `with`, `whole`, `matchCase` | 查找替换 |
+| `standardize` | `fields`, `cleared: [[列, [写法键…]]…]` | 统一写法；`cleared` 是做这一步时这些列已按空值处理的写法 |
+| `fillDown` | `field` | 向下填充 |
+| `list` | `rules: [ … ]` | 一个面板几列几类时用；每条都在“这一步之前的表”上算，同一格只归第一条 |
+
+- **校验**（`validateStepRule()`，`applyTableStep()` 最先做）：`source`、`v`、`kind` 认得，键正好是这一种该有的，字段存在、没被去掉，`source` 和 `kind`、步骤的种类对得上；不合格返回 `false`，什么都不改。
+- **重算**（`computeRuleStep(rule)`）：只读 `getCurrentTable()` 的显示值、用户的设置和导入时固定的东西（文件行号、公式错误、日期格、日 / 月顺序、字段读法），不读卡片、质量层的计数和 `formatScans`。格按表的顺序排（先行后列），撤销、重做后选中左上角那一格。
+- **自洽**：带规则的步骤在这一步之前的表上重算，正好得到它的 `cells` / `rows`（`isRuleStepConsistent()`，测试和随机检查每一步都查）。另外两条：面板写的 N 就是改的 N；卡片原来的格都在“改了的”或“说明过不改的”里（`listBatchExplained()`），做完还剩的每一格也都有说明。
+- **这一版只写规则、不重放。** 把规则用在下个月的表上留到以后。
+
+### 范围（U2）
+
+删掉的行不改；去掉的列拒绝；**不计入分析的行照改**，面板写明其中几格在不计入的行里。只改计入的行会让问题以后冒回来。粘贴按位置，删掉的行照填。
+
+攒着改时打开面板前先重新体检（`recheckBeforeAction()`）；有未应用的字段草稿时拒绝。面板开着时表里预览改成什么样（删除是浅红划线），打印时照原表。任何改动、换文件、换工作表都会关掉面板（`state.dataBatch = null`）。
+
+### 一步的大小
+
+`judgeStepSize(count)` 是唯一的判断：超过 20 万格（`STEP_ASK_CELLS`）先问“要改 N 格，确定吗？”，超过 **300 万格**（`STEP_MAX_CELLS`）拒绝。实测（10 万行，无头 Edge）：一步 300 万格这一步 3.2 s、重新体检 4.0 s、占 238 MB；500 万格 5.8 s、7.9 s、412 MB。这些内存一直留在撤销记录里，所以定 300 万。
+
+一步几百万格时有两处会按平方增长，都是 v4.0.0 留下的，已修：
+
+- `buildTableStep()` 用 `cells.some(...)` 查同一格有没有给过两次，一步 N 格要比 N² 次。改成按“行下标 + 字段”的 `Set`；给两次时仍留第一个值，第一个值没有改动时仍留给下一个。
+- `applyStepToEdits()` 每改一格复制一次这一行的改动，一行改 k 格要 k² 次。改成每行只复制一次（`cellEdits` 的每一项仍是整个换掉、不原地改：攒着改的那份浅拷贝靠这一点）。
+
+改完一步 100 万格从 718 s 变成 1 s 左右，每格的时间从 100 万到 500 万格基本不变。
+
+### 删掉的行：检查用的表和显示用的表（D3 乙，做法 A）
+
+v4.0.0 时删掉的行仍参与类型识别和合计核对。v4.1.0 起不参与：
+
+- `state.rows` 是**检查用的表**，删掉的行在里面是空白替身（`buildCheckedRow()`：每个字段 `""`，带原行的文件行号，没有公式错误和日期格）。删 / 恢复一行等于改到这一行和全部列。
+- 显示和导出读 `getCurrentTable().rows`，它经 `getDisplayRows()` 把删掉的行换回原来的内容（按 `dataVersion` 缓存）。
+- 删掉的行照旧在不计入的集合里，“找”和“算”都不含它。没有删掉的行时一切逐字节不变。
+- 参照：删行后的检查 = 去掉这些行、其余照原样重新提交，再按同样的用户设置设好（`d3check`、随机检查）。唯一的差别是合计明细的“连续”按文件行号判断：中间有删掉的行就写“……中的明细之和”。
+
+两条静态护栏（`tests/data-processing.test.cjs`，名字里有 guard 1、guard 2）：
+
+1. 页面、导出和文字的代码里不得出现 `state.rows[`，只读文件行号或给检查计数的几个函数在白名单里。
+2. `state.profiles`、`state.constantFields`、`state.totalMissing` 把替身算成空值，不是改过的表的计数：页面和报告的质量数一律经 `qualityOf()`、`getQualityProfiles()`、`getQualityProfile()` 读，白名单里的函数只读类型、顺序和读法。
+
+代价：删、恢复、撤销后重新体检慢约 2 倍（1 万 × 20 列恢复 100 行 0.32 s；10 万 × 20 列攒着改 3.1–4.7 s → 6.5–8.4 s）。以后要收回来，方向是删行时在 profile 上增减。
+
+删行让列换了读法时，表上方那一行写原因（“删掉 4 行以后，「门店」按文字读了。”）；撤销和重做时不再说“又被认作……”。
+
+### 说法
+
+- **改动列表**（`describeTableStep()` → `formatDataChange()`）：按来源写，一步一行，不逐格列：“一起改：「金额」N/A → 空值，9 格”“查找替换：「门店」东城店␣ → 东城店，15 格”“粘贴：第 24–26 行，6 格”“统一写法：3 列，312 格”“空格用上面一格填上：「部门」，12 格”“删除多出来的 12 行（整行重复）”“删除 3 行（第 7–9 行）”。`state` 里只有步骤，不存句子。
+- **改动清单 CSV**（`findEditSources()`）：“怎么改的”写每一格、每一删掉的行最后一次改动的来源：手动、粘贴、一起改、查找替换、统一写法、填充；撤销掉的步骤不算。
+- **“已处理”和报告**：有一步改了几处时写“用 N 步改了 M 处”，否则照 v4.0.0。攒着的改动正好抵消时等待自动结束、不重新体检：表和上次体检一样，步数可能不同，所以这时重画“已处理”和导出页（`finishTableStep()`），新加显示步数或改动数的地方也要在这里刷新。侧栏“改动 N 处”和工具条一起画，等待期间也是同一个数；侧栏其他内容仍是上次体检的样子。
+
+### 导出页
+
+导出页是一张卡、三个文件：整理好的表（Excel 或 CSV，先选格式）、改动清单、体检报告，每行写文件名。点“下载…”先在下面打开确认框（`openExportConfirm()`；它伸出文件列表的那一截由 `placeExportConfirm()` 在列表下面留出，`.export-section` 是 `display: flow-root`，留出的地方才在模块里、不被 `.module-stage` 裁掉）。框里写文件名、格式、大小，大表的提醒、超过 20 万行的改动清单也在这里说，点“下载”才生成。表变了、点别处、焦点离开、换文件都会关掉它。筛选后的行在“筛选”页末尾导出。`state.exportFormat`、`state.exportConfirm` 在 `resetEditState()` 清空。
+
+### 其他
+
+- 日期格列里已经是 `YYYY-MM-DD` 的文字算作日期格那一种写法（U3），判断和导出写日期格用同一个 `isEditDateText()`。
+- 8 类卡片都不数去掉的列里的格。
+- 导航顺序：体检结果、数据、数据质量、字段配置、筛选、统计、图表、自定义分析、导出。
+- 打印时按钮都不印（`@media print` 里一条 `button:not(…)`，新加的按钮也不印），只留行号（数据区、问题行查看区、卡片小样、质量页“在哪些行”）和“其他发现”那几条（整条是按钮，印的是它的文字）。
 
 ## 当前脚本的技术债
 
-当前浏览器逻辑共约六千三百行（具体行数随维护变化），按职责分在 9 个经典脚本中，包含 37 个顶层 state 字段和 113 个集中式 DOM 引用。文件大小本身不是唯一问题，主要债务是边界不清和高扇入状态：
+当前浏览器逻辑共约六千三百行（具体行数随维护变化），按职责分在 11 个经典脚本中，包含 37 个顶层 state 字段和 113 个集中式 DOM 引用。文件大小本身不是唯一问题，主要债务是边界不清和高扇入状态：
 
 1. **全局可变状态是中心依赖。** 多个缓存必须由调用顺序保持一致，例如 `rows`、`filteredRows`、profiles、统计、图表和 `analysisCompletedAt`。
 2. **计算、状态写入和 DOM 副作用混合。** `renderV2Analysis()`、`commitTabularData()` 等函数同时承担多个层次的职责。

@@ -285,14 +285,14 @@ for (const method of ["median", "sum", "avg"]) {
   });
 }
 
-test("public current version markers agree on v4.0.0", () => {
+test("public current version markers agree on v4.1.0", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.0.0");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.0\.0/);
-  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.0\.0/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.1.0");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.1\.0/);
+  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.1\.0/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate("buildReportData().version"), "v4.0.0");
-  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.0.0");
+  assert.equal(evaluate("buildReportData().version"), "v4.1.0");
+  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.1.0");
 
   // index.html cache-busting parameters must follow package.json.
   const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -1415,7 +1415,7 @@ test("median() and the statistics table agree for odd, even, unsorted and overfl
   assert.deepEqual(stats.map((item) => [item.field, item.median]), [["乱序", 35], ["巨大", 1.7e308]]);
 });
 
-// v2.10.0: one-cell rules of the standardized export (parsing.js). Invisible characters are
+// v2.10.0: one-cell rules of 统一写法 (parsing.js; before v4.1.0 ⑥ of the standardized export). Invisible characters are
 // written as escapes only.
 function standardizeCases(expression, cases) {
   const { context, evaluate } = createScriptContext();
@@ -1524,7 +1524,7 @@ test("v2.10.0 standardizeNumberCell: the safety net keeps a rewrite that would r
   evaluate('var __realToNumber = toNumber; toNumber = (value, strategy) => (value === "2,200" ? 2201 : __realToNumber(value, strategy))');
   assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, [], ""))'), JSON.stringify({ value: "2,200", action: "keptUnsafe" }));
   assert.equal(evaluate('JSON.stringify(standardizeNumberCell("1,500", {}, [], ""))'), JSON.stringify({ value: "1500", action: "number" }));
-  assert.equal(evaluate('formatStandardizeAction("keptUnsafe")'), "无法安全改写，保持原值");
+  assert.equal(evaluate("formatDataStandardizeKept({ kept: 1, keptByAction: { keptUnsafe: 1 } })"), "1 格（不能安全改写 1）");
 });
 
 test("v2.10.0 standardizeTextCell: edge whitespace goes, invisible characters and look-alikes stay", () => {
@@ -1541,12 +1541,13 @@ test("v2.10.0 standardizeTextCell: edge whitespace goes, invisible characters an
 });
 
 test("v2.10.0 the action texts", () => {
+  // v4.1.0 ⑥: the words of the panel of 统一写法: what is done to the cells changed, why the others are kept.
   const { context, evaluate } = createScriptContext();
   context.__actions = ["date", "number", "placeholder", "trim", "keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"];
-  assert.deepEqual(JSON.parse(evaluate("JSON.stringify(__actions.map(formatStandardizeAction))")), [
-    "日期改写为 YYYY-MM-DD", "数字改写为纯数字", "已按空值处理的写法，清空", "去首尾空格", "带时间，保持原值", "百分比，不改写", "科学计数法，不改写",
-    "货币符号不一致，保持原值", "像是空值的写法，未确认", "读不成日期，保持原值", "日月顺序无法确定，保持原值", "读不成数字，保持原值", "无法安全改写，保持原值"
+  assert.deepEqual(JSON.parse(evaluate("JSON.stringify(__actions.map((action) => Lpick(DATA_STANDARDIZE_PARTS[action] || DATA_STANDARDIZE_KEPT[action])))")), [
+    "日期", "数字", "清空", "首尾空格", "带时间", "百分号", "科学计数法", "货币符号不一致", "像是空值，没确认", "读不成日期", "日月顺序不确定", "读不成数字", "不能安全改写"
   ]);
+  assert.deepEqual(JSON.parse(evaluate("JSON.stringify([Object.keys(DATA_STANDARDIZE_PARTS), Object.keys(DATA_STANDARDIZE_KEPT)])")), [["date", "number", "trim", "placeholder"], context.__actions.slice(4)]);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(STANDARDIZE_KEPT_ACTIONS)")), context.__actions.filter((action) => action.startsWith("kept")));
 });
 
@@ -2000,4 +2001,95 @@ test("v3.3.0 two-digit years: a style of their own (R1); the standardized table 
 test("v3.3.0 accounting: CSV export does not quote $- or $(1,200.00), and keeps a negative as it was", () => {
   const { evaluate } = createScriptContext();
   assert.deepEqual(JSON.parse(evaluate('JSON.stringify(["$-", "$(1,200.00)", "-$1,200.00", "-5", "-", "=1+1"].map(sanitizeCsvExportValue))')), ["$-", "$(1,200.00)", "-$1,200.00", "-5", "'-", "'=1+1"]);
+});
+
+// v4.1.0 ②a (spec 6.4, D3 乙): two guards over the page and export scripts. state.rows is the table the
+// checks read (a deleted row is a blank stand-in there); what the page shows and exports reads
+// getCurrentTable() or getDisplayRows(), and the quality figures the getters (contract 25).
+const V410_GUARD_FILES = ["app.js", "edits.js", "report.js", "format.js", "script.js"];
+
+// Each top-level function or const of a script, by name, with its text.
+function splitTopLevel(source) {
+  const regions = new Map();
+  let name = "(top)";
+  source.split(/\r?\n/).forEach((line) => {
+    const head = /^(?:async )?function ([A-Za-z0-9_$]+)|^(?:const|let) ([A-Za-z0-9_$]+)/.exec(line);
+    if (head) name = head[1] || head[2];
+    regions.set(name, `${regions.get(name) || ""}${line}\n`);
+  });
+  return regions;
+}
+
+// The names of the functions of each file whose text matches pattern, sorted.
+function listTopLevelMatches(sources, pattern) {
+  return Object.fromEntries(Object.entries(sources).map(([file, source]) => [
+    file,
+    [...splitTopLevel(source)].filter(([, text]) => pattern.test(text)).map(([name]) => name).sort()
+  ]));
+}
+
+const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) => [file, fs.readFileSync(path.join(__dirname, "..", file), "utf8")]));
+
+// Guard 1: `state.rows[` only where the file row of a row is read (the stand-ins keep it) or where the
+// checks are counted (an index of the checked table, a row's identity in the counted rows).
+const V410_ROW_READS = {
+  "app.js": [
+    // The file row of a row.
+    "checkupLineOf", "intersectExcludedTotals", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
+    // Counting the checks: formula errors of the rows left out (no layer); a row's identity among the counted rows.
+    "checkupViewedRowCount", "countAnalysisContains"
+  ],
+  "edits.js": ["showExcludedAgain"],
+  "report.js": ["buildReportExclusions"],
+  "format.js": [],
+  "script.js": []
+};
+
+test("v4.1.0 ②a (spec 6.4, guard 1): the page and the exports read state.rows[ only for a file row or a count of the checks", () => {
+  const sources = readGuardSources();
+  const expected = Object.fromEntries(Object.entries(V410_ROW_READS).map(([file, names]) => [file, names.slice().sort()]));
+  assert.deepEqual(listTopLevelMatches(sources, /state\.rows\[/), expected);
+  // Written wrong on purpose: the 数据 table reading the checked table is caught.
+  const broken = { ...sources, "app.js": sources["app.js"].replace("function renderDataArea() {", "function renderDataArea() {\n  void state.rows[0];") };
+  assert.notEqual(broken["app.js"], sources["app.js"]);
+  assert.deepEqual(listTopLevelMatches(broken, /state\.rows\[/)["app.js"], [...expected["app.js"], "renderDataArea"].sort());
+});
+
+// Guard 2: the whole file's results (state.profiles, state.constantFields, state.totalMissing) count a
+// stand-in as a blank: the page and the report read the quality figures through qualityOf(),
+// getQualityProfiles(), getQualityProfile(). Only these functions name them, for a column's type, order,
+// reading or draft, or to work them out (the refresh paths); none of them reads a figure of a column.
+const V410_PROFILE_READS = {
+  "app.js": [
+    // Types, order, number readings, column counts and drafts.
+    "applySchemaFilter", "buildCheckupCheckedData", "buildCheckupOtherData", "countSchemaKinds", "getSuspectedTotalExtras", "hasAutomaticTypeDifferences",
+    "hasFieldConfigDraftChanges", "isSchemaFilterOn", "listSchemaFieldsShown", "renderSchema", "renderSchemaFilter", "renderSidebar", "renderSuspectedTotalDetails",
+    "stageFieldTypeChange", "updateSchemaDraftRow",
+    // Working them out.
+    "applyFieldConfiguration", "commitTabularData", "rebuildConfirmedFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState",
+    "restoreAutomaticFieldTypes", "updatePlaceholderConfirmations"
+  ],
+  "edits.js": ["dropFiltersOfOtherTypes", "initEditState", "recheckEditedTable"],
+  // Whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).
+  "report.js": ["canExportReport", "exportCleanedTable", "exportConfirmKey"],
+  "format.js": [],
+  "script.js": []
+};
+const PROFILE_FIGURES = /getFieldProfile\([^)]*\)\??\.(?:missingCount|nonMissingCount|missingRate|uniqueCount|conversionFailureCount|conversionFailureSamples|sampleValues|stats)\b/;
+
+test("v4.1.0 ②a (spec 6.4, guard 2): the page and the report read the quality figures through the getters, never state.profiles or state.constantFields", () => {
+  const sources = readGuardSources();
+  const pattern = /state\.(?:profiles|constantFields|totalMissing)\b/;
+  const expected = Object.fromEntries(Object.entries(V410_PROFILE_READS).map(([file, names]) => [file, names.slice().sort()]));
+  assert.deepEqual(listTopLevelMatches(sources, pattern), expected);
+  Object.entries(sources).forEach(([file, source]) => assert.doesNotMatch(source, PROFILE_FIGURES, file));
+  // buildCheckupCheckedData() takes its date sample from the counted rows.
+  assert.match(splitTopLevel(sources["app.js"]).get("buildCheckupCheckedData"), /getQualityProfile\(profile\.field\)\?\.sampleValues\?\.\[0\]/);
+  assert.doesNotMatch(splitTopLevel(sources["app.js"]).get("buildCheckupCheckedData"), /[^.]profile\.sampleValues/);
+  // Written wrong on purpose: the quality page counting the columns with one value itself is caught, and
+  // a figure read from getFieldProfile().
+  const broken = { ...sources, "app.js": sources["app.js"].replace("function renderQuality() {", "function renderQuality() {\n  void state.constantFields.length;") };
+  assert.notEqual(broken["app.js"], sources["app.js"]);
+  assert.deepEqual(listTopLevelMatches(broken, pattern)["app.js"], [...expected["app.js"], "renderQuality"].sort());
+  assert.match("const n = getFieldProfile(field).missingCount;", PROFILE_FIGURES);
 });
