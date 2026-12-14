@@ -23248,17 +23248,17 @@ test("v4.1.0 ⑦ (spec 4, appendix D 4): nothing is pasted from an empty clipboa
   assert.equal(v41hPaste(page, "x\ty\r\n"), false);
 });
 
-test("v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C copies the selected cell's text as it is; pasted back it is one cell whatever breaks or tabs it has; a blank cell copies Excel's line break", async () => {
+test("v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C copies the selected cell's text, in quotes as Excel writes it when it has breaks, tabs or quotes; pasted back it is one cell; a blank cell copies Excel's line break", async () => {
   const page = await v41hPage({ text: "a,b\n\" 1,200 \nx\ty\",p\n,q\n\"\"\"z\"\"\",r\n", cell: [0, 0] });
-  assert.deepEqual(v41hCopy(page), { stopped: true, set: [["text/plain", " 1,200 \nx\ty"]] });
+  assert.deepEqual(v41hCopy(page), { stopped: true, set: [["text/plain", "\" 1,200 \nx\ty\""]] });
   page.evaluate("selectDataCell(1, 1)");
   // The clipboard of Windows gives the line break as \r\n.
-  v41hPaste(page, " 1,200 \r\nx\ty");
+  v41hPaste(page, "\" 1,200 \r\nx\ty\"");
   assert.deepEqual(v41hTable(page), [[" 1,200 \nx\ty", "p"], ["", " 1,200 \nx\ty"], ["\"z\"", "r"]]);
   page.evaluate("undoTableStep(); selectDataCell(2, 0)");
-  assert.deepEqual(v41hCopy(page).set, [["text/plain", "\"z\""]]);
+  assert.deepEqual(v41hCopy(page).set, [["text/plain", "\"\"\"z\"\"\""]]);
   page.evaluate("selectDataCell(1, 1)");
-  v41hPaste(page, "\"z\"");
+  v41hPaste(page, "\"\"\"z\"\"\"");
   assert.equal(v41hTable(page)[1][1], "\"z\"");
   page.evaluate("selectDataCell(1, 0)");
   assert.deepEqual(v41hCopy(page).set, [["text/plain", "\r\n"]]);
@@ -23268,6 +23268,28 @@ test("v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C copies the selected cell's text as it is
   // Another file: the text copied before is no cell of it.
   page.evaluate("resetEditState()");
   assert.equal(page.evaluate("state.dataCellCopied"), null);
+});
+
+test("v4.1.0 ⑦b (spec 4): a copied cell with a line break, a tab or a quote is written in quotes, its quotes twice; any other as it is; read back by Excel's rules it is the same one cell", async () => {
+  const quoted = [["first\nsecond", "\"first\nsecond\""], ["a\tb", "\"a\tb\""], ["he said \"good\"", "\"he said \"\"good\"\"\""], ["\"", "\"\"\"\""], ["a\rb", "\"a\rb\""], ["\n", "\"\n\""], ["\"q\"\n\t\"", "\"\"\"q\"\"\n\t\"\"\""]];
+  const plain = ["1,200.00 ", " ", "a, b; c", "it's", "=1+1", "0012"];
+  const csv = (value) => `"${value.replace(/"/g, "\"\"")}"`;
+  const values = [...quoted.map(([value]) => value), ...plain];
+  const page = await v41hPage({ text: `a,b\n${values.map((value) => `${csv(value)},k`).join("\n")}\n`, cell: [0, 0] });
+  assert.deepEqual(v41hTable(page).map((row) => row[0]), values, "the table holds the texts as written");
+  values.forEach((value, index) => {
+    page.evaluate(`selectDataCell(${index}, 0)`);
+    const [[type, text]] = v41hCopy(page).set;
+    assert.deepEqual([type, text], ["text/plain", quoted[index] ? quoted[index][1] : value]);
+    // Not remembered (another tab, a page loaded again), with and without the line break Excel adds: one cell, by the rules alone.
+    page.evaluate("state.dataCellCopied = null");
+    [text, `${text}\r\n`].forEach((given) => {
+      page.evaluate("selectDataCell(0, 1)");
+      v41hPaste(page, given);
+      assert.deepEqual(v41hTable(page).map((row) => row[1]), [value, ...values.slice(1).map(() => "k")]);
+      page.evaluate("if (state.editPosition) undoTableStep()");
+    });
+  });
 });
 
 test("v4.1.0 ⑦: a formula error cell copies its error text", async () => {

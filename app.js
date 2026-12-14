@@ -2670,9 +2670,8 @@ function handleDataCellInputKeydown(event) {
 }
 
 // What reached the input (typed, or what a composition ended with): the editor opens with it.
-// v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C on the selected cell copies its text as it is (a formula error its error text);
-// a blank cell copies the line break Excel writes for one. The text is kept: pasted back here it is one cell,
-// whatever line breaks or tabs it has.
+// v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C on the selected cell copies its text (a formula error its error text), written
+// by formatClipboardCell(). The text is kept: pasted back here it has its own line breaks, not the clipboard's.
 function handleDataCellCopy(event) {
   const at = state.dataCell;
   const row = at ? getDataAreaRows()[at.row] : null;
@@ -2680,7 +2679,7 @@ function handleDataCellCopy(event) {
   const field = state.fields[at.col];
   const text = ruleFormulaErrorOf(row, field) || ruleCellText(row[field]);
   state.dataCellCopied = text;
-  event.clipboardData.setData("text/plain", text || "\r\n");
+  event.clipboardData.setData("text/plain", formatClipboardCell(text));
   event.preventDefault();
   return true;
 }
@@ -2695,7 +2694,7 @@ function handleDataCellPaste(event) {
   const text = String(event.clipboardData.getData("text/plain") || "");
   const lines = (value) => value.replace(/\r\n?/g, "\n");
   const own = state.dataCellCopied;
-  const grid = own && lines(own) === lines(text) ? [[own]] : parseClipboardGrid(text);
+  const grid = own && lines(formatClipboardCell(own)) === lines(text) ? [[own]] : parseClipboardGrid(text);
   if (grid.length) pasteDataCells(at.row, at.col, grid);
   return true;
 }

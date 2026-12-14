@@ -951,6 +951,14 @@ function parseClipboardGrid(text) {
   return grid;
 }
 
+// One cell → clipboard text parseClipboardGrid() reads back as that cell: a line break, a tab or a quote puts
+// it in quotes, its quotes twice (so Excel pastes one cell too); any other text goes as it is, and a blank cell
+// is the line break Excel writes for one.
+function formatClipboardCell(text) {
+  if (text === "") return "\r\n";
+  return /[\r\n\t"]/.test(text) ? `"${text.replace(/"/g, "\"\"")}"` : text;
+}
+
 // The cells a grid fills from the cell (index, field) right and down, by the table as shown: a deleted row
 // is filled, a cell on a removed column is skipped, rows and columns past the table are cut.
 // { cells, rows, columns (pasted), cutRows, cutColumns, skipped }.
