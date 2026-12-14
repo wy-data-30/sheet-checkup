@@ -21621,7 +21621,9 @@ test("v4.1.0 ①: printing leaves out the buttons of the data area, the cards an
   assert.ok(hidden, "one rule for the buttons of v4.1.0 ①");
   const selectors = hidden[1].split(",").map((part) => part.trim()).filter(Boolean);
   assert.deepEqual(selectors, [".data-go-to", ".data-recheck", ".data-jump", ".data-batch", ".data-row-menu", ".row-pager-buttons", ".checkup-card-foot", ".checkup-action", ".checkup-finding-go", ".problem-view-button", ".row-exclusion-button"]);
-  ["td.data-line", ".checkup-sample-line", ".problem-line-button", ".data-row-button"].forEach((selector) => assert.ok(!print.includes(selector), selector));
+  // ⑪c: but as the buttons the rule for every button leaves out.
+  const named = print.replace(/:not\(\.[\w-]+\)/g, "");
+  ["td.data-line", ".checkup-sample-line", ".problem-line-button", ".data-row-button"].forEach((selector) => assert.ok(!named.includes(selector), selector));
 });
 
 test("v4.1.0 ①: CI sets up Node 22 with actions/setup-node@v7", () => {
@@ -23811,4 +23813,25 @@ test("v4.1.0 ⑪b: the export module holds the margin placeExportConfirm() makes
     scope.evaluate('state.exportConfirm = { kind: "report" }; getExportFileButton = () => ({ getBoundingClientRect: () => ({ bottom: 530, right: 1254 }) }); dom.exportFiles.style = { marginBottom: "1px" }; dom.exportFiles.getBoundingClientRect = () => ({ top: 184, bottom: 564, right: 1270 }); dom.exportConfirm.style = {}; dom.exportConfirm.getBoundingClientRect = () => ({ bottom: __bottom }); placeExportConfirm()');
     assert.deepEqual(v403(scope, "[dom.exportConfirm.style.top, dom.exportConfirm.style.right, dom.exportFiles.style.marginBottom]"), ["352px", "16px", margin]);
   }
+});
+
+// ---- v4.1.0 ⑪c: no button is printed, the row numbers are ----
+test("v4.1.0 ⑪c: print hides every button but the row numbers (data table, problem rows, card samples, the quality page's rows) and the findings, whose button is their text", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const print = css.slice(css.indexOf("@media print {"), css.indexOf("@media (prefers-reduced-motion"));
+  const rule = print.match(/\n  button((?::not\(\.[\w-]+\))+) \{\n    display: none !important;\n  \}/);
+  assert.ok(rule, "the rule for every button");
+  const kept = [...rule[1].matchAll(/:not\(\.([\w-]+)\)/g)].map((match) => match[1]);
+  assert.deepEqual(kept, ["problem-line-button", "data-row-button", "checkup-sample-line", "checkup-finding"]);
+  // Nothing in print hides the kept ones, or the row cells of the data table (td, not buttons).
+  for (const [, selectors] of print.matchAll(/([^{}]+)\{[^{}]*display: none !important;[^{}]*\}/g)) {
+    for (const name of [...kept, "data-line", "data-row-line"]) {
+      if (!selectors.includes("button:not(")) assert.doesNotMatch(selectors, new RegExp(`\\.${name}(?![\\w-])(?!\\))`), name);
+    }
+  }
+  // The kept classes are drawn by the app, on buttons; no button of the page itself has one.
+  const app = repoFile("app.js");
+  for (const name of kept) assert.match(app, new RegExp(`<button[^>]*class="(?:[^"]* )?${name}[" ]`), name);
+  const still = [...indexHtmlSource().matchAll(/<button[^>]*class="([^"]*)"/g)].filter((match) => kept.some((name) => match[1].split(" ").includes(name)));
+  assert.equal(still.length, 0);
 });

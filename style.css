@@ -5174,6 +5174,12 @@ select:focus-visible,
     display: none !important;
   }
 
+  /* v4.1.0 ⑪c: no button at all, so a new one is not printed either; kept are the row numbers (the quality
+     page's rows, the problem rows, the cards' samples) and 其他发现, whose button is the finding's text. */
+  button:not(.problem-line-button):not(.data-row-button):not(.checkup-sample-line):not(.checkup-finding) {
+    display: none !important;
+  }
+
   /* v4.1.0 ③: a preview of the 一起改 panel prints as the table is. */
   .data-table td.is-batch-preview .data-batch-to {
     display: none !important;
