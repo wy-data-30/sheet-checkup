@@ -2894,7 +2894,8 @@ body.has-results .app-sidebar {
   font-size: 12px;
 }
 
-/* The row menu, under its row cell (placeDataRowMenu()), as the change list looks. */
+/* The row menu, beside its row cell (placeDataRowMenu(), v4.1.0 ⑪), and the column menu, under its column
+   name; as the change list looks. */
 .data-row-menu {
   position: absolute;
   z-index: 20;

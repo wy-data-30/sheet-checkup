@@ -23760,3 +23760,34 @@ test("v4.1.0 ⑨ with v4.0.0 ⑦: the sidebar's 改动 says the count of the 数
   assert.deepEqual(line(), [false, `${n + 2} 处`, `改动 ${n + 2} 处 ›`]);
   assert.notEqual(fieldList(), before, "the check draws the columns again");
 });
+
+// ---- v4.1.0 ⑪: the row menu beside its row cell ----
+// Places the open row menu with made-up rectangles (viewport px): the row cell, the menu's parent.
+const v41kPlace = (scope, cell, parent) => {
+  put(scope.context, "__cell", cell);
+  put(scope.context, "__parent", parent);
+  scope.evaluate("state.dataRowMenu = 1; getDataLineCell = () => ({ getBoundingClientRect: () => __cell }); dom.dataRowMenu.offsetWidth = 254; dom.dataRowMenu.offsetParent = { getBoundingClientRect: () => __parent }; dom.dataRowMenu.style = {}; placeDataRowMenu()");
+  return v403(scope, "[dom.dataRowMenu.style.left, dom.dataRowMenu.style.top, dom.dataRowMenu.style.maxWidth || '']");
+};
+
+test("v4.1.0 ⑪: the row menu stands to the right of its row cell, its top at the cell's, so it covers no row number; without the room it gets narrower, it never moves left", async () => {
+  const scope = await v403Open();
+  const line = { left: 352, right: 420, top: 308, bottom: 350 };
+  // Wide: beside the cell; the words keep their width.
+  assert.deepEqual(v41kPlace(scope, line, { left: 336, top: 100, width: 950 }), ["90px", "208px", ""]);
+  // The last width with room for the widest menu (360), and one less.
+  assert.deepEqual(v41kPlace(scope, line, { left: 336, top: 100, width: 450 }), ["90px", "208px", ""]);
+  assert.deepEqual(v41kPlace(scope, line, { left: 336, top: 100, width: 449 }), ["90px", "208px", "359px"]);
+  // A phone: the menu takes what is left beside the row column.
+  const phone = { left: 17, right: 62, top: 520, bottom: 561 };
+  assert.deepEqual(v41kPlace(scope, phone, { left: 16, top: 200, width: 358 }), ["52px", "320px", "306px"]);
+  // A row deleted or left out: the column is wider.
+  assert.deepEqual(v41kPlace(scope, { ...phone, right: 115 }, { left: 16, top: 200, width: 358 }), ["105px", "320px", "253px"]);
+  // Back to a wide page: the limit goes.
+  assert.equal(v41kPlace(scope, line, { left: 336, top: 100, width: 950 })[2], "");
+  for (const [cell, parent] of [[line, { left: 336, top: 100, width: 950 }], [phone, { left: 16, top: 200, width: 358 }], [phone, { left: 16, top: 200, width: 288 }]]) {
+    const [left, top] = v41kPlace(scope, cell, parent).map(parseFloat);
+    assert.ok(parent.left + left > cell.right, "to the right of every row number");
+    assert.equal(parent.top + top, cell.top, "level with its row");
+  }
+});

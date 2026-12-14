@@ -3678,7 +3678,11 @@ function renderDataRowMenu() {
   dom.dataRowMenu.setAttribute("aria-label", formatDataRowMenuLabel(getSourceRowNumber(getDataAreaRows()[index]) ?? null));
 }
 
-// Under the row cell, inside the module's width.
+// v4.1.0 ⑪: to the right of the row cell, the top at the cell's, so the menu covers no row number (Shift or
+// Ctrl / ⌘ presses on them choose more rows while it is open). The row column is as wide in every row, so the
+// menu never moves left: without the room for its widest (DATA_ROW_MENU_WIDTH) it gets narrower.
+const DATA_ROW_MENU_GAP = 6;
+const DATA_ROW_MENU_WIDTH = 360;
 function placeDataRowMenu() {
   const cell = getDataLineCell(state.dataRowMenu);
   const menu = dom.dataRowMenu;
@@ -3686,9 +3690,11 @@ function placeDataRowMenu() {
   if (!cell || !parent || !cell.getBoundingClientRect || !menu.style) return;
   const at = cell.getBoundingClientRect();
   const box = parent.getBoundingClientRect();
-  const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
+  const left = at.right - box.left + DATA_ROW_MENU_GAP;
+  const room = box.width - left;
   menu.style.left = `${left}px`;
-  menu.style.top = `${at.bottom - box.top + 2}px`;
+  menu.style.top = `${at.top - box.top}px`;
+  menu.style.maxWidth = room < DATA_ROW_MENU_WIDTH ? `${room}px` : "";
 }
 
 // Opens the menu of a row on the page drawn; the focus goes to its item. picked: for the rows chosen
@@ -3785,7 +3791,7 @@ function handleDataRowMenuKeydown(event) {
   return true;
 }
 
-// The table scrolled in its box: an open menu stays under its row cell.
+// The table scrolled in its box: an open menu stays beside its row cell.
 function handleDataTableScroll() {
   if (state.dataRowMenu !== null) placeDataRowMenu();
   // ⑥: and an open column menu under its column name.
