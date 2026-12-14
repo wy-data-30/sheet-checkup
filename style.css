@@ -4447,6 +4447,13 @@ select:hover {
   margin-top: 16px;
 }
 
+/* v4.1.0 ⑪b: the module holds the margin placeExportConfirm() puts under the files for its box; in a plain
+   block the margin went through the module's end (the status lines are empty at first) and the stage cut the
+   box off. */
+.export-section {
+  display: flow-root;
+}
+
 .export-files {
   position: relative;
 }

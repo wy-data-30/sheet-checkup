@@ -23791,3 +23791,24 @@ test("v4.1.0 ⑪: the row menu stands to the right of its row cell, its top at t
     assert.equal(parent.top + top, cell.top, "level with its row");
   }
 });
+
+// ---- v4.1.0 ⑪b: the room the download box asks for is inside the export module ----
+test("v4.1.0 ⑪b: the export module holds the margin placeExportConfirm() makes (display: flow-root), so the stage's clip never cuts the download box of the last file", async () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  // The stage clips what is outside its modules, and #exportFiles is followed only by status lines that are
+  // empty until something is downloaded: in a plain block the margin would go through the module's end.
+  assert.match(css, /\n\.module-stage \{[^}]*\n  overflow: clip;/);
+  assert.match(css, /\n\.export-section \{\n  display: flow-root;\n\}/);
+  assert.equal((css.match(/\.export-section\b/g) || []).length, 1, "no other rule undoes it");
+  const html = indexHtmlSource();
+  const section = html.slice(html.indexOf('<section id="exportSection"'), html.indexOf("</section>", html.indexOf('<section id="exportSection"')));
+  assert.ok(section.startsWith('<section id="exportSection" class="section-block export-section">'));
+  assert.ok(section.includes('id="exportFiles"') && section.includes('id="exportConfirm"'));
+  // The margin itself: the box's part below the files, and 16 px; none when the box ends above their end.
+  const scope = await v403Open();
+  for (const [bottom, margin] of [[685, "137px"], [564, ""], [500, ""]]) {
+    put(scope.context, "__bottom", bottom);
+    scope.evaluate('state.exportConfirm = { kind: "report" }; getExportFileButton = () => ({ getBoundingClientRect: () => ({ bottom: 530, right: 1254 }) }); dom.exportFiles.style = { marginBottom: "1px" }; dom.exportFiles.getBoundingClientRect = () => ({ top: 184, bottom: 564, right: 1270 }); dom.exportConfirm.style = {}; dom.exportConfirm.getBoundingClientRect = () => ({ bottom: __bottom }); placeExportConfirm()');
+    assert.deepEqual(v403(scope, "[dom.exportConfirm.style.top, dom.exportConfirm.style.right, dom.exportFiles.style.marginBottom]"), ["352px", "16px", margin]);
+  }
+});
