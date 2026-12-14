@@ -18830,7 +18830,7 @@ test("v4.0.0 ④ (R18, R44): the list of the changes, newest first, one line a s
   const zh = [
     [10, "恢复「c&lt;d」（已撤销）", true],
     [9, "去掉「c&lt;d」（已撤销）", true],
-    [8, "删除 2 行", false],
+    [8, "删除 2 行（第 3、5 行）", false],
     [7, "恢复第 7 行", false],
     [6, "删除第 7 行", false],
     [5, `第 7 行「b」v → ${"长".repeat(60)}…`, false],
@@ -18845,7 +18845,7 @@ test("v4.0.0 ④ (R18, R44): the list of the changes, newest first, one line a s
   // Switching the language draws the open list again.
   scope.evaluate('setInterfaceLanguage("en")');
   assert.deepEqual(v404Lines(scope).map(([, text]) => text), [
-    "Restored “c&lt;d” (undone)", "Removed “c&lt;d” (undone)", "Deleted 2 rows", "Restored row 7", "Deleted row 7",
+    "Restored “c&lt;d” (undone)", "Removed “c&lt;d” (undone)", "Deleted 2 rows (rows 3, 5)", "Restored row 7", "Deleted row 7",
     `Row 7, “b”: v → ${"长".repeat(60)}…`, "Changed 2 cells", "Row 3, “a”: 2 → (Blank)", "Row 5, “b”: p↵q → p q", "Row 4, “b”: (Blank) → z", "Row 2, “b”: x → x2"
   ]);
   // The texts of the list as format.js gives them: a surrogate pair is never cut.
@@ -19978,11 +19978,11 @@ test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row, row l
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
   scope.evaluate('applyTableStep({ kind: "dropField", field: "编号" })');
   assert.deepEqual(v403(scope, "listEditChanges()"), [
-    [3, "金额", "#N/A（公式错误）", "7", "改了这一格"],
+    [3, "金额", "#N/A（公式错误）", "7", "改了这一格（手动）"],
     ["—", "", "", "", "不计入分析（整行重复）"],
-    [5, "", "", "", "删除这一行"],
-    [5, "备注", "y", "=z", "改了这一格"],
-    [6, "金额", "（空值）", "8", "改了这一格"],
+    [5, "", "", "", "删除这一行（手动）"],
+    [5, "备注", "y", "=z", "改了这一格（手动）"],
+    [6, "金额", "（空值）", "8", "改了这一格（手动）"],
     ["—", "编号", "", "", "去掉这一列"]
   ]);
   assert.deepEqual([scope.evaluate("countEditChanges()"), textOf(scope, "changesExportCount") + textOf(scope, "changesExportAfter"), scope.evaluate("dom.exportEditChanges.disabled")], [6, "6 条", false]);
@@ -19992,10 +19992,10 @@ test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row, row l
   assert.match(file.fileName, /^t_改动清单_\d{8}\.csv$/);
   const rows = v408Csv(file);
   assert.deepEqual(rows[0], ["文件行号", "字段", "原值", "改后", "怎么改的"]);
-  assert.deepEqual(rows[4], ["5", "备注", "y", "'=z", "改了这一格"]);
+  assert.deepEqual(rows[4], ["5", "备注", "y", "'=z", "改了这一格（手动）"]);
   assert.deepEqual(v408Status(scope), [`已导出改动清单 6 条：${file.fileName}`, "inline-status success"]);
   switchLanguage(scope, "en");
-  assert.deepEqual(v403(scope, "listEditChanges()").map((line) => line.slice(2)), [["#N/A (formula error)", "7", "Cell changed"], ["", "", "Excluded from analysis (duplicate row)"], ["", "", "Row deleted"], ["y", "=z", "Cell changed"], ["(Blank)", "8", "Cell changed"], ["", "", "Column removed"]]);
+  assert.deepEqual(v403(scope, "listEditChanges()").map((line) => line.slice(2)), [["#N/A (formula error)", "7", "Cell changed (by hand)"], ["", "", "Excluded from analysis (duplicate row)"], ["", "", "Row deleted (by hand)"], ["y", "=z", "Cell changed (by hand)"], ["(Blank)", "8", "Cell changed (by hand)"], ["", "", "Column removed"]]);
   assert.equal(textOf(scope, "changesExportCount") + textOf(scope, "changesExportAfter"), "6 lines");
   scope.evaluate("exportEditChanges()");
   const second = (await downloads())[1];
@@ -20296,12 +20296,12 @@ test("v4.0.0 ⑧b (R8): a number without % in a column Excel had as percent: 0%,
 test("v4.0.0 ⑧b (spec 6.2): the change list writes （空值） for a cell changed to blank, as for a blank original; English (Blank)", async () => {
   const scope = await importCsvFile(V408_TABLE, "订单.csv");
   scope.evaluate(v404Change([{ index: 0, field: "备注", value: "" }, { index: 2, field: "备注", value: "x" }]));
-  assert.deepEqual(v403(scope, "listEditChanges()"), [[2, "备注", "a", "（空值）", "改了这一格"], [4, "备注", "（空值）", "x", "改了这一格"]]);
+  assert.deepEqual(v403(scope, "listEditChanges()"), [[2, "备注", "a", "（空值）", "改了这一格（手动）"], [4, "备注", "（空值）", "x", "改了这一格（手动）"]]);
   const downloads = v408Downloads(scope);
   scope.evaluate("exportEditChanges()");
-  assert.deepEqual(v408Csv((await downloads())[0])[1], ["2", "备注", "a", "（空值）", "改了这一格"]);
+  assert.deepEqual(v408Csv((await downloads())[0])[1], ["2", "备注", "a", "（空值）", "改了这一格（手动）"]);
   switchLanguage(scope, "en");
-  assert.deepEqual(v403(scope, "listEditChanges()")[0], [2, "备注", "a", "(Blank)", "Cell changed"]);
+  assert.deepEqual(v403(scope, "listEditChanges()")[0], [2, "备注", "a", "(Blank)", "Cell changed (by hand)"]);
 });
 
 test("v4.0.0 ⑧b: above about 5 MB 正在生成… says 大表要几秒。; 5 MB and under as before; English; the estimate's 5 MB edge", async () => {
@@ -20423,11 +20423,11 @@ test("v4.0.0 ⑨ (spec 5.3): the sidebar's 改动 row and 已处理's first line
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
   scope.evaluate('applyTableStep({ kind: "dropField", field: "城市" })');
   assert.deepEqual([isHidden(scope, "sidebarChangesRow"), textOf(scope, "sidebarChangesValue")], [false, "4 处"]);
-  assert.deepEqual([isHidden(scope, "checkupHandledSection"), htmlText(scope, "checkupHandled")], [false, "在“数据”里改了 4 处 · 改了 2 格，删了 1 行，去掉了 1 列 查看改动"]);
+  assert.deepEqual([isHidden(scope, "checkupHandledSection"), htmlText(scope, "checkupHandled")], [false, "在“数据”里用 3 步改了 4 处 · 改了 2 格，删了 1 行，去掉了 1 列 查看改动"]);
   scope.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.match(htmlText(scope, "checkupHandled"), /^在“数据”里改了 4 处 · 改了 2 格，删了 1 行，去掉了 1 列 查看改动 整行重复：/);
+  assert.match(htmlText(scope, "checkupHandled"), /^在“数据”里用 3 步改了 4 处 · 改了 2 格，删了 1 行，去掉了 1 列 查看改动 整行重复：/);
   switchLanguage(scope, "en");
-  assert.deepEqual([textOf(scope, "sidebarChangesValue"), htmlText(scope, "checkupHandled").split(" See the changes")[0]], ["4", "4 changes in Data · 2 cells changed, 1 row deleted, 1 column removed"]);
+  assert.deepEqual([textOf(scope, "sidebarChangesValue"), htmlText(scope, "checkupHandled").split(" See the changes")[0]], ["4", "4 changes in Data, in 3 steps · 2 cells changed, 1 row deleted, 1 column removed"]);
   switchLanguage(scope, "zh");
   // 查看改动: the 数据 module, the list open.
   scope.evaluate('showModule("checkupSection")');
@@ -21467,7 +21467,7 @@ test("v4.1.0 ②a (spec 6.4): a deleted row is a blank stand-in with its file ro
   const field = fields.find((name) => typeof original[name] === "string" && original[name] && !app.evaluate(`hasSourceFormulaError(${index}, ${JSON.stringify(name)})`));
   app.evaluate(`applyTableStep({ kind: "cells", cells: [{ index: ${index}, field: ${JSON.stringify(field)}, value: "新的" }] })`);
   const changes = JSON.parse(app.evaluate("JSON.stringify(listEditChanges())"));
-  assert.deepEqual(changes.filter((entry) => entry[0] === line), [[line, "", "", "", "删除这一行"], [line, field, original[field], "新的", "改了这一格"]]);
+  assert.deepEqual(changes.filter((entry) => entry[0] === line), [[line, "", "", "", "删除这一行（手动）"], [line, field, original[field], "新的", "改了这一格（手动）"]]);
   assert.equal(app.evaluate(`getCurrentTable().rows[${index}][${JSON.stringify(field)}]`), "新的");
   assert.equal(app.evaluate(`state.rows[${index}][${JSON.stringify(field)}]`), "");
   app.evaluate("undoTableStep()");
@@ -23546,4 +23546,217 @@ test("v4.1.0 ⑧ (spec 1.4): the checkup's 导出体检报告, 先导出整理�
   // What was exported is said no more once the rows are others.
   v402cFilter(page.evaluate, { category: { field: "城市", values: ["上海"] } });
   assert.deepEqual([textOf(page, "filterExportStatus"), textOf(page, "dataExportStatus")], ["", ""]);
+});
+
+// ---- v4.1.0 ⑨: the words of the changes: the list, the change list's 怎么改的, 已处理, the report ----
+const v41jList = (page) => { page.evaluate("toggleDataChangeList(true)"); const lines = v404Lines(page); page.evaluate("toggleDataChangeList(false)"); return lines.map(([, text]) => text); };
+const v41jHow = (page) => v403(page, "listEditChanges()").map(([line, field, , , how]) => [line, field, how]);
+const V41J_TABLE = "单号,金额,门店,备注\nA1,10,东城店 ,甲\nA2,N/A,东城店,\nA3,30,西城店,NULL\nA4,N/A,东城店 ,乙\nA5,50,西城店,\nA6,60,南城店,丙\nA7,70,南城店,丁\nA8,80,北城店,戊\nA9,90,北城店,己\nA10,100,北城店,庚\nA11,110,东城店,辛\nA12,120,东城店,壬\n";
+
+test("v4.1.0 ⑨ (spec 5): the list of the changes says each step by its tool: what became what when it is one writing, the columns when several, the cells; undone as before; in both languages", async () => {
+  const page = await v410Page({ text: V41J_TABLE, name: "店.csv" });
+  // One writing of one column; then two columns.
+  page.evaluate('applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "" }] }))');
+  page.evaluate("undoTableStep()");
+  page.evaluate('applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "list", rules: [{ v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "" }] }, { v: 1, kind: "placeholder", field: "备注", keys: [{ key: "NULL", to: "" }] }] }))');
+  page.evaluate("undoTableStep()");
+  assert.deepEqual(v41jList(page), ["一起改：像是空值的写法，2 列 3 格（已撤销）"]);
+  page.evaluate("redoTableStep()");
+  const tool = (rule, source) => page.evaluate(`applyTableStep(buildRuleStepInput(${JSON.stringify(source)}, ${JSON.stringify(rule)}))`);
+  tool({ v: 1, kind: "replace", fields: ["门店"], find: "东城店 ", with: "东城店", whole: true, matchCase: true }, "replace");
+  tool({ v: 1, kind: "replace", fields: null, find: "城店", with: "", whole: false, matchCase: true }, "replace");
+  tool({ v: 1, kind: "fillDown", field: "备注" }, "fill");
+  page.evaluate(v404Change([{ index: 0, field: "金额", value: "11" }]));
+  const zh = [
+    "第 2 行「金额」10 → 11", "空格用上面一格填上：「备注」，3 格", "查找替换：「门店」城店 → （删掉），12 格",
+    "查找替换：「门店」东城店␣ → 东城店，2 格", "一起改：像是空值的写法，2 列 3 格"
+  ];
+  assert.deepEqual(v41jList(page), zh);
+  switchLanguage(page, "en");
+  assert.deepEqual(v41jList(page), [
+    "Row 2, “金额”: 10 → 11", "Fill blanks from the cell above: “备注”, 3 cells", "Find and replace: “门店” 城店 → (removed), 12 cells",
+    "Find and replace: “门店” 东城店␣ → 东城店, 2 cells", "Fix all: Values that may mean blank, 2 columns, 3 cells"
+  ]);
+});
+
+test("v4.1.0 ⑨ (spec 5): one writing in 一起改 is named for every kind of rule that has one; a step of one cell too; several writings name the card; a replace over several columns says how many", async () => {
+  const page = await v410Page({ text: "编号,金额,数,日期\n1,N/A,约300,2025-01-02\n2,5,12,2025/01/03\n3,N/A,7,2025-01-04\n4,无,8,2025-01-05\n5,9,9,2025-01-06\n6,10,10,2025-01-07\n" });
+  const step = (rule, source = "batch") => { page.evaluate(`applyTableStep(buildRuleStepInput(${JSON.stringify(source)}, ${JSON.stringify(rule)}))`); const text = v41jList(page)[0]; page.evaluate("undoTableStep()"); return text; };
+  assert.equal(step({ v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "" }] }), "一起改：「金额」N/A → 空值，2 格");
+  assert.equal(step({ v: 1, kind: "list", rules: [{ v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "0" }] }] }), "一起改：「金额」N/A → 0，2 格");
+  assert.equal(step({ v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "" }, { key: "无", to: "" }] }), "一起改：像是空值的写法，「金额」3 格");
+  assert.equal(step({ v: 1, kind: "mapValues", field: "数", pairs: [["约300", "300"]] }), "一起改：「数」约300 → 300，1 格");
+  assert.equal(step({ v: 1, kind: "writings", field: "金额", trim: false, invisible: false, pairs: [["5", "五"]] }), "一起改：「金额」5 → 五，1 格");
+  assert.equal(step({ v: 1, kind: "dates", field: "日期", from: ["ymdSlash"], to: "ymdDash", pad: true, dropTime: false }), "一起改：日期写法混用，「日期」1 格");
+  assert.equal(step({ v: 1, kind: "replace", fields: null, find: "9", with: "9.0", whole: true, matchCase: true }, "replace"), "查找替换：9 → 9.0，2 列 2 格");
+  assert.equal(step({ v: 1, kind: "replace", fields: ["数"], find: "9", with: "", whole: true, matchCase: true }, "replace"), "查找替换：「数」9 → 空值，1 格");
+  assert.equal(step({ v: 1, kind: "standardize", fields: ["日期"], cleared: [] }, "standardize"), "统一写法：「日期」，1 格");
+  switchLanguage(page, "en");
+  assert.equal(step({ v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "" }] }), "Fix all: “金额” N/A → blank, 2 cells");
+  assert.equal(step({ v: 1, kind: "dates", field: "日期", from: ["ymdSlash"], to: "ymdDash", pad: true, dropTime: false }), "Fix all: Mixed date formats, “日期”, 1 cell");
+  assert.equal(step({ v: 1, kind: "standardize", fields: ["日期"], cleared: [] }, "standardize"), "Standardize: “日期”, 1 cell");
+  // A long text is cut in the line, whole in its title.
+  const long = "长".repeat(61);
+  page.evaluate(`applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "mapValues", field: "数", pairs: [["约300", ${JSON.stringify(long)}]] }))`);
+  page.evaluate("toggleDataChangeList(true)");
+  assert.deepEqual(v406Named(page).slice(0, 1).map(([, named, text]) => [...named, text]), [[`Fix all: “数” 约300 → ${long}, 1 cell`, `Fix all: “数” 约300 → ${long}, 1 cell`, `Fix all: “数” 约300 → ${"长".repeat(60)}…, 1 cell`]]);
+});
+
+test("v4.1.0 ⑨ (spec 5): a paste says the file rows it filled, one cell what it became; rows deleted say which (by their numbers, or which card's); without file rows the numbers alone", async () => {
+  const page = await v41hPage({ text: "编号,值,类\n1,a,x\n2,b,y\n2,b,y\n2,b,y\n5,e,z\n6,f,z\n7,g,w\n8,h,w\n9,i,v\n" });
+  v41hPaste(page, "X1\tY1\r\nX2\tY2\r\n");
+  const at = v403(page, "state.editSteps[0].cells.map((cell) => cell.index)");
+  assert.deepEqual([at[0], at.at(-1) - at[0]], [at[0], 1]);
+  assert.equal(v41jList(page)[0], `粘贴：第 ${at[0] + 2}–${at[0] + 3} 行，4 格`);
+  page.evaluate("undoTableStep()");
+  page.evaluate('applyTableStep({ kind: "cells", source: "paste", cells: [{ index: 4, field: "值", value: "新" }, { index: 4, field: "类", value: "新" }] })');
+  page.evaluate('applyTableStep({ kind: "cells", source: "paste", cells: [{ index: 5, field: "值", value: "单" }] })');
+  page.evaluate('applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "deleteRepeated" }))');
+  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [4, 5, 7] })');
+  page.evaluate('applyTableStep({ kind: "restoreRows", rows: [4, 5] })');
+  assert.deepEqual(v41jList(page), ["恢复 2 行（第 6–7 行）", "删除 3 行（第 6–7、9 行）", "删除多出来的 2 行（整行重复）", "粘贴：第 7 行「值」f → 单", "粘贴：第 6 行，2 格"]);
+  switchLanguage(page, "en");
+  assert.deepEqual(v41jList(page), ["Restored 2 rows (rows 6–7)", "Deleted 3 rows (rows 6–7, 9)", "Deleted 2 extra rows (duplicate rows)", "Paste: Row 7, “值”: f → 单", "Paste: row 6, 2 cells"]);
+  switchLanguage(page, "zh");
+  assert.deepEqual(v403(page, `[formatDataCardRowsDeleted("suspectedTotal", 5), formatDataPasteChange([null, 4], 6), formatDataPasteChange([1999, 2005], 1200), formatDataChange({ kind: "deleteRows", card: null, lines: [3, null] }, false)]`),
+    ["删除 5 行疑似合计", "粘贴：6 格", "粘贴：第 1,999–2,005 行，1,200 格", "删除 2 行"]);
+});
+
+test("v4.1.0 ⑨ (spec 5): the change list says where the last change of each cell and deleted row comes from; undone steps aside; a cell changed by hand after a tool is by hand; in both languages", async () => {
+  const page = await v410Page({ text: V41J_TABLE, name: "店.csv" });
+  const tool = (rule, source) => page.evaluate(`applyTableStep(buildRuleStepInput(${JSON.stringify(source)}, ${JSON.stringify(rule)}))`);
+  tool({ v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "" }] }, "batch");
+  tool({ v: 1, kind: "replace", fields: ["门店"], find: "南城店", with: "南店", whole: true, matchCase: true }, "replace");
+  tool({ v: 1, kind: "standardize", fields: ["门店"], cleared: [] }, "standardize");
+  tool({ v: 1, kind: "fillDown", field: "备注" }, "fill");
+  page.evaluate('applyTableStep({ kind: "cells", source: "paste", cells: [{ index: 6, field: "门店", value: "贴" }, { index: 7, field: "门店", value: "贴" }] })');
+  page.evaluate(v404Change([{ index: 7, field: "门店", value: "手" }, { index: 1, field: "金额", value: "20" }]));
+  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [9] }); applyTableStep({ kind: "dropField", field: "单号" })');
+  const want = [
+    [2, "门店", "统一写法"], [3, "金额", "手动"], [3, "备注", "填充"], [5, "金额", "一起改"], [5, "门店", "统一写法"], [6, "备注", "填充"],
+    [7, "门店", "查找替换"], [8, "门店", "粘贴"], [9, "门店", "手动"]
+  ].map(([line, field, source]) => [line, field, `改了这一格（${source}）`]);
+  assert.deepEqual(v41jHow(page), [...want, [11, "", "删除这一行（手动）"], ["—", "单号", "去掉这一列"]]);
+  // Back over the hand's and the paste: each cell's source is the step before's.
+  page.evaluate("undoTableStep(); undoTableStep(); undoTableStep()");
+  assert.deepEqual(v41jHow(page).filter(([line, field]) => [8, 9].includes(line) || (line === 3 && field === "金额")), [[3, "金额", "改了这一格（一起改）"], [8, "门店", "改了这一格（粘贴）"], [9, "门店", "改了这一格（粘贴）"]]);
+  page.evaluate("undoTableStep()");
+  assert.deepEqual(v41jHow(page).filter(([line]) => [8, 9].includes(line)), [[8, "门店", "改了这一格（查找替换）"]]);
+  switchLanguage(page, "en");
+  assert.deepEqual([...new Set(v41jHow(page).map(([, , how]) => how))].sort(), ["Cell changed (fill blanks)", "Cell changed (find and replace)", "Cell changed (fix all)", "Cell changed (standardize)"]);
+  assert.deepEqual(v403(page, "Object.values(EDIT_SOURCE_NAMES).map((item) => item[1])"), ["by hand", "paste", "fix all", "find and replace", "standardize", "fill blanks"]);
+});
+
+test("v4.1.0 ⑨ (spec 5): a row deleted from its card is said so in the change list, one deleted by hand after it was restored is by hand", async () => {
+  const page = await v410Page({ text: "编号,值\n1,a\n2,b\n2,b\n2,b\n5,e\n6,f\n" });
+  page.evaluate('applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "deleteRepeated" }))');
+  assert.deepEqual(v41jHow(page), [[4, "", "删除这一行（一起改）"], [5, "", "删除这一行（一起改）"]]);
+  page.evaluate('applyTableStep({ kind: "restoreRows", rows: [2] }); applyTableStep({ kind: "deleteRows", rows: [2] })');
+  assert.deepEqual(v41jHow(page), [[4, "", "删除这一行（手动）"], [5, "", "删除这一行（一起改）"]]);
+  // A row left out is no change of a tool: its words stay as they were.
+  page.evaluate('applyTableStep({ kind: "restoreRows", rows: [2, 3] }); setRowExclusion("duplicateRows", true)');
+  assert.deepEqual(v41jHow(page), [[4, "", "不计入分析（整行重复）"], [5, "", "不计入分析（整行重复）"]]);
+});
+
+test("v4.1.0 ⑨: 已处理 and the report say the steps and the cells when a step changed several places, not each cell; without one the words are as before; while changes wait, those of the last check", async () => {
+  const page = await v410Page({ text: V41J_TABLE, name: "店.csv" });
+  const handled = () => htmlText(page, "checkupHandled").split(" 查看改动")[0].split(" See the changes")[0];
+  const report = () => /<h2>(?:数据规模|Data size)<\/h2>\s*<p>([^<]*)<\/p>/.exec(page.evaluate("buildHtmlReport(buildReportData(), [])"))[1];
+  page.evaluate(v404Change([{ index: 0, field: "金额", value: "11" }]));
+  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [9] })');
+  assert.deepEqual([handled(), report()], ["在“数据”里改了 2 处 · 改了 1 格，删了 1 行", "在页面里改了 2 处（改了 1 格、删了 1 行），这份报告按改过的表写。"]);
+  assert.deepEqual(v403(page, "describeTableChanges()"), { count: 2, cells: 1, rows: 1, columns: 0 });
+  page.evaluate('applyTableStep(buildRuleStepInput("fill", { v: 1, kind: "fillDown", field: "备注" }))');
+  assert.deepEqual([handled(), report()], ["在“数据”里用 3 步改了 4 处 · 改了 3 格，删了 1 行", "在页面里用 3 步改了 4 处（改了 3 格、删了 1 行），这份报告按改过的表写。"]);
+  switchLanguage(page, "en");
+  assert.deepEqual([handled(), report()], ["4 changes in Data, in 3 steps · 3 cells changed, 1 row deleted", "4 changes were made in the page in 3 steps (3 cells changed, 1 row deleted); this report uses the changed table."]);
+  switchLanguage(page, "zh");
+  // The step undone is not counted; the words are those of before again.
+  page.evaluate("undoTableStep()");
+  assert.equal(handled(), "在“数据”里改了 2 处 · 改了 1 格，删了 1 行");
+  // Changes waiting: 已处理 is of the last check.
+  page.evaluate("shouldBatchEdits = () => true; redoTableStep()");
+  assert.deepEqual([page.evaluate("Boolean(state.recheckPending)"), v403(page, "describeCheckedTableChanges()"), v403(page, "describeTableChanges()")], [true, { count: 2, cells: 1, rows: 1, columns: 0 }, { count: 4, cells: 3, rows: 1, columns: 0, steps: 3 }]);
+  page.evaluate("recheckPendingChanges()");
+  assert.equal(handled(), "在“数据”里用 3 步改了 4 处 · 改了 3 格，删了 1 行");
+  // A fourth step undone: three steps in effect, four in the list.
+  page.evaluate("shouldBatchEdits = () => false");
+  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [8] }); undoTableStep()');
+  assert.deepEqual([page.evaluate("state.editSteps.length"), handled()], [4, "在“数据”里用 3 步改了 4 处 · 改了 3 格，删了 1 行"]);
+});
+
+// v4.1.0 ⑨ with v4.0.0 ⑦: a change that takes back the waiting ones ends the wait without a check. What the
+// page says of the steps and the changes is of now then, as after a check (which would change nothing).
+test("v4.1.0 ⑨ with v4.0.0 ⑦: waiting changes taken back end the wait; 已处理 says the steps of now, as the report", async () => {
+  const page = await v410Page({ text: V41J_TABLE, name: "店.csv" });
+  const { evaluate } = page;
+  const handled = () => (evaluate("dom.checkupHandled.innerHTML").match(/<b>(在“数据”里[^<]*)<\/b>/) || ["", ""])[1];
+  evaluate('applyTableStep({ kind: "deleteRows", rows: [2, 4] })');
+  assert.equal(handled(), "在“数据”里用 1 步改了 2 处 · 删了 2 行");
+  evaluate("shouldBatchEdits = () => true");
+  evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.equal(evaluate("countWaitingChanges()"), 1);
+  assert.equal(handled(), "在“数据”里用 1 步改了 2 处 · 删了 2 行", "while it waits: the last check's");
+  evaluate('applyTableStep({ kind: "restoreRows", rows: [0] })');
+  assert.equal(evaluate("state.recheckPending"), null);
+  assert.equal(handled(), "在“数据”里用 3 步改了 2 处 · 删了 2 行");
+  assert.ok(evaluate("buildHtmlReport(buildReportData())").includes("在页面里用 3 步改了 2 处"));
+});
+
+test("v4.1.0 ⑨ with v4.0.0 ⑦: the wait ends by itself after a language switch: the sidebar, the export page and 已处理 are of now", async () => {
+  const shown = "JSON.stringify(Object.entries(dom).filter(([, e]) => e && typeof e === 'object' && e.classList && 'innerHTML' in e).map(([k, e]) => [k, e.innerHTML, e.textContent, e.disabled, e.classList.contains('hidden')]))";
+  const endings = {
+    undo: "undoTableStep()",
+    "taken back by a step": 'applyTableStep({ kind: "restoreRows", rows: [0] }); applyTableStep({ kind: "cells", cells: [{ index: 1, field: state.fields[0], value: state.baseRows[1][state.fields[0]] }] })'
+  };
+  for (const [how, code] of Object.entries(endings)) {
+    const page = await v410Page({ text: V41J_TABLE, name: "店.csv" });
+    const { evaluate } = page;
+    evaluate('applyTableStep({ kind: "deleteRows", rows: [2, 4] })');
+    evaluate("shouldBatchEdits = () => true");
+    evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+    if (how !== "undo") evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: state.fields[0], value: "改了" }] })');
+    evaluate('setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
+    const live = how === "undo" ? "3" : "4";
+    assert.deepEqual([evaluate("dom.sidebarChangesValue.textContent"), evaluate("dom.changesExportCount.textContent")], [`${live} 处`, live], "the switch draws the changes of now");
+    evaluate(code);
+    assert.equal(evaluate("state.recheckPending"), null, how);
+    assert.equal(evaluate("dom.sidebarChangesValue.textContent"), "2 处", how);
+    assert.equal(evaluate("dom.changesExportCount.textContent"), "2", how);
+    assert.equal(evaluate("dom.dataChanges.textContent"), "改动 2 处 ›", how);
+    assert.ok(evaluate("dom.cleanedExportNote.textContent").startsWith("“数据”里改过的表：不含删掉的 2 行。"), how);
+    const before = evaluate(shown);
+    evaluate("recheckEditedTable(new Set(), new Set())");
+    assert.equal(before, evaluate(shown), `${how}: a check changes nothing on the page`);
+  }
+});
+
+test("v4.1.0 ⑨ with v4.0.0 ⑦: the sidebar's 改动 says the count of the 数据 bar while changes wait too; the rest of the sidebar waits for the check", async () => {
+  const page = await v410Page({ text: V41J_TABLE, name: "店.csv" });
+  const { evaluate } = page;
+  const line = () => [isHidden(page, "sidebarChangesRow"), evaluate("dom.sidebarChangesValue.textContent"), evaluate("dom.dataChanges.textContent")];
+  const fieldList = () => evaluate("dom.sidebarFieldList.innerHTML");
+  const before = fieldList();
+  evaluate("shouldBatchEdits = () => true");
+  assert.deepEqual(line(), [true, "", ""]);
+  // Every 金额 made words: waiting, the column is still read as it was.
+  evaluate('applyTableStep({ kind: "cells", cells: state.baseRows.map((row, index) => ({ index, field: "金额", value: "字" + index })) })');
+  const n = evaluate("state.baseRows.length");
+  assert.deepEqual([evaluate("Boolean(state.recheckPending)"), ...line()], [true, false, `${n} 处`, `改动 ${n} 处 ›`]);
+  assert.equal(fieldList(), before, "the columns in the sidebar stay as at the last check");
+  evaluate('applyTableStep({ kind: "deleteRows", rows: [0, 1] })');
+  assert.deepEqual(line(), [false, `${n + 2} 处`, `改动 ${n + 2} 处 ›`]);
+  evaluate("undoTableStep()");
+  assert.deepEqual(line(), [false, `${n} 处`, `改动 ${n} 处 ›`]);
+  evaluate("redoTableStep()");
+  assert.deepEqual(line(), [false, `${n + 2} 处`, `改动 ${n + 2} 处 ›`]);
+  evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual(line(), [false, String(n + 2), evaluate(`formatDataChangeCount(${n + 2})`)]);
+  evaluate('setInterfaceLanguage("zh")');
+  assert.equal(fieldList(), before);
+  evaluate("undoTableStep(); undoTableStep()");
+  assert.deepEqual([evaluate("state.recheckPending"), ...line()], [null, true, "", ""]);
+  evaluate("redoTableStep(); redoTableStep(); recheckPendingChanges()");
+  assert.deepEqual(line(), [false, `${n + 2} 处`, `改动 ${n + 2} 处 ›`]);
+  assert.notEqual(fieldList(), before, "the check draws the columns again");
 });

@@ -559,27 +559,58 @@ const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值"
 // The change list (spec 6.2): each changed cell, deleted row, row left out of the analysis and
 // removed column, by file row then column (a row's own lines first), the removed columns last. A
 // blank original or a cell changed to blank is “（空值）”, a formula error's “#N/A（公式错误）”; a row
-// without a file row is “—”.
+// without a file row is “—”. v4.1.0 ⑨ (spec 5): 怎么改的 of a cell or a deleted row says where its last change
+// comes from: 改了这一格（粘贴）, 删除这一行（一起改）; a column is always removed by hand, and a row left out is no step.
 // Lines of cells: [file row, field, original, changed to, how].
 function listEditChanges() {
+  const sources = findEditSources();
+  const how = (text, source) => L(`${text}（${Lpick(EDIT_SOURCE_NAMES[source])}）`, `${text} (${Lpick(EDIT_SOURCE_NAMES[source])})`);
   const column = new Map(state.fields.map((field, position) => [field, position]));
   const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? "—";
   const entries = [];
-  state.deletedRows.forEach((index) => entries.push([index, -2, [lineOf(index), "", "", "", L("删除这一行", "Row deleted")]]));
+  state.deletedRows.forEach((index) => entries.push([index, -2, [lineOf(index), "", "", "", how(L("删除这一行", "Row deleted"), sources.rows.get(index) || "typed")]]));
   const left = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
-  [["suspectedTotal", L("不计入分析（疑似合计）", "Excluded from analysis (possible total)")], ["duplicateRows", L("不计入分析（整行重复）", "Excluded from analysis (duplicate row)")]].forEach(([kind, how]) => {
-    left[kind].forEach((index) => { if (!state.deletedRows.has(index)) entries.push([index, -1, [lineOf(index), "", "", "", how]]); });
+  [["suspectedTotal", L("不计入分析（疑似合计）", "Excluded from analysis (possible total)")], ["duplicateRows", L("不计入分析（整行重复）", "Excluded from analysis (duplicate row)")]].forEach(([kind, words]) => {
+    left[kind].forEach((index) => { if (!state.deletedRows.has(index)) entries.push([index, -1, [lineOf(index), "", "", "", words]]); });
   });
   state.cellEdits.forEach((edits, index) => Object.keys(edits).forEach((field) => {
+    const source = sources.cells.get(index)?.get(field) || "typed";
     const { text, formulaError } = describeDataCellOriginal(index, field);
     const original = formulaError ? L(`${text}（公式错误）`, `${text} (formula error)`) : text || L("（空值）", "(Blank)");
-    entries.push([index, column.get(field), [lineOf(index), field, original, edits[field] || L("（空值）", "(Blank)"), L("改了这一格", "Cell changed")]]);
+    entries.push([index, column.get(field), [lineOf(index), field, original, edits[field] || L("（空值）", "(Blank)"), how(L("改了这一格", "Cell changed"), source)]]);
   }));
   state.fields.forEach((field, position) => {
     if (state.droppedFields.has(field)) entries.push([Infinity, position, ["—", field, "", "", L("去掉这一列", "Column removed")]]);
   });
   entries.sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1));
   return entries.map((entry) => entry[2]);
+}
+
+// The source of the last step in effect on each changed cell and deleted row, those changed by hand aside:
+// { cells: Map(index → Map(field → source)), rows: Map(index → source) }.
+function findEditSources() {
+  const cells = new Map();
+  const rows = new Map();
+  state.editSteps.slice(0, state.editPosition).forEach(({ kind, source, cells: changed, rows: touched }) => {
+    const typed = source === "typed";
+    if (kind === "cells") {
+      changed.forEach(({ index, field }) => {
+        let fields = cells.get(index);
+        if (typed) {
+          if (fields) fields.delete(field);
+          return;
+        }
+        if (!fields) {
+          fields = new Map();
+          cells.set(index, fields);
+        }
+        fields.set(field, source);
+      });
+    } else if (kind === "deleteRows") {
+      touched.forEach((index) => { if (typed) rows.delete(index); else rows.set(index, source); });
+    }
+  });
+  return { cells, rows };
 }
 
 // How many lines the change list has, for the export page.

@@ -323,6 +323,10 @@ function finishTableStep(touched, cause = null) {
     state.checkedSteps = listEffectiveStepIds();
     state.recheckPending = null;
     state.recheckRunning = null;
+    // v4.1.0 ⑨: no check comes, but the steps are others, and a language switch while the changes waited
+    // drew the numbers of then: 已处理 and the export page say those of now (the sidebar's 改动 goes with the bar).
+    renderCheckupHandled(state.checkupSummary);
+    updateExportButtons();
   }
   // The line over the table was about the last change checked.
   state.dataEditNotice = null;

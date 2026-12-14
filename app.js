@@ -963,11 +963,16 @@ function renderSidebar() {
   const confirmedCount = Object.values(state.placeholderConfirmations).reduce((sum, keys) => sum + keys.length, 0);
   dom.sidebarPlaceholderRow.classList.toggle("hidden", confirmedCount === 0);
   dom.sidebarPlaceholderValue.textContent = confirmedCount ? L(`${formatInteger(confirmedCount)} 处`, formatInteger(confirmedCount)) : "";
-  // ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar.
+  renderSidebarTableChanges();
+  renderSheetSwitches();
+}
+
+// ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar. v4.1.0 ⑨: drawn with that bar too, so the
+// two say the same while changes wait (the rest of the sidebar stays as at the last check).
+function renderSidebarTableChanges() {
   const changeCount = state.rows.length ? countTableChanges() : 0;
   dom.sidebarChangesRow.classList.toggle("hidden", changeCount === 0);
   dom.sidebarChangesValue.textContent = changeCount ? formatSidebarTableChanges(changeCount) : "";
-  renderSheetSwitches();
 }
 
 // ---- 换一个工作表 (v3.2.1) ----
@@ -3401,7 +3406,8 @@ function countTableChanges() {
   return describeTableChanges().count;
 }
 
-// ⑨: the changes by kind: { count, cells, rows, columns }.
+// ⑨: the changes by kind: { count, cells, rows, columns }. v4.1.0 ⑨: steps too, how many are in effect, only
+// when one of them changed several places (the cells are counted, never listed one by one).
 function describeTableChanges() {
   let cells = 0;
   state.cellEdits.forEach((edits) => {
@@ -3409,7 +3415,8 @@ function describeTableChanges() {
   });
   const rows = state.deletedRows.size;
   const columns = state.droppedFields.size;
-  return { count: cells + rows + columns, cells, rows, columns };
+  const many = state.editSteps.slice(0, state.editPosition).some((step) => (step.cells || step.rows || []).length > 1);
+  return { count: cells + rows + columns, cells, rows, columns, ...(many ? { steps: state.editPosition } : {}) };
 }
 
 // ⑨ with ⑦: the changes of the table the checks read: while changes wait, those of the last check (the
@@ -3427,22 +3434,55 @@ function renderDataEditBar() {
   const count = countTableChanges();
   dom.dataChanges.textContent = count ? formatDataChangeCount(count) : "";
   dom.dataChanges.classList.toggle("hidden", !count);
+  renderSidebarTableChanges();
   if (!count) toggleDataChangeList(false);
   else if (!dom.dataChangeList.classList.contains("hidden")) renderDataChangeList();
 }
 
 // A step as the list says it: one cell with what it showed before and after (the imported text when
-// the step has none), several cells by their number, rows by the first one's file row number, a column.
+// the step has none), several cells by their number, rows by their file row numbers, a column.
+// v4.1.0 ⑨ (spec 5): by the step's source. A paste: the rows it filled, one cell as above; a step with a rule
+// (一起改, the tools): its source, the kind of its card, the columns it changed (one: its name), what became
+// what when the rule is one writing, the cells; a card's rows deleted: which card's.
 function describeTableStep(step) {
   const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? null;
+  if (step.kind === "cells" && step.rule) {
+    const fields = new Set(step.cells.map((cell) => cell.field));
+    return { kind: "rule", source: step.source, card: describeRuleCard(step.rule), field: fields.size === 1 ? step.cells[0].field : null, columns: fields.size, change: describeRuleChange(step, fields.size), count: step.cells.length };
+  }
   if (step.kind === "cells") {
-    if (step.cells.length > 1) return { kind: "cells", count: step.cells.length };
+    if (step.cells.length > 1) {
+      if (step.source === "paste") return { kind: "paste", lines: [lineOf(step.cells[0].index), lineOf(step.cells[step.cells.length - 1].index)], count: step.cells.length };
+      return { kind: "cells", count: step.cells.length };
+    }
     const { index, field, before, after } = step.cells[0];
     const original = describeDataCellOriginal(index, field).text;
-    return { kind: "cell", line: lineOf(index), field, before: before === undefined ? original : before, after: after === undefined ? original : after };
+    return { kind: "cell", source: step.source, line: lineOf(index), field, before: before === undefined ? original : before, after: after === undefined ? original : after };
   }
-  if (step.kind === "deleteRows" || step.kind === "restoreRows") return { kind: step.kind, line: lineOf(step.rows[0]), count: step.rows.length };
+  if (step.kind === "deleteRows" || step.kind === "restoreRows") return { kind: step.kind, card: step.rule ? describeRuleCard(step.rule) : null, lines: step.rows.map(lineOf) };
   return { kind: step.kind, field: step.field };
+}
+
+// The kind of the card a rule of 一起改 comes from (its rules are all of one card), or null (a tool's).
+const RULE_CARD_KINDS = Object.freeze({ placeholder: "placeholder", formulaError: "formulaError", mapValues: "conversion", writings: "lookAlike", dates: "dateStyle", deleteRepeated: "duplicateRows", deleteTotals: "suspectedTotal" });
+function describeRuleCard(rule) {
+  return RULE_CARD_KINDS[rule.kind === "list" ? rule.rules[0].kind : rule.kind] || null;
+}
+
+// What became what, when the rule says it once: 查找替换's two texts, or one writing of one column in 一起改
+// (a writing read as blank as its first cell has it). { before, after, part (the text only a part of the cell) } or null.
+function describeRuleChange(step, columns) {
+  const rule = step.rule.kind === "list" && step.rule.rules.length === 1 ? step.rule.rules[0] : step.rule;
+  if (rule.kind === "replace") return { before: rule.find, after: rule.with, part: !rule.whole };
+  if (columns !== 1) return null;
+  if (rule.kind === "placeholder" && rule.keys.length === 1) {
+    const { index, field, before } = step.cells[0];
+    return { before: before === undefined ? describeDataCellOriginal(index, field).text : before, after: rule.keys[0].to, part: false };
+  }
+  if (rule.kind === "formulaError" && rule.errors.length === 1) return { before: rule.errors[0].error, after: rule.errors[0].to, part: false };
+  if (rule.kind === "mapValues" && rule.pairs.length === 1) return { before: rule.pairs[0][0], after: rule.pairs[0][1], part: false };
+  if (rule.kind === "writings" && rule.pairs.length === 1 && !rule.trim && !rule.invisible) return { before: rule.pairs[0][0], after: rule.pairs[0][1], part: false };
+  return null;
 }
 
 // The list, newest first; an undone step gray with （已撤销）. Each line is a button that shows its

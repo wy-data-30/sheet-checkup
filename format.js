@@ -862,25 +862,77 @@ function formatDataChangeText(text, full = false) {
   return !full && chars.length > 60 ? `${chars.slice(0, 60).join("")}…` : chars.join("");
 }
 
-// One step of the list of the changes. change: { kind, line, field, before, after, count } from
-// describeTableStep(): one cell “第 24 行「金额」约300 → 300”, several “改了 100 格”, rows “删除第 28 行” /
-// “删除 3 行”, “恢复第 28 行”, a column “去掉「备注」” / “恢复「备注」”. undone: “（已撤销）” after it.
-function formatDataChange({ kind, line, field, before, after, count }, undone, full = false) {
+// v4.1.0 ⑨ (spec 5): where a change comes from, in the list of the changes (its tool's name) and in the change
+// list's 怎么改的.
+const EDIT_SOURCE_NAMES = Object.freeze({
+  typed: Lp("手动", "by hand"),
+  paste: Lp("粘贴", "paste"),
+  batch: Lp("一起改", "fix all"),
+  replace: Lp("查找替换", "find and replace"),
+  standardize: Lp("统一写法", "standardize"),
+  fill: Lp("填充", "fill blanks")
+});
+
+// A step with a rule: 一起改：「金额」N/A → 空值，9 格 / 一起改：像是空值的写法，3 列 12 格 / 查找替换：「门店」东城店␣ →
+// 东城店，15 格 / 统一写法：3 列，312 格 / 空格用上面一格填上：「部门」，12 格. The texts with their spaces shown.
+function formatDataRuleChange({ source, card, field, columns, change, count }, full) {
+  const cells = L(`${formatInteger(count)} 格`, enCount(count, "cell", "cells"));
+  const named = field === null ? L(`${formatInteger(columns)} 列`, enCount(columns, "column", "columns")) : L(`「${field}」`, `“${field}”`);
+  if (source === "standardize") return L(`统一写法：${named}，${cells}`, `Standardize: ${named}, ${cells}`);
+  if (source === "fill") return L(`空格用上面一格填上：${named}，${cells}`, `Fill blanks from the cell above: ${named}, ${cells}`);
+  const name = source === "replace" ? L("查找替换：", "Find and replace: ") : L("一起改：", "Fix all: ");
+  if (change) {
+    const was = formatDataChangeText(formatVisibleText(change.before), full);
+    const now = change.after !== "" ? formatDataChangeText(formatVisibleText(change.after), full) : change.part ? L("（删掉）", "(removed)") : L("空值", "blank");
+    return field === null
+      ? L(`${name}${was} → ${now}，${named} ${cells}`, `${name}${was} → ${now}, ${named}, ${cells}`)
+      : L(`${name}${named}${was} → ${now}，${cells}`, `${name}${named} ${was} → ${now}, ${cells}`);
+  }
+  const kind = Lpick(CHECKUP_KIND_NAMES[card]);
+  return L(`${name}${kind}，${named}${field === null ? " " : ""}${cells}`, `${name}${kind}, ${named}, ${cells}`);
+}
+
+// A card's rows deleted: 删除多出来的 12 行（整行重复） / 删除 5 行疑似合计.
+function formatDataCardRowsDeleted(card, count) {
+  return card === "duplicateRows"
+    ? L(`删除多出来的 ${formatInteger(count)} 行（整行重复）`, `Deleted ${enCount(count, "extra row", "extra rows")} (duplicate rows)`)
+    : L(`删除 ${formatInteger(count)} 行疑似合计`, `Deleted ${enCount(count, "possible total row", "possible total rows")}`);
+}
+
+// 粘贴：第 24–26 行，6 格; without file rows, the cells alone.
+function formatDataPasteChange([from, to], count) {
+  const cells = L(`${formatInteger(count)} 格`, enCount(count, "cell", "cells"));
+  if (from === null || to === null) return L(`粘贴：${cells}`, `Paste: ${cells}`);
+  return from === to
+    ? L(`粘贴：第 ${formatInteger(from)} 行，${cells}`, `Paste: row ${formatInteger(from)}, ${cells}`)
+    : L(`粘贴：第 ${formatInteger(from)}–${formatInteger(to)} 行，${cells}`, `Paste: rows ${formatInteger(from)}–${formatInteger(to)}, ${cells}`);
+}
+
+// One step of the list of the changes. change: from describeTableStep(): one cell “第 24 行「金额」约300 → 300”
+// (pasted: “粘贴：…” before it), several “改了 100 格”, rows “删除第 28 行” / “删除 3 行（第 7–9 行）”, “恢复第 28 行”,
+// a column “去掉「备注」” / “恢复「备注」”, the rest as above. undone: “（已撤销）” after it.
+function formatDataChange({ kind, source, line, field, before, after, count, lines, card, columns, change }, undone, full = false) {
   let text;
-  if (kind === "cell") {
+  if (kind === "rule") {
+    text = formatDataRuleChange({ source, card, field, columns, change, count }, full);
+  } else if (kind === "paste") {
+    text = formatDataPasteChange(lines, count);
+  } else if (kind === "cell") {
     const was = formatDataChangeText(before, full);
     const now = formatDataChangeText(after, full);
     text = L(
       `${line === null ? "没有行号的一行" : `第 ${line} 行`}「${field}」${was} → ${now}`,
       `${line === null ? "A row without a number" : `Row ${line}`}, “${field}”: ${was} → ${now}`
     );
+    if (source === "paste") text = L(`粘贴：${text}`, `Paste: ${text}`);
   } else if (kind === "cells") {
     text = L(`改了 ${formatInteger(count)} 格`, `Changed ${enCount(count, "cell", "cells")}`);
   } else if (kind === "deleteRows" || kind === "restoreRows") {
     const deleting = kind === "deleteRows";
-    text = count > 1
-      ? L(`${deleting ? "删除" : "恢复"} ${formatInteger(count)} 行`, `${deleting ? "Deleted" : "Restored"} ${enCount(count, "row", "rows")}`)
-      : L(`${deleting ? "删除" : "恢复"}${line === null ? "没有行号的一行" : `第 ${line} 行`}`, `${deleting ? "Deleted" : "Restored"} ${line === null ? "a row without a number" : `row ${line}`}`);
+    const ranges = lines.length > 1 && !card ? formatDataRowRanges(lines) : "";
+    if (card) text = formatDataCardRowsDeleted(card, lines.length);
+    else if (lines.length > 1) text = L(`${deleting ? "删除" : "恢复"} ${formatInteger(lines.length)} 行${ranges ? `（${ranges}）` : ""}`, `${deleting ? "Deleted" : "Restored"} ${enCount(lines.length, "row", "rows")}${ranges ? ` (${ranges})` : ""}`);
+    else text = L(`${deleting ? "删除" : "恢复"}${lines[0] === null ? "没有行号的一行" : `第 ${lines[0]} 行`}`, `${deleting ? "Deleted" : "Restored"} ${lines[0] === null ? "a row without a number" : `row ${lines[0]}`}`);
   } else {
     text = L(`${kind === "dropField" ? "去掉" : "恢复"}「${field}」`, `${kind === "dropField" ? "Removed" : "Restored"} “${field}”`);
   }
@@ -1383,20 +1435,23 @@ function formatTableChangeParts({ cells, rows, columns }, separator) {
   ].filter(Boolean).join(separator);
 }
 
-// 已处理's first line: "在“数据”里改了 2 处 · 改了 1 格，删了 1 行".
+// 已处理's first line: "在“数据”里改了 2 处 · 改了 1 格，删了 1 行"; with a step of several places (changes.steps)
+// "在“数据”里用 3 步改了 312 处 · …".
 function formatCheckupTableChanges(changes) {
+  const steps = changes.steps || 0;
   return L(
-    `在“数据”里改了 ${formatInteger(changes.count)} 处 · ${formatTableChangeParts(changes, "，")}`,
-    `${enCount(changes.count, "change", "changes")} in Data · ${formatTableChangeParts(changes, ", ")}`
+    `在“数据”里${steps ? `用 ${formatInteger(steps)} 步` : ""}改了 ${formatInteger(changes.count)} 处 · ${formatTableChangeParts(changes, "，")}`,
+    `${enCount(changes.count, "change", "changes")} in Data${steps ? `, in ${enCount(steps, "step", "steps")}` : ""} · ${formatTableChangeParts(changes, ", ")}`
   );
 }
 const CHECKUP_SEE_CHANGES = Lp("查看改动", "See the changes");
 
-// The report's overview: "在页面里改了 2 处（改了 1 格、删了 1 行），这份报告按改过的表写。"
+// The report's overview: "在页面里改了 2 处（改了 1 格、删了 1 行），这份报告按改过的表写。"; changes.steps as above.
 function formatReportTableChanges(changes) {
+  const steps = changes.steps || 0;
   return L(
-    `在页面里改了 ${formatInteger(changes.count)} 处（${formatTableChangeParts(changes, "、")}），这份报告按改过的表写。`,
-    `${enCount(changes.count, "change was", "changes were")} made in the page (${formatTableChangeParts(changes, ", ")}); this report uses the changed table.`
+    `在页面里${steps ? `用 ${formatInteger(steps)} 步` : ""}改了 ${formatInteger(changes.count)} 处（${formatTableChangeParts(changes, "、")}），这份报告按改过的表写。`,
+    `${enCount(changes.count, "change was", "changes were")} made in the page${steps ? ` in ${enCount(steps, "step", "steps")}` : ""} (${formatTableChangeParts(changes, ", ")}); this report uses the changed table.`
   );
 }
 
