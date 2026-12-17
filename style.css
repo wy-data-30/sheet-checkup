@@ -316,16 +316,22 @@ html[data-lang-pending] body {
 }
 
 /* v3.0.0 upload page: one column of title, upload card, status and sample rows. An error
-   moves between the title and the card; loading text stays below the card. */
+   moves between the title and the card; loading text stays below the card. v4.1.1: 1200 px wide with
+   its side padding (the footer too), every part as wide as the page. */
 body:not(.has-results) .app-shell {
   display: flex;
   flex-direction: column;
+  padding-top: 36px;
+  padding-bottom: 40px;
+}
+
+body:not(.has-results) .app-shell,
+body:not(.has-results) .app-footer {
+  width: min(1200px, 100%);
 }
 
 body:not(.has-results) .app-shell > * {
-  width: min(760px, 100%);
-  margin-right: auto;
-  margin-left: auto;
+  width: 100%;
 }
 
 body:not(.has-results) .upload-hero {
@@ -355,11 +361,19 @@ body.has-results .sample-preview {
 }
 
 .upload-hero {
-  margin: 24px 0;
+  margin: 0 0 24px;
+}
+
+/* The sentence sits beside the title on its baseline, and under it when there is no room. */
+.hero-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 24px;
 }
 
 .upload-hero h1 {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: clamp(28px, 4vw, 40px);
   font-weight: 700;
   line-height: 1.2;
@@ -407,18 +421,20 @@ body.has-results .sample-preview {
   margin-top: 8px;
 }
 
-.upload-panel {
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-card);
-  background: var(--panel);
-}
-
+/* v4.1.1: the dashed border is the card's own (no box in a box). */
 .upload-panel {
   display: flex;
   min-width: 0;
-  padding: 30px;
+  min-height: 248px;
+  padding: 24px 20px;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 14px;
+  border: 1.5px dashed rgba(28, 28, 30, 0.26);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  text-align: center;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
@@ -427,21 +443,47 @@ body.has-results .sample-preview {
   background: var(--primary-soft);
 }
 
-.upload-drop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 28px 16px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius);
-  text-align: center;
+.upload-panel h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
-.upload-drop h2 {
-  margin: 4px 0 0;
-  font-size: 17px;
-  font-weight: 700;
+.upload-panel .file-button {
+  min-height: 44px;
+  padding: 0 30px;
+  font-size: 15px;
+}
+
+/* Three titles, one shown: with a mouse, on a touch screen, and while a file is dragged over the page. */
+.say-touch,
+.say-drop,
+.upload-panel.dragging .say-mouse {
+  display: none;
+}
+
+.upload-panel.dragging .say-drop {
+  display: inline;
+}
+
+/* By the pointer, not the width: a narrow window on a computer can still take a dropped file. */
+@media (hover: none) and (pointer: coarse) {
+  .say-mouse {
+    display: none;
+  }
+
+  .say-touch {
+    display: inline;
+  }
+
+  .upload-panel.dragging .say-touch {
+    display: none;
+  }
+
+  .upload-panel:not(.dragging) {
+    border: 1px solid var(--card-border);
+  }
 }
 
 .upload-limits {
@@ -450,26 +492,18 @@ body.has-results .sample-preview {
   font-size: 13px;
 }
 
-.upload-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 8px;
-}
-
 .upload-icon {
-  display: grid;
-  flex: 0 0 auto;
-  width: 48px;
-  height: 48px;
-  place-items: center;
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 40px;
   color: var(--primary);
 }
 
 .upload-icon svg {
-  width: 31px;
-  height: 31px;
+  display: block;
+  width: 40px;
+  height: 40px;
 }
 
 #csvFile {
@@ -581,79 +615,81 @@ body.is-loading .file-button {
   outline-offset: 2px;
 }
 
-.encoding-control {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-  min-height: 34px;
-  padding: 0 4px 0 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: #fff;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.encoding-control select {
-  width: 100%;
-  min-height: 28px;
-  border: 0;
-  background-color: var(--panel-subtle);
-}
-
+/* v4.1.1: what can be opened and the CSV encoding on one line at the foot of the card. */
 .upload-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin-top: 16px;
+  justify-content: center;
+  gap: 0 12px;
   color: var(--text-secondary);
   font-size: 13px;
 }
 
-.upload-encoding-hint {
-  flex: 1 1 auto;
-  margin: 0;
+.encoding-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-strong);
 }
 
-.upload-footer p {
-  margin-bottom: 0;
-}
-
-.upload-footer a {
-  flex: 0 0 auto;
-  color: var(--primary);
+.encoding-control select {
+  width: auto;
+  min-height: 28px;
+  padding: 0 20px 0 4px;
+  border: 0;
+  border-radius: 6px;
+  appearance: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m6 8 4 4 4-4' fill='none' stroke='%23636366' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6'/%3E%3C/svg%3E") right 2px center / 16px no-repeat;
+  color: var(--text);
+  font-size: 13px;
   font-weight: 600;
-  text-decoration: none;
 }
 
-.upload-footer a:hover {
-  text-decoration: underline;
+.encoding-control select:hover {
+  background-color: var(--fill);
 }
 
 .sample-preview {
-  margin-top: 28px;
+  margin-top: 22px;
 }
 
 .sample-preview-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin-bottom: 10px;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
 }
 
 .sample-preview-heading h2 {
   margin: 0;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
-.sample-preview-note {
-  color: var(--text-secondary);
+.sample-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-left: auto;
+}
+
+.sample-actions a {
+  color: var(--primary);
   font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sample-actions a:hover {
+  text-decoration: underline;
+}
+
+.sample-preview-table td {
+  white-space: nowrap;
 }
 
 .sample-preview-table td.mark {
@@ -693,6 +729,30 @@ body.is-loading .file-button {
 
 .visible-space {
   color: var(--text-secondary);
+}
+
+/* v4.1.1: where ten columns do not fit, 品类, 产品 and 数量 go first, so the two columns that say what is
+   found and what it can become stay in view. */
+@media (max-width: 1140px) {
+  .sample-preview-table {
+    min-width: 0;
+  }
+
+  .sample-preview-table .col-extra {
+    display: none;
+  }
+
+  .sample-preview-table td.mark-note,
+  .sample-preview-table td.sample-fix {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 760px) {
+  .encoding-control {
+    padding-left: 0;
+    border-left: 0;
+  }
 }
 
 .status-panel {
@@ -4933,16 +4993,54 @@ select:focus-visible,
     max-height: none;
   }
 
-  .upload-panel {
-    padding: 18px;
+  body:not(.has-results) .app-shell {
+    padding-top: 20px;
+    padding-bottom: 32px;
+  }
+
+  .upload-hero {
+    margin-bottom: 16px;
+  }
+
+  .hero-line {
+    gap: 6px;
   }
 
   .product-description {
     font-size: 13px;
   }
 
-  .upload-buttons > * {
-    flex: 1 1 100%;
+  .upload-panel {
+    min-height: 0;
+    padding: 22px 18px 10px;
+    gap: 12px;
+  }
+
+  .upload-panel .file-button {
+    align-self: stretch;
+  }
+
+  .upload-footer {
+    flex-direction: column;
+  }
+
+  .sample-preview {
+    margin-top: 24px;
+  }
+
+  .sample-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .sample-actions button {
+    flex: 1 1 auto;
+    order: -1;
+  }
+
+  .sample-actions a {
+    display: inline-flex;
+    align-items: center;
     min-height: 44px;
   }
 
@@ -4958,26 +5056,42 @@ select:focus-visible,
     min-width: 0;
   }
 
+  /* A row in two lines: the cells, then what is found and what it can become. */
   .sample-preview-table tr {
     display: grid;
-    grid-template-columns: 2.6em minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1fr);
+    grid-template-columns: 2.3em minmax(0, 1.15fr) minmax(0, 1.35fr) minmax(0, 1.2fr) minmax(0, 1fr);
     border-bottom: 1px solid var(--border);
   }
 
   .sample-preview-table :is(td, th) {
     overflow: hidden;
-    padding: 10px 6px;
+    height: auto;
+    padding: 8px 6px;
     border-bottom: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .sample-preview-table td.mark-note,
-  .sample-preview-table td.sample-fix,
   .sample-preview-table th:nth-last-child(-n + 2) {
-    grid-column: 1 / -1;
-    padding-top: 0;
+    display: none;
+  }
+
+  .sample-preview-table td.mark-note,
+  .sample-preview-table td.sample-fix {
+    padding: 5px 6px 11px;
     white-space: normal;
+  }
+
+  .sample-preview-table td.mark-note {
+    grid-column: 2 / 4;
+  }
+
+  .sample-preview-table td.sample-fix {
+    grid-column: 4 / -1;
+  }
+
+  .sample-preview-table td.sample-fix:not(:empty)::before {
+    content: "→ ";
   }
 
   .sample-preview-table td.mark-note:empty,

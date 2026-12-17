@@ -101,8 +101,10 @@
 
   <main id="mainContent" class="app-shell">
     <div class="upload-hero">
-      <h1 id="heroTitle" data-i18n="hero.title">把表格整理干净</h1>
-      <p class="product-description" data-i18n="hero.description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</p>
+      <div class="hero-line">
+        <h1 id="heroTitle" data-i18n="hero.title">把表格整理干净</h1>
+        <p class="product-description"><span class="say-mouse" data-i18n="hero.description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch" data-i18n="hero.descriptionTouch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>
+      </div>
       <div class="return-row">
         <button id="returnToAnalysis" class="secondary-button return-to-analysis hidden" type="button"></button>
         <button id="uploadSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="uploadSheetPanel"><span data-i18n="sheetSwitch.toggle">换一个工作表</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></button>
@@ -116,27 +118,17 @@
 
     <div class="workspace-intro">
       <section id="dropZone" class="upload-panel" aria-labelledby="uploadTitle">
-        <div class="upload-drop">
-          <span class="upload-icon" aria-hidden="true">
-            <svg viewBox="0 0 48 48">
-              <path d="M14 7h15l8 8v26H14a4 4 0 0 1-4-4V11a4 4 0 0 1 4-4Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/>
-              <path d="M29 7v8h8M18 30l6-6 6 6M24 24v11" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-            </svg>
-          </span>
-          <h2 id="uploadTitle" data-i18n="upload.title">把文件拖到这里</h2>
-          <p class="upload-limits" data-i18n="upload.limits">CSV、XLSX、XLS，单文件最大 25 MB，最多 100,000 行、200 列</p>
-          <div class="upload-buttons">
-            <input id="csvFile" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
-            <label class="file-button" for="csvFile" data-i18n="upload.choose">
-              选择数据文件
-            </label>
-            <button id="loadSample" class="secondary-button" type="button" data-i18n="upload.sample">
-              使用示例数据
-            </button>
-          </div>
-        </div>
-
+        <span class="upload-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48">
+            <path d="M14 7h15l8 8v26H14a4 4 0 0 1-4-4V11a4 4 0 0 1 4-4Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/>
+            <path d="M29 7v8h8M18 30l6-6 6 6M24 24v11" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+          </svg>
+        </span>
+        <h2 id="uploadTitle"><span class="say-mouse" data-i18n="upload.title">把文件拖进来</span><span class="say-touch" data-i18n="upload.titleTouch">打开一份表格</span><span class="say-drop" data-i18n="upload.drop">松手就打开</span></h2>
+        <input id="csvFile" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
+        <label class="file-button" for="csvFile" data-i18n="upload.choose">选择数据文件</label>
         <div class="upload-footer">
+          <p class="upload-limits" data-i18n="upload.limits">CSV、XLSX、XLS，最大 25 MB，最多 100,000 行、200 列</p>
           <label class="encoding-control" for="fileEncoding">
             <span data-i18n="upload.encoding">CSV 文件编码</span>
             <select id="fileEncoding">
@@ -146,8 +138,6 @@
               <option value="gb18030">GB18030</option>
             </select>
           </label>
-          <p class="upload-encoding-hint" data-i18n="upload.encodingHint">不确定时保持“自动识别”即可</p>
-          <a href="examples/sample-orders.csv" download data-i18n="upload.download" data-i18n-attr="href=upload.downloadHref">下载示例 CSV</a>
         </div>
       </section>
     </div>
@@ -178,18 +168,21 @@
     <section class="sample-preview" aria-labelledby="samplePreviewTitle">
       <div class="sample-preview-heading">
         <h2 id="samplePreviewTitle" data-i18n="sample.title">会帮你查出来，也能一起改掉</h2>
-        <span class="sample-preview-note" data-i18n="sample.note">示例数据里的几行</span>
+        <div class="sample-actions">
+          <a href="examples/sample-orders.csv" download data-i18n="upload.download" data-i18n-attr="href=upload.downloadHref">下载示例 CSV</a>
+          <button id="loadSample" class="secondary-button" type="button" data-i18n="upload.sample">使用示例数据</button>
+        </div>
       </div>
       <div class="table-wrap" tabindex="0" aria-label="示例数据里的几行，可横向滚动" data-i18n-attr="aria-label=sample.tableWrap">
         <table class="sample-preview-table" aria-label="示例数据里的几行" data-i18n-attr="aria-label=sample.note">
-          <thead><tr><th data-i18n="sample.row">行</th><th data-i18n="sample.orderId">订单编号</th><th data-i18n="sample.orderDate">下单日期</th><th data-i18n="sample.region">地区</th><th data-i18n="sample.amount">金额</th><th data-i18n="sample.flagged">会标出来</th><th data-i18n="sample.fixedTo">可以改成</th></tr></thead>
+          <thead><tr><th data-i18n="sample.row">行</th><th data-i18n="sample.orderId">订单编号</th><th data-i18n="sample.orderDate">下单日期</th><th data-i18n="sample.region">地区</th><th class="col-extra" data-i18n="sample.category">品类</th><th class="col-extra" data-i18n="sample.product">产品</th><th class="col-extra" data-i18n="sample.quantity">数量</th><th data-i18n="sample.amount">金额</th><th data-i18n="sample.flagged">查出来的问题</th><th data-i18n="sample.fixedTo">可以改成</th></tr></thead>
           <tbody>
-            <tr><td>10</td><td>SO-1008</td><td>2025-02-11</td><td class="mark mark-look-alike" data-i18n="sample.south">华南<span class="visible-space" aria-hidden="true">␣</span></td><td>1800</td><td class="mark-note mark-look-alike" data-i18n="sample.noteSpace">后面多了一个空格</td><td class="sample-fix" data-i18n="sample.fixSouth">华南</td></tr>
-            <tr><td>12</td><td>SO-1010</td><td class="mark mark-date" data-i18n="sample.otherDate">2025/2/18</td><td data-i18n="sample.southwest">西南</td><td>3120</td><td class="mark-note mark-date" data-i18n="sample.noteDate">日期写法和别的行不一样</td><td class="sample-fix" data-i18n="sample.fixDate">2025-02-18</td></tr>
-            <tr><td>20</td><td class="mark mark-duplicate">SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td>3900</td><td class="mark-note"></td><td class="sample-fix"></td></tr>
-            <tr><td>21</td><td class="mark mark-duplicate">SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td>3900</td><td class="mark-note mark-duplicate" data-i18n="sample.noteDuplicate">和上一行完全相同</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
-            <tr><td>29</td><td>SO-1026</td><td>2025-05-09</td><td data-i18n="sample.northwest">西北</td><td class="mark mark-placeholder">N/A</td><td class="mark-note mark-placeholder" data-i18n="sample.notePlaceholder">像是空值的写法，认不出是数字</td><td class="sample-fix" data-i18n="sample.fixBlank">（空值）或填上金额</td></tr>
-            <tr><td>44</td><td class="mark mark-total" data-i18n="sample.total">合计</td><td></td><td></td><td>123440</td><td class="mark-note mark-total" data-i18n="sample.noteTotal">合计行混在数据里</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
+            <tr><td>10</td><td>SO-1008</td><td>2025-02-11</td><td class="mark mark-look-alike" data-i18n="sample.south">华南<span class="visible-space" aria-hidden="true">␣</span></td><td class="col-extra" data-i18n="sample.electronics">电子产品</td><td class="col-extra" data-i18n="sample.keyboard">键盘</td><td class="col-extra">10</td><td>1800</td><td class="mark-note mark-look-alike" data-i18n="sample.noteSpace">后面多了一个空格</td><td class="sample-fix" data-i18n="sample.fixSouth">华南</td></tr>
+            <tr><td>12</td><td>SO-1010</td><td class="mark mark-date" data-i18n="sample.otherDate">2025/2/18</td><td data-i18n="sample.southwest">西南</td><td class="col-extra" data-i18n="sample.electronics">电子产品</td><td class="col-extra" data-i18n="sample.headphones">耳机</td><td class="col-extra">12</td><td>3120</td><td class="mark-note mark-date" data-i18n="sample.noteDate">日期写法不一样</td><td class="sample-fix" data-i18n="sample.fixDate">2025-02-18</td></tr>
+            <tr><td>20</td><td>SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td class="col-extra" data-i18n="sample.furniture">家具</td><td class="col-extra" data-i18n="sample.desk">书桌</td><td class="col-extra">3</td><td>3900</td><td class="mark-note"></td><td class="sample-fix"></td></tr>
+            <tr><td>21</td><td class="mark mark-duplicate">SO-1018</td><td class="mark mark-duplicate">2025-03-28</td><td class="mark mark-duplicate" data-i18n="sample.south">华南</td><td class="col-extra mark mark-duplicate" data-i18n="sample.furniture">家具</td><td class="col-extra mark mark-duplicate" data-i18n="sample.desk">书桌</td><td class="col-extra mark mark-duplicate">3</td><td class="mark mark-duplicate">3900</td><td class="mark-note mark-duplicate" data-i18n="sample.noteDuplicate">和上一行完全相同</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
+            <tr><td>29</td><td>SO-1026</td><td>2025-05-09</td><td data-i18n="sample.northwest">西北</td><td class="col-extra" data-i18n="sample.electronics">电子产品</td><td class="col-extra" data-i18n="sample.headphones">耳机</td><td class="col-extra">6</td><td class="mark mark-placeholder">N/A</td><td class="mark-note mark-placeholder" data-i18n="sample.notePlaceholder">像是空值</td><td class="sample-fix" data-i18n="sample.fixBlank">（空值）或填上金额</td></tr>
+            <tr><td>44</td><td class="mark mark-total" data-i18n="sample.total">合计</td><td class="mark mark-total"></td><td class="mark mark-total"></td><td class="col-extra mark mark-total"></td><td class="col-extra mark mark-total"></td><td class="col-extra mark mark-total">800</td><td class="mark mark-total">123440</td><td class="mark-note mark-total" data-i18n="sample.noteTotal">合计行混在数据里</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
           </tbody>
         </table>
       </div>

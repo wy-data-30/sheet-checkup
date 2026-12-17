@@ -7325,9 +7325,10 @@ test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 
   assert.doesNotMatch(header, /数据仅在浏览器本地处理/);
   const exportStart = html.indexOf('<section id="exportSection"');
   const outsideExport = html.slice(0, exportStart) + html.slice(html.indexOf("<footer", exportStart));
-  assert.doesNotMatch(outsideExport.replace(/<p class="(?:sidebar-privacy|product-description)">[^<]*<\/p>/g, ""), /不会上传|不会离开|仅在浏览器本地|本地处理/);
-  assert.deepEqual(outsideExport.match(/<p class="[^"]+">[^<]*(?:不会上传|不会离开)[^<]*<\/p>/g),
-    ['<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。</p>', '<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</p>']);
+  assert.doesNotMatch(outsideExport.replace(/<p class="sidebar-privacy">[^<]*<\/p>|<p class="product-description">(?:<span[^>]*>[^<]*<\/span>)+<\/p>/g, ""), /不会上传|不会离开|仅在浏览器本地|本地处理/);
+  assert.deepEqual(outsideExport.match(/<p class="[^"]+">[^<]*(?:不会上传|不会离开)[^<]*<\/p>/g), ['<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。</p>']);
+  // v4.1.1: under the upload title, 这台电脑 with a mouse and 这台设备 on a touch screen (style.css shows one).
+  assert.ok(outsideExport.includes('<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>'));
   assert.doesNotMatch(html, /class="header-cta"|上传文件<\/a>|上传新文件/);
   assert.doesNotMatch(html, /class="section-label"/);
   assert.doesNotMatch(html, /class="report-header"|class="results-nav"/);
@@ -7687,36 +7688,37 @@ test("v3.0.0 upload page: the new title, the drop area and the encoding line; th
   const hero = html.slice(html.indexOf('<div class="upload-hero">'), html.indexOf('<div id="statusNote"'));
   assertInOrder(hero, [
     '<h1 id="heroTitle">把表格整理干净</h1>',
-    '<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</p>',
+    '<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>',
     '<button id="returnToAnalysis" class="secondary-button return-to-analysis hidden" type="button"></button>',
     '<section id="dropZone" class="upload-panel" aria-labelledby="uploadTitle">',
-    '<h2 id="uploadTitle">把文件拖到这里</h2>',
-    '<p class="upload-limits">CSV、XLSX、XLS，单文件最大 25 MB，最多 100,000 行、200 列</p>',
+    '<h2 id="uploadTitle"><span class="say-mouse">把文件拖进来</span><span class="say-touch">打开一份表格</span><span class="say-drop">松手就打开</span></h2>',
     '<input id="csvFile" type="file"',
     '<label class="file-button" for="csvFile">',
     "选择数据文件",
-    '<button id="loadSample" class="secondary-button" type="button">',
-    "使用示例数据",
+    '<div class="upload-footer">',
+    '<p class="upload-limits">CSV、XLSX、XLS，最大 25 MB，最多 100,000 行、200 列</p>',
     '<label class="encoding-control" for="fileEncoding">',
     "<span>CSV 文件编码</span>",
-    '<select id="fileEncoding">',
-    '<p class="upload-encoding-hint">不确定时保持“自动识别”即可</p>',
-    '<a href="examples/sample-orders.csv" download>下载示例 CSV</a>'
+    '<select id="fileEncoding">'
   ]);
+  // v4.1.1: the sample's button and file are beside the sample rows, not in the card.
+  assert.doesNotMatch(hero, /loadSample|下载示例 CSV|upload-drop|upload-buttons/);
   // The visually hidden file input stays right before its label (focus ring, style.css).
   assert.match(hero, /<input id="csvFile" type="file"[^>]*>\s*<label class="file-button" for="csvFile">/);
   assert.doesNotMatch(html, /class="eyebrow"|浏览器端 CSV \/ Excel 数据分析工具|快速看懂你的数据|product-capabilities|主要功能|上传数据文件<\/h2>|拖放文件到此处/);
 });
 
-// The six rows of examples/sample-orders.csv shown on the upload page, as they are in the file.
+// The six rows of examples/sample-orders.csv shown on the upload page, as they are in the file. v4.1.1: seven
+// of its nine fields (without 客户类型 and 销售代表).
+const SAMPLE_PREVIEW_FIELDS = ["订单编号", "下单日期", "地区", "品类", "产品", "数量", "金额"];
 test("v3.0.0 upload page: the sample table shows rows 10, 12, 20, 21, 29 and 44 of sample-orders.csv with their marks", () => {
   const html = indexHtmlSource();
   const start = html.indexOf('<section class="sample-preview" aria-labelledby="samplePreviewTitle">');
   assert.ok(start >= 0);
   assert.ok(start > html.indexOf('<div id="statusNote"'), "below the upload card and the status");
   const section = html.slice(start, html.indexOf("</section>", start));
-  assertInOrder(section, ['<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉</h2>', '<span class="sample-preview-note">示例数据里的几行</span>']);
-  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th>金额<\/th><th>会标出来<\/th><th>可以改成<\/th><\/tr><\/thead>/);
+  assertInOrder(section, ['<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉</h2>', '<a href="examples/sample-orders.csv" download>下载示例 CSV</a>', '<button id="loadSample" class="secondary-button" type="button">使用示例数据</button>', '<table class="sample-preview-table" aria-label="示例数据里的几行">']);
+  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th class="col-extra">品类<\/th><th class="col-extra">产品<\/th><th class="col-extra">数量<\/th><th>金额<\/th><th>查出来的问题<\/th><th>可以改成<\/th><\/tr><\/thead>/);
   const rows = [...section.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((match) => [...match[1].matchAll(/<td(?: class="([^"]*)")?>([\s\S]*?)<\/td>/g)]
     .map((cell) => [cell[1] || "", cell[2].replace(/<span class="visible-space" aria-hidden="true">␣<\/span>/g, " ")]));
   assert.deepEqual(rows.map((cells) => cells[0][1]), ["10", "12", "20", "21", "29", "44"]);
@@ -7724,23 +7726,25 @@ test("v3.0.0 upload page: the sample table shows rows 10, 12, 20, 21, 29 and 44 
   const header = lines[1].split(",");
   rows.forEach((cells) => {
     const values = lines[Number(cells[0][1]) - 1].split(",");
-    ["订单编号", "下单日期", "地区", "金额"].forEach((field, index) => assert.equal(cells[index + 1][1], values[header.indexOf(field)], `${cells[0][1]} ${field}`));
+    SAMPLE_PREVIEW_FIELDS.forEach((field, index) => assert.equal(cells[index + 1][1], values[header.indexOf(field)], `${cells[0][1]} ${field}`));
   });
-  const marks = rows.map((cells) => cells.slice(1, 5).map(([className], index) => (className ? `${["订单编号", "下单日期", "地区", "金额"][index]}:${className}` : "")).filter(Boolean));
+  // 品类, 产品 and 数量 carry col-extra (hidden where ten columns do not fit) in every row.
+  rows.forEach((cells) => assert.deepEqual(cells.map(([className]) => className.startsWith("col-extra")), [false, false, false, false, true, true, true, false, false, false], cells[0][1]));
+  const marks = rows.map((cells) => cells.slice(1, 8).map(([className], index) => [SAMPLE_PREVIEW_FIELDS[index], className.replace(/^col-extra ?/, "")]).filter(([, className]) => className).map((item) => item.join(":")));
   assert.deepEqual(marks, [
     ["地区:mark mark-look-alike"],
     ["下单日期:mark mark-date"],
-    ["订单编号:mark mark-duplicate"],
-    ["订单编号:mark mark-duplicate"],
+    [],
+    SAMPLE_PREVIEW_FIELDS.map((field) => `${field}:mark mark-duplicate`),
     ["金额:mark mark-placeholder"],
-    ["订单编号:mark mark-total"]
+    SAMPLE_PREVIEW_FIELDS.map((field) => `${field}:mark mark-total`)
   ]);
-  assert.deepEqual(rows.map((cells) => cells[5]), [
+  assert.deepEqual(rows.map((cells) => cells[8]), [
     ["mark-note mark-look-alike", "后面多了一个空格"],
-    ["mark-note mark-date", "日期写法和别的行不一样"],
+    ["mark-note mark-date", "日期写法不一样"],
     ["mark-note", ""],
     ["mark-note mark-duplicate", "和上一行完全相同"],
-    ["mark-note mark-placeholder", "像是空值的写法，认不出是数字"],
+    ["mark-note mark-placeholder", "像是空值"],
     ["mark-note mark-total", "合计行混在数据里"]
   ]);
 });
@@ -8250,7 +8254,12 @@ test("v3.0.0 dirty data and phones: table cells are capped and cut; the upload s
   assert.match(css, /\.table-wrap :is\(td, th\):first-child \{[^}]*position: sticky;[^}]*left: 0;/);
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
   assert.match(phone, /\.sample-preview-table tr \{[^}]*display: grid;/);
-  assert.match(phone, /\.sample-preview-table td\.mark-note,\s*\.sample-preview-table td\.sample-fix,\s*\.sample-preview-table th:nth-last-child\(-n \+ 2\) \{[^}]*grid-column: 1 \/ -1;/);
+  // v4.1.1: the second line of a row: what is found, then what it can become; without the two headings.
+  assert.match(phone, /\.sample-preview-table th:nth-last-child\(-n \+ 2\) \{\s*display: none;/);
+  assert.match(phone, /\.sample-preview-table td\.mark-note \{\s*grid-column: 2 \/ 4;/);
+  assert.match(phone, /\.sample-preview-table td\.sample-fix \{\s*grid-column: 4 \/ -1;/);
+  // Where ten columns do not fit, the three extra ones go, never the last two.
+  assert.match(css, /@media \(max-width: 1140px\) \{\s*\.sample-preview-table \{\s*min-width: 0;\s*\}\s*\.sample-preview-table \.col-extra \{\s*display: none;/);
   // The quality page's two tables stack (only there: the charts stay side by side).
   assert.match(css, /#qualitySection \.two-column \{\s*grid-template-columns: 1fr;/);
   assert.match(css, /\n\.chart-grid \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
@@ -8466,7 +8475,7 @@ test("v3.0.0 look2: the top bar has only the icon and the wordmark (no subtitle,
   assert.match(footer, /<p><a class="footer-github-link" href="https:\/\/github\.com\/wy-data-30\/unmess">[\s\S]*<span>GitHub 仓库<\/span><\/a><\/p>/);
   assert.doesNotMatch(footer, /表格数据体检工具|表格体检|Unmess|检查 CSV、Excel 表格的数据问题|不会上传到服务器|<strong>/);
   // The privacy sentences that stay: under the upload title and at the foot of the sidebar.
-  assert.match(html, /<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。<\/p>/);
+  assert.ok(html.includes('<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>'));
   assert.match(html, /<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。<\/p>/);
   const footerRule = cssRule(css, ".app-footer");
   assert.match(footerRule, /justify-content: flex-end;/);
@@ -8635,10 +8644,8 @@ test("v3.0.0 look2: subheadings inside modules are 15 px, weight 600 (the export
 
 test("v3.0.0 look2: the upload icon has no tinted square; the two upload buttons have no icon", () => {
   const html = indexHtmlSource();
-  const buttons = html.slice(html.indexOf('<div class="upload-buttons">'), html.indexOf('<div class="upload-footer">'));
-  assert.match(buttons, /<label class="file-button" for="csvFile">\s*选择数据文件\s*<\/label>/);
-  assert.match(buttons, /<button id="loadSample" class="secondary-button" type="button">\s*使用示例数据\s*<\/button>/);
-  assert.doesNotMatch(buttons, /<svg/);
+  assert.match(html, /<label class="file-button" for="csvFile">选择数据文件<\/label>/);
+  assert.match(html, /<button id="loadSample" class="secondary-button" type="button">使用示例数据<\/button>/);
   assert.match(html, /<span class="upload-icon" aria-hidden="true">\s*<svg viewBox="0 0 48 48">/);
   const icon = cssRule(repoFile("style.css"), ".upload-icon");
   assert.doesNotMatch(icon, /background|border-radius/);
@@ -9795,8 +9802,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // the old page with these, byte for byte (both undone, the page is 537205f6…b6d6). That page was b7a61968…5e5b;
   // v4.1.1 ① only replaced the name in the title, the brand link's label and the brand, and the repository in the
   // footer's link. That page was 5c666485…919e; v4.1.1 ② put the icon and the wordmark in place of the brand's
-  // <span class="brand-copy">, and the three <link>s of the icons before the stylesheet's.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "ee871b15ce1d33babc3533c2ee7180f28d603721e6541ce855a3c231e26b1955");
+  // <span class="brand-copy">, and the three <link>s of the icons before the stylesheet's. That page was
+  // ee871b15…1955; v4.1.1 ③ changed the upload page only: .upload-hero's title and sentence, the inside of
+  // #dropZone, and the inside of .sample-preview (its heading and table).
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "b60e280d28ec4c6e029718f2b392ae33bca36d91fb759612e72dbd29a3bee268");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -11454,7 +11463,9 @@ test("v3.2.0 commit 12: the upload page's English rows are rows 10, 12, 20, 21, 
   // have words replaced by their English: the six translated cells and their keys, by place.
   const rows = [...section.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((match) => [...match[1].matchAll(/<td(?: class="[^"]*")?>([\s\S]*?)<\/td>/g)]
     .map((cell) => cell[1].replace(/<span class="visible-space" aria-hidden="true">␣<\/span>/g, "")));
-  const translated = { "0,3": "sample.south", "1,2": "sample.otherDate", "1,3": "sample.southwest", "2,3": "sample.south", "3,3": "sample.south", "4,3": "sample.northwest", "5,1": "sample.total" };
+  const translated = { "0,3": "sample.south", "1,2": "sample.otherDate", "1,3": "sample.southwest", "2,3": "sample.south", "3,3": "sample.south", "4,3": "sample.northwest", "5,1": "sample.total",
+    "0,4": "sample.electronics", "1,4": "sample.electronics", "2,4": "sample.furniture", "3,4": "sample.furniture", "4,4": "sample.electronics",
+    "0,5": "sample.keyboard", "1,5": "sample.headphones", "2,5": "sample.desk", "3,5": "sample.desk", "4,5": "sample.headphones" };
   Object.entries(translated).forEach(([place, key]) => {
     const [row, column] = place.split(",").map(Number);
     rows[row][column] = english[key];
@@ -11465,7 +11476,7 @@ test("v3.2.0 commit 12: the upload page's English rows are rows 10, 12, 20, 21, 
   rows.forEach((cells) => {
     const values = lines[Number(cells[0]) - 1];
     // The marked trailing space of "South " is drawn as ␣ on the page, not in the words.
-    ["Order ID", "Order date", "Region", "Amount"].forEach((field, index) => assert.equal(cells[index + 1], values[header.indexOf(field)].trim(), `${cells[0]} ${field}`));
+    ["Order ID", "Order date", "Region", "Category", "Product", "Quantity", "Amount"].forEach((field, index) => assert.equal(cells[index + 1], values[header.indexOf(field)].trim(), `${cells[0]} ${field}`));
   });
   assert.equal(lines[9][header.indexOf("Region")], "South ");
   // Every other cell is the same in both samples (order IDs, ISO dates, amounts): no key needed.
@@ -12841,7 +12852,8 @@ test("v3.2.1 commit 6: the upload page's markup is the sidebar's, next to 回到
   const html = indexHtmlSource();
   const hero = html.slice(html.indexOf('<div class="upload-hero">'), html.indexOf('<div class="workspace-intro">'));
   const sidebar = html.slice(html.indexOf('<aside id="appSidebar"'), html.indexOf("</aside>"));
-  assertInOrder(hero, ['<div class="return-row">', '<button id="returnToAnalysis"', '<button id="uploadSheetToggle"', "</div>", '<div id="uploadSheetPanel"']);
+  // (v4.1.1: from the row on; the title's line before it is a <div> too.)
+  assertInOrder(hero.slice(hero.indexOf('<div class="return-row">')), ['<div class="return-row">', '<button id="returnToAnalysis"', '<button id="uploadSheetToggle"', "</div>", '<div id="uploadSheetPanel"']);
   // (Indentation between the tags differs: the upload page's is two levels deeper.)
   const part = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)) + end.length).replace(/>\s+</g, "><");
   for (const [start, end] of [['<button id="{}SheetToggle"', "</button>"], ['<div id="{}SheetPanel"', "</div>"]]) {
@@ -20982,15 +20994,15 @@ test("v4.1.0 ①: the home page and the hidden title say what the page does now;
   const html = indexHtmlSource();
   assert.match(html, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
   assert.match(html, /<h1 id="heroTitle">把表格整理干净<\/h1>/);
-  assert.match(html, /<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。<\/p>/);
+  assert.ok(html.includes('<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>'));
   assert.match(html, /<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉<\/h2>/);
   assert.match(html, /<h2 id="reportTitle" class="visually-hidden" tabindex="-1">表格工作区<\/h2>/);
   const section = html.slice(html.indexOf('<section class="sample-preview"'), html.indexOf("</section>", html.indexOf('<section class="sample-preview"')));
-  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th>金额<\/th><th>会标出来<\/th><th>可以改成<\/th><\/tr><\/thead>/);
+  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th class="col-extra">品类<\/th><th class="col-extra">产品<\/th><th class="col-extra">数量<\/th><th>金额<\/th><th>查出来的问题<\/th><th>可以改成<\/th><\/tr><\/thead>/);
   const rows = [...section.matchAll(/<tr><td>(\d+)<\/td>.*?<\/tr>/g)].map((match) => {
     const cells = [...match[0].matchAll(/<td( class="[^"]*")?>(.*?)<\/td>/g)];
-    assert.equal(cells.length, 7, match[1]);
-    const last = cells[6];
+    assert.equal(cells.length, 10, match[1]);
+    const last = cells[9];
     return [match[1], last[1] || "", last[2]];
   });
   assert.deepEqual(rows, [
@@ -21008,7 +21020,7 @@ test("v4.1.0 ①: the home page and the hidden title say what the page does now;
     "Unmess | Find and fix problems in CSV and Excel files",
     "Clean up your spreadsheet",
     "Find the problems, fix them, export a clean table. Nothing to install; your file never leaves this computer.",
-    "What it finds, and what you can fix it to",
+    "What it finds and helps you fix",
     "Workspace",
     "Can be fixed to",
     "South",
