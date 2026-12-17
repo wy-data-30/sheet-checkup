@@ -122,6 +122,16 @@ https://wy-data-30.github.io/sheet-checkup/
 
 仓库名或所有者变化时，需要同步 README 的 Live Demo、报告页脚中的仓库链接和 Pages 地址。
 
+仓库名仍是 `sheet-checkup`，产品名是 Unmess（v4.1.1 起；之前叫表格体检 / Sheet Checkup）。产品名只在页面、报告和 README 里，改产品名不用改仓库名和地址。更早的仓库名 `smart-tabular-analyzer` 不能再新建：旧演示地址靠用户站点仓库 `wy-data-30.github.io` 里的跳转文件，同名的新仓库会把它盖掉。
+
+### 页面图标（v4.1.1）
+
+- 图标有两版图形：小尺寸版（16–24 px 用，顶栏的 `.brand-icon` 和 `assets/icons/favicon.svg`，9 个方块）和大尺寸版（`assets/icons/apple-touch-icon.png`，180 px，白底，图案占约 60%）。
+- `favicon-32.png`（32 px）和 `apple-touch-icon.png` 是从 SVG 渲染出来的 PNG，不是手画的。仓库里只有小尺寸版的 SVG（`favicon.svg`），大尺寸版只有 PNG。改图形时先改 SVG，再重新生成 PNG。
+- `favicon.svg` 的方块必须和 `index.html` 顶栏图标的方块逐个相同，`v4.1.1 icons` 测试会查；PNG 的尺寸也由它查。
+- 顶栏字标（`.brand-wordmark`）是 Rubik 700 的字形轮廓（OFL），写在页面里，不加载字体文件。
+- 三个图标的地址不带 `?v=`，发版时不用改。
+
 ## 5. 常见 bug 排查
 
 ### 页面空白或按钮无响应

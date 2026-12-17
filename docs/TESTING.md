@@ -735,3 +735,41 @@ v4.1.0 一次改很多格：一起改、查找替换、统一写法、空格填�
 - 故意改坏：`break-<步骤>.py <LF 副本>`，每步 10 处左右，全部要被抓到。
 
 **测不到、要在浏览器里看的**：真实剪贴板（Excel → 网页 6 段、网页 → Excel 2 段实测过；**WPS 没测**）、输入法、焦点、窄屏的排法、打印、大表的时间和内存。
+
+## 26. v4.1.1 新增测试固定了什么
+
+v4.1.1 把产品名改成 Unmess（仓库名和网址仍是 sheet-checkup），顶栏换成图标加字标，加了页面图标，首页重排，文件可以拖到首页任何地方（见 `docs/ARCHITECTURE.md`“首页和拖放（v4.1.1）”）。检查、计数、导出内容不变。完整回归从 1076 条变成 1082 条：新增 6 条（图标 1、拖放 4、触屏 1），没有删去。另有 3 条改了名字：`v3.2.0 commit 13` 改成 `v4.1.1 name`，`v3.2.2 repository` 改成 `v4.1.1 repository`，`v3.0.0 look2: the top bar has only the name…` 改成 `…only the icon and the wordmark…`。不加夹具文件。
+
+| 测试 | 固定的内容 |
+| --- | --- |
+| `v4.1.1 icons: the three <link>s point to files in assets/icons of the stated kind and size` | `<head>` 里正好三条 `<link>`，地址、`sizes`、`type` 照写；两个 PNG 是 PNG、宽高 32 和 180；`favicon.svg` 的方块和顶栏图标的 9 个方块逐个相同 |
+| `v4.1.1 drag: on the home page a file can be let go anywhere; only the drop area changes while it is over the page` | 首页上 `dragenter`、`dragover` 拦住浏览器、框加 `.dragging`；页面里换元素的 `dragleave`（有 `relatedTarget`）不变，离开窗口的（没有）变回；松手后框变回、导入这个文件 |
+| `v4.1.1 drag: while the dialog asks about changes not exported, the page behind it does not react to a file` | 有未导出的改动时松手弹对话框；对话框开着时 `handlePageFileDrag()` 对三种事件都不动（由 `handleDialogFileDrag()` 管），框不变色，不导入 |
+| `v4.1.1 drag: the drop that opens the dialog does not say 先处理上面的对话框; the next one does` | 按 `script.js` 里两句绑定的先后，把同一个 `drop` 依次交给两个处理函数：第一次松手打开对话框、那一行是空的，第二次才写“先处理上面的对话框”，两次都不导入。绑定顺序换回去就失败（v4.1.0 就有这个毛病） |
+| `v4.1.1 touch: a screen with no mouse asks to open a table instead of dragging one, whatever its width` | 三段标题的 CSS 规则：平时只显示 `.say-mouse`、拖着时只显示 `.say-drop`；全文件只有一条按指针的媒体查询 `(hover: none) and (pointer: coarse)`，在它要改的规则后面，里面正好四条规则（换标题、拖着时不显示触屏标题、普通卡片边）。按宽度写的查询或 `pointer: fine` 都会失败。读 CSS 前先把 `\r\n` 换成 `\n`，CRLF 工作区和 LF 副本结果相同 |
+| `v4.1.1 drag: text or a link is left to the browser; with a table open a file is stopped and not imported` | 打开表以后三种事件都拦住浏览器、`dropEffect` 是 `none`、框不变、不导入；首页上拖文字和链接不拦；`script.js` 在 `window` 上绑四个事件、没有 `dom.dropZone.addEventListener`；`.dragging` 只改边色和底色 |
+
+**改名的三条**：`v4.1.1 name` 查两种语言的页面、报告、文件名里都是 Unmess，旧产品名（表格体检、Sheet Checkup、Smart Tabular Analyzer）都不出现。`v4.1.1 repository` 查页面页脚、两份报告页脚和 `package.json` 都指向 sheet-checkup；拦的是 `smart-tabular-analyzer`，和把仓库那一段写成 unmess 的地址（没有这个仓库，链接会 404；测试里那一处是唯一允许出现的地方）。`v3.0.0 look2` 查顶栏是图标加字标。
+
+**改动的现有断言**（都不放宽）：
+- 产品名和标题：`<title>`、顶栏读屏标签、报告 title、h1、页脚的写法（①）；中文报告页脚“由”后面多一个空格（④b）。
+- 顶栏：`<strong>` 产品名换成两个 `<svg>`（②）。
+- 首页：`v3.0.0 upload page`、示例表、`dirty data and phones`、`look2` 上传图标、`v3.2.0 commit 12` 英文示例行、`v3.2.1 commit 6`、`v4.1.0 ①` 改成新的结构和说法（③）；限制那一行的不断行空格（④b）。
+- 对话框：`v4.0.0 ⑩ (R34)` 两条从框上的监听改成 `window` 上的（④）。
+- 版本测试改成 v4.1.1（⑤）。
+
+**14 个哈希按等价比较换值，不是拿新代码重算**（照 v3.0.1、v3.2.2 的做法）：报告文字 `GUARD_REPORT_SHA256` 1 个、`index.html` 去掉属性和版本号后的 1 个、`v3.4.1 layer` 里中英文示例三种场景的报告 12 个。用本地的 `hashdump.cjs`（挂在四个测试入口上，把每次 sha256 的原文写出来），在改前、改后两份 LF 副本里各跑一遍；只在改前出现的每个摘要，原文只做下面那一种替换，逐字节等于改后的某个摘要：
+- ①（改名）：页面 title、读屏标签、品牌、页脚地址；报告的 title、h1、页脚（包括 JSON 转义的那份）。14 个都换。
+- ②（图标）、③（首页）：只有 `index.html` 的哈希变，没法只靠替换说明。② 的两份原文 `diff` 只差三条 `<link>` 和品牌那一段；③ 改了首页的结构，没有做等价比较，新值就是 ③ 的 `index.html`。
+- ④b（页脚空格、不断行空格）：`由<a href=` → `由 <a href=` 7 个中文报告；`最大 25 MB，` → `最大 25&nbsp;MB，` 1 个页面。英文报告的 6 个不变。
+- 仓库地址：实施中途地址里的仓库那一段写过 unmess，后来改回 sheet-checkup；把它换回 `sheet-checkup`，14 个都换。
+另有 1 个测试算了但没写成字面值的报告摘要，每一步同样相等。每一步替换后都 `not equal: 0`。
+
+**检查**（脚本不进仓库，在本地 `.claude\scripts\v4.1.1\`，`MANIFEST.txt` 列出 sha256）：
+- 真拖放（`drag.cjs`、`drag2.cjs`，无头 Edge 经 CDP 发 `Input.dispatchDragEvent`）：首页上框、标题、示例表、顶栏、空白处松手都导入；打开表以后不导入；对话框的两次松手；选工作表时再拖换成新文件；拖着和平时框的大小相同。
+- 宽度（`widths.cjs`、`limits.cjs`）：320–1440 没有横向溢出；390、360、320 px（触屏）限制那一行没有单独一个字的行。导航折行（`nav.cjs`）：Windows 字体中文 856 → 960、英文 914 → 974。
+- 报告（`report.cjs`）：真页面导出、时间固定；改名和页脚空格两步各和上一步比，只差替换的那几处（英文报告在页脚空格那一步逐字节相同）。
+- 故意改坏（`mut3.py`）：18 处，全部被抓到；触屏那两处在 CRLF 工作区也抓到。
+- README 截图（`readme-shots.cjs`）：6 张，1280 × 800、2 倍，示例数据；每次点击前用 `elementFromPoint` 确认那一点上是按钮。
+
+**测不到、要在真机上看的**：文件拖出窗口后框变回白色（CDP 的 `dragCancel` 不发 `dragleave`；用户在 Windows 上看过）、系统画的编码下拉列表、真的触屏设备、其他系统的字体宽度。
