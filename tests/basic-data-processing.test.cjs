@@ -7166,8 +7166,9 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // v3.2.2 only changed the repository URL in the footer to sheet-checkup; the new value is the old
 // text (e32ff801…21421) with just that one replacement, compared byte for byte. v4.1.1 renamed the
 // product to Unmess in both languages and the repository to unmess: the value is the old text
-// (937a0034…2f5f2) with only the title, the heading and the footer's link replaced, byte for byte.
-const GUARD_REPORT_SHA256 = "1ac0bdaf44cf3842f3630e4b038f0582c98c3ea60cb98e94814a4c26cbeac859";
+// (937a0034…2f5f2) with only the title, the heading and the footer's link replaced, byte for byte;
+// then with one space more, 由 Unmess in the footer.
+const GUARD_REPORT_SHA256 = "1a5ca325bf514dc973760ac504d25299c9066761b99297d702e3bdff5b22f1be";
 test("v3.0.1 guard: the sample's report text is the v2.12.0 text with only the name changed", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
@@ -7696,7 +7697,7 @@ test("v3.0.0 upload page: the new title, the drop area and the encoding line; th
     '<label class="file-button" for="csvFile">',
     "选择数据文件",
     '<div class="upload-footer">',
-    '<p class="upload-limits">CSV、XLSX、XLS，最大 25 MB，最多 100,000 行、200 列</p>',
+    '<p class="upload-limits">CSV、XLSX、XLS，最大 25&nbsp;MB，最多 100,000 行、200 列</p>',
     '<label class="encoding-control" for="fileEncoding">',
     "<span>CSV 文件编码</span>",
     '<select id="fileEncoding">'
@@ -8705,7 +8706,7 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   findOldProductWords("html report", reportHtml, hits);
   assert.equal((reportHtml.match(/<title>([^<]*)<\/title>/) || [])[1], "sample-orders.csv - 体检报告");
   assert.deepEqual(reportHtml.match(/<h1>[^<]*<\/h1>/g), ["<h1>体检报告</h1>"]);
-  assert.equal((reportHtml.match(/<footer>由<a href="([^"]*)">([^<]*)<\/a> /) || []).slice(1).join(" "), `${RENAME_REPO_URL} Unmess`);
+  assert.equal((reportHtml.match(/<footer>由 <a href="([^"]*)">([^<]*)<\/a> /) || []).slice(1).join(" "), `${RENAME_REPO_URL} Unmess`);
   for (const text of [html, reportHtml]) assert.ok(text.includes(RENAME_REPO_URL));
 
   const names = [
@@ -9804,8 +9805,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // footer's link. That page was 5c666485…919e; v4.1.1 ② put the icon and the wordmark in place of the brand's
   // <span class="brand-copy">, and the three <link>s of the icons before the stylesheet's. That page was
   // ee871b15…1955; v4.1.1 ③ changed the upload page only: .upload-hero's title and sentence, the inside of
-  // #dropZone, and the inside of .sample-preview (its heading and table).
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "b60e280d28ec4c6e029718f2b392ae33bca36d91fb759612e72dbd29a3bee268");
+  // #dropZone, and the inside of .sample-preview (its heading and table). That page was b60e280d…e268; then
+  // 25 MB in the card's limits got a space that does not break, nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "da9a3f15d4e1b92c47d04b46bb16e2f6d8fcc87c96fdeae639e94bac6d5f5d3c");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -11701,7 +11703,7 @@ test("v4.1.1 name: both languages show Unmess, and the old names in neither", as
     if (language === "zh") {
       assert.equal(title, "sample-orders.csv - 体检报告");
       assert.deepEqual(heading, ["<h1>体检报告</h1>"]);
-      assert.match(footer, new RegExp(`^由<a href="${RENAME_REPO_URL}">Unmess</a> `));
+      assert.match(footer, new RegExp(`^由 <a href="${RENAME_REPO_URL}">Unmess</a> `));
     } else {
       assert.equal(title, "sample-orders-en.csv - Checkup report");
       assert.deepEqual(heading, ["<h1>Checkup report</h1>"]);
@@ -15017,7 +15019,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // v4.1.0 ⑥: the page hashes leave out the eleven elements of 写法统一的表 taken off the export page; they are
   // bc42d49's without those eleven, and the new code gives the same without its tools (TOOL_IDS).
   // v4.1.1 ①: the twelve report hashes are 001af5d's texts with only the product's name in the title, the
-  // heading and the footer's link replaced, compared byte for byte.
+  // heading and the footer's link replaced, compared byte for byte; then the Chinese ones with one
+  // space more, 由 Unmess in the footer (a Latin name after a Chinese character).
   const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
   const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
   // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
@@ -15059,12 +15062,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", " 条", "格子里的换行统一成换行符 \\n。", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", " lines", "Line breaks in cells are written as \\n.", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "d088ae0bee116a2492d6ea4a0ea89d8451669baaccd31ebc6e621cf878b80cc0", "0747adb87866fb9998bd067c6801fa8eb606d07ff6a96c71d665f262beccd9e1", "3a2180062ee0551a2e58a91c2524876c1e20c52b5fa6ebfc6288f83b86c88fdb", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
-    ["examples/sample-orders.csv", "treated", "539736ce55e9167e6e4548dfc09ca004feca872730a09391862931a3e00e257b", "7d2a94b71a044358f26f4ac1a80a838fbaf2c228a43f2a3fe9d340cbbf6917de", "1a991bd4c085a8e00457708415f36336bec3fde164996940c37628e87c73bfcc", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
-    ["examples/sample-orders.csv", "retyped", "c747de5ec7b007ade9aa0eb2109a2da86829e6ed0890f3f4067a47622287644d", "a3523d8ce385a9d7a25c1fb0992693117e3d9f0af6549914401039af84a66435", "2f4596c639fa63975b306cd07d55557efcc30c5a08259bf0522db3b81113107b", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
-    ["examples/sample-orders-en.csv", "import", "4cecf7db3abe1df6ad5861a39f8a0444e2c29e951de11b9b7d74aaf9edf2e857", "619e93f3e05c8a11d8a5fb72a08335ad75f1018925b89adb501b9078f584e4ec", "51f0bc9bdfdaf4dc2a996ed6fc801d1f5ff7e85c1d979bdb9db5a76d025f3c2a", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
-    ["examples/sample-orders-en.csv", "treated", "42beb3b6077183ca39411104e3a1002b7837a14919a14c2ed989e3c23cca114e", "954ba1601b7d5615002bc666408bfa19b9a1ed840236ab44b0eab9bdf474cfdf", "0381d7f48abcb8bb8656bf4568bf74f1798b770463b5abd049e5ce0cc7fa9d91", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
-    ["examples/sample-orders-en.csv", "retyped", "ec15611599e45567566f4cecff3402b6931479b99fae376265958f27b70bf80e", "d265ae398ff9d4f60a28177b83c2bade15f54ba2ae43d8bfe73e232656702287", "31b87786b16a9be711e40341007ac59548420cd7e34eabfd82ff0bb94b6401d5", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
+    ["examples/sample-orders.csv", "import", "d088ae0bee116a2492d6ea4a0ea89d8451669baaccd31ebc6e621cf878b80cc0", "5d64f9b93842f34c2bad1f7aca6fa24feb463a3b8bcdd12e60db4ac30840abe0", "3a2180062ee0551a2e58a91c2524876c1e20c52b5fa6ebfc6288f83b86c88fdb", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
+    ["examples/sample-orders.csv", "treated", "539736ce55e9167e6e4548dfc09ca004feca872730a09391862931a3e00e257b", "bc563fda6ef9b487dd7f6d54383f2fb57bbd0ecd603159b8e8466f0571e13bba", "1a991bd4c085a8e00457708415f36336bec3fde164996940c37628e87c73bfcc", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
+    ["examples/sample-orders.csv", "retyped", "c747de5ec7b007ade9aa0eb2109a2da86829e6ed0890f3f4067a47622287644d", "493b1ee863e87d9083fa0eece26b38bc43394a5c30a8d89a1e2c18d779ec2ca9", "2f4596c639fa63975b306cd07d55557efcc30c5a08259bf0522db3b81113107b", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
+    ["examples/sample-orders-en.csv", "import", "4cecf7db3abe1df6ad5861a39f8a0444e2c29e951de11b9b7d74aaf9edf2e857", "ad291491dab636dfc10b0d698ff2aa47ba47dc49532a2fb58728e17da17a995b", "51f0bc9bdfdaf4dc2a996ed6fc801d1f5ff7e85c1d979bdb9db5a76d025f3c2a", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
+    ["examples/sample-orders-en.csv", "treated", "42beb3b6077183ca39411104e3a1002b7837a14919a14c2ed989e3c23cca114e", "c0b18fa86a193e3f747e5d87acebc0a50def9e4ccfb842394986de0b998ed225", "0381d7f48abcb8bb8656bf4568bf74f1798b770463b5abd049e5ce0cc7fa9d91", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
+    ["examples/sample-orders-en.csv", "retyped", "ec15611599e45567566f4cecff3402b6931479b99fae376265958f27b70bf80e", "6ce8279c1effc1109fcb2e05cef9aa2ccb8ad36e4c9fa1a55a31d4d2bc9fc51e", "31b87786b16a9be711e40341007ac59548420cd7e34eabfd82ff0bb94b6401d5", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;

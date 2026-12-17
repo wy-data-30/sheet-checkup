@@ -490,6 +490,7 @@ body.has-results .sample-preview {
   margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
+  text-wrap: balance;
 }
 
 .upload-icon {

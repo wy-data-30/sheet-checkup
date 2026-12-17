@@ -107,7 +107,7 @@ const I18N_EN = Object.freeze({
   "upload.title": "Drop a file here",
   "upload.titleTouch": "Open a spreadsheet",
   "upload.drop": "Drop to open",
-  "upload.limits": "CSV, XLSX or XLS, up to 25 MB, 100,000 rows and 200 columns",
+  "upload.limits": "CSV, XLSX or XLS, up to 25\u00a0MB, 100,000 rows and 200 columns",
   "upload.choose": "Choose a file",
   "upload.sample": "Use sample data",
   "upload.encoding": "CSV encoding",
