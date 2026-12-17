@@ -20701,6 +20701,19 @@ test("v4.0.0 ⑩ (R35): the fingerprint: a change not exported asks, an export t
   assert.deepEqual([asks(), page.evaluate("state.exportedFingerprint")], [false, null]);
 });
 
+// v4.1.1: a file let go on the home page (it opens there only, anywhere on it): the one handler, as script.js
+// registers it on the window. types as a browser gives them while dragging; the files come with the drop.
+function v411Drag(page, type, { files = [], types = ["Files"], relatedTarget = null } = {}) {
+  const event = { type, relatedTarget, prevented: 0, preventDefault() { event.prevented += 1; }, dataTransfer: { types, files: type === "drop" ? files : [], dropEffect: "copy" } };
+  put(page.context, "__pageDrag", event);
+  page.evaluate("handlePageFileDrag(__pageDrag)");
+  return event;
+}
+const v411Drop = (page, file) => {
+  page.evaluate('if (document.body.classList.contains("has-results")) showUploadPage()');
+  return v411Drag(page, "drop", { files: [file] });
+};
+
 // Each entry, started with a change not exported; returns what the entry's handler returned.
 const V410_ENTRIES = {
   file: (page) => {
@@ -20711,7 +20724,7 @@ const V410_ENTRIES = {
     return "表二.csv";
   },
   drop: (page) => {
-    page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("表三.csv", "a,b\n1,2\n")] } });
+    v411Drop(page, v410File("表三.csv", "a,b\n1,2\n"));
     return "表三.csv";
   },
   sample: (page) => {
@@ -20813,7 +20826,7 @@ test("v4.0.0 ⑩ (R34): a file that cannot be imported says so at once: no dialo
     const page = await v410Page();
     page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
     page.fire("csvFile", "change", { target: { files: [file()], value: "x" } });
-    page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [file()] } });
+    v411Drop(page, file());
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual([!page.evaluate("isLeaveDialogOpen()"), textOf(page, "statusPanel"), page.evaluate("state.rows.length"), page.evaluate("state.editSteps.length"), page.evaluate("state.sourceFileName")], [true, expected, 6, 1, "表一.csv"]);
     switchLanguage(page, "en");
@@ -20848,7 +20861,8 @@ test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先�
   page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }, { index: 1, field: "城市", value: "杭州" }]));
   page.fire("loadSample", "click");
   assert.equal(textOf(page, "leaveDialogText"), "改动还没导出：在“数据”里改了 2 处，换文件后会丢。");
-  page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("表三.csv", "a\n1\n")] } });
+  put(page.context, "__dialogDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File("表三.csv", "a\n1\n")] } });
+  page.evaluate("handleDialogFileDrag(__dialogDrop); handlePageFileDrag(__dialogDrop)");
   assert.deepEqual([textOf(page, "leaveDialogMessage"), page.evaluate("state.sourceFileName")], ["先处理上面的对话框", "表一.csv"]);
   let prevented = 0;
   put(page.context, "__drag", (type) => ({ type, preventDefault() { prevented += 1; } }));
@@ -20872,7 +20886,8 @@ test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先�
   assert.equal(english.evaluate("hasUnexportedChanges()"), false);
   english.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
   english.fire("loadSample", "click");
-  english.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("t.csv", "a\n1\n")] } });
+  put(english.context, "__dialogDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File("t.csv", "a\n1\n")] } });
+  english.evaluate("handleDialogFileDrag(__dialogDrop); handlePageFileDrag(__dialogDrop)");
   assert.deepEqual([textOf(english, "leaveDialogText"), textOf(english, "leaveDialogMessage")], ["The changes are not exported: 1 change in Data will be lost when another file is opened.", "First answer the dialog above."]);
   english.evaluate("exportBeforeLeaving()");
   assert.equal(textOf(english, "leaveDialogMessage"), "The download has started.");
@@ -20985,6 +21000,108 @@ test("v4.0.0 ⑩b: a number cell under 16 characters once its spaces are out is 
   const write = (text) => JSON.parse(scope.evaluate(`JSON.stringify(buildCleanedColumnWriters(["数"])[0](${JSON.stringify(text)}))`));
   assert.deepEqual([write("   123456789012345   "), write("  1234567890123456 ")].map((cell) => cell && cell.t), ["n", null]);
   assert.deepEqual(counted, ["  1234567890123456 "]);
+});
+
+// ---- v4.1.1 ④: a file dragged over the page ----
+test("v4.1.1 drag: on the home page a file can be let go anywhere; only the drop area changes while it is over the page", async () => {
+  const page = await v410Page();
+  page.evaluate("showUploadPage()");
+  const dragging = () => page.evaluate('dom.dropZone.classList.contains("dragging")');
+  assert.equal(dragging(), false);
+  for (const type of ["dragenter", "dragover"]) {
+    assert.equal(v411Drag(page, type).prevented, 1, type);
+    assert.equal(dragging(), true, type);
+  }
+  // From one element to another within the page: still dragging. Out of the window, or Esc: not any more.
+  v411Drag(page, "dragleave", { relatedTarget: {} });
+  assert.equal(dragging(), true);
+  v411Drag(page, "dragleave");
+  assert.equal(dragging(), false);
+  v411Drag(page, "dragover");
+  const drop = v411Drag(page, "drop", { files: [v410File("表三.csv", "a,b\n1,2\n")] });
+  assert.deepEqual([drop.prevented, dragging()], [1, false]);
+  await v410Wait(() => page.evaluate("state.sourceFileName") === "表三.csv", "the dropped file");
+});
+
+test("v4.1.1 drag: while the dialog asks about changes not exported, the page behind it does not react to a file", async () => {
+  const page = await v410Page();
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  const asked = v411Drop(page, v410File("表三.csv", "a,b\n1,2\n"));
+  assert.equal(asked.prevented, 1);
+  assert.equal(page.evaluate("isLeaveDialogOpen()"), true);
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    // (handleDialogFileDrag() stops the browser and says 先处理上面的对话框.)
+    assert.equal(v411Drag(page, type, { files: [v410File("表四.csv", "a\n1\n")] }).prevented, 0, type);
+    assert.equal(page.evaluate('dom.dropZone.classList.contains("dragging")'), false, type);
+  }
+  assert.equal(page.evaluate("state.sourceFileName"), "表一.csv");
+});
+
+// One drop reaches both handlers on the window, in the order script.js adds them. v4.1.0 already had the fault:
+// the drop that opened the dialog went on to handleDialogFileDrag(), which took it for a second file.
+test("v4.1.1 drag: the drop that opens the dialog does not say 先处理上面的对话框; the next one does", async () => {
+  const page = await v410Page();
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  page.evaluate("showUploadPage()");
+  const script = repoFile("script.js");
+  const order = [
+    ["handleDialogFileDrag", script.indexOf('window.addEventListener("drop", handleDialogFileDrag);')],
+    ["handlePageFileDrag", script.indexOf("window.addEventListener(eventName, handlePageFileDrag)")]
+  ];
+  order.forEach(([name, index]) => assert.ok(index >= 0, name));
+  order.sort((left, right) => left[1] - right[1]);
+  const drop = (name) => {
+    put(page.context, "__windowDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File(name, "a,b\n1,2\n")] } });
+    order.forEach(([handler]) => page.evaluate(`${handler}(__windowDrop)`));
+    return [page.evaluate("isLeaveDialogOpen()"), textOf(page, "leaveDialogMessage"), page.evaluate("state.sourceFileName")];
+  };
+  assert.deepEqual(drop("表三.csv"), [true, "", "表一.csv"]);
+  assert.deepEqual(drop("表四.csv"), [true, "先处理上面的对话框", "表一.csv"]);
+});
+
+// Which of the three titles shows is CSS only, which the fake DOM cannot see: the rules themselves are kept here.
+test("v4.1.1 touch: a screen with no mouse asks to open a table instead of dragging one, whatever its width", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const hidden = css.match(/\n\.say-touch,\n\.say-drop,\n\.upload-panel\.dragging \.say-mouse \{\s*display: none;\s*\}/);
+  assert.ok(hidden, "with a mouse: .say-mouse alone; while dragging: .say-drop alone");
+  assert.match(css, /\n\.upload-panel\.dragging \.say-drop \{\s*display: inline;\s*\}/);
+  const queries = [...css.matchAll(/@media ([^{]*(?:hover|pointer)[^{]*) \{/g)].map((match) => match[1]);
+  assert.deepEqual(queries, ["(hover: none) and (pointer: coarse)"]);
+  const start = css.indexOf("@media (hover: none) and (pointer: coarse) {");
+  assert.ok(start > hidden.index, "after the rules it changes");
+  const block = css.slice(start, css.indexOf("\n}\n", start));
+  assert.deepEqual([...block.matchAll(/\n  ([^\n{]+) \{\s*([^}]*?)\s*\}/g)].map((match) => [match[1], match[2]]), [
+    [".say-mouse", "display: none;"],
+    [".say-touch", "display: inline;"],
+    [".upload-panel.dragging .say-touch", "display: none;"],
+    [".upload-panel:not(.dragging)", "border: 1px solid var(--card-border);"]
+  ]);
+});
+
+test("v4.1.1 drag: text or a link is left to the browser; with a table open a file is stopped and not imported", async () => {
+  const page = await v410Page();
+  const dragging = () => page.evaluate('dom.dropZone.classList.contains("dragging")');
+  // The analysis is on the page: the browser does not open the file, the table stays.
+  assert.equal(page.evaluate('document.body.classList.contains("has-results")'), true);
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    const event = v411Drag(page, type, { files: [v410File("表三.csv", "a,b\n1,2\n")] });
+    assert.deepEqual([event.prevented, event.dataTransfer.dropEffect, dragging()], [1, "none", false], type);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(page.evaluate("state.sourceFileName"), "表一.csv");
+  page.evaluate("showUploadPage()");
+  for (const types of [["text/plain"], ["text/uri-list", "text/html"]]) {
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      const event = v411Drag(page, type, { types });
+      assert.deepEqual([event.prevented, dragging()], [0, false], `${types} ${type}`);
+    }
+  }
+  const script = repoFile("script.js");
+  assert.ok(script.includes('["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => window.addEventListener(eventName, handlePageFileDrag));'));
+  assert.doesNotMatch(script, /dom\.dropZone\.addEventListener/);
+  // While it is dragged the card keeps its size: only the border's and the ground's color and the title change.
+  const css = repoFile("style.css");
+  assert.equal(cssRule(css, ".upload-panel.dragging").replace(/\s+/g, " ").trim(), "border-color: var(--primary); background: var(--primary-soft);");
 });
 
 // ---- v4.1.0 ①: words and small fixes (spec 1.1, 1.2, 1.3, 1.5, 5, 9.2) ----

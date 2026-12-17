@@ -673,6 +673,34 @@ function handleDialogFileDrag(event) {
   if (event.type === "drop") showLeaveDialogFirst();
 }
 
+// v4.1.1: something dragged over the page. Only a file counts: text or a link keeps the browser's own way.
+function isFileDrag(event) {
+  const data = event.dataTransfer;
+  return Boolean(data) && (Array.from(data.types || []).includes("Files") || Boolean(data.files && data.files.length));
+}
+
+// v4.1.1: a file dragged anywhere over the page. On the home page only the drop area changes (.dragging), and
+// letting go anywhere opens the file. With a table open the file is only kept from being opened by the
+// browser in place of the page: another file goes through 换一个文件, so a stray drop loses no changes. While
+// the dialog is open, handleDialogFileDrag() above answers.
+function handlePageFileDrag(event) {
+  if (leaveDialog || !isFileDrag(event)) return;
+  if (event.type === "dragleave") {
+    // Within the page the pointer goes on to another element; null: it left the window (or Esc).
+    if (!event.relatedTarget) dom.dropZone.classList.remove("dragging");
+    return;
+  }
+  event.preventDefault();
+  const onHomePage = !document.body.classList.contains("has-results");
+  dom.dropZone.classList.toggle("dragging", onHomePage && event.type !== "drop");
+  if (!onHomePage) {
+    event.dataTransfer.dropEffect = "none";
+    return;
+  }
+  const file = event.type === "drop" ? event.dataTransfer.files[0] : null;
+  if (file) importFileWhenAllowed(file);
+}
+
 // Leaving the page (closing, reloading, another address) with changes not exported: the browser's
 // own question. Not in an automated browser (the headless checks), where nobody could answer it.
 function handleBeforeUnload(event) {
