@@ -7164,8 +7164,10 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // v3.0.1 rename touches any other word. v3.0.1 renamed the product and the report title; the
 // new hash was taken by replacing just those words in the old text and comparing byte for byte.
 // v3.2.2 only changed the repository URL in the footer to sheet-checkup; the new value is the old
-// text (e32ff801…21421) with just that one replacement, compared byte for byte.
-const GUARD_REPORT_SHA256 = "937a0034ba4f73fe6ecbfae26a7428aba0b367273b27bd740f31ae1db782f5f2";
+// text (e32ff801…21421) with just that one replacement, compared byte for byte. v4.1.1 renamed the
+// product to Unmess in both languages and the repository to unmess: the value is the old text
+// (937a0034…2f5f2) with only the title, the heading and the footer's link replaced, byte for byte.
+const GUARD_REPORT_SHA256 = "1ac0bdaf44cf3842f3630e4b038f0582c98c3ea60cb98e94814a4c26cbeac859";
 test("v3.0.1 guard: the sample's report text is the v2.12.0 text with only the name changed", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
@@ -7316,7 +7318,7 @@ test("v3.0.0 modules: field configuration, placeholder confirmations and filters
 test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 换一个文件; no section labels", () => {
   const html = indexHtmlSource();
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
-  assertInOrder(header, ['<button id="sidebarToggle"', "<strong>表格体检</strong>", '<nav id="moduleNav"', '<a class="nav-new-analysis secondary-button" href="#dropZone">换一个文件</a>']);
+  assertInOrder(header, ['<button id="sidebarToggle"', "<strong>Unmess</strong>", '<nav id="moduleNav"', '<a class="nav-new-analysis secondary-button" href="#dropZone">换一个文件</a>']);
   assert.match(header, /<button id="sidebarToggle" class="[^"]*" type="button" aria-controls="appSidebar" aria-expanded="false" aria-label="文件和字段">/);
   // v3.0.0 look2: no privacy badge in the top bar. Outside the export module (whose notes say how
   // exporting works) the page states it twice: under the upload title and at the foot of the sidebar.
@@ -8451,15 +8453,15 @@ test("v3.0.0 look2: the top bar has only the name (no mark, no subtitle, no priv
   const html = indexHtmlSource();
   const css = repoFile("style.css");
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
-  assert.match(header, /<strong>表格体检<\/strong>/);
+  assert.match(header, /<strong>Unmess<\/strong>/);
   assert.doesNotMatch(header, /<small>|brand-mark|privacy-badge|数据仅在浏览器本地处理/);
   assert.doesNotMatch(html, /brand-mark|privacy-badge/);
   assert.doesNotMatch(css, /\.brand-mark|\.privacy-badge|\.brand-copy small/);
-  assert.match(html, /<title>表格体检 \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
+  assert.match(html, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
   const footer = html.slice(html.indexOf('<footer class="app-footer">'), html.indexOf("</footer>"));
   assert.equal((footer.match(/<p>/g) || []).length, 1);
-  assert.match(footer, /<p><a class="footer-github-link" href="https:\/\/github\.com\/wy-data-30\/sheet-checkup">[\s\S]*<span>GitHub 仓库<\/span><\/a><\/p>/);
-  assert.doesNotMatch(footer, /表格数据体检工具|表格体检|检查 CSV、Excel 表格的数据问题|不会上传到服务器|<strong>/);
+  assert.match(footer, /<p><a class="footer-github-link" href="https:\/\/github\.com\/wy-data-30\/unmess">[\s\S]*<span>GitHub 仓库<\/span><\/a><\/p>/);
+  assert.doesNotMatch(footer, /表格数据体检工具|表格体检|Unmess|检查 CSV、Excel 表格的数据问题|不会上传到服务器|<strong>/);
   // The privacy sentences that stay: under the upload title and at the foot of the sidebar.
   assert.match(html, /<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。<\/p>/);
   assert.match(html, /<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。<\/p>/);
@@ -8640,15 +8642,16 @@ test("v3.0.0 look2: the upload icon has no tinted square; the two upload buttons
   assert.match(icon, /color: var\(--primary\);/);
 });
 
-// v3.0.1: the product is called 表格体检. The old name, the old subtitle and the old report title
+// v3.0.1: the product was called 表格体检; since v4.1.1 it is Unmess in both languages. The old names, the old subtitle and the old report title
 // never come back on the page (source without comments, title, aria labels, every element after
 // importing the sample), in either report, or in an export file name; the new texts are exact.
 // The old words are joined from parts so that this file is not a hit when the repository is
 // searched for them. The Latin words are matched without case but with a space, so a lowercase
-// repository name with hyphens is never a hit. v3.2.2 renamed the repository to sheet-checkup; the
-// v3.2.2 guard at the end of this file looks for the old repository name on its own.
-const OLD_PRODUCT_WORDS = [["Smart", "Tabular", "Analyzer"].join(" "), ["Tabular", "Analyzer"].join(" "), ["表格数据", "体检工具"].join(""), ["数据分析", "报告"].join("")];
-const RENAME_REPO_URL = "https://github.com/wy-data-30/sheet-checkup";
+// repository name with hyphens is never a hit. v4.1.1 renamed the repository to unmess; the
+// repository guard further down looks for the two old repository names on its own.
+const OLD_PRODUCT_WORDS = [["Smart", "Tabular", "Analyzer"].join(" "), ["Tabular", "Analyzer"].join(" "), ["表格数据", "体检工具"].join(""), ["数据分析", "报告"].join(""),
+  ["表格", "体检"].join(""), ["Sheet", "Checkup"].join(" ")];
+const RENAME_REPO_URL = "https://github.com/wy-data-30/unmess";
 
 function findOldProductWords(where, text, hits) {
   const lower = String(text).toLowerCase();
@@ -8669,10 +8672,10 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   const hits = [];
   const html = indexHtmlSource().replace(/<!--[\s\S]*?-->/g, "");
   findOldProductWords("index.html", html, hits);
-  assert.equal((html.match(/<title>([^<]*)<\/title>/) || [])[1], "表格体检 | 查出并改好 CSV、Excel 表格里的问题");
-  assert.equal((html.match(/<a class="brand" href="#mainContent" aria-label="([^"]*)">/) || [])[1], "表格体检首页");
+  assert.equal((html.match(/<title>([^<]*)<\/title>/) || [])[1], "Unmess | 查出并改好 CSV、Excel 表格里的问题");
+  assert.equal((html.match(/<a class="brand" href="#mainContent" aria-label="([^"]*)">/) || [])[1], "Unmess 首页");
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>"));
-  assert.deepEqual(header.match(/<strong>[^<]*<\/strong>/g), ["<strong>表格体检</strong>"]);
+  assert.deepEqual(header.match(/<strong>[^<]*<\/strong>/g), ["<strong>Unmess</strong>"]);
   for (const label of html.match(/aria-label="[^"]*"/g) || []) findOldProductWords("index.html aria-label", label, hits);
 
   // The four-character name must not break across lines (642-790 px): nowrap is on the base rule
@@ -8689,9 +8692,9 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   orders.evaluate(GUARD_EAST_FILTER);
   const { html: reportHtml } = reportOf(orders);
   findOldProductWords("html report", reportHtml, hits);
-  assert.equal((reportHtml.match(/<title>([^<]*)<\/title>/) || [])[1], "sample-orders.csv - 表格体检报告");
-  assert.deepEqual(reportHtml.match(/<h1>[^<]*<\/h1>/g), ["<h1>表格体检报告</h1>"]);
-  assert.equal((reportHtml.match(/<footer>由<a href="([^"]*)">([^<]*)<\/a> /) || []).slice(1).join(" "), `${RENAME_REPO_URL} 表格体检`);
+  assert.equal((reportHtml.match(/<title>([^<]*)<\/title>/) || [])[1], "sample-orders.csv - 体检报告");
+  assert.deepEqual(reportHtml.match(/<h1>[^<]*<\/h1>/g), ["<h1>体检报告</h1>"]);
+  assert.equal((reportHtml.match(/<footer>由<a href="([^"]*)">([^<]*)<\/a> /) || []).slice(1).join(" "), `${RENAME_REPO_URL} Unmess`);
   for (const text of [html, reportHtml]) assert.ok(text.includes(RENAME_REPO_URL));
 
   const names = [
@@ -8706,7 +8709,7 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   for (const name of names) {
     assert.ok(name.startsWith("sample-orders"), name);
     findOldProductWords("file name", name, hits);
-    assert.ok(!name.includes("表格体检"), name);
+    assert.ok(!name.includes("Unmess"), name);
   }
   assert.deepEqual(hits.slice(0, 20), [], `${hits.length} hits`);
 });
@@ -9785,8 +9788,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #standardizedExportPanel. That page was 537205f6…b6d6; v4.1.0 ⑧ made the inside of #exportSection after its heading
   // the one card of three files with the box under 下载… (#exportFiles) and its two status lines, and put
   // 筛选后的行 (.filter-export, #filterExportStatus) at the end of #filterSection; nothing else. The value below is
-  // the old page with these, byte for byte (both undone, the page is 537205f6…b6d6).
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "b7a61968da42104e284ee8d10566cb8bddcb403d6363074c6403c3c9bcb75e5b");
+  // the old page with these, byte for byte (both undone, the page is 537205f6…b6d6). That page was b7a61968…5e5b;
+  // v4.1.1 ① only replaced the name in the title, the brand link's label and the brand, and the repository in the
+  // footer's link.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "5c6664850cf1aa370f469af50c8228321d4f8239bacb5a7141345de79fdc919e");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -9990,9 +9995,9 @@ test("v3.2.0 static guard: index.html has a key for every Chinese text and attri
   assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.kind}: ${problem.text}`), []);
   assert.equal(keys.size, Object.keys(english).length);
   // Commit 13: the product name's three places use the keys the name test checks in English.
-  assert.match(raw, /<title data-i18n="page\.title">表格体检 \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
-  assert.match(raw, /<a class="brand" href="#mainContent" aria-label="表格体检首页" data-i18n-attr="aria-label=brand\.label">/);
-  assert.match(raw, /<strong data-i18n="brand\.name">表格体检<\/strong>/);
+  assert.match(raw, /<title data-i18n="page\.title">Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
+  assert.match(raw, /<a class="brand" href="#mainContent" aria-label="Unmess 首页" data-i18n-attr="aria-label=brand\.label">/);
+  assert.match(raw, /<strong data-i18n="brand\.name">Unmess<\/strong>/);
   // v3.5.0: the preview's 收起 / 展开 are gone; the data module's link, title and table have their keys.
   assert.doesNotMatch(raw, /data-i18n-open|data-i18n-closed/);
   assert.match(raw, /<a href="#dataSection" data-i18n="nav\.data">数据<\/a>/);
@@ -10941,11 +10946,11 @@ test("v3.2.0 report.js: an English report has <html lang=\"en\">, no Chinese and
   // The two trend sentences, each with its direction.
   assert.match(text, /The date column “Date” has \d+ points in time; the record count goes from \d+ in \d{4}-\d{2}(?:-\d{2})? to \d+ in \d{4}-\d{2}(?:-\d{2})?, (?:rising|falling|about the same) overall\./);
   assert.match(text, /By “Date”, the sum of “Amount” goes from [\d,.]+ in \d{4}-\d{2}(?:-\d{2})? to [\d,.]+ in \d{4}-\d{2}(?:-\d{2})?, (?:rising|falling|about the same) overall\./);
-  assert.match(en.html, /<title>orders\.csv - Sheet Checkup report<\/title>/);
+  assert.match(en.html, /<title>orders\.csv - Checkup report<\/title>/);
   // The version is the report's own (pinned by the version test), so a release does not touch this.
   const reportVersion = en.report.version.replace(/\./g, "\\.");
   assert.match(reportVersion, /^v\d+\\\.\d+\\\.\d+$/);
-  assert.match(en.html, new RegExp(`<footer>Created by <a href="https://github\\.com/wy-data-30/sheet-checkup">Sheet Checkup</a> ${reportVersion} in your browser; no data was uploaded\\.</footer>`));
+  assert.match(en.html, new RegExp(`<footer>Created by <a href="https://github\\.com/wy-data-30/unmess">Unmess</a> ${reportVersion} in your browser; no data was uploaded\\.</footer>`));
   // The type names of the snapshot are those of the export's language; in Chinese, profile.type.
   assert.deepEqual(en.report.fieldTypes.map((field) => field.appliedType), ["ID", "Text", "Number", "Date", "Text"]);
   assert.deepEqual(zh.report.fieldTypes.map((field) => [field.inferredType, field.appliedType]), JSON.parse((await reportScenario("zh")).evaluate("JSON.stringify(state.profiles.map((profile) => [profile.inferredType, profile.type]))")));
@@ -11637,30 +11642,26 @@ test("v3.2.0 commit 12: gen-fixtures.cjs writes the two English fixtures byte fo
 
 // ---- v3.2.0 commit 13: one name per language, no Chinese in the English interface, same numbers ----
 
-// (1) The product name: the Chinese interface says 表格体检 only, the English one Sheet Checkup only;
-// the old names in neither. (The Chinese half is the v3.0.1 test above; this adds the English half
-// and that the English name never reaches a Chinese page, report or file name.)
-test("v3.2.0 commit 13: each language shows only its own product name, and the old names in neither", async () => {
+// (1) The product name: Unmess in both languages (v4.1.1; before, one name per language), the old
+// names in neither: no element, report or file name. 体检 alone stays a word of the interface.
+test("v4.1.1 name: both languages show Unmess, and the old names in neither", async () => {
   const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
-  assert.equal(english["page.title"], "Sheet Checkup | Find and fix problems in CSV and Excel files");
-  assert.equal(english["brand.label"], "Sheet Checkup home");
-  assert.equal(english["brand.name"], "Sheet Checkup");
+  assert.equal(english["page.title"], "Unmess | Find and fix problems in CSV and Excel files");
+  assert.equal(english["brand.label"], "Unmess home");
+  assert.equal(english["brand.name"], "Unmess");
   const hits = [];
   for (const [key, value] of Object.entries(english)) {
     findOldProductWords(`I18N_EN ${key}`, value, hits);
-    if (value.includes("表格体检")) hits.push(`I18N_EN ${key}: ${value}`);
   }
   const names = {};
   for (const language of ["zh", "en"]) {
-    const own = language === "zh" ? "表格体检" : "Sheet Checkup";
-    const other = language === "zh" ? "Sheet Checkup" : "表格体检";
+    const own = "Unmess";
     const file = language === "zh" ? "sample-orders.csv" : "sample-orders-en.csv";
     const scope = await importCsvInLanguage(readExampleCsv(file), file, language);
     const outputs = [];
     const take = (where, text) => {
       outputs.push([where, String(text)]);
       findOldProductWords(`${language} ${where}`, text, hits);
-      if (String(text).includes(other)) hits.push(`${language} ${where}: ${String(text).slice(0, 120)}`);
     };
     for (const [id, text] of Object.entries(elementTexts(scope))) take(`#${id}`, text);
     const { html } = reportOf(scope);
@@ -11678,18 +11679,18 @@ test("v3.2.0 commit 13: each language shows only its own product name, and the o
       assert.ok(!name.includes(own), name);
     }
     names[language] = fileNames;
-    // The report names the product in its own language: title, heading and footer.
+    // The report's title and heading say what it is, in its language; the footer names the product.
     const title = (html.match(/<title>([^<]*)<\/title>/) || [])[1];
     const heading = html.match(/<h1>[^<]*<\/h1>/g);
     const footer = (html.match(/<footer>([\s\S]*?)<\/footer>/) || [])[1];
     if (language === "zh") {
-      assert.equal(title, "sample-orders.csv - 表格体检报告");
-      assert.deepEqual(heading, ["<h1>表格体检报告</h1>"]);
-      assert.match(footer, new RegExp(`^由<a href="${RENAME_REPO_URL}">表格体检</a> `));
+      assert.equal(title, "sample-orders.csv - 体检报告");
+      assert.deepEqual(heading, ["<h1>体检报告</h1>"]);
+      assert.match(footer, new RegExp(`^由<a href="${RENAME_REPO_URL}">Unmess</a> `));
     } else {
-      assert.equal(title, "sample-orders-en.csv - Sheet Checkup report");
-      assert.deepEqual(heading, ["<h1>Sheet Checkup report</h1>"]);
-      assert.match(footer, new RegExp(`^Created by <a href="${RENAME_REPO_URL}">Sheet Checkup</a> `));
+      assert.equal(title, "sample-orders-en.csv - Checkup report");
+      assert.deepEqual(heading, ["<h1>Checkup report</h1>"]);
+      assert.match(footer, new RegExp(`^Created by <a href="${RENAME_REPO_URL}">Unmess</a> `));
     }
     assert.ok(outputs.some(([, text]) => text.includes(own)), `${language}: the own name shows somewhere`);
   }
@@ -12994,21 +12995,21 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
   assert.equal(crypto.createHash("sha256").update(JSON.stringify(all)).digest("hex"), V321_7B6E091_NAMES_SHA256);
 });
 
-// v3.2.2: the repository is called sheet-checkup. The page, both reports and package.json point
-// to the new name only; the old repository name is joined from parts so that this file is not a
+// v3.2.2, v4.1.1: the repository is called unmess. The page, both reports and package.json point
+// to the new name only; the two old repository names are joined from parts so that this file is not a
 // hit when the repository is searched for it.
-test("v3.2.2 repository: the page and both reports link to sheet-checkup only", async () => {
-  const oldName = ["smart", "tabular", "analyzer"].join("-");
-  const newUrl = "https://github.com/wy-data-30/sheet-checkup";
+test("v4.1.1 repository: the page and both reports link to unmess only", async () => {
+  const oldNames = [["smart", "tabular", "analyzer"].join("-"), ["sheet", "checkup"].join("-")];
+  const newUrl = "https://github.com/wy-data-30/unmess";
   const html = indexHtmlSource();
-  assert.equal(html.toLowerCase().indexOf(oldName), -1);
+  for (const oldName of oldNames) assert.equal(html.toLowerCase().indexOf(oldName), -1, oldName);
   assert.equal((html.match(/<a class="footer-github-link" href="([^"]*)">/) || [])[1], newUrl);
   for (const lang of ["zh", "en"]) {
     const { html: report } = reportOf(await reportScenario(lang));
-    assert.equal(report.toLowerCase().indexOf(oldName), -1, lang);
+    for (const oldName of oldNames) assert.equal(report.toLowerCase().indexOf(oldName), -1, `${lang} ${oldName}`);
     assert.deepEqual((report.match(/<footer>[^<]*<a href="([^"]*)">/) || []).slice(1), [newUrl], lang);
   }
-  assert.equal(JSON.parse(repoFile("package.json")).name, "sheet-checkup");
+  assert.equal(JSON.parse(repoFile("package.json")).name, "unmess");
 });
 
 // ---- v3.3.0 ②: English subtotal labels and label groups that mostly do not add up ----
@@ -14977,6 +14978,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // the new code gives the same.
   // v4.1.0 ⑥: the page hashes leave out the eleven elements of 写法统一的表 taken off the export page; they are
   // bc42d49's without those eleven, and the new code gives the same without its tools (TOOL_IDS).
+  // v4.1.1 ①: the twelve report hashes are 001af5d's texts with only the product's name in the title, the
+  // heading and the footer's link replaced, compared byte for byte.
   const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
   const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
   // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
@@ -15018,12 +15021,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", " 条", "格子里的换行统一成换行符 \\n。", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", " lines", "Line breaks in cells are written as \\n.", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "d088ae0bee116a2492d6ea4a0ea89d8451669baaccd31ebc6e621cf878b80cc0", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
-    ["examples/sample-orders.csv", "treated", "539736ce55e9167e6e4548dfc09ca004feca872730a09391862931a3e00e257b", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
-    ["examples/sample-orders.csv", "retyped", "c747de5ec7b007ade9aa0eb2109a2da86829e6ed0890f3f4067a47622287644d", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
-    ["examples/sample-orders-en.csv", "import", "4cecf7db3abe1df6ad5861a39f8a0444e2c29e951de11b9b7d74aaf9edf2e857", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
-    ["examples/sample-orders-en.csv", "treated", "42beb3b6077183ca39411104e3a1002b7837a14919a14c2ed989e3c23cca114e", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
-    ["examples/sample-orders-en.csv", "retyped", "ec15611599e45567566f4cecff3402b6931479b99fae376265958f27b70bf80e", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
+    ["examples/sample-orders.csv", "import", "d088ae0bee116a2492d6ea4a0ea89d8451669baaccd31ebc6e621cf878b80cc0", "0747adb87866fb9998bd067c6801fa8eb606d07ff6a96c71d665f262beccd9e1", "3a2180062ee0551a2e58a91c2524876c1e20c52b5fa6ebfc6288f83b86c88fdb", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
+    ["examples/sample-orders.csv", "treated", "539736ce55e9167e6e4548dfc09ca004feca872730a09391862931a3e00e257b", "7d2a94b71a044358f26f4ac1a80a838fbaf2c228a43f2a3fe9d340cbbf6917de", "1a991bd4c085a8e00457708415f36336bec3fde164996940c37628e87c73bfcc", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
+    ["examples/sample-orders.csv", "retyped", "c747de5ec7b007ade9aa0eb2109a2da86829e6ed0890f3f4067a47622287644d", "a3523d8ce385a9d7a25c1fb0992693117e3d9f0af6549914401039af84a66435", "2f4596c639fa63975b306cd07d55557efcc30c5a08259bf0522db3b81113107b", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
+    ["examples/sample-orders-en.csv", "import", "4cecf7db3abe1df6ad5861a39f8a0444e2c29e951de11b9b7d74aaf9edf2e857", "619e93f3e05c8a11d8a5fb72a08335ad75f1018925b89adb501b9078f584e4ec", "51f0bc9bdfdaf4dc2a996ed6fc801d1f5ff7e85c1d979bdb9db5a76d025f3c2a", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
+    ["examples/sample-orders-en.csv", "treated", "42beb3b6077183ca39411104e3a1002b7837a14919a14c2ed989e3c23cca114e", "954ba1601b7d5615002bc666408bfa19b9a1ed840236ab44b0eab9bdf474cfdf", "0381d7f48abcb8bb8656bf4568bf74f1798b770463b5abd049e5ce0cc7fa9d91", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
+    ["examples/sample-orders-en.csv", "retyped", "ec15611599e45567566f4cecff3402b6931479b99fae376265958f27b70bf80e", "d265ae398ff9d4f60a28177b83c2bade15f54ba2ae43d8bfe73e232656702287", "31b87786b16a9be711e40341007ac59548420cd7e34eabfd82ff0bb94b6401d5", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -20951,7 +20954,7 @@ const v411CardButtons = (scope, kind) => [...cardHtml(scope, kind).matchAll(/<bu
 
 test("v4.1.0 ①: the home page and the hidden title say what the page does now; the sample table has a column of what it can be fixed to", async () => {
   const html = indexHtmlSource();
-  assert.match(html, /<title>表格体检 \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
+  assert.match(html, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
   assert.match(html, /<h1 id="heroTitle">把表格整理干净<\/h1>/);
   assert.match(html, /<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。<\/p>/);
   assert.match(html, /<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉<\/h2>/);
@@ -20976,7 +20979,7 @@ test("v4.1.0 ①: the home page and the hidden title say what the page does now;
   const scope = await importCsvInLanguage(readExampleCsv("sample-orders-en.csv"), "sample-orders-en.csv", "en");
   const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
   assert.deepEqual(["page.title", "hero.title", "hero.description", "sample.title", "workspace.title", "sample.fixedTo", "sample.fixSouth", "sample.fixDate", "sample.fixDelete", "sample.fixBlank"].map((key) => english[key]), [
-    "Sheet Checkup | Find and fix problems in CSV and Excel files",
+    "Unmess | Find and fix problems in CSV and Excel files",
     "Clean up your spreadsheet",
     "Find the problems, fix them, export a clean table. Nothing to install; your file never leaves this computer.",
     "What it finds, and what you can fix it to",

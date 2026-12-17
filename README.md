@@ -1,8 +1,8 @@
-# Sheet Checkup (表格体检)
+# Unmess
 
 > A privacy-first tool to clean up spreadsheet data: CSV and Excel files are checked in your browser, nothing is uploaded. Find the problems, fix them on the spot, and export a clean table.
 
-Formerly Smart Tabular Analyzer. Since v3.2.2 the repository is called sheet-checkup; old links redirect to the new ones.
+Formerly Sheet Checkup (表格体检), and Smart Tabular Analyzer before that. Since v4.1.1 the repository is called unmess; old links redirect to the new ones.
 
 **Current release:** v4.1.0
 
@@ -12,8 +12,8 @@ English | [中文](./README.zh-CN.md)
 
 ## Live Demo
 
-- **Live Demo:** [Open Sheet Checkup](https://wy-data-30.github.io/sheet-checkup/?lang=en)
-- **Repository:** [github.com/wy-data-30/sheet-checkup](https://github.com/wy-data-30/sheet-checkup)
+- **Live Demo:** [Open Unmess](https://wy-data-30.github.io/unmess/?lang=en)
+- **Repository:** [github.com/wy-data-30/unmess](https://github.com/wy-data-30/unmess)
 
 Open the demo and choose **Use sample data** to complete an analysis without preparing a file. The interface is in English or Chinese (see Interface Language below); in English the button loads `examples/sample-orders-en.csv`, in Chinese it loads `examples/sample-orders.csv`.
 
@@ -27,7 +27,7 @@ Changing the language changes the words only: the same file gives the same numbe
 
 ## About
 
-Sheet Checkup helps you check and clean up CSV and Excel tables. After you choose a file, the Checkup shows how many rows need attention and in which rows and cells. View takes you to that cell in the Data module, where you can change it, delete rows, or remove columns; every step can be undone, and the table is checked again after each change. Then export the cleaned table (CSV or Excel) and the list of the changes. It also infers field types and gives data quality details, statistics, charts, filtered and grouped analysis, and an HTML report.
+Unmess helps you check and clean up CSV and Excel tables. After you choose a file, the Checkup shows how many rows need attention and in which rows and cells. View takes you to that cell in the Data module, where you can change it, delete rows, or remove columns; every step can be undone, and the table is checked again after each change. Then export the cleaned table (CSV or Excel) and the list of the changes. It also infers field types and gives data quality details, statistics, charts, filtered and grouped analysis, and an HTML report.
 
 The project is a static website with no backend service, database, account system, or build step. It does not require fixed column names.
 
@@ -70,7 +70,7 @@ Detailed processing rules and data flows are documented in [Architecture](./docs
 
 Upload CSV or Excel files, or start immediately with the built-in sample data.
 
-![Sheet Checkup home and file upload](./assets/homepage.png)
+![Unmess home and file upload](./assets/homepage.png)
 
 *Screenshot of the previous interface.*
 
@@ -78,7 +78,7 @@ Upload CSV or Excel files, or start immediately with the built-in sample data.
 
 Review missing values, duplicate rows, format problems, IQR-based numeric outliers, and duplicate ID values in one view.
 
-![Sheet Checkup data quality checks](./assets/data-quality.png)
+![Unmess data quality checks](./assets/data-quality.png)
 
 *Screenshot of the previous interface.*
 
@@ -86,7 +86,7 @@ Review missing values, duplicate rows, format problems, IQR-based numeric outlie
 
 Compare numeric distributions, categorical Top 10 results, and date trends through interactive charts.
 
-![Sheet Checkup analysis charts](./assets/analysis-results.png)
+![Unmess analysis charts](./assets/analysis-results.png)
 
 *Screenshot of the previous interface.*
 
@@ -109,7 +109,7 @@ The page loads pinned versions of PapaParse, Chart.js, and SheetJS from the repo
 
 ### Use the Live Demo
 
-1. Open the [Live Demo](https://wy-data-30.github.io/sheet-checkup/?lang=en).
+1. Open the [Live Demo](https://wy-data-30.github.io/unmess/?lang=en).
 2. Choose **Use sample data**, or upload a `.csv`, `.xlsx`, or `.xls` file.
 3. Review the inferred field types, correct them only when needed, and use the analysis navigation to explore or export the results.
 
@@ -118,8 +118,8 @@ The page loads pinned versions of PapaParse, Chart.js, and SheetJS from the repo
 Clone the repository and start a static server:
 
 ```bash
-git clone https://github.com/wy-data-30/sheet-checkup.git
-cd sheet-checkup
+git clone https://github.com/wy-data-30/unmess.git
+cd unmess
 python -m http.server 8000
 ```
 

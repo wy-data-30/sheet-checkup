@@ -1,10 +1,10 @@
-# 表格体检 v4.1.0 架构说明
+# Unmess v4.1.0 架构说明
 
 本文描述当前发布版本的实际实现，而不是未来目标架构。它面向维护者，用于理解状态、导入、分析、渲染和导出之间的关系。
 
 ## 架构概览
 
-表格体检是一个无后端、无数据库、无构建步骤的静态浏览器应用：
+Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应用：
 
 - `index.html` 定义页面结构，并从仓库内的 `vendor/` 目录加载 PapaParse、Chart.js 和 SheetJS。
 - `style.css` 提供桌面端与移动端样式。
@@ -1157,12 +1157,12 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 | 读取时有疑问 | reading issues |
 | 同一个值，写法不一样 | same value, written differently（短称 Variants） |
 | 日期写法混用 / 整列只有一个值 / 像是数字的文本列 | mixed date formats / single-value columns / text columns that look numeric |
-| 写法统一的表 / 改动清单 | standardized table / change list |
+| 整理好的表 / 改动清单 | cleaned table / change list |
 | 报告；导出报告 | report；Export report |
 | 查看 / 导出这一类 | View / Export these rows |
 | 换一个文件 | Change file |
 | 类型：数值 / 分类 / 日期 / ID / 忽略 | Number / Text / Date / ID / Ignored |
-| 表格体检 | Sheet Checkup（英文 `<title>`：“Sheet Checkup \| Check CSV and Excel files for data problems”） |
+| Unmess（产品名，两种语言一样；v4.1.1 以前是“表格体检 / Sheet Checkup”） | Unmess（英文 `<title>`：“Unmess \| Find and fix problems in CSV and Excel files”） |
 
 - **句子规则**：每句的单复数都写对；**英文保留中文里出现的每个数字**（写 “1 row is excluded”，不写 This row / one / both / all）；括号和引号用半角，引号用弯引号 “ ”；「字段名」写成 “Column name”；“第 44 行”写 row 44；按钮动词开头、sentence case；数字格式和排序仍按 zh-CN。英文里不出现汉字和全角标点；引用数据写法时只列这一列实际找到的写法，不照抄中文那句的固定清单（R11）。
 - **护栏**（详见 `docs/TESTING.md` 第 16 节）：静态（`tests/i18n-guard.cjs` 的分词器：含汉字的字面量只能在 `L` / `Lp` 的中文参数里或白名单里，英文参数里没有汉字和全角标点，`index.html` 每段中文有键、每个键有英文，分词器自检“汉字全部落在注释或字面量里”）；动态（英文界面导入英文示例、两个英文夹具和测试里构造的文件，走主要操作，全部输出没有汉字，例外逐条写明）；原则 1（同一文件两种语言的数字、问题行、报告数字和筛选顺序逐项相等）；中→英→中之后整页逐字节和切换前相同。

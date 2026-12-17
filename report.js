@@ -1618,7 +1618,7 @@ function buildHtmlReport(reportData, chartImages = []) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(L(`${reportData.fileName} - 表格体检报告`, `${reportData.fileName} - Sheet Checkup report`))}</title>
+  <title>${escapeHtml(L(`${reportData.fileName} - 体检报告`, `${reportData.fileName} - Checkup report`))}</title>
   <style>
     :root { color-scheme: light; --ink: #23263a; --muted: #686f82; --line: #dfe2ea; --panel: #ffffff; --accent: #625bde; }
     * { box-sizing: border-box; }
@@ -1655,7 +1655,7 @@ function buildHtmlReport(reportData, chartImages = []) {
 <body>
 <main>
   <header>
-    <h1>${L("表格体检报告", "Sheet Checkup report")}</h1>
+    <h1>${L("体检报告", "Checkup report")}</h1>
     <dl class="meta">
       <div><dt>${L("文件名称", "File")}</dt><dd>${escapeHtml(reportData.fileName)}</dd></div>
       ${sheetMeta}
@@ -1767,8 +1767,8 @@ function buildHtmlReport(reportData, chartImages = []) {
       : `<p class="empty">${L("暂无自动分析结论。", "There are no automatic conclusions.")}</p>`}
   </section>
   <footer>${L(
-    `由<a href="https://github.com/wy-data-30/sheet-checkup">表格体检</a> ${escapeHtml(reportData.version)} 在浏览器本地生成；数据未上传。`,
-    `Created by <a href="https://github.com/wy-data-30/sheet-checkup">Sheet Checkup</a> ${escapeHtml(reportData.version)} in your browser; no data was uploaded.`
+    `由<a href="https://github.com/wy-data-30/unmess">Unmess</a> ${escapeHtml(reportData.version)} 在浏览器本地生成；数据未上传。`,
+    `Created by <a href="https://github.com/wy-data-30/unmess">Unmess</a> ${escapeHtml(reportData.version)} in your browser; no data was uploaded.`
   )}</footer>
 </main>
 </body>

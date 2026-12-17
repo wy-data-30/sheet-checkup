@@ -74,11 +74,11 @@ function languageSwitchLabel() {
 // English for the static text of index.html: data-i18n="key" (the text) and
 // data-i18n-attr="attribute=key …" (attributes). The Chinese stays in index.html.
 const I18N_EN = Object.freeze({
-  "page.title": "Sheet Checkup | Find and fix problems in CSV and Excel files",
+  "page.title": "Unmess | Find and fix problems in CSV and Excel files",
   "skip": "Skip to main content",
   "sidebar.toggle": "File and columns",
-  "brand.label": "Sheet Checkup home",
-  "brand.name": "Sheet Checkup",
+  "brand.label": "Unmess home",
+  "brand.name": "Unmess",
   "nav.label": "Analysis modules",
   "nav.overview": "Checkup",
   "nav.data": "Data",

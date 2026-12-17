@@ -1,4 +1,4 @@
-# 表格体检维护指南
+# Unmess 维护指南
 
 ## 1. 新增功能的推荐步骤
 
@@ -117,7 +117,7 @@
 当前演示地址是：
 
 ```text
-https://wy-data-30.github.io/sheet-checkup/
+https://wy-data-30.github.io/unmess/
 ```
 
 仓库名或所有者变化时，需要同步 README 的 Live Demo、报告页脚中的仓库链接和 Pages 地址。
