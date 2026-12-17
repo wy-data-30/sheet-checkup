@@ -68,27 +68,21 @@ Detailed processing rules and data flows are documented in [Architecture](./docs
 
 ### Home
 
-Upload CSV or Excel files, or start immediately with the built-in sample data.
+Drop a CSV or Excel file anywhere on the page, or start with the built-in sample data; the sample table shows the kinds of problems it finds.
 
-![Unmess home and file upload](./assets/homepage.png)
+![Unmess home page](./assets/home-en.png)
 
-*Screenshot of the previous interface.*
+### Checkup
 
-### Data Quality
+One number says how many rows need attention; the cards show each kind of problem, and a row number opens that cell in the Data module.
 
-Review missing values, duplicate rows, format problems, IQR-based numeric outliers, and duplicate ID values in one view.
+![Unmess Checkup](./assets/checkup-en.png)
 
-![Unmess data quality checks](./assets/data-quality.png)
+### Changing the data
 
-*Screenshot of the previous interface.*
+“Fix all…” on the Mixed date formats card: tick the writings to change, see what they become, and change them in one step that can be undone.
 
-### Analysis Results
-
-Compare numeric distributions, categorical Top 10 results, and date trends through interactive charts.
-
-![Unmess analysis charts](./assets/analysis-results.png)
-
-*Screenshot of the previous interface.*
+![Unmess changing many dates at once](./assets/data-en.png)
 
 ## Privacy
 
