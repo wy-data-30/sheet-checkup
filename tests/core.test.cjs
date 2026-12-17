@@ -235,7 +235,7 @@ assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);
 assert.match(htmlSource, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
 // v3.0.0 look2: the top bar shows the name only; the footer only the GitHub link.
 const coreHeaderHtml = htmlSource.slice(htmlSource.indexOf('<header class="app-header">'), htmlSource.indexOf("</header>"));
-assert.match(coreHeaderHtml, /<strong>Unmess<\/strong>/);
+assert.match(coreHeaderHtml, /<svg class="brand-wordmark"[^>]*aria-label="Unmess">/);
 assert.doesNotMatch(coreHeaderHtml, /<small>|brand-mark/);
 const coreFooterHtml = htmlSource.slice(htmlSource.indexOf('<footer class="app-footer">'), htmlSource.indexOf("</footer>"));
 assert.match(coreFooterHtml, /^<footer class="app-footer">\s*<p><a class="footer-github-link" href="https:\/\/github\.com\/wy-data-30\/unmess">[\s\S]*<\/a><\/p>\s*$/);

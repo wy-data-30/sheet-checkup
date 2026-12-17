@@ -78,7 +78,6 @@ const I18N_EN = Object.freeze({
   "skip": "Skip to main content",
   "sidebar.toggle": "File and columns",
   "brand.label": "Unmess home",
-  "brand.name": "Unmess",
   "nav.label": "Analysis modules",
   "nav.overview": "Checkup",
   "nav.data": "Data",

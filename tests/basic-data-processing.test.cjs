@@ -7318,7 +7318,7 @@ test("v3.0.0 modules: field configuration, placeholder confirmations and filters
 test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 换一个文件; no section labels", () => {
   const html = indexHtmlSource();
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
-  assertInOrder(header, ['<button id="sidebarToggle"', "<strong>Unmess</strong>", '<nav id="moduleNav"', '<a class="nav-new-analysis secondary-button" href="#dropZone">换一个文件</a>']);
+  assertInOrder(header, ['<button id="sidebarToggle"', '<svg class="brand-wordmark"', '<nav id="moduleNav"', '<a class="nav-new-analysis secondary-button" href="#dropZone">换一个文件</a>']);
   assert.match(header, /<button id="sidebarToggle" class="[^"]*" type="button" aria-controls="appSidebar" aria-expanded="false" aria-label="文件和字段">/);
   // v3.0.0 look2: no privacy badge in the top bar. Outside the export module (whose notes say how
   // exporting works) the page states it twice: under the upload title and at the foot of the sidebar.
@@ -8449,11 +8449,14 @@ test("v3.0.0 look: charts take the new blue and the page's font", () => {
 });
 
 // v3.0.0 look, second pass (impl-v3.0.0-look2): fewer template touches. Items 1–7 of that file.
-test("v3.0.0 look2: the top bar has only the name (no mark, no subtitle, no privacy badge); the footer only the GitHub link", () => {
+test("v3.0.0 look2: the top bar has only the icon and the wordmark (no subtitle, no privacy badge); the footer only the GitHub link", () => {
   const html = indexHtmlSource();
   const css = repoFile("style.css");
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
-  assert.match(header, /<strong>Unmess<\/strong>/);
+  // v4.1.1: the icon and the name as shapes; the link's label and the wordmark's say the name.
+  assert.match(header, /<svg class="brand-icon" viewBox="0 0 16 16" aria-hidden="true">/);
+  assert.match(header, /<svg class="brand-wordmark" viewBox="-20 -790 4004 880" role="img" aria-label="Unmess">/);
+  assert.doesNotMatch(header, /<strong>/);
   assert.doesNotMatch(header, /<small>|brand-mark|privacy-badge|数据仅在浏览器本地处理/);
   assert.doesNotMatch(html, /brand-mark|privacy-badge/);
   assert.doesNotMatch(css, /\.brand-mark|\.privacy-badge|\.brand-copy small/);
@@ -8675,16 +8678,17 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   assert.equal((html.match(/<title>([^<]*)<\/title>/) || [])[1], "Unmess | 查出并改好 CSV、Excel 表格里的问题");
   assert.equal((html.match(/<a class="brand" href="#mainContent" aria-label="([^"]*)">/) || [])[1], "Unmess 首页");
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>"));
-  assert.deepEqual(header.match(/<strong>[^<]*<\/strong>/g), ["<strong>Unmess</strong>"]);
+  assert.deepEqual(header.match(/<svg class="brand-wordmark"[^>]*aria-label="([^"]*)">/).slice(1), ["Unmess"]);
   for (const label of html.match(/aria-label="[^"]*"/g) || []) findOldProductWords("index.html aria-label", label, hits);
 
-  // The four-character name must not break across lines (642-790 px): nowrap is on the base rule
-  // now, not only on phones.
+  // The name must not shrink beside the module links (642-790 px): the icon and the wordmark have fixed sizes.
   const css = repoFile("style.css");
-  assert.match(cssRule(css, ".brand-copy strong"), /white-space: nowrap;/);
-  const phoneBrand = (css.slice(css.indexOf("@media (max-width: 640px)")).match(/\.brand-copy strong \{([^}]*)\}/) || [])[1];
-  assert.match(phoneBrand, /font-size: 13px;/);
-  assert.doesNotMatch(phoneBrand, /white-space/);
+  for (const [selector, width, height] of [[".brand-icon", 24, 24], [".brand-wordmark", 132, 29]]) {
+    const rule = cssRule(css, selector);
+    assert.match(rule, /flex: none;/, selector);
+    assert.match(rule, new RegExp(`width: ${width}px;\\s*height: ${height}px;`), selector);
+  }
+  assert.doesNotMatch(css, /brand-copy/);
 
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   findOldWordsInProductScope(orders, hits);
@@ -9790,8 +9794,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // 筛选后的行 (.filter-export, #filterExportStatus) at the end of #filterSection; nothing else. The value below is
   // the old page with these, byte for byte (both undone, the page is 537205f6…b6d6). That page was b7a61968…5e5b;
   // v4.1.1 ① only replaced the name in the title, the brand link's label and the brand, and the repository in the
-  // footer's link.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "5c6664850cf1aa370f469af50c8228321d4f8239bacb5a7141345de79fdc919e");
+  // footer's link. That page was 5c666485…919e; v4.1.1 ② put the icon and the wordmark in place of the brand's
+  // <span class="brand-copy">, and the three <link>s of the icons before the stylesheet's.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "ee871b15ce1d33babc3533c2ee7180f28d603721e6541ce855a3c231e26b1955");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -9994,10 +9999,9 @@ test("v3.2.0 static guard: index.html has a key for every Chinese text and attri
   const { problems, keys } = i18nGuard.checkIndexHtml(raw, english);
   assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.kind}: ${problem.text}`), []);
   assert.equal(keys.size, Object.keys(english).length);
-  // Commit 13: the product name's three places use the keys the name test checks in English.
+  // Commit 13: the title and the brand's label use the keys the name test checks in English.
   assert.match(raw, /<title data-i18n="page\.title">Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
   assert.match(raw, /<a class="brand" href="#mainContent" aria-label="Unmess 首页" data-i18n-attr="aria-label=brand\.label">/);
-  assert.match(raw, /<strong data-i18n="brand\.name">Unmess<\/strong>/);
   // v3.5.0: the preview's 收起 / 展开 are gone; the data module's link, title and table have their keys.
   assert.doesNotMatch(raw, /data-i18n-open|data-i18n-closed/);
   assert.match(raw, /<a href="#dataSection" data-i18n="nav\.data">数据<\/a>/);
@@ -11648,7 +11652,7 @@ test("v4.1.1 name: both languages show Unmess, and the old names in neither", as
   const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
   assert.equal(english["page.title"], "Unmess | Find and fix problems in CSV and Excel files");
   assert.equal(english["brand.label"], "Unmess home");
-  assert.equal(english["brand.name"], "Unmess");
+  assert.ok(!("brand.name" in english), "the name is shapes since v4.1.1, the same in both languages");
   const hits = [];
   for (const [key, value] of Object.entries(english)) {
     findOldProductWords(`I18N_EN ${key}`, value, hits);
@@ -13010,6 +13014,28 @@ test("v4.1.1 repository: the page and both reports link to unmess only", async (
     assert.deepEqual((report.match(/<footer>[^<]*<a href="([^"]*)">/) || []).slice(1), [newUrl], lang);
   }
   assert.equal(JSON.parse(repoFile("package.json")).name, "unmess");
+});
+
+// v4.1.1 ②: the tab's icon and the phone's home screen icon. Before, the page had none and the browser asked
+// for /favicon.ico (404). Relative addresses without ?v=, so a release stays the same number of places.
+test("v4.1.1 icons: the three <link>s point to files in assets/icons of the stated kind and size", () => {
+  const html = indexHtmlSource();
+  const links = [...html.matchAll(/<link rel="(icon|apple-touch-icon)" href="([^"]+)"([^>]*)>/g)].map((match) => match.slice(1, 4));
+  assert.deepEqual(links, [
+    ["icon", "assets/icons/favicon-32.png", ' sizes="32x32" type="image/png"'],
+    ["icon", "assets/icons/favicon.svg", ' type="image/svg+xml"'],
+    ["apple-touch-icon", "assets/icons/apple-touch-icon.png", ""]
+  ]);
+  for (const [file, size] of [["favicon-32.png", 32], ["apple-touch-icon.png", 180]]) {
+    const bytes = fs.readFileSync(path.join(REPO_ROOT, "assets", "icons", file));
+    assert.equal(bytes.subarray(1, 4).toString("latin1"), "PNG", file);
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [size, size], file);
+  }
+  // The tab's icon is the same drawing as the one in the top bar.
+  const shapes = (text) => (text.match(/<rect [^>]*>/g) || []).join("");
+  const icon = html.slice(html.indexOf('<svg class="brand-icon"'), html.indexOf("</svg>", html.indexOf('<svg class="brand-icon"')));
+  assert.equal((icon.match(/<rect /g) || []).length, 9);
+  assert.equal(shapes(repoFile("assets/icons/favicon.svg")), shapes(icon));
 });
 
 // ---- v3.3.0 ②: English subtotal labels and label groups that mostly do not add up ----

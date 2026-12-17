@@ -232,20 +232,25 @@ body.has-results .header-actions .nav-new-analysis {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  flex: none;
+  gap: 8px;
   color: var(--text);
   text-decoration: none;
 }
 
-.brand-copy {
-  display: grid;
-  line-height: 1.2;
+/* v4.1.1: the small drawing of the icon (made for 16-24 px) and the word as shapes (Rubik 700, OFL;
+   no font is loaded). The last s is the blue, tilted one. */
+.brand-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
 }
 
-.brand-copy strong {
-  font-size: 15px;
-  font-weight: 700;
-  white-space: nowrap;
+.brand-wordmark {
+  flex: none;
+  width: 132px;
+  height: 29px;
+  fill: var(--text);
 }
 
 /* v3.2.0 commit 9: when the module links do not fit beside the brand (body.nav-wrap, set by
@@ -4808,10 +4813,6 @@ select:focus-visible,
 
   html {
     scroll-padding-top: calc(var(--header-height) + 60px);
-  }
-
-  .brand-copy strong {
-    font-size: 13px;
   }
 
   .header-actions {
