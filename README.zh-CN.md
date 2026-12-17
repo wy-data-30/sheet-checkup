@@ -2,7 +2,7 @@
 
 > 隐私优先的表格整理工具：CSV 和 Excel 表格在浏览器里检查，数据不上传——查出问题、当场改好、导出干净的表。
 
-原名表格体检（Sheet Checkup），更早叫 Smart Tabular Analyzer；v4.1.1 起仓库名改为 unmess，旧网址会自动跳到新网址。
+原名表格体检（Sheet Checkup），更早叫 Smart Tabular Analyzer；仓库名和网址仍是 sheet-checkup。
 
 **当前版本：** v4.1.0
 
@@ -12,8 +12,8 @@
 
 ## 在线演示
 
-- **在线演示：** [打开 Unmess](https://wy-data-30.github.io/unmess/?lang=zh)
-- **GitHub 仓库：** [github.com/wy-data-30/unmess](https://github.com/wy-data-30/unmess)
+- **在线演示：** [打开 Unmess](https://wy-data-30.github.io/sheet-checkup/?lang=zh)
+- **GitHub 仓库：** [github.com/wy-data-30/sheet-checkup](https://github.com/wy-data-30/sheet-checkup)
 
 打开在线演示并点击 **使用示例数据**，无需准备文件即可完成一次分析。界面有中文和英文（见下面的“界面语言”）：中文界面加载 `examples/sample-orders.csv`，英文界面的 “Use sample data” 加载 `examples/sample-orders-en.csv`。
 
@@ -109,7 +109,7 @@ CSV 和 Excel 解析、筛选、分析、处理后数据导出及报告生成均
 
 ### 使用在线演示
 
-1. 打开[在线演示](https://wy-data-30.github.io/unmess/?lang=zh)。
+1. 打开[在线演示](https://wy-data-30.github.io/sheet-checkup/?lang=zh)。
 2. 点击 **使用示例数据**，或上传 `.csv`、`.xlsx` 或 `.xls` 文件。
 3. 查看自动识别的字段类型，仅在需要时进行修正，然后通过分析导航查看或导出结果。
 
@@ -118,8 +118,8 @@ CSV 和 Excel 解析、筛选、分析、处理后数据导出及报告生成均
 克隆仓库并启动静态服务器：
 
 ```bash
-git clone https://github.com/wy-data-30/unmess.git
-cd unmess
+git clone https://github.com/wy-data-30/sheet-checkup.git
+cd sheet-checkup
 python -m http.server 8000
 ```
 

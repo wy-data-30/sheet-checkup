@@ -2,7 +2,7 @@
 
 > A privacy-first tool to clean up spreadsheet data: CSV and Excel files are checked in your browser, nothing is uploaded. Find the problems, fix them on the spot, and export a clean table.
 
-Formerly Sheet Checkup (表格体检), and Smart Tabular Analyzer before that. Since v4.1.1 the repository is called unmess; old links redirect to the new ones.
+Formerly Sheet Checkup (表格体检), and Smart Tabular Analyzer before that. The repository and the address of the site are still called sheet-checkup.
 
 **Current release:** v4.1.0
 
@@ -12,8 +12,8 @@ English | [中文](./README.zh-CN.md)
 
 ## Live Demo
 
-- **Live Demo:** [Open Unmess](https://wy-data-30.github.io/unmess/?lang=en)
-- **Repository:** [github.com/wy-data-30/unmess](https://github.com/wy-data-30/unmess)
+- **Live Demo:** [Open Unmess](https://wy-data-30.github.io/sheet-checkup/?lang=en)
+- **Repository:** [github.com/wy-data-30/sheet-checkup](https://github.com/wy-data-30/sheet-checkup)
 
 Open the demo and choose **Use sample data** to complete an analysis without preparing a file. The interface is in English or Chinese (see Interface Language below); in English the button loads `examples/sample-orders-en.csv`, in Chinese it loads `examples/sample-orders.csv`.
 
@@ -109,7 +109,7 @@ The page loads pinned versions of PapaParse, Chart.js, and SheetJS from the repo
 
 ### Use the Live Demo
 
-1. Open the [Live Demo](https://wy-data-30.github.io/unmess/?lang=en).
+1. Open the [Live Demo](https://wy-data-30.github.io/sheet-checkup/?lang=en).
 2. Choose **Use sample data**, or upload a `.csv`, `.xlsx`, or `.xls` file.
 3. Review the inferred field types, correct them only when needed, and use the analysis navigation to explore or export the results.
 
@@ -118,8 +118,8 @@ The page loads pinned versions of PapaParse, Chart.js, and SheetJS from the repo
 Clone the repository and start a static server:
 
 ```bash
-git clone https://github.com/wy-data-30/unmess.git
-cd unmess
+git clone https://github.com/wy-data-30/sheet-checkup.git
+cd sheet-checkup
 python -m http.server 8000
 ```
 

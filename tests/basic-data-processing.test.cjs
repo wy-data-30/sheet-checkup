@@ -7165,10 +7165,10 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // new hash was taken by replacing just those words in the old text and comparing byte for byte.
 // v3.2.2 only changed the repository URL in the footer to sheet-checkup; the new value is the old
 // text (e32ff801…21421) with just that one replacement, compared byte for byte. v4.1.1 renamed the
-// product to Unmess in both languages and the repository to unmess: the value is the old text
-// (937a0034…2f5f2) with only the title, the heading and the footer's link replaced, byte for byte;
+// product to Unmess in both languages; the repository stays sheet-checkup: the value is the old text
+// (937a0034…2f5f2) with only the title, the heading and the name in the footer's link replaced, byte for byte;
 // then with one space more, 由 Unmess in the footer.
-const GUARD_REPORT_SHA256 = "1a5ca325bf514dc973760ac504d25299c9066761b99297d702e3bdff5b22f1be";
+const GUARD_REPORT_SHA256 = "18cdeb2321d60b68c8d344b8a2511a9ae25d911e556a6d0a5729451022e2ab5b";
 test("v3.0.1 guard: the sample's report text is the v2.12.0 text with only the name changed", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
@@ -8473,7 +8473,7 @@ test("v3.0.0 look2: the top bar has only the icon and the wordmark (no subtitle,
   assert.match(html, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
   const footer = html.slice(html.indexOf('<footer class="app-footer">'), html.indexOf("</footer>"));
   assert.equal((footer.match(/<p>/g) || []).length, 1);
-  assert.match(footer, /<p><a class="footer-github-link" href="https:\/\/github\.com\/wy-data-30\/unmess">[\s\S]*<span>GitHub 仓库<\/span><\/a><\/p>/);
+  assert.match(footer, /<p><a class="footer-github-link" href="https:\/\/github\.com\/wy-data-30\/sheet-checkup">[\s\S]*<span>GitHub 仓库<\/span><\/a><\/p>/);
   assert.doesNotMatch(footer, /表格数据体检工具|表格体检|Unmess|检查 CSV、Excel 表格的数据问题|不会上传到服务器|<strong>/);
   // The privacy sentences that stay: under the upload title and at the foot of the sidebar.
   assert.ok(html.includes('<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>'));
@@ -8658,11 +8658,11 @@ test("v3.0.0 look2: the upload icon has no tinted square; the two upload buttons
 // importing the sample), in either report, or in an export file name; the new texts are exact.
 // The old words are joined from parts so that this file is not a hit when the repository is
 // searched for them. The Latin words are matched without case but with a space, so a lowercase
-// repository name with hyphens is never a hit. v4.1.1 renamed the repository to unmess; the
-// repository guard further down looks for the two old repository names on its own.
+// repository name with hyphens is never a hit: the repository is still called sheet-checkup. The
+// repository guard further down looks for the old repository name on its own.
 const OLD_PRODUCT_WORDS = [["Smart", "Tabular", "Analyzer"].join(" "), ["Tabular", "Analyzer"].join(" "), ["表格数据", "体检工具"].join(""), ["数据分析", "报告"].join(""),
   ["表格", "体检"].join(""), ["Sheet", "Checkup"].join(" ")];
-const RENAME_REPO_URL = "https://github.com/wy-data-30/unmess";
+const RENAME_REPO_URL = "https://github.com/wy-data-30/sheet-checkup";
 
 function findOldProductWords(where, text, hits) {
   const lower = String(text).toLowerCase();
@@ -9802,12 +9802,13 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // 筛选后的行 (.filter-export, #filterExportStatus) at the end of #filterSection; nothing else. The value below is
   // the old page with these, byte for byte (both undone, the page is 537205f6…b6d6). That page was b7a61968…5e5b;
   // v4.1.1 ① only replaced the name in the title, the brand link's label and the brand, and the repository in the
-  // footer's link. That page was 5c666485…919e; v4.1.1 ② put the icon and the wordmark in place of the brand's
+  // footer's link (④c put that back). That page was 5c666485…919e; v4.1.1 ② put the icon and the wordmark in place of the brand's
   // <span class="brand-copy">, and the three <link>s of the icons before the stylesheet's. That page was
   // ee871b15…1955; v4.1.1 ③ changed the upload page only: .upload-hero's title and sentence, the inside of
   // #dropZone, and the inside of .sample-preview (its heading and table). That page was b60e280d…e268; then
-  // 25 MB in the card's limits got a space that does not break, nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "da9a3f15d4e1b92c47d04b46bb16e2f6d8fcc87c96fdeae639e94bac6d5f5d3c");
+  // 25 MB in the card's limits got a space that does not break, nothing else. That page was da9a3f15…5d3c; then the footer's link went back
+  // to the repository sheet-checkup.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "0404931fa35a2dbe9d295f1ad2688de9d860182161ac9a89309f73ef462e3fe6");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -10965,7 +10966,7 @@ test("v3.2.0 report.js: an English report has <html lang=\"en\">, no Chinese and
   // The version is the report's own (pinned by the version test), so a release does not touch this.
   const reportVersion = en.report.version.replace(/\./g, "\\.");
   assert.match(reportVersion, /^v\d+\\\.\d+\\\.\d+$/);
-  assert.match(en.html, new RegExp(`<footer>Created by <a href="https://github\\.com/wy-data-30/unmess">Unmess</a> ${reportVersion} in your browser; no data was uploaded\\.</footer>`));
+  assert.match(en.html, new RegExp(`<footer>Created by <a href="https://github\\.com/wy-data-30/sheet-checkup">Unmess</a> ${reportVersion} in your browser; no data was uploaded\\.</footer>`));
   // The type names of the snapshot are those of the export's language; in Chinese, profile.type.
   assert.deepEqual(en.report.fieldTypes.map((field) => field.appliedType), ["ID", "Text", "Number", "Date", "Text"]);
   assert.deepEqual(zh.report.fieldTypes.map((field) => [field.inferredType, field.appliedType]), JSON.parse((await reportScenario("zh")).evaluate("JSON.stringify(state.profiles.map((profile) => [profile.inferredType, profile.type]))")));
@@ -13013,12 +13014,13 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
   assert.equal(crypto.createHash("sha256").update(JSON.stringify(all)).digest("hex"), V321_7B6E091_NAMES_SHA256);
 });
 
-// v3.2.2, v4.1.1: the repository is called unmess. The page, both reports and package.json point
-// to the new name only; the two old repository names are joined from parts so that this file is not a
-// hit when the repository is searched for it.
-test("v4.1.1 repository: the page and both reports link to unmess only", async () => {
-  const oldNames = [["smart", "tabular", "analyzer"].join("-"), ["sheet", "checkup"].join("-")];
-  const newUrl = "https://github.com/wy-data-30/unmess";
+// v3.2.2: the repository is called sheet-checkup, and v4.1.1, which renamed the product to Unmess, kept
+// that: the address is in links already sent out. The page, both reports and package.json point to it
+// only; the old repository name is joined from parts so that this file is not a hit when the repository
+// is searched for it, and the name without a repository (404) must not come back.
+test("v4.1.1 repository: the page and both reports link to sheet-checkup only", async () => {
+  const oldNames = [["smart", "tabular", "analyzer"].join("-"), "wy-data-30/unmess"];
+  const newUrl = "https://github.com/wy-data-30/sheet-checkup";
   const html = indexHtmlSource();
   for (const oldName of oldNames) assert.equal(html.toLowerCase().indexOf(oldName), -1, oldName);
   assert.equal((html.match(/<a class="footer-github-link" href="([^"]*)">/) || [])[1], newUrl);
@@ -13027,7 +13029,7 @@ test("v4.1.1 repository: the page and both reports link to unmess only", async (
     for (const oldName of oldNames) assert.equal(report.toLowerCase().indexOf(oldName), -1, `${lang} ${oldName}`);
     assert.deepEqual((report.match(/<footer>[^<]*<a href="([^"]*)">/) || []).slice(1), [newUrl], lang);
   }
-  assert.equal(JSON.parse(repoFile("package.json")).name, "unmess");
+  assert.equal(JSON.parse(repoFile("package.json")).name, "sheet-checkup");
 });
 
 // v4.1.1 ②: the tab's icon and the phone's home screen icon. Before, the page had none and the browser asked
@@ -15062,12 +15064,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", " 条", "格子里的换行统一成换行符 \\n。", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", " lines", "Line breaks in cells are written as \\n.", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "d088ae0bee116a2492d6ea4a0ea89d8451669baaccd31ebc6e621cf878b80cc0", "5d64f9b93842f34c2bad1f7aca6fa24feb463a3b8bcdd12e60db4ac30840abe0", "3a2180062ee0551a2e58a91c2524876c1e20c52b5fa6ebfc6288f83b86c88fdb", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
-    ["examples/sample-orders.csv", "treated", "539736ce55e9167e6e4548dfc09ca004feca872730a09391862931a3e00e257b", "bc563fda6ef9b487dd7f6d54383f2fb57bbd0ecd603159b8e8466f0571e13bba", "1a991bd4c085a8e00457708415f36336bec3fde164996940c37628e87c73bfcc", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
-    ["examples/sample-orders.csv", "retyped", "c747de5ec7b007ade9aa0eb2109a2da86829e6ed0890f3f4067a47622287644d", "493b1ee863e87d9083fa0eece26b38bc43394a5c30a8d89a1e2c18d779ec2ca9", "2f4596c639fa63975b306cd07d55557efcc30c5a08259bf0522db3b81113107b", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
-    ["examples/sample-orders-en.csv", "import", "4cecf7db3abe1df6ad5861a39f8a0444e2c29e951de11b9b7d74aaf9edf2e857", "ad291491dab636dfc10b0d698ff2aa47ba47dc49532a2fb58728e17da17a995b", "51f0bc9bdfdaf4dc2a996ed6fc801d1f5ff7e85c1d979bdb9db5a76d025f3c2a", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
-    ["examples/sample-orders-en.csv", "treated", "42beb3b6077183ca39411104e3a1002b7837a14919a14c2ed989e3c23cca114e", "c0b18fa86a193e3f747e5d87acebc0a50def9e4ccfb842394986de0b998ed225", "0381d7f48abcb8bb8656bf4568bf74f1798b770463b5abd049e5ce0cc7fa9d91", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
-    ["examples/sample-orders-en.csv", "retyped", "ec15611599e45567566f4cecff3402b6931479b99fae376265958f27b70bf80e", "6ce8279c1effc1109fcb2e05cef9aa2ccb8ad36e4c9fa1a55a31d4d2bc9fc51e", "31b87786b16a9be711e40341007ac59548420cd7e34eabfd82ff0bb94b6401d5", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
+    ["examples/sample-orders.csv", "import", "d088ae0bee116a2492d6ea4a0ea89d8451669baaccd31ebc6e621cf878b80cc0", "aeb4ebd16d86ece55305822470bd0cbea019ed9c3fab3c67e221f3469987706a", "c6fb22e8e1c128832ab7e4b1fb252b67e9f320261a18bc203de0775970d9cfd2", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
+    ["examples/sample-orders.csv", "treated", "539736ce55e9167e6e4548dfc09ca004feca872730a09391862931a3e00e257b", "1f854ecbd2050b0906fd84a0eb8fcf4ddc32118134a1ea8f993112aef59842ae", "84201ac5f2d2c01212e2ec316aa3e4c55582226d19261ee52ebfcfca00a42d35", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
+    ["examples/sample-orders.csv", "retyped", "c747de5ec7b007ade9aa0eb2109a2da86829e6ed0890f3f4067a47622287644d", "5a6b89e1766d9660bd155cae874cd27ab974e6bb0e50a520d254fac165ea5646", "789366336463fee9c1cddc42781220d7908672fbf4a0133d5a7af15eb006cd0c", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
+    ["examples/sample-orders-en.csv", "import", "4cecf7db3abe1df6ad5861a39f8a0444e2c29e951de11b9b7d74aaf9edf2e857", "c38c0515285622563e17eb3d5e9c1396b4d7584df91f1b51d4861966c4f3770f", "6c8baece0e12e839dbd667cee6b02cf233ec74941ad4d138ed559ad07aa25dcc", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
+    ["examples/sample-orders-en.csv", "treated", "42beb3b6077183ca39411104e3a1002b7837a14919a14c2ed989e3c23cca114e", "fb96d0edd2fca487f137d7268d3a95f36daa4df11b81409d5b136b6686911bfb", "0fefb308d36f5a4ba984534f559841ddfd372b7ed8a554872436143343630094", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
+    ["examples/sample-orders-en.csv", "retyped", "ec15611599e45567566f4cecff3402b6931479b99fae376265958f27b70bf80e", "3363de1d2fa73eea9e70fd01ec24fd2e870da1f9ba4456c75d5258667e8344b3", "a51ca0c5647e3e16742d4b972bca80a0d4c388800d26e6730035b56d627a7548", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
