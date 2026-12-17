@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title data-i18n="page.title">表格体检 | 查出并改好 CSV、Excel 表格里的问题</title>
+  <title data-i18n="page.title">Unmess | 查出并改好 CSV、Excel 表格里的问题</title>
   <!-- v3.2.0: the one script that runs before script.js. It only reads ?lang= and the browser's
        languages (the rule of pickInterfaceLanguage() in format.js) and, for English, marks <html>
        so style.css hides the Chinese page until script.js has switched it (at most 3 s). -->
@@ -16,7 +16,10 @@
       if (language === "en") document.documentElement.setAttribute("data-lang-pending", "");
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=4.1.0">
+  <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css?v=4.1.1">
   <script src="vendor/papaparse-5.4.1.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"></script>
   <script src="vendor/chart-4.4.1.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"></script>
   <script src="vendor/xlsx-0.20.3.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"></script>
@@ -32,10 +35,9 @@
           <path d="M7.5 3.75v12.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
         </svg>
       </button>
-      <a class="brand" href="#mainContent" aria-label="表格体检首页" data-i18n-attr="aria-label=brand.label">
-        <span class="brand-copy">
-          <strong data-i18n="brand.name">表格体检</strong>
-        </span>
+      <a class="brand" href="#mainContent" aria-label="Unmess 首页" data-i18n-attr="aria-label=brand.label">
+        <svg class="brand-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="0" y="2" width="4" height="4" rx=".9" fill="#a1a1a8"/><rect x="5" y="2" width="4" height="4" rx=".9" fill="#a1a1a8"/><rect x="0" y="7" width="4" height="4" rx=".9" fill="#a1a1a8"/><rect x="5" y="7" width="4" height="4" rx=".9" fill="#a1a1a8"/><rect x="10" y="7" width="4" height="4" rx=".9" fill="#a1a1a8"/><rect x="0" y="12" width="4" height="4" rx=".9" fill="#a1a1a8"/><rect x="5" y="12" width="4" height="4" rx=".9" fill="#a1a1a8"/><rect x="10" y="12" width="4" height="4" rx=".9" fill="#a1a1a8"/><rect x="10.50" y="0.60" width="4.9" height="4.9" rx="1.1" fill="#0068e0" transform="rotate(26 12.95 3.05)"/></svg>
+        <svg class="brand-wordmark" viewBox="-20 -790 4004 880" role="img" aria-label="Unmess"><path d="M364 10Q273 10 205.5 -19.5Q138 -49 101 -110.5Q64 -172 64 -267V-675Q64 -686 71 -693Q78 -700 89 -700H218Q229 -700 236.5 -693Q244 -686 244 -675V-268Q244 -203 275 -170.5Q306 -138 363 -138Q419 -138 450.5 -170.5Q482 -203 482 -268V-675Q482 -686 489.5 -693Q497 -700 507 -700H637Q647 -700 654.5 -693Q662 -686 662 -675V-267Q662 -172 625 -110.5Q588 -49 521 -19.5Q454 10 364 10Z"/><path d="M795 0Q784 0 777 -7.5Q770 -15 770 -25V-495Q770 -506 777 -513Q784 -520 795 -520H910Q921 -520 928.5 -513Q936 -506 936 -495V-457Q961 -488 1003 -509Q1045 -530 1102 -530Q1160 -530 1204.5 -504Q1249 -478 1274.5 -428Q1300 -378 1300 -304V-25Q1300 -15 1293 -7.5Q1286 0 1275 0H1149Q1139 0 1131.5 -7.5Q1124 -15 1124 -25V-298Q1124 -345 1101.5 -370.5Q1079 -396 1035 -396Q994 -396 969.5 -370.5Q945 -345 945 -298V-25Q945 -15 937.5 -7.5Q930 0 920 0Z"/><path d="M1424 0Q1413 0 1406 -7.5Q1399 -15 1399 -25V-495Q1399 -506 1406 -513Q1413 -520 1424 -520H1533Q1544 -520 1551 -513Q1558 -506 1558 -495V-461Q1578 -488 1614 -508.5Q1650 -529 1699 -530Q1815 -533 1858 -444Q1881 -482 1923.5 -506Q1966 -530 2017 -530Q2069 -530 2110.5 -506.5Q2152 -483 2177 -434.5Q2202 -386 2202 -309V-25Q2202 -15 2195 -7.5Q2188 0 2177 0H2061Q2050 0 2042.5 -7.5Q2035 -15 2035 -25V-302Q2035 -337 2025 -357.5Q2015 -378 1998 -387Q1981 -396 1959 -396Q1941 -396 1923.5 -387Q1906 -378 1895.5 -357.5Q1885 -337 1885 -302V-25Q1885 -15 1878 -7.5Q1871 0 1860 0H1744Q1733 0 1726 -7.5Q1719 -15 1719 -25V-302Q1719 -337 1708 -357.5Q1697 -378 1680 -387Q1663 -396 1643 -396Q1624 -396 1606.5 -387Q1589 -378 1578.5 -357.5Q1568 -337 1568 -303V-25Q1568 -15 1560.5 -7.5Q1553 0 1543 0Z"/><path d="M2541 10Q2423 10 2353 -54Q2283 -118 2280 -244Q2280 -251 2280 -262Q2280 -273 2280 -279Q2283 -358 2315.5 -414.5Q2348 -471 2405.5 -500.5Q2463 -530 2540 -530Q2628 -530 2685.5 -495Q2743 -460 2772 -400Q2801 -340 2801 -263V-239Q2801 -228 2794 -221Q2787 -214 2776 -214H2456Q2456 -213 2456 -211Q2456 -209 2456 -207Q2457 -178 2466.5 -154Q2476 -130 2494.5 -116Q2513 -102 2540 -102Q2560 -102 2573.5 -108.5Q2587 -115 2596 -123.5Q2605 -132 2610 -138Q2619 -149 2624.5 -151.5Q2630 -154 2642 -154H2766Q2776 -154 2782.5 -148Q2789 -142 2788 -132Q2787 -115 2771 -91Q2755 -67 2724.5 -43.5Q2694 -20 2648 -5Q2602 10 2541 10ZM2456 -313H2625V-315Q2625 -348 2615.5 -371.5Q2606 -395 2586.5 -408Q2567 -421 2540 -421Q2514 -421 2495 -408Q2476 -395 2466 -371.5Q2456 -348 2456 -315Z"/><path d="M3095 10Q3030 10 2984.5 -4.5Q2939 -19 2910.5 -40Q2882 -61 2868 -83.5Q2854 -106 2853 -123Q2852 -134 2860 -141Q2868 -148 2877 -148H2991Q2994 -148 2996.5 -147Q2999 -146 3002 -143Q3015 -136 3028 -125.5Q3041 -115 3058 -107Q3075 -99 3099 -99Q3127 -99 3146 -110.5Q3165 -122 3165 -143Q3165 -159 3156 -169.5Q3147 -180 3119.5 -190Q3092 -200 3037 -210Q2985 -222 2946 -241.5Q2907 -261 2886 -292.5Q2865 -324 2865 -369Q2865 -409 2891 -446Q2917 -483 2967 -506.5Q3017 -530 3091 -530Q3148 -530 3191 -516.5Q3234 -503 3263 -482Q3292 -461 3307 -439Q3322 -417 3323 -399Q3324 -389 3317 -381.5Q3310 -374 3301 -374H3197Q3193 -374 3189 -375.5Q3185 -377 3182 -379Q3170 -385 3158 -395Q3146 -405 3130 -413Q3114 -421 3090 -421Q3063 -421 3048 -409Q3033 -397 3033 -378Q3033 -365 3041.5 -354Q3050 -343 3076.5 -334Q3103 -325 3159 -314Q3228 -303 3269 -278.5Q3310 -254 3327.5 -221.5Q3345 -189 3345 -153Q3345 -105 3316 -68Q3287 -31 3231.5 -10.5Q3176 10 3095 10Z"/><path d="M3634 10Q3569 10 3523.5 -4.5Q3478 -19 3449.5 -40Q3421 -61 3407 -83.5Q3393 -106 3392 -123Q3391 -134 3399 -141Q3407 -148 3416 -148H3530Q3533 -148 3535.5 -147Q3538 -146 3541 -143Q3554 -136 3567 -125.5Q3580 -115 3597 -107Q3614 -99 3638 -99Q3666 -99 3685 -110.5Q3704 -122 3704 -143Q3704 -159 3695 -169.5Q3686 -180 3658.5 -190Q3631 -200 3576 -210Q3524 -222 3485 -241.5Q3446 -261 3425 -292.5Q3404 -324 3404 -369Q3404 -409 3430 -446Q3456 -483 3506 -506.5Q3556 -530 3630 -530Q3687 -530 3730 -516.5Q3773 -503 3802 -482Q3831 -461 3846 -439Q3861 -417 3862 -399Q3863 -389 3856 -381.5Q3849 -374 3840 -374H3736Q3732 -374 3728 -375.5Q3724 -377 3721 -379Q3709 -385 3697 -395Q3685 -405 3669 -413Q3653 -421 3629 -421Q3602 -421 3587 -409Q3572 -397 3572 -378Q3572 -365 3580.5 -354Q3589 -343 3615.5 -334Q3642 -325 3698 -314Q3767 -303 3808 -278.5Q3849 -254 3866.5 -221.5Q3884 -189 3884 -153Q3884 -105 3855 -68Q3826 -31 3770.5 -10.5Q3715 10 3634 10Z" transform="translate(34 -62) rotate(16 3638 -260)" fill="#0068e0"/></svg>
       </a>
       <p id="topbarFileName" class="topbar-file-name"></p>
 
@@ -99,8 +101,10 @@
 
   <main id="mainContent" class="app-shell">
     <div class="upload-hero">
-      <h1 id="heroTitle" data-i18n="hero.title">把表格整理干净</h1>
-      <p class="product-description" data-i18n="hero.description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</p>
+      <div class="hero-line">
+        <h1 id="heroTitle" data-i18n="hero.title">把表格整理干净</h1>
+        <p class="product-description"><span class="say-mouse" data-i18n="hero.description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch" data-i18n="hero.descriptionTouch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>
+      </div>
       <div class="return-row">
         <button id="returnToAnalysis" class="secondary-button return-to-analysis hidden" type="button"></button>
         <button id="uploadSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="uploadSheetPanel"><span data-i18n="sheetSwitch.toggle">换一个工作表</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></button>
@@ -114,27 +118,17 @@
 
     <div class="workspace-intro">
       <section id="dropZone" class="upload-panel" aria-labelledby="uploadTitle">
-        <div class="upload-drop">
-          <span class="upload-icon" aria-hidden="true">
-            <svg viewBox="0 0 48 48">
-              <path d="M14 7h15l8 8v26H14a4 4 0 0 1-4-4V11a4 4 0 0 1 4-4Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/>
-              <path d="M29 7v8h8M18 30l6-6 6 6M24 24v11" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-            </svg>
-          </span>
-          <h2 id="uploadTitle" data-i18n="upload.title">把文件拖到这里</h2>
-          <p class="upload-limits" data-i18n="upload.limits">CSV、XLSX、XLS，单文件最大 25 MB，最多 100,000 行、200 列</p>
-          <div class="upload-buttons">
-            <input id="csvFile" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
-            <label class="file-button" for="csvFile" data-i18n="upload.choose">
-              选择数据文件
-            </label>
-            <button id="loadSample" class="secondary-button" type="button" data-i18n="upload.sample">
-              使用示例数据
-            </button>
-          </div>
-        </div>
-
+        <span class="upload-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48">
+            <path d="M14 7h15l8 8v26H14a4 4 0 0 1-4-4V11a4 4 0 0 1 4-4Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/>
+            <path d="M29 7v8h8M18 30l6-6 6 6M24 24v11" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+          </svg>
+        </span>
+        <h2 id="uploadTitle"><span class="say-mouse" data-i18n="upload.title">把文件拖进来</span><span class="say-touch" data-i18n="upload.titleTouch">打开一份表格</span><span class="say-drop" data-i18n="upload.drop">松手就打开</span></h2>
+        <input id="csvFile" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
+        <label class="file-button" for="csvFile" data-i18n="upload.choose">选择数据文件</label>
         <div class="upload-footer">
+          <p class="upload-limits" data-i18n="upload.limits">CSV、XLSX、XLS，最大 25&nbsp;MB，最多 100,000 行、200 列</p>
           <label class="encoding-control" for="fileEncoding">
             <span data-i18n="upload.encoding">CSV 文件编码</span>
             <select id="fileEncoding">
@@ -144,8 +138,6 @@
               <option value="gb18030">GB18030</option>
             </select>
           </label>
-          <p class="upload-encoding-hint" data-i18n="upload.encodingHint">不确定时保持“自动识别”即可</p>
-          <a href="examples/sample-orders.csv" download data-i18n="upload.download" data-i18n-attr="href=upload.downloadHref">下载示例 CSV</a>
         </div>
       </section>
     </div>
@@ -176,18 +168,21 @@
     <section class="sample-preview" aria-labelledby="samplePreviewTitle">
       <div class="sample-preview-heading">
         <h2 id="samplePreviewTitle" data-i18n="sample.title">会帮你查出来，也能一起改掉</h2>
-        <span class="sample-preview-note" data-i18n="sample.note">示例数据里的几行</span>
+        <div class="sample-actions">
+          <a href="examples/sample-orders.csv" download data-i18n="upload.download" data-i18n-attr="href=upload.downloadHref">下载示例 CSV</a>
+          <button id="loadSample" class="secondary-button" type="button" data-i18n="upload.sample">使用示例数据</button>
+        </div>
       </div>
       <div class="table-wrap" tabindex="0" aria-label="示例数据里的几行，可横向滚动" data-i18n-attr="aria-label=sample.tableWrap">
         <table class="sample-preview-table" aria-label="示例数据里的几行" data-i18n-attr="aria-label=sample.note">
-          <thead><tr><th data-i18n="sample.row">行</th><th data-i18n="sample.orderId">订单编号</th><th data-i18n="sample.orderDate">下单日期</th><th data-i18n="sample.region">地区</th><th data-i18n="sample.amount">金额</th><th data-i18n="sample.flagged">会标出来</th><th data-i18n="sample.fixedTo">可以改成</th></tr></thead>
+          <thead><tr><th data-i18n="sample.row">行</th><th data-i18n="sample.orderId">订单编号</th><th data-i18n="sample.orderDate">下单日期</th><th data-i18n="sample.region">地区</th><th class="col-extra" data-i18n="sample.category">品类</th><th class="col-extra" data-i18n="sample.product">产品</th><th class="col-extra" data-i18n="sample.quantity">数量</th><th data-i18n="sample.amount">金额</th><th data-i18n="sample.flagged">查出来的问题</th><th data-i18n="sample.fixedTo">可以改成</th></tr></thead>
           <tbody>
-            <tr><td>10</td><td>SO-1008</td><td>2025-02-11</td><td class="mark mark-look-alike" data-i18n="sample.south">华南<span class="visible-space" aria-hidden="true">␣</span></td><td>1800</td><td class="mark-note mark-look-alike" data-i18n="sample.noteSpace">后面多了一个空格</td><td class="sample-fix" data-i18n="sample.fixSouth">华南</td></tr>
-            <tr><td>12</td><td>SO-1010</td><td class="mark mark-date" data-i18n="sample.otherDate">2025/2/18</td><td data-i18n="sample.southwest">西南</td><td>3120</td><td class="mark-note mark-date" data-i18n="sample.noteDate">日期写法和别的行不一样</td><td class="sample-fix" data-i18n="sample.fixDate">2025-02-18</td></tr>
-            <tr><td>20</td><td class="mark mark-duplicate">SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td>3900</td><td class="mark-note"></td><td class="sample-fix"></td></tr>
-            <tr><td>21</td><td class="mark mark-duplicate">SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td>3900</td><td class="mark-note mark-duplicate" data-i18n="sample.noteDuplicate">和上一行完全相同</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
-            <tr><td>29</td><td>SO-1026</td><td>2025-05-09</td><td data-i18n="sample.northwest">西北</td><td class="mark mark-placeholder">N/A</td><td class="mark-note mark-placeholder" data-i18n="sample.notePlaceholder">像是空值的写法，认不出是数字</td><td class="sample-fix" data-i18n="sample.fixBlank">（空值）或填上金额</td></tr>
-            <tr><td>44</td><td class="mark mark-total" data-i18n="sample.total">合计</td><td></td><td></td><td>123440</td><td class="mark-note mark-total" data-i18n="sample.noteTotal">合计行混在数据里</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
+            <tr><td>10</td><td>SO-1008</td><td>2025-02-11</td><td class="mark mark-look-alike" data-i18n="sample.south">华南<span class="visible-space" aria-hidden="true">␣</span></td><td class="col-extra" data-i18n="sample.electronics">电子产品</td><td class="col-extra" data-i18n="sample.keyboard">键盘</td><td class="col-extra">10</td><td>1800</td><td class="mark-note mark-look-alike" data-i18n="sample.noteSpace">后面多了一个空格</td><td class="sample-fix" data-i18n="sample.fixSouth">华南</td></tr>
+            <tr><td>12</td><td>SO-1010</td><td class="mark mark-date" data-i18n="sample.otherDate">2025/2/18</td><td data-i18n="sample.southwest">西南</td><td class="col-extra" data-i18n="sample.electronics">电子产品</td><td class="col-extra" data-i18n="sample.headphones">耳机</td><td class="col-extra">12</td><td>3120</td><td class="mark-note mark-date" data-i18n="sample.noteDate">日期写法不一样</td><td class="sample-fix" data-i18n="sample.fixDate">2025-02-18</td></tr>
+            <tr><td>20</td><td>SO-1018</td><td>2025-03-28</td><td data-i18n="sample.south">华南</td><td class="col-extra" data-i18n="sample.furniture">家具</td><td class="col-extra" data-i18n="sample.desk">书桌</td><td class="col-extra">3</td><td>3900</td><td class="mark-note"></td><td class="sample-fix"></td></tr>
+            <tr><td>21</td><td class="mark mark-duplicate">SO-1018</td><td class="mark mark-duplicate">2025-03-28</td><td class="mark mark-duplicate" data-i18n="sample.south">华南</td><td class="col-extra mark mark-duplicate" data-i18n="sample.furniture">家具</td><td class="col-extra mark mark-duplicate" data-i18n="sample.desk">书桌</td><td class="col-extra mark mark-duplicate">3</td><td class="mark mark-duplicate">3900</td><td class="mark-note mark-duplicate" data-i18n="sample.noteDuplicate">和上一行完全相同</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
+            <tr><td>29</td><td>SO-1026</td><td>2025-05-09</td><td data-i18n="sample.northwest">西北</td><td class="col-extra" data-i18n="sample.electronics">电子产品</td><td class="col-extra" data-i18n="sample.headphones">耳机</td><td class="col-extra">6</td><td class="mark mark-placeholder">N/A</td><td class="mark-note mark-placeholder" data-i18n="sample.notePlaceholder">像是空值</td><td class="sample-fix" data-i18n="sample.fixBlank">（空值）或填上金额</td></tr>
+            <tr><td>44</td><td class="mark mark-total" data-i18n="sample.total">合计</td><td class="mark mark-total"></td><td class="mark mark-total"></td><td class="col-extra mark mark-total"></td><td class="col-extra mark mark-total"></td><td class="col-extra mark mark-total">800</td><td class="mark mark-total">123440</td><td class="mark-note mark-total" data-i18n="sample.noteTotal">合计行混在数据里</td><td class="sample-fix" data-i18n="sample.fixDelete">删除这一行</td></tr>
           </tbody>
         </table>
       </div>
@@ -758,16 +753,16 @@
     </div>
   </div>
 
-  <script src="parsing.js?v=4.1.0"></script>
-  <script src="profiling.js?v=4.1.0"></script>
-  <script src="format.js?v=4.1.0"></script>
-  <script src="stats.js?v=4.1.0"></script>
-  <script src="quality.js?v=4.1.0"></script>
-  <script src="app.js?v=4.1.0"></script>
-  <script src="edits.js?v=4.1.0"></script>
-  <script src="rules.js?v=4.1.0"></script>
-  <script src="importer.js?v=4.1.0"></script>
-  <script src="report.js?v=4.1.0"></script>
-  <script src="script.js?v=4.1.0"></script>
+  <script src="parsing.js?v=4.1.1"></script>
+  <script src="profiling.js?v=4.1.1"></script>
+  <script src="format.js?v=4.1.1"></script>
+  <script src="stats.js?v=4.1.1"></script>
+  <script src="quality.js?v=4.1.1"></script>
+  <script src="app.js?v=4.1.1"></script>
+  <script src="edits.js?v=4.1.1"></script>
+  <script src="rules.js?v=4.1.1"></script>
+  <script src="importer.js?v=4.1.1"></script>
+  <script src="report.js?v=4.1.1"></script>
+  <script src="script.js?v=4.1.1"></script>
 </body>
 </html>

@@ -7164,8 +7164,11 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // v3.0.1 rename touches any other word. v3.0.1 renamed the product and the report title; the
 // new hash was taken by replacing just those words in the old text and comparing byte for byte.
 // v3.2.2 only changed the repository URL in the footer to sheet-checkup; the new value is the old
-// text (e32ff801…21421) with just that one replacement, compared byte for byte.
-const GUARD_REPORT_SHA256 = "937a0034ba4f73fe6ecbfae26a7428aba0b367273b27bd740f31ae1db782f5f2";
+// text (e32ff801…21421) with just that one replacement, compared byte for byte. v4.1.1 renamed the
+// product to Unmess in both languages; the repository stays sheet-checkup: the value is the old text
+// (937a0034…2f5f2) with only the title, the heading and the name in the footer's link replaced, byte for byte;
+// then with one space more, 由 Unmess in the footer.
+const GUARD_REPORT_SHA256 = "18cdeb2321d60b68c8d344b8a2511a9ae25d911e556a6d0a5729451022e2ab5b";
 test("v3.0.1 guard: the sample's report text is the v2.12.0 text with only the name changed", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
@@ -7316,16 +7319,17 @@ test("v3.0.0 modules: field configuration, placeholder confirmations and filters
 test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 换一个文件; no section labels", () => {
   const html = indexHtmlSource();
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
-  assertInOrder(header, ['<button id="sidebarToggle"', "<strong>表格体检</strong>", '<nav id="moduleNav"', '<a class="nav-new-analysis secondary-button" href="#dropZone">换一个文件</a>']);
+  assertInOrder(header, ['<button id="sidebarToggle"', '<svg class="brand-wordmark"', '<nav id="moduleNav"', '<a class="nav-new-analysis secondary-button" href="#dropZone">换一个文件</a>']);
   assert.match(header, /<button id="sidebarToggle" class="[^"]*" type="button" aria-controls="appSidebar" aria-expanded="false" aria-label="文件和字段">/);
   // v3.0.0 look2: no privacy badge in the top bar. Outside the export module (whose notes say how
   // exporting works) the page states it twice: under the upload title and at the foot of the sidebar.
   assert.doesNotMatch(header, /数据仅在浏览器本地处理/);
   const exportStart = html.indexOf('<section id="exportSection"');
   const outsideExport = html.slice(0, exportStart) + html.slice(html.indexOf("<footer", exportStart));
-  assert.doesNotMatch(outsideExport.replace(/<p class="(?:sidebar-privacy|product-description)">[^<]*<\/p>/g, ""), /不会上传|不会离开|仅在浏览器本地|本地处理/);
-  assert.deepEqual(outsideExport.match(/<p class="[^"]+">[^<]*(?:不会上传|不会离开)[^<]*<\/p>/g),
-    ['<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。</p>', '<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</p>']);
+  assert.doesNotMatch(outsideExport.replace(/<p class="sidebar-privacy">[^<]*<\/p>|<p class="product-description">(?:<span[^>]*>[^<]*<\/span>)+<\/p>/g, ""), /不会上传|不会离开|仅在浏览器本地|本地处理/);
+  assert.deepEqual(outsideExport.match(/<p class="[^"]+">[^<]*(?:不会上传|不会离开)[^<]*<\/p>/g), ['<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。</p>']);
+  // v4.1.1: under the upload title, 这台电脑 with a mouse and 这台设备 on a touch screen (style.css shows one).
+  assert.ok(outsideExport.includes('<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>'));
   assert.doesNotMatch(html, /class="header-cta"|上传文件<\/a>|上传新文件/);
   assert.doesNotMatch(html, /class="section-label"/);
   assert.doesNotMatch(html, /class="report-header"|class="results-nav"/);
@@ -7685,36 +7689,37 @@ test("v3.0.0 upload page: the new title, the drop area and the encoding line; th
   const hero = html.slice(html.indexOf('<div class="upload-hero">'), html.indexOf('<div id="statusNote"'));
   assertInOrder(hero, [
     '<h1 id="heroTitle">把表格整理干净</h1>',
-    '<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</p>',
+    '<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>',
     '<button id="returnToAnalysis" class="secondary-button return-to-analysis hidden" type="button"></button>',
     '<section id="dropZone" class="upload-panel" aria-labelledby="uploadTitle">',
-    '<h2 id="uploadTitle">把文件拖到这里</h2>',
-    '<p class="upload-limits">CSV、XLSX、XLS，单文件最大 25 MB，最多 100,000 行、200 列</p>',
+    '<h2 id="uploadTitle"><span class="say-mouse">把文件拖进来</span><span class="say-touch">打开一份表格</span><span class="say-drop">松手就打开</span></h2>',
     '<input id="csvFile" type="file"',
     '<label class="file-button" for="csvFile">',
     "选择数据文件",
-    '<button id="loadSample" class="secondary-button" type="button">',
-    "使用示例数据",
+    '<div class="upload-footer">',
+    '<p class="upload-limits">CSV、XLSX、XLS，最大 25&nbsp;MB，最多 100,000 行、200 列</p>',
     '<label class="encoding-control" for="fileEncoding">',
     "<span>CSV 文件编码</span>",
-    '<select id="fileEncoding">',
-    '<p class="upload-encoding-hint">不确定时保持“自动识别”即可</p>',
-    '<a href="examples/sample-orders.csv" download>下载示例 CSV</a>'
+    '<select id="fileEncoding">'
   ]);
+  // v4.1.1: the sample's button and file are beside the sample rows, not in the card.
+  assert.doesNotMatch(hero, /loadSample|下载示例 CSV|upload-drop|upload-buttons/);
   // The visually hidden file input stays right before its label (focus ring, style.css).
   assert.match(hero, /<input id="csvFile" type="file"[^>]*>\s*<label class="file-button" for="csvFile">/);
   assert.doesNotMatch(html, /class="eyebrow"|浏览器端 CSV \/ Excel 数据分析工具|快速看懂你的数据|product-capabilities|主要功能|上传数据文件<\/h2>|拖放文件到此处/);
 });
 
-// The six rows of examples/sample-orders.csv shown on the upload page, as they are in the file.
+// The six rows of examples/sample-orders.csv shown on the upload page, as they are in the file. v4.1.1: seven
+// of its nine fields (without 客户类型 and 销售代表).
+const SAMPLE_PREVIEW_FIELDS = ["订单编号", "下单日期", "地区", "品类", "产品", "数量", "金额"];
 test("v3.0.0 upload page: the sample table shows rows 10, 12, 20, 21, 29 and 44 of sample-orders.csv with their marks", () => {
   const html = indexHtmlSource();
   const start = html.indexOf('<section class="sample-preview" aria-labelledby="samplePreviewTitle">');
   assert.ok(start >= 0);
   assert.ok(start > html.indexOf('<div id="statusNote"'), "below the upload card and the status");
   const section = html.slice(start, html.indexOf("</section>", start));
-  assertInOrder(section, ['<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉</h2>', '<span class="sample-preview-note">示例数据里的几行</span>']);
-  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th>金额<\/th><th>会标出来<\/th><th>可以改成<\/th><\/tr><\/thead>/);
+  assertInOrder(section, ['<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉</h2>', '<a href="examples/sample-orders.csv" download>下载示例 CSV</a>', '<button id="loadSample" class="secondary-button" type="button">使用示例数据</button>', '<table class="sample-preview-table" aria-label="示例数据里的几行">']);
+  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th class="col-extra">品类<\/th><th class="col-extra">产品<\/th><th class="col-extra">数量<\/th><th>金额<\/th><th>查出来的问题<\/th><th>可以改成<\/th><\/tr><\/thead>/);
   const rows = [...section.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((match) => [...match[1].matchAll(/<td(?: class="([^"]*)")?>([\s\S]*?)<\/td>/g)]
     .map((cell) => [cell[1] || "", cell[2].replace(/<span class="visible-space" aria-hidden="true">␣<\/span>/g, " ")]));
   assert.deepEqual(rows.map((cells) => cells[0][1]), ["10", "12", "20", "21", "29", "44"]);
@@ -7722,23 +7727,25 @@ test("v3.0.0 upload page: the sample table shows rows 10, 12, 20, 21, 29 and 44 
   const header = lines[1].split(",");
   rows.forEach((cells) => {
     const values = lines[Number(cells[0][1]) - 1].split(",");
-    ["订单编号", "下单日期", "地区", "金额"].forEach((field, index) => assert.equal(cells[index + 1][1], values[header.indexOf(field)], `${cells[0][1]} ${field}`));
+    SAMPLE_PREVIEW_FIELDS.forEach((field, index) => assert.equal(cells[index + 1][1], values[header.indexOf(field)], `${cells[0][1]} ${field}`));
   });
-  const marks = rows.map((cells) => cells.slice(1, 5).map(([className], index) => (className ? `${["订单编号", "下单日期", "地区", "金额"][index]}:${className}` : "")).filter(Boolean));
+  // 品类, 产品 and 数量 carry col-extra (hidden where ten columns do not fit) in every row.
+  rows.forEach((cells) => assert.deepEqual(cells.map(([className]) => className.startsWith("col-extra")), [false, false, false, false, true, true, true, false, false, false], cells[0][1]));
+  const marks = rows.map((cells) => cells.slice(1, 8).map(([className], index) => [SAMPLE_PREVIEW_FIELDS[index], className.replace(/^col-extra ?/, "")]).filter(([, className]) => className).map((item) => item.join(":")));
   assert.deepEqual(marks, [
     ["地区:mark mark-look-alike"],
     ["下单日期:mark mark-date"],
-    ["订单编号:mark mark-duplicate"],
-    ["订单编号:mark mark-duplicate"],
+    [],
+    SAMPLE_PREVIEW_FIELDS.map((field) => `${field}:mark mark-duplicate`),
     ["金额:mark mark-placeholder"],
-    ["订单编号:mark mark-total"]
+    SAMPLE_PREVIEW_FIELDS.map((field) => `${field}:mark mark-total`)
   ]);
-  assert.deepEqual(rows.map((cells) => cells[5]), [
+  assert.deepEqual(rows.map((cells) => cells[8]), [
     ["mark-note mark-look-alike", "后面多了一个空格"],
-    ["mark-note mark-date", "日期写法和别的行不一样"],
+    ["mark-note mark-date", "日期写法不一样"],
     ["mark-note", ""],
     ["mark-note mark-duplicate", "和上一行完全相同"],
-    ["mark-note mark-placeholder", "像是空值的写法，认不出是数字"],
+    ["mark-note mark-placeholder", "像是空值"],
     ["mark-note mark-total", "合计行混在数据里"]
   ]);
 });
@@ -8248,7 +8255,12 @@ test("v3.0.0 dirty data and phones: table cells are capped and cut; the upload s
   assert.match(css, /\.table-wrap :is\(td, th\):first-child \{[^}]*position: sticky;[^}]*left: 0;/);
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
   assert.match(phone, /\.sample-preview-table tr \{[^}]*display: grid;/);
-  assert.match(phone, /\.sample-preview-table td\.mark-note,\s*\.sample-preview-table td\.sample-fix,\s*\.sample-preview-table th:nth-last-child\(-n \+ 2\) \{[^}]*grid-column: 1 \/ -1;/);
+  // v4.1.1: the second line of a row: what is found, then what it can become; without the two headings.
+  assert.match(phone, /\.sample-preview-table th:nth-last-child\(-n \+ 2\) \{\s*display: none;/);
+  assert.match(phone, /\.sample-preview-table td\.mark-note \{\s*grid-column: 2 \/ 4;/);
+  assert.match(phone, /\.sample-preview-table td\.sample-fix \{\s*grid-column: 4 \/ -1;/);
+  // Where ten columns do not fit, the three extra ones go, never the last two.
+  assert.match(css, /@media \(max-width: 1140px\) \{\s*\.sample-preview-table \{\s*min-width: 0;\s*\}\s*\.sample-preview-table \.col-extra \{\s*display: none;/);
   // The quality page's two tables stack (only there: the charts stay side by side).
   assert.match(css, /#qualitySection \.two-column \{\s*grid-template-columns: 1fr;/);
   assert.match(css, /\n\.chart-grid \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
@@ -8447,21 +8459,24 @@ test("v3.0.0 look: charts take the new blue and the page's font", () => {
 });
 
 // v3.0.0 look, second pass (impl-v3.0.0-look2): fewer template touches. Items 1–7 of that file.
-test("v3.0.0 look2: the top bar has only the name (no mark, no subtitle, no privacy badge); the footer only the GitHub link", () => {
+test("v3.0.0 look2: the top bar has only the icon and the wordmark (no subtitle, no privacy badge); the footer only the GitHub link", () => {
   const html = indexHtmlSource();
   const css = repoFile("style.css");
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
-  assert.match(header, /<strong>表格体检<\/strong>/);
+  // v4.1.1: the icon and the name as shapes; the link's label and the wordmark's say the name.
+  assert.match(header, /<svg class="brand-icon" viewBox="0 0 16 16" aria-hidden="true">/);
+  assert.match(header, /<svg class="brand-wordmark" viewBox="-20 -790 4004 880" role="img" aria-label="Unmess">/);
+  assert.doesNotMatch(header, /<strong>/);
   assert.doesNotMatch(header, /<small>|brand-mark|privacy-badge|数据仅在浏览器本地处理/);
   assert.doesNotMatch(html, /brand-mark|privacy-badge/);
   assert.doesNotMatch(css, /\.brand-mark|\.privacy-badge|\.brand-copy small/);
-  assert.match(html, /<title>表格体检 \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
+  assert.match(html, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
   const footer = html.slice(html.indexOf('<footer class="app-footer">'), html.indexOf("</footer>"));
   assert.equal((footer.match(/<p>/g) || []).length, 1);
   assert.match(footer, /<p><a class="footer-github-link" href="https:\/\/github\.com\/wy-data-30\/sheet-checkup">[\s\S]*<span>GitHub 仓库<\/span><\/a><\/p>/);
-  assert.doesNotMatch(footer, /表格数据体检工具|表格体检|检查 CSV、Excel 表格的数据问题|不会上传到服务器|<strong>/);
+  assert.doesNotMatch(footer, /表格数据体检工具|表格体检|Unmess|检查 CSV、Excel 表格的数据问题|不会上传到服务器|<strong>/);
   // The privacy sentences that stay: under the upload title and at the foot of the sidebar.
-  assert.match(html, /<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。<\/p>/);
+  assert.ok(html.includes('<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>'));
   assert.match(html, /<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。<\/p>/);
   const footerRule = cssRule(css, ".app-footer");
   assert.match(footerRule, /justify-content: flex-end;/);
@@ -8630,24 +8645,23 @@ test("v3.0.0 look2: subheadings inside modules are 15 px, weight 600 (the export
 
 test("v3.0.0 look2: the upload icon has no tinted square; the two upload buttons have no icon", () => {
   const html = indexHtmlSource();
-  const buttons = html.slice(html.indexOf('<div class="upload-buttons">'), html.indexOf('<div class="upload-footer">'));
-  assert.match(buttons, /<label class="file-button" for="csvFile">\s*选择数据文件\s*<\/label>/);
-  assert.match(buttons, /<button id="loadSample" class="secondary-button" type="button">\s*使用示例数据\s*<\/button>/);
-  assert.doesNotMatch(buttons, /<svg/);
+  assert.match(html, /<label class="file-button" for="csvFile">选择数据文件<\/label>/);
+  assert.match(html, /<button id="loadSample" class="secondary-button" type="button">使用示例数据<\/button>/);
   assert.match(html, /<span class="upload-icon" aria-hidden="true">\s*<svg viewBox="0 0 48 48">/);
   const icon = cssRule(repoFile("style.css"), ".upload-icon");
   assert.doesNotMatch(icon, /background|border-radius/);
   assert.match(icon, /color: var\(--primary\);/);
 });
 
-// v3.0.1: the product is called 表格体检. The old name, the old subtitle and the old report title
+// v3.0.1: the product was called 表格体检; since v4.1.1 it is Unmess in both languages. The old names, the old subtitle and the old report title
 // never come back on the page (source without comments, title, aria labels, every element after
 // importing the sample), in either report, or in an export file name; the new texts are exact.
 // The old words are joined from parts so that this file is not a hit when the repository is
 // searched for them. The Latin words are matched without case but with a space, so a lowercase
-// repository name with hyphens is never a hit. v3.2.2 renamed the repository to sheet-checkup; the
-// v3.2.2 guard at the end of this file looks for the old repository name on its own.
-const OLD_PRODUCT_WORDS = [["Smart", "Tabular", "Analyzer"].join(" "), ["Tabular", "Analyzer"].join(" "), ["表格数据", "体检工具"].join(""), ["数据分析", "报告"].join("")];
+// repository name with hyphens is never a hit: the repository is still called sheet-checkup. The
+// repository guard further down looks for the old repository name on its own.
+const OLD_PRODUCT_WORDS = [["Smart", "Tabular", "Analyzer"].join(" "), ["Tabular", "Analyzer"].join(" "), ["表格数据", "体检工具"].join(""), ["数据分析", "报告"].join(""),
+  ["表格", "体检"].join(""), ["Sheet", "Checkup"].join(" ")];
 const RENAME_REPO_URL = "https://github.com/wy-data-30/sheet-checkup";
 
 function findOldProductWords(where, text, hits) {
@@ -8669,19 +8683,20 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   const hits = [];
   const html = indexHtmlSource().replace(/<!--[\s\S]*?-->/g, "");
   findOldProductWords("index.html", html, hits);
-  assert.equal((html.match(/<title>([^<]*)<\/title>/) || [])[1], "表格体检 | 查出并改好 CSV、Excel 表格里的问题");
-  assert.equal((html.match(/<a class="brand" href="#mainContent" aria-label="([^"]*)">/) || [])[1], "表格体检首页");
+  assert.equal((html.match(/<title>([^<]*)<\/title>/) || [])[1], "Unmess | 查出并改好 CSV、Excel 表格里的问题");
+  assert.equal((html.match(/<a class="brand" href="#mainContent" aria-label="([^"]*)">/) || [])[1], "Unmess 首页");
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>"));
-  assert.deepEqual(header.match(/<strong>[^<]*<\/strong>/g), ["<strong>表格体检</strong>"]);
+  assert.deepEqual(header.match(/<svg class="brand-wordmark"[^>]*aria-label="([^"]*)">/).slice(1), ["Unmess"]);
   for (const label of html.match(/aria-label="[^"]*"/g) || []) findOldProductWords("index.html aria-label", label, hits);
 
-  // The four-character name must not break across lines (642-790 px): nowrap is on the base rule
-  // now, not only on phones.
+  // The name must not shrink beside the module links (642-790 px): the icon and the wordmark have fixed sizes.
   const css = repoFile("style.css");
-  assert.match(cssRule(css, ".brand-copy strong"), /white-space: nowrap;/);
-  const phoneBrand = (css.slice(css.indexOf("@media (max-width: 640px)")).match(/\.brand-copy strong \{([^}]*)\}/) || [])[1];
-  assert.match(phoneBrand, /font-size: 13px;/);
-  assert.doesNotMatch(phoneBrand, /white-space/);
+  for (const [selector, width, height] of [[".brand-icon", 24, 24], [".brand-wordmark", 132, 29]]) {
+    const rule = cssRule(css, selector);
+    assert.match(rule, /flex: none;/, selector);
+    assert.match(rule, new RegExp(`width: ${width}px;\\s*height: ${height}px;`), selector);
+  }
+  assert.doesNotMatch(css, /brand-copy/);
 
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   findOldWordsInProductScope(orders, hits);
@@ -8689,9 +8704,9 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   orders.evaluate(GUARD_EAST_FILTER);
   const { html: reportHtml } = reportOf(orders);
   findOldProductWords("html report", reportHtml, hits);
-  assert.equal((reportHtml.match(/<title>([^<]*)<\/title>/) || [])[1], "sample-orders.csv - 表格体检报告");
-  assert.deepEqual(reportHtml.match(/<h1>[^<]*<\/h1>/g), ["<h1>表格体检报告</h1>"]);
-  assert.equal((reportHtml.match(/<footer>由<a href="([^"]*)">([^<]*)<\/a> /) || []).slice(1).join(" "), `${RENAME_REPO_URL} 表格体检`);
+  assert.equal((reportHtml.match(/<title>([^<]*)<\/title>/) || [])[1], "sample-orders.csv - 体检报告");
+  assert.deepEqual(reportHtml.match(/<h1>[^<]*<\/h1>/g), ["<h1>体检报告</h1>"]);
+  assert.equal((reportHtml.match(/<footer>由 <a href="([^"]*)">([^<]*)<\/a> /) || []).slice(1).join(" "), `${RENAME_REPO_URL} Unmess`);
   for (const text of [html, reportHtml]) assert.ok(text.includes(RENAME_REPO_URL));
 
   const names = [
@@ -8706,7 +8721,7 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   for (const name of names) {
     assert.ok(name.startsWith("sample-orders"), name);
     findOldProductWords("file name", name, hits);
-    assert.ok(!name.includes("表格体检"), name);
+    assert.ok(!name.includes("Unmess"), name);
   }
   assert.deepEqual(hits.slice(0, 20), [], `${hits.length} hits`);
 });
@@ -9785,8 +9800,15 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #standardizedExportPanel. That page was 537205f6…b6d6; v4.1.0 ⑧ made the inside of #exportSection after its heading
   // the one card of three files with the box under 下载… (#exportFiles) and its two status lines, and put
   // 筛选后的行 (.filter-export, #filterExportStatus) at the end of #filterSection; nothing else. The value below is
-  // the old page with these, byte for byte (both undone, the page is 537205f6…b6d6).
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "b7a61968da42104e284ee8d10566cb8bddcb403d6363074c6403c3c9bcb75e5b");
+  // the old page with these, byte for byte (both undone, the page is 537205f6…b6d6). That page was b7a61968…5e5b;
+  // v4.1.1 ① only replaced the name in the title, the brand link's label and the brand, and the repository in the
+  // footer's link (④c put that back). That page was 5c666485…919e; v4.1.1 ② put the icon and the wordmark in place of the brand's
+  // <span class="brand-copy">, and the three <link>s of the icons before the stylesheet's. That page was
+  // ee871b15…1955; v4.1.1 ③ changed the upload page only: .upload-hero's title and sentence, the inside of
+  // #dropZone, and the inside of .sample-preview (its heading and table). That page was b60e280d…e268; then
+  // 25 MB in the card's limits got a space that does not break, nothing else. That page was da9a3f15…5d3c; then the footer's link went back
+  // to the repository sheet-checkup.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "0404931fa35a2dbe9d295f1ad2688de9d860182161ac9a89309f73ef462e3fe6");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -9989,10 +10011,9 @@ test("v3.2.0 static guard: index.html has a key for every Chinese text and attri
   const { problems, keys } = i18nGuard.checkIndexHtml(raw, english);
   assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.kind}: ${problem.text}`), []);
   assert.equal(keys.size, Object.keys(english).length);
-  // Commit 13: the product name's three places use the keys the name test checks in English.
-  assert.match(raw, /<title data-i18n="page\.title">表格体检 \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
-  assert.match(raw, /<a class="brand" href="#mainContent" aria-label="表格体检首页" data-i18n-attr="aria-label=brand\.label">/);
-  assert.match(raw, /<strong data-i18n="brand\.name">表格体检<\/strong>/);
+  // Commit 13: the title and the brand's label use the keys the name test checks in English.
+  assert.match(raw, /<title data-i18n="page\.title">Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
+  assert.match(raw, /<a class="brand" href="#mainContent" aria-label="Unmess 首页" data-i18n-attr="aria-label=brand\.label">/);
   // v3.5.0: the preview's 收起 / 展开 are gone; the data module's link, title and table have their keys.
   assert.doesNotMatch(raw, /data-i18n-open|data-i18n-closed/);
   assert.match(raw, /<a href="#dataSection" data-i18n="nav\.data">数据<\/a>/);
@@ -10941,11 +10962,11 @@ test("v3.2.0 report.js: an English report has <html lang=\"en\">, no Chinese and
   // The two trend sentences, each with its direction.
   assert.match(text, /The date column “Date” has \d+ points in time; the record count goes from \d+ in \d{4}-\d{2}(?:-\d{2})? to \d+ in \d{4}-\d{2}(?:-\d{2})?, (?:rising|falling|about the same) overall\./);
   assert.match(text, /By “Date”, the sum of “Amount” goes from [\d,.]+ in \d{4}-\d{2}(?:-\d{2})? to [\d,.]+ in \d{4}-\d{2}(?:-\d{2})?, (?:rising|falling|about the same) overall\./);
-  assert.match(en.html, /<title>orders\.csv - Sheet Checkup report<\/title>/);
+  assert.match(en.html, /<title>orders\.csv - Checkup report<\/title>/);
   // The version is the report's own (pinned by the version test), so a release does not touch this.
   const reportVersion = en.report.version.replace(/\./g, "\\.");
   assert.match(reportVersion, /^v\d+\\\.\d+\\\.\d+$/);
-  assert.match(en.html, new RegExp(`<footer>Created by <a href="https://github\\.com/wy-data-30/sheet-checkup">Sheet Checkup</a> ${reportVersion} in your browser; no data was uploaded\\.</footer>`));
+  assert.match(en.html, new RegExp(`<footer>Created by <a href="https://github\\.com/wy-data-30/sheet-checkup">Unmess</a> ${reportVersion} in your browser; no data was uploaded\\.</footer>`));
   // The type names of the snapshot are those of the export's language; in Chinese, profile.type.
   assert.deepEqual(en.report.fieldTypes.map((field) => field.appliedType), ["ID", "Text", "Number", "Date", "Text"]);
   assert.deepEqual(zh.report.fieldTypes.map((field) => [field.inferredType, field.appliedType]), JSON.parse((await reportScenario("zh")).evaluate("JSON.stringify(state.profiles.map((profile) => [profile.inferredType, profile.type]))")));
@@ -11445,7 +11466,9 @@ test("v3.2.0 commit 12: the upload page's English rows are rows 10, 12, 20, 21, 
   // have words replaced by their English: the six translated cells and their keys, by place.
   const rows = [...section.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((match) => [...match[1].matchAll(/<td(?: class="[^"]*")?>([\s\S]*?)<\/td>/g)]
     .map((cell) => cell[1].replace(/<span class="visible-space" aria-hidden="true">␣<\/span>/g, "")));
-  const translated = { "0,3": "sample.south", "1,2": "sample.otherDate", "1,3": "sample.southwest", "2,3": "sample.south", "3,3": "sample.south", "4,3": "sample.northwest", "5,1": "sample.total" };
+  const translated = { "0,3": "sample.south", "1,2": "sample.otherDate", "1,3": "sample.southwest", "2,3": "sample.south", "3,3": "sample.south", "4,3": "sample.northwest", "5,1": "sample.total",
+    "0,4": "sample.electronics", "1,4": "sample.electronics", "2,4": "sample.furniture", "3,4": "sample.furniture", "4,4": "sample.electronics",
+    "0,5": "sample.keyboard", "1,5": "sample.headphones", "2,5": "sample.desk", "3,5": "sample.desk", "4,5": "sample.headphones" };
   Object.entries(translated).forEach(([place, key]) => {
     const [row, column] = place.split(",").map(Number);
     rows[row][column] = english[key];
@@ -11456,7 +11479,7 @@ test("v3.2.0 commit 12: the upload page's English rows are rows 10, 12, 20, 21, 
   rows.forEach((cells) => {
     const values = lines[Number(cells[0]) - 1];
     // The marked trailing space of "South " is drawn as ␣ on the page, not in the words.
-    ["Order ID", "Order date", "Region", "Amount"].forEach((field, index) => assert.equal(cells[index + 1], values[header.indexOf(field)].trim(), `${cells[0]} ${field}`));
+    ["Order ID", "Order date", "Region", "Category", "Product", "Quantity", "Amount"].forEach((field, index) => assert.equal(cells[index + 1], values[header.indexOf(field)].trim(), `${cells[0]} ${field}`));
   });
   assert.equal(lines[9][header.indexOf("Region")], "South ");
   // Every other cell is the same in both samples (order IDs, ISO dates, amounts): no key needed.
@@ -11637,30 +11660,26 @@ test("v3.2.0 commit 12: gen-fixtures.cjs writes the two English fixtures byte fo
 
 // ---- v3.2.0 commit 13: one name per language, no Chinese in the English interface, same numbers ----
 
-// (1) The product name: the Chinese interface says 表格体检 only, the English one Sheet Checkup only;
-// the old names in neither. (The Chinese half is the v3.0.1 test above; this adds the English half
-// and that the English name never reaches a Chinese page, report or file name.)
-test("v3.2.0 commit 13: each language shows only its own product name, and the old names in neither", async () => {
+// (1) The product name: Unmess in both languages (v4.1.1; before, one name per language), the old
+// names in neither: no element, report or file name. 体检 alone stays a word of the interface.
+test("v4.1.1 name: both languages show Unmess, and the old names in neither", async () => {
   const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
-  assert.equal(english["page.title"], "Sheet Checkup | Find and fix problems in CSV and Excel files");
-  assert.equal(english["brand.label"], "Sheet Checkup home");
-  assert.equal(english["brand.name"], "Sheet Checkup");
+  assert.equal(english["page.title"], "Unmess | Find and fix problems in CSV and Excel files");
+  assert.equal(english["brand.label"], "Unmess home");
+  assert.ok(!("brand.name" in english), "the name is shapes since v4.1.1, the same in both languages");
   const hits = [];
   for (const [key, value] of Object.entries(english)) {
     findOldProductWords(`I18N_EN ${key}`, value, hits);
-    if (value.includes("表格体检")) hits.push(`I18N_EN ${key}: ${value}`);
   }
   const names = {};
   for (const language of ["zh", "en"]) {
-    const own = language === "zh" ? "表格体检" : "Sheet Checkup";
-    const other = language === "zh" ? "Sheet Checkup" : "表格体检";
+    const own = "Unmess";
     const file = language === "zh" ? "sample-orders.csv" : "sample-orders-en.csv";
     const scope = await importCsvInLanguage(readExampleCsv(file), file, language);
     const outputs = [];
     const take = (where, text) => {
       outputs.push([where, String(text)]);
       findOldProductWords(`${language} ${where}`, text, hits);
-      if (String(text).includes(other)) hits.push(`${language} ${where}: ${String(text).slice(0, 120)}`);
     };
     for (const [id, text] of Object.entries(elementTexts(scope))) take(`#${id}`, text);
     const { html } = reportOf(scope);
@@ -11678,18 +11697,18 @@ test("v3.2.0 commit 13: each language shows only its own product name, and the o
       assert.ok(!name.includes(own), name);
     }
     names[language] = fileNames;
-    // The report names the product in its own language: title, heading and footer.
+    // The report's title and heading say what it is, in its language; the footer names the product.
     const title = (html.match(/<title>([^<]*)<\/title>/) || [])[1];
     const heading = html.match(/<h1>[^<]*<\/h1>/g);
     const footer = (html.match(/<footer>([\s\S]*?)<\/footer>/) || [])[1];
     if (language === "zh") {
-      assert.equal(title, "sample-orders.csv - 表格体检报告");
-      assert.deepEqual(heading, ["<h1>表格体检报告</h1>"]);
-      assert.match(footer, new RegExp(`^由<a href="${RENAME_REPO_URL}">表格体检</a> `));
+      assert.equal(title, "sample-orders.csv - 体检报告");
+      assert.deepEqual(heading, ["<h1>体检报告</h1>"]);
+      assert.match(footer, new RegExp(`^由 <a href="${RENAME_REPO_URL}">Unmess</a> `));
     } else {
-      assert.equal(title, "sample-orders-en.csv - Sheet Checkup report");
-      assert.deepEqual(heading, ["<h1>Sheet Checkup report</h1>"]);
-      assert.match(footer, new RegExp(`^Created by <a href="${RENAME_REPO_URL}">Sheet Checkup</a> `));
+      assert.equal(title, "sample-orders-en.csv - Checkup report");
+      assert.deepEqual(heading, ["<h1>Checkup report</h1>"]);
+      assert.match(footer, new RegExp(`^Created by <a href="${RENAME_REPO_URL}">Unmess</a> `));
     }
     assert.ok(outputs.some(([, text]) => text.includes(own)), `${language}: the own name shows somewhere`);
   }
@@ -12836,7 +12855,8 @@ test("v3.2.1 commit 6: the upload page's markup is the sidebar's, next to 回到
   const html = indexHtmlSource();
   const hero = html.slice(html.indexOf('<div class="upload-hero">'), html.indexOf('<div class="workspace-intro">'));
   const sidebar = html.slice(html.indexOf('<aside id="appSidebar"'), html.indexOf("</aside>"));
-  assertInOrder(hero, ['<div class="return-row">', '<button id="returnToAnalysis"', '<button id="uploadSheetToggle"', "</div>", '<div id="uploadSheetPanel"']);
+  // (v4.1.1: from the row on; the title's line before it is a <div> too.)
+  assertInOrder(hero.slice(hero.indexOf('<div class="return-row">')), ['<div class="return-row">', '<button id="returnToAnalysis"', '<button id="uploadSheetToggle"', "</div>", '<div id="uploadSheetPanel"']);
   // (Indentation between the tags differs: the upload page's is two levels deeper.)
   const part = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)) + end.length).replace(/>\s+</g, "><");
   for (const [start, end] of [['<button id="{}SheetToggle"', "</button>"], ['<div id="{}SheetPanel"', "</div>"]]) {
@@ -12994,21 +13014,44 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
   assert.equal(crypto.createHash("sha256").update(JSON.stringify(all)).digest("hex"), V321_7B6E091_NAMES_SHA256);
 });
 
-// v3.2.2: the repository is called sheet-checkup. The page, both reports and package.json point
-// to the new name only; the old repository name is joined from parts so that this file is not a
-// hit when the repository is searched for it.
-test("v3.2.2 repository: the page and both reports link to sheet-checkup only", async () => {
-  const oldName = ["smart", "tabular", "analyzer"].join("-");
+// v3.2.2: the repository is called sheet-checkup, and v4.1.1, which renamed the product to Unmess, kept
+// that: the address is in links already sent out. The page, both reports and package.json point to it
+// only; the old repository name is joined from parts so that this file is not a hit when the repository
+// is searched for it, and the name without a repository (404) must not come back.
+test("v4.1.1 repository: the page and both reports link to sheet-checkup only", async () => {
+  const oldNames = [["smart", "tabular", "analyzer"].join("-"), "wy-data-30/unmess"];
   const newUrl = "https://github.com/wy-data-30/sheet-checkup";
   const html = indexHtmlSource();
-  assert.equal(html.toLowerCase().indexOf(oldName), -1);
+  for (const oldName of oldNames) assert.equal(html.toLowerCase().indexOf(oldName), -1, oldName);
   assert.equal((html.match(/<a class="footer-github-link" href="([^"]*)">/) || [])[1], newUrl);
   for (const lang of ["zh", "en"]) {
     const { html: report } = reportOf(await reportScenario(lang));
-    assert.equal(report.toLowerCase().indexOf(oldName), -1, lang);
+    for (const oldName of oldNames) assert.equal(report.toLowerCase().indexOf(oldName), -1, `${lang} ${oldName}`);
     assert.deepEqual((report.match(/<footer>[^<]*<a href="([^"]*)">/) || []).slice(1), [newUrl], lang);
   }
   assert.equal(JSON.parse(repoFile("package.json")).name, "sheet-checkup");
+});
+
+// v4.1.1 ②: the tab's icon and the phone's home screen icon. Before, the page had none and the browser asked
+// for /favicon.ico (404). Relative addresses without ?v=, so a release stays the same number of places.
+test("v4.1.1 icons: the three <link>s point to files in assets/icons of the stated kind and size", () => {
+  const html = indexHtmlSource();
+  const links = [...html.matchAll(/<link rel="(icon|apple-touch-icon)" href="([^"]+)"([^>]*)>/g)].map((match) => match.slice(1, 4));
+  assert.deepEqual(links, [
+    ["icon", "assets/icons/favicon-32.png", ' sizes="32x32" type="image/png"'],
+    ["icon", "assets/icons/favicon.svg", ' type="image/svg+xml"'],
+    ["apple-touch-icon", "assets/icons/apple-touch-icon.png", ""]
+  ]);
+  for (const [file, size] of [["favicon-32.png", 32], ["apple-touch-icon.png", 180]]) {
+    const bytes = fs.readFileSync(path.join(REPO_ROOT, "assets", "icons", file));
+    assert.equal(bytes.subarray(1, 4).toString("latin1"), "PNG", file);
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [size, size], file);
+  }
+  // The tab's icon is the same drawing as the one in the top bar.
+  const shapes = (text) => (text.match(/<rect [^>]*>/g) || []).join("");
+  const icon = html.slice(html.indexOf('<svg class="brand-icon"'), html.indexOf("</svg>", html.indexOf('<svg class="brand-icon"')));
+  assert.equal((icon.match(/<rect /g) || []).length, 9);
+  assert.equal(shapes(repoFile("assets/icons/favicon.svg")), shapes(icon));
 });
 
 // ---- v3.3.0 ②: English subtotal labels and label groups that mostly do not add up ----
@@ -14977,6 +15020,9 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // the new code gives the same.
   // v4.1.0 ⑥: the page hashes leave out the eleven elements of 写法统一的表 taken off the export page; they are
   // bc42d49's without those eleven, and the new code gives the same without its tools (TOOL_IDS).
+  // v4.1.1 ①: the twelve report hashes are 001af5d's texts with only the product's name in the title, the
+  // heading and the footer's link replaced, compared byte for byte; then the Chinese ones with one
+  // space more, 由 Unmess in the footer (a Latin name after a Chinese character).
   const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
   const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
   // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
@@ -15018,12 +15064,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", " 条", "格子里的换行统一成换行符 \\n。", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", " lines", "Line breaks in cells are written as \\n.", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "d088ae0bee116a2492d6ea4a0ea89d8451669baaccd31ebc6e621cf878b80cc0", "af90d5856348d93fb993ac703bed5d72d0d1dca1be808f2c60f6298ee1400c4f", "150802c5e6bec4d188d0d0b657993e269ec5dcb819650ea338159abde0cfe58e", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
-    ["examples/sample-orders.csv", "treated", "539736ce55e9167e6e4548dfc09ca004feca872730a09391862931a3e00e257b", "ce03e3f6bdf4d54ae23dbaffd6c30a8cd6b0e3decdb1ebc16d9f3710f8968c02", "b6153a5d2123737bffc568f209f304b97e3a6a6e61a75cef71c165cb55728d08", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
-    ["examples/sample-orders.csv", "retyped", "c747de5ec7b007ade9aa0eb2109a2da86829e6ed0890f3f4067a47622287644d", "04877d6e6a31b39e53c2ca73f8c6abc1f8b1c826795d89f8c291ef9ce7850735", "925d8ec208796a2847c280accfe8ec4bd8384a8465e68c24f4d17926ac5bef19", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
-    ["examples/sample-orders-en.csv", "import", "4cecf7db3abe1df6ad5861a39f8a0444e2c29e951de11b9b7d74aaf9edf2e857", "2da2daa4ff3bc1f65d7cd2eadbbac1e51d698a808955a813ae9db13bd1a7db27", "3a69802215cdfa546b3cf945bde058a6d5a1b0da1b673fa1ea0ca43bfa3065a6", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
-    ["examples/sample-orders-en.csv", "treated", "42beb3b6077183ca39411104e3a1002b7837a14919a14c2ed989e3c23cca114e", "e5fde7c84d69e39e793d774c1ed5dc64db8a002bef519c5ba992bcbc512bbc67", "79f451d89f9c5ff88733601342dfec49394a2ce8790fb77d8972567edbabda22", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
-    ["examples/sample-orders-en.csv", "retyped", "ec15611599e45567566f4cecff3402b6931479b99fae376265958f27b70bf80e", "a38883efd9d4d9c65a5f77c673d28d240bfc8b48e0cfc1cbcffc0fd6ec817739", "6fda87675513f8c67150eea8a383c4f72a9d87da9ad6fe2031f6075cc7aa02e4", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
+    ["examples/sample-orders.csv", "import", "d088ae0bee116a2492d6ea4a0ea89d8451669baaccd31ebc6e621cf878b80cc0", "aeb4ebd16d86ece55305822470bd0cbea019ed9c3fab3c67e221f3469987706a", "c6fb22e8e1c128832ab7e4b1fb252b67e9f320261a18bc203de0775970d9cfd2", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
+    ["examples/sample-orders.csv", "treated", "539736ce55e9167e6e4548dfc09ca004feca872730a09391862931a3e00e257b", "1f854ecbd2050b0906fd84a0eb8fcf4ddc32118134a1ea8f993112aef59842ae", "84201ac5f2d2c01212e2ec316aa3e4c55582226d19261ee52ebfcfca00a42d35", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
+    ["examples/sample-orders.csv", "retyped", "c747de5ec7b007ade9aa0eb2109a2da86829e6ed0890f3f4067a47622287644d", "5a6b89e1766d9660bd155cae874cd27ab974e6bb0e50a520d254fac165ea5646", "789366336463fee9c1cddc42781220d7908672fbf4a0133d5a7af15eb006cd0c", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
+    ["examples/sample-orders-en.csv", "import", "4cecf7db3abe1df6ad5861a39f8a0444e2c29e951de11b9b7d74aaf9edf2e857", "c38c0515285622563e17eb3d5e9c1396b4d7584df91f1b51d4861966c4f3770f", "6c8baece0e12e839dbd667cee6b02cf233ec74941ad4d138ed559ad07aa25dcc", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
+    ["examples/sample-orders-en.csv", "treated", "42beb3b6077183ca39411104e3a1002b7837a14919a14c2ed989e3c23cca114e", "fb96d0edd2fca487f137d7268d3a95f36daa4df11b81409d5b136b6686911bfb", "0fefb308d36f5a4ba984534f559841ddfd372b7ed8a554872436143343630094", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
+    ["examples/sample-orders-en.csv", "retyped", "ec15611599e45567566f4cecff3402b6931479b99fae376265958f27b70bf80e", "3363de1d2fa73eea9e70fd01ec24fd2e870da1f9ba4456c75d5258667e8344b3", "a51ca0c5647e3e16742d4b972bca80a0d4c388800d26e6730035b56d627a7548", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -20660,6 +20706,19 @@ test("v4.0.0 ⑩ (R35): the fingerprint: a change not exported asks, an export t
   assert.deepEqual([asks(), page.evaluate("state.exportedFingerprint")], [false, null]);
 });
 
+// v4.1.1: a file let go on the home page (it opens there only, anywhere on it): the one handler, as script.js
+// registers it on the window. types as a browser gives them while dragging; the files come with the drop.
+function v411Drag(page, type, { files = [], types = ["Files"], relatedTarget = null } = {}) {
+  const event = { type, relatedTarget, prevented: 0, preventDefault() { event.prevented += 1; }, dataTransfer: { types, files: type === "drop" ? files : [], dropEffect: "copy" } };
+  put(page.context, "__pageDrag", event);
+  page.evaluate("handlePageFileDrag(__pageDrag)");
+  return event;
+}
+const v411Drop = (page, file) => {
+  page.evaluate('if (document.body.classList.contains("has-results")) showUploadPage()');
+  return v411Drag(page, "drop", { files: [file] });
+};
+
 // Each entry, started with a change not exported; returns what the entry's handler returned.
 const V410_ENTRIES = {
   file: (page) => {
@@ -20670,7 +20729,7 @@ const V410_ENTRIES = {
     return "表二.csv";
   },
   drop: (page) => {
-    page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("表三.csv", "a,b\n1,2\n")] } });
+    v411Drop(page, v410File("表三.csv", "a,b\n1,2\n"));
     return "表三.csv";
   },
   sample: (page) => {
@@ -20772,7 +20831,7 @@ test("v4.0.0 ⑩ (R34): a file that cannot be imported says so at once: no dialo
     const page = await v410Page();
     page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
     page.fire("csvFile", "change", { target: { files: [file()], value: "x" } });
-    page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [file()] } });
+    v411Drop(page, file());
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual([!page.evaluate("isLeaveDialogOpen()"), textOf(page, "statusPanel"), page.evaluate("state.rows.length"), page.evaluate("state.editSteps.length"), page.evaluate("state.sourceFileName")], [true, expected, 6, 1, "表一.csv"]);
     switchLanguage(page, "en");
@@ -20807,7 +20866,8 @@ test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先�
   page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }, { index: 1, field: "城市", value: "杭州" }]));
   page.fire("loadSample", "click");
   assert.equal(textOf(page, "leaveDialogText"), "改动还没导出：在“数据”里改了 2 处，换文件后会丢。");
-  page.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("表三.csv", "a\n1\n")] } });
+  put(page.context, "__dialogDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File("表三.csv", "a\n1\n")] } });
+  page.evaluate("handleDialogFileDrag(__dialogDrop); handlePageFileDrag(__dialogDrop)");
   assert.deepEqual([textOf(page, "leaveDialogMessage"), page.evaluate("state.sourceFileName")], ["先处理上面的对话框", "表一.csv"]);
   let prevented = 0;
   put(page.context, "__drag", (type) => ({ type, preventDefault() { prevented += 1; } }));
@@ -20831,7 +20891,8 @@ test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先�
   assert.equal(english.evaluate("hasUnexportedChanges()"), false);
   english.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
   english.fire("loadSample", "click");
-  english.fire("dropZone", "drop", { preventDefault() {}, dataTransfer: { files: [v410File("t.csv", "a\n1\n")] } });
+  put(english.context, "__dialogDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File("t.csv", "a\n1\n")] } });
+  english.evaluate("handleDialogFileDrag(__dialogDrop); handlePageFileDrag(__dialogDrop)");
   assert.deepEqual([textOf(english, "leaveDialogText"), textOf(english, "leaveDialogMessage")], ["The changes are not exported: 1 change in Data will be lost when another file is opened.", "First answer the dialog above."]);
   english.evaluate("exportBeforeLeaving()");
   assert.equal(textOf(english, "leaveDialogMessage"), "The download has started.");
@@ -20946,22 +21007,124 @@ test("v4.0.0 ⑩b: a number cell under 16 characters once its spaces are out is 
   assert.deepEqual(counted, ["  1234567890123456 "]);
 });
 
+// ---- v4.1.1 ④: a file dragged over the page ----
+test("v4.1.1 drag: on the home page a file can be let go anywhere; only the drop area changes while it is over the page", async () => {
+  const page = await v410Page();
+  page.evaluate("showUploadPage()");
+  const dragging = () => page.evaluate('dom.dropZone.classList.contains("dragging")');
+  assert.equal(dragging(), false);
+  for (const type of ["dragenter", "dragover"]) {
+    assert.equal(v411Drag(page, type).prevented, 1, type);
+    assert.equal(dragging(), true, type);
+  }
+  // From one element to another within the page: still dragging. Out of the window, or Esc: not any more.
+  v411Drag(page, "dragleave", { relatedTarget: {} });
+  assert.equal(dragging(), true);
+  v411Drag(page, "dragleave");
+  assert.equal(dragging(), false);
+  v411Drag(page, "dragover");
+  const drop = v411Drag(page, "drop", { files: [v410File("表三.csv", "a,b\n1,2\n")] });
+  assert.deepEqual([drop.prevented, dragging()], [1, false]);
+  await v410Wait(() => page.evaluate("state.sourceFileName") === "表三.csv", "the dropped file");
+});
+
+test("v4.1.1 drag: while the dialog asks about changes not exported, the page behind it does not react to a file", async () => {
+  const page = await v410Page();
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  const asked = v411Drop(page, v410File("表三.csv", "a,b\n1,2\n"));
+  assert.equal(asked.prevented, 1);
+  assert.equal(page.evaluate("isLeaveDialogOpen()"), true);
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    // (handleDialogFileDrag() stops the browser and says 先处理上面的对话框.)
+    assert.equal(v411Drag(page, type, { files: [v410File("表四.csv", "a\n1\n")] }).prevented, 0, type);
+    assert.equal(page.evaluate('dom.dropZone.classList.contains("dragging")'), false, type);
+  }
+  assert.equal(page.evaluate("state.sourceFileName"), "表一.csv");
+});
+
+// One drop reaches both handlers on the window, in the order script.js adds them. v4.1.0 already had the fault:
+// the drop that opened the dialog went on to handleDialogFileDrag(), which took it for a second file.
+test("v4.1.1 drag: the drop that opens the dialog does not say 先处理上面的对话框; the next one does", async () => {
+  const page = await v410Page();
+  page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
+  page.evaluate("showUploadPage()");
+  const script = repoFile("script.js");
+  const order = [
+    ["handleDialogFileDrag", script.indexOf('window.addEventListener("drop", handleDialogFileDrag);')],
+    ["handlePageFileDrag", script.indexOf("window.addEventListener(eventName, handlePageFileDrag)")]
+  ];
+  order.forEach(([name, index]) => assert.ok(index >= 0, name));
+  order.sort((left, right) => left[1] - right[1]);
+  const drop = (name) => {
+    put(page.context, "__windowDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File(name, "a,b\n1,2\n")] } });
+    order.forEach(([handler]) => page.evaluate(`${handler}(__windowDrop)`));
+    return [page.evaluate("isLeaveDialogOpen()"), textOf(page, "leaveDialogMessage"), page.evaluate("state.sourceFileName")];
+  };
+  assert.deepEqual(drop("表三.csv"), [true, "", "表一.csv"]);
+  assert.deepEqual(drop("表四.csv"), [true, "先处理上面的对话框", "表一.csv"]);
+});
+
+// Which of the three titles shows is CSS only, which the fake DOM cannot see: the rules themselves are kept here.
+test("v4.1.1 touch: a screen with no mouse asks to open a table instead of dragging one, whatever its width", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const hidden = css.match(/\n\.say-touch,\n\.say-drop,\n\.upload-panel\.dragging \.say-mouse \{\s*display: none;\s*\}/);
+  assert.ok(hidden, "with a mouse: .say-mouse alone; while dragging: .say-drop alone");
+  assert.match(css, /\n\.upload-panel\.dragging \.say-drop \{\s*display: inline;\s*\}/);
+  const queries = [...css.matchAll(/@media ([^{]*(?:hover|pointer)[^{]*) \{/g)].map((match) => match[1]);
+  assert.deepEqual(queries, ["(hover: none) and (pointer: coarse)"]);
+  const start = css.indexOf("@media (hover: none) and (pointer: coarse) {");
+  assert.ok(start > hidden.index, "after the rules it changes");
+  const block = css.slice(start, css.indexOf("\n}\n", start));
+  assert.deepEqual([...block.matchAll(/\n  ([^\n{]+) \{\s*([^}]*?)\s*\}/g)].map((match) => [match[1], match[2]]), [
+    [".say-mouse", "display: none;"],
+    [".say-touch", "display: inline;"],
+    [".upload-panel.dragging .say-touch", "display: none;"],
+    [".upload-panel:not(.dragging)", "border: 1px solid var(--card-border);"]
+  ]);
+});
+
+test("v4.1.1 drag: text or a link is left to the browser; with a table open a file is stopped and not imported", async () => {
+  const page = await v410Page();
+  const dragging = () => page.evaluate('dom.dropZone.classList.contains("dragging")');
+  // The analysis is on the page: the browser does not open the file, the table stays.
+  assert.equal(page.evaluate('document.body.classList.contains("has-results")'), true);
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    const event = v411Drag(page, type, { files: [v410File("表三.csv", "a,b\n1,2\n")] });
+    assert.deepEqual([event.prevented, event.dataTransfer.dropEffect, dragging()], [1, "none", false], type);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(page.evaluate("state.sourceFileName"), "表一.csv");
+  page.evaluate("showUploadPage()");
+  for (const types of [["text/plain"], ["text/uri-list", "text/html"]]) {
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      const event = v411Drag(page, type, { types });
+      assert.deepEqual([event.prevented, dragging()], [0, false], `${types} ${type}`);
+    }
+  }
+  const script = repoFile("script.js");
+  assert.ok(script.includes('["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => window.addEventListener(eventName, handlePageFileDrag));'));
+  assert.doesNotMatch(script, /dom\.dropZone\.addEventListener/);
+  // While it is dragged the card keeps its size: only the border's and the ground's color and the title change.
+  const css = repoFile("style.css");
+  assert.equal(cssRule(css, ".upload-panel.dragging").replace(/\s+/g, " ").trim(), "border-color: var(--primary); background: var(--primary-soft);");
+});
+
 // ---- v4.1.0 ①: words and small fixes (spec 1.1, 1.2, 1.3, 1.5, 5, 9.2) ----
 const v411CardButtons = (scope, kind) => [...cardHtml(scope, kind).matchAll(/<button class="(checkup-open-data|checkup-action)" type="button" data-checkup-action="([^"]+)" data-checkup-kind="([^"]+)"(?: aria-label="([^"]*)")?>([^<]*)<\/button>/g)].map((match) => match.slice(1, 6));
 
 test("v4.1.0 ①: the home page and the hidden title say what the page does now; the sample table has a column of what it can be fixed to", async () => {
   const html = indexHtmlSource();
-  assert.match(html, /<title>表格体检 \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
+  assert.match(html, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
   assert.match(html, /<h1 id="heroTitle">把表格整理干净<\/h1>/);
-  assert.match(html, /<p class="product-description">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。<\/p>/);
+  assert.ok(html.includes('<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>'));
   assert.match(html, /<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉<\/h2>/);
   assert.match(html, /<h2 id="reportTitle" class="visually-hidden" tabindex="-1">表格工作区<\/h2>/);
   const section = html.slice(html.indexOf('<section class="sample-preview"'), html.indexOf("</section>", html.indexOf('<section class="sample-preview"')));
-  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th>金额<\/th><th>会标出来<\/th><th>可以改成<\/th><\/tr><\/thead>/);
+  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th class="col-extra">品类<\/th><th class="col-extra">产品<\/th><th class="col-extra">数量<\/th><th>金额<\/th><th>查出来的问题<\/th><th>可以改成<\/th><\/tr><\/thead>/);
   const rows = [...section.matchAll(/<tr><td>(\d+)<\/td>.*?<\/tr>/g)].map((match) => {
     const cells = [...match[0].matchAll(/<td( class="[^"]*")?>(.*?)<\/td>/g)];
-    assert.equal(cells.length, 7, match[1]);
-    const last = cells[6];
+    assert.equal(cells.length, 10, match[1]);
+    const last = cells[9];
     return [match[1], last[1] || "", last[2]];
   });
   assert.deepEqual(rows, [
@@ -20976,10 +21139,10 @@ test("v4.1.0 ①: the home page and the hidden title say what the page does now;
   const scope = await importCsvInLanguage(readExampleCsv("sample-orders-en.csv"), "sample-orders-en.csv", "en");
   const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
   assert.deepEqual(["page.title", "hero.title", "hero.description", "sample.title", "workspace.title", "sample.fixedTo", "sample.fixSouth", "sample.fixDate", "sample.fixDelete", "sample.fixBlank"].map((key) => english[key]), [
-    "Sheet Checkup | Find and fix problems in CSV and Excel files",
+    "Unmess | Find and fix problems in CSV and Excel files",
     "Clean up your spreadsheet",
     "Find the problems, fix them, export a clean table. Nothing to install; your file never leaves this computer.",
-    "What it finds, and what you can fix it to",
+    "What it finds and helps you fix",
     "Workspace",
     "Can be fixed to",
     "South",

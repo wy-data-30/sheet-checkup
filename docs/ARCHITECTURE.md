@@ -1,10 +1,10 @@
-# 表格体检 v4.1.0 架构说明
+# Unmess v4.1.1 架构说明
 
 本文描述当前发布版本的实际实现，而不是未来目标架构。它面向维护者，用于理解状态、导入、分析、渲染和导出之间的关系。
 
 ## 架构概览
 
-表格体检是一个无后端、无数据库、无构建步骤的静态浏览器应用：
+Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应用：
 
 - `index.html` 定义页面结构，并从仓库内的 `vendor/` 目录加载 PapaParse、Chart.js 和 SheetJS。
 - `style.css` 提供桌面端与移动端样式。
@@ -66,7 +66,7 @@
 ├── examples/
 │   ├── sample-orders.csv       # 中文界面“使用示例数据”加载的虚构订单表（故意放了几类问题，v2.11.0）
 │   └── sample-orders-en.csv    # 英文界面 “Use sample data” 加载的英文版（同样的订单和问题，v3.2.0）
-├── assets/                     # README 截图
+├── assets/                     # README 截图（v4.1.1 起首页、体检结果、改数据各一张，中英文：home-zh.png、home-en.png 等）；icons/ 是页面图标（v4.1.1）
 ├── tests/
 │   ├── test-context.cjs        # VM + 轻量假 DOM 测试环境
 │   ├── data-processing.test.cjs
@@ -1067,11 +1067,11 @@ rebuildAnalysisFromProfiles()   # 字段类型变化
 - **一次显示一个模块。** 9 个模块（v3.5.0 加了“数据”，之前 8 个）在 `#moduleStage` 里，`showModule(sectionId)`（`script.js`）给其余 8 个加 `module-off` 类和 `inert`，给当前导航链接加 `aria-current="page"`，用 `replaceState` 写 `#模块 id`（加载时不读它），把页面滚回顶部、焦点移到模块标题。切换只是显示和隐藏，不重算、不重画图表。导入成功后停在第一个模块“体检结果”（v3.4.0 前这个模块叫“数据概览”，id 仍是 `overviewSection`）；应用字段配置、应用筛选、按空值处理之后停在当前模块。
 - **看不见的模块不能用 `display: none`，也不能加 `.hidden`。** 在 `display: none` 的容器里 Chart.js 把图表建成 0×0，`captureCurrentChartImages()` 拿不到图；它还会跳过 `closest(".hidden")` 里的图表。两种写法都会让 HTML 报告少图。所以 `.module-off` 用 `visibility: hidden; position: absolute; top/right/left: 0`，外层 `.module-stage` 是 `position: relative; overflow: clip`（`clip` 而不是 `hidden`，模块里吸顶的表头才不失效）。这样隐藏的模块仍按舞台宽度排版，图表尺寸和显示时相同，无论停在哪个模块，导出的报告图片张数和标题都与 v2.12.0 相同（有护栏测试）。打印时 `.module-off` 改回 `position: static; visibility: visible`，9 个模块都打印。
 - **侧栏**（`#appSidebar`）：文件名（v3.2.1 起，工作表多于一张时这一行只写文件名，下一行写工作表，见“换工作表（v3.2.1）”）和“N 行 × K 列”、按文件顺序列出全部字段和已应用类型的小标、当前状态（筛选、表头所在行、已按空值处理的条数），由 `renderSidebar()` 在 `commitTabularData()` 和 `rebuildAnalysisFromProfiles()` 里刷新；“筛选”一行和 `#globalFilterSummary` 同文，由 `updateGlobalFilterStatus()` 写，所以筛选路径也会更新它。宽度不小于 1100 px 默认展开、在内容旁边；小于 1100 px 默认收起，打开时盖在内容上（遮罩、Esc 关闭、焦点关在面板里、关闭后回到按钮）。用户点过开合以后按用户的来（`body.sidebar-open` / `sidebar-closed`），刷新回到默认。
-- **上传页与回到分析**：“换一个文件”回到上传页（`showUploadPage()`），不清除当前分析；这时上传页给出“回到〈文件名〉的分析”（`#returnToAnalysis`，`formatReturnToAnalysis()`），点了回到原来的模块（`state.returnModule`）。新导入开始、导入失败或工作簿还在等选工作表时不给这个入口。
+- **上传页与回到分析**：“换一个文件”回到上传页（`showUploadPage()`），不清除当前分析；这时上传页给出“回到〈文件名〉的分析”（`#returnToAnalysis`，`formatReturnToAnalysis()`），点了回到原来的模块（`state.returnModule`）。新导入开始、导入失败或工作簿还在等选工作表时不给这个入口。v4.1.1 起这个按钮和“换一个工作表”在首页标题下面、拖放框上面，左对齐，两个都没有时不占位置（见“首页和拖放（v4.1.1）”）。
 - **字段配置表（F1、F2）**：列是字段名、自动类型、确认类型、非空值、唯一值、认不出、示例值。字段多于 20 个（`SCHEMA_FILTER_MIN_FIELDS`）时出现搜索框和按确认类型的切换（`SCHEMA_KINDS`），状态在 `state.schemaFilter = { query, kind }`；只给表格行加 `hidden`，不重画表格，应用、恢复和“有未应用的修改”都按全部字段算。新导入清空，应用后保留（所选类型没有字段了回到“全部”）。
 - **问题行“查看”（v3.0.0 修复）**：`handleProblemViewClick()` 打开查看区后，把 `#problemRowsSection` 用 `scrollIntoView({ block: "start" })` 滚到顶栏下面（靠 `html` 的 `scroll-padding-top`），标题 `focus({ preventScroll: true })`；换类别、翻页和 `refreshProblemView()` 都不滚动。`prefers-reduced-motion` 下 `scroll-behavior: auto`。
-- **外观**：颜色、字号（12 / 13 / 15 / 17 / 22 / 28，上传页标题 `clamp(28px, 4vw, 40px)`；v3.4.0 只有两个例外：体检结果的大数字 52 px，640 px 以下 40 px（用户选的），各在一条规则里出现一次，测试 `v3.0.0 look:` 固定）、字重（400 / 600 / 700）在 `style.css` 的 `:root` 和各规则里；模块本身不是卡片，模块里的表格框、频数卡、导出列表、筛选卡和图表卡是白卡，投影只给盖在内容上的侧栏。“一组一个蓝色主按钮”只用 id 选择器调整（`#exportFilteredCsv`、`#placeholderDetails` 下每条的“按空值处理”显示成次按钮），按钮的类名没有改。类别色只用在上传页示例小表、质量页 5 个小节标题前的圆点和字段配置表“认不出”前的粉点。图表配色在 `app.js` 的 `CHART_THEME`，字体在 `script.js` 的 `Chart.defaults`，报告自己的样式没有动。
-- **外观（第二次样式提交）**：顶栏只有产品名，没有图标、副标题和隐私徽章，页脚只有 GitHub 链接；隐私句只在上传页标题下、侧栏底部和导出模块自己的说明里。模块标题 17 px / 600，模块里的小标题 15 px / 600；字段配置、数据质量、筛选的说明是标题旁一行短句（`.section-aside`）。质量页疑似合计、公式错误、问题行各是一张白卡，“按单位读取”到“编号重复”7 个小节包在 `.quality-notes` 一张卡里，细线只加在可见小节之间。空值检查、偏大或偏小、数值统计、字段配置四张表的数字列带 `num` 类右对齐（报告里没有）。趋势线用 `trendLineStyle()`：直线、显示数据点、不填色；y 轴最多 5 个刻度，x 轴 `autoSkipPadding: 16`。上传图标没有底色方块，两个上传按钮没有图标。
+- **外观**：颜色、字号（12 / 13 / 15 / 17 / 22 / 28，上传页标题 `clamp(28px, 4vw, 40px)`（v4.1.1 照旧），拖放框标题 22（v4.1.1）；v3.4.0 只有两个例外：体检结果的大数字 52 px，640 px 以下 40 px（用户选的），各在一条规则里出现一次，测试 `v3.0.0 look:` 固定）、字重（400 / 600 / 700）在 `style.css` 的 `:root` 和各规则里；模块本身不是卡片，模块里的表格框、频数卡、导出列表、筛选卡和图表卡是白卡，投影只给盖在内容上的侧栏。“一组一个蓝色主按钮”只用 id 选择器调整（`#exportFilteredCsv`、`#placeholderDetails` 下每条的“按空值处理”显示成次按钮），按钮的类名没有改。类别色只用在上传页示例小表、质量页 5 个小节标题前的圆点和字段配置表“认不出”前的粉点。图表配色在 `app.js` 的 `CHART_THEME`，字体在 `script.js` 的 `Chart.defaults`，报告自己的样式没有动。
+- **外观（第二次样式提交）**：顶栏只有产品名，没有图标、副标题和隐私徽章（v4.1.1 起是图标加字标，仍没有副标题和徽章，见“首页和拖放（v4.1.1）”），页脚只有 GitHub 链接；隐私句只在上传页标题下、侧栏底部和导出模块自己的说明里。模块标题 17 px / 600，模块里的小标题 15 px / 600；字段配置、数据质量、筛选的说明是标题旁一行短句（`.section-aside`）。质量页疑似合计、公式错误、问题行各是一张白卡，“按单位读取”到“编号重复”7 个小节包在 `.quality-notes` 一张卡里，细线只加在可见小节之间。空值检查、偏大或偏小、数值统计、字段配置四张表的数字列带 `num` 类右对齐（报告里没有）。趋势线用 `trendLineStyle()`：直线、显示数据点、不填色；y 轴最多 5 个刻度，x 轴 `autoSkipPadding: 16`。上传图标没有底色方块，两个上传按钮没有图标。
 - **假 DOM 测不到的**：元素是否看得见、隐藏模块里图表的尺寸、吸顶表头、焦点和 `inert` 的实际效果、侧栏在各宽度下的开合、横向滚动和打印，都要在浏览器里看（`docs/RELEASE_CHECKLIST.md` 第 7 节）。
 
 **与其他模块的关系**
@@ -1157,12 +1157,12 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 | 读取时有疑问 | reading issues |
 | 同一个值，写法不一样 | same value, written differently（短称 Variants） |
 | 日期写法混用 / 整列只有一个值 / 像是数字的文本列 | mixed date formats / single-value columns / text columns that look numeric |
-| 写法统一的表 / 改动清单 | standardized table / change list |
+| 整理好的表 / 改动清单 | cleaned table / change list |
 | 报告；导出报告 | report；Export report |
 | 查看 / 导出这一类 | View / Export these rows |
 | 换一个文件 | Change file |
 | 类型：数值 / 分类 / 日期 / ID / 忽略 | Number / Text / Date / ID / Ignored |
-| 表格体检 | Sheet Checkup（英文 `<title>`：“Sheet Checkup \| Check CSV and Excel files for data problems”） |
+| Unmess（产品名，两种语言一样；v4.1.1 以前是“表格体检 / Sheet Checkup”） | Unmess（英文 `<title>`：“Unmess \| Find and fix problems in CSV and Excel files”） |
 
 - **句子规则**：每句的单复数都写对；**英文保留中文里出现的每个数字**（写 “1 row is excluded”，不写 This row / one / both / all）；括号和引号用半角，引号用弯引号 “ ”；「字段名」写成 “Column name”；“第 44 行”写 row 44；按钮动词开头、sentence case；数字格式和排序仍按 zh-CN。英文里不出现汉字和全角标点；引用数据写法时只列这一列实际找到的写法，不照抄中文那句的固定清单（R11）。
 - **护栏**（详见 `docs/TESTING.md` 第 16 节）：静态（`tests/i18n-guard.cjs` 的分词器：含汉字的字面量只能在 `L` / `Lp` 的中文参数里或白名单里，英文参数里没有汉字和全角标点，`index.html` 每段中文有键、每个键有英文，分词器自检“汉字全部落在注释或字面量里”）；动态（英文界面导入英文示例、两个英文夹具和测试里构造的文件，走主要操作，全部输出没有汉字，例外逐条写明）；原则 1（同一文件两种语言的数字、问题行、报告数字和筛选顺序逐项相等）；中→英→中之后整页逐字节和切换前相同。
@@ -1307,7 +1307,9 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 | 21 | 标签行、公式错误在导入和改数据时找。v4.1.0：删掉的行不参与合计核对，“含已删除的第 N 行”不再出现；明细连不连续按文件行号判断，中间有删掉的行就不连续 |
 | 22 | 改到的列重扫；日期格按列；日期顺序固定（D4）。v4.1.0：日期格列里 `isEditDateText()` 为真的文字算日期格那一种写法（U3）；删、恢复一行重扫全部列 |
 | 23 | v4.1.0：写法统一的表变成数据区“统一写法”这一步（`source: "standardize"`），导出页不再有。单格规则不变：只做字符串变换、不经过浮点，读回来不等就保持原值；范围和别的批量步骤相同 |
+| 24 | v4.1.1：首页不是模块，照旧不用 `.module-off`；拖着文件时只给拖放框加 `.dragging`（边和底色），大小不变。触屏按指针判断，不按宽度。顶栏变宽，导航折到第二排的宽度变大（Windows：中文 856 → 960 px，英文 914 → 974 px），`updateNavFit()` 不变 |
 | 25 | `userExcluded` ∩ 候选；删掉的行走同一套“找 / 算”（v4.1.0 起也不参与类型和合计），说法分开；撤销和重做时不说“又被认作……” |
+| 26 | v4.1.1：产品名两种语言都是 Unmess（以前每种语言一个名字）。拖放框的三段标题（拖进来、打开一份表格、松手就打开）都在页面里，各有 `data-i18n` 键，由 CSS 选一个显示，切换语言时一起换，拖着文件时切换也不丢状态 |
 | 27 | 有未导出的改动时换工作表先问；整理好的表、改动清单的文件名也带表名 |
 | 28 | 加改数据（攒着时等“重新体检”）；“已处理”最上面一行是改动（v4.1.0：有一步改了几处时写几步几处）。v4.1.0：卡片左边“逐个改”、右边“一起改…”（不带数字；读取时有疑问没有）；要改几格以面板为准，可以和卡片的处数不同；卡片上不再有“按空值处理”和“不计入分析”（留在数据质量页）；去掉的列里的格不算 |
 | 29 | 能改；读行经 `getCurrentTable()`；格仍由 `buildDataAreaCellHtml()` 生成（加改过标记）。v4.1.0：加一起改 / 查找替换 / 统一写法 / 填充的面板和表内预览、多选行、粘贴、列菜单的几项；格照旧带 `data-row` / `data-col` |
@@ -1403,6 +1405,44 @@ v4.0.0 时删掉的行仍参与类型识别和合计核对。v4.1.0 起不参与
 - 8 类卡片都不数去掉的列里的格。
 - 导航顺序：体检结果、数据、数据质量、字段配置、筛选、统计、图表、自定义分析、导出。
 - 打印时按钮都不印（`@media print` 里一条 `button:not(…)`，新加的按钮也不印），只留行号（数据区、问题行查看区、卡片小样、质量页“在哪些行”）和“其他发现”那几条（整条是按钮，印的是它的文字）。
+
+## 首页和拖放（v4.1.1）
+
+v4.1.1 把产品名改成 Unmess（两种语言一样；仓库名和网址仍是 sheet-checkup），顶栏换成图标加字标，首页重排，文件可以拖到首页任何地方。检查规则、计数、数据层、导出内容、导航和示例文件都没有动；报告只换了产品名，中文页脚“由”和链接之间多了一个空格。
+
+### 顶栏和图标
+
+- 顶栏的品牌是两个写在页面里的图形：图标 24 px（`.brand-icon`，9 个方块，小尺寸画法）和字标 132 × 29 px（`.brand-wordmark`，Rubik 700 的字形轮廓，OFL），间距 8 px。没有加载字体，两种语言一样；链接的读屏标签是“Unmess 首页 / Unmess home”。
+- `index.html` 的 `<head>` 有三条 `<link>`：`assets/icons/favicon-32.png`（32 px）、`assets/icons/favicon.svg`（和顶栏图标是同一个图形）、`assets/icons/apple-touch-icon.png`（180 px，大尺寸画法，白底）。地址不带 `?v=`，所以发版要改的地方不变。以前浏览器去要 `/favicon.ico`，会 404。
+- 顶栏变宽了，导航折到第二排的宽度跟着变大（`updateNavFit()` 不变，按实际宽度判断）。Windows 字体下：中文 856 → 960 px，英文 914 → 974 px。1024 px 以上不受影响。
+
+### 首页的排法
+
+- 没有打开表时（`body:not(.has-results)`），内容和页脚最宽 1200 px（含左右各 24 px）。从上到下是标题行、拖放框和示例表；另外几样的位置见下面。
+- **标题行**（`.hero-line`）：标题仍是 `clamp(28px, 4vw, 40px)` / 700；说明句 15 px，放得下时在标题右边、同一基线，放不下换到下一行（英文总在下一行）。
+- **“回到〈文件名〉的分析”“换一个工作表”**（`.return-row`）在标题下面、拖放框上面，左对齐；两个都没有时不占位置。报错仍在标题和框之间，读取中和选工作表仍在框下面。
+- **拖放框**（`#dropZone.upload-panel`）横贯内容宽，最小高 248 px，虚线就是这张卡片自己的边（不是框里再套一个框）。从上到下：图标 40 px、标题 22 px / 600、“选择数据文件”（44 px 高）、一行小字。
+- **那一行小字**（`.upload-footer`）：限制说明（“CSV、XLSX、XLS，最大 25 MB，最多 100,000 行、200 列”）、竖线、“CSV 文件编码 自动识别 ⌄”（`#fileEncoding`，原来那个下拉，值照旧用于导入）。760 px 以下去掉竖线，编码换到下一行。限制说明用 `text-wrap: balance`，“25 MB”中间是不断行的空格（`index.html` 写 `&nbsp;`，`I18N_EN` 写 `\u00a0`），窄屏上不会剩一个字单独一行，也不会把“25”和“MB”拆开。
+- **示例表**：标题右边是“下载示例 CSV”（文字链接）和“使用示例数据”（白底按钮），1280 × 600 的首屏里看得到。10 列：行、订单编号、下单日期、地区、品类、产品、数量、金额、查出来的问题、可以改成；第 10、12、20、21、29、44 行，和示例文件逐格相同。1140 px 以下收起品类、产品、数量三列，不左右滑（最后两列是这张表要说的，不能在屏幕外）。640 px 以下每行分两层：上面是格，下面左边是问题、右边是“→ 可以改成”。
+- **触屏**按指针判断，不按宽度：`@media (hover: none) and (pointer: coarse)` 里标题换成“打开一份表格 / Open a spreadsheet”，虚线换成普通卡片边，说明句的“这台电脑”换成“这台设备 / this device”。窄窗口的电脑仍然能拖文件。
+
+### 三个标题只显示一个
+
+拖放框的标题里同时有三段文字：`.say-mouse`（把文件拖进来）、`.say-touch`（打开一份表格）、`.say-drop`（松手就打开），各有自己的 `data-i18n` 键，由 CSS 选一个显示：平时显示 `.say-mouse`，触屏显示 `.say-touch`，拖着文件时（`.upload-panel.dragging`）显示 `.say-drop`。说明句同样有 `.say-mouse` / `.say-touch` 两段。所以切换语言时三段一起换，拖着文件时切换也不会丢掉状态；假 DOM 看不到哪段显示，规则本身由测试固定。
+
+### 拖放
+
+- 一个函数 `handlePageFileDrag()`（`app.js`），`script.js` 在 `window` 上绑 `dragenter`、`dragover`、`dragleave`、`drop` 四个事件；拖放框自己不再有监听（v4.1.0 只有框收文件，落在标题、示例表、顶栏、空白处都不导入）。
+- **只认文件**（`isFileDrag()`：`dataTransfer.types` 里有 `Files`，或 `files` 不空）。拖文字、拖链接照浏览器原来的，不 `preventDefault()`。
+- **首页**：拖着文件进窗口时只有框变（加 `.dragging`：底色 `--primary-soft` `#eaf3ff`、边变蓝、标题换成“松手就打开”），大小和其余文字不变。松在页面任何地方都导入，走 `importFileWhenAllowed()`，和“选择数据文件”一样（有未导出的改动时先弹对话框）。
+- **拖出窗口或按 Esc**：浏览器发 `dragleave`，`relatedTarget` 是 `null`，框变回来；在页面里从一个元素移到另一个元素时 `relatedTarget` 不是 `null`，不变。自动化工具发不出这个事件（CDP 的 `dragCancel` 不发 `dragleave`），这一项在真机上看过。
+- **打开表以后**：只拦住浏览器（`preventDefault()`，`dropEffect = "none"`，鼠标显示“不能放”），不导入，没有提示，框不变。换文件走“换一个文件”，所以误拖进来的文件不会丢掉改动。
+- **正在导入、正在选工作表**时又拖进来一个：照 v4.1.0，换成新文件。
+- **对话框开着时**（`leaveDialog`）：`handlePageFileDrag()` 什么都不做，由 `handleDialogFileDrag()`（v4.0.0）拦住浏览器、在松手时写“先处理上面的对话框”；后面的框不变色。
+
+### 绑定顺序不能换
+
+`script.js` 先绑 `handleDialogFileDrag()`（`dragover`、`drop`），再绑 `handlePageFileDrag()` 的四个事件。同一个 `drop` 会依次交给 `window` 上的两个处理函数。打开对话框的那一次松手：`handlePageFileDrag()` 调 `importFileWhenAllowed()`，对话框这时才打开。如果它绑在前面，同一个 `drop` 接着交给 `handleDialogFileDrag()`，那里看到对话框已经开着，就把它当成第二个文件，马上写“先处理上面的对话框”。v4.1.0 的绑定就是这个顺序，这个毛病在 v4.1.0 已经有：框上的监听先于 `window` 上的执行。现在 `handleDialogFileDrag()` 在前，它收到这次 `drop` 时对话框还没打开，直接返回；对话框打开以后的下一次松手才写这句话。测试按 `script.js` 里的顺序调用两个函数，换回去就会失败。
 
 ## 当前脚本的技术债
 

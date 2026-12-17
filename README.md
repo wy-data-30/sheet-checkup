@@ -1,10 +1,10 @@
-# Sheet Checkup (表格体检)
+# Unmess
 
 > A privacy-first tool to clean up spreadsheet data: CSV and Excel files are checked in your browser, nothing is uploaded. Find the problems, fix them on the spot, and export a clean table.
 
-Formerly Smart Tabular Analyzer. Since v3.2.2 the repository is called sheet-checkup; old links redirect to the new ones.
+Formerly Sheet Checkup (表格体检), and Smart Tabular Analyzer before that. The repository and the address of the site are still called sheet-checkup.
 
-**Current release:** v4.1.0
+**Current release:** v4.1.1
 
 ## Language
 
@@ -12,7 +12,7 @@ English | [中文](./README.zh-CN.md)
 
 ## Live Demo
 
-- **Live Demo:** [Open Sheet Checkup](https://wy-data-30.github.io/sheet-checkup/?lang=en)
+- **Live Demo:** [Open Unmess](https://wy-data-30.github.io/sheet-checkup/?lang=en)
 - **Repository:** [github.com/wy-data-30/sheet-checkup](https://github.com/wy-data-30/sheet-checkup)
 
 Open the demo and choose **Use sample data** to complete an analysis without preparing a file. The interface is in English or Chinese (see Interface Language below); in English the button loads `examples/sample-orders-en.csv`, in Chinese it loads `examples/sample-orders.csv`.
@@ -27,7 +27,7 @@ Changing the language changes the words only: the same file gives the same numbe
 
 ## About
 
-Sheet Checkup helps you check and clean up CSV and Excel tables. After you choose a file, the Checkup shows how many rows need attention and in which rows and cells. View takes you to that cell in the Data module, where you can change it, delete rows, or remove columns; every step can be undone, and the table is checked again after each change. Then export the cleaned table (CSV or Excel) and the list of the changes. It also infers field types and gives data quality details, statistics, charts, filtered and grouped analysis, and an HTML report.
+Unmess helps you check and clean up CSV and Excel tables. After you choose a file, the Checkup shows how many rows need attention and in which rows and cells. View takes you to that cell in the Data module, where you can change it, delete rows, or remove columns; every step can be undone, and the table is checked again after each change. Then export the cleaned table (CSV or Excel) and the list of the changes. It also infers field types and gives data quality details, statistics, charts, filtered and grouped analysis, and an HTML report.
 
 The project is a static website with no backend service, database, account system, or build step. It does not require fixed column names.
 
@@ -68,27 +68,21 @@ Detailed processing rules and data flows are documented in [Architecture](./docs
 
 ### Home
 
-Upload CSV or Excel files, or start immediately with the built-in sample data.
+Drop a CSV or Excel file anywhere on the page, or start with the built-in sample data; the sample table shows the kinds of problems it finds.
 
-![Sheet Checkup home and file upload](./assets/homepage.png)
+![Unmess home page](./assets/home-en.png)
 
-*Screenshot of the previous interface.*
+### Checkup
 
-### Data Quality
+One number says how many rows need attention; the cards show each kind of problem, and a row number opens that cell in the Data module.
 
-Review missing values, duplicate rows, format problems, IQR-based numeric outliers, and duplicate ID values in one view.
+![Unmess Checkup](./assets/checkup-en.png)
 
-![Sheet Checkup data quality checks](./assets/data-quality.png)
+### Changing the data
 
-*Screenshot of the previous interface.*
+“Fix all…” on the Mixed date formats card: tick the writings to change, see what they become, and change them in one step that can be undone.
 
-### Analysis Results
-
-Compare numeric distributions, categorical Top 10 results, and date trends through interactive charts.
-
-![Sheet Checkup analysis charts](./assets/analysis-results.png)
-
-*Screenshot of the previous interface.*
+![Unmess changing many dates at once](./assets/data-en.png)
 
 ## Privacy
 

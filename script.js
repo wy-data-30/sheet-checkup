@@ -100,26 +100,6 @@ dom.loadSample.addEventListener("click", async () => {
   }
 });
 
-["dragenter", "dragover"].forEach((eventName) => {
-  dom.dropZone.addEventListener(eventName, (event) => {
-    event.preventDefault();
-    dom.dropZone.classList.add("dragging");
-  });
-});
-
-["dragleave", "drop"].forEach((eventName) => {
-  dom.dropZone.addEventListener(eventName, (event) => {
-    event.preventDefault();
-    dom.dropZone.classList.remove("dragging");
-  });
-});
-
-dom.dropZone.addEventListener("drop", (event) => {
-  const file = event.dataTransfer.files[0];
-  if (!file) return;
-  importFileWhenAllowed(file);
-});
-
 // v4.0.0 ⑩: the dialog's buttons and keys; a file dragged anywhere while it is open; leaving the page.
 dom.leaveDialogExport.addEventListener("click", exportBeforeLeaving);
 dom.leaveDialogContinue.addEventListener("click", () => answerLeaveDialog(true));
@@ -127,6 +107,9 @@ dom.leaveDialogCancel.addEventListener("click", () => answerLeaveDialog(false));
 window.addEventListener("keydown", handleLeaveDialogKeydown, true);
 window.addEventListener("dragover", handleDialogFileDrag);
 window.addEventListener("drop", handleDialogFileDrag);
+// v4.1.1: a file can be let go anywhere on the home page, not only on the drop area. After the dialog's own two:
+// the drop that opens the dialog must not reach them as a second one (it said 先处理上面的对话框 at once).
+["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => window.addEventListener(eventName, handlePageFileDrag));
 window.addEventListener("beforeunload", handleBeforeUnload);
 
 [

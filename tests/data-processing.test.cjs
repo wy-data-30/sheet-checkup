@@ -285,14 +285,14 @@ for (const method of ["median", "sum", "avg"]) {
   });
 }
 
-test("public current version markers agree on v4.1.0", () => {
+test("public current version markers agree on v4.1.1", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.1.0");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.1\.0/);
-  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.1\.0/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.1.1");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.1\.1/);
+  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.1\.1/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate("buildReportData().version"), "v4.1.0");
-  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.1.0");
+  assert.equal(evaluate("buildReportData().version"), "v4.1.1");
+  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.1.1");
 
   // index.html cache-busting parameters must follow package.json.
   const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -304,7 +304,7 @@ test("public current version markers agree on v4.1.0", () => {
   appScriptVersions.forEach(({ file, version }) => assert.equal(version, packageVersion, file));
   // The title of docs/ARCHITECTURE.md is one of the release's version sites too.
   const architectureTitle = fs.readFileSync(path.join(root, "docs", "ARCHITECTURE.md"), "utf8").split(/\r?\n/, 1)[0];
-  assert.equal(architectureTitle, `# 表格体检 v${packageVersion} 架构说明`);
+  assert.equal(architectureTitle, `# Unmess v${packageVersion} 架构说明`);
 });
 
 test("numeric parsing handles common tabular formats safely", () => {

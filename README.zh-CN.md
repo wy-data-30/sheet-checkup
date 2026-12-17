@@ -1,10 +1,10 @@
-# 表格体检（Sheet Checkup）
+# Unmess · 检查和整理 CSV / Excel 表格
 
 > 隐私优先的表格整理工具：CSV 和 Excel 表格在浏览器里检查，数据不上传——查出问题、当场改好、导出干净的表。
 
-原名 Smart Tabular Analyzer；v3.2.2 起仓库名改为 sheet-checkup，旧网址会自动跳到新网址。
+原名表格体检（Sheet Checkup），更早叫 Smart Tabular Analyzer；仓库名和网址仍是 sheet-checkup。
 
-**当前版本：** v4.1.0
+**当前版本：** v4.1.1
 
 ## 语言
 
@@ -12,7 +12,7 @@
 
 ## 在线演示
 
-- **在线演示：** [打开表格体检](https://wy-data-30.github.io/sheet-checkup/?lang=zh)
+- **在线演示：** [打开 Unmess](https://wy-data-30.github.io/sheet-checkup/?lang=zh)
 - **GitHub 仓库：** [github.com/wy-data-30/sheet-checkup](https://github.com/wy-data-30/sheet-checkup)
 
 打开在线演示并点击 **使用示例数据**，无需准备文件即可完成一次分析。界面有中文和英文（见下面的“界面语言”）：中文界面加载 `examples/sample-orders.csv`，英文界面的 “Use sample data” 加载 `examples/sample-orders-en.csv`。
@@ -27,7 +27,7 @@
 
 ## 项目简介
 
-表格体检帮你检查和整理 CSV、Excel 表格。选好文件后，先看体检结果：有几行需要处理、问题在哪几行哪几格；点“查看”会跳到“数据”里的那一格，可以直接改、删行或去掉列，每一步都能撤销，改完自动重新体检；最后导出整理好的表（CSV 或 Excel）和改动清单。另外还有字段类型识别、数据质量明细、统计、图表、筛选与分组分析和 HTML 报告。
+Unmess 帮你检查和整理 CSV、Excel 表格。选好文件后，先看体检结果：有几行需要处理、问题在哪几行哪几格；点“查看”会跳到“数据”里的那一格，可以直接改、删行或去掉列，每一步都能撤销，改完自动重新体检；最后导出整理好的表（CSV 或 Excel）和改动清单。另外还有字段类型识别、数据质量明细、统计、图表、筛选与分组分析和 HTML 报告。
 
 该项目是静态网站，不依赖后端服务、数据库、账号系统或构建流程，也不要求固定字段名。
 
@@ -68,27 +68,21 @@
 
 ### 首页
 
-上传 CSV 或 Excel 文件，或直接使用内置示例数据开始分析。
+把 CSV 或 Excel 文件拖到页面任何地方，或直接使用内置示例数据；示例表列出会查出的几类问题。
 
-![表格体检的首页与文件上传](./assets/homepage.png)
+![Unmess 的首页](./assets/home-zh.png)
 
-*截图为旧版界面。*
+### 体检结果
 
-### 数据质量
+一个数字说有几行要处理，卡片按类列出问题，点行号打开数据区里的那一格。
 
-在同一视图中检查空值、重复行、认不出的数字或日期、基于 IQR 判断的偏大或偏小的值和编号重复。
+![Unmess 的体检结果](./assets/checkup-zh.png)
 
-![表格体检的数据质量检查](./assets/data-quality.png)
+### 改数据
 
-*截图为旧版界面。*
+在“日期写法混用”卡片上点“一起改…”：勾选要改的写法，看改成什么，一步改好，可以撤销。
 
-### 分析结果
-
-通过交互图表查看数值分布、分类 Top 10 和日期趋势。
-
-![表格体检的分析图表](./assets/analysis-results.png)
-
-*截图为旧版界面。*
+![Unmess 一起改日期写法](./assets/data-zh.png)
 
 ## 隐私说明
 
