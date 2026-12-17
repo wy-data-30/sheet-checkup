@@ -4,7 +4,7 @@
 
 原名表格体检（Sheet Checkup），更早叫 Smart Tabular Analyzer；仓库名和网址仍是 sheet-checkup。
 
-**当前版本：** v4.1.0
+**当前版本：** v4.1.1
 
 ## 语言
 
