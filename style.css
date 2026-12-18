@@ -73,9 +73,7 @@ p {
 h1,
 h2,
 h3,
-strong,
-.metric-value,
-.analysis-summary-value {
+strong {
   font-variant-numeric: tabular-nums;
 }
 
@@ -564,22 +562,14 @@ button:hover,
   color: var(--text);
 }
 
-/* One blue button per group (二·7), by id only: the markup and its classes stay. 导出筛选后的行
-   looks secondary (the filter page's blue button is 应用筛选), and so
-   does 按空值处理 on each line (常见写法全部按空值处理 stays blue). */
-#exportFilteredCsv:not(:disabled) {
-  border-color: rgba(28, 28, 30, 0.14);
-  background: #fff;
-  color: var(--text);
-}
-
+/* One blue button per group (二·7), by id only: the markup and its classes stay. 按空值处理 on
+   each line looks secondary (常见写法全部按空值处理 stays blue). */
 #placeholderDetails .placeholder-item > .placeholder-button:not(.secondary-button, :disabled) {
   border-color: rgba(28, 28, 30, 0.14);
   background: #fff;
   color: var(--text);
 }
 
-#exportFilteredCsv:not(:disabled):hover,
 #placeholderDetails .placeholder-item > .placeholder-button:not(.secondary-button, :disabled):hover {
   border-color: rgba(28, 28, 30, 0.24);
   background: #f6f6f9;
@@ -1405,17 +1395,6 @@ body.has-results .app-sidebar {
   text-align: right;
 }
 
-.filter-scope.active {
-  color: var(--primary);
-  font-weight: 600;
-}
-
-.filter-scope .text-button {
-  min-height: 28px;
-  padding: 0 7px;
-  font-size: 13px;
-}
-
 /* v3.1.0 (v3.2.0 commit 10: a bar of its own): under the module's heading, a white bar like the
    page's other cards saying what the current analysis still contains; the sentence on the left
    (13 / 400), 去数据质量处理 on the right (13 / 600). */
@@ -1443,7 +1422,7 @@ body.has-results .app-sidebar {
 }
 
 /* v3.0.0: a module is not a card: its title and notes sit on the grey page, and the blocks of
-   content inside it (tables, frequency cards, the export lists, the filter cards, the charts)
+   content inside it (tables, frequency cards, the export lists, the charts)
    are the white cards. Containers that hold such cards are not cards themselves. */
 .section-block {
   margin-bottom: 14px;
@@ -1456,8 +1435,6 @@ body.has-results .app-sidebar {
 .table-wrap,
 .frequency-card,
 .data-export-options,
-.filter-condition,
-.filter-toolbar,
 .chart-card {
   border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
@@ -1516,28 +1493,6 @@ body.has-results .app-sidebar {
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.7;
-}
-
-/* v3.0.0: the overview's numbers are one line of text. */
-.metric-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin: 0;
-}
-
-.metric-item {
-  white-space: nowrap;
-}
-
-.metric-label {
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.metric-value {
-  font-size: 15px;
-  font-weight: 700;
 }
 
 /* v3.4.0: the checkup's first card: the rows that need attention (52 px, the one size outside the
@@ -3607,121 +3562,9 @@ td.cell-problem {
   font-weight: 600;
 }
 
-/* v3.0.0: the three counts are one line of text with their labels. */
-.filter-count-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin-bottom: 16px;
-}
-
-.filter-count-item {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.filter-count-item span {
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.filter-count-item strong {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.filter-builder-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.filter-condition {
-  min-width: 0;
-  padding: 16px;
-}
-
-.filter-condition-heading {
-  display: flex;
-  min-height: 28px;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.filter-condition-heading h3 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.filter-condition-heading span {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.filter-field-label,
-.filter-search-label,
-.filter-range-grid label {
-  display: grid;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.filter-field-label select,
-.filter-condition input {
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-}
-
-/* The controls keep the normal weight of their (semibold) labels; a date input may shrink with
-   its column instead of sticking out of the card (it did at 1280 px since 7a). */
-.filter-condition :is(select, input),
-.field-selector-panel select,
+/* The controls keep the normal weight of their (semibold) labels. */
 .chart-control select {
   font-weight: 400;
-}
-
-.filter-range-grid label {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.filter-condition input {
-  min-height: 34px;
-  padding: 0 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  outline: 0;
-  background: #fff;
-  color: var(--text);
-  font-size: 13px;
-}
-
-.filter-condition input:disabled {
-  background: #f2f2f7;
-  color: var(--muted);
-  cursor: not-allowed;
-}
-
-.category-filter-controls {
-  display: grid;
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.filter-selection-actions {
-  display: flex;
-  gap: 12px;
 }
 
 .text-button {
@@ -3738,108 +3581,6 @@ td.cell-problem {
 .text-button:hover {
   background: transparent;
   color: var(--primary-hover);
-}
-
-.filter-value-list {
-  display: grid;
-  max-height: 184px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: #fff;
-}
-
-.filter-value-option {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  min-height: 36px;
-  padding: 7px 9px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.filter-value-option:last-child {
-  border-bottom: 0;
-}
-
-.filter-value-option:hover {
-  background: rgba(28, 28, 30, 0.04);
-}
-
-.filter-value-option input {
-  width: 16px;
-  min-height: 16px;
-  margin: 0;
-  accent-color: var(--primary);
-}
-
-.filter-value-option .value-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.filter-value-option .value-count {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.filter-empty-note,
-.filter-value-empty {
-  margin: 12px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.filter-value-empty {
-  padding: 12px;
-  text-align: center;
-}
-
-.filter-range-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.filter-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
-  padding: 12px 16px;
-}
-
-.filter-message {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.filter-message.warning {
-  color: var(--warning);
-  font-weight: 600;
-}
-
-.filter-message.success {
-  color: var(--success);
-  font-weight: 600;
-}
-
-.filter-toolbar-actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 8px;
-}
-
-.filter-toolbar-actions button {
-  min-height: 34px;
 }
 
 .field-config-toolbar {
@@ -4250,171 +3991,6 @@ select:hover {
   height: 340px;
 }
 
-.analysis-panel {
-  margin-top: 14px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.analysis-panel:first-of-type {
-  margin-top: 0;
-}
-
-.analysis-panel-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-
-.analysis-panel-heading .subsection-title {
-  margin-bottom: 0;
-}
-
-.analysis-panel-heading p {
-  margin-bottom: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.field-selector-panel {
-  display: grid;
-  gap: 10px;
-  align-items: end;
-  margin-bottom: 12px;
-}
-
-.field-selector-panel {
-  grid-template-columns: repeat(3, minmax(160px, 1fr)) auto;
-}
-
-.custom-primary-controls {
-  grid-template-columns: repeat(4, minmax(145px, 1fr)) auto;
-}
-
-.field-selector-panel label {
-  display: grid;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.field-selector-panel select {
-  width: 100%;
-  max-width: none;
-}
-
-.analysis-prompt {
-  min-height: 22px;
-  margin-bottom: 12px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.analysis-prompt.warning {
-  padding: 10px 12px;
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
-  color: var(--warning);
-  font-weight: 600;
-}
-
-.v2-analysis-results {
-  display: grid;
-  gap: 14px;
-}
-
-.custom-result-summary {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #f6f6f9;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.custom-result-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: stretch;
-}
-
-.custom-result-table {
-  min-width: 0;
-}
-
-.v2-trend-card {
-  margin-top: 0;
-}
-
-.analysis-details {
-  margin-top: 12px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.analysis-details > summary {
-  padding: 8px 0;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  list-style-position: inside;
-}
-
-.analysis-details > summary:hover {
-  color: var(--primary);
-}
-
-.analysis-details[open] > summary {
-  margin-bottom: 4px;
-}
-
-.analysis-details-content {
-  padding: 0;
-}
-
-.result-details {
-  margin-top: 0;
-}
-
-/* v3.0.0: the four summary cards are one line of text with their labels. */
-.analysis-summary-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-}
-
-.analysis-summary-card {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.analysis-summary-label {
-  flex: 0 0 auto;
-  color: var(--text-secondary);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.analysis-summary-value {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .empty-note {
   display: grid;
   min-height: 110px;
@@ -4425,8 +4001,6 @@ select:hover {
    and placeholder notes are empty states only when their container is marked is-empty. */
 .empty-state,
 .empty-note,
-.filter-value-empty,
-.filter-empty-note,
 .id-duplicate-details.is-empty .id-duplicate-note,
 .placeholder-details.is-empty .placeholder-note {
   margin: 12px 0;
@@ -4509,9 +4083,6 @@ select:hover {
 
 /* v4.1.0 ⑧ (spec 1.4): the three files of the export page: the format's two segments, the file's name,
    and the box under 下载…. */
-.filter-export {
-  margin-top: 16px;
-}
 
 /* v4.1.0 ⑪b: the module holds the margin placeExportConfirm() puts under the files for its box; in a plain
    block the margin went through the module's end (the status lines are empty at first) and the stage cut the
@@ -4759,21 +4330,6 @@ select:focus-visible,
 }
 
 @media (max-width: 1100px) {
-  .field-selector-panel {
-    grid-template-columns: repeat(2, minmax(180px, 1fr));
-  }
-
-  .field-selector-panel button {
-    width: 100%;
-  }
-
-  .filter-builder-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .filter-condition:first-child {
-    grid-column: 1 / -1;
-  }
 
   .two-column {
     grid-template-columns: 1fr;
@@ -4799,10 +4355,6 @@ select:focus-visible,
 
   .chart-card.wide .chart-frame {
     height: 310px;
-  }
-
-  .custom-result-grid {
-    grid-template-columns: 1fr;
   }
 
 }
@@ -4980,8 +4532,7 @@ select:focus-visible,
   .problem-rows-heading button,
   .schema-kind,
   .sidebar-section-toggle,
-  .encoding-control select,
-  .filter-value-option {
+  .encoding-control select {
     min-height: 44px;
   }
 
@@ -5114,11 +4665,6 @@ select:focus-visible,
     min-height: 44px;
   }
 
-  .analysis-panel-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
   .section-heading {
     flex-direction: column;
   }
@@ -5146,24 +4692,6 @@ select:focus-visible,
   }
 
   .field-config-actions button {
-    width: 100%;
-  }
-
-  .filter-builder-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .filter-condition:first-child {
-    grid-column: auto;
-  }
-
-  .filter-toolbar,
-  .filter-toolbar-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .filter-toolbar-actions button {
     width: 100%;
   }
 
@@ -5204,14 +4732,6 @@ select:focus-visible,
   .chart-frame,
   .chart-card.wide .chart-frame {
     height: 270px;
-  }
-
-  .field-selector-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .field-selector-panel button {
-    width: 100%;
   }
 
   .report-actions {
@@ -5266,7 +4786,6 @@ select:focus-visible,
   .nav-new-analysis,
   .field-config-actions,
   .schema-filter,
-  .filter-toolbar-actions,
   .data-export-option button,
   .export-format,
   .export-confirm,

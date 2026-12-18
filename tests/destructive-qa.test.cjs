@@ -7,8 +7,6 @@ function installDataset(context, evaluate, rows, fields = Object.keys(rows[0] ||
   context.__qaFields = fields;
   evaluate(`(() => {
     state.rows = __qaRows;
-    state.filteredRows = state.rows.slice();
-    state.filterSourceRows = state.rows;
     state.fields = __qaFields;
     state.profiles = state.fields.map((field) => buildColumnProfile(field, state.rows));
     state.fieldTypeDrafts = Object.fromEntries(state.profiles.map((profile) => [profile.field, profile.typeKey]));
@@ -207,7 +205,7 @@ test("a newer upload without date data does not keep the previous date chart tit
   assert.equal(canvasAttributes["aria-label"], defaultTitle);
 });
 
-test("repeated field type changes rebuild cleanly without leaving filter state", () => {
+test("repeated field type changes rebuild cleanly", () => {
   const { context, evaluate } = createScriptContext();
   const rows = Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), group: index % 2 ? "B" : "A" }));
   installDataset(context, evaluate, rows, ["value", "group"]);
@@ -216,38 +214,12 @@ test("repeated field type changes rebuild cleanly without leaving filter state",
     context.__qaType = index % 2 ? "numeric" : "category";
     evaluate('state.fieldTypeDrafts.value = __qaType; applyFieldConfiguration()');
     assert.equal(evaluate('state.profiles.find((profile) => profile.field === "value").typeKey'), context.__qaType);
-    assert.equal(evaluate("getAnalysisRows().length"), rows.length);
-    assert.equal(evaluate("hasActiveFilters()"), false);
+    assert.equal(evaluate("getIncludedRows().length"), rows.length);
   }
   assert.equal(evaluate('state.numericStats.find((item) => item.field === "value").mean'), 6.5);
 });
 
-test("repeated filtering and clearing never mutates or loses source rows", () => {
-  const { context, evaluate } = createScriptContext();
-  const rows = Array.from({ length: 200 }, (_, index) => ({
-    id: index + 1,
-    category: index % 2 ? "B" : "A",
-    amount: String(index),
-    date: `2026-01-${String((index % 28) + 1).padStart(2, "0")}`
-  }));
-  const snapshot = JSON.stringify(rows);
-  installDataset(context, evaluate, rows);
-  context.__qaFilters = {
-    category: { field: "category", values: ["A"] },
-    numeric: { field: "amount", min: 20, max: 120 },
-    date: { field: "date", start: "2026-01-05", end: "2026-01-20" }
-  };
-
-  for (let index = 0; index < 100; index += 1) {
-    evaluate('state.filteredRows = filterRowsByConfig(state.rows, __qaFilters)');
-    assert.ok(evaluate("getAnalysisRows().length") > 0);
-    evaluate("resetFilterState()");
-    assert.equal(evaluate("getAnalysisRows().length"), rows.length);
-  }
-  assert.equal(JSON.stringify(rows), snapshot);
-});
-
-test("building reports does not block later filtering and analysis", () => {
+test("building reports does not block later analysis", () => {
   const { context, evaluate } = createScriptContext();
   const rows = [
     { amount: "10", group: "A", date: "2026-01-01" },
@@ -258,14 +230,9 @@ test("building reports does not block later filtering and analysis", () => {
   context.__qaReport = JSON.parse(evaluate('JSON.stringify(buildReportData(new Date("2026-07-22T01:00:00.000Z")))'));
   assert.doesNotThrow(() => evaluate("buildHtmlReport(__qaReport, [])"));
 
-  context.__qaFilters = { category: { field: "group", values: ["A"] }, numeric: null, date: null };
-  evaluate(`(() => {
-    state.filters = __qaFilters;
-    state.filteredRows = filterRowsByConfig(state.rows, state.filters);
-    state.numericStats = buildNumericStats(getAnalysisRows());
-  })()`);
-  assert.equal(evaluate("getAnalysisRows().length"), 2);
-  assert.equal(evaluate('state.numericStats.find((item) => item.field === "amount").mean'), 20);
+  evaluate('commitTabularData(state.fields, state.rows, "qa.csv", beginImport())');
+  evaluate("applyTableStep({ kind: 'cells', cells: [{ index: 1, field: 'amount', value: '50' }] })");
+  assert.equal(evaluate('state.numericStats.find((item) => item.field === "amount").mean'), 30);
   assert.equal(evaluate("state.rows.length"), 3);
 });
 
@@ -275,7 +242,7 @@ test("CSV export preserves Chinese, emoji, commas, quotes and UTF-8 BOM", async 
   context.__qaRows = [{ 姓名: "张三😀", 备注: '上海, "重点"\n第二行' }];
   context.__qaFields = ["姓名", "备注"];
 
-  const csv = evaluate("buildCsvExportContent(__qaRows, __qaFields)");
+  const csv = evaluate("buildCsvTableContent(__qaFields, __qaRows.map((row) => __qaFields.map((field) => row[field])))");
   assert.equal(csv, '姓名,备注\r\n张三😀,"上海, ""重点""\n第二行"');
   context.__qaCsv = csv;
   const blob = evaluate('createUtf8BomBlob(__qaCsv, "text/csv;charset=utf-8")');
@@ -290,12 +257,12 @@ test("CSV export preserves Chinese, emoji, commas, quotes and UTF-8 BOM", async 
   context.__qaFormulaRows = [{ note: '=HYPERLINK("https://example.invalid", "open")' }];
   context.__qaFormulaFields = ["note"];
   assert.equal(
-    evaluate("buildCsvExportContent(__qaFormulaRows, __qaFormulaFields)"),
+    evaluate("buildCsvTableContent(__qaFormulaFields, __qaFormulaRows.map((row) => [row.note]))"),
     'note\r\n"\'=HYPERLINK(""https://example.invalid"", ""open"")"'
   );
 });
 
-test("100,000-row analysis and combined filtering complete with correct results", (testContext) => {
+test("100,000-row analysis completes with correct results", (testContext) => {
   const { context, evaluate } = createScriptContext();
   const rows = Array.from({ length: 100000 }, (_, index) => ({
     id: `ROW-${String(index + 1).padStart(6, "0")}`,
@@ -308,19 +275,11 @@ test("100,000-row analysis and combined filtering complete with correct results"
   const analysisStartedAt = Date.now();
   installDataset(context, evaluate, rows);
   const analysisDuration = Date.now() - analysisStartedAt;
-  context.__qaFilters = {
-    category: { field: "category", values: ["Group-3", "Group-7"] },
-    numeric: { field: "amount", min: 100, max: 500 },
-    date: { field: "date", start: "2026-03-01", end: "2026-09-30" }
-  };
 
-  const filterStartedAt = Date.now();
-  const filteredCount = evaluate("filterRowsByConfig(state.rows, __qaFilters).length");
-  const filterDuration = Date.now() - filterStartedAt;
-
+  assert.equal(evaluate('state.numericStats.find((item) => item.field === "amount").count'), 100000);
+  assert.ok(Math.abs(evaluate('state.numericStats.find((item) => item.field === "amount").mean') - 499.95) < 1e-6);
   assert.equal(evaluate("state.rows.length"), 100000);
   assert.equal(evaluate("state.duplicateRows"), 0);
-  assert.ok(filteredCount > 0 && filteredCount < rows.length);
   assert.equal(evaluate('state.profiles.find((profile) => profile.field === "amount").typeKey'), "numeric");
-  testContext.diagnostic(`100k analysis: ${analysisDuration} ms; combined filter: ${filterDuration} ms; result rows: ${filteredCount}`);
+  testContext.diagnostic(`100k analysis: ${analysisDuration} ms`);
 });

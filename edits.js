@@ -428,7 +428,7 @@ function startRecheck(after) {
 }
 
 // R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, 按空值处理, a column
-// draft, 应用筛选, the exports) while changes wait checks them first by itself, and this press is not
+// draft, the exports) while changes wait checks them first by itself, and this press is not
 // carried out: the page stays, its numbers new, and says so. Returns true when nothing waits.
 function recheckBeforeAction() {
   if (!state.recheckPending) return true;
@@ -455,12 +455,10 @@ function listEditedParseWarnings() {
 
 // v4.0.0 ②b: the sixth refresh path, after a step, an undo or a redo. Its order is the contract
 // (spec, section 4): the stamp comes before anything reads the counted rows; the whole-file statistics
-// are built once; the filters stay. rowsTouched: the rows whose cells changed; fieldsTouched: the
+// are built once. rowsTouched: the rows whose cells changed; fieldsTouched: the
 // columns changed, removed or restored.
 // cause: describeStepCause() of the step, undo or redo, or null (重新体检).
 function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
-  // ②c: the columns the filter selects offer before this change (they are made again when these change).
-  const filterChoicesBefore = listFilterFieldChoices();
   // ③: how each column touched was read before, for the line over the 数据 table.
   const typesBefore = new Map([...fieldsTouched].map((field) => [field, getFieldProfile(field)?.typeKey]));
   const droppedBefore = new Set(getAppliedDroppedFields());
@@ -512,34 +510,18 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
   state.dataEditNotice = readings.length || state.excludedAgain ? { readings, again: Boolean(state.excludedAgain), counted: null, cause: rowsCause } : null;
   clearDataExportStatus();
-  // 6. The filters again over the counted rows; a condition whose column has another type now goes.
-  const droppedFilters = dropFiltersOfOtherTypes();
-  const included = refilterIncludedRows();
-  const valuesGone = listCategoryFilterValuesGone();
-  // 7. The whole file's statistics once, the quality layer, the checkup.
-  state.qualitySortedNumbers = new WeakMap();
-  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
+  // 6. The whole file's statistics once, the quality layer, the checkup.
+  state.qualityNumericStats = buildNumericStats(state.rows);
   refreshQualityLayer();
   refreshCheckupSummary();
-  // 8. The filter panel, the statistics and the charts; the chart selects kept (R25).
-  refreshFilterPanelAfterChange(filterChoicesBefore);
+  // 7. The statistics and the charts; the chart selects kept (R25).
   // populateControls() picks the default chart column from state.categoryStats, so they come first.
-  state.categoryStats = buildCategoryStats(getAnalysisRows());
+  state.categoryStats = buildCategoryStats(getIncludedRows());
   const chosen = saveChartSelections();
-  populateControls({ keepChartSelections: true, rowsWithData: included });
+  populateControls({ keepChartSelections: true });
   restoreChartSelections(chosen);
-  refreshFilteredAnalysis();
-  const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
-  const keptCount = state.filteredRows.length;
-  const excludedCount = countExcludedRows();
-  // Spec 3.8: a condition that went, and the chosen values no row has now, are said after the filters' state.
-  const said = droppedFilters.length || valuesGone;
-  setFilterMessage(() => [
-    activeCount ? formatFiltersApplied(activeCount, keptCount, included.length - keptCount) : formatNoFilterMessage(included.length, excludedCount),
-    ...droppedFilters.map(formatFilterDropped),
-    ...(valuesGone ? [formatCategoryFilterValuesGone(valuesGone.field, valuesGone.values)] : [])
-  ].join(" "), (activeCount && !keptCount) || said ? "warning" : "");
-  // 9. Drawn again: the field table, the bar, the 数据 module, the quality page on its page, the sidebar.
+  refreshAnalysis();
+  // 8. Drawn again: the field table, the bar, the 数据 module, the quality page on its page, the sidebar.
   state.lastExclusion = null;
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
@@ -564,85 +546,6 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
 function listRememberedExclusions(kind) {
   const candidates = new Set(listExclusionCandidates(kind));
   return [...state.userExcluded[kind]].filter((index) => candidates.has(index)).sort((a, b) => a - b);
-}
-
-// A filter condition stays while its column has the type it filters by (spec 3.8). Returns the conditions
-// that went: { field, typeKey (now), removed (the column was removed) }. One that went never comes back (R24).
-function dropFiltersOfOtherTypes() {
-  const filters = { ...state.filters };
-  const dropped = [];
-  ["category", "numeric", "date"].forEach((kind) => {
-    if (!filters[kind]) return;
-    const profile = state.profiles.find((item) => item.field === filters[kind].field);
-    if (profile && profile.typeKey === kind) return;
-    dropped.push({ field: filters[kind].field, typeKey: profile ? profile.typeKey : "", removed: isFieldDropped(filters[kind].field) });
-    filters[kind] = null;
-  });
-  if (dropped.length) state.filters = filters;
-  return dropped;
-}
-
-// “「金额」现在按数字读了，按它的筛选已去掉。”
-function formatFilterDropped({ field, typeKey, removed }) {
-  if (removed) return L(`「${field}」这一列已去掉，按它的筛选也去掉了。`, `“${field}” was removed, and its filter with it.`);
-  if (typeKey === "numeric") return L(`「${field}」现在按数字读了，按它的筛选已去掉。`, `“${field}” is now read as numbers; its filter is removed.`);
-  if (typeKey === "date") return L(`「${field}」现在按日期读了，按它的筛选已去掉。`, `“${field}” is now read as dates; its filter is removed.`);
-  if (typeKey === "category") return L(`「${field}」现在按文字读了，按它的筛选已去掉。`, `“${field}” is now read as text; its filter is removed.`);
-  if (typeKey === "id") return L(`「${field}」现在是 ID 列了，按它的筛选已去掉。`, `“${field}” is now an ID column; its filter is removed.`);
-  return L(`「${field}」现在不参与分析了，按它的筛选已去掉。`, `“${field}” is no longer analyzed; its filter is removed.`);
-}
-
-// The values of the category filter that no counted row has now (the condition stays), or null.
-function listCategoryFilterValuesGone() {
-  const filter = state.filters.category;
-  if (!filter) return null;
-  const present = new Set(getCategoryFilterOptions(filter.field).map((option) => option.value));
-  const values = filter.values.filter((value) => !present.has(value));
-  return values.length ? { field: filter.field, values } : null;
-}
-
-// “「城市」里已经没有「广州」。”
-function formatCategoryFilterValuesGone(field, values) {
-  const label = (value) => value || Lpick(BLANK_GROUP_LABEL);
-  return L(
-    `「${field}」里已经没有${values.map((value) => `「${label(value)}」`).join("")}。`,
-    `“${field}” no longer has ${values.map((value) => `“${label(value)}”`).join(", ")}.`
-  );
-}
-
-// The filter panel after a change (spec 3.8). When the columns the selects offer changed, the three are
-// made again and keep each chosen column that is still offered (its draft too); a column no longer
-// offered goes back to none. Then the options and ranges follow the counted rows (a number or date
-// column without an applied condition takes the new range in its inputs, as after leaving rows out),
-// and the draft of a column with an applied condition follows that condition.
-function refreshFilterPanelAfterChange(choicesBefore) {
-  const choices = listFilterFieldChoices();
-  if (JSON.stringify(choices) !== JSON.stringify(choicesBefore)) {
-    const chosen = { category: dom.categoryFilterField.value, numeric: dom.numericFilterField.value, date: dom.dateFilterField.value };
-    writeFilterFieldSelects(choices);
-    const kept = (kind) => Boolean(chosen[kind]) && choices[kind].includes(chosen[kind]);
-    dom.categoryFilterField.value = kept("category") ? chosen.category : "";
-    dom.numericFilterField.value = kept("numeric") ? chosen.numeric : "";
-    dom.dateFilterField.value = kept("date") ? chosen.date : "";
-    if (!kept("category")) updateCategoryFilterField();
-    if (!kept("numeric")) updateNumericFilterField();
-    if (!kept("date")) updateDateFilterField();
-  }
-  refreshFilterPanelForIncludedRows();
-  const { category, numeric, date } = state.filters;
-  if (category && dom.categoryFilterField.value === category.field) {
-    const applied = new Set(category.values);
-    state.categoryFilterDraftValues = new Set(state.categoryFilterOptions.map((option) => option.value).filter((value) => applied.has(value)));
-    renderCategoryFilterValues();
-  }
-  if (numeric && dom.numericFilterField.value === numeric.field) {
-    dom.numericFilterMin.value = String(numeric.min);
-    dom.numericFilterMax.value = String(numeric.max);
-  }
-  if (date && dom.dateFilterField.value === date.field) {
-    dom.dateFilterStart.value = date.start;
-    dom.dateFilterEnd.value = date.end;
-  }
 }
 
 // D2 / D5: the sentence of the rows left out again, in each kind's message of the quality page, with

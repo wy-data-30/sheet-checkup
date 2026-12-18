@@ -218,18 +218,15 @@ const resultSectionOrder = [
   "overviewSection",
   "qualitySection",
   "schemaSection",
-  "filterSection",
   "statisticsSection",
   "chartsSection",
-  "customSection",
   "exportSection"
 ].map((id) => htmlSource.indexOf(`id="${id}"`));
 assert.equal(resultSectionOrder.every((position, index) => position >= 0 && (!index || position > resultSectionOrder[index - 1])), true);
-// v3.0.0: no phone select; one navigation of eight module links.
+// v3.0.0: no phone select; one navigation of six module links.
 assert.doesNotMatch(htmlSource, /id="mobileSectionNav"/);
-assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|schema|quality|filter|statistics|charts|custom|export)Section"/g) || []).length, 8);
+assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|schema|quality|statistics|charts|export)Section"/g) || []).length, 6);
 assert.match(htmlSource, /id="globalFilterSummary"/);
-assert.match(htmlSource, /id="globalClearFilters"/);
 assert.match(htmlSource, /href="#exportSection"/);
 assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);
 assert.match(htmlSource, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
@@ -319,10 +316,6 @@ assert.equal(
   JSON.stringify(["2023", "2024", "2025"])
 );
 assert.equal(
-  evaluate('JSON.stringify(buildMetricDateTrend("年份", "销售额").labels)'),
-  JSON.stringify(["2023", "2024", "2025"])
-);
-assert.equal(
   evaluate('JSON.stringify(buildTrendFromRows("年份", (row) => toNumber(row["销售额"]), "sum").labels)'),
   JSON.stringify(["2023", "2024", "2025"])
 );
@@ -380,11 +373,6 @@ assert.equal(
   evaluate("buildHistogram(__largeValues, 10).reduce((total, bin) => total + bin.count, 0)"),
   125_000
 );
-assert.equal(
-  evaluate('summarizeGroupedValues(new Map([["全部", __largeValues]]))[0].max'),
-  62_499
-);
-
 assert.equal(evaluate('countConversionFailuresForValues(["0", "bad", "", null], "numeric")'), 1);
 assert.equal(evaluate('countConversionFailuresForValues(["2026-01-01", "not-a-date", " "], "date")'), 1);
 assert.equal(evaluate('countConversionFailuresForValues(["任意文本"], "category")'), 0);
@@ -731,19 +719,6 @@ evaluate(`(() => {
   state.sourceSheetName = "华东<明细>";
   state.analysisCompletedAt = new Date(2026, 6, 17, 14, 30, 5);
   state.chartInsights = { category: "分类字段「地区」中占比最高的类别是「华南」，出现 2 次，占比 66.7%。", trend: "销售额整体上升。" };
-  state.customAnalysis = {
-    metricField: "销售额",
-    groupField: "地区",
-    dateField: "日期",
-    grouped: [
-      {name: "华南", count: 2, sum: 400, avg: 200},
-      {name: "华东", count: 1, sum: 100, avg: 100}
-    ],
-    trend: {
-      labels: ["2026-01-01", "2026-01-02"],
-      values: [100, 400]
-    }
-  };
 })()`);
 
 const reportData = JSON.parse(evaluate(
@@ -763,8 +738,6 @@ assert.equal(reportData.quality.parseWarnings.length, 1);
 assert.equal(reportData.numericStats.find((item) => item.field === "销售额").mean, "166.67");
 assert.equal(reportData.categoryStats.find((item) => item.field === "测试 Top 10").top.length, 10);
 assert.equal(reportData.dateTrends.find((item) => item.field === "日期").labels.length, 2);
-assert.equal(reportData.customAnalysis.metricField, "销售额");
-assert.equal(reportData.customAnalysis.rows[0].group, "华南");
 assert.deepEqual(reportData.insights, ["分类字段「地区」中占比最高的类别是「华南」，出现 2 次，占比 66.7%。", "销售额整体上升。"]);
 
 context.__reportData = reportData;
@@ -783,7 +756,7 @@ assert.match(reportHtml, /数据质量报告/);
 assert.match(reportHtml, /数值字段描述性统计/);
 assert.match(reportHtml, /分类字段 Top 10/);
 assert.match(reportHtml, /日期趋势摘要/);
-assert.match(reportHtml, /自定义分组分析结果/);
+assert.doesNotMatch(reportHtml, /自定义分组分析结果|筛选条件|筛除行数/);
 assert.match(reportHtml, /自动分析结论/);
 assert.match(reportHtml, /销售额 &lt;分布&gt;/);
 assert.match(reportHtml, /data:image\/png;base64,ZmFrZS1jaGFydA==/);
@@ -801,7 +774,7 @@ const unsafeHtmlFileName = evaluate('buildReportFileName("html", new Date(2026, 
 assert.match(unsafeHtmlFileName, /_体检报告_20260717\.html$/);
 assert.doesNotMatch(unsafeHtmlFileName, /[<>:"/\\|?*]/);
 evaluate('state.sourceFileName = "report\\u202Egnp.exe.csv"');
-const bidiSafeFileName = evaluate('buildDataExportFileName("filtered", new Date(2026, 6, 17))');
+const bidiSafeFileName = evaluate('buildCleanedFileName("csv", new Date(2026, 6, 17))');
 assert.doesNotMatch(bidiSafeFileName, /[\u202A-\u202E\u2066-\u2069]/);
 evaluate('state.sourceFileName = "销售 数据.xlsx"');
 
@@ -840,7 +813,6 @@ evaluate(`(() => {
   state.sourceType = "csv";
   state.analysisCompletedAt = new Date(2026, 6, 17, 15, 0, 0);
   state.chartInsights = { category: "", trend: "" };
-  state.customAnalysis = null;
 })()`);
 const noNumericReport = JSON.parse(evaluate(
   'JSON.stringify(buildReportData(new Date(2026, 6, 17, 15, 0, 0)))'
@@ -852,7 +824,7 @@ context.__noNumericReport = noNumericReport;
 assert.doesNotThrow(() => evaluate("buildHtmlReport(__noNumericReport, [])"));
 
 // Report renderers must keep working when no optional analytical section has
-// data. This covers category-only files, empty trends and no custom analysis.
+// data. This covers category-only files and empty trends.
 const emptySectionsReport = {
   ...reportData,
   dataScale: { rows: 1, fields: 1 },
@@ -876,7 +848,6 @@ const emptySectionsReport = {
   numericStats: [],
   categoryStats: [],
   dateTrends: [],
-  customAnalysis: { completed: false, message: "当前没有可导出的自定义分组分析结果。" },
   insights: ["未识别到可用于统计的数值字段。"]
 };
 context.__emptySectionsReport = emptySectionsReport;

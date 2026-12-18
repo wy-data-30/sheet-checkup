@@ -46,10 +46,8 @@
         <a href="#dataSection" data-i18n="nav.data">数据</a>
         <a href="#qualitySection" data-i18n="nav.quality">数据质量</a>
         <a href="#schemaSection" data-i18n="nav.schema">字段配置</a>
-        <a href="#filterSection" data-i18n="nav.filter">筛选</a>
         <a href="#statisticsSection" data-i18n="nav.statistics">统计</a>
         <a href="#chartsSection" data-i18n="nav.charts">图表</a>
-        <a href="#customSection" data-i18n="nav.custom">自定义分析</a>
         <a href="#exportSection" data-i18n="nav.export">导出</a>
       </nav>
 
@@ -77,7 +75,7 @@
       <a class="nav-new-analysis secondary-button sidebar-new-analysis" href="#dropZone" data-i18n="changeFile">换一个文件</a>
     </div>
     <div id="sidebarSheetPanel" class="sheet-switch-panel hidden">
-      <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的筛选、不计入分析、按空值处理和改过的字段类型都不会保留。</p>
+      <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的不计入分析、按空值处理和改过的字段类型都不会保留。</p>
       <ul id="sidebarSheetList" class="sheet-switch-list" aria-label="本文件的工作表" data-i18n-attr="aria-label=sheetSwitch.list"></ul>
       <p id="sidebarSheetMessage" class="sheet-switch-message" role="status" aria-live="polite"></p>
     </div>
@@ -88,7 +86,6 @@
     <div class="sidebar-section">
       <h3 class="sidebar-subtitle" data-i18n="sidebar.status">当前状态</h3>
       <dl class="sidebar-status">
-        <div><dt data-i18n="sidebar.filter">筛选</dt><dd id="sidebarFilterSummary"></dd></div>
         <div id="sidebarHeaderRow" class="hidden"><dt data-i18n="sidebar.header">表头</dt><dd id="sidebarHeaderValue"></dd></div>
         <div id="sidebarPlaceholderRow" class="hidden"><dt data-i18n="sidebar.placeholders">已按空值处理</dt><dd id="sidebarPlaceholderValue"></dd></div>
         <div id="sidebarChangesRow" class="hidden"><dt data-i18n="sidebar.changes">改动</dt><dd id="sidebarChangesValue"></dd></div>
@@ -110,7 +107,7 @@
         <button id="uploadSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="uploadSheetPanel"><span data-i18n="sheetSwitch.toggle">换一个工作表</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></button>
       </div>
       <div id="uploadSheetPanel" class="sheet-switch-panel hidden">
-        <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的筛选、不计入分析、按空值处理和改过的字段类型都不会保留。</p>
+        <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的不计入分析、按空值处理和改过的字段类型都不会保留。</p>
         <ul id="uploadSheetList" class="sheet-switch-list" aria-label="本文件的工作表" data-i18n-attr="aria-label=sheetSwitch.list"></ul>
         <p id="uploadSheetMessage" class="sheet-switch-message" role="status" aria-live="polite"></p>
       </div>
@@ -197,7 +194,7 @@
           <div>
             <h2 id="overviewSectionTitle" tabindex="-1" data-i18n="overview.title">体检结果</h2>
           </div>
-          <p id="globalFilterStatus" class="filter-scope" aria-live="polite" data-i18n="scope.label">当前分析范围：<span id="globalFilterSummary" data-i18n="scope.none">尚未加载数据</span> <button id="globalClearFilters" class="text-button hidden" type="button" data-i18n="scope.clear">清除筛选</button></p>
+          <p id="globalFilterStatus" class="filter-scope" aria-live="polite" data-i18n="scope.label">当前分析范围：<span id="globalFilterSummary" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
         <div id="checkupToast" class="checkup-toast is-empty">
           <p id="checkupToastText" class="checkup-toast-text" role="status"></p>
@@ -208,7 +205,6 @@
             <p id="checkupTotal" class="checkup-total"></p>
             <div class="checkup-actions">
               <button id="checkupOpenStats" class="checkup-open hidden" type="button" data-i18n="checkup.openStats">查看统计</button>
-              <button id="checkupOpenCharts" class="secondary-button checkup-open hidden" type="button" data-i18n="checkup.openCharts">去看图表</button>
               <button id="checkupExportReport" class="secondary-button checkup-export" type="button" data-i18n="checkup.export">导出体检报告</button>
             </div>
           </div>
@@ -242,7 +238,6 @@
           </div>
           <div id="checkupOthersList" class="checkup-findings-list"></div>
         </section>
-        <div id="overviewCards" class="metric-grid hidden"></div>
       </section>
 
       <section id="dataSection" class="section-block">
@@ -313,7 +308,7 @@
         <div class="section-heading">
           <div class="section-title-line">
             <h2 id="qualitySectionTitle" tabindex="-1" data-i18n="quality.title">空值、重复和其他问题</h2>
-            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideExcluded" data-i18n="quality.asideExcluded">按计入分析的行算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideEdited" data-i18n="quality.asideEdited">按“数据”里改过的表算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideEditedExcluded" data-i18n="quality.asideEditedExcluded">按“数据”里改过的表、计入分析的行算，不受筛选影响</p>
+            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算</p><p class="section-aside hidden" id="qualityAsideExcluded" data-i18n="quality.asideExcluded">按计入分析的行算</p><p class="section-aside hidden" id="qualityAsideEdited" data-i18n="quality.asideEdited">按“数据”里改过的表算</p><p class="section-aside hidden" id="qualityAsideEditedExcluded" data-i18n="quality.asideEditedExcluded">按“数据”里改过的表、计入分析的行算</p>
           </div>
         </div>
         <p id="qualityCountNote" class="quality-count-note" data-i18n="quality.countNote">这里多数按格数算；体检结果的“需要处理”按行数算，同一行有几处问题只算一次。</p>
@@ -402,13 +397,13 @@
         </div>
         <div id="lookAlikeSection" class="module-subsection row-note-section hidden">
           <h3 class="subsection-title" data-i18n="quality.lookAlike">同一个值，写法不一样</h3>
-          <p class="section-note" data-i18n="quality.lookAlikeNote">首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，分类统计、筛选和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，分类统计和筛选里会多出一个看不见的值。</p>
+          <p class="section-note" data-i18n="quality.lookAlikeNote">首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，统计和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，统计里会多出一个看不见的值。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="lookAlikeDetails" class="number-note-details"></div>
         </div>
         <div id="placeholderSection" class="module-subsection">
           <h3 class="subsection-title" data-i18n="quality.placeholders">像是空值的写法</h3>
-          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10、分组、筛选选项和编号重复检查。原始数据、“数据”里显示的值和导出的 CSV 不变。</p>
+          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10 和编号重复检查。原始数据、“数据”里显示的值和导出的 CSV 不变。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="placeholderDetails" class="placeholder-details"></div>
           <p id="placeholderMessage" class="placeholder-message" role="status" tabindex="-1"></p>
@@ -444,118 +439,12 @@
         </div>
       </section>
 
-      <section id="filterSection" class="section-block">
-        <div class="section-heading">
-          <div class="section-title-line">
-            <h2 id="filterSectionTitle" tabindex="-1" data-i18n="filter.title">设置当前分析范围</h2>
-            <p class="section-aside" data-i18n="filter.aside">只影响分析结果，不改原始数据和数据质量</p>
-          </div>
-        </div>
-
-        <div class="filter-count-grid" aria-label="筛选记录统计" data-i18n-attr="aria-label=filter.counts">
-          <div class="filter-count-item">
-            <span data-i18n="filter.original">原始记录数</span>
-            <strong id="filterOriginalCount">0</strong>
-          </div>
-          <div class="filter-count-item current">
-            <span data-i18n="filter.current">当前记录数</span>
-            <strong id="filterCurrentCount">0</strong>
-          </div>
-          <div class="filter-count-item">
-            <span data-i18n="filter.filteredOut">已筛除记录数</span>
-            <strong id="filterExcludedCount">0</strong>
-          </div>
-          <div id="filterNotCountedItem" class="filter-count-item hidden">
-            <span data-i18n="filter.notCounted">不计入分析</span>
-            <strong id="filterNotCountedCount">0</strong>
-          </div>
-        </div>
-
-        <div class="filter-builder-grid">
-          <div class="filter-condition">
-            <div class="filter-condition-heading">
-              <h3 data-i18n="filter.category">分类字段</h3>
-              <span id="categoryFilterSelectionCount" data-i18n="filter.noColumn">未选择字段</span>
-            </div>
-            <label class="filter-field-label" for="categoryFilterField" data-i18n="filter.field">筛选字段
-              <select id="categoryFilterField"></select>
-            </label>
-            <div id="categoryFilterControls" class="category-filter-controls hidden">
-              <label class="filter-search-label" for="categoryFilterSearch" data-i18n="filter.search">搜索类别
-                <input id="categoryFilterSearch" type="search" placeholder="输入关键词" autocomplete="off" data-i18n-attr="placeholder=filter.searchPlaceholder">
-              </label>
-              <div class="filter-selection-actions">
-                <button id="selectAllCategoryValues" class="text-button" type="button" data-i18n="filter.selectAll">全选</button>
-                <button id="clearCategoryValues" class="text-button" type="button" data-i18n="filter.clearSelection">取消全选</button>
-              </div>
-              <div id="categoryFilterValues" class="filter-value-list" role="group" aria-label="类别值" data-i18n-attr="aria-label=filter.values"></div>
-            </div>
-            <p id="categoryFilterEmpty" class="filter-empty-note" data-i18n="filter.chooseText">请选择分类字段。</p>
-          </div>
-
-          <div class="filter-condition">
-            <div class="filter-condition-heading">
-              <h3 data-i18n="filter.numeric">数值字段</h3>
-              <span id="numericFilterRange" data-i18n="filter.chooseColumn">请选择字段</span>
-            </div>
-            <label class="filter-field-label" for="numericFilterField" data-i18n="filter.field">筛选字段
-              <select id="numericFilterField"></select>
-            </label>
-            <div class="filter-range-grid">
-              <label for="numericFilterMin" data-i18n="filter.min">最小值
-                <input id="numericFilterMin" type="number" step="any" disabled>
-              </label>
-              <label for="numericFilterMax" data-i18n="filter.max">最大值
-                <input id="numericFilterMax" type="number" step="any" disabled>
-              </label>
-            </div>
-          </div>
-
-          <div class="filter-condition">
-            <div class="filter-condition-heading">
-              <h3 data-i18n="filter.date">日期字段</h3>
-              <span id="dateFilterRange" data-i18n="filter.chooseColumn">请选择字段</span>
-            </div>
-            <label class="filter-field-label" for="dateFilterField" data-i18n="filter.field">筛选字段
-              <select id="dateFilterField"></select>
-            </label>
-            <div class="filter-range-grid">
-              <label for="dateFilterStart" data-i18n="filter.start">开始日期
-                <input id="dateFilterStart" type="date" disabled>
-              </label>
-              <label for="dateFilterEnd" data-i18n="filter.end">结束日期
-                <input id="dateFilterEnd" type="date" disabled>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div class="filter-toolbar">
-          <p id="filterMessage" class="filter-message" aria-live="polite" data-i18n="filter.none">尚未应用筛选，当前分析使用全部记录。</p>
-          <div class="filter-toolbar-actions">
-            <button id="clearAllFilters" class="secondary-button" type="button" data-i18n="filter.clearAll">清除全部筛选</button>
-            <button id="applyFilters" type="button" data-i18n="filter.apply">应用筛选</button>
-          </div>
-        </div>
-        <div class="data-export-options filter-export">
-          <div class="data-export-option">
-            <div>
-              <h3 data-i18n="filter.export">筛选后的行</h3>
-              <p class="export-count"><span id="dataExportFilteredBefore"></span><strong id="dataExportFilteredCount">0</strong><span id="dataExportFilteredAfter"></span></p>
-              <p data-i18n="filter.exportNote">统计、图表用的那批行，导出成 CSV。<span id="dataExportExcludedNote"></span></p>
-            </div>
-            <button id="exportFilteredCsv" type="button" disabled data-i18n="filter.exportButton">导出筛选后的行</button>
-          </div>
-        </div>
-        <p id="filterExportStatus" class="inline-status" aria-live="polite"></p>
-      </section>
-
       <section id="statisticsSection" class="section-block">
         <div class="section-heading">
           <div>
             <h2 id="statisticsSectionTitle" tabindex="-1" data-i18n="statistics.title">数值与分类统计</h2>
           </div>
-          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span> <button class="text-button filter-scope-clear hidden" type="button" data-i18n="scope.clear">清除筛选</button></p>
+          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
         <p id="statisticsContainsNote" class="analysis-contains-note hidden"></p>
         <div class="module-subsection first">
@@ -575,7 +464,7 @@
           <div>
             <h2 id="chartsSectionTitle" tabindex="-1" data-i18n="charts.title">字段分布与趋势</h2>
           </div>
-          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span> <button class="text-button filter-scope-clear hidden" type="button" data-i18n="scope.clear">清除筛选</button></p>
+          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
         <p id="chartsContainsNote" class="analysis-contains-note hidden"></p>
         <div class="chart-grid">
@@ -610,69 +499,6 @@
             </div>
             <div class="chart-frame"><canvas id="dateTrendChart" role="img" aria-label="日期字段趋势图" data-i18n-attr="aria-label=charts.dateChart"></canvas><p id="dateTrendChartEmpty" class="empty-state chart-empty hidden"></p></div>
             <p id="dateChartInsight" class="chart-insight hidden"></p>
-          </div>
-        </div>
-      </section>
-
-      <section id="customSection" class="section-block">
-        <div class="section-heading">
-          <div>
-            <h2 id="customSectionTitle" tabindex="-1" data-i18n="custom.title">按业务需要组合字段</h2>
-          </div>
-          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span> <button class="text-button filter-scope-clear hidden" type="button" data-i18n="scope.clear">清除筛选</button></p>
-        </div>
-        <p id="customContainsNote" class="analysis-contains-note hidden"></p>
-        <p class="section-note" data-i18n="custom.note">选择一个指标、一个分组维度和汇总方式即可生成结果；时间字段为可选。</p>
-
-        <div class="analysis-panel primary-analysis-panel">
-          <div class="analysis-panel-heading">
-            <h3 class="subsection-title" data-i18n="custom.create">生成自定义分析</h3>
-            <p data-i18n="custom.createNote">统一生成汇总表、分组图表和简要结果。</p>
-          </div>
-          <div class="field-selector-panel custom-primary-controls">
-            <label data-i18n="custom.metric">指标字段<select id="v2MetricField"></select></label>
-            <label data-i18n="custom.group">分组维度<select id="v2GroupField"></select></label>
-            <label data-i18n="custom.aggregate">聚合方式
-              <select id="v2AggregateMethod">
-                <option value="sum" data-i18n="aggregate.sum">求和</option>
-                <option value="avg" data-i18n="aggregate.avg">平均值</option>
-                <option value="median" data-i18n="aggregate.median">中位数</option>
-              </select>
-            </label>
-            <label data-i18n="custom.date">时间字段（可选）<select id="v2DateField"></select></label>
-            <button id="v2AnalyzeButton" type="button" data-i18n="custom.create">生成自定义分析</button>
-          </div>
-          <div id="v2FieldPrompt" class="analysis-prompt" aria-live="polite"></div>
-          <div id="v2AnalysisResults" class="v2-analysis-results hidden">
-            <div id="v2SummaryCards" class="analysis-summary-grid"></div>
-            <p id="v2ResultSummary" class="custom-result-summary"></p>
-            <div class="custom-result-grid">
-              <div class="custom-result-table">
-                <h3 id="v2PrimaryTableTitle" class="subsection-title" data-i18n="custom.summaryTable">汇总表</h3>
-                <div class="table-wrap compact" tabindex="0" aria-label="自定义分析汇总结果，可横向滚动" data-i18n-attr="aria-label=custom.summaryWrap"><table id="v2PrimaryTable" aria-label="自定义分析汇总结果" data-i18n-attr="aria-label=custom.summary"></table></div>
-              </div>
-              <div class="chart-card">
-                <div class="chart-header"><h3 id="v2TopGroupTitle" data-i18n="custom.groups">分组结果</h3></div>
-                <div class="chart-frame"><canvas id="v2TopGroupChart" role="img" aria-label="自定义分析分组柱状图" data-i18n-attr="aria-label=custom.groupsChart"></canvas><p id="v2TopGroupChartEmpty" class="empty-state chart-empty hidden"></p></div>
-              </div>
-            </div>
-            <div id="v2TrendCard" class="chart-card v2-trend-card">
-                <div class="chart-header"><h3 id="v2TrendTitle" data-i18n="custom.trend">时间趋势</h3></div>
-                <div class="chart-frame"><canvas id="v2SelectedTrendChart" role="img" aria-label="自定义分析时间趋势图" data-i18n-attr="aria-label=custom.trendChart"></canvas><p id="v2SelectedTrendChartEmpty" class="empty-state chart-empty hidden"></p></div>
-            </div>
-            <details class="analysis-details result-details">
-              <summary data-i18n="custom.details">查看完整统计</summary>
-              <div class="two-column analysis-details-content">
-                <div>
-                  <h3 class="subsection-title" data-i18n="custom.sum">按分组字段求和</h3>
-                  <div class="table-wrap compact" tabindex="0" aria-label="分组求和结果，可横向滚动" data-i18n-attr="aria-label=custom.sumWrap"><table id="v2SumTable" aria-label="分组求和结果" data-i18n-attr="aria-label=custom.sumTable"></table></div>
-                </div>
-                <div>
-                  <h3 class="subsection-title" data-i18n="custom.avg">按分组字段平均值</h3>
-                  <div class="table-wrap compact" tabindex="0" aria-label="分组平均值结果，可横向滚动" data-i18n-attr="aria-label=custom.avgWrap"><table id="v2AvgTable" aria-label="分组平均值结果" data-i18n-attr="aria-label=custom.avgTable"></table></div>
-                </div>
-              </div>
-            </details>
           </div>
         </div>
       </section>

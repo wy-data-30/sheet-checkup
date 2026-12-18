@@ -1,21 +1,9 @@
 // 统计计算：描述统计、IQR 异常值、分类频数、分组聚合、日期趋势、趋势结论和直方图分箱。
 
-// Non-missing values in `rows` that the field's number parser cannot convert.
-function countInvalidNumericValues(field, rows = getAnalysisRows()) {
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
-  const parseNumber = getFieldNumberParser(field);
-  return rows.reduce((count, row) => (
-    count + (!isMissingOrConfirmed(row[field], confirmedKeys) && parseNumber(row[field]) === null ? 1 : 0)
-  ), 0);
-}
-
 // The returned array and its objects are shared: state.numericStats can be the very same
-// array as state.qualityNumericStats (see refreshFilteredAnalysis()), so no caller may
+// array as state.qualityNumericStats (see refreshAnalysis()), so no caller may
 // modify them in place.
-// v3.4.1: keepSorted (a WeakMap, optional) receives per profile the sorted numbers this function
-// sorts anyway and what they were made for; only the whole-file statistics pass it
-// (state.qualitySortedNumbers, read by buildQualityBoundsFromSorted()).
-function buildNumericStats(rows = getAnalysisRows(), keepSorted = null) {
+function buildNumericStats(rows = getIncludedRows()) {
   return getProfilesByType("numeric").flatMap((profile) => {
     const confirmedKeys = getConfirmedPlaceholderKeys(profile.field);
     const parseNumber = getNumberParser(profile.numberStrategy);
@@ -30,7 +18,6 @@ function buildNumericStats(rows = getAnalysisRows(), keepSorted = null) {
     });
     if (!values.length) return [];
     const sorted = [...values].sort((a, b) => a - b);
-    if (keepSorted) keepSorted.set(profile, { typeKey: profile.typeKey, confirmedKeys: profile.confirmedKeys, numberStrategy: profile.numberStrategy, sorted, invalidCount });
     const avg = mean(values);
     const min = sorted[0];
     const max = sorted[sorted.length - 1];
@@ -59,7 +46,7 @@ function buildNumericStats(rows = getAnalysisRows(), keepSorted = null) {
   });
 }
 
-function buildCategoryStats(rows = getAnalysisRows()) {
+function buildCategoryStats(rows = getIncludedRows()) {
   return getProfilesByType("category").map((profile) => {
     const counts = countValues(profile.field, rows);
     const confirmedKeys = getConfirmedPlaceholderKeys(profile.field);
@@ -89,17 +76,7 @@ function buildDateChartTrend(dateField, metricField, aggregate) {
   return buildTrendFromRows(dateField, (row) => parseNumber(row[metricField]), metricField ? aggregate : "count");
 }
 
-function buildV2GroupedStats(metricField, groupField) {
-  return groupNumericFieldByCategory(metricField, groupField);
-}
-
-function buildMetricDateTrend(dateField, metricField, aggregateMethod = "sum") {
-  const parseNumber = getFieldNumberParser(metricField);
-  return buildTrendFromRows(dateField, (row) => parseNumber(row[metricField]), aggregateMethod);
-}
-
-// v3.2.0 (R3): the group of empty values. The key stays Chinese in both languages (it is data:
-// groups, filter values and their order use it); displayGroupName() shows it in the language.
+// v3.2.0 (R3): the group of empty values. The key stays Chinese in both languages (it is data); displayGroupName() shows it in the language.
 const BLANK_GROUP_KEY = "（空值）";
 const BLANK_GROUP_LABEL = Lp("（空值）", "(Blank)");
 
@@ -107,40 +84,9 @@ function displayGroupName(name) {
   return name === BLANK_GROUP_KEY ? Lpick(BLANK_GROUP_LABEL) : name;
 }
 
-function groupNumericFieldByCategory(metricField, groupField) {
-  const groupKeys = getConfirmedPlaceholderKeys(groupField);
-  const parseNumber = getFieldNumberParser(metricField);
-  const groups = new Map();
-  getAnalysisRows().forEach((row) => {
-    const value = parseNumber(row[metricField]);
-    if (value === null) return;
-    const groupName = analysisValue(row[groupField], groupKeys) || BLANK_GROUP_KEY;
-    if (!groups.has(groupName)) groups.set(groupName, []);
-    groups.get(groupName).push(value);
-  });
-  return summarizeGroupedValues(groups);
-}
-
-function summarizeGroupedValues(groups) {
-  return Array.from(groups.entries())
-    .map(([name, values]) => {
-      const { min, max } = numericExtents(values);
-      return {
-        name,
-        count: values.length,
-        sum: sumNumbers(values),
-        avg: mean(values),
-        median: median(values),
-        min,
-        max
-      };
-    })
-    .sort((a, b) => compareNumbersDescending(a.sum, b.sum));
-}
-
 function buildTrendFromRows(dateField, valueGetter, aggregate) {
   const items = [];
-  getAnalysisRows().forEach((row) => {
+  getIncludedRows().forEach((row) => {
     const date = parseFieldDate(dateField, row[dateField]);
     if (!date) return;
     if (aggregate === "count") {
@@ -166,19 +112,18 @@ function buildTrendFromRows(dateField, valueGetter, aggregate) {
   const values = labels.map((label) => {
     const bucket = groups.get(label);
     if (aggregate === "avg") return bucket.length ? mean(bucket) : 0;
-    if (aggregate === "median") return bucket.length ? median(bucket) : 0;
     return sumNumbers(bucket);
   });
   return { labels, values };
 }
 
-function fieldHasNumericData(field, rows = getAnalysisRows()) {
+function fieldHasNumericData(field, rows = getIncludedRows()) {
   // v3.5.1: up to the first number only (getNumericValues() reads the whole column).
   const parseNumber = getFieldNumberParser(field);
   return rows.some((row) => parseNumber(row[field]) !== null);
 }
 
-function fieldHasDateData(field, rows = getAnalysisRows()) {
+function fieldHasDateData(field, rows = getIncludedRows()) {
   return rows.some((row) => Boolean(parseFieldDate(field, row[field])));
 }
 
@@ -253,7 +198,7 @@ function findPartialPeriod(dateField, trend) {
   if (!yearly && !/^\d{4}-\d{2}$/.test(lastLabel)) return null;
   const strategy = getFieldProfile(dateField)?.dateStrategy || {};
   let lastDate = null;
-  getAnalysisRows().forEach((row) => {
+  getIncludedRows().forEach((row) => {
     const value = row[dateField];
     const date = parseFieldDate(dateField, value);
     if (!date || (yearly && isYearOnlyDateValue(value, strategy))) return;
@@ -270,7 +215,7 @@ function findPartialPeriod(dateField, trend) {
 function buildDateTrend(dateField, numericField) {
   const parseNumber = getFieldNumberParser(numericField);
   const items = [];
-  getAnalysisRows().forEach((row) => {
+  getIncludedRows().forEach((row) => {
     const date = parseFieldDate(dateField, row[dateField]);
     if (!date) return;
     const value = numericField ? parseNumber(row[numericField]) : null;
@@ -363,7 +308,7 @@ function buildHistogram(values, binCount, field = "") {
   return bins;
 }
 
-function countValues(field, rows = getAnalysisRows()) {
+function countValues(field, rows = getIncludedRows()) {
   const confirmedKeys = getConfirmedPlaceholderKeys(field);
   const counts = new Map();
   rows.forEach((row) => {
@@ -374,7 +319,7 @@ function countValues(field, rows = getAnalysisRows()) {
   return counts;
 }
 
-function getNumericValues(field, rows = getAnalysisRows()) {
+function getNumericValues(field, rows = getIncludedRows()) {
   const parseNumber = getFieldNumberParser(field);
   return rows
     .map((row) => parseNumber(row[field]))
@@ -406,20 +351,6 @@ function sumNumbers(values) {
   const normalizedTotal = values.reduce((sum, value) => sum + value / scale, 0);
   const result = normalizedTotal * scale;
   return Number.isFinite(result) ? result : null;
-}
-
-function compareNumbersDescending(left, right) {
-  const leftIsFinite = Number.isFinite(left);
-  const rightIsFinite = Number.isFinite(right);
-  if (leftIsFinite && rightIsFinite) return right - left;
-  if (leftIsFinite) return -1;
-  if (rightIsFinite) return 1;
-  return 0;
-}
-
-function median(values) {
-  if (!values.length) return 0;
-  return medianOfSorted([...values].sort((a, b) => a - b));
 }
 
 // Median of values already in ascending order.

@@ -1,7 +1,7 @@
 // 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
 // The eight modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "schemaSection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];
+const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "schemaSection", "statisticsSection", "chartsSection", "exportSection"];
 
 ensureDomElementsPresent();
 
@@ -124,13 +124,6 @@ dom.categoryChartField.addEventListener("change", renderCategoryInsight);
 
 dom.dateChartField.addEventListener("change", renderTrendInsight);
 
-dom.v2AnalyzeButton.addEventListener("click", renderV2Analysis);
-
-dom.globalClearFilters.addEventListener("click", clearAllFilters);
-
-// The other three 清除筛选 by the module titles carry no id (v3.0.0).
-document.querySelectorAll(".filter-scope-clear").forEach((button) => button.addEventListener("click", clearAllFilters));
-
 dom.statusNoteToggle.addEventListener("click", toggleStatusNote);
 
 dom.sidebarToggle.addEventListener("click", toggleSidebar);
@@ -140,7 +133,6 @@ dom.sidebarFieldsToggle.addEventListener("click", toggleSidebarFields);
 dom.appSidebar.addEventListener("keydown", handleSidebarKeydown);
 if (typeof window.matchMedia === "function") window.matchMedia(SIDEBAR_WIDE_QUERY).addEventListener("change", syncSidebarToggle);
 
-dom.exportFilteredCsv.addEventListener("click", () => exportProcessedCsv("filtered"));
 // v4.1.0 ⑧: the export page: the cleaned table's format, 下载… of each file, the box under it.
 dom.exportFormatCsv.addEventListener("change", () => setExportFormat("csv"));
 dom.exportFormatXlsx.addEventListener("change", () => setExportFormat("xlsx"));
@@ -162,10 +154,9 @@ dom.checkupHandled.addEventListener("click", handleCheckupHandledClick);
 // v3.4.0 commit 4: the bar's segments and the cards' actions.
 dom.checkupBar.addEventListener("click", handleCheckupClick);
 dom.checkupCards.addEventListener("click", handleCheckupClick);
-// v3.4.0 commit 5: 其他发现 go to the quality page; with nothing to fix, two ways to the analysis (R21).
+// v3.4.0 commit 5: 其他发现 go to the quality page; with nothing to fix, a way to the statistics (R21).
 dom.checkupOthersList.addEventListener("click", handleCheckupFindingClick);
 dom.checkupOpenStats.addEventListener("click", () => showModule("statisticsSection"));
-dom.checkupOpenCharts.addEventListener("click", () => showModule("chartsSection"));
 
 dom.confirmSheetSelection.addEventListener("click", analyzeSelectedExcelSheet);
 
@@ -370,7 +361,7 @@ dom.qualitySection.addEventListener("click", handleProblemViewClick);
 
 dom.qualitySection.addEventListener("click", handleExclusionClick);
 
-[dom.statisticsContainsNote, dom.chartsContainsNote, dom.customContainsNote].forEach((note) => note.addEventListener("click", handleAnalysisNoteClick));
+[dom.statisticsContainsNote, dom.chartsContainsNote].forEach((note) => note.addEventListener("click", handleAnalysisNoteClick));
 
 dom.qualitySection.addEventListener("click", toggleSectionNote);
 
@@ -395,33 +386,7 @@ dom.problemRowsNextPage.addEventListener("click", () => goToProblemRowsPage("nex
 
 dom.problemRowsLastPage.addEventListener("click", () => goToProblemRowsPage("last"));
 
-dom.categoryFilterField.addEventListener("change", updateCategoryFilterField);
-
-dom.categoryFilterSearch.addEventListener("input", renderCategoryFilterValues);
-
-dom.categoryFilterValues.addEventListener("change", updateCategoryFilterDraftSelection);
-
-dom.selectAllCategoryValues.addEventListener("click", () => setAllCategoryFilterValues(true));
-
-dom.clearCategoryValues.addEventListener("click", () => setAllCategoryFilterValues(false));
-
-dom.numericFilterField.addEventListener("change", updateNumericFilterField);
-
-dom.dateFilterField.addEventListener("change", updateDateFilterField);
-
-dom.applyFilters.addEventListener("click", applyFilters);
-
-dom.clearAllFilters.addEventListener("click", clearAllFilters);
-
 updateExportButtons();
-
-[dom.v2MetricField, dom.v2GroupField, dom.v2DateField].forEach((control) => {
-  control.addEventListener("change", () => {
-    if (state.rows.length) {
-      writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => L("字段已更新，点击“生成自定义分析”生成新的结果。", "The columns changed; click “Create breakdown” for new results."));
-    }
-  });
-});
 
 // v3.0.0: one module at a time. The others get .module-off (visibility: hidden, laid out in
 // place, see style.css) and inert, never display: none or .hidden: a chart drawn while its

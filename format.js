@@ -83,17 +83,14 @@ const I18N_EN = Object.freeze({
   "nav.data": "Data",
   "nav.schema": "Columns",
   "nav.quality": "Quality",
-  "nav.filter": "Filter",
   "nav.statistics": "Stats",
   "nav.charts": "Charts",
-  "nav.custom": "Breakdown",
   "nav.export": "Export",
   "changeFile": "Change file",
   "sidebar.title": "File and columns",
   "sidebar.close": "Close file and columns",
   "sidebar.fields": "Columns",
   "sidebar.status": "Current status",
-  "sidebar.filter": "Filter",
   "sidebar.header": "Header",
   "sidebar.placeholders": "Treated as blank",
   "sidebar.changes": "Changes",
@@ -122,7 +119,7 @@ const I18N_EN = Object.freeze({
   // v3.2.1 换一个工作表 (the sidebar's list; the upload page uses the same words).
   "sheetSwitch.toggle": "Change worksheet",
   "sheetSwitch.list": "Worksheets in this file",
-  "sheetSwitch.note": "Switching analyzes that worksheet from scratch: the filter, excluded rows, cells treated as blank and column types you changed here are not kept.",
+  "sheetSwitch.note": "Switching analyzes that worksheet from scratch: excluded rows, cells treated as blank and column types you changed here are not kept.",
   "sample.title": "What it finds and helps you fix",
   "sample.note": "A few rows of the sample data",
   "sample.tableWrap": "A few rows of the sample data, scrolls sideways",
@@ -158,14 +155,12 @@ const I18N_EN = Object.freeze({
   "workspace.title": "Workspace",
   "scope.label": "In analysis: ",
   "scope.none": "No data loaded yet",
-  "scope.clear": "Clear filters",
   "overview.title": "Checkup",
   "checkup.export": "Export checkup report",
   "checkup.bar": "Rows that need attention, by kind",
   "checkup.needs": "Need attention",
   "checkup.rowNumbers": "Row numbers match the file, usually Excel too",
   "checkup.openStats": "Open Stats",
-  "checkup.openCharts": "Open Charts",
   "checkup.checked": "What was checked",
   "checkup.others": "Also noticed",
   "checkup.handled": "Handled",
@@ -211,16 +206,16 @@ const I18N_EN = Object.freeze({
   "schema.restore": "Restore detected types",
   "schema.apply": "Apply column settings",
   "quality.title": "Blanks, duplicates and other issues",
-  "quality.aside": "Always based on the imported data; filters do not change it",
-  "quality.asideExcluded": "Based on the rows in analysis; filters do not change it",
-  "quality.asideEdited": "Based on the table as changed in Data; filters do not change it",
-  "quality.asideEditedExcluded": "Based on the table as changed in Data, rows in analysis only; filters do not change it",
+  "quality.aside": "Always based on the imported data",
+  "quality.asideExcluded": "Based on the rows in analysis",
+  "quality.asideEdited": "Based on the table as changed in Data",
+  "quality.asideEditedExcluded": "Based on the table as changed in Data, rows in analysis only",
   "quality.totals": "Possible total or subtotal rows",
   "quality.totalsNote": "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.",
   "quality.formulaNote": "The formulas in these cells returned an error; they are treated as blank (and counted as blanks). Rows that are all errors are not imported and are not listed here.",
   "quality.dateStyleNote": "This tool reads all of these as the same date, but Excel cannot sort or filter dates stored as text, and other systems may read them wrongly.",
   "quality.constantNote": "All non-blank values in these columns are the same. That is not always an error: it may be a fixed column added on export, or values left out or filled in wrongly.",
-  "quality.lookAlikeNote": "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts, filters and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts and filters show an extra value you cannot see.",
+  "quality.lookAlikeNote": "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts show an extra value you cannot see.",
   "quality.formula": "Cells with formula errors",
   "note.expand": "Expand",
   "quality.missing": "Blanks",
@@ -240,37 +235,8 @@ const I18N_EN = Object.freeze({
   "quality.constant": "Single-value columns",
   "quality.lookAlike": "Same value, written differently",
   "quality.placeholders": "Values that may mean blank",
-  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10, groups, filter options and the duplicate ID check. The original data, the values shown in Data and the exported CSV do not change.",
+  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10 and the duplicate ID check. The original data, the values shown in Data and the exported CSV do not change.",
   "quality.idDuplicates": "Duplicate IDs",
-  "filter.title": "Choose the rows to analyze",
-  "filter.aside": "Changes only the analysis, not the original data or data quality",
-  "filter.counts": "Row counts",
-  "filter.original": "Original rows",
-  "filter.current": "Rows in analysis",
-  "filter.filteredOut": "Rows filtered out",
-  "filter.notCounted": "Excluded from analysis",
-  "filter.category": "Text column",
-  "filter.noColumn": "No column chosen",
-  "filter.field": "Column",
-  "filter.search": "Search values",
-  "filter.searchPlaceholder": "Type to search",
-  "filter.selectAll": "Select all",
-  "filter.clearSelection": "Clear selection",
-  "filter.values": "Values",
-  "filter.chooseText": "Choose a text column.",
-  "filter.numeric": "Number column",
-  "filter.chooseColumn": "Choose a column",
-  "filter.min": "Minimum",
-  "filter.max": "Maximum",
-  "filter.date": "Date column",
-  "filter.start": "Start date",
-  "filter.end": "End date",
-  "filter.none": "No filter is applied; the analysis uses all rows.",
-  "filter.clearAll": "Clear all filters",
-  "filter.export": "Filtered rows",
-  "filter.exportNote": "The rows the statistics and charts use, as CSV.",
-  "filter.exportButton": "Export the filtered rows",
-  "filter.apply": "Apply filters",
   "statistics.title": "Number and text stats",
   "statistics.numeric": "Number columns",
   "statistics.numericWrap": "Number statistics table, scrolls sideways",
@@ -288,29 +254,6 @@ const I18N_EN = Object.freeze({
   "aggregate.avg": "Average",
   "aggregate.sum": "Sum",
   "charts.dateChart": "Date column trend chart",
-  "custom.title": "Combine columns as you need",
-  "custom.note": "Choose a metric, a column to group by and an aggregation to see the results; a date column is optional.",
-  "custom.create": "Create breakdown",
-  "custom.createNote": "Creates a summary table, a group chart and a short summary.",
-  "custom.metric": "Metric column",
-  "custom.group": "Group by",
-  "custom.aggregate": "Aggregation",
-  "aggregate.median": "Median",
-  "custom.date": "Date column (optional)",
-  "custom.summaryTable": "Summary table",
-  "custom.summaryWrap": "Breakdown summary, scrolls sideways",
-  "custom.summary": "Breakdown summary",
-  "custom.groups": "Groups",
-  "custom.groupsChart": "Breakdown group bar chart",
-  "custom.trend": "Trend over time",
-  "custom.trendChart": "Breakdown trend chart",
-  "custom.details": "See all statistics",
-  "custom.sum": "Sum by group",
-  "custom.sumTable": "Sum by group",
-  "custom.sumWrap": "Sum by group, scrolls sideways",
-  "custom.avg": "Average by group",
-  "custom.avgTable": "Average by group",
-  "custom.avgWrap": "Average by group, scrolls sideways",
   "export.title": "Save the data and the report",
   "export.note": "The files are created in this browser and nothing is uploaded; the original file is not changed.",
   "export.cleaned": "Cleaned table",
@@ -599,7 +542,7 @@ const NO_ID_DUPLICATE_NOTE = Lp(
   "这张表没有能区分每一行的编号列，内容相同的行也可能是不同的记录，先点“查看重复行”确认。",
   "This table has no ID column that tells each row apart, so rows with the same content may still be different records. Click “View duplicate rows” to check first."
 );
-// Empty states that also show without a filter (they said 当前筛选 before v3.1.0).
+// Empty states.
 const CATEGORY_STATS_EMPTY_NOTE = Lp("当前分析的行里没有非空类别值。", "The rows in analysis have no non-blank values.");
 const CATEGORY_CHART_EMPTY_NOTE = Lp("当前分析的行里没有可统计的分类值", "The rows in analysis have no values to count");
 
@@ -614,46 +557,12 @@ function formatExcludedTail(excludedCount, deletedCount = 0) {
   );
 }
 
-// The scope sentence of #globalFilterSummary, the three .filter-scope-text and the sidebar.
+// The scope sentence of #globalFilterSummary and the .filter-scope-text of the statistics and charts.
 // Nothing left out or deleted: the v3.0.1 sentence.
-function formatAnalysisScope(activeCount, currentCount, includedCount, excludedCount, deletedCount = 0) {
+function formatAnalysisScope(includedCount, excludedCount, deletedCount = 0) {
   const tail = formatExcludedTail(excludedCount, deletedCount);
-  if (activeCount) {
-    return L(
-      `已筛选 ${formatInteger(activeCount)} 项 · ${formatInteger(currentCount)} / ${formatInteger(includedCount)} 行${tail}`,
-      `${enCount(activeCount, "filter", "filters")} · ${formatInteger(currentCount)} / ${enCount(includedCount, "row", "rows")}${tail}`
-    );
-  }
   if (excludedCount || deletedCount) return L(`${formatInteger(includedCount)} 行${tail}`, `${enCount(includedCount, "row", "rows")}${tail}`);
   return L(`全部 ${formatInteger(includedCount)} 行`, includedCount === 1 ? "1 row" : `All ${formatInteger(includedCount)} rows`);
-}
-
-// "全部记录", or "全部 40 行（不含不计入分析的 2 行）"; ⑨: "（不含删掉的 1 行和不计入分析的 2 行）".
-function formatAllIncludedRows(includedCount, excludedCount, deletedCount = 0) {
-  if (!excludedCount && !deletedCount) return L("全部记录", "all rows");
-  const parts = [
-    deletedCount ? L(`删掉的 ${formatInteger(deletedCount)} 行`, enCount(deletedCount, "deleted row", "deleted rows")) : "",
-    excludedCount ? L(`不计入分析的 ${formatInteger(excludedCount)} 行`, `${enCount(excludedCount, "row", "rows")} excluded from analysis`) : ""
-  ].filter(Boolean);
-  return L(
-    `全部 ${formatInteger(includedCount)} 行（不含${parts.join("和")}）`,
-    `all ${enCount(includedCount, "row", "rows")} (not counting ${parts.join(" and ")})`
-  );
-}
-
-// v3.2.0 commit 10: the words around an export option's row count: “共 42 行” / “42 rows”. The
-// number itself is written into its own <strong> (dataExportFilteredCount).
-function formatExportRowCount(count) {
-  return L({ before: "共 ", after: " 行" }, { before: "", after: count === 1 ? " row" : " rows" });
-}
-
-// After the export's static note while rows are left out (v3.1.0) or deleted (⑨).
-function formatDataExportExcludedNote(excludedCount, deletedCount = 0) {
-  if (!deletedCount) return L(`不含不计入分析的 ${formatInteger(excludedCount)} 行。`, `Not counting ${enCount(excludedCount, "row", "rows")} excluded from analysis.`);
-  return L(
-    `不含删掉的 ${formatInteger(deletedCount)} 行${excludedCount ? `和不计入分析的 ${formatInteger(excludedCount)} 行` : ""}。`,
-    `Not counting ${enCount(deletedCount, "deleted row", "deleted rows")}${excludedCount ? ` and ${enCount(excludedCount, "row", "rows")} excluded from analysis` : ""}.`
-  );
 }
 
 // v4.0.0 ⑧ (spec 6.1): what the cleaned table holds. “数据”里改过的表：改了 1 格，不含删掉的 1 行和不计入分析
@@ -719,36 +628,6 @@ function formatCleanedXlsxProblem({ line, field, kind }) {
     : L(`${at}里有一个不完整的字符，Excel 存不下，没有导出 Excel。请导出 CSV。`, `${at} holds a broken character that Excel cannot store, so the Excel file was not exported. Export CSV instead.`);
 }
 
-// The report's 筛选条件 without a filter while rows are left out; "" otherwise, and the report
-// keeps its REPORT_NO_FILTER_TEXT (完整数据).
-function formatReportNoFilterText(includedCount, excludedCount, deletedCount = 0) {
-  if (!excludedCount && !deletedCount) return "";
-  return L(
-    `未设置筛选，结果基于${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}。`,
-    `No filter is set; the results are based on ${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}.`
-  );
-}
-
-// The filter panel's message while no filter is applied.
-function formatNoFilterMessage(includedCount, excludedCount, deletedCount = 0) {
-  if (!excludedCount && !deletedCount) return L("尚未应用筛选，当前分析使用全部记录。", "No filter is applied; the analysis uses all rows.");
-  return L(`当前分析使用${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}。`, `The analysis uses ${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}.`);
-}
-
-// After a filter is applied: filteredOutCount counts from the rows counted in the analysis.
-function formatFiltersApplied(activeCount, keptCount, filteredOutCount) {
-  if (!keptCount) {
-    return L(
-      `已应用 ${formatInteger(activeCount)} 个筛选条件，但没有记录符合条件。`,
-      `Applied ${enCount(activeCount, "filter", "filters")}, but no rows match.`
-    );
-  }
-  return L(
-    `已应用 ${formatInteger(activeCount)} 个筛选条件，保留 ${formatInteger(keptCount)} 行，筛除 ${formatInteger(filteredOutCount)} 行。`,
-    `Applied ${enCount(activeCount, "filter", "filters")}: kept ${enCount(keptCount, "row", "rows")}, filtered out ${enCount(filteredOutCount, "row", "rows")}.`
-  );
-}
-
 // v3.5.0: the 数据 module's page line: every row of the file (the rows left out are shown too).
 function formatDataPageInfo(page, pageCount, rowCount) {
   return L(
@@ -762,8 +641,8 @@ function formatDataPageInfo(page, pageCount, rowCount) {
 // are not exported. excludedCount: the rows left out and not deleted.
 function formatDataAreaNote(rowCount, excludedCount, deletedCount = 0) {
   return L(
-    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改；点行号可以删除这一行，点列名可以查找替换、去掉这一列。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
-    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; click a row number to delete the row, or a column name to find and replace in the column or remove it. Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
+    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改；点行号可以删除这一行，点列名可以查找替换、去掉这一列。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
+    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; click a row number to delete the row, or a column name to find and replace in the column or remove it.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
   );
 }
 
@@ -1484,27 +1363,6 @@ const LEAVE_DIALOG_FIRST = Lp("先处理上面的对话框", "First answer the d
 // The field table: a column removed in the 数据 module, by its type select.
 const SCHEMA_DROPPED_NOTE = Lp("在“数据”里去掉了", "Removed in Data");
 
-// The custom analysis's first sentence; nothing left out: the v3.0.1 sentences.
-function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, filtered, currentCount, includedCount, totalCount, excludedCount, deletedCount = 0 }) {
-  const tail = formatExcludedTail(excludedCount, deletedCount);
-  if (filtered) {
-    return L(
-      `已按 ${groupField} 对 ${metricField} 进行${aggregateLabel}，结果基于当前筛选数据 ${formatInteger(currentCount)} / ${formatInteger(includedCount)} 行${tail}。`,
-      `${metricField} by ${groupField} (${aggregateLabel}), based on the filtered rows, ${formatInteger(currentCount)} / ${enCount(includedCount, "row", "rows")}${tail}.`
-    );
-  }
-  if (excludedCount || deletedCount) {
-    return L(
-      `已按 ${groupField} 对 ${metricField} 进行${aggregateLabel}，结果基于 ${formatInteger(includedCount)} 行${tail}。`,
-      `${metricField} by ${groupField} (${aggregateLabel}), based on ${enCount(includedCount, "row", "rows")}${tail}.`
-    );
-  }
-  return L(
-    `已按 ${groupField} 对 ${metricField} 进行${aggregateLabel}，结果基于完整数据 ${formatInteger(totalCount)} 行。`,
-    `${metricField} by ${groupField} (${aggregateLabel}), based on all the data, ${enCount(totalCount, "row", "rows")}.`
-  );
-}
-
 // v3.4.1: on top of the quality page and the report's quality part while rows are left out: the
 // checks below leave them out (v3.1.0 to v3.4.0 said they covered the whole file). lines: their file
 // rows in row order (at most 20 named, then 等 / and more); none are named when one has no file row.
@@ -1536,8 +1394,8 @@ function formatQualityExcludedScope(excludedCount, lines = [], deletedCount = 0,
 // The totals subsection's note once they are left out (SUSPECTED_TOTAL_NOTE before).
 function formatSuspectedTotalExcludedNote(count) {
   return L(
-    `这 ${formatInteger(count)} 行已不计入分析：统计、图表、自定义分析和筛选不再包含${count > 1 ? "它们" : "它"}。`,
-    `${enCount(count, "row is", "rows are")} excluded from analysis: stats, charts, breakdowns and filters no longer include ${count > 1 ? "them" : "it"}.`
+    `这 ${formatInteger(count)} 行已不计入分析：统计不再包含${count > 1 ? "它们" : "它"}。`,
+    `${enCount(count, "row is", "rows are")} excluded from analysis: stats no longer include ${count > 1 ? "them" : "it"}.`
   );
 }
 
@@ -1571,7 +1429,7 @@ function formatSuspectedTotalExtras(extras, totalCount) {
   return [formatSingleRowTotals(extras.singleRow), formatUnmatchedTotalLabels(extras.labelRows, totalCount, extras.checked)].filter(Boolean);
 }
 
-// The report's "筛选条件" line: { suspectedTotal: { count, lines }, duplicateRows: { count, lines } }
+// The last line of the report's 数据规模: { suspectedTotal: { count, lines }, duplicateRows: { count, lines } }
 // (buildReportExclusions()). At most REPORT_EXCLUSION_LINE_LIMIT file rows, then 等; lines is
 // null when a row has no file row number, and the brackets are left out.
 const REPORT_EXCLUSION_LINE_LIMIT = 20;
@@ -1620,7 +1478,7 @@ function formatDuplicateExcludedNote(count) {
   return L(`多出来的 ${formatInteger(count)} 行已不计入分析。`, `${enCount(count, "extra copy is", "extra copies are")} excluded from analysis.`);
 }
 
-// The note on top of the statistics, charts and custom analysis: the rows of the current
+// The note on top of the statistics and charts: the rows of the current
 // analysis that are still suspected totals or extra repeated rows. Empty when there are none.
 const GO_TO_QUALITY_LABEL = Lp("去数据质量处理", "Go to Data quality");
 
@@ -2651,8 +2509,8 @@ const CONSTANT_FIELD_NOTE = Lp(
   "All non-blank values in these columns are the same. That is not always an error: it may be a fixed column added on export, or values left out or filled in wrongly."
 );
 const LOOK_ALIKE_NOTE = Lp(
-  "首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，分类统计、筛选和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，分类统计和筛选里会多出一个看不见的值。",
-  "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts, filters and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts and filters show an extra value you cannot see."
+  "首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，统计和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，统计里会多出一个看不见的值。",
+  "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts show an extra value you cannot see."
 );
 // Names of the date styles, as a user would recognise them in Excel.
 const DATE_STYLE_NAMES = Object.freeze({

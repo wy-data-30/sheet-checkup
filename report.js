@@ -5,24 +5,10 @@
 const REPORT_CHART_TITLES = Object.freeze({
   numericDistributionChart: Lp("数值字段分布", "Distribution of number columns"),
   categoryTopChart: Lp("分类字段 Top 10", "Top 10 values of text columns"),
-  dateTrendChart: Lp("日期字段趋势", "Trend of date columns"),
-  v2TopGroupChart: Lp("自定义分析 Top 10 分组", "Breakdown: top 10 groups"),
-  v2SelectedTrendChart: Lp("自定义分析时间趋势", "Breakdown: trend over time")
+  dateTrendChart: Lp("日期字段趋势", "Trend of date columns")
 });
 
-const REPORT_FILTER_MAX_VALUES = 10;
-
-const REPORT_NO_FILTER_TEXT = Lp("未设置筛选，结果基于完整数据。", "No filters are set; the results use all the data.");
-
-const REPORT_QUALITY_SCOPE_TEXT = Lp("数据质量部分始终基于原始数据，不受筛选影响。", "The data quality part always uses the original data; filters do not change it.");
-// v3.4.1: the same sentence while rows are left out (the quality part counts the rows in analysis).
 const REPORT_DROPPED_TYPE = Lp("已去掉", "Removed");
-const REPORT_QUALITY_SCOPE_EXCLUDED_TEXT = Lp("数据质量部分按计入分析的行算，不受筛选影响。", "The data quality part uses the rows in analysis; filters do not change it.");
-// v4.1.0 ① (spec 1.2): the same two with a change of the table (a report without one keeps the words above).
-const REPORT_QUALITY_SCOPE_EDITED_TEXT = Lp("数据质量部分按“数据”里改过的表算，不受筛选影响。", "The data quality part uses the table as changed in Data; filters do not change it.");
-const REPORT_QUALITY_SCOPE_EDITED_EXCLUDED_TEXT = Lp("数据质量部分按“数据”里改过的表、计入分析的行算，不受筛选影响。", "The data quality part uses the table as changed in Data, rows in analysis only; filters do not change it.");
-
-const REPORT_NO_CUSTOM_ANALYSIS = Lp("当前没有可导出的自定义分组分析结果。", "There is no breakdown by group to export yet.");
 
 // What ensureFieldConfigurationApplied() refused (app.js writes the sentence).
 const DRAFT_ACTION_REPORT = Lp("导出报告", "export the report");
@@ -30,9 +16,7 @@ const DRAFT_ACTION_REPORT = Lp("导出报告", "export the report");
 const REPORT_CHART_HEADING_IDS = Object.freeze({
   numericDistributionChart: "numericChartTitle",
   categoryTopChart: "categoryChartTitle",
-  dateTrendChart: "dateChartTitle",
-  v2TopGroupChart: "v2TopGroupTitle",
-  v2SelectedTrendChart: "v2TrendTitle"
+  dateTrendChart: "dateChartTitle"
 });
 
 function canExportReport() {
@@ -55,63 +39,17 @@ function updateExportButtons() {
     button.disabled = disabled;
     button.setAttribute("aria-disabled", String(disabled));
   });
-  const dataExportDisabled = !canExportProcessedData();
-  if (dom.exportFilteredCsv) {
-    dom.exportFilteredCsv.disabled = dataExportDisabled;
-    dom.exportFilteredCsv.setAttribute("aria-disabled", String(dataExportDisabled));
-  }
   renderDataExportSummary();
 }
 
 function renderDataExportSummary() {
   renderCleanedExportSummary();
   renderExportConfirm();
-  const filteredCount = getAnalysisRows().length;
-  dom.dataExportFilteredCount.textContent = formatInteger(filteredCount);
-  // v3.2.0 commit 10: “共 42 行” / “42 rows”, the words written around the number.
-  const words = formatExportRowCount(filteredCount);
-  dom.dataExportFilteredBefore.textContent = words.before;
-  dom.dataExportFilteredAfter.textContent = words.after;
-  // v3.1.0: the rows left out are not in this export either.
-  const excludedCount = state.rows.length ? countExcludedRows() : 0;
-  const deletedCount = state.rows.length ? countDeletedRows() : 0;
-  dom.dataExportExcludedNote.textContent = excludedCount || deletedCount ? formatDataExportExcludedNote(excludedCount, deletedCount) : "";
-}
-
-function exportProcessedCsv(mode) {
-  if (!recheckBeforeAction()) return;
-  if (!canExportProcessedData()) {
-    setFilterExportStatus(() => L("请先上传并解析有效的数据文件。", "Upload and read a valid data file first."), "warning");
-    return;
-  }
-
-  try {
-    const rows = getProcessedExportRows(mode);
-    const exportedAt = new Date();
-    // v4.0.0 ⑧ (R36): no removed column.
-    const content = buildCsvExportContent(rows, listCleanedFields());
-    const fileName = buildDataExportFileName(mode, exportedAt);
-    downloadUtf8TextFile(content, fileName, "text/csv;charset=utf-8");
-    setFilterExportStatus(() => L(`已导出当前分析的 ${formatInteger(rows.length)} 行：${fileName}`, `Exported ${enCount(rows.length, "row in analysis", "rows in analysis")}: ${fileName}`), "success");
-  } catch (error) {
-    setFilterExportStatus(() => L(`数据导出失败：${errorText(error)}`, `The data export failed: ${errorText(error)}`), "error");
-  }
-}
-
-function getProcessedExportRows(mode) {
-  // v3.1.0: one data export, the rows of the current analysis (the one without repeats is gone).
-  if (mode === "filtered") return getAnalysisRows();
-  throw languageError(Lp("不支持的数据导出类型。", "This data export type is not supported."));
-}
-
-function buildCsvExportContent(rows, fields) {
-  const sourceFields = [...fields];
-  return buildCsvTableContent(sourceFields, rows.map((row) => sourceFields.map((field) => readCsvExportCell(row, field))));
 }
 
 // CSV text of a header array and rows of cell arrays: every header and cell goes
-// through sanitizeCsvExportValue(), lines end with CRLF. The data export (the rows of the
-// current analysis) and the problem-row export write through here.
+// through sanitizeCsvExportValue(), lines end with CRLF. The cleaned table, the change list and
+// the problem-row export write through here.
 function buildCsvTableContent(headers, cellRows) {
   if (!window.Papa || typeof window.Papa.unparse !== "function") {
     throw languageError(Lp("CSV 导出组件未加载，请刷新页面重试。", "The CSV writer failed to load; refresh the page and try again."));
@@ -233,7 +171,7 @@ function canExportCleanedTable() {
 const isCleanedRowBlank = (row, fields) => fields.every((field) => isMissing(readCleanedCell(row, field)));
 
 // The cleaned table (spec 6.1): the edited table without the deleted rows, the rows left out of the
-// analysis and the removed columns, not filtered; a row whose every cell is blank is not written (R42).
+// analysis and the removed columns; a row whose every cell is blank is not written (R42).
 // { fields, rows (the row objects written), cells (their texts), blankRows }.
 function buildCleanedTable() {
   const fields = listCleanedFields();
@@ -940,7 +878,6 @@ function isSafeChartDataUrl(value) {
 function buildReportData(now = new Date()) {
   const exportedAt = normalizeReportDate(now, new Date());
   const analysisAt = normalizeReportDate(state.analysisCompletedAt, exportedAt);
-  const analysisRows = getAnalysisRows();
   const qualityNumericStats = getQualityNumericStats();
   const activeProfiles = getActiveProfiles();
   // v3.4.1: types from the whole file, counts and examples from the rows in analysis (the quality layer).
@@ -1003,9 +940,8 @@ function buildReportData(now = new Date()) {
     analysisTimeIso: analysisAt.toISOString(),
     exportTime: formatReportDateTime(exportedAt),
     dataScale: {
-      rows: analysisRows.length,
+      rows: getIncludedRows().length,
       originalRows: state.rows.length,
-      filteredOutRows: Math.max(0, getIncludedRows().length - analysisRows.length),
       excludedRows: countExcludedRows(),
       ...(deletedRows ? { deletedRows } : {}),
       fields: state.fields.length,
@@ -1016,7 +952,6 @@ function buildReportData(now = new Date()) {
       idFields: getProfilesByType("id").length,
       ignoredFields: getProfilesByType("ignore").length
     },
-    filters: buildReportFilters(),
     exclusions: buildReportExclusions(),
     fieldTypes,
     quality: {
@@ -1065,7 +1000,6 @@ function buildReportData(now = new Date()) {
     numericStats,
     categoryStats,
     dateTrends: buildReportDateTrends(),
-    customAnalysis: buildReportCustomAnalysis(),
     insights: [state.chartInsights.category, state.chartInsights.trend].filter(Boolean)
   };
 }
@@ -1113,50 +1047,6 @@ function buildReportPlaceholders() {
       };
     })
   };
-}
-
-// Describes the applied filters (state.filters only changes on "应用筛选",
-// never on drafts) in the fixed order category, numeric, date.
-function buildReportFilters(filters = state.filters) {
-  const items = [];
-  if (filters?.category) {
-    const { field, values } = filters.category;
-    const options = getCategoryFilterOptions(field);
-    const keptKeys = new Set(values);
-    // Kept labels follow the filter panel order (display labels, zh-CN sort).
-    const keptOptions = options.filter((option) => keptKeys.has(option.value));
-    const kept = keptOptions.map((option) => option.label);
-    const keptValues = kept.slice(0, REPORT_FILTER_MAX_VALUES);
-    // English lists the values after a colon, each in curly quotes; the blank one is its label (Blank).
-    const quotedValues = () => keptOptions.slice(0, REPORT_FILTER_MAX_VALUES).map((option) => (option.value === "" ? option.label : `“${option.label}”`)).join(", ");
-    const more = kept.length > keptValues.length ? L(`……等 ${formatInteger(kept.length)} 个`, `, … ${formatInteger(kept.length)} in all`) : "";
-    items.push({
-      type: "category",
-      field,
-      keptCount: kept.length,
-      totalCount: options.length,
-      keptValues,
-      description: L(
-        `${field}：保留 ${formatInteger(kept.length)} / 共 ${formatInteger(options.length)} 个类别${kept.length ? `（${keptValues.join("、")}${more}）` : ""}`,
-        `${field}: keeps ${formatInteger(kept.length)} of ${enCount(options.length, "value", "values")}${kept.length ? `: ${quotedValues()}${more}` : ""}`
-      )
-    });
-  }
-  if (filters?.numeric) {
-    const { field, min, max } = filters.numeric;
-    items.push({
-      type: "numeric",
-      field,
-      min,
-      max,
-      description: L(`${field}：${formatFieldNumber(field, min)} 至 ${formatFieldNumber(field, max)}`, `${field}: ${formatFieldNumber(field, min)} to ${formatFieldNumber(field, max)}`)
-    });
-  }
-  if (filters?.date) {
-    const { field, start, end } = filters.date;
-    items.push({ type: "date", field, start, end, description: L(`${field}：${start} 至 ${end}`, `${field}: ${start} to ${end}`) });
-  }
-  return items;
 }
 
 // v3.2.0 (R10): #sourceName holds the display name alone since v3.0.0 (“name · sheet”), so the
@@ -1243,59 +1133,6 @@ function formatReportTrendDirection(pointCount, first, last) {
   return L("整体持平", ", about the same overall.");
 }
 
-function buildReportCustomAnalysis() {
-  const current = state.customAnalysis;
-
-  if (!current || !Array.isArray(current.grouped) || !current.grouped.length) {
-    return {
-      completed: false,
-      message: Lpick(REPORT_NO_CUSTOM_ANALYSIS)
-    };
-  }
-
-  const rows = current.grouped.map((item) => ({
-    group: displayGroupName(item.name),
-    count: item.count,
-    sum: formatFieldNumber(current.metricField, item.sum),
-    average: formatFieldNumber(current.metricField, item.avg),
-    median: formatFieldNumber(current.metricField, item.median),
-    minimum: formatFieldNumber(current.metricField, item.min),
-    maximum: formatFieldNumber(current.metricField, item.max)
-  }));
-  const aggregateMethod = current.aggregateMethod || "sum";
-  const trendSummary = current.dateField
-    ? summarizeCustomTrend(current.dateField, current.metricField, current.trend, aggregateMethod)
-    : "";
-
-  return {
-    completed: true,
-    metricField: current.metricField,
-    groupField: current.groupField,
-    aggregateMethod,
-    aggregateLabel: getAggregateMethodLabel(aggregateMethod),
-    dateField: current.dateField || "",
-    metricInvalidCount: current.metricInvalidCount ?? countInvalidNumericValues(current.metricField, getAnalysisRows()),
-    rows,
-    trendSummary
-  };
-}
-
-function summarizeCustomTrend(dateField, metricField, trend, aggregateMethod = "sum") {
-  if (!trend?.labels?.length) {
-    return L(`日期字段「${dateField}」没有足够的有效记录生成自定义趋势。`, `The date column “${dateField}” does not have enough valid records for a trend.`);
-  }
-  const first = trend.values[0];
-  const last = trend.values[trend.values.length - 1];
-  if (!Number.isFinite(first) || !Number.isFinite(last)) {
-    return L(`按「${dateField}」观察时，「${metricField}」的聚合结果超出浏览器可表示的有限数值范围，无法可靠判断趋势。`, `By “${dateField}”, the aggregated “${metricField}” is beyond the numbers the browser can represent, so the trend cannot be judged reliably.`);
-  }
-  const direction = formatReportTrendDirection(trend.values.length, first, last);
-  return L(
-    `按「${dateField}」观察，「${metricField}」${getAggregateMethodLabel(aggregateMethod)}从 ${trend.labels[0]} 的 ${formatFieldNumber(metricField, first)} 变为 ${trend.labels[trend.labels.length - 1]} 的 ${formatFieldNumber(metricField, last)}，${direction}。`,
-    `By “${dateField}”, the ${getAggregateMethodLabel(aggregateMethod)} of “${metricField}” goes from ${formatFieldNumber(metricField, first)} in ${trend.labels[0]} to ${formatFieldNumber(metricField, last)} in ${trend.labels[trend.labels.length - 1]}${direction}`
-  );
-}
-
 function normalizeReportSnapshot(reportData = {}) {
   const quality = reportData.quality || {};
   const dataScale = reportData.dataScale || {};
@@ -1311,7 +1148,6 @@ function normalizeReportSnapshot(reportData = {}) {
     dataScale: {
       rows: 0,
       originalRows: dataScale.rows ?? 0,
-      filteredOutRows: 0,
       // Snapshots from before v3.1.0 leave no rows out.
       excludedRows: 0,
       fields: 0,
@@ -1323,7 +1159,6 @@ function normalizeReportSnapshot(reportData = {}) {
       ignoredFields: 0,
       ...dataScale
     },
-    filters: Array.isArray(reportData.filters) ? reportData.filters : [],
     // Snapshots of v3.1.0 before the fix have no overlap: null leaves the 共 N 行 part out.
     exclusions: reportData.exclusions ? { ...reportData.exclusions, overlap: reportData.exclusions.overlap || null } : null,
     fieldTypes: (reportData.fieldTypes || []).map((field) => ({
@@ -1376,15 +1211,6 @@ function normalizeReportSnapshot(reportData = {}) {
     })),
     categoryStats: Array.isArray(reportData.categoryStats) ? reportData.categoryStats : [],
     dateTrends: Array.isArray(reportData.dateTrends) ? reportData.dateTrends : [],
-    customAnalysis: reportData.customAnalysis
-      ? {
-        ...reportData.customAnalysis,
-        ...(reportData.customAnalysis.completed ? { metricInvalidCount: reportData.customAnalysis.metricInvalidCount ?? 0 } : {})
-      }
-      : {
-        completed: false,
-        message: Lpick(REPORT_NO_CUSTOM_ANALYSIS)
-      },
     insights: Array.isArray(reportData.insights) ? reportData.insights : []
   };
 }
@@ -1537,7 +1363,6 @@ function buildHtmlReport(reportData, chartImages = []) {
     <p>${escapeHtml(extra)}</p>`).join("")}`).join("\n    ");
   // v3.1.0: the rows left out, each sentence only when there are any.
   const exclusionsText = formatReportExclusions(reportData.exclusions);
-  const noFilterText = formatReportNoFilterText(reportData.dataScale.rows, reportData.dataScale.excludedRows, reportData.dataScale.deletedRows || 0) || Lpick(REPORT_NO_FILTER_TEXT);
   const excludedScope = reportData.quality.excludedScope;
   // v3.4.1: the page's sentence; a snapshot from v3.1.0 to v3.4.0 has no file rows, so none are named.
   const qualityScopeText = excludedScope
@@ -1590,20 +1415,6 @@ function buildHtmlReport(reportData, chartImages = []) {
   const dateTrendItems = reportData.dateTrends.length
     ? `<ul class="summary-list">${reportData.dateTrends.map((trend) => `<li>${escapeHtml(trend.summary)}</li>`).join("")}</ul>`
     : `<p class="empty">${L("无适用的日期字段。", "There are no date columns.")}</p>`;
-  const customSection = reportData.customAnalysis.completed
-    ? `
-      <p><strong>${L("指标字段：", "Metric column:")}</strong>${L("", " ")}${escapeHtml(fieldLabel(reportData.customAnalysis.metricField))}${L("　", " &nbsp;")}
-      <strong>${L("分组字段：", "Group by:")}</strong>${L("", " ")}${escapeHtml(reportData.customAnalysis.groupField)}
-      ${reportData.customAnalysis.aggregateLabel ? `${L("　", "&nbsp; ")}<strong>${L("聚合方式：", "Aggregation:")}</strong>${L("", " ")}${escapeHtml(reportData.customAnalysis.aggregateLabel)}` : ""}
-      ${reportData.customAnalysis.dateField ? `${L("　", "&nbsp; ")}<strong>${L("日期字段：", "Date column:")}</strong>${L("", " ")}${escapeHtml(reportData.customAnalysis.dateField)}` : ""}</p>
-      ${reportData.customAnalysis.trendSummary ? `<p>${escapeHtml(reportData.customAnalysis.trendSummary)}</p>` : ""}
-      ${buildHtmlReportTable(
-        [reportData.customAnalysis.groupField, ...Lpick(REPORT_CUSTOM_HEADERS)],
-        reportData.customAnalysis.rows.map((row) => [row.group, row.count, row.sum, row.average, row.median, row.minimum, row.maximum]),
-        Lpick(REPORT_NO_CUSTOM_ANALYSIS)
-      )}
-    `
-    : `<p class="empty">${escapeHtml(reportData.customAnalysis.message)}</p>`;
   const chartSection = safeCharts.length
     ? `<div class="chart-list">${safeCharts.map((chart) => `
         <figure>
@@ -1672,7 +1483,6 @@ function buildHtmlReport(reportData, chartImages = []) {
         [L("当前分析行数", "Rows in analysis"), reportData.dataScale.rows],
         [L("原始数据行数", "Rows in the original data"), reportData.dataScale.originalRows],
         ...(reportData.dataScale.deletedRows ? [[L("删掉的行", "Rows deleted"), reportData.dataScale.deletedRows]] : []),
-        [L("筛除行数", "Rows filtered out"), reportData.dataScale.filteredOutRows],
         ...(reportData.dataScale.excludedRows ? [[L("不计入分析行数", "Rows excluded from analysis"), reportData.dataScale.excludedRows]] : []),
         [L("字段总数", "Columns"), reportData.dataScale.fields],
         [L("参与分析字段", "Columns in analysis"), reportData.dataScale.activeFields],
@@ -1682,17 +1492,8 @@ function buildHtmlReport(reportData, chartImages = []) {
         [L("ID 字段", "ID columns"), reportData.dataScale.idFields],
         [L("忽略字段", "Ignored columns"), reportData.dataScale.ignoredFields]
       ].map(([label, value]) => `<div class="scale-card"><div class="label">${escapeHtml(label)}</div><div class="value">${escapeHtml(value)}</div></div>`).join("")}
-    </div>
-  </section>
-  <section>
-    <h2>${L("筛选条件", "Filters")}</h2>
-    ${reportData.filters.length
-      ? buildHtmlReportTable(Lpick(REPORT_FILTER_HEADERS), reportData.filters.map((item) => [item.field, item.description]), Lpick(REPORT_NO_FILTER_TEXT))
-      : `<p>${escapeHtml(noFilterText)}</p>`}${exclusionsText ? `
+    </div>${exclusionsText ? `
     <p>${escapeHtml(exclusionsText)}</p>` : ""}
-    <p>${escapeHtml(Lpick(reportData.edits && reportData.edits.count
-      ? (excludedScope ? REPORT_QUALITY_SCOPE_EDITED_EXCLUDED_TEXT : REPORT_QUALITY_SCOPE_EDITED_TEXT)
-      : (excludedScope ? REPORT_QUALITY_SCOPE_EXCLUDED_TEXT : REPORT_QUALITY_SCOPE_TEXT)))}</p>
   </section>
   <section>
     <h2>${L("字段类型结果", "Column types")}</h2>
@@ -1753,10 +1554,6 @@ function buildHtmlReport(reportData, chartImages = []) {
     ${dateTrendItems}
   </section>
   <section>
-    <h2>${L("自定义分组分析结果", "Breakdown by group")}</h2>
-    ${customSection}
-  </section>
-  <section>
     <h2>${L("当前图表", "Charts")}</h2>
     ${chartSection}
   </section>
@@ -1777,8 +1574,6 @@ function buildHtmlReport(reportData, chartImages = []) {
 
 // The report's table headers in both languages (v3.2.0).
 const REPORT_CATEGORY_HEADERS = Lp(["类别", "数量", "占比"], ["Value", "Count", "Share"]);
-const REPORT_CUSTOM_HEADERS = Lp(["记录数", "求和", "平均值", "中位数", "最小值", "最大值"], ["Records", "Sum", "Average", "Median", "Minimum", "Maximum"]);
-const REPORT_FILTER_HEADERS = Lp(["字段", "条件"], ["Column", "Condition"]);
 const REPORT_FIELD_TYPE_HEADERS = Lp(["字段名", "自动识别类型", "最终类型", "非空值", "唯一值", "空值", "认不出", "示例值"], ["Column", "Detected type", "Applied type", "Non-blank", "Unique", "Blank", "Unrecognized", "Sample values"]);
 const REPORT_MISSING_HEADERS = Lp(["字段", "类型", "空值", "空值占比"], ["Column", "Type", "Blank", "Blank share"]);
 const REPORT_OUTLIER_HEADERS = Lp(["字段", "偏大或偏小的个数", "下界", "上界"], ["Column", "High/low values", "Lower bound", "Upper bound"]);
@@ -1797,14 +1592,6 @@ function buildHtmlReportTable(headers, rows, emptyMessage) {
 // multi-sheet file adds _<表名> (contract 27). Always .html; the extension parameter stays so the callers do not change.
 function buildReportFileName(extension, now = new Date()) {
   return `${buildLabeledFileName([...getSourceFileNameParts("data"), { text: L("体检报告", "checkup-report"), cut: false }])}_${formatReportFileDate(now)}.html`;
-}
-
-function buildDataExportFileName(mode, now = new Date()) {
-  const suffix = L("当前分析", "in-analysis");
-  if (getSheetFileNamePart()) return `${buildLabeledFileName([...getSourceFileNameParts("data"), { text: suffix, cut: false }])}_${formatReportFileDate(now)}.csv`;
-  const originalName = getReportSourceFileName().split(/[\\/]/).pop() || "data";
-  const stem = originalName.replace(/\.(?:csv|xlsx|xls)$/i, "") || "data";
-  return `${sanitizeFileName(stem)}_${suffix}_${formatReportFileDate(now)}.csv`;
 }
 
 function normalizeReportDate(value, fallback = new Date()) {
@@ -1831,7 +1618,7 @@ function padReportNumber(value) {
 // v3.2.0 (R1): at most this many characters before the date and the extension.
 const FILE_NAME_LIMIT = 80;
 
-// What sanitizeFileName() does before trimming and cutting: unsafe characters become "-", bidi
+// File names: unsafe characters become "-", bidi
 // controls go, runs of white space become one space.
 function cleanFileNamePart(value) {
   return String(value)
@@ -1840,13 +1627,8 @@ function cleanFileNamePart(value) {
     .replace(/\s+/g, " ");
 }
 
-function sanitizeFileName(value) {
-  return cleanFileNamePart(value || "data-report").trim().slice(0, FILE_NAME_LIMIT) || "data-report";
-}
-
 // The original name and the labels joined by "_", for the problem-row and cleaned files
-// (v3.2.0, R1). A name that fits in FILE_NAME_LIMIT is exactly sanitizeFileName() over the whole,
-// as before. A longer one is cut in the parts marked { cut: true } (the original name, the
+// (v3.2.0, R1). A name that fits in FILE_NAME_LIMIT is only cleaned and trimmed. A longer one is cut in the parts marked { cut: true } (the original name, the
 // user's column and writing), the longest first, one character at a time; the labels (问题行,
 // the category word, 整理好的表, 改动清单) are never cut.
 function buildLabeledFileName(parts) {
@@ -1881,16 +1663,9 @@ function setProblemRowsExportStatus(message, tone = "") {
   writeOneOffMessage(dom.problemRowsExportStatus, "inline-status", message, tone);
 }
 
-// v4.1.0 ⑧: under 导出筛选后的行 on the filter page.
-function setFilterExportStatus(message, tone = "") {
-  if (!dom.filterExportStatus) return;
-  writeOneOffMessage(dom.filterExportStatus, "inline-status", message, tone);
-}
-
-// The data changed: what was exported before is said no more, on either page.
+// The data changed: what was exported before is said no more.
 function clearDataExportStatus() {
   setDataExportStatus("");
-  setFilterExportStatus("");
 }
 
 function setDataExportStatus(message, tone = "") {

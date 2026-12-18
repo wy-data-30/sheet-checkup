@@ -1,4 +1,4 @@
-// 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染。
+// 应用状态与界面：state 和 dom 映射、导入 / 不计入分析 / 字段配置的刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计和图表（含图表下的分类 / 趋势结论）的渲染。
 
 const state = {
   rows: [],
@@ -64,8 +64,6 @@ const state = {
   // ⑥: the column (position in state.fields) whose menu is open, or null; taken as the row's.
   dataColumnMenu: null,
   dataColumnMenuTaken: false,
-  filteredRows: null,
-  filterSourceRows: null,
   fields: [],
   profiles: [],
   numericStats: [],
@@ -76,10 +74,10 @@ const state = {
   // of each group, the kept one too); only imports replace it.
   duplicateRowGroups: [],
   // v3.4.0: buildCheckupSummary(), made on commit, rebuild (field configuration, placeholder
-  // confirmations) and after rows are left out or brought back; filters do not change it.
+  // confirmations) and after rows are left out or brought back.
   checkupSummary: null,
   // v3.4.0 commit 4: buildCheckupCardData() of checkupSummary, made with it (figures, rows and values;
-  // the words are written when drawn, so filters and language switches read no row).
+  // the words are written when drawn, so a language switch reads no row).
   checkupCards: null,
   // v3.4.0 commit 5: buildCheckupOtherData() (其他发现) and buildCheckupCheckedData() (查过的项目), made
   // with the checkup counts; figures only.
@@ -90,7 +88,7 @@ const state = {
   checkupHandled: null,
   checkupToast: null,
   // buildIdDuplicateSummary() of the original rows; imports and field
-  // configuration rebuild it, filters do not.
+  // configuration rebuild it.
   idDuplicates: [],
   // v3.4.0: field -> every row of its duplicate values, ascending (buildIdDuplicateSummary()'s
   // sixth argument), replaced with state.idDuplicates; the checkup's 编号重复 reads it.
@@ -100,25 +98,22 @@ const state = {
   idDuplicateKeep: new Map(),
   qualityLayer: null,
   qualityLayerCache: null,
-  // v3.4.1 (A3): profile -> the sorted numbers of the whole-file statistics (buildNumericStats()'s
-  // keepSorted); every commit and rebuild replaces it.
-  qualitySortedNumbers: new WeakMap(),
   // v3.4.1: profile -> { confirmedKeys, results } of previewPlaceholderConfirmation(); every
   // commit replaces it, a rebuilt profile is a new object and starts empty.
   placeholderPreviews: new WeakMap(),
   // Field -> placeholder keys confirmed as missing. Every commit replaces it with
-  // an empty object; filters never change it.
+  // an empty object.
   placeholderConfirmations: Object.create(null),
   // buildPlaceholderSummary() of the original rows; imports and field
-  // configuration rebuild it, filters do not.
+  // configuration rebuild it.
   placeholders: [],
   // buildNumericLookingSummary() of the profiles; imports, field configuration
-  // and placeholder confirmations rebuild it, filters do not.
+  // and placeholder confirmations rebuild it.
   numericLooking: [],
   // findTotalLabelRows() of the original rows; only imports replace it.
   totalLabelRows: [],
   // buildSuspectedTotalSummary() of the original rows; imports, field configuration and
-  // placeholder confirmations rebuild it, filters do not.
+  // placeholder confirmations rebuild it.
   suspectedTotals: [],
   // v3.3.0: the labelled rows the totals check ended with (checkSuspectedTotals()), without
   // the label groups that mostly do not add up; written with suspectedTotals, for "另有 N 行".
@@ -135,7 +130,7 @@ const state = {
   // only by commitTabularData() from an Excel import.
   sourceDateCells: new WeakMap(),
   // buildDateStyleSummary(), buildConstantFieldSummary() and buildLookAlikeSummary(); imports,
-  // field configuration and placeholder confirmations rebuild them, filters do not.
+  // field configuration and placeholder confirmations rebuild them.
   dateStyles: [],
   constantFields: [],
   lookAlikes: [],
@@ -154,7 +149,7 @@ const state = {
   // set only by commitTabularData(); read it through getSourceRowNumber().
   sourceRowNumbers: new WeakMap(),
   // v3.5.0: the 数据 module's page (1-based); renderDataArea() clamps it. An import goes back to
-  // page 1; filters, field configuration and rows left out keep it (the rows stay the same).
+  // page 1; field configuration and rows left out keep it (the rows stay the same).
   dataPage: 1,
   // File row → index into the rows of the 数据 module, made when 跳到第 N 行 is first used (not on
   // import) and forgotten with the import.
@@ -170,7 +165,7 @@ const state = {
   problemCategories: [],
   // The open problem-row viewer, or null: { category: { kind, field, key }, page,
   // list } with list from listProblemRows(), kept while it is open. Imports close it;
-  // field configuration and placeholder confirmations list it again; filters never.
+  // field configuration and placeholder confirmations list it again.
   problemView: null,
   // The 查看 button that opened the viewer, for the focus when it closes.
   problemViewOpener: null,
@@ -196,7 +191,6 @@ const state = {
   chartInsights: { category: "", trend: "" },
   // v3.2.0: the figures behind chartInsights.trend (computeTrendInsight()), or null.
   trendInsightData: null,
-  customAnalysis: null,
   // v3.0.0: the import's message { message, tone, hasNote, summary }, set by every commit and
   // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
   importStatus: null,
@@ -204,14 +198,7 @@ const state = {
   returnModule: null,
   // v3.0.0 F2: the field table's search and type filter (more than 20 fields). Applying the
   // field configuration keeps them; imports and resets clear them. Nothing is stored.
-  schemaFilter: { query: "", kind: "all" },
-  filters: {
-    category: null,
-    numeric: null,
-    date: null
-  },
-  categoryFilterOptions: [],
-  categoryFilterDraftValues: new Set()
+  schemaFilter: { query: "", kind: "all" }
 };
 
 const dom = {
@@ -241,7 +228,6 @@ const dom = {
   sidebarFieldsToggle: document.getElementById("sidebarFieldsToggle"),
   sidebarFieldCount: document.getElementById("sidebarFieldCount"),
   sidebarFieldList: document.getElementById("sidebarFieldList"),
-  sidebarFilterSummary: document.getElementById("sidebarFilterSummary"),
   sidebarHeaderRow: document.getElementById("sidebarHeaderRow"),
   sidebarHeaderValue: document.getElementById("sidebarHeaderValue"),
   sidebarPlaceholderRow: document.getElementById("sidebarPlaceholderRow"),
@@ -256,8 +242,6 @@ const dom = {
   leaveDialogCancel: document.getElementById("leaveDialogCancel"),
   globalFilterStatus: document.getElementById("globalFilterStatus"),
   globalFilterSummary: document.getElementById("globalFilterSummary"),
-  globalClearFilters: document.getElementById("globalClearFilters"),
-  overviewCards: document.getElementById("overviewCards"),
   checkupPanel: document.getElementById("checkupPanel"),
   checkupTotal: document.getElementById("checkupTotal"),
   checkupExportReport: document.getElementById("checkupExportReport"),
@@ -267,7 +251,6 @@ const dom = {
   checkupOverlap: document.getElementById("checkupOverlap"),
   checkupCards: document.getElementById("checkupCards"),
   checkupOpenStats: document.getElementById("checkupOpenStats"),
-  checkupOpenCharts: document.getElementById("checkupOpenCharts"),
   checkupChecked: document.getElementById("checkupChecked"),
   checkupCheckedList: document.getElementById("checkupCheckedList"),
   checkupOthers: document.getElementById("checkupOthers"),
@@ -376,27 +359,6 @@ const dom = {
   fieldConfigToolbar: document.getElementById("fieldConfigToolbar"),
   applyFieldConfig: document.getElementById("applyFieldConfig"),
   restoreAutoFieldTypes: document.getElementById("restoreAutoFieldTypes"),
-  categoryFilterField: document.getElementById("categoryFilterField"),
-  categoryFilterControls: document.getElementById("categoryFilterControls"),
-  categoryFilterSearch: document.getElementById("categoryFilterSearch"),
-  categoryFilterValues: document.getElementById("categoryFilterValues"),
-  categoryFilterEmpty: document.getElementById("categoryFilterEmpty"),
-  categoryFilterSelectionCount: document.getElementById("categoryFilterSelectionCount"),
-  selectAllCategoryValues: document.getElementById("selectAllCategoryValues"),
-  clearCategoryValues: document.getElementById("clearCategoryValues"),
-  numericFilterField: document.getElementById("numericFilterField"),
-  numericFilterMin: document.getElementById("numericFilterMin"),
-  numericFilterMax: document.getElementById("numericFilterMax"),
-  numericFilterRange: document.getElementById("numericFilterRange"),
-  dateFilterField: document.getElementById("dateFilterField"),
-  dateFilterStart: document.getElementById("dateFilterStart"),
-  dateFilterEnd: document.getElementById("dateFilterEnd"),
-  dateFilterRange: document.getElementById("dateFilterRange"),
-  filterOriginalCount: document.getElementById("filterOriginalCount"),
-  filterCurrentCount: document.getElementById("filterCurrentCount"),
-  filterExcludedCount: document.getElementById("filterExcludedCount"),
-  filterNotCountedItem: document.getElementById("filterNotCountedItem"),
-  filterNotCountedCount: document.getElementById("filterNotCountedCount"),
   qualityScopeNote: document.getElementById("qualityScopeNote"),
   qualityAside: document.getElementById("qualityAside"),
   qualityAsideExcluded: document.getElementById("qualityAsideExcluded"),
@@ -411,10 +373,6 @@ const dom = {
   suspectedTotalTitle: document.getElementById("suspectedTotalTitle"),
   statisticsContainsNote: document.getElementById("statisticsContainsNote"),
   chartsContainsNote: document.getElementById("chartsContainsNote"),
-  customContainsNote: document.getElementById("customContainsNote"),
-  filterMessage: document.getElementById("filterMessage"),
-  applyFilters: document.getElementById("applyFilters"),
-  clearAllFilters: document.getElementById("clearAllFilters"),
   qualitySection: document.getElementById("qualitySection"),
   qualitySummary: document.getElementById("qualitySummary"),
   parseWarningSummary: document.getElementById("parseWarningSummary"),
@@ -466,27 +424,6 @@ const dom = {
   numericChartTitle: document.getElementById("numericChartTitle"),
   categoryChartTitle: document.getElementById("categoryChartTitle"),
   dateChartTitle: document.getElementById("dateChartTitle"),
-  v2MetricField: document.getElementById("v2MetricField"),
-  v2GroupField: document.getElementById("v2GroupField"),
-  v2AggregateMethod: document.getElementById("v2AggregateMethod"),
-  v2DateField: document.getElementById("v2DateField"),
-  v2AnalyzeButton: document.getElementById("v2AnalyzeButton"),
-  v2FieldPrompt: document.getElementById("v2FieldPrompt"),
-  v2AnalysisResults: document.getElementById("v2AnalysisResults"),
-  v2SummaryCards: document.getElementById("v2SummaryCards"),
-  v2ResultSummary: document.getElementById("v2ResultSummary"),
-  v2PrimaryTable: document.getElementById("v2PrimaryTable"),
-  v2PrimaryTableTitle: document.getElementById("v2PrimaryTableTitle"),
-  v2TopGroupTitle: document.getElementById("v2TopGroupTitle"),
-  v2TrendTitle: document.getElementById("v2TrendTitle"),
-  v2SumTable: document.getElementById("v2SumTable"),
-  v2AvgTable: document.getElementById("v2AvgTable"),
-  v2TrendCard: document.getElementById("v2TrendCard"),
-  dataExportFilteredCount: document.getElementById("dataExportFilteredCount"),
-  dataExportFilteredBefore: document.getElementById("dataExportFilteredBefore"),
-  dataExportFilteredAfter: document.getElementById("dataExportFilteredAfter"),
-  dataExportExcludedNote: document.getElementById("dataExportExcludedNote"),
-  exportFilteredCsv: document.getElementById("exportFilteredCsv"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
   cleanedExportTitle: document.getElementById("cleanedExportTitle"),
   cleanedExportCount: document.getElementById("cleanedExportCount"),
@@ -509,7 +446,6 @@ const dom = {
   exportConfirmWarning: document.getElementById("exportConfirmWarning"),
   exportConfirmCancel: document.getElementById("exportConfirmCancel"),
   exportConfirmDownload: document.getElementById("exportConfirmDownload"),
-  filterExportStatus: document.getElementById("filterExportStatus"),
   dataExportStatus: document.getElementById("dataExportStatus"),
   exportHtmlReport: document.getElementById("exportHtmlReport"),
   reportExportStatus: document.getElementById("reportExportStatus"),
@@ -789,9 +725,8 @@ function setInterfaceLanguage(language) {
 }
 
 // v3.2.0 commit 11: everything the scripts wrote, written again in the current language from the
-// state, nothing computed again (契约 5 of the plan): the filters, the rows left out, the module,
-// the selects of the charts and the custom analysis, its result, the problem-row viewer's category
-// and page, the preview page and unapplied column drafts all stay. Order
+// state, nothing computed again (契约 5 of the plan): the rows left out, the module, the selects of
+// the charts, the problem-row viewer's category and page, the preview page and unapplied column drafts all stay. Order
 // as the refresh paths. Charts are destroyed and drawn again (契约 11).
 function rerenderForLanguage() {
   // The messages on screen now: a render below may clear one (opening the problem rows again
@@ -804,14 +739,13 @@ function rerenderForLanguage() {
   const chosen = saveChartSelections();
   const problemPage = state.problemView ? state.problemView.page : null;
 
-  renderOverview();
-  renderFilterCounts();
+  renderCheckup();
+  renderAnalysisScope();
   // v4.1.0 ③: an open 一起改 panel in the new language (its ticks and boxes kept in state).
   renderDataBatch();
   renderDataArea();
   renderSchema();
   renderSidebar();
-  rerenderFilterPanelForLanguage();
   renderQuality();
   // v3.5.0: the bar's words only (its categories were listed again just now); no place is taken again.
   if (state.dataJump) state.dataJump.notes = null;
@@ -824,36 +758,18 @@ function rerenderForLanguage() {
   }
   renderNumericStats();
   renderCategoryStats();
-  populateControls({ keepChartSelections: true, rowsWithData: getIncludedRows() });
+  populateControls({ keepChartSelections: true });
   restoreChartSelections(chosen);
   refreshCharts();
   renderCategoryInsight();
   state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
   setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
-  if (state.customAnalysis && !dom.v2AnalysisResults.classList.contains("hidden")) drawV2Analysis();
   updateExportButtons();
   // The messages the render functions above cleared or wrote over, back in the new language.
   messages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
 }
 
-// The filter panel's own texts: the first options of the three selects, the values' labels (the
-// empty one is “（空值）” / “(Blank)”) and their list; the drafts and the chosen fields stay.
-function rerenderFilterPanelForLanguage() {
-  // The first option is written again in the select's HTML (setSelectOptions() wrote it first),
-  // and the chosen field is put back (a new innerHTML resets it).
-  [[dom.categoryFilterField, FILTER_NONE_LABELS.category], [dom.numericFilterField, FILTER_NONE_LABELS.numeric], [dom.dateFilterField, FILTER_NONE_LABELS.date]].forEach(([select, label]) => {
-    const value = select.value;
-    select.innerHTML = String(select.innerHTML).replace(/^<option value="">[^<]*<\/option>/, () => `<option value="">${escapeHtml(Lpick(label))}</option>`);
-    select.value = value;
-  });
-  state.categoryFilterOptions.forEach((option) => {
-    if (!option.value) option.label = Lpick(BLANK_GROUP_LABEL);
-  });
-  renderCategoryFilterValues();
-}
-
-// v3.2.0 commit 11: texts of fixed elements written from the state or a past action (the filter
-// ranges, the category filter's hint), kept as functions so a switch writes them again.
+// v3.2.0 commit 11: texts of fixed elements written from the state or a past action, kept as functions so a switch writes them again.
 const languageTexts = new Map();
 
 function writeLanguageText(element, text) {
@@ -1183,7 +1099,7 @@ function toggleSidebarFields() {
 }
 
 // The format-consistency summaries: on import, field configuration and placeholder
-// confirmations, never on a filter.
+// confirmations.
 function refreshFormatConsistency() {
   state.dateStyles = buildDateStyleSummary(state.rows, state.profiles, (row) => state.sourceDateCells.get(row), getSourceRowNumber, state.formatScans);
   state.constantFields = buildConstantFieldSummary(state.profiles);
@@ -1235,8 +1151,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.lastExclusion = null;
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
-  state.filteredRows = rows.slice();
-  state.filterSourceRows = state.rows;
   state.fields = fields;
   state.parseWarnings = parseWarnings;
   state.pendingExcel = null;
@@ -1246,10 +1160,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.analysisCompletedAt = new Date();
   state.chartInsights = { category: "", trend: "" };
   state.trendInsightData = null;
-  state.customAnalysis = null;
-  state.filters = createEmptyFilterConfig();
-  state.categoryFilterOptions = [];
-  state.categoryFilterDraftValues = new Set();
   state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
@@ -1299,12 +1209,11 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
   refreshFormatConsistency();
   state.totalMissing = sumCountedMissing(state.profiles);
-  // No filter yet: the analysis rows are the original rows, so one calculation serves both.
+  // Nothing is left out yet: the counted rows are the original rows, so one calculation serves both.
   // The two share one array; nothing may modify it in place.
-  state.qualitySortedNumbers = new WeakMap();
-  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
+  state.qualityNumericStats = buildNumericStats(state.rows);
   state.numericStats = state.qualityNumericStats;
-  state.categoryStats = buildCategoryStats(state.filteredRows);
+  state.categoryStats = buildCategoryStats(state.rows);
   refreshCheckupSummary();
 
   const sourceDisplayName = sheetName ? `${sourceName} · ${sheetName}` : sourceName;
@@ -1331,20 +1240,19 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   showImportStatus(state.importStatus);
   state.returnModule = null;
 
-  renderOverview();
+  renderCheckup();
   // v4.1.0 ⑥: the table is a new one; a panel open on the old one goes (its state went with it).
   renderDataBatch();
   renderDataArea();
   renderSchema();
   renderSidebar();
-  initializeFilterControls();
+  renderAnalysisScope();
   renderQuality();
   renderNumericStats();
   renderCategoryStats();
   populateControls();
   refreshCharts();
   renderChartInsights();
-  resetV2AnalysisState();
   updateExportButtons();
   showResultsWorkspace();
 }
@@ -1369,38 +1277,8 @@ function getSourceRowNumber(row) {
   return state.sourceRowNumbers.get(row) ?? null;
 }
 
-function renderOverview() {
-  const analysisRows = getAnalysisRows();
-  const activeProfiles = getActiveProfiles();
-  const numericCount = getProfilesByType("numeric").length;
-  const categoryCount = getProfilesByType("category").length;
-  const activeKeys = activeProfiles.map((profile) => getConfirmedPlaceholderKeys(profile.field));
-  const activeMissing = analysisRows.reduce((total, row) => (
-    total + activeProfiles.filter((profile, index) => isMissingOrConfirmed(row[profile.field], activeKeys[index])).length
-  ), 0);
-  // v3.1.0: rows left out narrow the analysis too.
-  const narrowed = analysisRows.length !== state.rows.length;
-  const rowValue = narrowed
-    ? `${formatInteger(state.rows.length)} → ${formatInteger(analysisRows.length)}`
-    : state.rows.length;
-  const cards = [
-    [narrowed ? L("总记录 → 当前分析", "All rows → In analysis") : L("总记录数", "Total rows"), rowValue],
-    [L("字段数", "Columns"), state.fields.length],
-    [L("数值字段数", "Number columns"), numericCount],
-    [L("分类字段数", "Text columns"), categoryCount],
-    [L("空值概览", "Blanks"), activeMissing]
-  ];
-
-  // v3.0.0: one line of text, same labels and numbers as the old cards. v3.4.0: hidden under the
-  // checkup (index.html), still written; the next version removes it.
-  dom.overviewCards.innerHTML = `<p class="metric-line">${cards.map(([label, value]) => (
-    `<span class="metric-item"><span class="metric-label">${escapeHtml(label)}</span> <strong class="metric-value">${typeof value === "number" ? formatInteger(value) : escapeHtml(value)}</strong></span>`
-  )).join("")}</p>`;
-  renderCheckup();
-}
-
 // v3.4.0: the checkup's big number, its bar and the legend, drawn from state.checkupSummary (made on
-// commit, rebuild and rows left out; a filter only draws it again). The bar has one segment per kind
+// commit, rebuild and rows left out). The bar has one segment per kind
 // of the rows of that kind alone, one for the rows of two or more kinds, then the rows with no
 // problem; each at least 6 px wide (style.css), so widths follow the rows only roughly.
 function renderCheckup() {
@@ -1560,7 +1438,7 @@ function checkupKeysInRowOrder(cells, runs) {
 
 // What each card shows, made with the checkup counts (refreshCheckupSummary(): commit, rebuild,
 // rows left out or brought back, placeholders treated as blank or not) and kept in
-// state.checkupCards: only figures, file rows and cell values, no sentence, so a filter or a language
+// state.checkupCards: only figures, file rows and cell values, no sentence, so a language
 // switch only writes the words again (buildCheckupCards()). samples: [{ line, value, form }], form
 // "text" (as is), "visible" (formatVisibleText() when written) or "columns" (value is a count).
 // v3.5.0: places, one per sample: { index, field } (field null for a whole row) where the sample's row
@@ -1820,7 +1698,7 @@ const CHECKUP_FINDING_LINE_LIMIT = 5;
 
 // 其他发现: what the quality page found on every row that the checkup does not count, in the order
 // of F1; only figures, file rows and values (the words are written when drawn). Made with the
-// checkup counts (refreshCheckupSummary()), so a filter or a language switch reads no row. It scans
+// checkup counts (refreshCheckupSummary()), so a language switch reads no row. It scans
 // no column: the ID rows come with state.idDuplicates and the outlier rows are kept per profile
 // (checkupOutlierRows()). v3.4.1: the findings count the rows in analysis (the quality layer), so the
 // rows left out are in none of them and no finding says they are left out (v3.4.0's half sentence, C3).
@@ -1955,7 +1833,6 @@ function renderCheckupChecked(summary) {
   const data = summary && !summary.rowCount ? state.checkupChecked : null;
   dom.checkupChecked.classList.toggle("hidden", !data);
   dom.checkupOpenStats.classList.toggle("hidden", !data);
-  dom.checkupOpenCharts.classList.toggle("hidden", !data);
   dom.checkupCheckedList.innerHTML = data ? formatCheckupCheckedItems(data).map(([title, note]) => (
     `<li class="checkup-checked-item"><span class="checkup-check" aria-hidden="true"></span><b>${escapeHtml(title)}</b><span class="checkup-checked-note">${escapeHtml(note)}</span></li>`
   )).join("") : "";
@@ -1991,7 +1868,7 @@ function getExcludedRowsOf(kind) {
 
 // 已处理: the rows left out (per kind) and the cells treated as blank (every confirmed spelling: their
 // cells come from the kept placeholder scans, one field and key after another), or null when nothing
-// is. Made with the checkup counts, so a filter or a language switch reads no row.
+// is. Made with the checkup counts, so a language switch reads no row.
 function buildCheckupHandledData() {
   const data = { suspectedTotal: null, duplicateRows: null, placeholder: null };
   ["suspectedTotal", "duplicateRows"].forEach((kind) => {
@@ -2226,7 +2103,7 @@ function findConcentratedCategory(categoryStats) {
 // nothing to say (no field, no rows). The field is looked up in state.categoryStats, which
 // is built from the current analysis rows.
 function buildCategoryInsight(field) {
-  if (!field || !getAnalysisRows().length) return "";
+  if (!field || !getIncludedRows().length) return "";
   const item = state.categoryStats.find((entry) => entry.field === field);
   if (!item) return "";
   if (isConcentratedCategory(item)) {
@@ -2246,7 +2123,7 @@ function renderTrendInsight() {
   const field = dom.dateChartField.value;
   // v3.2.0: the figures are kept until the next refresh; a language switch only writes the
   // sentence again (formatTrendInsight()).
-  state.trendInsightData = field && getAnalysisRows().length ? computeTrendInsight(field) : null;
+  state.trendInsightData = field && getIncludedRows().length ? computeTrendInsight(field) : null;
   state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
   setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
 }
@@ -2317,8 +2194,8 @@ function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
 }
 
 // ---- v3.5.0: the 数据 module (口径 A, B1–B5) ----
-// The rows the 数据 module shows: every row of the file, in file order, the rows left out too; no
-// filter. The one place it reads rows from (v4.0.0 will return the edited table here).
+// The rows the 数据 module shows: every row of the file, in file order, the rows left out too. The one
+// place it reads rows from (v4.0.0 will return the edited table here).
 function getDataAreaRows() {
   return getCurrentTable().rows;
 }
@@ -4746,7 +4623,6 @@ function ensureFieldConfigurationApplied(actionLabel) {
 
 // What ensureFieldConfigurationApplied() refused, in both languages.
 const DRAFT_ACTION_PLACEHOLDERS = Lp("处理像是空值的写法", "handle values that may mean blank");
-const DRAFT_ACTION_FILTERS = Lp("应用筛选", "apply the filters");
 
 function setPlaceholderMessage(message, tone = "") {
   writeOneOffMessage(dom.placeholderMessage, "placeholder-message", message, tone);
@@ -4914,17 +4790,9 @@ function rebuildConfirmedFieldProfile(field) {
   state.fieldTypeDrafts[field] = profile.typeKey;
 }
 
-function createEmptyFilterConfig() {
-  return {
-    category: null,
-    numeric: null,
-    date: null
-  };
-}
-
-// v3.1.0: three layers. state.rows (every row of the file) -> getIncludedRows() (the rows
-// counted in the analysis) -> getAnalysisRows() (the filtered rows). Filters start from the
-// counted rows. Rows left out of another data set never count (exclusionSourceRows).
+// The rows counted in the analysis (contract 2): state.baseRows (as imported) -> state.rows (the
+// checked table) -> getIncludedRows(). Rows left out of another data set never count
+// (exclusionSourceRows).
 function getIncludedRows() {
   return state.exclusionSourceRows === state.rows && Array.isArray(state.includedRows)
     ? state.includedRows
@@ -4954,343 +4822,22 @@ function rebuildIncludedRows() {
   state.includedRows = excluded.size ? state.rows.filter((row, index) => !excluded.has(index)) : state.rows;
 }
 
-// A filter result counts only while it was made from the current counted rows.
-function getAnalysisRows() {
-  const included = getIncludedRows();
-  return state.filterSourceRows === included && Array.isArray(state.filteredRows)
-    ? state.filteredRows
-    : included;
-}
-
-function hasActiveFilters(filters = state.filters) {
-  return Boolean(filters?.category || filters?.numeric || filters?.date);
-}
-
-function resetFilterState() {
-  state.filteredRows = getIncludedRows().slice();
-  state.filterSourceRows = getIncludedRows();
-  state.filters = createEmptyFilterConfig();
-  state.categoryFilterOptions = [];
-  state.categoryFilterDraftValues = new Set();
-}
-
-// The first option of the three filter selects (v3.2.0 commit 11: also written on a switch).
-const FILTER_NONE_LABELS = Object.freeze({
-  category: Lp("不筛选分类字段", "Don’t filter by text"),
-  numeric: Lp("不筛选数值字段", "Don’t filter by number"),
-  date: Lp("不筛选日期字段", "Don’t filter by date")
-});
-
-// The columns each filter select offers: the text columns, and the number and date columns with data in
-// the counted rows.
-function listFilterFieldChoices() {
-  return {
-    category: getProfilesByType("category").map((profile) => profile.field),
-    numeric: getProfilesByType("numeric")
-      .filter((profile) => fieldHasNumericData(profile.field, getIncludedRows()))
-      .map((profile) => profile.field),
-    date: getProfilesByType("date")
-      .filter((profile) => fieldHasDateData(profile.field, getIncludedRows()))
-      .map((profile) => profile.field)
-  };
-}
-
-// The three filter selects with these choices (their values are the callers').
-function writeFilterFieldSelects({ category: categoryFields, numeric: numericFields, date: dateFields }) {
-  setSelectOptions(dom.categoryFilterField, categoryFields, Lpick(FILTER_NONE_LABELS.category), true);
-  setSelectOptions(dom.numericFilterField, numericFields, Lpick(FILTER_NONE_LABELS.numeric), true);
-  setSelectOptions(dom.dateFilterField, dateFields, Lpick(FILTER_NONE_LABELS.date), true);
-  dom.categoryFilterField.disabled = categoryFields.length === 0;
-  dom.numericFilterField.disabled = numericFields.length === 0;
-  dom.dateFilterField.disabled = dateFields.length === 0;
-}
-
-function initializeFilterControls() {
-  writeFilterFieldSelects(listFilterFieldChoices());
-  dom.categoryFilterField.value = "";
-  dom.numericFilterField.value = "";
-  dom.dateFilterField.value = "";
-  updateCategoryFilterField();
-  updateNumericFilterField();
-  updateDateFilterField();
-  renderFilterCounts();
-  const included = getIncludedRows().length;
-  const excluded = countExcludedRows();
-  const deleted = countDeletedRows();
-  setFilterMessage(() => formatNoFilterMessage(included, excluded, deleted), "");
-}
-
-function getCategoryFilterOptions(field) {
-  if (!field) return [];
-  // Confirmed placeholders join the empty value, as in filterRowsByConfig().
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
-  const counts = new Map();
-  getIncludedRows().forEach((row) => {
-    const value = analysisValue(row[field], confirmedKeys);
-    counts.set(value, (counts.get(value) || 0) + 1);
-  });
-  return Array.from(counts.entries())
-    .map(([value, count]) => ({
-      value,
-      count,
-      label: value || Lpick(BLANK_GROUP_LABEL)
-    }))
-    // v3.2.0 (R3): the order is the Chinese one in both languages (the empty group sorts as
-    // BLANK_GROUP_KEY, （空值）); only the label shown follows the language.
-    .sort((a, b) => (a.value || BLANK_GROUP_KEY).localeCompare(b.value || BLANK_GROUP_KEY, "zh-CN", { numeric: true }));
-}
-
-function updateCategoryFilterField() {
-  const field = dom.categoryFilterField.value;
-  dom.categoryFilterSearch.value = "";
-  state.categoryFilterOptions = getCategoryFilterOptions(field);
-  state.categoryFilterDraftValues = new Set(
-    state.categoryFilterOptions.map((option) => option.value)
-  );
-  dom.categoryFilterControls.classList.toggle("hidden", !field);
-  dom.categoryFilterEmpty.classList.toggle("hidden", Boolean(field));
-  writeLanguageText(dom.categoryFilterEmpty, () => dom.categoryFilterField.disabled
-    ? L("没有可用的分类字段。", "No text columns available.")
-    : L("请选择分类字段。", "Choose a text column."));
-  renderCategoryFilterValues();
-}
-
-function renderCategoryFilterValues() {
-  const query = dom.categoryFilterSearch.value.trim().toLocaleLowerCase("zh-CN");
-  const visibleOptions = state.categoryFilterOptions.filter((option) => (
-    !query || option.label.toLocaleLowerCase("zh-CN").includes(query)
-  ));
-  const selectedCount = state.categoryFilterDraftValues.size;
-  dom.categoryFilterSelectionCount.textContent = dom.categoryFilterField.value
-    ? formatFilterSelectionCount(selectedCount)
-    : L("未选择字段", "No column chosen");
-
-  if (!visibleOptions.length) {
-    dom.categoryFilterValues.innerHTML = `<p class="filter-value-empty">${L("没有匹配的类别。", "No matching values.")}</p>`;
-    return;
-  }
-
-  dom.categoryFilterValues.innerHTML = visibleOptions.map((option) => {
-    const index = state.categoryFilterOptions.indexOf(option);
-    return `
-      <label class="filter-value-option">
-        <input type="checkbox" data-category-filter-index="${index}"${state.categoryFilterDraftValues.has(option.value) ? " checked" : ""}>
-        <span class="value-label" title="${escapeHtml(option.label)}">${escapeHtml(option.label)}</span>
-        <span class="value-count">${formatInteger(option.count)}</span>
-      </label>
-    `;
-  }).join("");
-}
-
-// "已选 3 / 6" under the category values.
-function formatFilterSelectionCount(selectedCount) {
-  const total = formatInteger(state.categoryFilterOptions.length);
-  return L(`已选 ${formatInteger(selectedCount)} / ${total}`, `${formatInteger(selectedCount)} / ${total} selected`);
-}
-
-// The range hint of a number or date filter, or what to do without one.
-function formatFilterRange(from, to) {
-  return L(`${from} 至 ${to}`, `${from} to ${to}`);
-}
-
-function formatFilterRangeEmpty(disabled) {
-  return disabled ? L("没有可用字段", "No columns available") : L("请选择字段", "Choose a column");
-}
-
-function updateCategoryFilterDraftSelection(event) {
-  const checkbox = event.target.closest("input[data-category-filter-index]");
-  if (!checkbox) return;
-  const option = state.categoryFilterOptions[Number(checkbox.dataset.categoryFilterIndex)];
-  if (!option) return;
-  if (checkbox.checked) state.categoryFilterDraftValues.add(option.value);
-  else state.categoryFilterDraftValues.delete(option.value);
-  dom.categoryFilterSelectionCount.textContent = formatFilterSelectionCount(state.categoryFilterDraftValues.size);
-}
-
-function setAllCategoryFilterValues(selected) {
-  state.categoryFilterDraftValues = selected
-    ? new Set(state.categoryFilterOptions.map((option) => option.value))
-    : new Set();
-  renderCategoryFilterValues();
-}
-
-function updateNumericFilterField() {
-  const field = dom.numericFilterField.value;
-  const values = field ? getNumericValues(field, getIncludedRows()) : [];
-  const enabled = values.length > 0;
-  dom.numericFilterMin.disabled = !enabled;
-  dom.numericFilterMax.disabled = !enabled;
-  if (!enabled) {
-    dom.numericFilterMin.value = "";
-    dom.numericFilterMax.value = "";
-    writeLanguageText(dom.numericFilterRange, () => formatFilterRangeEmpty(dom.numericFilterField.disabled));
-    return;
-  }
-  const { min, max } = numericExtents(values);
-  dom.numericFilterMin.value = String(min);
-  dom.numericFilterMax.value = String(max);
-  writeLanguageText(dom.numericFilterRange, () => formatFilterRange(formatFieldNumber(field, min), formatFieldNumber(field, max)));
-}
-
-function updateDateFilterField() {
-  const field = dom.dateFilterField.value;
-  const dates = field
-    ? getIncludedRows().map((row) => parseFieldDate(field, row[field])).filter(Boolean).sort((a, b) => a - b)
-    : [];
-  const enabled = dates.length > 0;
-  dom.dateFilterStart.disabled = !enabled;
-  dom.dateFilterEnd.disabled = !enabled;
-  if (!enabled) {
-    dom.dateFilterStart.value = "";
-    dom.dateFilterEnd.value = "";
-    writeLanguageText(dom.dateFilterRange, () => formatFilterRangeEmpty(dom.dateFilterField.disabled));
-    return;
-  }
-  const start = dates[0].toISOString().slice(0, 10);
-  const end = dates[dates.length - 1].toISOString().slice(0, 10);
-  dom.dateFilterStart.value = start;
-  dom.dateFilterEnd.value = end;
-  writeLanguageText(dom.dateFilterRange, () => formatFilterRange(start, end));
-}
-
-function readFilterConfig() {
-  const filters = createEmptyFilterConfig();
-  const categoryField = dom.categoryFilterField.value;
-  if (categoryField) {
-    filters.category = {
-      field: categoryField,
-      values: Array.from(state.categoryFilterDraftValues)
-    };
-  }
-
-  const numericField = dom.numericFilterField.value;
-  if (numericField) {
-    if (dom.numericFilterMin.value === "" || dom.numericFilterMax.value === "") {
-      return { error: Lp("请填写数值筛选的最小值和最大值。", "Fill in the minimum and maximum of the number filter."), filters };
-    }
-    const min = Number(dom.numericFilterMin.value);
-    const max = Number(dom.numericFilterMax.value);
-    if (!Number.isFinite(min) || !Number.isFinite(max)) {
-      return { error: Lp("数值筛选范围必须是有效数字。", "The number filter range must be valid numbers."), filters };
-    }
-    if (min > max) {
-      return { error: Lp("数值筛选的最小值不能大于最大值。", "The minimum of the number filter cannot be greater than the maximum."), filters };
-    }
-    filters.numeric = { field: numericField, min, max };
-  }
-
-  const dateField = dom.dateFilterField.value;
-  if (dateField) {
-    const start = dom.dateFilterStart.value;
-    const end = dom.dateFilterEnd.value;
-    if (!start || !end) {
-      return { error: Lp("请填写日期筛选的开始日期和结束日期。", "Fill in the start and end dates of the date filter."), filters };
-    }
-    if (start > end) {
-      return { error: Lp("日期筛选的开始日期不能晚于结束日期。", "The start date of the date filter cannot be after the end date."), filters };
-    }
-    filters.date = { field: dateField, start, end };
-  }
-
-  return { error: "", filters };
-}
-
-function filterRowsByConfig(rows, filters) {
-  const categoryValues = filters.category ? new Set(filters.category.values) : null;
-  const categoryKeys = filters.category ? getConfirmedPlaceholderKeys(filters.category.field) : [];
-  const startTime = filters.date ? Date.parse(`${filters.date.start}T00:00:00Z`) : null;
-  const endTime = filters.date ? Date.parse(`${filters.date.end}T23:59:59.999Z`) : null;
-  // The same parser as getNumericValues(), which sets the range in the filter panel.
-  const parseNumber = filters.numeric ? getFieldNumberParser(filters.numeric.field) : null;
-
-  return rows.filter((row) => {
-    if (filters.category) {
-      const value = analysisValue(row[filters.category.field], categoryKeys);
-      if (!categoryValues.has(value)) return false;
-    }
-    if (filters.numeric) {
-      const value = parseNumber(row[filters.numeric.field]);
-      if (value === null || value < filters.numeric.min || value > filters.numeric.max) return false;
-    }
-    if (filters.date) {
-      const value = parseFieldDate(filters.date.field, row[filters.date.field]);
-      if (!value || value.getTime() < startTime || value.getTime() > endTime) return false;
-    }
-    return true;
-  });
-}
-
-function applyFilters() {
-  if (!recheckBeforeAction()) return;
-  if (!state.rows.length) return;
-  if (!ensureFieldConfigurationApplied(DRAFT_ACTION_FILTERS)) {
-    setFilterMessage(() => L("字段配置有未应用的修改，请先应用字段配置。", "Column settings have changes that are not applied; apply them first."), "warning");
-    return;
-  }
-  const { error, filters } = readFilterConfig();
-  if (error) {
-    setFilterMessage(() => Lpick(error), "warning");
-    return;
-  }
-
-  state.filters = filters;
-  state.filteredRows = filterRowsByConfig(getIncludedRows(), filters);
-  state.filterSourceRows = getIncludedRows();
-  refreshFilteredAnalysis();
-
-  const activeCount = [filters.category, filters.numeric, filters.date].filter(Boolean).length;
-  const filteredOutCount = getIncludedRows().length - state.filteredRows.length;
-  if (!activeCount) {
-    const included = getIncludedRows().length;
-    const excluded = countExcludedRows();
-    const deleted = countDeletedRows();
-    setFilterMessage(() => L(`未选择筛选字段，当前分析继续使用${formatAllIncludedRows(included, excluded, deleted)}。`, `No filter column chosen; the analysis still uses ${formatAllIncludedRows(included, excluded, deleted)}.`), "");
-  } else {
-    const keptCount = state.filteredRows.length;
-    setFilterMessage(() => formatFiltersApplied(activeCount, keptCount, filteredOutCount), keptCount ? "success" : "warning");
-  }
-}
-
-function clearAllFilters() {
-  if (!state.rows.length) return;
-  resetFilterState();
-  initializeFilterControls();
-  refreshFilteredAnalysis();
-  const included = getIncludedRows().length;
-  const excluded = countExcludedRows();
-  const deleted = countDeletedRows();
-  setFilterMessage(() => L(`已清除全部筛选，当前分析恢复使用${formatAllIncludedRows(included, excluded, deleted)}。`, `All filters cleared; the analysis uses ${formatAllIncludedRows(included, excluded, deleted)} again.`), "success");
-}
-
-function renderFilterCounts() {
-  const currentCount = getAnalysisRows().length;
-  dom.filterOriginalCount.textContent = formatInteger(state.rows.length);
-  dom.filterCurrentCount.textContent = formatInteger(currentCount);
-  dom.filterExcludedCount.textContent = formatInteger(Math.max(0, getIncludedRows().length - currentCount));
-  const excludedCount = countExcludedRows();
-  dom.filterNotCountedItem.classList.toggle("hidden", excludedCount === 0);
-  dom.filterNotCountedCount.textContent = formatInteger(excludedCount);
-  updateGlobalFilterStatus();
+// The scope line of the checkup, statistics and charts, then the bars saying what the analysis contains.
+function renderAnalysisScope() {
+  updateAnalysisScope();
   renderAnalysisContainsNotes();
 }
 
-// v3.1.0: the rows of the current analysis (the filtered rows) that are still suspected totals,
-// and, with a clean ID column, still extra repeated rows. Without filters or left-out rows the
-// repeated rows are state.duplicateRows, so an import builds no list; otherwise the list is
-// made once and kept until the next import (listRepeatedRowIndexes()).
+// v3.1.0: the rows in analysis that are still suspected totals and, with a clean ID column, still
+// extra repeated rows. Without left-out rows the repeated rows are state.duplicateRows, so an import
+// builds no list; otherwise the list is made once and kept (listRepeatedRowIndexes()).
 function countAnalysisContains() {
   const excluded = getExcludedIndexSet();
-  const filtered = hasActiveFilters();
-  let analysisRows = null;
-  const stillCounted = (indexes) => {
-    if (!filtered) return indexes.filter((index) => !excluded.has(index)).length;
-    analysisRows = analysisRows || new Set(getAnalysisRows());
-    return indexes.filter((index) => analysisRows.has(state.rows[index])).length;
-  };
+  const stillCounted = (indexes) => indexes.filter((index) => !excluded.has(index)).length;
   const totals = state.suspectedTotals.length ? stillCounted(state.suspectedTotals.map((item) => item.index)) : 0;
   let duplicates = 0;
   if (state.duplicateRows && hasCleanIdField()) {
-    duplicates = !filtered && !excluded.size ? state.duplicateRows : stillCounted(listRepeatedRowIndexes());
+    duplicates = excluded.size ? stillCounted(listRepeatedRowIndexes()) : state.duplicateRows;
   }
   return { totals, duplicates };
 }
@@ -5301,7 +4848,7 @@ function renderAnalysisContainsNotes() {
   const html = text
     ? `${escapeHtml(text)} <button type="button" class="text-button" data-quality-target="${totals ? "suspectedTotal" : "duplicateRows"}" aria-label="${escapeHtml(formatGoToQualityAriaLabel(totals, duplicates))}">${Lpick(GO_TO_QUALITY_LABEL)}</button>`
     : "";
-  [dom.statisticsContainsNote, dom.chartsContainsNote, dom.customContainsNote].forEach((element) => {
+  [dom.statisticsContainsNote, dom.chartsContainsNote].forEach((element) => {
     element.innerHTML = html;
     element.classList.toggle("hidden", !text);
   });
@@ -5320,56 +4867,39 @@ function handleAnalysisNoteClick(event) {
   target?.focus?.({ preventScroll: true });
 }
 
-function updateGlobalFilterStatus() {
+// 当前分析范围 on the checkup (only while rows are left out or deleted), the statistics and the charts.
+function updateAnalysisScope() {
   if (!dom.globalFilterSummary) return;
-  const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
-  dom.globalFilterSummary.textContent = formatAnalysisScope(activeCount, getAnalysisRows().length, getIncludedRows().length, countExcludedRows(), countDeletedRows());
-  dom.globalFilterStatus.classList.toggle("active", activeCount > 0);
-  // v3.4.0: on the checkup only while a filter applies or rows are left out (⑨: or deleted).
-  dom.globalFilterStatus.classList.toggle("hidden", activeCount === 0 && countExcludedRows() === 0 && countDeletedRows() === 0);
-  dom.globalClearFilters.classList.toggle("hidden", activeCount === 0);
-  // v3.0.0: the same sentence by the statistics, chart and custom-analysis titles (their
-  // elements carry no id) and in the sidebar.
-  const summary = dom.globalFilterSummary.textContent;
-  document.querySelectorAll(".filter-scope").forEach((scope) => scope.classList.toggle("active", activeCount > 0));
+  const excluded = countExcludedRows();
+  const deleted = countDeletedRows();
+  const summary = formatAnalysisScope(getIncludedRows().length, excluded, deleted);
+  dom.globalFilterSummary.textContent = summary;
+  dom.globalFilterStatus.classList.toggle("hidden", excluded === 0 && deleted === 0);
   document.querySelectorAll(".filter-scope-text").forEach((text) => { text.textContent = summary; });
-  document.querySelectorAll(".filter-scope-clear").forEach((button) => button.classList.toggle("hidden", activeCount === 0));
-  dom.sidebarFilterSummary.textContent = summary;
 }
 
-function setFilterMessage(message, tone = "") {
-  writeOneOffMessage(dom.filterMessage, "filter-message", message, tone);
-}
-
-function refreshFilteredAnalysis() {
-  const rerunV2Analysis = Boolean(
-    state.customAnalysis && !dom.v2AnalysisResults.classList.contains("hidden")
-  );
+// The statistics of the rows in analysis and what shows them: after rows are left out or brought back
+// (the fifth refresh path) and after a change of the data (the sixth).
+function refreshAnalysis() {
   clearDataExportStatus();
   state.analysisCompletedAt = null;
   updateExportButtons();
-  const analysisRows = getAnalysisRows();
-  // A filter only removes rows and keeps their order (filterRowsByConfig() is rows.filter()),
-  // so as many rows as the original means the same rows in the same order: the full
-  // statistics apply. They are then shared with state.qualityNumericStats; nothing may
-  // modify them in place.
-  // v3.4.1: no filter on the counted rows: the quality layer's statistics are these rows' (the
-  // same rows in the same order, as many as the layer counts).
+  const included = getIncludedRows();
+  // As many rows as the original means the same rows in the same order: the whole-file statistics
+  // apply, shared with state.qualityNumericStats; otherwise the quality layer's (the same rows).
+  // Nothing may modify them in place.
   const layer = getQualityLayer();
-  state.numericStats = analysisRows.length === state.rows.length
+  state.numericStats = included.length === state.rows.length
     ? state.qualityNumericStats
-    : layer && layer.numericStats && !layer.numericStatsPartial && analysisRows.length === layer.total ? layer.numericStats
-      : buildNumericStats(analysisRows);
-  state.categoryStats = buildCategoryStats(analysisRows);
-  // v3.5.0: the 数据 module shows the whole file, so a filter leaves it as it is.
-  renderOverview();
-  renderFilterCounts();
+    : layer && layer.numericStats && included.length === layer.total ? layer.numericStats
+      : buildNumericStats(included);
+  state.categoryStats = buildCategoryStats(included);
+  renderCheckup();
+  renderAnalysisScope();
   renderNumericStats();
   renderCategoryStats();
   refreshCharts();
   renderChartInsights();
-  if (rerunV2Analysis) renderV2Analysis();
-  else resetV2AnalysisState();
   state.analysisCompletedAt = new Date();
   updateExportButtons();
 }
@@ -5377,7 +4907,7 @@ function refreshFilteredAnalysis() {
 // v4.0.0 ②a: the quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
 // duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the
 // rows left out (setExclusions, called once the totals are known; the rebuild passes
-// intersectExcludedTotals, the edited table its own) and the format consistency. Returns what setExclusions returned. Draws nothing and leaves the filters.
+// intersectExcludedTotals, the edited table its own) and the format consistency. Returns what setExclusions returned. Draws nothing.
 function rebuildQualityFromProfiles(setExclusions) {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
@@ -5395,36 +4925,31 @@ function rebuildQualityFromProfiles(setExclusions) {
 
 // setMessage shows the outcome: the field configuration area by default, the
 // placeholder subsection for placeholder confirmations. fieldConfigMessage is a text or a
-// function called once everything is rebuilt. "已清除现有筛选条件。" only when a filter was
-// applied before (v3.1.0).
+// function called once everything is rebuilt.
 function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置已更新。", "Column settings updated."), setMessage = setFieldConfigMessage) {
-  const hadFilters = hasActiveFilters();
   const exclusionChanges = rebuildQualityFromProfiles(intersectExcludedTotals);
   // v4.0.0 (D2): a rebuild says its own sentences about the totals.
   state.excludedAgain = null;
   state.analysisCompletedAt = null;
   updateExportButtons();
-  resetFilterState();
   clearDataExportStatus();
-  // The filter was just reset, so the analysis rows are the counted rows: while nothing is left
-  // out they are the original rows and one calculation serves both, shared as in
-  // commitTabularData(); otherwise the analysis gets its own (v3.1.0).
-  state.qualitySortedNumbers = new WeakMap();
-  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
+  // While nothing is left out the counted rows are the original rows and one calculation serves both,
+  // shared as in commitTabularData(); otherwise the analysis gets its own (v3.1.0).
+  state.qualityNumericStats = buildNumericStats(state.rows);
   state.numericStats = getIncludedRows() === state.rows ? state.qualityNumericStats : buildNumericStats(getIncludedRows());
-  state.categoryStats = buildCategoryStats(getAnalysisRows());
-  // v3.4.1: after intersectExcludedTotals() and both statistics; with the filter just reset,
-  // state.numericStats are the counted rows' statistics.
+  state.categoryStats = buildCategoryStats(getIncludedRows());
+  // v3.4.1: after intersectExcludedTotals() and both statistics; state.numericStats are the counted
+  // rows' statistics.
   refreshQualityLayer(state.numericStats);
   refreshCheckupSummary();
-  renderOverview();
+  renderCheckup();
   // v3.5.0: the same rows as before the rebuild, so the 数据 module keeps its page; the places of its
   // bar are taken again.
   refreshDataJump();
   renderDataArea();
   renderSchema();
   renderSidebar();
-  initializeFilterControls();
+  renderAnalysisScope();
   renderQuality();
   renderDataJump();
   renderNumericStats();
@@ -5432,14 +4957,12 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   populateControls({ keepChartSelections: true });
   refreshCharts();
   renderChartInsights();
-  resetV2AnalysisState();
   // The message is built now, in both languages, now that everything is rebuilt: it compares
   // counts taken at this click, which later changes must not touch. A language switch only
   // picks the other text.
   const buildMessage = () => {
     const message = typeof fieldConfigMessage === "function" ? fieldConfigMessage() : fieldConfigMessage;
     const notes = [
-      hadFilters ? L("已清除现有筛选条件。", "The filters in use were cleared.") : "",
       formatExclusionRestored(exclusionChanges.restored),
       formatTotalsFlaggedAgain(exclusionChanges.flaggedAgain)
     ].filter(Boolean);
@@ -5485,8 +5008,8 @@ function listExclusionCandidates(kind) {
   return [];
 }
 
-// The fifth trigger ("不计入分析" / "撤销"): the filter path, never the rebuild. Records the rows
-// marked now; the filters and the custom analysis stay. Refused while drafts wait. Returns
+// The fifth trigger ("不计入分析" / "撤销"): refreshAnalysis(), never the rebuild. Records the rows
+// marked now. Refused while drafts wait. Returns
 // whether anything changed; state.lastExclusion says what for the messages. v3.4.0 R9: setMessage
 // (message, tone) writes the refusal; the quality page's section by default, the first screen's
 // toast when the checkup calls (as rebuildAnalysisFromProfiles() takes its setMessage).
@@ -5523,29 +5046,11 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
   return true;
 }
 
-// v4.0.0 ②a: the applied filters again over the counted rows, out of refreshAfterExclusion(); the
-// edited table (②b) calls it too. Returns the counted rows.
-function refilterIncludedRows() {
-  const included = getIncludedRows();
-  state.filteredRows = hasActiveFilters() ? filterRowsByConfig(included, state.filters) : included.slice();
-  state.filterSourceRows = included;
-  return included;
-}
-
-// The applied filters again from the new counted rows, the filter panel, then the analysis.
+// After rows were left out or brought back: the quality layer, the checkup, then the analysis.
 function refreshAfterExclusion() {
   refreshQualityLayer();
   refreshCheckupSummary();
-  const included = refilterIncludedRows();
-  refreshFilterPanelForIncludedRows();
-  refreshFilteredAnalysis();
-  const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
-  const keptCount = state.filteredRows.length;
-  const excludedCount = countExcludedRows();
-  const deletedCount = countDeletedRows();
-  setFilterMessage(() => (activeCount
-    ? formatFiltersApplied(activeCount, keptCount, included.length - keptCount)
-    : formatNoFilterMessage(included.length, excludedCount, deletedCount)), activeCount && !keptCount ? "warning" : "");
+  refreshAnalysis();
   // v3.4.1: the field table and the whole quality page follow the rows in analysis (no field draft
   // waits here: setRowExclusion() refuses then); an open viewer stays on its page.
   renderSchema();
@@ -5564,9 +5069,7 @@ function refreshAfterExclusion() {
 
 // v3.4.1: the quality layer of the counted rows, or null with nothing left out. numericStats: the
 // counted rows' statistics when the caller has them (the rebuild); otherwise built here once, and
-// refreshFilteredAnalysis() takes them over while no filter applies. With filters on (commit 3b,
-// A3) the analysis builds its own, so the quality page's come from the kept sorted numbers: only
-// the keys the quality page reads (numericStatsPartial), never taken over by the analysis.
+// refreshAnalysis() takes them over.
 function refreshQualityLayer(numericStats = null) {
   const excluded = getExcludedIndexSet();
   if (!excluded.size) {
@@ -5574,46 +5077,8 @@ function refreshQualityLayer(numericStats = null) {
     return;
   }
   const layer = buildQualityLayer(excluded);
-  const fromSorted = !numericStats && hasActiveFilters() ? buildQualityBoundsFromSorted(excluded) : null;
-  layer.numericStats = numericStats || fromSorted || buildNumericStats(getIncludedRows());
-  layer.numericStatsPartial = Boolean(fromSorted);
+  layer.numericStats = numericStats || buildNumericStats(getIncludedRows());
   state.qualityLayer = layer;
-}
-
-// The filter panel after the counted rows changed. The category options and the range hints
-// follow them. A field without an applied filter also takes the new range in its inputs; an
-// applied one keeps the user's numbers. Drafts of the category options stay where they still
-// exist (all of them when all were chosen).
-function refreshFilterPanelForIncludedRows() {
-  const field = dom.categoryFilterField.value;
-  if (field) {
-    const wasAll = state.categoryFilterDraftValues.size === state.categoryFilterOptions.length;
-    state.categoryFilterOptions = getCategoryFilterOptions(field);
-    const values = state.categoryFilterOptions.map((option) => option.value);
-    state.categoryFilterDraftValues = wasAll ? new Set(values) : new Set(values.filter((value) => state.categoryFilterDraftValues.has(value)));
-    renderCategoryFilterValues();
-  }
-  const numericField = dom.numericFilterField.value;
-  const numbers = numericField ? getNumericValues(numericField, getIncludedRows()) : [];
-  if (numbers.length) {
-    const { min, max } = numericExtents(numbers);
-    writeLanguageText(dom.numericFilterRange, () => formatFilterRange(formatFieldNumber(numericField, min), formatFieldNumber(numericField, max)));
-    if (state.filters.numeric?.field !== numericField) {
-      dom.numericFilterMin.value = String(min);
-      dom.numericFilterMax.value = String(max);
-    }
-  }
-  const dateField = dom.dateFilterField.value;
-  const dates = dateField ? getIncludedRows().map((row) => parseFieldDate(dateField, row[dateField])).filter(Boolean).sort((a, b) => a - b) : [];
-  if (dates.length) {
-    const start = dates[0].toISOString().slice(0, 10);
-    const end = dates[dates.length - 1].toISOString().slice(0, 10);
-    writeLanguageText(dom.dateFilterRange, () => formatFilterRange(start, end));
-    if (state.filters.date?.field !== dateField) {
-      dom.dateFilterStart.value = start;
-      dom.dateFilterEnd.value = end;
-    }
-  }
 }
 
 // Rebuild path (field configuration, placeholders): the left-out totals still suspected stay
@@ -6358,11 +5823,11 @@ function renderCategoryStats() {
 // concentrated). A field-configuration rebuild keeps the chosen trend metric while it is
 // still a numeric field with data, and the chosen category field while it is still a
 // category field.
-// v4.0.0 ②a: the selects of the three charts and of the custom analysis, kept over a redraw
+// v4.0.0 ②a: the selects of the three charts, kept over a redraw
 // (rerenderForLanguage(); the edited table in ②c). Put back only a value that is not empty and is still
 // one of the select's options; anything else stays as populateControls() left it (R25).
 function listChartSelects() {
-  return [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate, dom.v2MetricField, dom.v2GroupField, dom.v2AggregateMethod, dom.v2DateField];
+  return [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate];
 }
 
 function saveChartSelections() {
@@ -6382,10 +5847,9 @@ function selectHasOption(select, value) {
   return String(select.innerHTML || "").includes(`<option value="${escapeHtml(value)}">`);
 }
 
-// rowsWithData: the rows that tell whether a number or date column has data to offer. v4.0.0 (D7 乙): a
-// change of the data and a change of language pass the counted rows, so a filter never takes a column
-// away; the import and the rebuilds have no filter and pass none (the analysis rows).
-function populateControls({ keepChartSelections = false, rowsWithData = getAnalysisRows() } = {}) {
+// A number or date column is offered while the counted rows have data in it (v4.0.0, D7 乙).
+function populateControls({ keepChartSelections = false } = {}) {
+  const rowsWithData = getIncludedRows();
   const numericProfiles = getProfilesByType("numeric")
     .filter((profile) => fieldHasNumericData(profile.field, rowsWithData));
   const categoryProfiles = getProfilesByType("category");
@@ -6409,9 +5873,6 @@ function populateControls({ keepChartSelections = false, rowsWithData = getAnaly
     ? previousDateChartMetric
     : "";
   dom.dateChartAggregate.value = keepChartSelections && previousDateChartAggregate === "sum" ? "sum" : "avg";
-  setSelectOptions(dom.v2MetricField, numericProfiles.map((profile) => profile.field), L("请选择数值字段", "Choose a number column"));
-  setSelectOptions(dom.v2GroupField, categoryProfiles.map((profile) => profile.field), L("请选择分类字段", "Choose a text column"));
-  setSelectOptions(dom.v2DateField, dateProfiles.map((profile) => profile.field), L("不选择时间字段", "No date column"), true);
 }
 
 // v3.5.1: the charts are only created while the charts module shows. The refresh paths call this: with
@@ -6501,7 +5962,7 @@ function renderCategoryTopChart({ draw = true } = {}) {
   if (!field) return drawEmptyChart(canvas, L("没有可用的分类字段", "No text columns available"));
 
   const confirmedKeys = getConfirmedPlaceholderKeys(field);
-  if (!getAnalysisRows().some((row) => !isMissingOrConfirmed(row[field], confirmedKeys))) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
+  if (!getIncludedRows().some((row) => !isMissingOrConfirmed(row[field], confirmedKeys))) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
   if (!draw) return;
   const counts = Array.from(countValues(field).entries())
     .sort((a, b) => b[1] - a[1])
@@ -6577,224 +6038,6 @@ function getDateChartAggregateLabel(aggregate) {
 // The y-axis title: the same Chinese, the English with a capital (the words above are for sentences).
 function getDateChartAxisLabel(aggregate) {
   return L({ count: "记录数", avg: "平均值", sum: "求和" }[aggregate] || "记录数", { count: "Record count", avg: "Average", sum: "Sum" }[aggregate] || "Record count");
-}
-
-function resetV2AnalysisState() {
-  destroyChart("v2TopGroupChart");
-  destroyChart("v2SelectedTrendChart");
-  state.customAnalysis = null;
-  dom.v2AnalysisResults.classList.add("hidden");
-  writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => L("请选择指标字段、分组维度和聚合方式，再点击“生成自定义分析”。时间字段为可选。", "Choose a metric column, a column to group by and an aggregation, then click “Create breakdown”. A date column is optional."));
-}
-
-function renderV2Analysis() {
-  const metricField = dom.v2MetricField.value;
-  const groupField = dom.v2GroupField.value;
-  const aggregateMethod = dom.v2AggregateMethod.value;
-  const dateField = dom.v2DateField.value;
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-
-  destroyChart("v2TopGroupChart");
-  destroyChart("v2SelectedTrendChart");
-
-  const validationMessage = getV2ValidationMessage(metricField, groupField, dateField);
-  if (validationMessage) {
-    state.customAnalysis = null;
-    dom.v2AnalysisResults.classList.add("hidden");
-    writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => getV2ValidationMessage(metricField, groupField, dateField), "warning");
-    return;
-  }
-
-  const grouped = buildV2GroupedStats(metricField, groupField);
-  if (!grouped.length) {
-    state.customAnalysis = null;
-    dom.v2AnalysisResults.classList.add("hidden");
-    writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => L("所选字段没有可计算的有效记录，请重新选择字段后再分析。", "The chosen columns have no valid rows to compute; choose other columns and try again."), "warning");
-    return;
-  }
-
-  const metricInvalidCount = countInvalidNumericValues(metricField, getAnalysisRows());
-  state.customAnalysis = {
-    metricField,
-    groupField,
-    aggregateMethod,
-    dateField,
-    metricInvalidCount,
-    grouped: grouped.map((item) => ({ ...item })),
-    trend: dateField ? buildMetricDateTrend(dateField, metricField, aggregateMethod) : null
-  };
-  drawV2Analysis(grouped);
-}
-
-// v3.2.0 commit 11: the drawing part of renderV2Analysis(), from state.customAnalysis; a language
-// switch calls it alone (the groups are not computed again). grouped: the groups to draw.
-function drawV2Analysis(grouped = state.customAnalysis.grouped) {
-  const { metricField, groupField, aggregateMethod, dateField, metricInvalidCount } = state.customAnalysis;
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-  destroyChart("v2TopGroupChart");
-  destroyChart("v2SelectedTrendChart");
-  writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => (dateField
-    ? L(`已生成分组${getAggregateMethodLabel(aggregateMethod)}汇总和时间趋势。`, `Created the ${getAggregateMethodLabel(aggregateMethod)} by group and its trend over time.`)
-    : L(`已生成分组${getAggregateMethodLabel(aggregateMethod)}汇总；未选择时间字段，因此不生成时间趋势图。`, `Created the ${getAggregateMethodLabel(aggregateMethod)} by group; no date column was chosen, so there is no trend chart.`)));
-  dom.v2AnalysisResults.classList.remove("hidden");
-
-  renderV2SummaryCards(metricField, groupField, aggregateMethod, dateField, grouped);
-  renderV2AggregationTables(metricField, groupField, grouped);
-  renderV2PrimaryTable(metricField, groupField, grouped, aggregateMethod);
-  renderV2TopGroupChart(metricField, groupField, grouped, aggregateMethod);
-  const invalidMetricText = metricInvalidCount
-    ? L(
-      `指标字段「${metricField}」有 ${formatInteger(metricInvalidCount)} 个值认不出是数字，已从计算中排除。`,
-      ` ${enCount(metricInvalidCount, "value", "values")} of the metric column “${metricField}” ${metricInvalidCount === 1 ? "is" : "are"} not recognized as numbers and left out of the calculation.`
-    )
-    : "";
-  dom.v2ResultSummary.textContent = formatCustomAnalysisScope({
-    groupField, metricField, aggregateLabel, filtered: hasActiveFilters(), currentCount: getAnalysisRows().length,
-    includedCount: getIncludedRows().length, totalCount: state.rows.length, excludedCount: countExcludedRows(), deletedCount: countDeletedRows()
-  }) + invalidMetricText;
-
-  if (dateField) {
-    dom.v2TrendCard.classList.remove("hidden");
-    renderV2TrendChart(metricField, dateField, aggregateMethod);
-  } else {
-    dom.v2TrendCard.classList.add("hidden");
-  }
-}
-
-function getV2ValidationMessage(metricField, groupField, dateField) {
-  if (!state.rows.length) return L("请先上传或加载 CSV 数据。", "Upload or load a CSV file first.");
-  if (!getAnalysisRows().length) return L("当前筛选条件下没有可分析的记录，请调整或清除筛选条件。", "No rows to analyze under the current filters; change or clear the filters.");
-  if (!metricField) return L("请选择一个数值字段作为分析指标。", "Choose a number column as the metric.");
-  if (!groupField) return L("请选择一个分类字段作为分组维度。", "Choose a text column to group by.");
-  if (!getProfilesByType("numeric").some((profile) => profile.field === metricField)) {
-    return L("分析指标必须是系统识别出的数值字段。", "The metric must be a column read as numbers.");
-  }
-  if (!getProfilesByType("category").some((profile) => profile.field === groupField)) {
-    return L("分组维度必须是系统识别出的分类字段。", "The column to group by must be a column read as text.");
-  }
-  if (dateField && !getProfilesByType("date").some((profile) => profile.field === dateField)) {
-    return L("时间字段必须是系统识别出的日期字段，或保持不选择。", "The date column must be a column read as dates, or none.");
-  }
-  return "";
-}
-
-function renderV2SummaryCards(metricField, groupField, aggregateMethod, dateField, grouped) {
-  const validRecordCount = grouped.reduce((total, item) => total + item.count, 0);
-  const trendPointCount = dateField ? buildMetricDateTrend(dateField, metricField, aggregateMethod).labels.length : 0;
-  const cards = [
-    [L("分析指标", "Metric"), formatFieldLabel(metricField)],
-    [L("分组维度", "Group by"), groupField],
-    [L("聚合方式", "Aggregation"), getAggregateMethodLabel(aggregateMethod)],
-    [dateField ? L("时间点数量", "Time points") : L("有效记录数", "Valid rows"), dateField ? formatInteger(trendPointCount) : formatInteger(validRecordCount)]
-  ];
-
-  dom.v2SummaryCards.innerHTML = cards.map(([label, value]) => `
-    <div class="analysis-summary-card">
-      <div class="analysis-summary-label">${escapeHtml(label)}</div>
-      <div class="analysis-summary-value" title="${escapeHtml(value)}">${escapeHtml(value)}</div>
-    </div>
-  `).join("");
-}
-
-function renderV2AggregationTables(metricField, groupField, grouped) {
-  const bySum = [...grouped].sort((a, b) => compareNumbersDescending(a.sum, b.sum));
-  const byAvg = [...grouped].sort((a, b) => compareNumbersDescending(a.avg, b.avg));
-  dom.v2SumTable.innerHTML = buildV2AggregationTableHtml(groupField, metricField, bySum, "sum");
-  dom.v2AvgTable.innerHTML = buildV2AggregationTableHtml(groupField, metricField, byAvg, "avg");
-}
-
-function renderV2PrimaryTable(metricField, groupField, grouped, aggregateMethod) {
-  const sorted = [...grouped].sort((a, b) => (
-    compareNumbersDescending(a[aggregateMethod], b[aggregateMethod])
-  ));
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-  dom.v2PrimaryTableTitle.textContent = L(`${formatFieldLabel(metricField)} 按 ${groupField} 分组（${aggregateLabel}）`, `${formatFieldLabel(metricField)} by ${groupField} (${aggregateLabel})`);
-  dom.v2PrimaryTableTitle.title = dom.v2PrimaryTableTitle.textContent;
-  dom.v2PrimaryTable.innerHTML = buildV2AggregationTableHtml(groupField, metricField, sorted, aggregateMethod);
-}
-
-function buildV2AggregationTableHtml(groupField, metricField, rows, valueKey) {
-  const valueLabel = L({ sum: "求和值", avg: "平均值", median: "中位数" }[valueKey] || "汇总值", { sum: "sum", avg: "average", median: "median" }[valueKey] || "total");
-  return `
-    <thead>
-      <tr>
-        <th>${escapeHtml(groupField)}</th>
-        <th>${L("记录数", "Records")}</th>
-        <th>${escapeHtml(formatFieldLabel(metricField))} ${valueLabel}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rows.map((row) => `
-        <tr>
-          <td>${escapeHtml(displayGroupName(row.name))}</td>
-          <td>${formatInteger(row.count)}</td>
-          <td>${formatFieldNumber(metricField, row[valueKey])}</td>
-        </tr>
-      `).join("")}
-    </tbody>
-  `;
-}
-
-function renderV2TopGroupChart(metricField, groupField, grouped, aggregateMethod = "sum") {
-  const canvas = document.getElementById("v2TopGroupChart");
-  if (!window.Chart) return drawEmptyChart(canvas, Lpick(CHART_LIBRARY_MISSING));
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-  const topGroups = [...grouped]
-    .sort((a, b) => compareNumbersDescending(a[aggregateMethod], b[aggregateMethod]))
-    .slice(0, 10);
-  dom.v2TopGroupTitle.textContent = L(`${formatFieldLabel(metricField)} 按 ${groupField} 分组 Top 10（${aggregateLabel}）`, `${formatFieldLabel(metricField)} by ${groupField}, top 10 (${aggregateLabel})`);
-  canvas.setAttribute("aria-label", dom.v2TopGroupTitle.textContent);
-  dom.v2TopGroupTitle.title = dom.v2TopGroupTitle.textContent;
-  state.charts.v2TopGroupChart = new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: topGroups.map((item) => displayGroupName(item.name)),
-      datasets: [{
-        label: L(`${formatFieldLabel(metricField)} 按 ${groupField} 分组（${aggregateLabel}）`, `${formatFieldLabel(metricField)} by ${groupField} (${aggregateLabel})`),
-        data: topGroups.map((item) => item[aggregateMethod]),
-        backgroundColor: CHART_THEME.primary
-      }]
-    },
-    options: chartOptions(numericAxisLabel(metricField, getAggregateMethodAxisLabel(aggregateMethod)), metricField)
-  });
-}
-
-function renderV2TrendChart(metricField, dateField, aggregateMethod = "sum") {
-  const canvas = document.getElementById("v2SelectedTrendChart");
-  if (!window.Chart) return drawEmptyChart(canvas, Lpick(CHART_LIBRARY_MISSING));
-  const trend = buildMetricDateTrend(dateField, metricField, aggregateMethod);
-  if (!trend.labels.length) {
-    return drawEmptyChart(canvas, L("所选时间字段没有可用的趋势数据", "The chosen date column has no trend data"));
-  }
-
-  const timeUnit = getDateGranularity(dateField) === "year"
-    ? L("年份", "year")
-    : trend.labels.some((label) => /^\d{4}-\d{2}$/.test(label)) ? L("月份", "month") : L("日期", "date");
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-  dom.v2TrendTitle.textContent = L(`${formatFieldLabel(metricField)} 按${timeUnit}趋势（${aggregateLabel}）`, `${formatFieldLabel(metricField)} by ${timeUnit} (${aggregateLabel})`);
-  canvas.setAttribute("aria-label", dom.v2TrendTitle.textContent);
-  dom.v2TrendTitle.title = dom.v2TrendTitle.textContent;
-  state.charts.v2SelectedTrendChart = new Chart(canvas, {
-    type: "line",
-    data: {
-      labels: trend.labels,
-      datasets: [{
-        label: dom.v2TrendTitle.textContent,
-        data: trend.values,
-        ...trendLineStyle(CHART_THEME.secondary)
-      }]
-    },
-    options: chartOptions(numericAxisLabel(metricField, getAggregateMethodAxisLabel(aggregateMethod)), metricField)
-  });
-}
-
-function getAggregateMethodLabel(method) {
-  return L({ sum: "求和", avg: "平均值", median: "中位数" }[method] || "求和", { sum: "sum", avg: "average", median: "median" }[method] || "sum");
-}
-
-// The y-axis title: the same Chinese, the English with a capital (the words above are for sentences).
-function getAggregateMethodAxisLabel(method) {
-  return L({ sum: "求和", avg: "平均值", median: "中位数" }[method] || "求和", { sum: "Sum", avg: "Average", median: "Median" }[method] || "Sum");
 }
 
 // v3.0.0: a trend is a straight line with white points outlined in the line's colour, no fill.
@@ -6880,7 +6123,7 @@ function clearChartEmpty(id) {
 
 function resetAnalysisState() {
   Object.keys(state.charts).forEach((id) => destroyChart(id));
-  ["numericDistributionChart", "categoryTopChart", "dateTrendChart", "v2TopGroupChart", "v2SelectedTrendChart"].forEach(clearChartEmpty);
+  ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach(clearChartEmpty);
   state.charts = {};
   state.chartsStale = false;
   state.rows = [];
@@ -6892,8 +6135,6 @@ function resetAnalysisState() {
   state.restoredTotalRows = new Set();
   state.lastExclusion = null;
   resetEditState();
-  state.filteredRows = null;
-  state.filterSourceRows = null;
   state.fields = [];
   state.profiles = [];
   state.numericStats = [];
@@ -6913,7 +6154,6 @@ function resetAnalysisState() {
   state.idDuplicateKeep = new Map();
   state.qualityLayer = null;
   state.qualityLayerCache = null;
-  state.qualitySortedNumbers = new WeakMap();
   state.placeholderPreviews = new WeakMap();
   state.placeholderConfirmations = Object.create(null);
   state.placeholders = [];
@@ -6948,10 +6188,6 @@ function resetAnalysisState() {
   state.analysisCompletedAt = null;
   state.chartInsights = { category: "", trend: "" };
   state.trendInsightData = null;
-  state.customAnalysis = null;
-  state.filters = createEmptyFilterConfig();
-  state.categoryFilterOptions = [];
-  state.categoryFilterDraftValues = new Set();
 
   document.body.classList.remove("has-results");
   clearDataExportStatus();
@@ -6982,7 +6218,6 @@ function resetAnalysisState() {
   dom.returnToAnalysis.classList.add("hidden");
   writeLanguageText(dom.returnToAnalysis, "");
   writeLanguageText(dom.reportTitle, () => L("数据分析工作区", "Analysis workspace"));
-  dom.overviewCards.innerHTML = "";
   renderCheckup();
   setChartInsight(dom.categoryChartInsight, "");
   setChartInsight(dom.dateChartInsight, "");
@@ -6998,24 +6233,6 @@ function resetAnalysisState() {
   dom.applyFieldConfig.disabled = true;
   dom.restoreAutoFieldTypes.disabled = true;
   dom.fieldConfigToolbar.classList.remove("has-draft");
-  dom.categoryFilterField.innerHTML = "";
-  dom.categoryFilterSearch.value = "";
-  dom.categoryFilterValues.innerHTML = "";
-  dom.categoryFilterControls.classList.add("hidden");
-  dom.categoryFilterEmpty.classList.remove("hidden");
-  dom.categoryFilterSelectionCount.textContent = L("未选择字段", "No column chosen");
-  dom.numericFilterField.innerHTML = "";
-  dom.numericFilterMin.value = "";
-  dom.numericFilterMax.value = "";
-  writeLanguageText(dom.numericFilterRange, () => formatFilterRangeEmpty(false));
-  dom.dateFilterField.innerHTML = "";
-  dom.dateFilterStart.value = "";
-  dom.dateFilterEnd.value = "";
-  writeLanguageText(dom.dateFilterRange, () => formatFilterRangeEmpty(false));
-  dom.filterOriginalCount.textContent = "0";
-  dom.filterCurrentCount.textContent = "0";
-  dom.filterExcludedCount.textContent = "0";
-  setFilterMessage(() => formatNoFilterMessage(0, 0), "");
   dom.qualitySummary.innerHTML = "";
   dom.parseWarningSummary.innerHTML = "";
   dom.parseWarningSummary.classList.add("hidden");
@@ -7034,9 +6251,7 @@ function resetAnalysisState() {
   dom.duplicateExclusionText.textContent = "";
   dom.duplicateExclusionAction.innerHTML = "";
   setExclusionMessage("duplicateRows", "");
-  dom.filterNotCountedItem.classList.add("hidden");
-  dom.filterNotCountedCount.textContent = "0";
-  [dom.statisticsContainsNote, dom.chartsContainsNote, dom.customContainsNote].forEach((element) => {
+  [dom.statisticsContainsNote, dom.chartsContainsNote].forEach((element) => {
     element.innerHTML = "";
     element.classList.add("hidden");
   });
@@ -7061,19 +6276,9 @@ function resetAnalysisState() {
   dom.excelSheetSelect.innerHTML = "";
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
   dom.sheetSelectionPanel.classList.add("hidden");
-  writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", "");
-  dom.v2SummaryCards.innerHTML = "";
-  dom.v2ResultSummary.textContent = "";
-  dom.v2PrimaryTable.innerHTML = "";
-  dom.v2SumTable.innerHTML = "";
-  dom.v2AvgTable.innerHTML = "";
-  dom.v2AnalysisResults.classList.add("hidden");
-  document.querySelectorAll("#customSection details").forEach((details) => {
-    details.open = false;
-  });
   showModule("overviewSection", { quiet: true });
   dom.results.classList.add("hidden");
-  updateGlobalFilterStatus();
+  updateAnalysisScope();
   updateExportButtons();
 }
 

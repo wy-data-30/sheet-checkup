@@ -19,16 +19,15 @@ function installDataset(context, evaluate, rows, fields = Object.keys(rows[0] ||
   context.__testFields = fields;
   evaluate(`(() => {
     state.rows = __testRows;
-    state.filteredRows = state.rows.slice();
-    state.filterSourceRows = state.rows;
     state.fields = __testFields;
     state.profiles = state.fields.map((field) => buildColumnProfile(field, state.rows));
   })()`);
 }
 
-function filteredIds(evaluate, filters) {
+// The ids of the rows whose date is written on day (YYYY-MM-DD), whatever time or zone follows it.
+function idsWrittenOn(evaluate, field, day) {
   return JSON.parse(evaluate(
-    `JSON.stringify(filterRowsByConfig(state.rows, ${JSON.stringify(filters)}).map((row) => row.id))`
+    `JSON.stringify(state.rows.filter((row) => parseFieldDate(${JSON.stringify(field)}, row[${JSON.stringify(field)}])?.toISOString().startsWith(${JSON.stringify(day)})).map((row) => row.id))`
   ));
 }
 
@@ -194,7 +193,7 @@ test("a timezone offset colon is not mistaken for a clock", () => {
   }
 });
 
-test("English date/time columns remain date fields and filter by their written date", () => {
+test("English date/time columns remain date fields and are read by their written date", () => {
   const { context, evaluate } = createScriptContext();
   installDataset(context, evaluate, [
     { id: 1, date: "Jan 1, 2025 12:30:00" },
@@ -207,10 +206,10 @@ test("English date/time columns remain date fields and filter by their written d
   ]);
   assert.equal(evaluate('state.profiles.find(p => p.field === "date").typeKey'), "date");
   assert.equal(evaluate('state.profiles.find(p => p.field === "date").conversionFailuresByType.date'), 1);
-  assert.deepEqual(filteredIds(evaluate, { category: null, numeric: null, date: { field: "date", start: "2025-01-01", end: "2025-01-01" } }), [1, 2, 3, 6, 7]);
+  assert.deepEqual(idsWrittenOn(evaluate, "date", "2025-01-01"), [1, 2, 3, 6, 7]);
 });
 
-test("database and pandas timestamp columns remain date fields and filter by their written date", () => {
+test("database and pandas timestamp columns remain date fields and are read by their written date", () => {
   const { context, evaluate } = createScriptContext();
   installDataset(context, evaluate, Array.from({ length: 14 }, (_, index) => {
     const day = 10 + index;
@@ -222,17 +221,16 @@ test("database and pandas timestamp columns remain date fields and filter by the
     };
   }));
   const profile = (field) => `state.profiles.find(p => p.field === "${field}")`;
-  const singleDay = (field) => ({ category: null, numeric: null, date: { field, start: "2024-01-15", end: "2024-01-15" } });
 
   for (const field of ["pg", "pandas"]) {
     assert.equal(evaluate(`${profile(field)}.typeKey`), "date", field);
     assert.equal(evaluate(`${profile(field)}.conversionFailuresByType.date`), 0, field);
-    assert.deepEqual(filteredIds(evaluate, singleDay(field)), [6], field);
+    assert.deepEqual(idsWrittenOn(evaluate, field, "2024-01-15"), [6], field);
   }
   assert.equal(evaluate(`${profile("mixed")}.typeKey`), "date");
   assert.equal(evaluate(`${profile("mixed")}.conversionFailuresByType.date`), 1);
   assert.deepEqual(
-    filteredIds(evaluate, { category: null, numeric: null, date: { field: "mixed", start: "2024-01-01", end: "2024-01-31" } }),
+    idsWrittenOn(evaluate, "mixed", "2024-01"),
     Array.from({ length: 13 }, (_, index) => index + 1)
   );
 });
@@ -254,7 +252,7 @@ test("English month names validate calendar days instead of normalizing invalid 
   assert.equal(evaluate('toDate("29 Feb 2000")?.toISOString()'), "2000-02-29T00:00:00.000Z");
 });
 
-test("English dates keep the correct calendar day in profiling and inclusive filtering", () => {
+test("English dates keep the correct calendar day in profiling", () => {
   const { context, evaluate } = createScriptContext();
   installDataset(context, evaluate, [
     { id: 1, date: "Jan 1, 2025" }, { id: 2, date: "Jan 2, 2025" },
@@ -263,27 +261,8 @@ test("English dates keep the correct calendar day in profiling and inclusive fil
   ]);
   assert.equal(evaluate('state.profiles.find(p => p.field === "date").typeKey'), "date");
   assert.equal(evaluate('state.profiles.find(p => p.field === "date").conversionFailuresByType.date'), 1);
-  assert.deepEqual(filteredIds(evaluate, { category: null, numeric: null, date: { field: "date", start: "2025-01-01", end: "2025-01-01" } }), [1]);
+  assert.deepEqual(idsWrittenOn(evaluate, "date", "2025-01-01"), [1]);
 });
-
-for (const method of ["median", "sum", "avg"]) {
-  test(`${method} custom analysis preserves statistics and exports median in the report`, () => {
-    const { context, evaluate } = createScriptContext();
-    context.__rows = [1, 10, 100].map(amount => ({ group: "A", amount: String(amount) }));
-    evaluate('commitTabularData(["group", "amount"], __rows, "report.csv", beginImport())');
-    context.__method = method;
-    evaluate('dom.v2MetricField.value="amount"; dom.v2GroupField.value="group"; dom.v2AggregateMethod.value=__method; dom.v2DateField.value=""; renderV2Analysis()');
-    assert.equal(evaluate("state.customAnalysis.grouped[0].median"), 10);
-    context.__report = JSON.parse(evaluate("JSON.stringify(buildReportData())"));
-    assert.equal(context.__report.customAnalysis.aggregateMethod, method);
-    assert.equal(context.__report.customAnalysis.rows[0].median, "10");
-    assert.equal(context.__report.customAnalysis.rows[0].sum, "111");
-    assert.equal(context.__report.customAnalysis.rows[0].average, "37");
-    const html = evaluate("buildHtmlReport(__report, [])").split("自定义分组分析结果")[1];
-    assert.match(html, /<th>中位数<\/th>/);
-    assert.match(html, /<td>A<\/td>\s*<td>3<\/td>\s*<td>111<\/td>\s*<td>37<\/td>\s*<td>10<\/td>\s*<td>1<\/td>\s*<td>100<\/td>/);
-  });
-}
 
 test("public current version markers agree on v4.1.1", () => {
   const root = path.join(__dirname, "..");
@@ -632,7 +611,6 @@ test("empty datasets return stable empty results", () => {
   assert.equal(profile.missingCount, 0);
   assert.equal(evaluate("buildNumericStats([]).length"), 0);
   assert.equal(evaluate("buildCategoryStats([]).length"), 1);
-  assert.equal(evaluate("filterRowsByConfig([], createEmptyFilterConfig()).length"), 0);
   assert.equal(evaluate('countDuplicateRows([], ["value"])'), 0);
 });
 
@@ -680,14 +658,12 @@ test("duplicate row detection compares every original field value exactly", () =
   assert.equal(evaluate('state.rows.length'), 5);
 });
 
-test("mean, median and population standard deviation are correct", () => {
+test("mean and population standard deviation are correct", () => {
   const { context, evaluate } = createScriptContext();
   context.__values = [1, 2, 3, 4, 5];
 
   assert.equal(evaluate("mean(__values)"), 3);
-  assert.equal(evaluate("median(__values)"), 3);
   assert.ok(Math.abs(evaluate("standardDeviation(__values)") - Math.sqrt(2)) < 1e-12);
-  assert.equal(evaluate("median([1, 2, 3, 4])"), 2.5);
 });
 
 test("IQR outlier detection identifies values outside the fences", () => {
@@ -753,7 +729,7 @@ test("small integer ranges are counted per value instead of binned", () => {
   assert.equal(counts([0, 1], "比例"), null);
 });
 
-test("extreme finite values do not crash histograms or overflow grouped sums", () => {
+test("extreme finite values do not crash histograms or overflow sums", () => {
   const { context, evaluate } = createScriptContext();
   context.__extremeValues = [-1e308, 1e308];
   context.__overflowValues = [1e308, 1e308];
@@ -764,77 +740,6 @@ test("extreme finite values do not crash histograms or overflow grouped sums", (
   );
   assert.equal(evaluate("sumNumbers(__extremeValues)"), 0);
   assert.equal(evaluate("sumNumbers(__overflowValues)"), null);
-  assert.equal(
-    evaluate('summarizeGroupedValues(new Map([["A", __overflowValues]]))[0].sum'),
-    null
-  );
-});
-
-test("categorical filtering supports one or multiple selected values", () => {
-  const { context, evaluate } = createScriptContext();
-  installDataset(context, evaluate, createFilterDataset());
-
-  assert.deepEqual(filteredIds(evaluate, {
-    category: { field: "category", values: ["A", "C"] },
-    numeric: null,
-    date: null
-  }), [1, 3, 4, 6]);
-});
-
-test("numeric range filtering is inclusive and excludes missing numbers", () => {
-  const { context, evaluate } = createScriptContext();
-  installDataset(context, evaluate, createFilterDataset());
-
-  assert.deepEqual(filteredIds(evaluate, {
-    category: null,
-    numeric: { field: "amount", min: 20, max: 40 },
-    date: null
-  }), [2, 3, 4]);
-});
-
-test("date range filtering is inclusive and excludes invalid dates", () => {
-  const { context, evaluate } = createScriptContext();
-  installDataset(context, evaluate, createFilterDataset());
-
-  assert.deepEqual(filteredIds(evaluate, {
-    category: null,
-    numeric: null,
-    date: { field: "date", start: "2026-01-10", end: "2026-02-01" }
-  }), [2, 3, 4]);
-});
-
-test("categorical, numeric and date filters combine with AND semantics", () => {
-  const { context, evaluate } = createScriptContext();
-  installDataset(context, evaluate, createFilterDataset());
-
-  assert.deepEqual(filteredIds(evaluate, {
-    category: { field: "category", values: ["A", "B"] },
-    numeric: { field: "amount", min: 15, max: 50 },
-    date: { field: "date", start: "2026-01-05", end: "2026-02-05" }
-  }), [2, 4]);
-});
-
-test("clearing filters restores all rows without mutating the source", () => {
-  const { context, evaluate } = createScriptContext();
-  const rows = createFilterDataset();
-  const originalSnapshot = JSON.stringify(rows);
-  installDataset(context, evaluate, rows);
-  context.__filters = {
-    category: { field: "category", values: ["A"] },
-    numeric: { field: "amount", min: 10, max: 40 },
-    date: null
-  };
-
-  evaluate(`(() => {
-    state.filters = __filters;
-    state.filteredRows = filterRowsByConfig(state.rows, state.filters);
-  })()`);
-  assert.equal(evaluate("getAnalysisRows().length"), 2);
-
-  evaluate("resetFilterState()");
-  assert.equal(evaluate("getAnalysisRows().length"), rows.length);
-  assert.equal(evaluate("state.filteredRows === state.rows"), false);
-  assert.equal(JSON.stringify(rows), originalSnapshot);
 });
 
 test("oversized files and Excel ranges are rejected before analysis", () => {
@@ -1398,16 +1303,8 @@ test("ordinary text and digit strings are read without calling trim() twice", ()
 
 // v2.6.1: the statistics table takes its median from the values it has already sorted.
 
-test("median() and the statistics table agree for odd, even, unsorted and overflowing values", () => {
+test("the statistics table's median is right for unsorted and overflowing values", () => {
   const { context, evaluate } = createScriptContext();
-  const median = evaluate("median");
-  assert.equal(median([]), 0);
-  assert.equal(median([3, 1, 2]), 2);
-  assert.equal(median([5, 1, 4, 2]), 3);
-  assert.equal(median([1e308, 1e308]), 1e308);
-  assert.equal(median([1.7e308, 1.7e308]), 1.7e308);
-  assert.equal(median([-1.7e308, 1.7e308]), 0);
-
   const unsorted = ["30", "10", "40", "20", "60", "50"];
   const huge = ["1.7e308", "1.7e308", "1.7e308", "1.7e308", "1.7e308", "1.7e308"];
   installDataset(context, evaluate, unsorted.map((value, index) => ({ 乱序: value, 巨大: huge[index] })));
@@ -2036,8 +1933,8 @@ const V410_ROW_READS = {
   "app.js": [
     // The file row of a row.
     "checkupLineOf", "intersectExcludedTotals", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
-    // Counting the checks: formula errors of the rows left out (no layer); a row's identity among the counted rows.
-    "checkupViewedRowCount", "countAnalysisContains"
+    // Counting the checks: formula errors of the rows left out (no layer).
+    "checkupViewedRowCount"
   ],
   "edits.js": ["showExcludedAgain"],
   "report.js": ["buildReportExclusions"],
@@ -2069,7 +1966,7 @@ const V410_PROFILE_READS = {
     "applyFieldConfiguration", "commitTabularData", "rebuildConfirmedFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState",
     "restoreAutomaticFieldTypes", "updatePlaceholderConfirmations"
   ],
-  "edits.js": ["dropFiltersOfOtherTypes", "initEditState", "recheckEditedTable"],
+  "edits.js": ["initEditState", "recheckEditedTable"],
   // Whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).
   "report.js": ["canExportReport", "exportCleanedTable", "exportConfirmKey"],
   "format.js": [],
