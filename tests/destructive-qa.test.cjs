@@ -9,7 +9,6 @@ function installDataset(context, evaluate, rows, fields = Object.keys(rows[0] ||
     state.rows = __qaRows;
     state.fields = __qaFields;
     state.profiles = state.fields.map((field) => buildColumnProfile(field, state.rows));
-    state.fieldTypeDrafts = Object.fromEntries(state.profiles.map((profile) => [profile.field, profile.typeKey]));
     state.numericStats = buildNumericStats(state.rows);
     state.qualityNumericStats = buildNumericStats(state.rows);
     state.categoryStats = buildCategoryStats(state.rows);
@@ -60,11 +59,16 @@ test("very long Chinese field names and emoji survive profiling and HTML escapin
   installDataset(context, evaluate, rows, [field]);
   context.__qaField = field;
 
-  evaluate("renderDataArea(); renderSchema()");
+  evaluate("renderDataArea(); renderSidebar(); openFieldTypeMenu(__qaField)");
   assert.equal(evaluate("state.profiles[0].field === __qaField"), true);
   assert.match(elements.get("dataTable").innerHTML, /上海😀/);
-  assert.match(elements.get("schemaTable").innerHTML, /字段&lt;script&gt;/);
-  assert.doesNotMatch(elements.get("schemaTable").innerHTML, /字段<script>/);
+  for (const html of [elements.get("sidebarFieldList").innerHTML]) {
+    assert.match(html, /字段&lt;script&gt;/);
+    assert.doesNotMatch(html, /字段<script>/);
+  }
+  // v4.2.0 ②: the menu's title is text, not HTML.
+  assert.match(elements.get("fieldTypeTitle").textContent, /^「字段<script>/);
+  assert.doesNotMatch(elements.get("fieldTypeItems").innerHTML, /字段<script>/);
 });
 
 test("comma, quote, newline, Chinese and emoji values survive analysis input", () => {
@@ -174,7 +178,7 @@ test("a newer upload without date data does not keep the previous date chart tit
   const byId = (id) => context.document.getElementById(id);
   const canvasAttributes = {};
   byId("dateTrendChart").setAttribute = (name, value) => { canvasAttributes[name] = value; };
-  const defaultTitle = "日期字段趋势（记录数）";
+  const defaultTitle = "日期列趋势（记录数）";
 
   context.__datedRows = [
     { 日期: "2026-07-01", 金额: "10" },
@@ -212,7 +216,7 @@ test("repeated field type changes rebuild cleanly", () => {
 
   for (let index = 0; index < 20; index += 1) {
     context.__qaType = index % 2 ? "numeric" : "category";
-    evaluate('state.fieldTypeDrafts.value = __qaType; applyFieldConfiguration()');
+    evaluate('changeFieldType("value", __qaType)');
     assert.equal(evaluate('state.profiles.find((profile) => profile.field === "value").typeKey'), context.__qaType);
     assert.equal(evaluate("getIncludedRows().length"), rows.length);
   }

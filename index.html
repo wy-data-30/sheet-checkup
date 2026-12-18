@@ -45,7 +45,6 @@
         <a class="active" href="#overviewSection" aria-current="page" data-i18n="nav.overview">体检结果</a>
         <a href="#dataSection" data-i18n="nav.data">数据</a>
         <a href="#qualitySection" data-i18n="nav.quality">数据质量</a>
-        <a href="#schemaSection" data-i18n="nav.schema">字段配置</a>
         <a href="#statisticsSection" data-i18n="nav.statistics">统计</a>
         <a href="#chartsSection" data-i18n="nav.charts">图表</a>
         <a href="#exportSection" data-i18n="nav.export">导出</a>
@@ -82,12 +81,14 @@
     <div class="sidebar-section">
       <button id="sidebarFieldsToggle" class="sidebar-section-toggle" type="button" aria-expanded="true" aria-controls="sidebarFieldList" data-i18n="sidebar.fields">字段 <span id="sidebarFieldCount"></span></button>
       <ul id="sidebarFieldList" class="sidebar-field-list"></ul>
+      <p id="sidebarTypeNotice" class="sidebar-type-notice hidden" role="status" tabindex="-1"></p>
     </div>
     <div class="sidebar-section">
       <h3 class="sidebar-subtitle" data-i18n="sidebar.status">当前状态</h3>
       <dl class="sidebar-status">
         <div id="sidebarHeaderRow" class="hidden"><dt data-i18n="sidebar.header">表头</dt><dd id="sidebarHeaderValue"></dd></div>
         <div id="sidebarPlaceholderRow" class="hidden"><dt data-i18n="sidebar.placeholders">已按空值处理</dt><dd id="sidebarPlaceholderValue"></dd></div>
+        <div id="sidebarTypesRow" class="hidden"><dt data-i18n="sidebar.types">改过类型</dt><dd><span id="sidebarTypesValue"></span> · <button id="sidebarTypesRestore" class="text-button" type="button" data-i18n="sidebar.typesRestore">全部恢复</button></dd></div>
         <div id="sidebarChangesRow" class="hidden"><dt data-i18n="sidebar.changes">改动</dt><dd id="sidebarChangesValue"></dd></div>
       </dl>
     </div>
@@ -291,7 +292,7 @@
           <table id="dataTable" class="data-table" aria-label="数据" data-i18n-attr="aria-label=data.title"></table>
         </div>
         <div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataRowMenuNote" class="data-row-menu-note"></p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"></button></div>
-        <div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuReplace" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuStandardize" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuFill" class="data-row-menu-item" type="button" role="menuitem"></button><div id="dataColumnMenuLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataColumnMenuNote" class="data-row-menu-note"></p></div>
+        <div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuType" class="data-row-menu-item data-row-menu-type" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"></button><div id="dataColumnMenuTypeLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuReplace" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuStandardize" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuFill" class="data-row-menu-item" type="button" role="menuitem"></button><div id="dataColumnMenuLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataColumnMenuNote" class="data-row-menu-note"></p></div>
         <div class="row-pager">
           <p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>
           <p id="dataEditMessage" class="data-edit-message" role="status"></p>
@@ -340,9 +341,9 @@
             </div>
           </div>
           <div>
-            <h3 class="subsection-title" data-i18n="quality.outliers">数值字段里偏大或偏小的值</h3>
+            <h3 class="subsection-title" data-i18n="quality.outliers">数字列里偏大或偏小的值</h3>
             <div class="table-wrap compact" tabindex="0" aria-label="偏大或偏小的值检查表，可横向滚动" data-i18n-attr="aria-label=quality.outliersWrap">
-              <table id="outlierTable" aria-label="数值字段里偏大或偏小的值" data-i18n-attr="aria-label=quality.outliers"></table>
+              <table id="outlierTable" aria-label="数字列里偏大或偏小的值" data-i18n-attr="aria-label=quality.outliers"></table>
             </div>
           </div>
         </div>
@@ -360,7 +361,6 @@
             <select id="problemRowsCategory"></select>
           </div>
           <p id="problemRowsSummary" class="problem-rows-summary" aria-live="polite"></p>
-          <p id="problemRowsDraftNote" class="problem-rows-note hidden" data-i18n="problemRows.draft">字段配置有未应用的修改，这里按已应用的字段配置列出。</p>
           <div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"></p><span id="problemRowsExclusionAction"></span></div>
           <div id="problemRowsTableWrap" class="table-wrap" tabindex="0" aria-label="问题行表，可横向滚动" data-i18n-attr="aria-label=problemRows.tableWrap">
             <table id="problemRowsTable" aria-label="问题行" data-i18n-attr="aria-label=problemRows.title"></table>
@@ -415,46 +415,22 @@
         </div>
       </section>
 
-      <section id="schemaSection" class="section-block">
-        <div class="section-heading">
-          <div class="section-title-line">
-            <h2 id="schemaSectionTitle" tabindex="-1" data-i18n="schema.title">确认字段类型</h2>
-            <p class="section-aside" data-i18n="schema.aside">识别不准时再改；应用后统一重新计算</p>
-          </div>
-        </div>
-        <div id="schemaFilter" class="schema-filter hidden">
-          <input id="schemaSearch" class="schema-search" type="search" autocomplete="off" aria-label="搜索字段" data-i18n-attr="aria-label=schema.search">
-          <div id="schemaKinds" class="schema-kinds" role="group" aria-label="按类型筛选字段" data-i18n-attr="aria-label=schema.kinds"></div>
-        </div>
-        <p id="schemaFilterEmpty" class="empty-state hidden" data-i18n="schema.empty">没有符合条件的字段。</p>
-        <div class="table-wrap schema-table-wrap" tabindex="0" aria-label="字段配置表，可横向滚动" data-i18n-attr="aria-label=schema.tableWrap">
-          <table id="schemaTable" aria-label="字段类型配置" aria-describedby="fieldConfigMessage" data-i18n-attr="aria-label=schema.table"></table>
-        </div>
-        <div id="fieldConfigToolbar" class="field-config-toolbar">
-          <p id="fieldConfigMessage" class="field-config-message" aria-live="polite"></p>
-          <div class="field-config-actions">
-            <button id="restoreAutoFieldTypes" class="secondary-button" type="button" disabled data-i18n="schema.restore">恢复自动识别</button>
-            <button id="applyFieldConfig" type="button" disabled data-i18n="schema.apply">应用字段配置</button>
-          </div>
-        </div>
-      </section>
-
       <section id="statisticsSection" class="section-block">
         <div class="section-heading">
           <div>
-            <h2 id="statisticsSectionTitle" tabindex="-1" data-i18n="statistics.title">数值与分类统计</h2>
+            <h2 id="statisticsSectionTitle" tabindex="-1" data-i18n="statistics.title">数字列和文字列统计</h2>
           </div>
           <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
         <p id="statisticsContainsNote" class="analysis-contains-note hidden"></p>
         <div class="module-subsection first">
-          <h3 class="subsection-title" data-i18n="statistics.numeric">数值字段统计指标</h3>
-          <div class="table-wrap" tabindex="0" aria-label="数值字段统计表，可横向滚动" data-i18n-attr="aria-label=statistics.numericWrap">
-            <table id="numericStatsTable" aria-label="数值字段描述性统计" data-i18n-attr="aria-label=statistics.numericTable"></table>
+          <h3 class="subsection-title" data-i18n="statistics.numeric">数字列统计指标</h3>
+          <div class="table-wrap" tabindex="0" aria-label="数字列统计表，可横向滚动" data-i18n-attr="aria-label=statistics.numericWrap">
+            <table id="numericStatsTable" aria-label="数字列描述性统计" data-i18n-attr="aria-label=statistics.numericTable"></table>
           </div>
         </div>
         <div class="module-subsection">
-          <h3 class="subsection-title" data-i18n="statistics.category">分类字段频数统计</h3>
+          <h3 class="subsection-title" data-i18n="statistics.category">文字列频数统计</h3>
           <div id="categoryStats" class="category-grid"></div>
         </div>
       </section>
@@ -470,22 +446,22 @@
         <div class="chart-grid">
           <div class="chart-card">
             <div class="chart-header">
-              <h3 id="numericChartTitle" data-i18n="charts.numeric">数值字段分布（记录频数）</h3>
+              <h3 id="numericChartTitle" data-i18n="charts.numeric">数字列分布（记录频数）</h3>
               <label class="chart-control" for="numericChartField"><span data-i18n="charts.field">选择字段</span><select id="numericChartField"></select></label>
             </div>
-            <div class="chart-frame"><canvas id="numericDistributionChart" role="img" aria-label="数值字段分布图" data-i18n-attr="aria-label=charts.numericChart"></canvas><p id="numericDistributionChartEmpty" class="empty-state chart-empty hidden"></p></div>
+            <div class="chart-frame"><canvas id="numericDistributionChart" role="img" aria-label="数字列分布图" data-i18n-attr="aria-label=charts.numericChart"></canvas><p id="numericDistributionChartEmpty" class="empty-state chart-empty hidden"></p></div>
           </div>
           <div class="chart-card">
             <div class="chart-header">
-              <h3 id="categoryChartTitle" data-i18n="charts.category">分类字段 Top 10（记录数）</h3>
+              <h3 id="categoryChartTitle" data-i18n="charts.category">文字列 Top 10（记录数）</h3>
               <label class="chart-control" for="categoryChartField"><span data-i18n="charts.field">选择字段</span><select id="categoryChartField"></select></label>
             </div>
-            <div class="chart-frame"><canvas id="categoryTopChart" role="img" aria-label="分类字段前十项图表" data-i18n-attr="aria-label=charts.categoryChart"></canvas><p id="categoryTopChartEmpty" class="empty-state chart-empty hidden"></p></div>
+            <div class="chart-frame"><canvas id="categoryTopChart" role="img" aria-label="文字列前十项图表" data-i18n-attr="aria-label=charts.categoryChart"></canvas><p id="categoryTopChartEmpty" class="empty-state chart-empty hidden"></p></div>
             <p id="categoryChartInsight" class="chart-insight hidden"></p>
           </div>
           <div class="chart-card wide">
             <div class="chart-header">
-              <h3 id="dateChartTitle" data-i18n="charts.date">日期字段趋势（记录数）</h3>
+              <h3 id="dateChartTitle" data-i18n="charts.date">日期列趋势（记录数）</h3>
               <div class="chart-control-group">
                 <label class="chart-control" for="dateChartField"><span data-i18n="charts.field">选择字段</span><select id="dateChartField"></select></label>
                 <label class="chart-control" for="dateChartMetric"><span data-i18n="charts.metric">选择指标</span><select id="dateChartMetric"></select></label>
@@ -497,7 +473,7 @@
                 </label>
               </div>
             </div>
-            <div class="chart-frame"><canvas id="dateTrendChart" role="img" aria-label="日期字段趋势图" data-i18n-attr="aria-label=charts.dateChart"></canvas><p id="dateTrendChartEmpty" class="empty-state chart-empty hidden"></p></div>
+            <div class="chart-frame"><canvas id="dateTrendChart" role="img" aria-label="日期列趋势图" data-i18n-attr="aria-label=charts.dateChart"></canvas><p id="dateTrendChartEmpty" class="empty-state chart-empty hidden"></p></div>
             <p id="dateChartInsight" class="chart-insight hidden"></p>
           </div>
         </div>
@@ -566,6 +542,15 @@
   <footer class="app-footer">
     <p><a class="footer-github-link" href="https://github.com/wy-data-30/sheet-checkup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8a9.2 9.2 0 0 0-2.9 17.9c.5.1.6-.2.6-.5v-1.8c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 0 1.6 1 1.6 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.7-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.7s.8-.3 2.8 1a9.5 9.5 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1a3.6 3.6 0 0 1 .1 2.7 3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.8v2.7c0 .4.2.7.7.5A9.2 9.2 0 0 0 12 2.8Z" fill="currentColor"/></svg><span data-i18n="footer.github">GitHub 仓库</span></a></p>
   </footer>
+
+  <div id="fieldTypeBackdrop" class="field-type-backdrop" hidden></div>
+  <div id="fieldTypeMenu" class="field-type-menu hidden">
+    <div class="field-type-head">
+      <p id="fieldTypeTitle" class="field-type-title"></p>
+      <button id="fieldTypeClose" class="icon-button field-type-close" type="button" aria-label="关闭" data-i18n-attr="aria-label=fieldType.close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"/></svg></button>
+    </div>
+    <div id="fieldTypeItems" class="field-type-items" role="menu" aria-labelledby="fieldTypeTitle"></div>
+  </div>
 
   <div id="leaveDialog" class="leave-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="leaveDialogText">
     <div class="leave-dialog-box">

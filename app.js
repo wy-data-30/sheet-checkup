@@ -1,4 +1,4 @@
-// 应用状态与界面：state 和 dom 映射、导入 / 不计入分析 / 字段配置的刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计和图表（含图表下的分类 / 趋势结论）的渲染。
+// 应用状态与界面：state 和 dom 映射、导入 / 不计入分析 / 改类型的刷新路径，以及体检结果、数据区（整份文件，分页）、按什么读、质量（含问题行查看区）、统计和图表（含图表下的分类 / 趋势结论）的渲染。
 
 const state = {
   rows: [],
@@ -12,9 +12,6 @@ const state = {
   // kept until the next import; repeatedRowSource is the state.rows it was made from.
   repeatedRowIndexes: null,
   repeatedRowSource: null,
-  // Suspected totals a rebuild brought back into the analysis in this import (indexes), so the
-  // next rebuild that flags one again can say so once.
-  restoredTotalRows: new Set(),
   // What the last setRowExclusion() did, for its message: { kind, on, rows, changed, before,
   // after }, or null.
   lastExclusion: null,
@@ -174,7 +171,13 @@ const state = {
   // (problemViewKeepEmpty, that category; the view then has emptyKind).
   problemViewKeepPage: false,
   problemViewKeepEmpty: null,
-  fieldTypeDrafts: Object.create(null),
+  // v4.2.0 ②: the open menu of the five types: null, or { field, place, sheet, inerted }; the last change of a
+  // type, for its sentence: null, { kind: "changed", place, field, typeKey, from, restored, again }, { kind:
+  // "restored", place, count, restored, again } or { kind: "running", place, field, typeKey } (codes only,
+  // contract 26); the change a large table waits a frame for: null or { rows }.
+  fieldTypeMenu: null,
+  fieldTypeNotice: null,
+  fieldTypeRun: null,
   pendingExcel: null,
   // v3.2.1: { bytes, fileName, sheetNames } of the Excel file with more than one worksheet under
   // analysis, for 换一个工作表; null for a CSV, a single-sheet file and after every reset.
@@ -195,10 +198,7 @@ const state = {
   // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
   importStatus: null,
   // v3.0.0: the module shown when 换一个文件 left the workspace, for returnToAnalysis().
-  returnModule: null,
-  // v3.0.0 F2: the field table's search and type filter (more than 20 fields). Applying the
-  // field configuration keeps them; imports and resets clear them. Nothing is stored.
-  schemaFilter: { query: "", kind: "all" }
+  returnModule: null
 };
 
 const dom = {
@@ -228,6 +228,10 @@ const dom = {
   sidebarFieldsToggle: document.getElementById("sidebarFieldsToggle"),
   sidebarFieldCount: document.getElementById("sidebarFieldCount"),
   sidebarFieldList: document.getElementById("sidebarFieldList"),
+  sidebarTypeNotice: document.getElementById("sidebarTypeNotice"),
+  sidebarTypesRow: document.getElementById("sidebarTypesRow"),
+  sidebarTypesValue: document.getElementById("sidebarTypesValue"),
+  sidebarTypesRestore: document.getElementById("sidebarTypesRestore"),
   sidebarHeaderRow: document.getElementById("sidebarHeaderRow"),
   sidebarHeaderValue: document.getElementById("sidebarHeaderValue"),
   sidebarPlaceholderRow: document.getElementById("sidebarPlaceholderRow"),
@@ -288,6 +292,8 @@ const dom = {
   // ⑥: a column name's menu, its item and its note; the bar's 去掉这一列.
   dataColumnMenu: document.getElementById("dataColumnMenu"),
   // v4.1.0 ⑥: its tools, and the line before 去掉这一列.
+  dataColumnMenuType: document.getElementById("dataColumnMenuType"),
+  dataColumnMenuTypeLine: document.getElementById("dataColumnMenuTypeLine"),
   dataColumnMenuReplace: document.getElementById("dataColumnMenuReplace"),
   dataColumnMenuStandardize: document.getElementById("dataColumnMenuStandardize"),
   dataColumnMenuFill: document.getElementById("dataColumnMenuFill"),
@@ -350,15 +356,11 @@ const dom = {
   dataPrevPage: document.getElementById("dataPrevPage"),
   dataNextPage: document.getElementById("dataNextPage"),
   dataLastPage: document.getElementById("dataLastPage"),
-  schemaTable: document.getElementById("schemaTable"),
-  schemaFilter: document.getElementById("schemaFilter"),
-  schemaSearch: document.getElementById("schemaSearch"),
-  schemaKinds: document.getElementById("schemaKinds"),
-  schemaFilterEmpty: document.getElementById("schemaFilterEmpty"),
-  fieldConfigMessage: document.getElementById("fieldConfigMessage"),
-  fieldConfigToolbar: document.getElementById("fieldConfigToolbar"),
-  applyFieldConfig: document.getElementById("applyFieldConfig"),
-  restoreAutoFieldTypes: document.getElementById("restoreAutoFieldTypes"),
+  fieldTypeMenu: document.getElementById("fieldTypeMenu"),
+  fieldTypeBackdrop: document.getElementById("fieldTypeBackdrop"),
+  fieldTypeTitle: document.getElementById("fieldTypeTitle"),
+  fieldTypeClose: document.getElementById("fieldTypeClose"),
+  fieldTypeItems: document.getElementById("fieldTypeItems"),
   qualityScopeNote: document.getElementById("qualityScopeNote"),
   qualityAside: document.getElementById("qualityAside"),
   qualityAsideExcluded: document.getElementById("qualityAsideExcluded"),
@@ -384,7 +386,6 @@ const dom = {
   problemRowsExportStatus: document.getElementById("problemRowsExportStatus"),
   problemRowsCategory: document.getElementById("problemRowsCategory"),
   problemRowsSummary: document.getElementById("problemRowsSummary"),
-  problemRowsDraftNote: document.getElementById("problemRowsDraftNote"),
   problemRowsExclusion: document.getElementById("problemRowsExclusion"),
   problemRowsExclusionText: document.getElementById("problemRowsExclusionText"),
   problemRowsExclusionAction: document.getElementById("problemRowsExclusionAction"),
@@ -744,7 +745,6 @@ function rerenderForLanguage() {
   // v4.1.0 ③: an open 一起改 panel in the new language (its ticks and boxes kept in state).
   renderDataBatch();
   renderDataArea();
-  renderSchema();
   renderSidebar();
   renderQuality();
   // v3.5.0: the bar's words only (its categories were listed again just now); no place is taken again.
@@ -862,8 +862,9 @@ function showResultsWorkspace() {
   window.requestAnimationFrame(() => showModule("overviewSection", { hash: false }));
 }
 
-// The sidebar (v3.0.0): the file, its fields and the current state, for display only.
-const SIDEBAR_TYPE_MARKS = Object.freeze({ id: Lp("#", "#"), date: Lp("日", "D"), category: Lp("Aa", "Aa"), numeric: Lp("12", "12"), ignore: Lp("—", "—") });
+// The sidebar (v3.0.0): the file, its fields (v4.2.0 ②: the square before a name changes how the column is read)
+// and the current state.
+const SIDEBAR_TYPE_MARKS = Object.freeze({ id: Lp("#", "#"), date: Lp("日", "D"), category: Lp("Aa", "Aa"), numeric: Lp("12", "12"), ignore: Lp("–", "–") });
 
 // v3.4.0 commit 7 (H): field -> the checkup kinds with rows in it, in the cards' order: a kind's
 // fields are those of its cells; 整行重复 is drawn on the first field (board new-01); 疑似合计 and
@@ -888,7 +889,9 @@ function renderSidebar() {
   dom.sidebarFileSize.textContent = L(`${formatInteger(state.rows.length)} 行 × ${formatInteger(state.fields.length)} 列`, `${enCount(state.rows.length, "row", "rows")} × ${enCount(state.fields.length, "column", "columns")}`);
   dom.sidebarFieldCount.textContent = formatInteger(state.fields.length);
   const kindsByField = getCheckupKindsByField();
-  dom.sidebarFieldList.innerHTML = state.profiles.map((profile) => {
+  // An open menu is at a square about to be drawn again.
+  closeFieldTypeMenu({ focus: false });
+  dom.sidebarFieldList.innerHTML = state.profiles.map((profile, column) => {
     const unit = profile.typeKey === "numeric" ? getFieldNumberUnit(profile.field) : "";
     // One coloured dot per kind (H); its aria-label is the kind's name. A field without any has none.
     const kinds = kindsByField.get(profile.field) || [];
@@ -898,7 +901,13 @@ function renderSidebar() {
         return `<span class="sidebar-dot" data-kind="${kind}" role="img" title="${name}" aria-label="${name}"></span>`;
       }).join("")}</span>`
       : "";
-    return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(profile.field)}"><span class="sidebar-type">${SIDEBAR_TYPE_MARKS[profile.typeKey] ? Lpick(SIDEBAR_TYPE_MARKS[profile.typeKey]) : ""}</span><span class="sidebar-field-name">${escapeHtml(profile.field)}</span>${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
+    // A removed column is 已去掉: its square changes nothing.
+    const dropped = isFieldDropped(profile.field);
+    const mark = escapeHtml(Lpick(SIDEBAR_TYPE_MARKS[profile.typeKey]));
+    const square = dropped
+      ? `<span class="sidebar-type">${mark}</span>`
+      : `<button type="button" class="sidebar-type" data-type-column="${column}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(formatFieldTypeSquare(profile.field, profile.typeKey))}">${mark}</button>`;
+    return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(profile.field)}">${square}<span class="sidebar-field-name">${escapeHtml(profile.field)}</span>${dropped ? `<span class="sidebar-unit">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>` : ""}${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
   }).join("");
   const headerRowNumber = state.headerDetection?.headerRowNumber;
   const showsHeader = Boolean(headerRowNumber) && headerRowNumber !== 1;
@@ -907,6 +916,8 @@ function renderSidebar() {
   const confirmedCount = Object.values(state.placeholderConfirmations).reduce((sum, keys) => sum + keys.length, 0);
   dom.sidebarPlaceholderRow.classList.toggle("hidden", confirmedCount === 0);
   dom.sidebarPlaceholderValue.textContent = confirmedCount ? L(`${formatInteger(confirmedCount)} 处`, formatInteger(confirmedCount)) : "";
+  renderSidebarTypes();
+  renderFieldTypeNotice();
   renderSidebarTableChanges();
   renderSheetSwitches();
 }
@@ -1147,7 +1158,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.includedRows = rows;
   state.repeatedRowIndexes = null;
   state.repeatedRowSource = null;
-  state.restoredTotalRows = new Set();
   state.lastExclusion = null;
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
@@ -1165,7 +1175,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   clearDataJump();
   state.problemView = null;
   state.problemViewOpener = null;
-  state.schemaFilter = { query: "", kind: "all" };
   // Source-file hints are replaced on every commit; only Excel imports pass them.
   state.numberFormatHints = Object.assign(Object.create(null), numberFormatHints);
   state.headerDetection = buildHeaderDetectionState(headerDetection);
@@ -1190,10 +1199,9 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.placeholderConfirmations = Object.create(null);
   state.placeholderPreviews = new WeakMap();
   state.manualFieldTypes = Object.create(null);
+  state.fieldTypeNotice = null;
+  state.fieldTypeRun = null;
   state.profiles = fields.map((field) => buildColumnProfile(field, rows, state.numberFormatHints[field]));
-  state.fieldTypeDrafts = Object.fromEntries(
-    state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])
-  );
   // v4.0.0: the rows as imported, for the editing layer (edits.js).
   initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
   refreshRowScans();
@@ -1244,7 +1252,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   // v4.1.0 ⑥: the table is a new one; a panel open on the old one goes (its state went with it).
   renderDataBatch();
   renderDataArea();
-  renderSchema();
   renderSidebar();
   renderAnalysisScope();
   renderQuality();
@@ -1973,16 +1980,6 @@ function setCheckupConfirmations(target, count, on) {
   return updatePlaceholderConfirmations(keysByField, message, { setMessage, focus: false });
 }
 
-// 导出体检报告: refused while drafts wait, with the refusal on the first screen (report.js stays as
-// it is, so the check is made here before calling it).
-function exportCheckupReport() {
-  if (state.rows.length && hasFieldConfigDraftChanges()) {
-    writeCheckupToast(() => Lpick(CHECKUP_REPORT_DRAFT_REFUSAL), "warning");
-    return;
-  }
-  exportHtmlReport();
-}
-
 // 已处理's 撤销 (bound in script.js).
 function handleCheckupHandledClick(event) {
   const button = event.target.closest("button[data-checkup-undo], button[data-checkup-changes]");
@@ -2108,7 +2105,7 @@ function buildCategoryInsight(field) {
   if (!item) return "";
   if (isConcentratedCategory(item)) {
     const top = item.top[0];
-    return L(`分类字段「${field}」中占比最高的类别是「${top.name}」，出现 ${formatInteger(top.count)} 次，占比 ${formatPercent(top.ratio)}。`, `In “${field}”, the most common value is “${top.name}”: ${enCount(top.count, "time", "times")}, ${formatPercent(top.ratio)}.`);
+    return L(`文字列「${field}」中占比最高的类别是「${top.name}」，出现 ${formatInteger(top.count)} 次，占比 ${formatPercent(top.ratio)}。`, `In “${field}”, the most common value is “${top.name}”: ${enCount(top.count, "time", "times")}, ${formatPercent(top.ratio)}.`);
   }
   if (!item.top.length) return L(`「${field}」当前没有可统计的取值，不做概括。`, `“${field}” has no values to count right now, so there is no summary.`);
   return L(`「${field}」取值比较分散（超过 ${INSIGHT_CATEGORY_MAX_DISTINCT} 个不同值，或没有重复出现的值），不做概括。`, `“${field}” is too scattered to summarize (more than ${INSIGHT_CATEGORY_MAX_DISTINCT} distinct values, or no value appears twice).`);
@@ -2447,10 +2444,8 @@ function selectDataCell(row, col, { focus = true } = {}) {
   cell.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
 }
 
-// Why a cell cannot be changed now, as a function of the language, or null: column drafts wait (the
-// words of ensureFieldConfigurationApplied(), here where the user is), the column was removed.
+// Why a cell cannot be changed now, as a function of the language, or null: the column was removed.
 function getDataCellRefusal(field) {
-  if (hasFieldConfigDraftChanges()) return () => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT);
   if (state.droppedFields.has(field)) return () => formatDataCellDropped(field);
   return null;
 }
@@ -2512,7 +2507,6 @@ function commitDataCellEdit(how = "blur") {
   const value = String(dom.dataCellEditor.value);
   const same = value.replace(/\r\n?/g, "\n") === edit.start.replace(/\r\n?/g, "\n");
   const step = same ? null : applyTableStep({ kind: "cells", cells: [{ index: edit.row, field: edit.field, value }] });
-  if (!same && !step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
   renderDataArea();
   if (how === "blur") return step;
   if (how === "tab" || how === "shifttab") {
@@ -2625,10 +2619,6 @@ function handleDataCellPaste(event) {
 // Fills the grid from a cell: says why not, asks over 200,000 cells, or makes the step.
 function pasteDataCells(row, col, grid) {
   setDataEditMessage("");
-  if (hasFieldConfigDraftChanges()) {
-    setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-    return null;
-  }
   const { cells, ...said } = buildPasteCells(row, state.fields[col], grid);
   const paste = { ...said, count: cells.length, one: grid.length === 1 && grid[0].length === 1 };
   if (!cells.length) {
@@ -2655,7 +2645,7 @@ function applyDataPaste({ row, col, cells, paste }) {
   const step = applyTableStep({ kind: "cells", source: "paste", cells });
   selectDataCell(row, col);
   if (!step) {
-    setDataEditMessage(() => (hasFieldConfigDraftChanges() ? formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT) : formatDataPasteSame(paste)), "warning");
+    setDataEditMessage(() => formatDataPasteSame(paste), "warning");
     return null;
   }
   state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: cells.length, paste } };
@@ -2776,7 +2766,8 @@ function handleDataJumpStepPointerDown() {
 // way now; rows left out again (D2) with 仍要计入; after 仍要计入, the rows counted again.
 function renderDataEditNotice() {
   const notice = state.dataEditNotice;
-  const parts = [];
+  // v4.2.0 ②: a type changed from this table.
+  const parts = [buildFieldTypeNoticeHtml("data")].filter(Boolean);
   // v4.1.0 ⑦: a paste over 200,000 cells asks here first.
   if (notice && notice.ask) {
     const [yes, no] = Lpick(DATA_PASTE_ASK_BUTTONS);
@@ -2810,6 +2801,11 @@ function renderDataEditNotice() {
 function handleDataEditNoticeClick(event) {
   // v4.1.0 ③: 撤销 after the 一起改 panel's step.
   // The button's own mark, not only the selector: a button of the line is one or the other.
+  const back = event.target.closest?.("button[data-type-back]");
+  if (back && back.dataset && back.dataset.typeBack) {
+    handleFieldTypeBackClick(event);
+    return;
+  }
   const undo = event.target.closest?.("button[data-edit-undo]");
   if (undo && undo.dataset && undo.dataset.editUndo) {
     moveDataStep(-1);
@@ -2866,16 +2862,11 @@ function getOpenDataBatch() {
   return null;
 }
 
-// 一起改… on a card (opener: { module, kind }). Refused, on the first screen, while column drafts wait; while
-// changes wait they are checked first and the panel opens on the checked table (R16).
-// v4.1.0 ⑥: a tool's refusal is said in the 数据 module.
+// 一起改… on a card (opener: { module, kind }). While changes
+// wait they are checked first and the panel opens on the checked table (R16).
 function openDataBatch(kind, opener) {
   const tool = isDataTool(kind);
   if (!state.rows.length) return false;
-  if (hasFieldConfigDraftChanges()) {
-    (tool ? setDataEditMessage : writeCheckupToast)(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-    return false;
-  }
   if (state.recheckPending) {
     showModule("dataSection");
     if (document.body.dataset.module !== "dataSection") return false;
@@ -3250,11 +3241,10 @@ function applyDataBatch({ confirmed = false } = {}) {
   state.dataBatch = null;
   const step = applyTableStep(input);
   if (!step) {
-    // Refused (column drafts wait): the panel stays as it was.
+    // Not made: the panel stays as it was.
     state.dataBatch = batch;
     batch.asking = false;
     renderDataBatch();
-    if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
     return null;
   }
   state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: batch.count, to, timeLeft, rows: step.kind === "deleteRows", ...(isDataTool(batch.kind) ? { tool: batch.kind } : {}) } };
@@ -3435,15 +3425,12 @@ function showTableStep(step, { focus = true } = {}) {
 
 // Undo (direction -1) or redo (1), from the bar (button: the one pressed) or a key. An open editor is
 // done first. Then the cell of the step is selected and in view (R41); from the bar the focus stays on
-// the button, unless it turned gray: then it goes to the cell. Refused while column drafts wait.
+// the button, unless it turned gray: then it goes to the cell.
 function moveDataStep(direction, button = null) {
   finishDataCellEdit();
   const step = direction < 0 ? state.editSteps[state.editPosition - 1] : state.editSteps[state.editPosition];
   if (!step) return false;
-  if (!(direction < 0 ? undoTableStep() : redoTableStep())) {
-    if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-    return false;
-  }
+  if (!(direction < 0 ? undoTableStep() : redoTableStep())) return false;
   setDataEditMessage("");
   showTableStep(step, { focus: !button || button.disabled });
   return true;
@@ -3645,7 +3632,6 @@ function applyDataRowMenu({ restore = false } = {}) {
   closeDataRowMenu({ focus: false });
   setDataEditMessage("");
   const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows });
-  if (!step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
   renderDataArea();
   getDataLineCell(index)?.focus?.({ preventScroll: true });
   return step;
@@ -3739,10 +3725,10 @@ function markDataHeadCells() {
   });
 }
 
-// v4.1.0 ⑥ (spec 5): the menu's items in order: 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
+// v4.1.0 ⑥ (spec 5): the menu's items in order: 按什么读 (v4.2.0 ②), 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
 // 填上…, 去掉这一列; a removed column has 恢复这一列 alone.
 function listDataColumnMenuItems() {
-  return [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
+  return [dom.dataColumnMenuType, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
 }
 
 // The menu's words for its column: 恢复这一列 on a removed column, else the tools, 去掉这一列 and its note.
@@ -3752,11 +3738,13 @@ function renderDataColumnMenu() {
   const dropped = getCurrentTable().isDropped(field);
   // How many cells 统一写法 would change here; not said while changes wait (the panel checks them first).
   const count = dropped || state.recheckPending ? null : buildStandardizeCheck([field], getConfirmedPlaceholderKeys)[0].cells.length;
+  const [reads, name] = formatDataColumnType(getFieldProfile(field).typeKey);
+  dom.dataColumnMenuType.innerHTML = dropped ? "" : `<span>${escapeHtml(reads)}<b>${escapeHtml(name)}</b></span><span aria-hidden="true">›</span>`;
   dom.dataColumnMenuReplace.textContent = dropped ? "" : Lpick(DATA_COLUMN_REPLACE);
   dom.dataColumnMenuStandardize.textContent = dropped ? "" : formatDataColumnStandardize(count);
   dom.dataColumnMenuStandardize.disabled = count === 0;
   dom.dataColumnMenuFill.textContent = dropped ? "" : Lpick(DATA_COLUMN_FILL);
-  [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuLine].forEach((item) => item.classList.toggle("hidden", dropped));
+  [dom.dataColumnMenuType, dom.dataColumnMenuTypeLine, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuLine].forEach((item) => item.classList.toggle("hidden", dropped));
   dom.dataColumnMenuAction.textContent = Lpick(dropped ? DATA_COLUMN_RESTORE : DATA_COLUMN_DROP);
   dom.dataColumnMenuNote.textContent = dropped ? "" : Lpick(DATA_COLUMN_DROP_NOTE);
   dom.dataColumnMenuNote.classList.toggle("hidden", dropped);
@@ -3774,6 +3762,8 @@ function placeDataColumnMenu() {
   const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
   menu.style.left = `${left}px`;
   menu.style.top = `${at.bottom - box.top + 2}px`;
+  // v4.2.0 ②: the menu of the types stays beside it.
+  placeFieldTypeMenu();
 }
 
 // Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item.
@@ -3791,23 +3781,24 @@ function openDataColumnMenu(column, { focus = true } = {}) {
 
 // Closes the menu; focus: the focus goes back to its column name.
 function closeDataColumnMenu({ focus = true } = {}) {
+  // v4.2.0 ②: the menu of the types opened from it goes too.
+  if (state.fieldTypeMenu && state.fieldTypeMenu.place === "data") closeFieldTypeMenu({ focus: false });
   const column = state.dataColumnMenu;
   state.dataColumnMenu = null;
   dom.dataColumnMenu.classList.add("hidden");
+  dom.dataColumnMenuType.innerHTML = "";
   [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].forEach((item) => { item.textContent = ""; });
   dom.dataColumnMenuNote.textContent = "";
   markDataHeadCells();
   if (focus && column !== null) getDataHeadCell(column)?.focus?.({ preventScroll: true });
 }
 
-// One step: the column removed, or restored. Refused while column drafts wait: say: where the refusal
-// is said (the 数据 module's line, or the bar's). Returns the step, or null.
+// One step: the column removed, or restored. say: the line it clears (the 数据 module's, or the bar's).
+// Returns the step, or null.
 function toggleDataColumn(field, say = setDataEditMessage) {
   const removing = !getCurrentTable().isDropped(field);
   say("");
-  const step = applyTableStep({ kind: removing ? "dropField" : "restoreField", field });
-  if (!step && hasFieldConfigDraftChanges()) say(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-  return step;
+  return applyTableStep({ kind: removing ? "dropField" : "restoreField", field });
 }
 
 // The menu's item: one step; the focus goes back to the column name.
@@ -3862,6 +3853,7 @@ function handleDataHeadKeydown(event) {
 }
 
 // Esc in the menu: it closes, the focus back on the column name. v4.1.0 ⑥: ↑ ↓ Home End go through its items.
+// v4.2.0 ②: → on 按什么读 opens the types.
 function handleDataColumnMenuKeydown(event) {
   if (state.dataColumnMenu === null) return false;
   if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
@@ -3870,6 +3862,11 @@ function handleDataColumnMenuKeydown(event) {
     const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1, Home: 0, End: items.length - 1 }[event.key];
     event.preventDefault();
     items[(to + items.length) % items.length].focus?.();
+    return true;
+  }
+  if (event.key === "ArrowRight" && event.target === dom.dataColumnMenuType) {
+    event.preventDefault();
+    if (!state.fieldTypeMenu) toggleDataColumnType();
     return true;
   }
   if (event.key !== "Escape") return false;
@@ -3881,7 +3878,7 @@ function handleDataColumnMenuKeydown(event) {
 // A press anywhere but the menu and the column names closes it.
 function handleDataColumnMenuOutside(event) {
   if (state.dataColumnMenu === null) return;
-  if (event.target.closest?.("#dataColumnMenu, #dataTable thead th")) return;
+  if (event.target.closest?.("#dataColumnMenu, #fieldTypeMenu, #dataTable thead th")) return;
   closeDataColumnMenu({ focus: false });
 }
 
@@ -3906,7 +3903,7 @@ function dropDataJumpColumn() {
 }
 
 // v4.1.0 ① (spec 1.3): the bar's 删除这一行, one step as the row menu's (source typed); the bar goes on
-// with the places left. Refused while column drafts wait, with the words of the refusal.
+// with the places left.
 function deleteDataJumpRow() {
   const jump = state.dataJump;
   const item = jump && jump.items[jump.position];
@@ -3914,10 +3911,7 @@ function deleteDataJumpRow() {
   finishDataCellEdit();
   setDataJumpMessage("");
   const step = applyTableStep({ kind: "deleteRows", rows: [item.index] });
-  if (!step) {
-    if (hasFieldConfigDraftChanges()) setDataJumpMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-    return null;
-  }
+  if (!step) return null;
   // The step's own refresh draws the bar again (the row deleted: no button), as after the row menu.
   renderDataArea();
   return step;
@@ -4314,282 +4308,342 @@ function clearDataArea() {
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }
 
-// v3.0.0 F1: the numbers of the old 查看详情 are columns now. A select whose draft differs
-// from the applied type carries is-changed; 认不出 follows the draft (updateSchemaDraftRow()).
-function renderSchema() {
-  dom.schemaTable.innerHTML = `
-    <thead>
-      <tr>
-        <th>${L("字段名", "Column")}</th>
-        <th>${L("自动类型", "Detected type")}</th>
-        <th>${L("确认类型", "Type")}</th>
-        <th class="num">${L("非空值", "Non-blank")}</th>
-        <th class="num">${L("唯一值", "Distinct")}</th>
-        <th class="num">${L("认不出", "Unrecognized")}</th>
-        <th>${L("示例值", "Examples")}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${state.profiles.map((wholeProfile) => {
-        // v3.4.1: types and readings of the whole file, every count and example of the rows in analysis.
-        const profile = getQualityProfile(wholeProfile.field);
-        const draftTypeKey = getDraftTypeKey(profile);
-        const failureCount = countQualityConversionFailures(profile.field, draftTypeKey);
-        const requiresConversion = draftTypeKey === "numeric" || draftTypeKey === "date";
-        const exampleText = profile.sampleValues.join(Lpick(LIST_SEPARATOR)) || "—";
-        const failureLabel = formatSchemaFailureLabel(profile.field, failureCount, requiresConversion);
-        // v4.0.0 ⑥ (spec 5.4): a column removed in the 数据 module is 忽略, its select gray, a note by it.
-        const dropped = isFieldDropped(profile.field);
-        return `
-          <tr>
-            <td><span class="field-name" title="${escapeHtml(profile.field)}">${escapeHtml(profile.field)}</span></td>
-            <td><span class="type-badge ${profile.inferredTypeKey}">${escapeHtml(fieldTypeLabel(profile.inferredTypeKey))}</span></td>
-            <td>
-              <select class="schema-type-select${draftTypeKey !== profile.typeKey ? " is-changed" : ""}" data-field-type="${escapeHtml(profile.field)}" aria-label="${escapeHtml(L(`调整 ${profile.field} 的字段类型`, `Change the type of ${profile.field}`))}"${dropped ? " disabled" : ""}>
-                ${Object.entries(FIELD_TYPE_LABELS).map(([typeKey, label]) => `
-                  <option value="${typeKey}"${draftTypeKey === typeKey ? " selected" : ""}>${escapeHtml(Lpick(label))}</option>
-                `).join("")}
-              </select>${dropped ? `<span class="schema-dropped-note">${escapeHtml(Lpick(SCHEMA_DROPPED_NOTE))}</span>` : ""}
-            </td>
-            <td class="num">${formatInteger(profile.nonMissingCount)}</td>
-            <td class="num">${formatInteger(profile.uniqueCount)}</td>
-            <td class="num"><span class="conversion-failure-count${failureCount ? " warning" : ""}" title="${formatSchemaFailureTitle(requiresConversion)}" aria-label="${escapeHtml(failureLabel)}">${requiresConversion ? formatInteger(failureCount) : "—"}</span></td>
-            <td><span class="schema-example" title="${escapeHtml(exampleText)}">${escapeHtml(exampleText)}</span></td>
-          </tr>
-        `;
-      }).join("")}
-    </tbody>
-  `;
-  renderSchemaFilter();
-  updateFieldConfigActions();
-  if (!dom.fieldConfigMessage.textContent) {
-    setFieldConfigMessage(() => L("自动识别已完成。可修改类型后统一应用。", "Types detected. You can change them and apply them all at once."), "");
+// ---- v4.2.0 ②: how a column is read ----
+// changeFieldType() is the one way to read a column another way, at once and for the whole page; it is no
+// step of the table (no undo, no line of the changes). Opened from the square before a column in the
+// sidebar (place "sidebar") and from a column name's menu (place "data"); the sentence of the change is
+// written where it was pressed.
+
+// Over this many rows a change writes 正在…… first and gives the page a frame.
+const FIELD_TYPE_PAUSE_ROWS = 20000;
+
+// place: where it was pressed. focus: what has the focus after it ("opener", or "back", the 改回…… button).
+function changeFieldType(field, typeKey, { place = "sidebar", focus = "opener" } = {}) {
+  if (!Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, typeKey)) return false;
+  return requestFieldTypeChange({ field, typeKey, place, focus });
+}
+
+// 全部恢复: every column the user changed back to its detected type.
+function restoreAutomaticFieldTypes() {
+  return requestFieldTypeChange({ field: null, typeKey: null, place: "sidebar", focus: "notice" });
+}
+
+// The columns read by the user's choice (a removed one is not read at all).
+function listManualFieldTypes() {
+  return state.profiles.filter((profile) => !isFieldDropped(profile.field) && state.manualFieldTypes[profile.field]);
+}
+
+// The profiles a change is about now: none when the column is gone or removed, or is read that way already.
+function listFieldTypeChanges({ field, typeKey }) {
+  if (field === null) return listManualFieldTypes();
+  return state.profiles.filter((profile) => profile.field === field && !isFieldDropped(field) && profile.typeKey !== typeKey);
+}
+
+// The open editor is done first; changes waiting for a check are checked, then the change is judged again
+// from the start; an open panel closes. Returns whether the change was made (or started, on a large table).
+function requestFieldTypeChange(change) {
+  if (!state.rows.length) return false;
+  finishDataCellEdit();
+  if (state.recheckPending) {
+    startRecheck(() => requestFieldTypeChange(change));
+    return false;
   }
-}
-
-// v3.0.0 F2: with more than 20 fields, a search by name and filters by the selects' current
-// types. They only hide rows (tr.hidden): the selects stay in the page, so the one in use keeps
-// the focus, and applying, restoring and the draft check still cover every field.
-const SCHEMA_FILTER_MIN_FIELDS = 21;
-const SCHEMA_KINDS = Object.freeze([
-  ["all", Lp("全部", "All")], ["numeric", Lp("数值", "Number")], ["category", Lp("分类", "Text")], ["date", Lp("日期", "Date")], ["id", Lp("ID", "ID")], ["ignore", Lp("忽略", "Ignored")],
-  ["failing", Lp("有认不出的", "With unrecognized")], ["changed", Lp("改过的", "Changed")]
-]);
-
-function isSchemaFilterOn() {
-  return state.profiles.length >= SCHEMA_FILTER_MIN_FIELDS;
-}
-
-function isSchemaKind(profile, kind) {
-  const draftTypeKey = getDraftTypeKey(profile);
-  if (kind === "all") return true;
-  if (kind === "failing") return countQualityConversionFailures(profile.field, draftTypeKey) > 0;
-  if (kind === "changed") return draftTypeKey !== profile.typeKey;
-  return draftTypeKey === kind;
-}
-
-function countSchemaKinds() {
-  return Object.fromEntries(SCHEMA_KINDS.map(([kind]) => [kind, state.profiles.filter((profile) => isSchemaKind(profile, kind)).length]));
-}
-
-// Field names the table shows: name contains the search (edge spaces trimmed, case ignored)
-// and the field is of the chosen type.
-function listSchemaFieldsShown() {
-  const query = state.schemaFilter.query.trim().toLocaleLowerCase();
-  return state.profiles
-    .filter((profile) => (!query || profile.field.toLocaleLowerCase().includes(query)) && isSchemaKind(profile, state.schemaFilter.kind))
-    .map((profile) => profile.field);
-}
-
-// The type buttons with their counts. A count of 0 hides its button, except 全部 and the chosen
-// one: that stays until the user picks another type or searches again.
-function renderSchemaKinds() {
-  const counts = countSchemaKinds();
-  dom.schemaKinds.innerHTML = SCHEMA_KINDS
-    .filter(([kind]) => kind === "all" || counts[kind] > 0 || kind === state.schemaFilter.kind)
-    .map(([kind, label]) => `<button type="button" class="schema-kind" data-schema-kind="${kind}" aria-pressed="${kind === state.schemaFilter.kind}">${escapeHtml(Lpick(label))} <span class="schema-kind-count">${formatInteger(counts[kind])}</span></button>`)
-    .join("");
-}
-
-function applySchemaFilter() {
-  const on = isSchemaFilterOn();
-  const shown = new Set(on ? listSchemaFieldsShown() : state.profiles.map((profile) => profile.field));
-  dom.schemaTable.querySelectorAll("select[data-field-type]").forEach((select) => {
-    const row = select.closest("tr");
-    if (row) row.hidden = !shown.has(select.dataset.fieldType);
-  });
-  dom.schemaFilterEmpty.classList.toggle("hidden", !on || shown.size > 0);
-}
-
-// After each renderSchema(): show or hide the toolbar, fall back to 全部 when the chosen type has
-// no field left (after applying), and filter the new rows.
-function renderSchemaFilter() {
-  const on = isSchemaFilterOn();
-  dom.schemaFilter.classList.toggle("hidden", !on);
-  if (!on) {
-    dom.schemaKinds.innerHTML = "";
-    applySchemaFilter();
-    return;
-  }
-  if (state.schemaFilter.kind !== "all" && countSchemaKinds()[state.schemaFilter.kind] === 0) state.schemaFilter.kind = "all";
-  dom.schemaSearch.placeholder = formatSchemaSearchPlaceholder(state.profiles.length);
-  dom.schemaSearch.value = state.schemaFilter.query;
-  renderSchemaKinds();
-  applySchemaFilter();
-}
-
-function handleSchemaSearch() {
-  state.schemaFilter.query = dom.schemaSearch.value;
-  if (state.schemaFilter.kind !== "all" && countSchemaKinds()[state.schemaFilter.kind] === 0) state.schemaFilter.kind = "all";
-  renderSchemaKinds();
-  applySchemaFilter();
-}
-
-function selectSchemaKind(kind, { focus = false } = {}) {
-  if (!SCHEMA_KINDS.some(([key]) => key === kind)) return;
-  state.schemaFilter.kind = kind;
-  renderSchemaKinds();
-  applySchemaFilter();
-  // The buttons were drawn again: give the focus to the new one.
-  if (focus) dom.schemaKinds.querySelector?.(`[data-schema-kind="${kind}"]`)?.focus();
-}
-
-function handleSchemaKindClick(event) {
-  const button = event.target.closest("[data-schema-kind]");
-  if (button) selectSchemaKind(button.dataset.schemaKind, { focus: true });
-}
-
-function getDraftTypeKey(profile) {
-  return state.fieldTypeDrafts[profile.field] || profile.typeKey;
-}
-
-function stageFieldTypeChange(field, typeKey) {
-  if (!recheckBeforeAction()) return;
-  if (!Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, typeKey)) return;
-  const profile = state.profiles.find((item) => item.field === field);
-  // v4.0.0: a removed column takes no draft (it reads as "ignore" until it is restored).
-  if (!profile || isFieldDropped(field)) return;
-
-  state.fieldTypeDrafts[field] = typeKey;
-  updateSchemaDraftRow(field, typeKey);
-  // F2: the counts follow the selects, but the rows are not filtered again, so the select in
-  // use stays on screen with its focus.
-  if (isSchemaFilterOn()) renderSchemaKinds();
-  updateFieldConfigActions();
-  if (!hasFieldConfigDraftChanges()) {
-    setFieldConfigMessage(() => L("当前选择与已应用的字段配置一致。", "The selection matches the applied column settings."), "");
-    return;
-  }
-  const totalFailures = state.profiles.reduce((sum, item) => (
-    sum + countQualityConversionFailures(item.field, getDraftTypeKey(item))
-  ), 0);
-  setFieldConfigMessage(() => (totalFailures
-    ? L(
-      `字段配置有未应用的修改；当前配置预计有 ${formatInteger(totalFailures)} 个非空值认不出，应用后会从对应统计中跳过。`,
-      `Column settings have changes that are not applied; with these settings ${enCount(totalFailures, "non-blank value", "non-blank values")} will not be recognized and will be left out of the stats once applied.`
-    )
-    : L("字段配置有未应用的修改。", "Column settings have changes that are not applied.")), "warning");
-}
-
-// The 认不出 cell of the field table: its aria-label and its title (renderSchema(), updateSchemaDraftRow()).
-function formatSchemaFailureLabel(field, failureCount, requiresConversion) {
-  return requiresConversion
-    ? L(`${field} 认不出 ${formatInteger(failureCount)} 个`, `${field}: ${enCount(failureCount, "value", "values")} not recognized`)
-    : L(`${field} 当前类型无需转换`, `${field}: no conversion for this type`);
-}
-
-function formatSchemaFailureTitle(requiresConversion) {
-  return requiresConversion ? L("非空值中认不出的数量", "Non-blank values not recognized") : L("该类型不需要转换", "This type needs no conversion");
-}
-
-function updateSchemaDraftRow(field, typeKey) {
-  const select = Array.from(dom.schemaTable.querySelectorAll("select[data-field-type]"))
-    .find((item) => item.dataset.fieldType === field);
-  if (!select) return;
-  select.value = typeKey;
-  const profile = state.profiles.find((item) => item.field === field);
-  select.classList.toggle("is-changed", Boolean(profile) && typeKey !== profile.typeKey);
-
-  const failureElement = select.closest("tr")?.querySelector(".conversion-failure-count");
-  if (!failureElement) return;
-  const failureCount = countQualityConversionFailures(field, typeKey);
-  const requiresConversion = typeKey === "numeric" || typeKey === "date";
-  failureElement.textContent = requiresConversion ? formatInteger(failureCount) : "—";
-  failureElement.classList.toggle("warning", failureCount > 0);
-  failureElement.title = formatSchemaFailureTitle(requiresConversion);
-  failureElement.setAttribute("aria-label", formatSchemaFailureLabel(field, failureCount, requiresConversion));
-}
-
-function applyFieldConfiguration() {
-  if (!state.rows.length) return;
-  // Only fields whose type changes now are judged again; the others keep their
-  // record, which a placeholder confirmation may have made equal to the automatic type.
-  const manualFieldTypes = Object.assign(Object.create(null), state.manualFieldTypes);
-  state.profiles.forEach((profile) => {
-    const typeKey = getDraftTypeKey(profile);
-    if (typeKey !== profile.typeKey) {
-      if (typeKey !== profile.inferredTypeKey) manualFieldTypes[profile.field] = typeKey;
-      else delete manualFieldTypes[profile.field];
+  if (!listFieldTypeChanges(change).length) return false;
+  closeDataBatch();
+  if (state.rows.length <= FIELD_TYPE_PAUSE_ROWS) return applyFieldTypeChange(change);
+  const run = { rows: state.rows };
+  state.fieldTypeRun = run;
+  state.fieldTypeNotice = { kind: "running", ...change };
+  renderFieldTypeNotice();
+  window.requestAnimationFrame(() => setTimeout(() => {
+    // Another change was pressed, or another file came: this one is over.
+    if (state.fieldTypeRun !== run) return;
+    if (state.rows !== run.rows || state.recheckPending) {
+      state.fieldTypeRun = null;
+      state.fieldTypeNotice = null;
+      renderFieldTypeNotice();
+      return;
     }
+    applyFieldTypeChange(change);
+  }, 0));
+  return true;
+}
+
+// The profiles and the record of the user's types (contract 17), then the rebuild. Only the columns whose type
+// changes now are judged again; the others keep their record, which a placeholder confirmation may have made
+// equal to the automatic type.
+function applyFieldTypeChange(change) {
+  state.fieldTypeRun = null;
+  const profiles = listFieldTypeChanges(change);
+  if (!profiles.length) {
+    state.fieldTypeNotice = null;
+    renderFieldTypeNotice();
+    return false;
+  }
+  const from = profiles[0].typeKey;
+  const manualFieldTypes = change.field === null ? Object.create(null) : Object.assign(Object.create(null), state.manualFieldTypes);
+  profiles.forEach((profile) => {
+    const typeKey = change.field === null ? profile.inferredTypeKey : change.typeKey;
+    if (typeKey !== profile.inferredTypeKey) manualFieldTypes[profile.field] = typeKey;
+    else delete manualFieldTypes[profile.field];
     profile.typeKey = typeKey;
     profile.type = FIELD_TYPE_LABELS[typeKey][0];
     profile.conversionFailureCount = countFieldConversionFailures(profile.field, typeKey);
     profile.conversionFailureSamples = getFieldConversionFailureSamples(profile.field, typeKey);
   });
   state.manualFieldTypes = manualFieldTypes;
-  state.fieldTypeDrafts = Object.fromEntries(
-    state.profiles.map((profile) => [profile.field, profile.typeKey])
-  );
-
-  // v3.4.1: the failures of the rows in analysis, counted once the rebuild has made the layer again.
-  const countFailures = () => getQualityProfiles().reduce((sum, profile) => sum + profile.conversionFailureCount, 0);
-  rebuildAnalysisFromProfiles(() => (countFailures()
-    ? L(
-      `字段配置已应用；${formatInteger(countFailures())} 个非空值认不出，已从对应统计和图表中跳过。`,
-      `Column settings applied; ${enCount(countFailures(), "non-blank value is", "non-blank values are")} not recognized and left out of the stats and charts.`
-    )
-    : L("字段配置已应用，统计、图表和分析结论已重新计算。", "Column settings applied; stats, charts and summaries are recalculated.")));
+  const { restored, again } = rebuildAnalysisFromProfiles();
+  state.fieldTypeNotice = change.field === null
+    ? { kind: "restored", place: change.place, count: profiles.length, restored, again: again.length > 0 }
+    : { kind: "changed", place: change.place, field: change.field, typeKey: change.typeKey, from, restored, again: again.length > 0 };
+  // The line over the 数据 table is about the last change only; the rows left out again have 仍要计入 there.
+  state.dataEditNotice = change.place === "data" && again.length ? { readings: [], again: true, counted: null, cause: null } : null;
+  renderDataEditNotice();
+  renderFieldTypeNotice();
+  // The pressed button was drawn again.
+  if (!document.activeElement || document.activeElement === document.body) focusAfterFieldTypeChange(change);
+  return true;
 }
 
-function restoreAutomaticFieldTypes() {
-  if (!recheckBeforeAction()) return;
-  if (!state.rows.length) return;
-  state.profiles.forEach((profile) => {
-    profile.typeKey = profile.inferredTypeKey;
-    profile.type = profile.inferredType;
-    profile.conversionFailureCount = countFieldConversionFailures(profile.field, profile.inferredTypeKey);
-    profile.conversionFailureSamples = getFieldConversionFailureSamples(profile.field, profile.inferredTypeKey);
-  });
-  state.fieldTypeDrafts = Object.fromEntries(
-    state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])
-  );
-  state.manualFieldTypes = Object.create(null);
-  // v4.0.0: a removed column stays "ignore".
-  state.profiles.forEach(applyDroppedFieldType);
-  rebuildAnalysisFromProfiles(() => L("已恢复自动识别，统计、图表和分析结论已重新计算。", "Detected types restored; stats, charts and summaries are recalculated."));
+function getFieldTypeSquare(field) {
+  return dom.sidebarFieldList.querySelector?.(`button[data-type-column="${state.fields.indexOf(field)}"]`) || null;
 }
 
-function hasFieldConfigDraftChanges() {
-  return state.profiles.some((profile) => getDraftTypeKey(profile) !== profile.typeKey);
+function focusFieldTypeOpener(field, place) {
+  const opener = place === "data" ? getDataHeadCell(state.fields.indexOf(field)) : getFieldTypeSquare(field);
+  opener?.focus?.({ preventScroll: true });
 }
 
-// v4.0.0: a removed column never lights 恢复自动识别 up (its "ignore" is not the user's type).
-function hasAutomaticTypeDifferences() {
-  if (Object.keys(state.manualFieldTypes).some((field) => !isFieldDropped(field))) return true;
-  return state.profiles.some((profile) => !isFieldDropped(profile.field) && (
-    profile.typeKey !== profile.inferredTypeKey
-      || getDraftTypeKey(profile) !== profile.inferredTypeKey
-  ));
+function focusAfterFieldTypeChange({ field, place, focus }) {
+  const notice = place === "data" ? dom.dataEditNotice : dom.sidebarTypeNotice;
+  const back = focus === "opener" ? null : notice.querySelector?.("button[data-type-back]");
+  if (back) back.focus();
+  else if (field === null) notice.focus?.({ preventScroll: true });
+  else focusFieldTypeOpener(field, place);
 }
 
-function updateFieldConfigActions() {
-  dom.applyFieldConfig.disabled = !hasFieldConfigDraftChanges();
-  // v3.0.0: a light blue banner while drafts wait; otherwise a grey line under the table.
-  dom.fieldConfigToolbar.classList.toggle("has-draft", hasFieldConfigDraftChanges());
-  dom.restoreAutoFieldTypes.disabled = !hasAutomaticTypeDifferences();
-  // The problem rows follow the applied configuration; say so while drafts wait.
-  dom.problemRowsDraftNote.classList.toggle("hidden", !state.problemView || !hasFieldConfigDraftChanges());
-  updateExportButtons();
+// What the last change of a type said is over for the rows it brought back (another change of the table or of
+// the rows left out came after it).
+function forgetFieldTypeNoticeRows() {
+  if (state.fieldTypeNotice && state.fieldTypeNotice.restored) state.fieldTypeNotice = { ...state.fieldTypeNotice, restored: 0 };
+}
+
+// How many cells of a column a type cannot read, of the rows in analysis; all: none of them can be read.
+function readFieldTypeFailures(field, typeKey) {
+  const count = countQualityConversionFailures(field, typeKey);
+  return { count, all: count > 0 && count === (getQualityProfile(field)?.nonMissingCount || 0) };
+}
+
+// The sentence of the last change, with 改回……, when it was pressed at place; "" when there is none or the
+// column is read another way by now.
+function buildFieldTypeNoticeHtml(place) {
+  const notice = state.fieldTypeNotice;
+  if (!notice || notice.place !== place || !state.rows.length) return "";
+  if (notice.kind === "running") return `<span>${escapeHtml(formatFieldTypeRunning(notice.field, notice.typeKey))}</span>`;
+  const notes = [];
+  let back = "";
+  if (notice.kind === "restored") notes.push(formatFieldTypesRestored(notice.count));
+  else {
+    if (isFieldDropped(notice.field) || getFieldProfile(notice.field)?.typeKey !== notice.typeKey) return "";
+    notes.push(formatFieldTypeChanged(notice.field, notice.typeKey, readFieldTypeFailures(notice.field, notice.typeKey)));
+    back = ` <button type="button" class="text-button" data-type-back="true">${escapeHtml(formatFieldTypeBack(notice.from))}</button>`;
+  }
+  notes.push(formatExclusionRestored(notice.restored));
+  // Over the 数据 table the same sentence has 仍要计入 (renderDataEditNotice()).
+  const again = place === "sidebar" && notice.again && state.excludedAgain ? state.excludedAgain.suspectedTotal : null;
+  if (again && again.length) notes.push(formatExcludedAgain("suspectedTotal", again.map((index) => getSourceRowNumber(state.rows[index]))));
+  return `<span>${escapeHtml(notes.filter(Boolean).join(L("", " ")))}</span>${back}`;
+}
+
+function renderFieldTypeNotice() {
+  const html = buildFieldTypeNoticeHtml("sidebar");
+  dom.sidebarTypeNotice.innerHTML = html;
+  dom.sidebarTypeNotice.classList.toggle("hidden", !html);
+  if (state.fieldTypeNotice && state.fieldTypeNotice.place === "data") renderDataEditNotice();
+}
+
+// 改回……: the type the column had when the change was made.
+function handleFieldTypeBackClick(event) {
+  const notice = state.fieldTypeNotice;
+  if (!event.target.closest?.("button[data-type-back]") || !notice || notice.kind !== "changed") return false;
+  return changeFieldType(notice.field, notice.from, { place: notice.place, focus: "back" });
+}
+
+// Pressed while a cell is being changed: the editor keeps the focus until the click (which finishes it), so
+// the button is still there when the click comes.
+function holdFieldTypePress(event) {
+  if (state.dataCellEdit && event.target.closest?.("button[data-type-column], button[data-type-back], #sidebarTypesRestore")) event.preventDefault();
+}
+
+// 改过类型 · 2 列 · 全部恢复, in the sidebar's 当前状态.
+function renderSidebarTypes() {
+  const count = listManualFieldTypes().length;
+  dom.sidebarTypesRow.classList.toggle("hidden", count === 0);
+  dom.sidebarTypesValue.textContent = count ? formatSidebarTypes(count) : "";
+}
+
+// ---- The menu of the five types (#fieldTypeMenu) ----
+// Below 700 px it comes up from the bottom, with a title and a close button, the page behind it inert.
+const FIELD_TYPE_SHEET_QUERY = "(max-width: 699px)";
+const FIELD_TYPE_MENU_GAP = 8;
+
+function isFieldTypeSheet() {
+  return typeof window.matchMedia === "function" ? window.matchMedia(FIELD_TYPE_SHEET_QUERY).matches : false;
+}
+
+function getFieldTypeMenuOpener() {
+  const menu = state.fieldTypeMenu;
+  return menu.place === "data" ? dom.dataColumnMenuType : getFieldTypeSquare(menu.field);
+}
+
+function openFieldTypeMenu(field, place = "sidebar") {
+  finishDataCellEdit();
+  if (!getFieldProfile(field) || isFieldDropped(field)) return false;
+  closeFieldTypeMenu({ focus: false });
+  const sheet = isFieldTypeSheet();
+  // The sheet stands alone: closing it goes back to the column name.
+  if (sheet && state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
+  state.fieldTypeMenu = { field, place, sheet, inerted: [] };
+  renderFieldTypeMenu();
+  dom.fieldTypeMenu.classList.toggle("is-sheet", sheet);
+  dom.fieldTypeMenu.classList.remove("hidden");
+  dom.fieldTypeBackdrop.hidden = !sheet;
+  if (sheet) {
+    const inerted = Array.from(document.body.children || []).filter((element) => element !== dom.fieldTypeMenu && element !== dom.fieldTypeBackdrop && element.tagName !== "SCRIPT" && !element.inert);
+    inerted.forEach((element) => { element.inert = true; });
+    state.fieldTypeMenu.inerted = inerted;
+  }
+  getFieldTypeMenuOpener()?.setAttribute?.("aria-expanded", "true");
+  placeFieldTypeMenu();
+  const items = listFieldTypeMenuItems();
+  (items.find((item) => item.getAttribute("aria-checked") === "true") || items[0])?.focus?.({ preventScroll: true });
+  return true;
+}
+
+function renderFieldTypeMenu() {
+  const { field } = state.fieldTypeMenu;
+  const profile = getFieldProfile(field);
+  dom.fieldTypeTitle.textContent = formatFieldTypeMenuTitle(field);
+  dom.fieldTypeItems.innerHTML = Object.keys(FIELD_TYPE_MENU).map((typeKey) => {
+    const failures = readFieldTypeFailures(field, typeKey);
+    const facts = [
+      typeKey === profile.inferredTypeKey ? escapeHtml(Lpick(FIELD_TYPE_DETECTED)) : "",
+      failures.count ? `<span${failures.all ? ` class="is-failing"` : ""}>${escapeHtml(formatFieldTypeFailures(failures))}</span>` : ""
+    ].filter(Boolean).join(" · ");
+    return `<button type="button" class="field-type-item" role="menuitemradio" tabindex="-1" aria-checked="${typeKey === profile.typeKey}" data-type-key="${typeKey}"><span class="sidebar-type" aria-hidden="true">${escapeHtml(Lpick(SIDEBAR_TYPE_MARKS[typeKey]))}</span><span class="field-type-words"><span class="field-type-name">${escapeHtml(Lpick(FIELD_TYPE_MENU[typeKey].name))}</span><span class="field-type-note">${escapeHtml(Lpick(FIELD_TYPE_MENU[typeKey].note))}</span>${facts ? `<span class="field-type-note">${facts}</span>` : ""}</span></button>`;
+  }).join("");
+}
+
+function listFieldTypeMenuItems() {
+  return Array.from(dom.fieldTypeItems.querySelectorAll?.("button[data-type-key]") || []);
+}
+
+// By the square, or beside the column menu (over it when neither side has room); always inside the window.
+function placeFieldTypeMenu() {
+  const menu = state.fieldTypeMenu;
+  const box = dom.fieldTypeMenu;
+  if (!menu || !box.style) return;
+  if (menu.sheet) {
+    box.style.left = "";
+    box.style.top = "";
+    return;
+  }
+  const anchor = menu.place === "data" ? dom.dataColumnMenu : getFieldTypeMenuOpener();
+  if (!anchor || !anchor.getBoundingClientRect) return;
+  const at = anchor.getBoundingClientRect();
+  const viewWidth = document.documentElement.clientWidth;
+  let left = at.right + 2;
+  let top = at.bottom - 6;
+  if (menu.place === "data") {
+    const beside = at.right + FIELD_TYPE_MENU_GAP;
+    const before = at.left - FIELD_TYPE_MENU_GAP - box.offsetWidth;
+    left = beside + box.offsetWidth <= viewWidth - FIELD_TYPE_MENU_GAP ? beside : before >= FIELD_TYPE_MENU_GAP ? before : at.left;
+    top = at.top;
+  }
+  box.style.left = `${Math.max(FIELD_TYPE_MENU_GAP, Math.min(left, viewWidth - FIELD_TYPE_MENU_GAP - box.offsetWidth))}px`;
+  box.style.top = `${Math.max(FIELD_TYPE_MENU_GAP, Math.min(top, window.innerHeight - FIELD_TYPE_MENU_GAP - box.offsetHeight))}px`;
+}
+
+// focus: back to what opened it (the square, the column menu's first item, or the column name under the sheet).
+function closeFieldTypeMenu({ focus = true } = {}) {
+  const menu = state.fieldTypeMenu;
+  if (!menu) return;
+  const opener = getFieldTypeMenuOpener();
+  state.fieldTypeMenu = null;
+  menu.inerted.forEach((element) => { element.inert = false; });
+  dom.fieldTypeMenu.classList.add("hidden");
+  dom.fieldTypeBackdrop.hidden = true;
+  dom.fieldTypeTitle.textContent = "";
+  dom.fieldTypeItems.innerHTML = "";
+  opener?.setAttribute?.("aria-expanded", "false");
+  if (!focus) return;
+  if (menu.place === "data" && state.dataColumnMenu !== null) opener?.focus?.({ preventScroll: true });
+  else focusFieldTypeOpener(menu.field, menu.place);
+}
+
+function handleFieldTypeMenuClick(event) {
+  const item = event.target.closest?.("button[data-type-key]");
+  const menu = state.fieldTypeMenu;
+  if (!item || !menu) return false;
+  closeFieldTypeMenu({ focus: false });
+  if (state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
+  focusFieldTypeOpener(menu.field, menu.place);
+  return changeFieldType(menu.field, item.dataset.typeKey, { place: menu.place });
+}
+
+// ↑ ↓ Home End go through the items (Enter and Space press them); Esc, Tab and, beside the column menu, ←
+// close it.
+function handleFieldTypeMenuKeydown(event) {
+  const menu = state.fieldTypeMenu;
+  if (!menu) return false;
+  if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    const items = listFieldTypeMenuItems();
+    const at = items.indexOf(event.target);
+    const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1, Home: 0, End: items.length - 1 }[event.key];
+    event.preventDefault();
+    items[(to + items.length) % items.length].focus?.();
+    return true;
+  }
+  // In the sheet Tab goes between the items and the close button.
+  if (event.key !== "Escape" && !(event.key === "Tab" && !menu.sheet) && !(event.key === "ArrowLeft" && menu.place === "data" && !menu.sheet)) return false;
+  event.preventDefault();
+  closeFieldTypeMenu();
+  return true;
+}
+
+function handleFieldTypeMenuOutside(event) {
+  if (!state.fieldTypeMenu) return;
+  if (event.target.closest?.("#fieldTypeMenu, #dataColumnMenuType, button[data-type-column]")) return;
+  closeFieldTypeMenu({ focus: state.fieldTypeMenu.sheet });
+}
+
+// The window changed: the menu follows its place, or closes when it would be the other kind.
+function handleFieldTypeMenuResize() {
+  if (!state.fieldTypeMenu) return;
+  if (state.fieldTypeMenu.sheet !== isFieldTypeSheet()) closeFieldTypeMenu({ focus: false });
+  else placeFieldTypeMenu();
+}
+
+// A click on a column's square: its menu opens, or closes when it is open.
+function handleSidebarTypeClick(event) {
+  const square = event.target.closest?.("button[data-type-column]");
+  if (!square) return false;
+  const field = state.fields[Number(square.dataset.typeColumn)];
+  if (state.fieldTypeMenu && state.fieldTypeMenu.place === "sidebar" && state.fieldTypeMenu.field === field) {
+    closeFieldTypeMenu();
+    return false;
+  }
+  return openFieldTypeMenu(field, "sidebar");
+}
+
+// The column menu's first item.
+function toggleDataColumnType() {
+  if (state.dataColumnMenu === null) return false;
+  if (state.fieldTypeMenu) {
+    closeFieldTypeMenu();
+    return false;
+  }
+  return openFieldTypeMenu(state.fields[state.dataColumnMenu], "data");
 }
 
 // v3.2.0: a one-off message (the outcome of a click) keeps the function that wrote it, so a
@@ -4608,21 +4662,6 @@ function writeOneOffMessage(element, className, message, tone = "") {
 function rewriteOneOffMessages() {
   oneOffMessages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
 }
-
-function setFieldConfigMessage(message, tone = "") {
-  writeOneOffMessage(dom.fieldConfigMessage, "field-config-message", message, tone);
-}
-
-// actionLabel: what was refused, [中文, English] (an Lp pair), or a text.
-function ensureFieldConfigurationApplied(actionLabel) {
-  if (!hasFieldConfigDraftChanges()) return true;
-  const action = Array.isArray(actionLabel) ? actionLabel : [actionLabel, actionLabel];
-  setFieldConfigMessage(() => formatFieldConfigDraftRefusal(action), "warning");
-  return false;
-}
-
-// What ensureFieldConfigurationApplied() refused, in both languages.
-const DRAFT_ACTION_PLACEHOLDERS = Lp("处理像是空值的写法", "handle values that may mean blank");
 
 function setPlaceholderMessage(message, tone = "") {
   writeOneOffMessage(dom.placeholderMessage, "placeholder-message", message, tone);
@@ -4742,21 +4781,14 @@ function confirmAllCommonPlaceholders() {
 }
 
 // The fourth refresh path. keysByField replaces the confirmed keys of each listed
-// field; refused while the field configuration has unapplied drafts. message is a text, or
+// field. message is a text, or
 // a function that writes it once the analysis is rebuilt (v3.1.0: it compares the counts).
-// v3.4.0 R9: setMessage writes the refusal and the outcome (#placeholderMessage by default, the
+// v3.4.0 R9: setMessage writes the outcome (#placeholderMessage by default, the
 // first screen's toast when the checkup calls), and focus says whether #placeholderMessage takes the
 // focus (not from the first screen: it is in a hidden module).
 function updatePlaceholderConfirmations(keysByField, message, { setMessage = setPlaceholderMessage, focus = true } = {}) {
   if (!recheckBeforeAction()) return false;
   if (!state.rows.length) return false;
-  if (!ensureFieldConfigurationApplied(DRAFT_ACTION_PLACEHOLDERS)) {
-    setMessage(() => L(
-      "字段配置有未应用的修改。请先点击“应用字段配置”，再处理像是空值的写法。",
-      "Column settings have changes that are not applied. Click “Apply column settings” first, then handle values that may mean blank."
-    ), "warning");
-    return false;
-  }
   const fields = Object.keys(keysByField).filter((field) => getFieldProfile(field));
   if (!fields.length) return false;
   const confirmations = Object.assign(Object.create(null), state.placeholderConfirmations);
@@ -4773,7 +4805,7 @@ function updatePlaceholderConfirmations(keysByField, message, { setMessage = set
 }
 
 // Re-profiles a field with its confirmed keys. A manual type stays; any other field
-// takes the new automatic type. Its draft follows, so nothing is left unapplied.
+// takes the new automatic type.
 function rebuildConfirmedFieldProfile(field) {
   const index = state.profiles.findIndex((profile) => profile.field === field);
   // v4.0.0 (D4): a date column of the import keeps its order.
@@ -4787,7 +4819,6 @@ function rebuildConfirmedFieldProfile(field) {
   }
   applyDroppedFieldType(profile);
   state.profiles[index] = profile;
-  state.fieldTypeDrafts[field] = profile.typeKey;
 }
 
 // The rows counted in the analysis (contract 2): state.baseRows (as imported) -> state.rows (the
@@ -4923,13 +4954,15 @@ function rebuildQualityFromProfiles(setExclusions) {
   return exclusionChanges;
 }
 
-// setMessage shows the outcome: the field configuration area by default, the
-// placeholder subsection for placeholder confirmations. fieldConfigMessage is a text or a
-// function called once everything is rebuilt.
-function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置已更新。", "Column settings updated."), setMessage = setFieldConfigMessage) {
+// The third refresh path: a type changed (changeFieldType()) or blanks confirmed. setMessage shows message, a
+// text or a function called once everything is rebuilt (the placeholder subsection, the first screen's toast);
+// without it nothing is said here. Returns how many rows left out came back, and the totals left out again.
+function rebuildAnalysisFromProfiles(message = "", setMessage = null) {
   const exclusionChanges = rebuildQualityFromProfiles(intersectExcludedTotals);
-  // v4.0.0 (D2): a rebuild says its own sentences about the totals.
-  state.excludedAgain = null;
+  // v4.0.0 (D2), v4.2.0 ②: a total the user had left out and flagged again is left out again, said as after a
+  // change of the data (with 仍要计入).
+  state.excludedAgain = exclusionChanges.again.length ? { suspectedTotal: exclusionChanges.again } : null;
+  forgetFieldTypeNoticeRows();
   state.analysisCompletedAt = null;
   updateExportButtons();
   clearDataExportStatus();
@@ -4947,7 +4980,6 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   // bar are taken again.
   refreshDataJump();
   renderDataArea();
-  renderSchema();
   renderSidebar();
   renderAnalysisScope();
   renderQuality();
@@ -4957,19 +4989,25 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   populateControls({ keepChartSelections: true });
   refreshCharts();
   renderChartInsights();
-  // The message is built now, in both languages, now that everything is rebuilt: it compares
-  // counts taken at this click, which later changes must not touch. A language switch only
-  // picks the other text.
-  const buildMessage = () => {
-    const message = typeof fieldConfigMessage === "function" ? fieldConfigMessage() : fieldConfigMessage;
-    const notes = [
-      formatExclusionRestored(exclusionChanges.restored),
-      formatTotalsFlaggedAgain(exclusionChanges.flaggedAgain)
-    ].filter(Boolean);
-    return [message, ...notes].join(" ");
-  };
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
+  showExcludedAgain();
+  if (setMessage) setMessage(buildRebuildMessage(message, exclusionChanges), "success");
+  state.analysisCompletedAt = new Date();
+  updateExportButtons();
+  return exclusionChanges;
+}
+
+// The message of a rebuild with what became of the totals left out, as a function of the language. It is
+// built now, in both languages, now that everything is rebuilt: it compares counts taken at this click, which
+// later changes must not touch. A language switch only picks the other text.
+function buildRebuildMessage(message, { restored, again }) {
+  const lines = again.map((index) => getSourceRowNumber(state.rows[index]));
+  const buildMessage = () => [
+    typeof message === "function" ? message() : message,
+    formatExclusionRestored(restored),
+    lines.length ? formatExcludedAgain("suspectedTotal", lines) : ""
+  ].filter(Boolean).join(" ");
   const built = {};
   const shown = currentLanguage;
   try {
@@ -4980,9 +5018,7 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   } finally {
     currentLanguage = shown;
   }
-  setMessage(() => built[currentLanguage], "success");
-  state.analysisCompletedAt = new Date();
-  updateFieldConfigActions();
+  return () => built[currentLanguage];
 }
 
 // ---- v3.1.0: rows left out of the analysis ----
@@ -5009,25 +5045,19 @@ function listExclusionCandidates(kind) {
 }
 
 // The fifth trigger ("不计入分析" / "撤销"): refreshAnalysis(), never the rebuild. Records the rows
-// marked now. Refused while drafts wait. Returns
+// marked now. Returns
 // whether anything changed; state.lastExclusion says what for the messages. v3.4.0 R9: setMessage
 // (message, tone) writes the refusal; the quality page's section by default, the first screen's
 // toast when the checkup calls (as rebuildAnalysisFromProfiles() takes its setMessage).
 function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
   if (!recheckBeforeAction()) return false;
   if (!state.rows.length || !Object.prototype.hasOwnProperty.call(state.excludedRows, kind)) return false;
-  if (hasFieldConfigDraftChanges()) {
-    setMessage(() => Lpick(EXCLUSION_DRAFT_REFUSAL), "warning");
-    return false;
-  }
   const current = state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : [];
   const indexes = on ? listExclusionCandidates(kind) : current;
   if (!indexes.length) return false;
   const excludedBefore = getExcludedIndexSet();
   const countedBefore = getIncludedRows().length;
   state.excludedRows = { ...state.excludedRows, [kind]: on ? [...indexes] : [] };
-  // Left out again by the user: no longer a total the rebuild brought back.
-  if (kind === "suspectedTotal" && on) indexes.forEach((index) => state.restoredTotalRows.delete(index));
   rememberRowExclusion(kind, on);
   // v4.0.0 (D2): the sentence of the last change is over once the user decides on the kind.
   state.excludedAgain = null;
@@ -5048,12 +5078,11 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
 
 // After rows were left out or brought back: the quality layer, the checkup, then the analysis.
 function refreshAfterExclusion() {
+  forgetFieldTypeNoticeRows();
   refreshQualityLayer();
   refreshCheckupSummary();
   refreshAnalysis();
-  // v3.4.1: the field table and the whole quality page follow the rows in analysis (no field draft
-  // waits here: setRowExclusion() refuses then); an open viewer stays on its page.
-  renderSchema();
+  // v3.4.1: the whole quality page follows the rows in analysis; an open viewer stays on its page.
   // v3.5.0: the 数据 module shows the rows left out gray, on the same page, with the places taken again.
   refreshDataJump();
   renderDataArea();
@@ -5081,23 +5110,17 @@ function refreshQualityLayer(numericStats = null) {
   state.qualityLayer = layer;
 }
 
-// Rebuild path (field configuration, placeholders): the left-out totals still suspected stay
-// out; the others come back (remembered in restoredTotalRows); a total that came back earlier
-// and is flagged again is named once. New suspected totals are not left out. Repeated rows
-// never change here: buildExactRowKey() reads every field and no rebuild changes a cell.
+// Rebuild path (a type changed, blanks confirmed): the totals left out are what the user asked for and still a
+// candidate (R1), as after a change of the data; state.userExcluded keeps the rest, so reading a column the old
+// way again leaves them out again (v4.2.0 ②: v4.0.0 forgot them here). Repeated rows never change here:
+// buildExactRowKey() reads every field and no rebuild changes a cell.
 function intersectExcludedTotals() {
-  if (state.exclusionSourceRows !== state.rows) return { restored: 0, flaggedAgain: [] };
-  const current = new Set(state.suspectedTotals.map((item) => item.index));
-  const kept = state.excludedRows.suspectedTotal.filter((index) => current.has(index));
-  const restored = state.excludedRows.suspectedTotal.filter((index) => !current.has(index));
-  const flaggedAgain = [...state.restoredTotalRows].filter((index) => current.has(index)).sort((a, b) => a - b);
-  flaggedAgain.forEach((index) => state.restoredTotalRows.delete(index));
-  restored.forEach((index) => state.restoredTotalRows.add(index));
-  // v4.0.0 (spec 3.1): a total the rebuild brings back is no longer asked to be left out.
-  restored.forEach((index) => state.userExcluded.suspectedTotal.delete(index));
+  if (state.exclusionSourceRows !== state.rows) return { restored: 0, again: [] };
+  const before = state.excludedRows.suspectedTotal;
+  const kept = listRememberedExclusions("suspectedTotal");
   state.excludedRows = { ...state.excludedRows, suspectedTotal: kept };
   rebuildIncludedRows();
-  return { restored: restored.length, flaggedAgain: flaggedAgain.map((index) => getSourceRowNumber(state.rows[index])) };
+  return { restored: before.filter((index) => !kept.includes(index)).length, again: kept.filter((index) => !before.includes(index)) };
 }
 
 function renderQuality() {
@@ -5166,7 +5189,7 @@ function renderQuality() {
 
   if (!qualityNumericStats.length) {
     dom.outlierTable.classList.add("is-empty-table");
-    dom.outlierTable.innerHTML = emptyTable(L("未识别到数值字段。", "No number columns found."));
+    dom.outlierTable.innerHTML = emptyTable(L("未识别到数字列。", "No number columns found."));
     return;
   }
 
@@ -5505,7 +5528,6 @@ function renderProblemView() {
   )).join("");
   dom.problemRowsCategory.value = String(index);
   dom.problemRowsSummary.textContent = formatProblemRowsSummary(category, view.list, page, pageCount);
-  dom.problemRowsDraftNote.classList.toggle("hidden", !hasFieldConfigDraftChanges());
   renderProblemViewExclusion(view.category.kind);
   const highlightField = HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
   // v3.4.1: the rows left out are not listed, so no note says （不计入分析）.
@@ -5536,7 +5558,6 @@ function renderEmptyProblemView(view) {
     + state.problemCategories.map((item, itemIndex) => `<option value="${itemIndex}">${escapeHtml(formatProblemCategoryLabel(item))}</option>`).join("");
   dom.problemRowsCategory.value = "";
   dom.problemRowsSummary.textContent = L("这一类已经没有问题行。", "This category has no problem rows any more.");
-  dom.problemRowsDraftNote.classList.toggle("hidden", !hasFieldConfigDraftChanges());
   dom.problemRowsTable.innerHTML = "";
   setProblemRowsTableShown(false);
   dom.problemRowsExport.disabled = true;
@@ -5608,7 +5629,6 @@ function hideProblemView() {
   dom.problemRowsSummary.textContent = "";
   dom.problemRowsTable.innerHTML = "";
   setProblemRowsTableShown(true);
-  dom.problemRowsDraftNote.classList.add("hidden");
   dom.problemRowsExport.disabled = false;
   setProblemRowsMessage("");
   setProblemRowsExportStatus("");
@@ -5672,7 +5692,7 @@ function renderIdDuplicateDetails() {
   const idDuplicates = qualityOf("idDuplicates");
   if (!idDuplicates.length) {
     dom.idDuplicateDetails.classList.add("is-empty");
-    dom.idDuplicateDetails.innerHTML = `<p class="id-duplicate-note">${L("未识别到 ID 字段。", "No ID columns found.")}</p>`;
+    dom.idDuplicateDetails.innerHTML = `<p class="id-duplicate-note">${L("未识别到编号列。", "No ID columns found.")}</p>`;
     return;
   }
   const reported = idDuplicates.filter((item) => item.mostlyRepeated || item.values.length);
@@ -5761,7 +5781,7 @@ function handlePlaceholderClick(event) {
 function renderNumericStats() {
   if (!state.numericStats.length) {
     dom.numericStatsTable.classList.add("is-empty-table");
-    dom.numericStatsTable.innerHTML = emptyTable(L("未识别到数值字段。", "No number columns found."));
+    dom.numericStatsTable.innerHTML = emptyTable(L("未识别到数字列。", "No number columns found."));
     return;
   }
 
@@ -5798,7 +5818,7 @@ function renderNumericStats() {
 
 function renderCategoryStats() {
   if (!state.categoryStats.length) {
-    dom.categoryStats.innerHTML = `<div class="empty-note">${L("未识别到分类字段。", "No text columns found.")}</div>`;
+    dom.categoryStats.innerHTML = `<div class="empty-note">${L("未识别到文字列。", "No text columns found.")}</div>`;
     return;
   }
 
@@ -5929,10 +5949,10 @@ function renderNumericDistributionChart({ draw = true } = {}) {
   const field = dom.numericChartField.value;
   const canvas = document.getElementById("numericDistributionChart");
   destroyChart("numericDistributionChart");
-  dom.numericChartTitle.textContent = field ? L(`${formatFieldLabel(field)} 数值分布（记录频数）`, `${formatFieldLabel(field)} distribution (record count)`) : L("数值字段分布（记录频数）", "Number column distribution (record count)");
+  dom.numericChartTitle.textContent = field ? L(`${formatFieldLabel(field)} 数值分布（记录频数）`, `${formatFieldLabel(field)} distribution (record count)`) : L("数字列分布（记录频数）", "Number column distribution (record count)");
   canvas.setAttribute("aria-label", dom.numericChartTitle.textContent);
   dom.numericChartTitle.title = dom.numericChartTitle.textContent;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的数值字段", "No number columns available"));
+  if (!field) return drawEmptyChart(canvas, L("没有可用的数字列", "No number columns available"));
 
   if (!fieldHasNumericData(field)) return drawEmptyChart(canvas, L("该字段没有认得出的数字", "This column has no recognized numbers"));
   if (!draw) return;
@@ -5956,10 +5976,10 @@ function renderCategoryTopChart({ draw = true } = {}) {
   const field = dom.categoryChartField.value;
   const canvas = document.getElementById("categoryTopChart");
   destroyChart("categoryTopChart");
-  dom.categoryChartTitle.textContent = field ? L(`${field} Top 10（记录数）`, `${field} top 10 (record count)`) : L("分类字段 Top 10（记录数）", "Text column top 10 (record count)");
+  dom.categoryChartTitle.textContent = field ? L(`${field} Top 10（记录数）`, `${field} top 10 (record count)`) : L("文字列 Top 10（记录数）", "Text column top 10 (record count)");
   canvas.setAttribute("aria-label", dom.categoryChartTitle.textContent);
   dom.categoryChartTitle.title = dom.categoryChartTitle.textContent;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的分类字段", "No text columns available"));
+  if (!field) return drawEmptyChart(canvas, L("没有可用的文字列", "No text columns available"));
 
   const confirmedKeys = getConfirmedPlaceholderKeys(field);
   if (!getIncludedRows().some((row) => !isMissingOrConfirmed(row[field], confirmedKeys))) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
@@ -5985,12 +6005,12 @@ function renderDateTrendChart({ draw = true } = {}) {
   const field = dom.dateChartField.value;
   const canvas = document.getElementById("dateTrendChart");
   destroyChart("dateTrendChart");
-  dom.dateChartTitle.textContent = L("日期字段趋势（记录数）", "Date column trend (record count)");
+  dom.dateChartTitle.textContent = L("日期列趋势（记录数）", "Date column trend (record count)");
   canvas.setAttribute("aria-label", dom.dateChartTitle.textContent);
   dom.dateChartTitle.title = dom.dateChartTitle.textContent;
   const { metricField: numericField, aggregate } = getDateChartSelection();
   dom.dateChartAggregate.disabled = !numericField;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的日期字段", "No date columns available"));
+  if (!field) return drawEmptyChart(canvas, L("没有可用的日期列", "No date columns available"));
 
   const trend = buildDateChartTrend(field, numericField, aggregate);
   if (!trend.labels.length) return drawEmptyChart(canvas, L("该字段没有认得出的日期", "This column has no recognized dates"));
@@ -6132,7 +6152,6 @@ function resetAnalysisState() {
   state.includedRows = null;
   state.repeatedRowIndexes = null;
   state.repeatedRowSource = null;
-  state.restoredTotalRows = new Set();
   state.lastExclusion = null;
   resetEditState();
   state.fields = [];
@@ -6176,7 +6195,9 @@ function resetAnalysisState() {
   state.headerDetection = null;
   state.sourceRowNumbers = new WeakMap();
   state.problemCategories = [];
-  state.fieldTypeDrafts = Object.create(null);
+  closeFieldTypeMenu({ focus: false });
+  state.fieldTypeNotice = null;
+  state.fieldTypeRun = null;
   state.pendingExcel = null;
   // v3.2.1: the kept bytes go with the analysis (another file, the sample, an import error);
   // switchExcelSheet() holds them across its own reset and gives them back.
@@ -6206,6 +6227,10 @@ function resetAnalysisState() {
   dom.sidebarHeaderValue.textContent = "";
   dom.sidebarPlaceholderRow.classList.add("hidden");
   dom.sidebarPlaceholderValue.textContent = "";
+  dom.sidebarTypeNotice.innerHTML = "";
+  dom.sidebarTypeNotice.classList.add("hidden");
+  dom.sidebarTypesRow.classList.add("hidden");
+  dom.sidebarTypesValue.textContent = "";
   dom.sidebarChangesRow.classList.add("hidden");
   dom.sidebarChangesValue.textContent = "";
   document.body.classList.remove("sidebar-open", "sidebar-closed");
@@ -6222,17 +6247,6 @@ function resetAnalysisState() {
   setChartInsight(dom.categoryChartInsight, "");
   setChartInsight(dom.dateChartInsight, "");
   clearDataArea();
-  dom.schemaTable.innerHTML = "";
-  state.schemaFilter = { query: "", kind: "all" };
-  dom.schemaSearch.value = "";
-  dom.schemaKinds.innerHTML = "";
-  dom.schemaFilter.classList.add("hidden");
-  dom.schemaFilterEmpty.classList.add("hidden");
-  dom.fieldConfigMessage.textContent = "";
-  dom.fieldConfigMessage.className = "field-config-message";
-  dom.applyFieldConfig.disabled = true;
-  dom.restoreAutoFieldTypes.disabled = true;
-  dom.fieldConfigToolbar.classList.remove("has-draft");
   dom.qualitySummary.innerHTML = "";
   dom.parseWarningSummary.innerHTML = "";
   dom.parseWarningSummary.classList.add("hidden");

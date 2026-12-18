@@ -155,18 +155,18 @@ function computeTrendInsight(dateField) {
 
 function formatTrendInsight({ dateField, kind, yearly, from, to, ratio, partial }) {
   if (kind === "none") {
-    return L(`日期字段「${dateField}」里没有认得出的日期，因此未生成趋势结论。`, `The date column “${dateField}” has no recognized dates, so there is no trend summary.`);
+    return L(`日期列「${dateField}」里没有认得出的日期，因此未生成趋势结论。`, `The date column “${dateField}” has no recognized dates, so there is no trend summary.`);
   }
   if (kind === "few") {
-    return L(`日期字段「${dateField}」可用于趋势分析，但有效时间点不足以判断变化方向。`, `The date column “${dateField}” can show a trend, but it has too few points in time to tell the direction.`);
+    return L(`日期列「${dateField}」可用于趋势分析，但有效时间点不足以判断变化方向。`, `The date column “${dateField}” can show a trend, but it has too few points in time to tell the direction.`);
   }
   const note = formatPartialPeriodNote(partial);
   const label = L(`${yearly ? "年度" : ""}记录数趋势`, `the ${yearly ? "yearly " : ""}record count`);
   if (kind === "flat") {
-    return L(`基于日期字段「${dateField}」观察，${label} 从 ${from} 到 ${to} 基本持平。${note}`, `By the date column “${dateField}”, ${label} stays about the same from ${from} to ${to}.${note ? ` ${note}` : ""}`);
+    return L(`基于日期列「${dateField}」观察，${label} 从 ${from} 到 ${to} 基本持平。${note}`, `By the date column “${dateField}”, ${label} stays about the same from ${from} to ${to}.${note ? ` ${note}` : ""}`);
   }
   return L(
-    `基于日期字段「${dateField}」观察，${label} 从 ${from} 到 ${to} 呈${kind === "up" ? "上升" : "下降"}变化，变化幅度约 ${formatPercent(ratio)}。${note}`,
+    `基于日期列「${dateField}」观察，${label} 从 ${from} 到 ${to} 呈${kind === "up" ? "上升" : "下降"}变化，变化幅度约 ${formatPercent(ratio)}。${note}`,
     `By the date column “${dateField}”, ${label} ${kind === "up" ? "rises" : "falls"} from ${from} to ${to}, by about ${formatPercent(ratio)}.${note ? ` ${note}` : ""}`
   );
 }

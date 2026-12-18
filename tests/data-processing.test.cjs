@@ -1122,7 +1122,7 @@ test("ID duplicate texts: row numbers, identical rows, overflow and the repeated
   assert.equal(evaluate("formatIdDuplicateOverflow(12, 10)"), "共 12 个重复值，只列出前 10 个");
   assert.equal(
     evaluate('formatMostlyRepeatedIdHint({ field: "会话ID", distinctCount: 30, nonMissingCount: 120, uniqueRatio: 0.25 })'),
-    "「会话ID」的值大多重复出现（30 个不同值，共 120 行，唯一率 25.0%），像是同一对象的多条记录，不逐个列出。如果这一列应该每行唯一，请检查数据；不需要检查的话，可以在字段配置里改类型。"
+    "「会话ID」的值大多重复出现（30 个不同值，共 120 行，唯一率 25.0%），像是同一对象的多条记录，不逐个列出。如果这一列应该每行唯一，请检查数据；不需要检查的话，可以把这一列改成按文字读。"
   );
 });
 
@@ -1932,7 +1932,7 @@ const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) =>
 const V410_ROW_READS = {
   "app.js": [
     // The file row of a row.
-    "checkupLineOf", "intersectExcludedTotals", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
+    "buildFieldTypeNoticeHtml", "buildRebuildMessage", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
     // Counting the checks: formula errors of the rows left out (no layer).
     "checkupViewedRowCount"
   ],
@@ -1958,13 +1958,10 @@ test("v4.1.0 ②a (spec 6.4, guard 1): the page and the exports read state.rows[
 // reading or draft, or to work them out (the refresh paths); none of them reads a figure of a column.
 const V410_PROFILE_READS = {
   "app.js": [
-    // Types, order, number readings, column counts and drafts.
-    "applySchemaFilter", "buildCheckupCheckedData", "buildCheckupOtherData", "countSchemaKinds", "getSuspectedTotalExtras", "hasAutomaticTypeDifferences",
-    "hasFieldConfigDraftChanges", "isSchemaFilterOn", "listSchemaFieldsShown", "renderSchema", "renderSchemaFilter", "renderSidebar", "renderSuspectedTotalDetails",
-    "stageFieldTypeChange", "updateSchemaDraftRow",
+    // Types, order, number readings, column counts and the user's types.
+    "buildCheckupCheckedData", "buildCheckupOtherData", "getSuspectedTotalExtras", "listFieldTypeChanges", "listManualFieldTypes", "renderSidebar", "renderSuspectedTotalDetails",
     // Working them out.
-    "applyFieldConfiguration", "commitTabularData", "rebuildConfirmedFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState",
-    "restoreAutomaticFieldTypes", "updatePlaceholderConfirmations"
+    "commitTabularData", "rebuildConfirmedFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState", "updatePlaceholderConfirmations"
   ],
   "edits.js": ["initEditState", "recheckEditedTable"],
   // Whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).

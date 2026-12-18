@@ -1,7 +1,7 @@
 // 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
 // The eight modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "schemaSection", "statisticsSection", "chartsSection", "exportSection"];
+const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "chartsSection", "exportSection"];
 
 ensureDomElementsPresent();
 
@@ -145,9 +145,8 @@ dom.exportFiles.addEventListener("keydown", handleExportConfirmKeydown);
 dom.exportConfirm.addEventListener("focusout", handleExportConfirmFocusOut);
 window.addEventListener("pointerdown", handleExportConfirmOutside);
 window.addEventListener("resize", placeExportConfirm);
-// v3.4.0: the checkup's 导出体检报告 is the same HTML report, with the same gate (exportHtmlReport());
-// commit 6: a refusal for drafts is written on the first screen (exportCheckupReport()).
-dom.checkupExportReport.addEventListener("click", exportCheckupReport);
+// v3.4.0: the checkup's 导出体检报告 is the same HTML report, with the same gate (exportHtmlReport()).
+dom.checkupExportReport.addEventListener("click", () => exportHtmlReport());
 // v3.4.0 commit 6: the toast's 撤销 and 已处理's.
 dom.checkupToastUndo.addEventListener("click", undoCheckupToast);
 dom.checkupHandled.addEventListener("click", handleCheckupHandledClick);
@@ -341,19 +340,19 @@ dom.dataGoToRow.addEventListener("keydown", (event) => {
   goToDataRow();
 });
 
-dom.schemaTable.addEventListener("change", (event) => {
-  const select = event.target.closest("select[data-field-type]");
-  if (!select) return;
-  stageFieldTypeChange(select.dataset.fieldType, select.value);
-});
-
-dom.applyFieldConfig.addEventListener("click", applyFieldConfiguration);
-
-dom.schemaSearch.addEventListener("input", handleSchemaSearch);
-
-dom.schemaKinds.addEventListener("click", handleSchemaKindClick);
-
-dom.restoreAutoFieldTypes.addEventListener("click", restoreAutomaticFieldTypes);
+// v4.2.0 ②: how a column is read: the squares of the sidebar, the menu, 改回……, 全部恢复.
+dom.sidebarFieldList.addEventListener("click", handleSidebarTypeClick);
+dom.sidebarTypeNotice.addEventListener("click", handleFieldTypeBackClick);
+dom.sidebarTypesRestore.addEventListener("click", restoreAutomaticFieldTypes);
+[dom.sidebarFieldList, dom.sidebarTypeNotice, dom.sidebarTypesRow, dom.dataEditNotice].forEach((element) => element.addEventListener("mousedown", holdFieldTypePress));
+dom.dataColumnMenuType.addEventListener("click", toggleDataColumnType);
+dom.fieldTypeItems.addEventListener("click", handleFieldTypeMenuClick);
+dom.fieldTypeClose.addEventListener("click", () => closeFieldTypeMenu());
+dom.fieldTypeMenu.addEventListener("keydown", handleFieldTypeMenuKeydown);
+window.addEventListener("pointerdown", handleFieldTypeMenuOutside);
+window.addEventListener("resize", handleFieldTypeMenuResize);
+// Anything under the menu scrolled (the sidebar's list, the table): it stays at its place.
+window.addEventListener("scroll", placeFieldTypeMenu, { capture: true, passive: true });
 
 dom.placeholderDetails.addEventListener("click", handlePlaceholderClick);
 

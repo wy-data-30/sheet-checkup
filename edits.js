@@ -2,9 +2,6 @@
 // 是空白替身）。改动只经 applyTableStep() / undoTableStep() / redoTableStep()；数据区、导出、改动清单只经
 // getCurrentTable() 读，那里删掉的行是原来的内容（getDisplayRows()）。
 
-// What applyTableStep() and the undo / redo refuse while column drafts wait (ensureFieldConfigurationApplied()).
-const DRAFT_ACTION_EDIT = Lp("改数据", "change the data");
-
 // Every state of the editing layer, empty (resetAnalysisState(); initEditState() fills it on commit).
 function resetEditState() {
   state.baseRows = [];
@@ -172,14 +169,13 @@ function recordCleanedExport() {
 
 // The one way in. input: { kind: "cells", cells: [{ index, field, value }] } (value undefined: back to
 // the imported text), { kind: "deleteRows" | "restoreRows", rows: [index] }, { kind: "dropField" |
-// "restoreField", field }. Returns the step, or null when refused (column drafts wait, a cell of a
+// "restoreField", field }. Returns the step, or null when refused (a cell of a
 // removed column, a row or column that is not there) or when nothing would change.
 // v4.1.0 ②b (spec 6.1): input.source ("typed" when left out) and input.rule (null when left out) go into
 // the step; a source or rule validateStepRule() refuses returns false and changes nothing.
 function applyTableStep(input) {
   if (!state.rows.length || !input) return null;
   if (!validateStepRule(input)) return false;
-  if (!ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return null;
   const step = buildTableStep(input);
   if (!step) return null;
   state.editStepSerial += 1;
@@ -240,7 +236,7 @@ function buildTableStep(input) {
 }
 
 function undoTableStep() {
-  if (!state.editPosition || !ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return false;
+  if (!state.editPosition) return false;
   holdTableChanges();
   state.editPosition -= 1;
   const step = state.editSteps[state.editPosition];
@@ -249,7 +245,7 @@ function undoTableStep() {
 }
 
 function redoTableStep() {
-  if (state.editPosition >= state.editSteps.length || !ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return false;
+  if (state.editPosition >= state.editSteps.length) return false;
   holdTableChanges();
   state.editPosition += 1;
   const step = state.editSteps[state.editPosition - 1];
@@ -427,8 +423,8 @@ function startRecheck(after) {
   }, 0));
 }
 
-// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, 按空值处理, a column
-// draft, the exports) while changes wait checks them first by itself, and this press is not
+// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, 按空值处理, the
+// exports) while changes wait checks them first by itself, and this press is not
 // carried out: the page stays, its numbers new, and says so. Returns true when nothing waits.
 function recheckBeforeAction() {
   if (!state.recheckPending) return true;
@@ -509,6 +505,7 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   // ②a (spec 6.6): after deleting or restoring rows (or undoing or redoing that) the readings say so first.
   const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
   state.dataEditNotice = readings.length || state.excludedAgain ? { readings, again: Boolean(state.excludedAgain), counted: null, cause: rowsCause } : null;
+  forgetFieldTypeNoticeRows();
   clearDataExportStatus();
   // 6. The whole file's statistics once, the quality layer, the checkup.
   state.qualityNumericStats = buildNumericStats(state.rows);
@@ -521,11 +518,10 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   populateControls({ keepChartSelections: true });
   restoreChartSelections(chosen);
   refreshAnalysis();
-  // 8. Drawn again: the field table, the bar, the 数据 module, the quality page on its page, the sidebar.
+  // 8. Drawn again: the bar, the 数据 module, the quality page on its page, the sidebar.
   state.lastExclusion = null;
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
-  renderSchema();
   // ③ (R31): the bar stays at its cell, or the first place after it.
   refreshDataJump();
   renderDataArea();
@@ -538,7 +534,7 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   renderDataJump();
   renderDataRecheck();
   renderSidebar();
-  updateFieldConfigActions();
+  updateExportButtons();
   showExcludedAgain();
 }
 
@@ -561,15 +557,11 @@ function showExcludedAgain() {
 }
 
 // 仍要计入 (D5): the rows of a kind left out again are no longer asked for; the fifth refresh path,
-// not a step. Refused while column drafts wait, as 不计入分析 is.
+// not a step.
 function countExcludedAgainAnyway(kind, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
   const left = new Set(state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : []);
   const rows = ((state.excludedAgain && state.excludedAgain[kind]) || []).filter((index) => left.has(index));
   if (!rows.length) return false;
-  if (hasFieldConfigDraftChanges()) {
-    setMessage(() => Lpick(EXCLUSION_DRAFT_REFUSAL), "warning");
-    return false;
-  }
   rows.forEach((index) => state.userExcluded[kind].delete(index));
   const rest = { ...state.excludedAgain };
   delete rest[kind];
@@ -617,15 +609,14 @@ function sumCountedMissing(profiles) {
   return profiles.reduce((sum, profile) => sum + (isFieldDropped(profile.field) ? 0 : profile.missingCount), 0);
 }
 
-// A removed column reads as "ignore" wherever its type is set (its profile, 恢复自动识别); no manual type
-// is written for it (contract 17), and its draft follows so nothing waits to be applied.
+// A removed column reads as "ignore" wherever its type is set (its profile); no manual type
+// is written for it (contract 17).
 function applyDroppedFieldType(profile) {
   if (!isFieldDropped(profile.field)) return;
   profile.typeKey = "ignore";
   profile.type = FIELD_TYPE_LABELS.ignore[0];
   profile.conversionFailureCount = 0;
   profile.conversionFailureSamples = [];
-  state.fieldTypeDrafts[profile.field] = "ignore";
 }
 
 function replaceEditedRows(rowsTouched) {

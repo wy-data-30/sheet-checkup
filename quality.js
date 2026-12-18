@@ -22,7 +22,7 @@ function countFieldConversionFailures(field, typeKey) {
   );
 }
 
-// v3.4.1: countFieldConversionFailures() on the rows in analysis, for what the field table and its
+// v3.4.1: countFieldConversionFailures() on the rows in analysis, for what the menu of the types and its
 // messages show. countFieldConversionFailures() itself stays on the whole file: applying a type
 // writes it into the whole-file profile.
 function countQualityConversionFailures(field, typeKey) {

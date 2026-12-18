@@ -1245,6 +1245,47 @@ body.has-results .app-sidebar {
   font-weight: 600;
 }
 
+/* v4.2.0 ②: the square is a button that changes how the column is read. */
+button.sidebar-type {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+button.sidebar-type:hover,
+button.sidebar-type[aria-expanded="true"] {
+  border-color: var(--primary);
+  background: #fff;
+  color: var(--primary);
+}
+
+button.sidebar-type[aria-expanded="true"] {
+  outline: 2px solid rgba(0, 104, 224, 0.2);
+}
+
+/* Inside the square: the list cuts what is left of it. */
+button.sidebar-type:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Easier to hit than it looks: the height of its line. */
+button.sidebar-type::after {
+  position: absolute;
+  inset: -5px;
+  content: "";
+}
+
+.sidebar-type-notice {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.sidebar-type-notice.hidden {
+  display: none;
+}
+
 .sidebar-field-name {
   overflow: hidden;
   min-width: 0;
@@ -1260,6 +1301,9 @@ body.has-results .app-sidebar {
 
 .sidebar-field.is-ignored {
   color: var(--text-secondary);
+}
+
+.sidebar-field.is-ignored > :not(button) {
   opacity: 0.6;
 }
 
@@ -1307,6 +1351,11 @@ body.has-results .app-sidebar {
   display: flex;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* The button of 全部恢复 is taller than its text. */
+#sidebarTypesRow {
+  align-items: baseline;
 }
 
 .sidebar-status > div.hidden {
@@ -2907,14 +2956,6 @@ body.has-results .app-sidebar {
   outline-offset: -2px;
 }
 
-/* The field table: the note by a removed column's gray select. */
-.schema-dropped-note {
-  display: block;
-  margin-top: 4px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
 /* The row menu, beside its row cell (placeDataRowMenu(), v4.1.0 ⑪), and the column menu, under its column
    name; as the change list looks. */
 .data-row-menu {
@@ -2943,7 +2984,20 @@ body.has-results .app-sidebar {
   text-align: left;
 }
 
+/* v4.2.0 ②: 按什么读： and the type, › at the end. */
+.data-row-menu-type {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 400;
+}
+
+.data-row-menu-type b {
+  font-weight: 600;
+}
+
 .data-row-menu-item:hover,
+.data-row-menu-item[aria-expanded="true"],
 .data-row-menu-item:focus-visible {
   background: var(--fill);
 }
@@ -3381,14 +3435,9 @@ td .problem-view-button + .problem-view-button {
   max-width: 100%;
 }
 
-.problem-rows-summary,
-.problem-rows-note {
+.problem-rows-summary {
   margin: 10px 0;
   font-size: 13px;
-}
-
-.problem-rows-note {
-  color: var(--warning);
 }
 
 /* v3.4.1: the strip above the problem rows of 疑似合计 / 整行重复, with 不计入分析 or 撤销 on the right. */
@@ -3583,181 +3632,11 @@ td.cell-problem {
   color: var(--primary-hover);
 }
 
-.field-config-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 12px;
-}
-
-.field-config-toolbar:not(.has-draft) .field-config-message {
-  font-size: 12px;
-}
-
-.field-config-toolbar.has-draft {
-  padding: 12px 14px;
-  border: 1px solid rgba(0, 104, 224, 0.25);
-  border-radius: var(--radius);
-  background: var(--primary-soft);
-}
-
-.field-config-message {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.field-config-message.warning {
-  color: var(--warning);
-  font-weight: 600;
-}
-
-.field-config-message.success {
-  color: var(--success);
-  font-weight: 600;
-}
-
-.field-config-actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 8px;
-}
-
-.field-config-actions button {
-  min-height: 34px;
-}
-
-.schema-type-select {
-  min-width: 118px;
-}
-
-.schema-example {
-  display: block;
-  overflow: hidden;
-  max-width: 250px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#schemaTable {
-  min-width: 620px;
-}
-
-/* v3.0.0 F1: a select whose draft differs from the applied type has a blue outline. */
-.schema-type-select.is-changed {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary);
-}
-
-.field-name {
-  display: block;
-  overflow: hidden;
-  max-width: 16em;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.conversion-failure-count {
-  color: var(--muted);
-  font-weight: 700;
-}
-
-/* 认不出 above 0: the pink dot of its category. */
-.conversion-failure-count.warning {
-  color: var(--text);
-}
-
-.conversion-failure-count.warning::before {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: #ff2d55;
-  content: "";
-  vertical-align: 0.1em;
-}
-
-/* v3.0.0 F2: search and type filters for more than 20 fields; the table box keeps its header
-   in view above 640 px (below it the table only scrolls sideways). */
-.schema-filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.schema-filter.hidden {
-  display: none;
-}
-
-.schema-search {
-  flex: 1 1 220px;
-  min-width: 0;
-  max-width: 320px;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  background: #fff;
-}
-
-.schema-kinds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.schema-kind {
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: rgba(28, 28, 30, 0.06);
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.schema-kind:hover {
-  border-color: transparent;
-  background: rgba(28, 28, 30, 0.1);
-  color: var(--text);
-}
-
-.schema-kind[aria-pressed="true"] {
-  background: #fff;
-  border-color: rgba(28, 28, 30, 0.12);
-  color: var(--text);
-}
-
-.schema-kind-count {
-  margin-left: 4px;
-  color: var(--text-secondary);
-  font-weight: 400;
-}
-
 .empty-state.hidden {
   display: none;
 }
 
 @media (min-width: 641px) {
-  .schema-table-wrap {
-    max-height: 70vh;
-    overflow: auto;
-  }
-
-  .schema-table-wrap th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: #fafafb;
-  }
-
   /* v3.5.0: the bar is one row when everything fits; else the note and the buttons go to a second one
      (the note leaves the buttons their room there). Next to the card's name the select only has to
      show 这张卡片的全部. */
@@ -3812,23 +3691,6 @@ td.cell-problem {
   background: #ff2d55;
   content: "";
   vertical-align: 0.1em;
-}
-
-/* The automatic type: one grey tag for every type (the colours are kept for categories). */
-.type-badge {
-  display: inline-flex;
-  min-height: 22px;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--fill);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.type-badge.ignore {
-  color: var(--text-secondary);
 }
 
 .category-grid {
@@ -4264,6 +4126,142 @@ select:hover {
   display: none !important;
 }
 
+/* v4.2.0 ②: the five ways to read a column, by the square of the sidebar or beside the column menu
+   (placeFieldTypeMenu()); below 700 px a sheet from the bottom over a dark page. */
+.field-type-menu {
+  position: fixed;
+  z-index: 110;
+  box-sizing: border-box;
+  width: min(290px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.field-type-menu.hidden,
+.field-type-backdrop[hidden] {
+  display: none;
+}
+
+.field-type-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-type-title {
+  overflow: hidden;
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-type-menu:not(.is-sheet) .field-type-close {
+  display: none;
+}
+
+.field-type-item {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+  box-shadow: none;
+}
+
+.field-type-item:hover {
+  background: var(--fill);
+}
+
+.field-type-item[aria-checked="true"] {
+  background: var(--primary-soft);
+}
+
+.field-type-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.field-type-item[aria-checked="true"]::after {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 9px;
+  margin: 3px 4px 0 auto;
+  border-right: 2px solid var(--primary);
+  border-bottom: 2px solid var(--primary);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.field-type-words {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.field-type-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.field-type-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.field-type-note .is-failing {
+  color: var(--warning);
+}
+
+.field-type-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 109;
+  background: rgba(28, 28, 30, 0.4);
+}
+
+.field-type-menu.is-sheet {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-height: 85vh;
+  padding: 0 8px calc(12px + env(safe-area-inset-bottom));
+  border-width: 0;
+  border-radius: 16px 16px 0 0;
+}
+
+.field-type-menu.is-sheet .field-type-head {
+  margin: 0 -8px 8px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.field-type-menu.is-sheet .field-type-title {
+  padding: 0;
+  color: var(--text);
+  font-size: 17px;
+}
+
 /* v4.0.0 ⑩: the dialog before another file replaces changes not exported, over the whole page (the
    rest of the page inert while it is open). */
 .leave-dialog {
@@ -4520,6 +4518,19 @@ select:focus-visible,
     min-height: 44px;
   }
 
+  .sidebar-field {
+    min-height: 44px;
+    padding: 0;
+  }
+
+  button.sidebar-type {
+    min-height: 0;
+  }
+
+  button.sidebar-type::after {
+    inset: -12px -9px;
+  }
+
   .icon-button,
   .text-button,
   .note-toggle,
@@ -4530,7 +4541,6 @@ select:focus-visible,
   .placeholder-button,
   .row-pager-buttons button,
   .problem-rows-heading button,
-  .schema-kind,
   .sidebar-section-toggle,
   .encoding-control select {
     min-height: 44px;
@@ -4685,16 +4695,6 @@ select:focus-visible,
     font-size: 17px;
   }
 
-  .field-config-toolbar,
-  .field-config-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .field-config-actions button {
-    width: 100%;
-  }
-
   .data-export-option {
     grid-template-columns: 1fr;
     gap: 12px;
@@ -4784,8 +4784,8 @@ select:focus-visible,
   .app-sidebar,
   .sidebar-backdrop,
   .nav-new-analysis,
-  .field-config-actions,
-  .schema-filter,
+  .field-type-menu,
+  .field-type-backdrop,
   .data-export-option button,
   .export-format,
   .export-confirm,
@@ -4835,20 +4835,9 @@ select:focus-visible,
     display: none !important;
   }
 
-  /* The field table prints whole: no height limit, and every field even while a search or a
-     type filter (not printed) hides some on screen. */
-  .table-wrap.compact,
-  .schema-table-wrap {
+  .table-wrap.compact {
     max-height: none !important;
     overflow: visible !important;
-  }
-
-  .schema-table-wrap tr[hidden] {
-    display: table-row !important;
-  }
-
-  #schemaFilterEmpty {
-    display: none !important;
   }
 
   .app-shell,

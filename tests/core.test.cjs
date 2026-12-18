@@ -217,7 +217,6 @@ assert.match(source, /const sampleName = L\("sample-orders\.csv", "sample-orders
 const resultSectionOrder = [
   "overviewSection",
   "qualitySection",
-  "schemaSection",
   "statisticsSection",
   "chartsSection",
   "exportSection"
@@ -225,7 +224,7 @@ const resultSectionOrder = [
 assert.equal(resultSectionOrder.every((position, index) => position >= 0 && (!index || position > resultSectionOrder[index - 1])), true);
 // v3.0.0: no phone select; one navigation of six module links.
 assert.doesNotMatch(htmlSource, /id="mobileSectionNav"/);
-assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|schema|quality|statistics|charts|export)Section"/g) || []).length, 6);
+assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|quality|statistics|charts|export)Section"/g) || []).length, 5);
 assert.match(htmlSource, /id="globalFilterSummary"/);
 assert.match(htmlSource, /href="#exportSection"/);
 assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);
@@ -613,17 +612,12 @@ assert.equal(
 assert.equal(evaluate('state.profiles.find((item) => item.field === "金额").typeKey'), "category");
 assert.equal(evaluate("state.numericStats.length"), 0);
 
-evaluate('stageFieldTypeChange("金额", "numeric")');
-evaluate('stageFieldTypeChange("下单日期", "date")');
-evaluate('stageFieldTypeChange("备注", "ignore")');
-assert.equal(evaluate('state.profiles.find((item) => item.field === "金额").typeKey'), "category");
-assert.equal(evaluate('state.fieldTypeDrafts["金额"]'), "numeric");
+const originalRows = evaluate("JSON.stringify(state.rows)");
+evaluate('changeFieldType("金额", "numeric")');
+evaluate('changeFieldType("下单日期", "date")');
+evaluate('changeFieldType("备注", "ignore")');
 assert.equal(evaluate('countFieldConversionFailures("金额", "numeric")'), 1);
 assert.equal(evaluate('countFieldConversionFailures("下单日期", "date")'), 1);
-assert.equal(evaluate("hasFieldConfigDraftChanges()"), true);
-
-const originalRows = evaluate("JSON.stringify(state.rows)");
-evaluate("applyFieldConfiguration()");
 assert.equal(evaluate('state.profiles.find((item) => item.field === "金额").typeKey'), "numeric");
 assert.equal(evaluate('state.profiles.find((item) => item.field === "金额").conversionFailureCount'), 1);
 assert.equal(evaluate('state.profiles.find((item) => item.field === "下单日期").typeKey'), "date");
@@ -652,8 +646,7 @@ assert.equal(evaluate('state.profiles.find((item) => item.field === "下单日�
 assert.equal(evaluate('state.profiles.find((item) => item.field === "备注").typeKey'), "category");
 assert.equal(evaluate("state.numericStats.length"), 0);
 
-evaluate('stageFieldTypeChange("渠道", "numeric")');
-evaluate("applyFieldConfiguration()");
+evaluate('changeFieldType("渠道", "numeric")');
 assert.equal(evaluate('state.profiles.find((item) => item.field === "渠道").conversionFailureCount'), 4);
 assert.equal(evaluate("state.numericStats.length"), 0);
 assert.equal(evaluate('document.getElementById("numericChartField").innerHTML.includes("渠道")'), false);
@@ -662,7 +655,7 @@ evaluate("restoreAutomaticFieldTypes()");
 
 // The trend conclusion compares record counts, so a metric that moves from 0
 // is irrelevant: one record per day on both days is a flat count.
-const flatCountInsight = "基于日期字段「date」观察，记录数趋势 从 2026-01-01 到 2026-01-02 基本持平。";
+const flatCountInsight = "基于日期列「date」观察，记录数趋势 从 2026-01-01 到 2026-01-02 基本持平。";
 const zeroBaselineInsight = evaluate(`(() => {
   state.rows = [
     { date: "2026-01-01", metric: "0" },
@@ -718,7 +711,7 @@ evaluate(`(() => {
   state.sourceFileName = "销售 数据.xlsx";
   state.sourceSheetName = "华东<明细>";
   state.analysisCompletedAt = new Date(2026, 6, 17, 14, 30, 5);
-  state.chartInsights = { category: "分类字段「地区」中占比最高的类别是「华南」，出现 2 次，占比 66.7%。", trend: "销售额整体上升。" };
+  state.chartInsights = { category: "文字列「地区」中占比最高的类别是「华南」，出现 2 次，占比 66.7%。", trend: "销售额整体上升。" };
 })()`);
 
 const reportData = JSON.parse(evaluate(
@@ -738,7 +731,7 @@ assert.equal(reportData.quality.parseWarnings.length, 1);
 assert.equal(reportData.numericStats.find((item) => item.field === "销售额").mean, "166.67");
 assert.equal(reportData.categoryStats.find((item) => item.field === "测试 Top 10").top.length, 10);
 assert.equal(reportData.dateTrends.find((item) => item.field === "日期").labels.length, 2);
-assert.deepEqual(reportData.insights, ["分类字段「地区」中占比最高的类别是「华南」，出现 2 次，占比 66.7%。", "销售额整体上升。"]);
+assert.deepEqual(reportData.insights, ["文字列「地区」中占比最高的类别是「华南」，出现 2 次，占比 66.7%。", "销售额整体上升。"]);
 
 context.__reportData = reportData;
 const reportHtml = evaluate(`buildHtmlReport(__reportData, [{
@@ -753,8 +746,8 @@ assert.match(reportHtml, /销售 数据\.xlsx/);
 assert.match(reportHtml, /华东&lt;明细&gt;/);
 assert.match(reportHtml, /字段类型结果/);
 assert.match(reportHtml, /数据质量报告/);
-assert.match(reportHtml, /数值字段描述性统计/);
-assert.match(reportHtml, /分类字段 Top 10/);
+assert.match(reportHtml, /数字列描述性统计/);
+assert.match(reportHtml, /文字列 Top 10/);
 assert.match(reportHtml, /日期趋势摘要/);
 assert.doesNotMatch(reportHtml, /自定义分组分析结果|筛选条件|筛除行数/);
 assert.match(reportHtml, /自动分析结论/);
@@ -808,7 +801,7 @@ evaluate(`(() => {
   state.totalMissing = 0;
   state.duplicateRows = 0;
   state.parseWarnings = [];
-  state.sourceFileName = "无数值字段.csv";
+  state.sourceFileName = "无数字列.csv";
   state.sourceSheetName = "";
   state.sourceType = "csv";
   state.analysisCompletedAt = new Date(2026, 6, 17, 15, 0, 0);
@@ -848,11 +841,11 @@ const emptySectionsReport = {
   numericStats: [],
   categoryStats: [],
   dateTrends: [],
-  insights: ["未识别到可用于统计的数值字段。"]
+  insights: ["未识别到可用于统计的数字列。"]
 };
 context.__emptySectionsReport = emptySectionsReport;
 assert.doesNotThrow(() => evaluate("buildHtmlReport(__emptySectionsReport, [])"));
-assert.match(evaluate("buildHtmlReport(__emptySectionsReport, [])"), /未识别到数值字段|无可用数值统计/);
+assert.match(evaluate("buildHtmlReport(__emptySectionsReport, [])"), /未识别到数字列|无可用数值统计/);
 assert.doesNotThrow(() => evaluate('buildHtmlReport({fileName:"空数据.csv", dataScale:{rows:0, fields:0}}, [])'));
 
 console.log("core tests passed");

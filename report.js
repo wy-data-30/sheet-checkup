@@ -3,15 +3,13 @@
 // v3.2.0: [中文, English] pairs (Lp), read with Lpick(); the report, its file names and its CSV
 // columns follow the language at the moment of the export.
 const REPORT_CHART_TITLES = Object.freeze({
-  numericDistributionChart: Lp("数值字段分布", "Distribution of number columns"),
-  categoryTopChart: Lp("分类字段 Top 10", "Top 10 values of text columns"),
-  dateTrendChart: Lp("日期字段趋势", "Trend of date columns")
+  numericDistributionChart: Lp("数字列分布", "Distribution of number columns"),
+  categoryTopChart: Lp("文字列 Top 10", "Top 10 values of text columns"),
+  dateTrendChart: Lp("日期列趋势", "Trend of date columns")
 });
 
 const REPORT_DROPPED_TYPE = Lp("已去掉", "Removed");
 
-// What ensureFieldConfigurationApplied() refused (app.js writes the sentence).
-const DRAFT_ACTION_REPORT = Lp("导出报告", "export the report");
 
 const REPORT_CHART_HEADING_IDS = Object.freeze({
   numericDistributionChart: "numericChartTitle",
@@ -25,7 +23,6 @@ function canExportReport() {
       && state.fields.length
       && state.profiles.length
       && state.analysisCompletedAt
-      && !hasFieldConfigDraftChanges()
   );
 }
 
@@ -768,13 +765,8 @@ function exportHtmlReport({ at = new Date() } = {}) {
 function exportAnalysisReport(at) {
   if (!recheckBeforeAction()) return;
   if (!canExportReport()) {
-    if (state.rows.length && hasFieldConfigDraftChanges()) {
-      ensureFieldConfigurationApplied(DRAFT_ACTION_REPORT);
-      setReportExportStatus(() => L("字段配置有未应用的修改，请先应用配置后再导出。", "Column settings have changes that are not applied; apply them before exporting."), "warning");
-    } else {
-      setStatus(() => L("请先完成数据分析，再导出报告。", "Finish the analysis before exporting the report."), "warning");
-      setReportExportStatus(() => L("请先完成数据分析，再导出报告。", "Finish the analysis before exporting the report."), "warning");
-    }
+    setStatus(() => L("请先完成数据分析，再导出报告。", "Finish the analysis before exporting the report."), "warning");
+    setReportExportStatus(() => L("请先完成数据分析，再导出报告。", "Finish the analysis before exporting the report."), "warning");
     updateExportButtons();
     return;
   }
@@ -1091,7 +1083,7 @@ function buildReportDateTrends() {
         values: [],
         start: "",
         end: "",
-        summary: L(`日期字段「${profile.field}」里没有认得出的日期。`, `The date column “${profile.field}” has no recognized dates.`)
+        summary: L(`日期列「${profile.field}」里没有认得出的日期。`, `The date column “${profile.field}” has no recognized dates.`)
       };
     }
 
@@ -1117,7 +1109,7 @@ function buildReportDateTrends() {
       start: trend.labels[0],
       end: trend.labels[trend.labels.length - 1],
       summary: L(
-        `日期字段「${profile.field}」包含 ${formatInteger(trend.labels.length)} 个时间点；${valueLabel}从 ${trend.labels[0]} 的 ${firstDisplay} 变为 ${trend.labels[trend.labels.length - 1]} 的 ${lastDisplay}，${direction}。`,
+        `日期列「${profile.field}」包含 ${formatInteger(trend.labels.length)} 个时间点；${valueLabel}从 ${trend.labels[0]} 的 ${firstDisplay} 变为 ${trend.labels[trend.labels.length - 1]} 的 ${lastDisplay}，${direction}。`,
         `The date column “${profile.field}” has ${enCount(trend.labels.length, "point in time", "points in time")}; ${valueLabel} goes from ${firstDisplay} in ${trend.labels[0]} to ${lastDisplay} in ${trend.labels[trend.labels.length - 1]}${direction}`
       )
     };
@@ -1220,7 +1212,7 @@ const REPORT_ID_DUPLICATE_HEADERS = Lp(["字段", "重复值", "出现次数", "
 // Plain-text rows and notes of the report's ID duplicate section: listed values and
 // mostly repeated fields as table rows, then overflow and clean-field notes.
 function buildReportIdDuplicateSection(idDuplicates) {
-  if (!idDuplicates.length) return { rows: [], notes: [L("未识别到 ID 字段。", "No ID columns were found.")] };
+  if (!idDuplicates.length) return { rows: [], notes: [L("未识别到编号列。", "No ID columns were found.")] };
   const rows = [];
   const notes = [];
   const cleanFields = [];
@@ -1261,7 +1253,7 @@ function buildReportPlaceholderSection({ confirmed, pending }) {
       entry.field,
       formatPlaceholderValue(entry),
       entry.count,
-      entry.fieldIgnored ? L("已按空值处理（字段已忽略）", "Treated as blank (column ignored)") : L("已按空值处理", "Treated as blank")
+      entry.fieldIgnored ? L("已按空值处理（这一列不检查）", "Treated as blank (column not checked)") : L("已按空值处理", "Treated as blank")
     ]),
     pendingRows: pending.map((entry) => [
       entry.field,
@@ -1407,14 +1399,14 @@ function buildHtmlReport(reportData, chartImages = []) {
         ${buildHtmlReportTable(
           Lpick(REPORT_CATEGORY_HEADERS),
           category.top.map((item) => [item.name, item.count, item.ratio]),
-          L("该分类字段没有可统计的非空值。", "This text column has no non-blank values to count.")
+          L("这个文字列没有可统计的非空值。", "This text column has no non-blank values to count.")
         )}
       </section>
     `).join("")
-    : `<p class="empty">${L("无适用的分类字段。", "There are no text columns.")}</p>`;
+    : `<p class="empty">${L("无适用的文字列。", "There are no text columns.")}</p>`;
   const dateTrendItems = reportData.dateTrends.length
     ? `<ul class="summary-list">${reportData.dateTrends.map((trend) => `<li>${escapeHtml(trend.summary)}</li>`).join("")}</ul>`
-    : `<p class="empty">${L("无适用的日期字段。", "There are no date columns.")}</p>`;
+    : `<p class="empty">${L("无适用的日期列。", "There are no date columns.")}</p>`;
   const chartSection = safeCharts.length
     ? `<div class="chart-list">${safeCharts.map((chart) => `
         <figure>
@@ -1486,11 +1478,11 @@ function buildHtmlReport(reportData, chartImages = []) {
         ...(reportData.dataScale.excludedRows ? [[L("不计入分析行数", "Rows excluded from analysis"), reportData.dataScale.excludedRows]] : []),
         [L("字段总数", "Columns"), reportData.dataScale.fields],
         [L("参与分析字段", "Columns in analysis"), reportData.dataScale.activeFields],
-        [L("数值字段", "Number columns"), reportData.dataScale.numericFields],
-        [L("分类字段", "Text columns"), reportData.dataScale.categoryFields],
-        [L("日期字段", "Date columns"), reportData.dataScale.dateFields],
-        [L("ID 字段", "ID columns"), reportData.dataScale.idFields],
-        [L("忽略字段", "Ignored columns"), reportData.dataScale.ignoredFields]
+        [L("数字列", "Number columns"), reportData.dataScale.numericFields],
+        [L("文字列", "Text columns"), reportData.dataScale.categoryFields],
+        [L("日期列", "Date columns"), reportData.dataScale.dateFields],
+        [L("编号列", "ID columns"), reportData.dataScale.idFields],
+        [L("不检查的列", "Columns not checked"), reportData.dataScale.ignoredFields]
       ].map(([label, value]) => `<div class="scale-card"><div class="label">${escapeHtml(label)}</div><div class="value">${escapeHtml(value)}</div></div>`).join("")}
     </div>${exclusionsText ? `
     <p>${escapeHtml(exclusionsText)}</p>` : ""}
@@ -1538,7 +1530,7 @@ function buildHtmlReport(reportData, chartImages = []) {
     ${idSectionHtml}
   </section>
   <section>
-    <h2>${L("数值字段描述性统计", "Number column statistics")}</h2>
+    <h2>${L("数字列描述性统计", "Number column statistics")}</h2>
     ${buildHtmlReportTable(
       Lpick(REPORT_NUMERIC_HEADERS),
       reportData.numericStats.map((item) => [fieldLabel(item.field), item.count, item.invalidCount, item.mean, item.median, item.min, item.max, item.standardDeviation]),
@@ -1546,7 +1538,7 @@ function buildHtmlReport(reportData, chartImages = []) {
     )}
   </section>
   <section>
-    <h2>${L("分类字段 Top 10", "Top 10 values of text columns")}</h2>
+    <h2>${L("文字列 Top 10", "Top 10 values of text columns")}</h2>
     ${categorySections}
   </section>
   <section>
@@ -1578,7 +1570,7 @@ const REPORT_FIELD_TYPE_HEADERS = Lp(["字段名", "自动识别类型", "最终
 const REPORT_MISSING_HEADERS = Lp(["字段", "类型", "空值", "空值占比"], ["Column", "Type", "Blank", "Blank share"]);
 const REPORT_OUTLIER_HEADERS = Lp(["字段", "偏大或偏小的个数", "下界", "上界"], ["Column", "High/low values", "Lower bound", "Upper bound"]);
 const REPORT_NUMERIC_HEADERS = Lp(["字段", "有效数量", "认不出", "平均值", "中位数", "最小值", "最大值", "标准差"], ["Column", "Valid", "Unrecognized", "Average", "Median", "Minimum", "Maximum", "Standard deviation"]);
-const REPORT_NO_NUMBER_FIELDS = Lp("未识别到数值字段，暂无可用数值统计。", "No number columns were found, so there are no number statistics.");
+const REPORT_NO_NUMBER_FIELDS = Lp("未识别到数字列，暂无可用数值统计。", "No number columns were found, so there are no number statistics.");
 
 function buildHtmlReportTable(headers, rows, emptyMessage) {
   if (!rows.length) return `<p class="empty">${escapeHtml(emptyMessage)}</p>`;
