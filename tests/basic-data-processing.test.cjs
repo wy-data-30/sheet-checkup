@@ -22555,3 +22555,73 @@ test("v4.2.0 ⑥ markup and style: the button after the title, pressed in blue; 
   assert.deepEqual([english["data.onlyProblems"], ...["DATA_AREA_FIXED_TAG", "DATA_VIEW_COLLAPSE", "DATA_VIEW_WHOLE_TABLE"].map((name) => scope.evaluate(`Lpick(${name})`)), scope.evaluate("formatDataViewFixed(1)"), scope.evaluate("formatDataViewFixed(1200)"), scope.evaluate("formatDataViewLeft(null)")],
     ["Problem rows", "Fixed", "Hide fixed rows", "This changes the whole table, including rows not shown now.", "1 row just fixed, left in place for now", "1,200 rows just fixed, left in place for now", "This row is not one of the problem rows. The whole table is shown again."]);
 });
+
+// ---- v4.2.0 ⑥b: four small fixes ----
+
+// A declaration as it applies to a selector of its own or in a list, the last one written winning; scope: the CSS to
+// read (a media query's inside, or the sheet without any).
+const v426bValue = (css, selector, property) => {
+  let value = null;
+  for (const [, selectors, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!selectors.split(",").map((part) => part.trim()).includes(selector)) continue;
+    const found = [...body.matchAll(new RegExp(`(?:^|[;\\s])${property}: ([^;]+);`, "g"))].pop();
+    if (found) value = found[1];
+  }
+  return value;
+};
+const v426bMedia = (css, query) => {
+  const blocks = [];
+  for (let at = css.indexOf(`\n${query} {\n`); at >= 0; at = css.indexOf(`\n${query} {\n`, at + 1)) blocks.push(css.slice(at + query.length + 3, css.indexOf("\n}", at)));
+  return blocks.join("\n");
+};
+const v426bOutsideMedia = (css) => css.replace(/\n@media [^\n]*\{\n[\s\S]*?\n\}/g, "\n");
+
+test("v4.2.0 ⑥b: the title of 数据表 is as large and as bold as the other pages'", () => {
+  const css = v426bOutsideMedia(repoFile("style.css").replace(/\r\n/g, "\n"));
+  const look = (selector) => ["font-size", "font-weight", "letter-spacing"].map((property) => v426bValue(css, selector, property));
+  assert.deepEqual(look(".section-heading h2"), ["17px", "600", "0"]);
+  assert.deepEqual(look(".data-toolbar h2"), look(".section-heading h2"));
+});
+
+test("v4.2.0 ⑥b: on a phone the top bar's buttons are 8 px from the top of the window", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const phone = v426bMedia(css, "@media (max-width: 640px)");
+  const bar = "body.has-results .header-inner";
+  assert.deepEqual([v426bValue(phone, bar, "padding-top"), v426bValue(phone, bar, "padding-bottom"), v426bValue(phone, bar, "gap")], ["8px", "6px", "4px 8px"]);
+  assert.equal(v426bValue(v426bOutsideMedia(css), ".header-inner", "padding"), "0 16px", "wider windows as before");
+});
+
+test("v4.2.0 ⑥b: 当前状态 shows only with a line under it", async () => {
+  // The style hides the title's block while each of its lines has the class hidden; the lines are all it holds.
+  const css = v426bOutsideMedia(repoFile("style.css").replace(/\r\n/g, "\n"));
+  assert.equal(v426bValue(css, ".sidebar-section:has(> .sidebar-status):not(:has(> .sidebar-status > div:not(.hidden)))", "display"), "none");
+  const html = indexHtmlSource();
+  const section = html.match(/<div class="sidebar-section">\s*<h3 class="sidebar-subtitle">当前状态<\/h3>\s*<dl class="sidebar-status">([\s\S]*?)<\/dl>\s*<\/div>/);
+  const lines = [...section[1].matchAll(/<div id="(\w+)" class="hidden">/g)].map((match) => match[1]);
+  assert.deepEqual([lines, section[1].match(/<div\b/g).length], [["sidebarHeaderRow", "sidebarPlaceholderRow", "sidebarTypesRow", "sidebarChangesRow"], 4]);
+  const shown = (scope) => lines.filter((id) => !isHidden(scope, id));
+  const csv = fs.readFileSync(path.join(__dirname, "fixtures", "stage3", "分区小计表.csv"), "utf8");
+  const scope = await importCsvFile(csv, "分区小计表.csv");
+  assert.deepEqual(shown(scope), []);
+  scope.evaluate('changeFieldType(state.fields[0], "ignore")');
+  assert.deepEqual(shown(scope), ["sidebarTypesRow"]);
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: state.fields[0], value: "改" }] })');
+  assert.deepEqual(shown(scope), ["sidebarChangesRow"]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(shown(scope), []);
+});
+
+test("v4.2.0 ⑥b: the menus, the export panel and the floating 怎么操作 have the stronger border; the cards and the panel beside the table do not", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const edge = (text, selector) => v426bValue(text, selector, "border-color");
+  const sheet = v426bOutsideMedia(css);
+  for (const selector of [".field-type-menu", ".data-row-menu", ".export-panel"]) {
+    assert.equal(edge(sheet, selector), "var(--border-strong)", selector);
+    assert.ok(css.lastIndexOf("border-color: var(--border-strong);") > css.indexOf(`\n${selector} {`), `${selector}: after its own rule`);
+  }
+  assert.equal(edge(v426bMedia(css, "@media (max-width: 1279px)"), ".data-how-to"), "var(--border-strong)");
+  assert.equal(edge(sheet, ".data-how-to"), null, "beside the table it is a card");
+  assert.match(css, /\n  --border-strong: rgba\(28, 28, 30, 0\.18\);\n/);
+  assert.match(css, /\n  --card-border: rgba\(28, 28, 30, 0\.07\);\n/);
+});

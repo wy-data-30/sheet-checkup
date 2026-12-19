@@ -1405,6 +1405,11 @@ button.sidebar-type::after {
   display: none;
 }
 
+/* v4.2.0 ⑥b: 当前状态 has no line: no title either. */
+.sidebar-section:has(> .sidebar-status):not(:has(> .sidebar-status > div:not(.hidden))) {
+  display: none;
+}
+
 .sidebar-status dt {
   color: var(--text-secondary);
 }
@@ -2338,8 +2343,12 @@ button.sidebar-type::after {
   margin-bottom: 14px;
 }
 
+/* As .section-heading h2, the title of the other pages. */
 .data-toolbar h2 {
   margin: 0 8px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .data-toolbar > button.hidden {
@@ -2710,6 +2719,7 @@ button.sidebar-type::after {
     right: 0;
     bottom: 0;
     z-index: 15;
+    border-color: var(--border-strong);
   }
 }
 
@@ -4618,6 +4628,14 @@ select:hover {
   background: var(--panel);
 }
 
+/* v4.2.0 ⑥b: what lies over the page without a shadow has a stronger border than the cards under it (so has the
+   floating 怎么操作, at its own rule). */
+.data-row-menu,
+.export-panel,
+.field-type-menu {
+  border-color: var(--border-strong);
+}
+
 .field-type-menu.hidden,
 .field-type-backdrop[hidden] {
   display: none;
@@ -4899,6 +4917,7 @@ select:focus-visible,
   body.has-results .header-inner {
     flex-wrap: wrap;
     gap: 4px 8px;
+    padding-top: 8px;
     padding-bottom: 6px;
   }
 
