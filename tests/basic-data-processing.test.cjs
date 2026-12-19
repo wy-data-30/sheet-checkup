@@ -8038,8 +8038,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // v4.2.0 ⑤ put #dataSection (now 数据表) after #qualitySection with its navigation link, and in it #dataBars, #dataHowToOpen, #dataMessages,
   // #dataTableArea, #dataHowToBackdrop, #dataHowTo and #dataPager; #dataAreaNote went, the rest of the page says “数据表” for “数据” three times; nothing else. That page was 22ea3bf7…dc82;
   // v4.2.0 ⑥ put #dataOnlyProblems (with #dataOnlyProblemsCount) after the title of 数据表, #dataViewLegend (with #dataViewKinds,
-  // #dataViewFixed and #dataViewCollapse) before #dataMessages and #dataViewMessage first in it; nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "ac050a1d3908e22d1f56ef9b460bdf93d7871ca830f38a9ed15cbec223fb1a95");
+  // #dataViewFixed and #dataViewCollapse) before #dataMessages and #dataViewMessage first in it; nothing else. That page was ac050a1d…1a95;
+  // the review's R1 and R4 put #cleanedExportTotals and #cleanedExportDataOnly after #cleanedExportCount; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "3de8470b0b907338248d12e2f6aa31c1fad1c68f5b26088597af575abeabd1c0");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -12956,6 +12957,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // empty line for what becomes of it.
   const CLEANED_IDS = ["dataChangeExport", "cleanedExportCount", "exportFormatCsv", "exportFormatXlsx", "cleanedExportFile", "exportCleaned", "cleanedExportStatus", "changesExportCount", "changesExportNote", "changesExportFile",
     "exportEditChanges", "changesExportStatus", "reportExportFile", "exportHtmlReport", "reportExportStatus", "exportOpen", "exportBackdrop", "exportPanel", "exportPanelClose"];
+  // v4.2.0, review R1 and R4: the export panel's two more lines, empty here (nothing counted again, no Excel file).
+  const PANEL_LINE_IDS = ["cleanedExportTotals", "cleanedExportDataOnly"];
   // v4.0.0 ⑨: the sidebar's 改动 row, hidden and empty (no change here).
   const CHANGES_IDS = ["sidebarChangesRow", "sidebarChangesValue"];
   // v4.0.0 ⑩: the dialog before another file, closed and empty (nothing here changes the table).
@@ -12987,7 +12990,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // v4.1.0 ①: the five elements with 在哪些行 or 去处理 count without them (each has some after the import),
       // its two asides for a changed table and the bar's 删除这一行 are left out (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
@@ -13020,6 +13023,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       const [cleanedFile, changesFile, reportFile] = labels.map((label, position) => said(`${stem}_${label}_${scope.evaluate("formatReportFileDate(new Date())")}.${["xlsx", "csv", "html"][position]}`));
       assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, said(`42${rowsWord}${scope.evaluate("state.fields.length")}${columnsWord}`), blank, blank, cleanedFile, blank, blank, said(noChange), blank, changesFile,
         blank, blank, reportFile, blank, blank, blank, blank, blank, blank], `${file} ${name}`);
+      assert.deepEqual(PANEL_LINE_IDS.map((id) => hashes.skipped[id]), [blank, blank], `${file} ${name}`);
       assert.deepEqual(CHANGES_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(LEAVE_IDS.map((id) => hashes.skipped[id]), Array(6).fill(["", "", "", "", null]), `${file} ${name}`);
       assert.deepEqual(V410_IDS.map((id) => hashes.skipped[id][3]), ["hidden", "hidden", "hidden"], `${file} ${name}`);
@@ -17242,11 +17246,11 @@ test("v4.0.0 ⑧ (R29): from 2,000,000 cells or about 20 MB the large table is s
   switchLanguage(scope, "zh");
   await v408Frame();
   assert.deepEqual([(await downloads()).length, ...v408Status(scope)], [1, "已开始下载", "inline-status success"]);
-  // A change between 正在生成… and the frame: nothing is written, the line is cleared.
+  // A change between 正在生成… and the frame: nothing is written, and the line says so (v4.2.0, review R6; it was cleared).
   scope.evaluate('exportCleanedTable("xlsx")');
   scope.evaluate(v404Change([{ index: 0, field: "备注", value: "r" }]));
   await v408Frame();
-  assert.deepEqual([(await downloads()).length, v408Status(scope)[0], scope.evaluate("dom.exportCleaned.disabled")], [1, "", false]);
+  assert.deepEqual([(await downloads()).length, v408Status(scope)[0], scope.evaluate("dom.exportCleaned.disabled")], [1, "表刚刚改过，这次没有下载。请再点一次“下载”。", false]);
 });
 
 test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row, row left out and removed column, by file row then column, removed columns last; （空值）, — and a formula error's note; its file name and English", async () => {
@@ -21723,15 +21727,19 @@ test("v4.2.0 ③ (decision): a card's square is the third way to a type: the sam
   assert.match(notice()[1], /改成按编号读了/);
 });
 
-test("v4.2.0 ③ (decision): 全部恢复 clears the type of a column removed since, so undoing 去掉这一列 gives it the detected one", async () => {
+test("v4.2.0 review R5: 全部恢复 counts and changes the columns of the table only: one removed since keeps its type, and is read so when it is back", async () => {
   const scope = await importCsvFile(V422_TABLE, "t.csv");
   scope.evaluate('changeFieldType("金额", "category"); changeFieldType("数量", "id"); applyTableStep({ kind: "dropField", field: "金额" })');
   assert.deepEqual(Object.keys(v403(scope, "state.manualFieldTypes")).sort(), ["数量", "金额"]);
+  assert.match(textOf(scope, "sidebarTypesValue"), /1 列/);
   scope.evaluate("restoreAutomaticFieldTypes()");
-  assert.deepEqual(v403(scope, "state.manualFieldTypes"), {});
-  scope.evaluate("undoTableStep()");
-  assert.deepEqual([v422Type(scope, "金额"), v422Type(scope, "数量"), v403(scope, 'isFieldDropped("金额")')], ["numeric", "numeric", false]);
+  assert.equal(typeNotice(scope), "1 列改回了自动认出来的类型，已经重新检查。");
+  assert.deepEqual(v403(scope, "state.manualFieldTypes"), { 金额: "category" });
   assert.equal(isHidden(scope, "sidebarTypesRow"), true);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual([v422Type(scope, "金额"), v422Type(scope, "数量"), v403(scope, 'isFieldDropped("金额")')], ["category", "numeric", false]);
+  assert.equal(isHidden(scope, "sidebarTypesRow"), false);
+  assert.match(textOf(scope, "sidebarTypesValue"), /1 列/);
 });
 
 test("v4.2.0 ③ (spec 5): the report has the number columns with their totals and the sentence, the date columns or no such section, and no picture", async () => {
@@ -21823,7 +21831,7 @@ test("v4.2.0 ④ (spec 6): the panel's markup: three files, each with its name, 
   const item = (title, name, middle, file, status, id, secondary) => `<section class="export-item"><div class="export-words"><h3 id="${title}">${name}</h3>${middle}<p id="${file}" class="export-file"></p><p id="${status}" class="inline-status" aria-live="polite"></p></div><button id="${id}"${secondary ? ' class="secondary-button"' : ""} type="button" aria-labelledby="${id} ${title}" disabled>下载</button></section>`;
   assert.equal(panel, '<div id="exportBackdrop" class="field-type-backdrop" hidden></div><div id="exportPanel" class="export-panel hidden" role="dialog" aria-labelledby="exportPanelTitle" tabindex="-1">'
     + '<div class="export-panel-head"><h2 id="exportPanelTitle">导出</h2><button id="exportPanelClose" class="icon-button" type="button" aria-label="关闭"></button></div>'
-    + item("cleanedExportTitle", "整理好的表", '<p id="cleanedExportCount"></p><div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label></div>', "cleanedExportFile", "cleanedExportStatus", "exportCleaned", false)
+    + item("cleanedExportTitle", "整理好的表", '<p id="cleanedExportCount"></p><p id="cleanedExportTotals"></p><p id="cleanedExportDataOnly"></p><div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label></div>', "cleanedExportFile", "cleanedExportStatus", "exportCleaned", false)
     + item("changesExportTitle", "改动清单", '<p id="changesExportCount"></p><p id="changesExportNote"></p>', "changesExportFile", "changesExportStatus", "exportEditChanges", true)
     + item("reportExportTitle", "体检报告", "<p>查出了什么、改了什么、还剩什么</p>", "reportExportFile", "reportExportStatus", "exportHtmlReport", true)
     + '<p class="export-foot">文件在浏览器里生成，不上传；原来的文件不会变。</p></div>');
@@ -22624,4 +22632,290 @@ test("v4.2.0 ⑥b: the menus, the export panel and the floating 怎么操作 hav
   assert.equal(edge(sheet, ".data-how-to"), null, "beside the table it is a card");
   assert.match(css, /\n  --border-strong: rgba\(28, 28, 30, 0\.18\);\n/);
   assert.match(css, /\n  --card-border: rgba\(28, 28, 30, 0\.07\);\n/);
+});
+
+// ---- v4.2.0: the eight findings of the review ----
+
+// The sample with file row 6 deleted: the total row 44 is no longer the sum of the rows above.
+async function v42rSample(language = "zh") {
+  const scope = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  if (language !== "zh") switchLanguage(scope, language);
+  return scope;
+}
+const V42R_DELETE_6 = 'applyTableStep({ kind: "deleteRows", rows: [3] })';
+const V42R_AGAIN = "第 44 行的数字和上面的行对不上了，原来设的不计入分析不再起作用，这一行又算进来了。不想算它，可以删掉这一行。";
+
+test("v4.2.0 review R1: a total row that no longer adds up is still counted, and the number cards still say so with the sum without it", async () => {
+  const scope = await v42rSample();
+  scope.evaluate(V42R_DELETE_6);
+  assert.deepEqual(v403(scope, "[state.suspectedTotals.length, listUnmatchedTotalRows(), listCountedTotalRows()]"), [0, [41], [{ index: 41, label: "合计", suspected: false }]]);
+  assert.match(statisticsText(scope, "金额"), /^12 金额 元 合计 245,080 算进了第 44 行“合计”，去掉后是 121,640 平均 /);
+  assert.match(statisticsText(scope, "数量"), /^12 数量 合计 1,540 算进了第 44 行“合计”，去掉后是 740 平均 /);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [41] })');
+  assert.match(statisticsText(scope, "金额"), /^12 金额 元 合计 121,640 平均 /);
+  assert.match(statisticsText(scope, "数量"), /^12 数量 合计 740 平均 /);
+  // A table that came so: its five rows, whatever their words.
+  const messy = await importRepoFile("tests/fixtures/checkup/messy.csv");
+  assert.equal(v403(messy, "state.suspectedTotals").length, 0);
+  assert.match(statisticsText(messy, "金额"), /算进了 5 行像是合计的行，去掉后是 /);
+  assert.equal(messy.evaluate('readNumberColumn("金额").sumWithoutTotals === sumNumbers(state.rows.filter((row) => !/计$/.test(row["门店"] + row["订单号"])).map((row) => getFieldNumberParser("金额")(row["金额"])).filter((value) => value !== null))'), true);
+});
+
+test("v4.2.0 review R1: the line over the statistics counts it too, and leads to the finding when no card has it", async () => {
+  const scope = await v42rSample();
+  const note = () => scope.elements.get("statisticsContainsNote").innerHTML;
+  const before = note();
+  assert.match(before, /^这些数里算进了 1 行像是合计的行、1 行重复的行。 .*data-checkup-target="suspectedTotal"/);
+  scope.evaluate(V42R_DELETE_6);
+  assert.equal(note(), before.replace("suspectedTotal", "labelMismatch"));
+  // 去体检结果处理: the line of 其他发现, lit up, with the focus.
+  scope.evaluate(`var __line = { scrolled: 0, focused: 0, offsetWidth: 0, classList: { add() {}, remove() {} }, scrollIntoView() { this.scrolled += 1; }, focus() { this.focused += 1; } };
+    dom.checkupOthersList.querySelector = (selector) => { __selector = selector; return __line; }; var __selector = ""`);
+  v423Click(scope, { checkupTarget: "labelMismatch" });
+  assert.deepEqual([scope.evaluate("document.body.dataset.module"), scope.evaluate("__line.scrolled"), scope.evaluate("__line.focused"), scope.evaluate("__selector")],
+    ["overviewSection", 1, 1, `[data-checkup-finding="${scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "labelMismatch")')}"]`]);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [41] })');
+  assert.match(note(), /^这些数里算进了 1 行重复的行。 .*data-checkup-target="duplicateRows"/);
+});
+
+test("v4.2.0 review R1: the report has the sentence of the total rows for it too", async () => {
+  const scope = await v42rSample();
+  assert.match(reportOf(scope).html, /这些数里算进了 1 行像是合计的行（第 44 行）。/);
+  scope.evaluate(V42R_DELETE_6);
+  assert.deepEqual(reportOf(scope).report.totalsCounted, { count: 1, lines: [44] });
+  assert.match(reportOf(scope).html, /这些数里算进了 1 行像是合计的行（第 44 行）。/);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [41] })');
+  assert.equal(reportOf(scope).report.totalsCounted, null);
+  assert.doesNotMatch(reportOf(scope).html, /像是合计的行/);
+});
+
+test("v4.2.0 review R1: a total left out and counted again by a change of the data is said over the table: after the change, a redo and the check of waiting changes; not after an undo that leaves it out again", async () => {
+  const scope = await v42rSample();
+  const said = () => htmlText(scope, "dataEditNotice");
+  const counted = () => scope.evaluate("getIncludedRows().includes(state.rows[41])");
+  // Never left out: nothing is said.
+  scope.evaluate(`${V42R_DELETE_6}`);
+  assert.equal(said(), "");
+  scope.evaluate('undoTableStep(); setRowExclusion("suspectedTotal", true)');
+  assert.equal(counted(), false);
+  scope.evaluate(V42R_DELETE_6);
+  assert.deepEqual([counted(), said()], [true, V42R_AGAIN]);
+  switchLanguage(scope, "en");
+  assert.equal(said(), "The numbers of row 44 no longer add up to the rows above, so it is counted again although you excluded it. To leave it out, delete the row.");
+  switchLanguage(scope, "zh");
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual([counted(), said()], [false, ""]);
+  scope.evaluate("redoTableStep()");
+  assert.deepEqual([counted(), said()], [true, V42R_AGAIN]);
+  // Only the change that did it says so.
+  scope.evaluate(v404Change([{ index: 0, field: "产品", value: "x" }]));
+  assert.deepEqual([counted(), said()], [true, ""]);
+  // While changes wait: after the check.
+  scope.evaluate("undoTableStep(); undoTableStep(); shouldBatchEdits = () => true");
+  scope.evaluate(V42R_DELETE_6);
+  assert.deepEqual([counted(), said()], [false, ""]);
+  scope.evaluate("recheckPendingChanges()");
+  assert.deepEqual([counted(), said()], [true, V42R_AGAIN]);
+  // A row repeated no more is rightly counted again: not said. 撤销 of 不计入分析 is the user's own.
+  const twin = await v42rSample();
+  twin.evaluate('setRowExclusion("duplicateRows", true)');
+  const [kept] = v403(twin, "state.duplicateRowGroups")[0];
+  twin.evaluate(`applyTableStep({ kind: "deleteRows", rows: [${kept}] })`);
+  assert.deepEqual([twin.evaluate("countExcludedRows()"), htmlText(twin, "dataEditNotice")], [0, ""]);
+  // Several rows; more than five; without file rows.
+  assert.equal(scope.evaluate("formatTotalsCountedAgain([5, 8])"), "第 5、8 行的数字和上面的行对不上了，原来设的不计入分析不再起作用，这几行又算进来了。不想算它们，可以删掉这几行。");
+  assert.match(scope.evaluate("formatTotalsCountedAgain([1, 2, 3, 4, 5, 6])"), /^第 1、2、3、4、5 行等的数字/);
+  assert.match(scope.evaluate("formatTotalsCountedAgain([null, 8])"), /^有 2 行的数字/);
+  switchLanguage(scope, "en");
+  assert.equal(scope.evaluate("formatTotalsCountedAgain([5, 8])"), "The numbers of rows 5, 8 no longer add up to the rows above, so they are counted again although you excluded them. To leave them out, delete the rows.");
+});
+
+test("v4.2.0 review R1: the export panel says the file has a total row that was left out before, as long as it has", async () => {
+  const scope = await v42rSample();
+  const said = () => textOf(scope, "cleanedExportTotals");
+  const written = () => scope.evaluate("buildCleanedTable().rows.includes(state.rows[41])");
+  scope.evaluate(V42R_DELETE_6);
+  assert.deepEqual([written(), said()], [true, ""], "never left out");
+  scope.evaluate('undoTableStep(); setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual([written(), said()], [false, ""]);
+  scope.evaluate(V42R_DELETE_6);
+  assert.deepEqual([written(), said()], [true, "原来设了不计入的第 44 行，现在会写进文件。"]);
+  scope.evaluate(v404Change([{ index: 0, field: "产品", value: "x" }]));
+  assert.equal(said(), "原来设了不计入的第 44 行，现在会写进文件。", "another change: still so");
+  switchLanguage(scope, "en");
+  assert.equal(said(), "Row 44, which you excluded before, will be in the file.");
+  switchLanguage(scope, "zh");
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [41] })');
+  assert.deepEqual([written(), said()], [false, ""]);
+  // Its 合计 typed over: a row as any other.
+  scope.evaluate("undoTableStep()");
+  assert.notEqual(said(), "");
+  scope.evaluate(v404Change([{ index: 41, field: "订单编号", value: "SO-2000" }]));
+  assert.equal(said(), "");
+  assert.deepEqual([scope.evaluate("formatExportTotalsCounted([5, 8])"), scope.evaluate("formatExportTotalsCounted([null])")], ["原来设了不计入的第 5、8 行，现在会写进文件。", "原来设了不计入的 1 行，现在会写进文件。"]);
+  // A row saying 总计 that never added up was not left out with the other one: only the other one is named.
+  const two = await importCsvFile("名称,数\n甲,1\n乙,2\n丙,3\n合计,6\n总计,99\n", "t.csv");
+  two.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual(v403(two, "[state.suspectedTotals.map((item) => item.index), listUnmatchedTotalRows(), listTotalsCountedAgain()]"), [[3], [4], []]);
+  assert.equal(textOf(two, "cleanedExportTotals"), "");
+  two.evaluate(v404Change([{ index: 0, field: "数", value: "5" }]));
+  assert.deepEqual([textOf(two, "cleanedExportTotals"), htmlText(two, "dataEditNotice").slice(0, 5)], ["原来设了不计入的第 5 行，现在会写进文件。", "第 5 行"]);
+});
+
+test("v4.2.0 review R2: an undo or a redo that also changes rows not listed says how many, and 只看有问题的行 stays on", async () => {
+  const scope = await v426Open(V426_TEXT);
+  const now = () => [v426On(scope), textOf(scope, "dataViewMessage")];
+  const unseen = "这一步还改到了 2 行没显示的。";
+  scope.evaluate("toggleDataView()");
+  scope.evaluate(v404Change([5, 6, 7].map((index) => ({ index, field: "b", value: "n" }))));
+  scope.evaluate("toggleDataView()");
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual(now(), [true, unseen]);
+  scope.evaluate("moveDataStep(1)");
+  assert.deepEqual(now(), [true, unseen]);
+  switchLanguage(scope, "en");
+  assert.equal(now()[1], "This step also changed 2 rows that are not shown.");
+  assert.equal(scope.evaluate("formatDataViewUnseen(1)"), "This step also changed 1 row that is not shown.");
+  switchLanguage(scope, "zh");
+  // A line of the changes only shows its cell.
+  scope.evaluate("setDataViewMessage(''); showTableStep(state.editSteps[0])");
+  assert.deepEqual(now(), [true, ""]);
+  // Deleted rows too; the next change takes the sentence away.
+  scope.evaluate('toggleDataView(); applyTableStep({ kind: "deleteRows", rows: [5, 6] }); toggleDataView()');
+  scope.evaluate("if (!state.dataView.positions.has(5)) setDataView([...state.dataView.rows, 5].sort((a, b) => a - b)); moveDataStep(-1)");
+  assert.deepEqual(now(), [true, "这一步还改到了 1 行没显示的。"]);
+  scope.evaluate(v404Change([{ index: 8, field: "b", value: "y" }]));
+  assert.deepEqual(now(), [true, ""]);
+  // The rows are counted after the check: one with a problem again is listed by then.
+  const back = await v426Open(V426_TEXT);
+  back.evaluate("toggleDataView()");
+  back.evaluate(v404Change([{ index: 6, field: "a", value: "约6" }]));
+  back.evaluate(v404Change([{ index: 5, field: "b", value: "n" }, { index: 6, field: "a", value: "6" }]));
+  back.evaluate("toggleDataView(); moveDataStep(-1)");
+  assert.deepEqual([v426Rows(back).includes(6), v426On(back), textOf(back, "dataViewMessage")], [true, true, ""]);
+});
+
+test("v4.2.0 review R3: the export panel's rows are those of the file when a column goes or comes back while changes wait", async () => {
+  // Rows 1 and 2 have only a, rows 3 to 5 only b.
+  const scope = await importCsvFile("a,b,c,d\nx,,,\ny,,,\n,p,,\n,q,,\n,r,,\nm,n,o,o\nm2,n2,o2,o\n", "t.csv");
+  const same = (how) => {
+    const [columns, rows, blank] = v403(scope, "(({ fields, rows, blankRows }) => [fields.length, rows.length, blankRows])(buildCleanedTable())");
+    assert.equal(textOf(scope, "cleanedExportCount"), `${rows} 行 × ${columns} 列${blank ? `，全空的 ${blank} 行没有写出` : ""}`, how);
+    return blank;
+  };
+  scope.evaluate("shouldBatchEdits = () => true; openExportPanel()");
+  assert.equal(same("imported"), 0);
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "a" })');
+  assert.equal(same("waiting"), 0);
+  scope.evaluate("recheckPendingChanges()");
+  assert.equal(same("a removed"), 2);
+  // As many columns as before, others.
+  scope.evaluate('applyTableStep({ kind: "restoreField", field: "a" }); applyTableStep({ kind: "dropField", field: "b" })');
+  assert.equal(same("waiting again"), 2);
+  scope.evaluate("recheckPendingChanges()");
+  assert.equal(same("b removed, a back"), 3);
+});
+
+test("v4.2.0 review R4: under the cleaned table of an Excel file: only the data is carried over; not for a CSV", async () => {
+  const words = ["只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "Only the data: the colors, formulas and column widths of the original Excel file are not carried over."];
+  const excel = await importRepoFile("tests/fixtures/stage3/en-formula-errors.xlsx");
+  assert.equal(textOf(excel, "cleanedExportDataOnly"), words[0]);
+  excel.evaluate('setExportFormat("csv")');
+  assert.equal(textOf(excel, "cleanedExportDataOnly"), words[0], "whatever the format");
+  switchLanguage(excel, "en");
+  assert.equal(textOf(excel, "cleanedExportDataOnly"), words[1]);
+  excel.evaluate('state.sourceFileName = "OLD.XLS"; updateExportButtons()');
+  assert.equal(textOf(excel, "cleanedExportDataOnly"), words[1]);
+  const csv = await v42rSample();
+  assert.equal(textOf(csv, "cleanedExportDataOnly"), "");
+  csv.evaluate('state.sourceFileName = "a.xlsx.csv"; updateExportButtons()');
+  assert.equal(textOf(csv, "cleanedExportDataOnly"), "");
+});
+
+test("v4.2.0 review R6: a change while the Excel file is made: no file, and it is said, as a warning", async () => {
+  const scope = await importCsvFile(V408_TABLE, "订单.csv");
+  const downloads = v408Downloads(scope);
+  const changes = [v404Change([{ index: 0, field: "备注", value: "r" }]), "undoTableStep()", 'setRowExclusion("duplicateRows", true)', 'changeFieldType("备注", "ignore")'];
+  for (const change of changes) {
+    scope.evaluate('exportCleanedTable("xlsx")');
+    scope.evaluate(change);
+    await v408Frame();
+    assert.deepEqual([(await downloads()).length, ...v408Status(scope)], [0, "表刚刚改过，这次没有下载。请再点一次“下载”。", "inline-status warning"], change);
+  }
+  switchLanguage(scope, "en");
+  assert.equal(v408Status(scope)[0], "The table has just changed, so nothing was downloaded. Press Download again.");
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  assert.deepEqual([(await downloads()).length, v408Status(scope)[0]], [1, "The download has started."]);
+  // Another file meanwhile: nothing is said of the one before.
+  scope.evaluate('exportCleanedTable("xlsx")');
+  commitRows(scope, ["a"], [{ a: "1" }], "n.csv");
+  await v408Frame();
+  assert.deepEqual([(await downloads()).length, v408Status(scope)[0]], [1, ""]);
+});
+
+test("v4.2.0 review R7: the second click of a double click downloads nothing more; a key and a later click do", async () => {
+  const page = await v41iPage();
+  page.evaluate(v404Change([{ index: 0, field: "金额", value: "301" }]));
+  page.evaluate('setExportFormat("csv")');
+  for (const id of ["exportCleaned", "exportEditChanges", "exportHtmlReport"]) {
+    const files = (detail) => { page.fire(id, "click", { detail }); return page.downloads.splice(0).length; };
+    assert.deepEqual([files(1), files(2), files(3), files(1), files(0)], [1, 0, 0, 1, 1], id);
+  }
+});
+
+// The menu's items with the focus as a page has it: each drawing makes new ones, so the one focused before is gone.
+function v42rMenu(scope) {
+  scope.evaluate(`var __items = [], __html = ""; document.activeElement = null;
+    Object.defineProperty(dom.fieldTypeItems, "innerHTML", { configurable: true, get: () => __html, set(value) { __html = value; if (__items.includes(document.activeElement)) document.activeElement = null;
+      __items = [...value.matchAll(/aria-checked="(\\w+)" data-type-key="(\\w+)"/g)].map(([, checked, typeKey]) => ({ dataset: { typeKey }, getAttribute: () => checked, focus() { document.activeElement = this; } })); } });
+    dom.fieldTypeItems.querySelectorAll = () => __items`);
+  return {
+    focus: () => scope.evaluate("__items.includes(document.activeElement) ? document.activeElement.dataset.typeKey : null"),
+    open: () => scope.evaluate("Boolean(state.fieldTypeMenu)"),
+    number: () => /data-type-key="numeric".*?<\/button>/.exec(scope.evaluate("__html"))[0].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").match(/[\d,]+ 格(?:都)?认不出|[\d,]+ cells? not recognized|$/)[0]
+  };
+}
+
+test("v4.2.0 review R8: an open menu of the types is drawn again after every check and in the other language, the focus on its item; it closes with its column", async () => {
+  for (const place of ["sidebar", "statistics"]) {
+    const scope = await importCsvFile("名,量\n" + Array.from({ length: 12 }, (_, i) => `n${i % 4},${i + 1}`).join("\n") + "\nn1,-\nn1,2\nn1,2\n", "t.csv");
+    if (place === "statistics") openStatistics(scope);
+    const menu = v42rMenu(scope);
+    scope.evaluate(`openFieldTypeMenu("量", "${place}"); __items.find((item) => item.dataset.typeKey === "id").focus()`);
+    const now = () => [menu.open(), menu.focus(), menu.number()];
+    const first = menu.number();
+    const bad = v404Change([{ index: 0, field: "量", value: "约1" }, { index: 1, field: "量", value: "约2" }]);
+    const count = () => scope.evaluate('readFieldTypeFailures("量", "numeric").count');
+    const agrees = (how) => assert.deepEqual(now(), [true, "id", count() ? `${count()} 格认不出` : ""], `${place}: ${how}`);
+    agrees("opened");
+    scope.evaluate(bad);
+    agrees("a change");
+    assert.notEqual(menu.number(), first);
+    scope.evaluate("undoTableStep()");
+    agrees("an undo");
+    scope.evaluate("redoTableStep()");
+    agrees("a redo");
+    scope.evaluate('setRowExclusion("duplicateRows", true)');
+    agrees("rows left out");
+    scope.evaluate('setCheckupConfirmations({ "量": ["-"] }, 1, true)');
+    agrees("treated as blank");
+    switchLanguage(scope, "en");
+    assert.deepEqual(now().slice(0, 2), [true, "id"], `${place}: English`);
+    assert.match(scope.evaluate("__html"), /Number/);
+    switchLanguage(scope, "zh");
+    // While changes wait the number of the last check is not said; after the check, that of now.
+    scope.evaluate("shouldBatchEdits = () => true");
+    scope.evaluate(v404Change([{ index: 2, field: "量", value: "约3" }]));
+    assert.deepEqual(now(), [true, "id", ""], `${place}: waiting`);
+    scope.evaluate("recheckPendingChanges()");
+    agrees("checked");
+    assert.equal(menu.number(), "3 格认不出");
+    // The focus elsewhere stays there.
+    scope.evaluate("document.activeElement = dom.dataTable; undoTableStep()");
+    assert.equal(scope.evaluate("document.activeElement === dom.dataTable"), true);
+    // Its column removed: closed, also while the change waits.
+    scope.evaluate('applyTableStep({ kind: "dropField", field: "量" })');
+    assert.equal(menu.open(), false, `${place}: removed`);
+  }
 });

@@ -77,13 +77,13 @@ function displayGroupName(name) {
 }
 
 // v4.2.0 ③: what a number column's card needs from its cells, read once: the numbers of the rows in analysis, up to
-// three texts not read as numbers, and the suspected total rows still counted that have a number here, with the sum
-// without them (added up again, never subtracted).
+// three texts not read as numbers, and the total rows still counted (listCountedTotalRows()) that have a number here,
+// with the sum without them (added up again, never subtracted).
 function readNumberColumn(field) {
   const confirmedKeys = getConfirmedPlaceholderKeys(field);
   const parseNumber = getFieldNumberParser(field);
   const rows = getIncludedRows();
-  const totalItems = new Map(state.suspectedTotals.map((item) => [state.rows[item.index], item]));
+  const totalItems = new Map(listCountedTotalRows().map((item) => [state.rows[item.index], item]));
   const values = [];
   const withoutTotals = [];
   const totals = [];

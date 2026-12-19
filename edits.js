@@ -335,6 +335,7 @@ function finishTableStep(touched, cause = null) {
   renderDataArea();
   renderDataJump();
   renderDataRecheck();
+  refreshFieldTypeMenu();
 }
 
 // v4.0.0 ⑦ (spec 5.7): a table of more than this many cells (rows × columns) keeps its changes waiting.
@@ -507,9 +508,12 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   const readings = [...fieldsTouched]
     .filter((field) => !droppedBefore.has(field) && !state.droppedFields.has(field) && getFieldProfile(field)?.typeKey !== typesBefore.get(field))
     .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey }));
+  // Review R1: the totals the user had left out that this change counts again (a repeated row whose twin went is
+  // rightly counted: not said).
+  const countedTotals = listTotalsCountedAgain().filter((index) => excludedBefore.suspectedTotal.has(index));
   // ②a (spec 6.6): after deleting or restoring rows (or undoing or redoing that) the readings say so first.
   const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
-  state.dataEditNotice = readings.length || state.excludedAgain ? { readings, again: Boolean(state.excludedAgain), counted: null, cause: rowsCause } : null;
+  state.dataEditNotice = readings.length || state.excludedAgain || countedTotals.length ? { readings, again: Boolean(state.excludedAgain), counted: null, countedTotals, cause: rowsCause } : null;
   forgetFieldTypeNoticeRows();
   clearExportStatuses();
   // 6. The whole file's statistics once, the quality layer, the checkup.
@@ -572,7 +576,7 @@ function countExcludedAgainAnyway(kind, setMessage = (message, tone) => setExclu
   const exclusion = { kind, on: false, rows: rows.length, changed: rows.length, before: countedBefore, after: getIncludedRows().length };
   state.lastExclusion = exclusion;
   // ③: the line over the 数据 table says so too (the rows of the other kind left out again stay on it).
-  state.dataEditNotice = { readings: state.dataEditNotice ? state.dataEditNotice.readings : [], again: Boolean(state.excludedAgain), counted: { kind, rows: rows.length, before: countedBefore, after: exclusion.after }, cause: state.dataEditNotice ? state.dataEditNotice.cause : null };
+  state.dataEditNotice = { readings: state.dataEditNotice ? state.dataEditNotice.readings : [], again: Boolean(state.excludedAgain), counted: { kind, rows: rows.length, before: countedBefore, after: exclusion.after }, countedTotals: state.dataEditNotice ? state.dataEditNotice.countedTotals : [], cause: state.dataEditNotice ? state.dataEditNotice.cause : null };
   refreshAfterExclusion();
   setMessage(() => formatExclusionMessage(exclusion), "success");
   return true;

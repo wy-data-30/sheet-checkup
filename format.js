@@ -483,6 +483,24 @@ function formatExclusionRestored(count) {
   );
 }
 
+// v4.2.0 (review R1): after a change of the data, the totals left out before that are counted again. lines: their file
+// rows (null when unknown).
+function formatTotalsCountedAgain(lines) {
+  const named = formatExclusionLines(lines);
+  const one = lines.length === 1;
+  return L(
+    `${named || `有 ${formatInteger(lines.length)} 行`}的数字和上面的行对不上了，原来设的不计入分析不再起作用，${one ? "这一行" : "这几行"}又算进来了。不想算${one ? "它" : "它们"}，可以删掉${one ? "这一行" : "这几行"}。`,
+    `The numbers of ${named || enCount(lines.length, "row", "rows")} no longer add up to the rows above, so ${one ? "it is" : "they are"} counted again although you excluded ${one ? "it" : "them"}. To leave ${one ? "it" : "them"} out, delete the ${one ? "row" : "rows"}.`
+  );
+}
+
+// The same rows in the export panel: the cleaned table's file has them. "" when there is none.
+function formatExportTotalsCounted(lines) {
+  if (!lines.length) return "";
+  const named = formatExclusionLines(lines);
+  return L(`原来设了不计入的${named || ` ${formatInteger(lines.length)} 行`}，现在会写进文件。`, `${named ? capitalizeFirst(named) : enCount(lines.length, "row", "rows")}, which you excluded before, will be in the file.`);
+}
+
 // ---- v3.1.0: the page around rows left out of the analysis ----
 const EXCLUSION_KIND_LABELS = Object.freeze({ suspectedTotal: Lp("疑似合计行", "possible total rows"), duplicateRows: Lp("重复的行", "duplicate rows") });
 // English names with a count: [one, many].
@@ -534,6 +552,9 @@ function formatChangesExportSize(count) {
 const EXPORT_MANY_LINES = Lp("行数很多，Excel 打开会比较慢。", "There are many lines; Excel may open the file slowly.");
 const EXPORT_LARGE_XLSX = Lp("这张表很大，生成 Excel 要多等一会儿，建议改选 CSV。", "This table is large: creating the Excel file takes longer, and CSV is the better choice.");
 const EXPORT_STARTED = Lp("已开始下载", "The download has started.");
+// Review R4: under the cleaned table when the file read was an Excel file. R6: the table changed while it was made.
+const EXPORT_DATA_ONLY = Lp("只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "Only the data: the colors, formulas and column widths of the original Excel file are not carried over.");
+const EXPORT_TABLE_CHANGED = Lp("表刚刚改过，这次没有下载。请再点一次“下载”。", "The table has just changed, so nothing was downloaded. Press Download again.");
 
 function formatExportFailed(error) {
   return L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`);
@@ -923,6 +944,11 @@ function formatDataViewLeft(line) {
     `${line === null ? "这一行" : `第 ${formatInteger(line)} 行`}不在有问题的行里，已改回显示整份表。`,
     `${line === null ? "This row" : `Row ${formatInteger(line)}`} is not one of the problem rows. The whole table is shown again.`
   );
+}
+
+// Review R2: an undo or a redo also changed rows that are not listed.
+function formatDataViewUnseen(count) {
+  return L(`这一步还改到了 ${formatInteger(count)} 行没显示的。`, `This step also changed ${enCount(count, "row that is", "rows that are")} not shown.`);
 }
 // ⑨: by a removed column's name (its struck-through name alone is hard to see).
 const DATA_AREA_DROPPED_TAG = Lp("已去掉", "Removed");

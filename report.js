@@ -22,6 +22,9 @@ function updateExportButtons() {
   const written = canExportCleanedTable();
   const changes = countEditChanges();
   dom.cleanedExportCount.textContent = formatCleanedExportSize(written ? { ...countCleanedRows(), columns: listCleanedFields().length, deleted: getAppliedDeletedRows().size, excluded: countExcludedRows() } : null);
+  // Review R1, R4: the totals left out before that the file has all the same; what an Excel file loses.
+  dom.cleanedExportTotals.textContent = written ? formatExportTotalsCounted(listTotalsCountedAgain().map(checkupLineOf)) : "";
+  dom.cleanedExportDataOnly.textContent = written && /\.xlsx?$/i.test(state.sourceFileName) ? Lpick(EXPORT_DATA_ONLY) : "";
   dom.changesExportCount.textContent = formatChangesExportSize(changes);
   dom.changesExportNote.textContent = changes > EXPORT_MANY_LINES_FROM ? Lpick(EXPORT_MANY_LINES) : "";
   dom.exportFormatCsv.checked = state.exportFormat === "csv";
@@ -177,15 +180,17 @@ function buildCleanedTable() {
   return { fields, rows, cells, blankRows };
 }
 
-// The rows the cleaned table writes and the blank ones it leaves, for the export panel (once a version).
+// The rows the cleaned table writes and the blank ones it leaves, for the export panel (once a version and the columns
+// written: those removed while changes wait are removed only after the check, with no new version; review R3).
 function countCleanedRows() {
   const rows = getIncludedRows();
   const cached = state.cleanedRowCount;
-  if (cached && cached.rows === rows && cached.version === state.dataVersion) return cached;
   const fields = listCleanedFields();
+  const columns = JSON.stringify(fields);
+  if (cached && cached.rows === rows && cached.version === state.dataVersion && cached.columns === columns) return cached;
   let blank = 0;
   if (fields.length) rows.forEach((row) => { if (isCleanedRowBlank(row, fields)) blank += 1; });
-  state.cleanedRowCount = { rows, version: state.dataVersion, count: fields.length ? rows.length - blank : 0, blank: fields.length ? blank : 0 };
+  state.cleanedRowCount = { rows, version: state.dataVersion, columns, count: fields.length ? rows.length - blank : 0, blank: fields.length ? blank : 0 };
   return state.cleanedRowCount;
 }
 
@@ -464,7 +469,8 @@ function exportCleanedTable(format) {
   window.requestAnimationFrame(() => setTimeout(() => {
     const same = state.baseRows === key.base && getIncludedRows() === key.rows && state.dataVersion === key.version && state.profiles === key.profiles;
     if (!same) {
-      setExportStatus("cleaned", "");
+      if (state.baseRows === key.base) setExportStatus("cleaned", () => Lpick(EXPORT_TABLE_CHANGED), "warning");
+      else setExportStatus("cleaned", "");
       updateExportButtons();
       restoreExportFocus();
       return;
@@ -851,11 +857,10 @@ function formatReportSum(stat) {
   return stat.sum === null ? Lpick(STATISTICS_LABELS.noSum) : formatFieldNumber(stat.field, stat.sum);
 }
 
-// v4.2.0 ③: the suspected total rows the number columns' figures still count: how many, and the file rows of the
+// v4.2.0 ③: the total rows the number columns' figures still count (listCountedTotalRows()): how many, and the file rows of the
 // first REPORT_EXCLUSION_LINE_LIMIT (none when one of them has no file row). null when none, or without number columns.
 function buildReportTotalsCounted() {
-  const left = getExcludedIndexSet();
-  const indexes = state.numericStats.length ? state.suspectedTotals.map((item) => item.index).filter((index) => !left.has(index)) : [];
+  const indexes = state.numericStats.length ? listCountedTotalRows().map((item) => item.index) : [];
   if (!indexes.length) return null;
   const lines = indexes.slice(0, REPORT_EXCLUSION_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
   return { count: indexes.length, lines: lines.some((line) => line === null) ? [] : lines };

@@ -115,9 +115,12 @@ dom.exportOpen.addEventListener("click", toggleExportPanel);
 dom.exportPanelClose.addEventListener("click", () => closeExportPanel());
 dom.exportFormatCsv.addEventListener("change", () => setExportFormat("csv"));
 dom.exportFormatXlsx.addEventListener("change", () => setExportFormat("xlsx"));
-dom.exportCleaned.addEventListener("click", () => exportCleanedTable(state.exportFormat));
-dom.exportEditChanges.addEventListener("click", exportEditChanges);
-dom.exportHtmlReport.addEventListener("click", exportHtmlReport);
+// Review R7: the second click of a double click makes no second file (a key's click has the detail 0).
+[[dom.exportCleaned, () => exportCleanedTable(state.exportFormat)], [dom.exportEditChanges, exportEditChanges], [dom.exportHtmlReport, exportHtmlReport]].forEach(([button, run]) => {
+  button.addEventListener("click", (event) => {
+    if (!(event.detail > 1)) run();
+  });
+});
 [dom.exportOpen, dom.exportPanel].forEach((element) => element.addEventListener("keydown", handleExportPanelKeydown));
 window.addEventListener("pointerdown", handleExportPanelOutside);
 window.addEventListener("pointerup", returnExportFocus);

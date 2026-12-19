@@ -447,6 +447,8 @@ const dom = {
   idDuplicateDetails: document.getElementById("idDuplicateDetails"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
   cleanedExportCount: document.getElementById("cleanedExportCount"),
+  cleanedExportTotals: document.getElementById("cleanedExportTotals"),
+  cleanedExportDataOnly: document.getElementById("cleanedExportDataOnly"),
   exportFormatCsv: document.getElementById("exportFormatCsv"),
   exportFormatXlsx: document.getElementById("exportFormatXlsx"),
   cleanedExportFile: document.getElementById("cleanedExportFile"),
@@ -881,8 +883,6 @@ function renderSidebar() {
   dom.sidebarFileSize.textContent = L(`${formatInteger(state.rows.length)} 行 × ${formatInteger(state.fields.length)} 列`, `${enCount(state.rows.length, "row", "rows")} × ${enCount(state.fields.length, "column", "columns")}`);
   dom.sidebarFieldCount.textContent = formatInteger(state.fields.length);
   const kindsByField = getCheckupKindsByField();
-  // An open menu is at a square about to be drawn again.
-  closeFieldTypeMenu({ focus: false });
   dom.sidebarSearch.classList.toggle("hidden", state.fields.length <= STATISTICS_MANY_COLUMNS);
   dom.sidebarFieldList.innerHTML = state.profiles.map((profile, column) => {
     const unit = profile.typeKey === "numeric" ? getFieldNumberUnit(profile.field) : "";
@@ -914,6 +914,7 @@ function renderSidebar() {
   renderFieldTypeNotice();
   renderSidebarTableChanges();
   renderSheetSwitches();
+  refreshFieldTypeMenu();
 }
 
 // ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar. v4.1.0 ⑨: drawn with that bar too, so the
@@ -1809,8 +1810,7 @@ function buildCheckupOtherData() {
     });
   }
   // 写着合计但对不上 (R7): the labelled rows of the last check that are not suspected totals.
-  const checked = state.profiles.some((profile) => profile.typeKey === "numeric");
-  const unmatched = checked ? (state.suspectedTotalLabelIndexes || []).filter((index) => !totalSet.has(index)).sort((a, b) => a - b) : [];
+  const unmatched = listUnmatchedTotalRows();
   if (unmatched.length) {
     findings.push({ kind: "labelMismatch", count: unmatched.length, indexes: unmatched, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT) });
   }
@@ -3013,6 +3013,7 @@ function renderDataEditNotice() {
     parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
+  if (notice && notice.countedTotals?.length) parts.push(`<span>${escapeHtml(formatTotalsCountedAgain(notice.countedTotals.map((index) => getSourceRowNumber(state.rows[index]))))}</span>`);
   if (notice && notice.again) {
     ["suspectedTotal", "duplicateRows"].forEach((kind) => {
       const rows = state.excludedAgain && state.excludedAgain[kind];
@@ -3672,6 +3673,10 @@ function moveDataStep(direction, button = null) {
   if (!(direction < 0 ? undoTableStep() : redoTableStep())) return false;
   setDataEditMessage("");
   showTableStep(step, { focus: !button || button.disabled });
+  // Review R2: the step's cell is shown, so 只看有问题的行 is still on; its other rows may not be listed.
+  const rows = new Set(step.cells ? step.cells.map((cell) => cell.index) : step.rows || []);
+  const unseen = state.dataView ? [...rows].filter((index) => !state.dataView.positions.has(index)).length : 0;
+  if (unseen) setDataViewMessage(() => formatDataViewUnseen(unseen));
   return true;
 }
 
@@ -4672,7 +4677,7 @@ function changeFieldType(field, typeKey, { place = "sidebar", focus = "opener" }
   return requestFieldTypeChange({ field, typeKey, place, focus });
 }
 
-// 全部恢复: every column the user changed back to its detected type.
+// 全部恢复: every column the user changed back to its detected type; a removed one keeps its type (review R5).
 function restoreAutomaticFieldTypes() {
   return requestFieldTypeChange({ field: null, typeKey: null, place: "sidebar", focus: "notice" });
 }
@@ -4730,7 +4735,7 @@ function applyFieldTypeChange(change) {
     return false;
   }
   const from = profiles[0].typeKey;
-  const manualFieldTypes = change.field === null ? Object.create(null) : Object.assign(Object.create(null), state.manualFieldTypes);
+  const manualFieldTypes = Object.assign(Object.create(null), state.manualFieldTypes);
   profiles.forEach((profile) => {
     const typeKey = change.field === null ? profile.inferredTypeKey : change.typeKey;
     if (typeKey !== profile.inferredTypeKey) manualFieldTypes[profile.field] = typeKey;
@@ -4893,12 +4898,30 @@ function openFieldTypeMenu(field, place = "sidebar") {
   return true;
 }
 
+// Review R8: the table was checked again, changed or the language switched while the menu is open: drawn again, the
+// focus on the same item; closed when its column is gone or removed.
+function refreshFieldTypeMenu() {
+  const menu = state.fieldTypeMenu;
+  if (!menu) return;
+  if (!getFieldProfile(menu.field) || isFieldDropped(menu.field) || state.droppedFields.has(menu.field)) {
+    closeFieldTypeMenu({ focus: menu.sheet });
+    return;
+  }
+  const focused = listFieldTypeMenuItems().find((item) => item === document.activeElement);
+  renderFieldTypeMenu();
+  // The square it was opened from is drawn again too.
+  getFieldTypeMenuOpener()?.setAttribute?.("aria-expanded", "true");
+  placeFieldTypeMenu();
+  if (focused) listFieldTypeMenuItems().find((item) => item.dataset.typeKey === focused.dataset.typeKey)?.focus?.({ preventScroll: true });
+}
+
+// While changes wait the cells a type cannot read are those of the last check: not said.
 function renderFieldTypeMenu() {
   const { field } = state.fieldTypeMenu;
   const profile = getFieldProfile(field);
   dom.fieldTypeTitle.textContent = formatFieldTypeMenuTitle(field);
   dom.fieldTypeItems.innerHTML = Object.keys(FIELD_TYPE_MENU).map((typeKey) => {
-    const failures = readFieldTypeFailures(field, typeKey);
+    const failures = state.recheckPending ? { count: 0, all: false } : readFieldTypeFailures(field, typeKey);
     const facts = [
       typeKey === profile.inferredTypeKey ? escapeHtml(Lpick(FIELD_TYPE_DETECTED)) : "",
       failures.count ? `<span${failures.all ? ` class="is-failing"` : ""}>${escapeHtml(formatFieldTypeFailures(failures))}</span>` : ""
@@ -5229,41 +5252,84 @@ function rebuildIncludedRows() {
   state.includedRows = excluded.size ? state.rows.filter((row, index) => !excluded.has(index)) : state.rows;
 }
 
+// v4.2.0 (review R1): 写着合计或小计, the numbers not those of the rows above: the labelled rows of the last check that
+// are no suspected totals, when a number column was checked. Read by the checkup's finding and listCountedTotalRows().
+function listUnmatchedTotalRows() {
+  if (!getQualityProfiles().some((profile) => profile.typeKey === "numeric")) return [];
+  const suspected = new Set(state.suspectedTotals.map((item) => item.index));
+  return (state.suspectedTotalLabelIndexes || []).filter((index) => !suspected.has(index)).sort((a, b) => a - b);
+}
+
+// v4.2.0 (review R1): the total rows still counted in the figures, the one list the statistics page, its cards and the
+// report read: the suspected totals and the unmatched ones, without the rows left out and the deleted ones, in row
+// order: [{ index, label (as the row has it), suspected }].
+function listCountedTotalRows() {
+  const unmatched = listUnmatchedTotalRows();
+  if (!state.suspectedTotals.length && !unmatched.length) return [];
+  const excluded = getExcludedIndexSet();
+  const labels = new Map(state.totalLabelRows.map((item) => [item.index, item.label]));
+  return [
+    ...state.suspectedTotals.map(({ index, label }) => ({ index, label, suspected: true })),
+    ...unmatched.map((index) => ({ index, label: labels.get(index) || "", suspected: false }))
+  ].filter(({ index }) => !excluded.has(index) && !getAppliedDeletedRows().has(index)).sort((a, b) => a.index - b.index);
+}
+
+// v4.2.0 (review R1): the rows the user left out as totals that still say 合计, are not deleted and are counted now all
+// the same, as their numbers are no longer those of the rows above (contract 25). Indexes, in row order.
+function listTotalsCountedAgain() {
+  const asked = state.userExcluded.suspectedTotal;
+  if (!asked.size) return [];
+  const excluded = getExcludedIndexSet();
+  return state.totalLabelRows.map((item) => item.index).filter((index) => asked.has(index) && !excluded.has(index) && !getAppliedDeletedRows().has(index));
+}
+
 // The scope line of the checkup and the statistics, then the bar saying what the analysis contains.
 function renderAnalysisScope() {
   updateAnalysisScope();
   renderAnalysisContainsNotes();
 }
 
-// v3.1.0: the rows in analysis that are still suspected totals and, with a clean ID column, still
-// extra repeated rows. Without left-out rows the repeated rows are state.duplicateRows, so an import
-// builds no list; otherwise the list is made once and kept (listRepeatedRowIndexes()).
+// v3.1.0: the rows in analysis that are still total rows (v4.2.0, review R1: listCountedTotalRows(); suspected:
+// how many of them have the checkup's card) and, with a clean ID column, still extra repeated rows. Without
+// left-out rows the repeated rows are state.duplicateRows, so an import builds no list; otherwise the list is made
+// once and kept (listRepeatedRowIndexes()).
 function countAnalysisContains() {
   const excluded = getExcludedIndexSet();
   const stillCounted = (indexes) => indexes.filter((index) => !excluded.has(index)).length;
-  const totals = state.suspectedTotals.length ? stillCounted(state.suspectedTotals.map((item) => item.index)) : 0;
+  const totals = listCountedTotalRows();
   let duplicates = 0;
   if (state.duplicateRows && hasCleanIdField()) {
     duplicates = excluded.size ? stillCounted(listRepeatedRowIndexes()) : state.duplicateRows;
   }
-  return { totals, duplicates };
+  return { totals: totals.length, suspected: totals.filter((item) => item.suspected).length, duplicates };
 }
 
 function renderAnalysisContainsNotes() {
-  const { totals, duplicates } = state.rows.length ? countAnalysisContains() : { totals: 0, duplicates: 0 };
+  const { totals, suspected, duplicates } = state.rows.length ? countAnalysisContains() : { totals: 0, suspected: 0, duplicates: 0 };
+  const target = suspected ? "suspectedTotal" : totals ? "labelMismatch" : "duplicateRows";
   const text = formatAnalysisContainsNote(totals, duplicates);
   dom.statisticsContainsNote.innerHTML = text
-    ? `${escapeHtml(text)} <button type="button" class="text-button" data-checkup-target="${totals ? "suspectedTotal" : "duplicateRows"}">${escapeHtml(Lpick(GO_TO_CHECKUP_LABEL))}</button>`
+    ? `${escapeHtml(text)} <button type="button" class="text-button" data-checkup-target="${target}">${escapeHtml(Lpick(GO_TO_CHECKUP_LABEL))}</button>`
     : "";
   dom.statisticsContainsNote.classList.toggle("hidden", !text);
 }
 
 // 去体检结果处理: the first screen, its card of the kind at the top, lit up as by the bar's segments, the focus on
-// the card's action. showModule() itself scrolls up and focuses the title, so this comes after it.
+// the card's action; the total rows without a card are a line of 其他发现 (v4.2.0, review R1). showModule() itself
+// scrolls up and focuses the title, so this comes after it.
 function handleAnalysisNoteClick(event) {
   const button = event.target.closest("button[data-checkup-target]");
   if (!button) return;
   showModule("overviewSection");
+  if (button.dataset.checkupTarget === "labelMismatch") {
+    const position = (state.checkupOthers || []).findIndex((finding) => finding.kind === "labelMismatch");
+    const line = position < 0 ? null : dom.checkupOthersList.querySelector?.(`[data-checkup-finding="${position}"]`);
+    if (!line) return;
+    line.scrollIntoView({ block: "start" });
+    flashCheckupCard(line);
+    line.focus?.({ preventScroll: true });
+    return;
+  }
   const card = document.getElementById(`checkupCard-${button.dataset.checkupTarget}`);
   if (!card) return;
   card.scrollIntoView({ block: "start" });
@@ -6219,6 +6285,7 @@ function renderStatistics() {
     ? shown.map(buildStatisticsCard).join("")
     : `<p class="empty-state">${escapeHtml(Lpick(STATISTICS_LABELS.noCards))}</p>`;
   renderStatisticsMore(shown.length, listed.length);
+  if (state.fieldTypeMenu?.place === "statistics") refreshFieldTypeMenu();
 }
 
 // 显示了 30 / 200 列 · 再显示 30 列.
