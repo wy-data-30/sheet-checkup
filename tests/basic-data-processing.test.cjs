@@ -55,6 +55,20 @@ function tableCells(elements, id) {
   return [...elements.get(id).innerHTML.matchAll(/<td(?: class="[^"]*")?>([^<]*)<\/td>/g)].map((match) => match[1]);
 }
 
+// The statistics page as its cards: opened as showModule() does, every card drawn. statisticsCard(): a column's card
+// (its HTML); statisticsText(): its words; statisticsFacts(): 平均值, 中位数, … by their names.
+function openStatistics(scope) {
+  scope.evaluate('dom.results.classList.remove("hidden"); document.body.dataset.module = "statisticsSection"; drawStaleStatistics()');
+  return scope.evaluate("dom.statisticsCards.innerHTML");
+}
+function statisticsCard(scope, field) {
+  const column = scope.evaluate(`state.fields.indexOf(${JSON.stringify(field)})`);
+  const card = openStatistics(scope).split("<article ").find((part) => part.includes(`data-statistics-column="${column}"`)) || "";
+  return card.replace(/<\/article>\s*$/, "").trim();
+}
+const statisticsText = (scope, field) => statisticsCard(scope, field).replace(/^[^>]*>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const statisticsFacts = (scope, field) => Object.fromEntries([...statisticsCard(scope, field).matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((match) => [match[1], match[2]]));
+
 function profileSummary(evaluate) {
   return JSON.parse(evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey, profile.numericFormat]))"));
 }
@@ -201,10 +215,9 @@ test("Excel percent-formatted numbers are analyzed like CSV percent text", () =>
   put(csv.context, "__rows", ["26%", "26%", "31%"].map((value) => ({ 毛利率: value })));
   csv.evaluate('commitTabularData(["毛利率"], __rows, "rates.csv", beginImport())');
 
-  // One stats row is 字段, 有效数量, 无法转换, 平均值, 中位数, 最大值, 最小值, 标准差.
-  const excelRateCells = tableCells(excel.elements, "numericStatsTable").slice(0, 8);
-  assert.deepEqual(excelRateCells, tableCells(csv.elements, "numericStatsTable"));
-  assert.equal(excelRateCells[4], "26%");
+  // The same card as the CSV's. Percentages are not added up: the average is the first figure.
+  assert.equal(statisticsCard(excel, "毛利率"), statisticsCard(csv, "毛利率"));
+  assert.deepEqual(statisticsFacts(excel, "毛利率"), { 中位数: "26%", 最小: "26%", 最大: "31%" });
 });
 
 test("Excel columns with only a minority of percent cells stay plain numbers", () => {
@@ -247,7 +260,7 @@ test("Excel percent hints do not leak across worksheets or into a later CSV", ()
 });
 
 test("Excel percent hints survive field configuration and restoring automatic types", () => {
-  const { context, elements, evaluate } = createExcelContext();
+  const { context, evaluate } = createExcelContext();
   const buffer = buildXlsxBuffer([{
     name: "S1",
     rows: [["毛利率", "门店"], [0.26, "1"], [0.26, "2"], [0.31, "3"]],
@@ -257,12 +270,12 @@ test("Excel percent hints survive field configuration and restoring automatic ty
 
   evaluate('changeFieldType("门店", "category")');
   assert.equal(evaluate('getFieldProfile("毛利率").numericFormat'), "percent");
-  assert.equal(tableCells(elements, "numericStatsTable")[4], "26%");
+  assert.equal(statisticsFacts({ evaluate }, "毛利率").中位数, "26%");
 
   evaluate("restoreAutomaticFieldTypes()");
   assert.equal(evaluate('getFieldProfile("毛利率").numericFormat'), "percent");
   assert.equal(evaluate('state.numberFormatHints["毛利率"]'), "percent");
-  assert.equal(tableCells(elements, "numericStatsTable")[4], "26%");
+  assert.equal(statisticsFacts({ evaluate }, "毛利率").中位数, "26%");
 });
 
 // Builds one "毛利率" column below `leadingBlankRows` empty rows; formatOf(i)
@@ -335,41 +348,6 @@ function readExampleCsv(fileName) {
   return fs.readFileSync(path.join(dir, fileName), "utf8");
 }
 
-function commitExampleCsv(scope, fileName) {
-  const text = readExampleCsv(fileName);
-  const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
-  put(scope.context, "__exampleFields", parsed.meta.fields);
-  put(scope.context, "__exampleRows", parsed.data);
-  scope.evaluate(`commitTabularData(__exampleFields, __exampleRows, ${JSON.stringify(fileName)}, beginImport())`);
-}
-
-function drawDistribution(scope, field) {
-  put(scope.context, "__chartField", field);
-  scope.evaluate("dom.numericChartField.value = __chartField; renderNumericDistributionChart()");
-  return scope.lastDistribution();
-}
-
-test("the distribution chart counts small integer scores per value", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-survey.csv");
-
-  const chart = drawDistribution(scope, "满意度");
-  assert.deepEqual(chart.labels, ["2", "3", "4", "5", "6", "7", "8", "9"]);
-  assert.equal(chart.labels.some((label) => label.includes(" - ")), false);
-  assert.equal(chart.data.reduce((total, count) => total + count, 0), scope.evaluate('getNumericValues("满意度").length'));
-});
-
-test("the distribution chart keeps ten intervals for continuous values", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-data.csv");
-
-  const chart = drawDistribution(scope, "销售额");
-  const expected = JSON.parse(scope.evaluate('JSON.stringify(buildHistogram(getNumericValues("销售额"), 10, "销售额"))'));
-  assert.equal(chart.labels.length, 10);
-  assert.deepEqual(chart.labels, expected.map((bin) => bin.label));
-  assert.deepEqual(chart.data, expected.map((bin) => bin.count));
-});
-
 // 15 amounts, 3 of them not numbers (12 / 15 = 80%, so the column is still
 // inferred as numeric). Only the first three rows are 华东 and hold one bad value.
 const BAD_AMOUNT_ROWS = ["100", "200", "N/A", "300", "待定", "400", "约500", "600", "700", "800", "900", "1000", "1100", "1200", "1300"]
@@ -379,11 +357,6 @@ function commitRows(scope, fields, rows, fileName = "bad-values.csv") {
   put(scope.context, "__badFields", fields);
   put(scope.context, "__badRows", rows);
   scope.evaluate(`commitTabularData(__badFields, __badRows, ${JSON.stringify(fileName)}, beginImport())`);
-}
-
-function cellsWithClass(elements, id) {
-  return [...elements.get(id).innerHTML.matchAll(/<td( class="[^"]*")?>([^<]*)<\/td>/g)]
-    .map((match) => ({ warning: /warning/.test(match[1] || ""), text: match[2] }));
 }
 
 function qualityPill(elements, label) {
@@ -431,12 +404,7 @@ test("statistics count unconvertible values", () => {
   commitRows(scope, ["金额", "地区"], BAD_AMOUNT_ROWS);
 
   assert.equal(scope.evaluate('state.numericStats.find((item) => item.field === "金额").invalidCount'), 3);
-  assert.match(scope.elements.get("numericStatsTable").innerHTML, /<th(?: class="[^"]*")?>有效数量<\/th>\s*<th(?: class="[^"]*")?>认不出<\/th>/);
-  assert.deepEqual(cellsWithClass(scope.elements, "numericStatsTable").slice(0, 3), [
-    { warning: false, text: "金额" },
-    { warning: false, text: "12" },
-    { warning: true, text: "3" }
-  ]);
+  assert.ok(statisticsText(scope, "金额").endsWith("12 格有数字，3 格认不出：N/A、待定、约500"), statisticsText(scope, "金额"));
 
   assert.deepEqual(qualityPill(scope.elements, "认不出的数字或日期"), { tone: "warning", text: "认不出的数字或日期：3 个值" });
   assert.equal(qualityRow(scope.elements, "金额").slice(-1)[0].text, "3（N/A、待定、约500）");
@@ -472,11 +440,11 @@ test("reports carry unconvertible counts and escaped samples", () => {
   assert.deepEqual(report.fieldTypes.find((item) => item.field === "地区").conversionFailureSamples, []);
 
   put(scope.context, "__report", report);
-  const html = scope.evaluate("buildHtmlReport(__report, [])");
-  assert.match(html.split("数字列描述性统计")[1], /<th>有效数量<\/th><th>认不出<\/th>/);
+  const html = scope.evaluate("buildHtmlReport(__report)");
+  assert.match(html.split("数字列统计")[1], /<th>有效数量<\/th><th>认不出<\/th>/);
   // The whole header row, in order (the Markdown report pinned it until v3.2.0).
-  assert.match(html.split("数字列描述性统计")[1], /<th>字段<\/th><th>有效数量<\/th><th>认不出<\/th><th>平均值<\/th><th>中位数<\/th><th>最小值<\/th><th>最大值<\/th><th>标准差<\/th>/);
-  assert.match(html.split("数字列描述性统计")[1], /<td>金额<\/td><td>12<\/td><td>3<\/td>/);
+  assert.match(html.split("数字列统计")[1], /<th>字段<\/th><th>有效数量<\/th><th>认不出<\/th><th>合计<\/th><th>平均值<\/th><th>中位数<\/th><th>最小值<\/th><th>最大值<\/th><\/tr>/);
+  assert.match(html.split("数字列统计")[1], /<td>金额<\/td><td>12<\/td><td>3<\/td>/);
   assert.match(html, /<td>3（&lt;b&gt;x&lt;\/b&gt;\|y、待定、约500）<\/td>/);
   assert.doesNotMatch(html, /<b>x<\/b>/);
 
@@ -489,230 +457,10 @@ test("reports carry unconvertible counts and escaped samples", () => {
   put(scope.context, "__legacy", legacy);
   const normalized = JSON.parse(scope.evaluate("JSON.stringify(normalizeReportSnapshot(__legacy))"));
   assert.equal(normalized.numericStats[0].invalidCount, 0);
+  // A snapshot of before v4.2.0 has no sum.
+  assert.equal(normalized.numericStats[0].sum, "—");
   assert.deepEqual(normalized.fieldTypes[0].conversionFailureSamples, []);
-  assert.doesNotThrow(() => scope.evaluate("buildHtmlReport(__legacy, [])"));
-});
-
-// sample-data 订单日期 spans Jan-Jun 2025, so trends are grouped by month.
-const SAMPLE_MONTHS = ["2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06"];
-// buildDateTrend("订单日期", "销售额") values from the HEAD before this change.
-const SAMPLE_SALES_MONTHLY_AVERAGE = [2400, 2665.0000000000005, 4033.333333333333, 3167.5, 4110.833333333334, 11142.5];
-
-function drawDateTrend(scope, { metric = "", aggregate = "avg" } = {}) {
-  put(scope.context, "__trendMetric", metric);
-  put(scope.context, "__trendAggregate", aggregate);
-  scope.evaluate('dom.dateChartField.value = "订单日期"; dom.dateChartMetric.value = __trendMetric; dom.dateChartAggregate.value = __trendAggregate; renderDateTrendChart()');
-  return { ...scope.lastChart("dateTrendChart"), title: scope.elements.get("dateChartTitle").textContent };
-}
-
-test("the date trend chart defaults to record counts per period", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-data.csv");
-
-  assert.equal(scope.evaluate("dom.dateChartMetric.value"), "");
-  const chart = drawDateTrend(scope);
-  assert.equal(chart.title, "订单日期 按月份趋势（记录数）");
-  assert.deepEqual(chart.labels, SAMPLE_MONTHS);
-  assert.deepEqual(chart.data, [6, 6, 6, 6, 6, 8]);
-  assert.equal(scope.elements.get("dateChartAggregate").disabled, true);
-});
-
-test("the date trend chart averages or sums the selected metric", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-data.csv");
-
-  const average = drawDateTrend(scope, { metric: "销售额", aggregate: "avg" });
-  assert.equal(average.title, "销售额 按月份趋势（平均值）");
-  assert.deepEqual(average.labels, SAMPLE_MONTHS);
-  assert.deepEqual(average.data, SAMPLE_SALES_MONTHLY_AVERAGE);
-  assert.equal(scope.elements.get("dateChartAggregate").disabled, false);
-
-  const total = drawDateTrend(scope, { metric: "销售额", aggregate: "sum" });
-  assert.equal(total.title, "销售额 按月份趋势（求和）");
-  assert.deepEqual(total.labels, SAMPLE_MONTHS);
-  assert.equal(total.data[0], 14400);
-  assert.equal(total.data[5], 89140);
-});
-
-test("date trend selections follow the import and field-configuration paths", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-data.csv");
-  drawDateTrend(scope, { metric: "销售额", aggregate: "sum" });
-
-  assert.equal(scope.evaluate("dom.dateChartMetric.value"), "销售额");
-  assert.equal(scope.evaluate("dom.dateChartAggregate.value"), "sum");
-  assert.equal(scope.elements.get("dateChartTitle").textContent, "销售额 按月份趋势（求和）");
-
-  scope.evaluate('changeFieldType("数量", "category")');
-  assert.equal(scope.evaluate("dom.dateChartMetric.value"), "销售额");
-  assert.equal(scope.evaluate("dom.dateChartAggregate.value"), "sum");
-
-  scope.evaluate('changeFieldType("销售额", "category")');
-  assert.equal(scope.evaluate("dom.dateChartMetric.value"), "");
-  assert.match(scope.elements.get("dateChartTitle").textContent, /（记录数）$/);
-
-  scope.evaluate('dom.dateChartMetric.value = "成本"; dom.dateChartAggregate.value = "sum"');
-  commitExampleCsv(scope, "sample-data.csv");
-  assert.equal(scope.evaluate("dom.dateChartMetric.value"), "");
-  assert.equal(scope.evaluate("dom.dateChartAggregate.value"), "avg");
-});
-
-test("report date trends follow the trend chart selection", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-data.csv");
-  const report = () => JSON.parse(scope.evaluate("JSON.stringify(buildReportDateTrends())"))[0];
-
-  const counts = report();
-  assert.equal(counts.metricField, "");
-  assert.deepEqual(counts.values, [6, 6, 6, 6, 6, 8]);
-  assert.match(counts.summary, /记录数从 2025-01 的 6 变为 2025-06 的 8/);
-
-  scope.evaluate('dom.dateChartMetric.value = "销售额"; dom.dateChartAggregate.value = "avg"');
-  const average = report();
-  assert.equal(average.metricField, "销售额");
-  assert.deepEqual(average.values, SAMPLE_SALES_MONTHLY_AVERAGE);
-  assert.match(average.summary, /销售额平均值从 2025-01 的 2,400 变为 2025-06 的 11,142.5/);
-
-  scope.evaluate('dom.dateChartAggregate.value = "sum"');
-  const total = report();
-  assert.equal(total.values[0], 14400);
-  assert.match(total.summary, /销售额求和从 2025-01 的 14,400 变为 2025-06 的 89,140/);
-});
-
-function trendInsightFor(rows, dateField = "日期") {
-  const scope = createScriptContext();
-  commitRows(scope, Object.keys(rows[0]), rows, "trend.csv");
-  put(scope.context, "__trendDateField", dateField);
-  return { scope, text: scope.evaluate("buildTrendInsight(__trendDateField)") };
-}
-
-const datedRows = (dates) => dates.map((date) => ({ 日期: date }));
-const PARTIAL_NOTE = /注意：最后一期/;
-
-test("the trend insight compares record counts and flags a partial last month", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-data.csv");
-  assert.equal(
-    scope.evaluate('buildTrendInsight("订单日期")'),
-    "基于日期列「订单日期」观察，记录数趋势 从 2025-01 到 2025-06 呈上升变化，变化幅度约 33.3%。注意：最后一期（2025-06）的数据截至 6 月 28 日，可能不完整，比较结果仅供参考。"
-  );
-});
-
-test("the partial-period note follows month ends, leap days and day buckets", () => {
-  const months = ["2025-01-05", "2025-02-05", "2025-03-05", "2025-04-05", "2025-05-05"];
-  assert.doesNotMatch(trendInsightFor(datedRows([...months, "2025-06-30"])).text, PARTIAL_NOTE);
-  assert.match(trendInsightFor(datedRows([...months, "2025-06-29"])).text, /注意：最后一期（2025-06）的数据截至 6 月 29 日/);
-
-  const leap = ["2023-10-01", "2023-11-01", "2023-12-01", "2024-01-01"];
-  assert.match(trendInsightFor(datedRows([...leap, "2024-02-28"])).text, /注意：最后一期（2024-02）的数据截至 2 月 28 日/);
-  assert.doesNotMatch(trendInsightFor(datedRows([...leap, "2024-02-29"])).text, PARTIAL_NOTE);
-
-  // A 19-day span is bucketed by day, so no note even though June is incomplete.
-  const daily = trendInsightFor(datedRows(["2025-06-01", "2025-06-02", "2025-06-02", "2025-06-20"]));
-  assert.match(daily.text, /从 2025-06-01 到 2025-06-20/);
-  assert.doesNotMatch(daily.text, PARTIAL_NOTE);
-});
-
-test("the partial-period note handles year fields and year-only values", () => {
-  const years = (last) => ["2021", "2022", "2023", "2024", last].map((value) => ({ 年份: value }));
-  const partial = trendInsightFor(years("2025-06-30"), "年份");
-  assert.equal(partial.scope.evaluate('getDateGranularity("年份")'), "year");
-  assert.match(partial.text, /注意：最后一期（2025 年）的数据截至 6 月 30 日，可能不完整，比较结果仅供参考。$/);
-  assert.doesNotMatch(trendInsightFor(years("2025-12-31"), "年份").text, PARTIAL_NOTE);
-  assert.doesNotMatch(trendInsightFor(years("2025"), "年份").text, PARTIAL_NOTE);
-});
-
-test("the partial-period note is read from the rows in analysis", () => {
-  const rows = [
-    ["2025-01-10", "A"], ["2025-02-10", "A"], ["2025-03-10", "A"], ["2025-04-10", "A"], ["2025-05-31", "A"],
-    ["2025-01-12", "C"], ["2025-03-12", "C"], ["2025-05-20", "C"],
-    ["2025-01-15", "B"], ["2025-06-15", "B"]
-  ].map(([date, region]) => ({ 日期: date, 地区: region }));
-  const { scope, text } = trendInsightFor(rows);
-  assert.match(text, /注意：最后一期（2025-06）的数据截至 6 月 15 日/);
-
-  const only = (region) => trendInsightFor(rows.filter((row) => row.地区 === region)).text;
-  assert.doesNotMatch(only("A"), PARTIAL_NOTE);
-  assert.match(only("C"), /注意：最后一期（2025-05）的数据截至 5 月 20 日/);
-});
-
-test("a flat record-count trend reads 基本持平 without a change ratio", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-used-products.csv");
-  const usedProducts = scope.evaluate('buildTrendInsight("上架日期")');
-  assert.equal(usedProducts, "基于日期列「上架日期」观察，记录数趋势 从 2025-04-01 到 2025-07-27 基本持平。");
-
-  const monthly = trendInsightFor(datedRows(["2025-01-05", "2025-02-05", "2025-03-05", "2025-04-05", "2025-05-05", "2025-06-10"])).text;
-  assert.equal(monthly, "基于日期列「日期」观察，记录数趋势 从 2025-01 到 2025-06 基本持平。注意：最后一期（2025-06）的数据截至 6 月 10 日，可能不完整，比较结果仅供参考。");
-  for (const text of [usedProducts, monthly]) {
-    assert.doesNotMatch(text, /呈基本持平变化/);
-    assert.doesNotMatch(text, /变化幅度/);
-  }
-});
-
-test("the trend insight ignores numeric fields and the trend chart's metric selects", () => {
-  const dates = ["2025-01-05", "2025-02-05", "2025-03-05", "2025-04-05", "2025-06-10"];
-  const withAmounts = (amounts) => dates.map((date, index) => ({ 日期: date, 金额: String(amounts[index]) }));
-  const { scope, text } = trendInsightFor(withAmounts([1, 2, 3, 4, 5]));
-  assert.match(text, /记录数趋势/);
-  assert.equal(trendInsightFor(withAmounts([500, 1, 900, 2, 0])).text, text);
-  assert.equal(trendInsightFor(datedRows(dates)).text, text);
-
-  scope.evaluate('dom.dateChartMetric.value = "金额"; dom.dateChartAggregate.value = "sum"; renderCharts()');
-  assert.equal(scope.evaluate('buildTrendInsight("日期")'), text);
-});
-
-function categoryInsight(scope) {
-  return JSON.parse(scope.evaluate('JSON.stringify(state.chartInsights.category.startsWith("文字列「") ? state.chartInsights.category : null)'));
-}
-
-test("the category conclusion skips near-unique fields in sample-students", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-students.csv");
-  assert.equal(categoryInsight(scope), "文字列「班级」中占比最高的类别是「二班」，出现 25 次，占比 21.0%。");
-  assert.equal(scope.evaluate('state.categoryStats.find((item) => item.field === "姓名").distinctCount'), 40);
-});
-
-test("the category conclusion of sample-data is unchanged", () => {
-  const scope = createChartContext();
-  commitExampleCsv(scope, "sample-data.csv");
-  assert.equal(categoryInsight(scope), "文字列「地区」中占比最高的类别是「华东」，出现 8 次，占比 21.6%。");
-});
-
-test("the category conclusion accepts 20 distinct values but not 21", () => {
-  const scope = createScriptContext();
-  // 22 rows: 甲 has 21 distinct values (v0 twice), 乙 has 20 (w0 and w19 twice).
-  const a = ["v0", ...Array.from({ length: 21 }, (_, index) => `v${index}`)];
-  const b = ["w0", ...Array.from({ length: 19 }, (_, index) => `w${index}`), "w19", "w19"];
-  const rows = a.map((value, index) => ({ 甲: value, 乙: b[index] }));
-  commitRows(scope, ["甲", "乙"], rows, "distinct.csv");
-  assert.equal(scope.evaluate('state.categoryStats.find((item) => item.field === "甲").distinctCount'), 21);
-  assert.equal(scope.evaluate('state.categoryStats.find((item) => item.field === "乙").distinctCount'), 20);
-  assert.equal(categoryInsight(scope), "文字列「乙」中占比最高的类别是「w0」，出现 2 次，占比 9.1%。");
-});
-
-test("the category conclusion needs a top category that appears at least twice", () => {
-  const scope = createScriptContext();
-  const rows = Array.from({ length: 15 }, (_, index) => ({ 编码值: `K${index + 1}`, 渠道: index % 3 ? "线上" : "门店" }));
-  commitRows(scope, ["编码值", "渠道"], rows, "unique.csv");
-  // 15 distinct values out of 15 is inferred as ID; make it a category on purpose.
-  scope.evaluate('changeFieldType("编码值", "category")');
-  assert.equal(scope.evaluate('state.categoryStats.find((item) => item.field === "编码值").distinctCount'), 15);
-  assert.equal(categoryInsight(scope), "文字列「渠道」中占比最高的类别是「线上」，出现 10 次，占比 66.7%。");
-});
-
-test("the category conclusion says so for a scattered field and is hidden without a category field", () => {
-  const scattered = createScriptContext();
-  const rows = Array.from({ length: 30 }, (_, index) => ({ 甲: `a${index % 25}`, 乙: `b${index % 26}` }));
-  commitRows(scattered, ["甲", "乙"], rows, "scattered.csv");
-  assert.equal(categoryInsight(scattered), null);
-  assert.equal(scattered.evaluate("state.chartInsights.category"), "「甲」取值比较分散（超过 20 个不同值，或没有重复出现的值），不做概括。");
-
-  const noCategory = createScriptContext();
-  commitRows(noCategory, ["日期", "金额"], [{ 日期: "2025-01-01", 金额: "1" }, { 日期: "2025-01-02", 金额: "2" }], "plain.csv");
-  assert.equal(categoryInsight(noCategory), null);
-  assert.equal(noCategory.evaluate("state.chartInsights.category"), "");
-  assert.equal(noCategory.elements.get("categoryChartInsight").classList.contains("hidden"), true);
+  assert.doesNotThrow(() => scope.evaluate("buildHtmlReport(__legacy)"));
 });
 
 
@@ -734,7 +482,7 @@ function reportOf(scope) {
   put(scope.context, "__filterReport", report);
   return {
     report,
-    html: scope.evaluate("buildHtmlReport(__filterReport, [])")
+    html: scope.evaluate("buildHtmlReport(__filterReport)")
   };
 }
 
@@ -745,7 +493,7 @@ test("an old report snapshot, with or without filters and a custom analysis, sti
     customAnalysis: { completed: true, metricField: "金额", groupField: "地区", rows: [] }
   }]);
   for (const index of [0, 1]) {
-    const html = scope.evaluate(`buildHtmlReport(__oldSnapshots[${index}], [])`);
+    const html = scope.evaluate(`buildHtmlReport(__oldSnapshots[${index}])`);
     assertInOrder(html, ["<h2>数据规模</h2>", "<h2>字段类型结果</h2>", "<h2>数据质量报告</h2>"]);
     assert.doesNotMatch(html, /筛选|筛除|自定义|保留 2/);
   }
@@ -808,17 +556,14 @@ test("quality outlier bounds near zero are displayed without negative zero", () 
 });
 
 test("descriptive statistics show small averages instead of rounding them to zero", () => {
-  const { context, elements, evaluate } = createScriptContext();
+  const { context, evaluate } = createScriptContext();
   const rows = ["0.001", "0.0012", "0.0014"].map((value) => ({ 误差: value }));
   put(context, "__rows", rows);
   evaluate('commitTabularData(["误差"], __rows, "small-mean.csv", beginImport())');
 
-  const statsCells = [...elements.get("numericStatsTable").innerHTML.matchAll(/<td(?: class="[^"]*")?>([^<]*)<\/td>/g)].map((match) => match[1]);
-  // statsCells[2] is the 无法转换 count; the statistics start at index 3.
-  assert.equal(statsCells[0], "误差");
-  assert.equal(statsCells[2], "0");
-  assert.equal(statsCells[3], "0.0012");
-  assert.equal(statsCells.slice(3).includes("0"), false);
+  const facts = statisticsFacts({ evaluate }, "误差");
+  assert.equal(facts.平均, "0.0012");
+  assert.equal(Object.values(facts).includes("0"), false);
 });
 
 test("descriptive and category statistics return expected values", () => {
@@ -1251,7 +996,7 @@ test("field configuration keeps the header detection", async () => {
 test("legacy report snapshots without header detection still render", () => {
   const scope = createScriptContext();
   assert.equal(scope.evaluate("normalizeReportSnapshot({}).headerDetection"), null);
-  assert.doesNotMatch(scope.evaluate("buildHtmlReport({}, [])"), /表头位置/);
+  assert.doesNotMatch(scope.evaluate("buildHtmlReport({})"), /表头位置/);
 });
 
 test("header errors add the title hint only when skipping was tried", async () => {
@@ -1813,11 +1558,11 @@ test("reports add an ID duplicate section after the outliers and count it in the
   const { report, html } = reportOf(roster);
   assert.deepEqual(report.quality.idDuplicates, idDuplicates(roster.evaluate));
   assert.ok(html.includes("；读取时有疑问：<strong>0</strong> 处；编号重复：<strong>3</strong> 个字段；日期写法混用：<strong>1</strong> 个字段。</p>"));
-  const htmlSection = html.slice(html.indexOf("<h3>编号重复</h3>"), html.indexOf("数字列描述性统计"));
+  const htmlSection = html.slice(html.indexOf("<h3>编号重复</h3>"), html.indexOf("数字列统计"));
   assertInOrder(html, ["<h3>偏大或偏小的值</h3>", "<h3>编号重复</h3>"]);
   assert.match(htmlSection, /<th>字段<\/th><th>重复值<\/th><th>出现次数<\/th><th>文件行号<\/th><th>说明<\/th>/);
   assert.ok(htmlSection.includes("<td>工号</td><td>E1012</td><td>3</td><td>13、14、25</td><td>其中 2 行内容完全相同</td>"));
-  assertInOrder(html, ["<h3>编号重复</h3>", "<h2>数字列描述性统计</h2>"]);
+  assertInOrder(html, ["<h3>编号重复</h3>", "<h2>数字列统计</h2>"]);
 
 });
 
@@ -1839,7 +1584,7 @@ test("report ID duplicates show mostly repeated fields, overflow, clean fields a
   assert.ok(long.html.includes("<p>「学号」共 12 个重复值，只列出前 10 个</p>"));
 
   const grades = reportOf(await importStage3Fixture("成绩表.csv"));
-  const gradeSection = grades.html.slice(grades.html.indexOf("<h3>编号重复</h3>"), grades.html.indexOf("数字列描述性统计"));
+  const gradeSection = grades.html.slice(grades.html.indexOf("<h3>编号重复</h3>"), grades.html.indexOf("数字列统计"));
   assert.ok(gradeSection.includes("<p>编号列没有编号重复（已检查：学号、姓名）</p>"));
   assert.doesNotMatch(gradeSection, /<table>/);
   assert.ok(grades.html.includes("；编号重复：<strong>0</strong> 个字段。"));
@@ -1866,7 +1611,7 @@ test("legacy report snapshots without ID duplicates leave the section out", () =
   assert.equal(scope.evaluate("normalizeReportSnapshot({}).quality.idDuplicates"), null);
   const legacy = { quality: { totalMissing: 1, duplicateRows: 0, parseWarningCount: 0, outliers: [{ field: "金额", outlierCount: 1, lowerBound: "1", upperBound: "9" }] } };
   put(scope.context, "__legacyQuality", legacy);
-  const html = scope.evaluate("buildHtmlReport(__legacyQuality, [])");
+  const html = scope.evaluate("buildHtmlReport(__legacyQuality)");
   assert.doesNotMatch(html, /<h3>编号重复<\/h3>|；编号重复：/);
   assert.ok(html.includes("；读取时有疑问：<strong>0</strong> 处。</p>"));
   assert.ok(html.includes("<td>金额</td><td>1</td><td>1</td><td>9</td>"));
@@ -2197,24 +1942,14 @@ test("confirmations never change the original rows, the data area, CSV exports o
 
 test("after confirming every order placeholder, no analysis output shows N/A or a placeholder dash", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  const charts = [];
-  orders.context.Chart = orders.context.window.Chart = class {
-    constructor(canvas, config) { charts.push(config); }
-    destroy() {}
-  };
   const renderEverything = () => {
-    charts.length = 0;
-    orders.evaluate(`
-      dom.categoryChartField.value = "备注";
-      renderCharts();
-    `);
+    openStatistics(orders);
     // v3.4.0 commit 6: 已处理 (#checkupHandled) names the spellings treated as blank; asserted below.
     const skipped = new Set(["dataTable", "placeholderDetails", "placeholderMessage", "checkupHandled"]);
     // The only dash the app writes itself here: the conversion column of types without conversion.
-    const html = [...orders.elements].filter(([id]) => !skipped.has(id))
+    return [...orders.elements].filter(([id]) => !skipped.has(id))
       .map(([id, element]) => `${id}:${element.innerHTML}${element.textContent}`).join("\n")
       .replace(/当前类型无需转换">—<\/span>/g, "");
-    return `${html}\n${JSON.stringify(charts.map((config) => config.data.labels))}`;
   };
   const before = renderEverything();
   assert.ok(before.includes("N/A") && before.includes("—"));
@@ -2383,7 +2118,7 @@ test("report placeholder summaries appear only with candidates, and legacy snaps
   assert.equal(scope.evaluate("normalizeReportSnapshot({}).quality.placeholders"), null);
   assert.equal(scope.evaluate("normalizeReportSnapshot({ quality: { placeholders: { confirmed: [] } } }).quality.placeholders"), null);
   put(scope.context, "__legacyPlaceholders", { quality: { totalMissing: 1, duplicateRows: 0, parseWarningCount: 0 } });
-  assert.doesNotMatch(scope.evaluate("buildHtmlReport(__legacyPlaceholders, [])"), /<h3>像是空值的写法<\/h3>|；像是空值的写法：/);
+  assert.doesNotMatch(scope.evaluate("buildHtmlReport(__legacyPlaceholders)"), /<h3>像是空值的写法<\/h3>|；像是空值的写法：/);
 });
 
 test("report placeholder sections escape field names", () => {
@@ -2413,7 +2148,7 @@ test("the order fixture reads 2200元 and 3500元 as yuan and keeps only N/A as 
   assert.deepEqual(qualityPill(orders.elements, "认不出的数字或日期"), { tone: "warning", text: "认不出的数字或日期：3 个值" });
   const amountStats = JSON.parse(orders.evaluate('JSON.stringify(state.numericStats.find((item) => item.field === "金额"))'));
   assert.deepEqual(amountStats, {
-    field: "金额", count: 29, invalidCount: 1, mean: 3293.7241379310344, median: 1700, min: 704, max: 15007, std: 3305.713026497504,
+    field: "金额", count: 29, invalidCount: 1, mean: 3293.7241379310344, median: 1700, min: 704, max: 15007, sum: 95518,
     q1: 1050, q3: 4600, lowerBound: -4275, upperBound: 9925, outlierCount: 1
   });
   assert.deepEqual(JSON.parse(orders.evaluate('JSON.stringify(state.qualityNumericStats.find((item) => item.field === "金额"))')), amountStats);
@@ -2443,14 +2178,12 @@ test("15 distinct yuan amounts are numeric, while 4G / 5G and 8G-style sizes kee
   assert.equal(fieldFigures(memory.evaluate, "内存").typeKey, "id");
 });
 
-test("万 amounts are exact integers, so small ranges still get one bar per value", () => {
-  const scope = createChartContext();
+test("万 amounts are exact integers, so a column of few values gets one bar per value", () => {
+  const scope = createScriptContext();
   commitRows(scope, ["件数"], ["0.0001万", "0.0003万", "0.0005万", "0.0007万", "0.001万", "0.0002万", "0.0007万"].map((value) => ({ 件数: value })), "magnitude.csv");
   assert.equal(scope.evaluate('getFieldProfile("件数").typeKey'), "numeric");
-  assert.deepEqual(drawDistribution(scope, "件数"), {
-    labels: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
-    data: [1, 1, 1, 0, 1, 0, 2, 0, 0, 1]
-  });
+  // 1, 2, 3, 5, 7 (twice) and 10: six values, six bars.
+  assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(buildNumberBars(readNumberColumn("件数").values, -Infinity, Infinity))')), { bars: [1, 1, 1, 1, 2, 1], min: 1, max: 10, low: 0, high: 0 });
   put(scope.context, "__magnitudes", ["0.07万", "0.3万", "1万", "2万", "0.5万", "1.15亿"]);
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(__magnitudes.map((value) => toNumber(value, buildNumberStrategy(__magnitudes))))")), [700, 3000, 10000, 20000, 5000, 115000000]);
 });
@@ -2516,17 +2249,6 @@ test("CSV export still neutralizes -2200元 in a yuan column", () => {
   scope.context.window.Papa = Papa;
   assert.equal(scope.evaluate('getFieldProfile("金额").typeKey'), "numeric");
   assert.equal(scope.evaluate("buildCsvTableContent(state.fields, state.rows.map((row) => [row.金额]))"), "金额\r\n'-2200元\r\n1200元\r\n800元");
-});
-
-test("the main analysis sums yuan amounts per day", async () => {
-  const orders = await importStage3Fixture("订单表.csv");
-  const result = JSON.parse(orders.evaluate(`JSON.stringify((() => {
-    const parse = getFieldNumberParser("金额");
-    const trend = buildTrendFromRows("下单日期", (row) => parse(row["金额"]), "sum");
-    const at = (label) => trend.values[trend.labels.indexOf(label)];
-    return { trend: [at("2024-05-08"), at("2024-05-20")] };
-  })())`));
-  assert.deepEqual(result.trend, [3560, 4204]);
 });
 
 // Numeric-looking category fields: placeholder spellings (confirmed or not) and
@@ -2620,15 +2342,6 @@ const SALES_CONVERSION_TEXT = "「销量」：按万/亿换算了 2 个值；1 �
 const FLOOR_HINT_TEXT = "「楼层」：去掉空值和像是空值的写法后，6 个值里有 4 个能读成数字（66.7%），其余的如 B1、B2。如果这一列应该是数字，请修正这些值，或把这一列改成按数字读。";
 const ORDER_AMOUNT_CONVERSION_TEXT = "「金额」：按\"元\"读取了 2 个值（2200元、3500元）";
 
-function withFakeCharts(scope) {
-  const charts = [];
-  scope.context.Chart = scope.context.window.Chart = class {
-    constructor(canvas, config) { charts.push(config); }
-    destroy() {}
-  };
-  return charts;
-}
-
 test("field labels add the unit unless the name already ends with it", () => {
   const { context, evaluate } = createScriptContext();
   context.__labelCases = [
@@ -2643,32 +2356,15 @@ test("field labels add the unit unless the name already ends with it", () => {
   );
 });
 
-test("statistics and charts label the yuan field, while selects keep the field name", async () => {
+test("the statistics card says the unit beside the name; the outlier table in its label", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  const charts = withFakeCharts(orders);
-  orders.evaluate(`
-    populateControls();
-    dom.numericChartField.value = "金额"; dom.dateChartField.value = "下单日期"; dom.dateChartMetric.value = "金额";
-    renderCharts();
-  `);
-  const text = (id) => orders.elements.get(id).textContent;
   const html = (id) => orders.elements.get(id).innerHTML;
-  const statsCells = tableCells(orders.elements, "numericStatsTable");
-  assert.deepEqual(statsCells.slice(statsCells.indexOf("金额（元）"), statsCells.indexOf("金额（元）") + 2), ["金额（元）", "29"]);
-  assert.ok(statsCells.includes("数量"));
+  const card = statisticsCard(orders, "金额");
+  assert.ok(card.includes('title="金额">金额</h3><span class="statistics-unit">元</span></div>'), card);
+  assert.ok(statisticsText(orders, "金额").endsWith("29 格有数字，1 格认不出：N/A"), statisticsText(orders, "金额"));
+  assert.ok(!statisticsCard(orders, "数量").includes("statistics-unit"));
   const outlierCells = tableCells(orders.elements, "outlierTable");
   assert.deepEqual(outlierCells.slice(outlierCells.indexOf("金额（元）"), outlierCells.indexOf("金额（元）") + 2), ["金额（元）", "1"]);
-  assert.equal(text("numericChartTitle"), "金额（元） 数值分布（记录频数）");
-  assert.equal(text("dateChartTitle"), "金额（元） 按日期趋势（平均值）");
-  const axisTitles = charts.map((config) => [config.data.datasets[0].label, config.options.scales.y.title.text]);
-  assert.deepEqual(axisTitles, [
-    ["金额（元） 分布（记录频数）", "记录频数"],
-    ["客户名称 Top 10（记录数）", "记录数"],
-    ["金额（元） 平均值趋势", "平均值（元）"]
-  ]);
-  for (const id of ["numericChartField", "dateChartMetric"]) {
-    assert.ok(html(id).includes('<option value="金额">金额</option>'), id);
-  }
   assert.ok(html("qualityTable").includes("<td>金额</td>"));
 });
 
@@ -2726,14 +2422,13 @@ test("the quality page renders the number subsections even without numeric field
 
 test("reports carry number units, conversions and numeric-looking fields like the quality page", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('dom.dateChartMetric.value = "金额"; dom.dateChartAggregate.value = "avg"');
   const { report, html } = reportOf(orders);
   assert.deepEqual(report.fieldTypes.map((field) => field.numberUnit), ["", "", "", "", "", "", "元", ""]);
   assert.deepEqual(report.quality.numberConversions, [
     { field: "金额", unit: "元", unitCount: 2, unitSamples: ["2200元", "3500元"], magnitudeCount: 0, fullwidthCount: 0, conflictUnits: [] }
   ]);
   assert.deepEqual(report.quality.numericLooking, []);
-  assert.ok(report.dateTrends[0].summary.startsWith("日期列「下单日期」包含 20 个时间点；金额（元）平均值从 2024-05-06 的"), report.dateTrends[0].summary);
+  assert.deepEqual(report.dateColumns.map((item) => item.field), ["下单日期"]);
   assert.ok(html.includes("；像是空值的写法：<strong>4</strong> 个字段。</p>"));
   assert.doesNotMatch(html, /按单位读取：<strong>/);
   assert.doesNotMatch(html, /像是数字的文本列/);
@@ -2762,12 +2457,12 @@ test("legacy report snapshots without number units or hints leave both sections 
     numericStats: [{ field: "金额", count: 3, invalidCount: 0, mean: "2", median: "2", min: "1", max: "3", standardDeviation: "1" }]
   };
   put(scope.context, "__legacyNumbers", legacy);
-  const html = scope.evaluate("buildHtmlReport(__legacyNumbers, [])");
+  const html = scope.evaluate("buildHtmlReport(__legacyNumbers)");
   assert.doesNotMatch(html, /按单位读取|像是数字的文本列/);
   assert.ok(html.includes("<td>金额</td><td>3</td>"));
   // Present but empty lists: no section and no count either.
   put(scope.context, "__emptyNumbers", { ...legacy, quality: { ...legacy.quality, numberConversions: [], numericLooking: [] } });
-  assert.doesNotMatch(scope.evaluate("buildHtmlReport(__emptyNumbers, [])"), /按单位读取|像是数字的文本列/);
+  assert.doesNotMatch(scope.evaluate("buildHtmlReport(__emptyNumbers)"), /按单位读取|像是数字的文本列/);
 });
 
 test("number sections and unit labels escape field names in HTML", () => {
@@ -3643,83 +3338,6 @@ test("the statistics table takes the median from its sorted values instead of so
 
 // v2.6.1: the category chart starts on the first concentrated category field.
 
-function categoryChartValue(scope) {
-  return scope.elements.get("categoryChartField").value;
-}
-
-// Field types the test data really gets, so a field that turns out to be an ID cannot hide a mistake.
-function chartTestTypes(scope) {
-  return statsJson(scope, "Object.fromEntries(state.profiles.map((profile) => [profile.field, profile.typeKey]))");
-}
-
-function recommitColumns(scope, columns) {
-  const fields = Object.keys(columns);
-  put(scope.context, "__fields", fields);
-  put(scope.context, "__rows", columns[fields[0]].map((_, index) => Object.fromEntries(fields.map((field) => [field, columns[field][index]]))));
-  scope.evaluate('commitTabularData(__fields, __rows, "second.csv", beginImport())');
-}
-
-test("the category chart starts on the first concentrated category field, and the conclusion under it is about that field", () => {
-  const scope = commitColumns({
-    姓名: ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10"],
-    部门: ["A", "A", "B", "B", "A", "A", "B", "A", "B", "A"]
-  });
-  assert.deepEqual(chartTestTypes(scope), { 姓名: "category", 部门: "category" });
-  assert.equal(categoryChartValue(scope), "部门");
-  assert.match(scope.evaluate("state.chartInsights.category"), /文字列「部门」中占比最高/);
-});
-
-test("the default needs a top category that repeats: exactly twice is enough, once is not", () => {
-  const scope = commitColumns({
-    甲项: ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10"],
-    成对: ["a", "a", "b", "b", "c", "c", "d", "d", "e", "e"]
-  });
-  assert.deepEqual(chartTestTypes(scope), { 甲项: "category", 成对: "category" });
-  assert.equal(categoryChartValue(scope), "成对");
-});
-
-test("the default allows 20 distinct values and not 21", () => {
-  const twice = (distinct) => Array.from({ length: 42 }, (_, index) => `v${index % distinct}`);
-  const scope = commitColumns({ 区域二十一: twice(21), 区域二十: twice(20) });
-  assert.deepEqual(chartTestTypes(scope), { 区域二十一: "category", 区域二十: "category" });
-  assert.deepEqual(statsJson(scope, "state.categoryStats.map((item) => [item.field, item.distinctCount])"), [["区域二十一", 21], ["区域二十", 20]]);
-  assert.equal(categoryChartValue(scope), "区域二十");
-});
-
-test("without a concentrated category field the first category field is kept, and without any it is empty", () => {
-  const scattered = commitColumns({
-    甲: ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10"],
-    乙: ["w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8", "w9", "w10"]
-  });
-  assert.deepEqual(chartTestTypes(scattered), { 甲: "category", 乙: "category" });
-  assert.equal(categoryChartValue(scattered), "甲");
-  const numericOnly = commitColumns({ 数量: ["1", "2", "3", "4", "5", "6"] });
-  assert.deepEqual(chartTestTypes(numericOnly), { 数量: "numeric" });
-  assert.equal(categoryChartValue(numericOnly), "");
-});
-
-test("a field-configuration rebuild keeps a chosen category field that is still a category; a new import starts over", () => {
-  const columns = {
-    甲: ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10"],
-    乙: ["a", "a", "b", "b", "a", "a", "b", "a", "b", "a"],
-    丙: ["x", "x", "y", "y", "y", "x", "x", "y", "y", "x"],
-    数量: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-  };
-  const scope = commitColumns(columns);
-  assert.deepEqual(chartTestTypes(scope), { 甲: "category", 乙: "category", 丙: "category", 数量: "numeric" });
-  assert.equal(categoryChartValue(scope), "乙");
-  scope.evaluate('dom.categoryChartField.value = "丙"');
-  scope.evaluate('changeFieldType("数量", "ignore")');
-  assert.equal(categoryChartValue(scope), "丙");
-  // The chosen field leaves the category fields: back to the rule.
-  scope.evaluate('changeFieldType("丙", "ignore")');
-  assert.equal(categoryChartValue(scope), "乙");
-  // A new import never inherits the old choice.
-  scope.evaluate('dom.categoryChartField.value = "甲"');
-  recommitColumns(scope, columns);
-  assert.equal(categoryChartValue(scope), "乙");
-});
-
 // ---------------------------------------------------------------------------------------
 // v2.7.0: removals and the two chart conclusions.
 // ---------------------------------------------------------------------------------------
@@ -3752,7 +3370,7 @@ test("v2.7.0 quick grouping: the advanced settings block, its chart and its repo
   assert.doesNotMatch(indexHtmlSource(), /id="(?:metricField|groupField|aggregateMethod|customAnalysisChart|customAnalysisChartTitle)"|高级设置|快速分组/);
   assert.deepEqual(typesOf(scope, ["renderCustomAnalysisChart"]), ["undefined"]);
   assert.deepEqual(domKeys(scope).filter((key) => ["metricField", "groupField", "aggregateMethod", "customAnalysisChartTitle"].includes(key)), []);
-  assert.equal(scope.evaluate('"customAnalysisChart" in REPORT_CHART_TITLES || "customAnalysisChart" in REPORT_CHART_HEADING_IDS'), false);
+  assert.deepEqual(["REPORT_CHART_TITLES", "REPORT_CHART_HEADING_IDS"].map((name) => scope.evaluate(`typeof ${name}`)), ["undefined", "undefined"]);
   assert.doesNotMatch(repoFile("script.js"), /dom\.(?:metricField|groupField|aggregateMethod)/);
 });
 
@@ -3764,136 +3382,13 @@ test("v2.7.0 templates: templates.js, its markup, styles, startup check and repo
   assert.doesNotMatch(repoFile("style.css"), /\.template-/);
   assert.deepEqual(typesOf(scope, ["runTemplateAnalysis", "renderTemplateMappingForm", "resetTemplateResults", "buildTemplateFieldOptions"]), ["undefined", "undefined", "undefined", "undefined"]);
   assert.deepEqual(domKeys(scope).filter((key) => /template/i.test(key)), []);
-  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.keys(REPORT_CHART_TITLES))")), [
-    "numericDistributionChart", "categoryTopChart", "dateTrendChart"
-  ]);
   // The startup check names one representative function per remaining app script.
   assert.deepEqual([...repoFile("script.js").matchAll(/\["([a-z]+\.js)", typeof /g)].map((match) => match[1]), [
     "parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "rules.js", "importer.js", "report.js"
   ]);
 });
 
-test("v2.7.0 conclusions: the findings section and its navigation entries are gone, the conclusions sit in the chart cards", () => {
-  const html = indexHtmlSource();
-  assert.doesNotMatch(html, /insightsSection|id="insights"|主要发现|分析结论<\/a>/);
-  // v3.0.0: one navigation of exactly 8 links (v3.5.0: 9, with 数据; v4.2.0: 6, without 筛选, 自定义分析 and 字段配置), in module order and without numbers; the phone
-  // select is gone.
-  const navBlocks = [...html.matchAll(/<nav\b[^>]*>([\s\S]*?)<\/nav>/g)].map((match) => match[1]).filter((block) => /href="#\w+Section"/.test(block));
-  assert.equal(navBlocks.length, 1);
-  const navHrefs = [...navBlocks[0].matchAll(/<a\b[^>]*href="#(\w+)"[^>]*>([^<]*)<\/a>/g)].map((match) => match[1]);
-  assert.deepEqual(navHrefs, ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "chartsSection", "exportSection"]);
-  assert.equal((navBlocks[0].match(/<a\b/g) || []).length, 6);
-  assert.doesNotMatch(navBlocks[0], /<span>\d\d<\/span>/);
-  assert.doesNotMatch(html, /id="mobileSectionNav"/);
-  const chartCard = (canvasId) => html.slice(html.lastIndexOf('<div class="chart-card', html.indexOf('id="' + canvasId + '"')), html.indexOf('id="' + canvasId + '"') + 400);
-  assert.match(chartCard("categoryTopChart"), /id="categoryChartInsight" class="chart-insight hidden"/);
-  assert.match(chartCard("dateTrendChart"), /id="dateChartInsight" class="chart-insight hidden"/);
-  assert.match(repoFile("script.js"), /dom\.categoryChartField\.addEventListener\("change", renderCategoryInsight\)/);
-  assert.match(repoFile("script.js"), /dom\.dateChartField\.addEventListener\("change", renderTrendInsight\)/);
-  assert.deepEqual(typesOf(createScriptContext(), ["renderInsights", "renderInsightGroups"]), ["undefined", "undefined"]);
-});
-
-const CONCLUSION_ROWS = Array.from({ length: 30 }, (_, index) => ({
-  部门: ["A", "A", "A", "B", "B", "C"][index % 6],
-  品名: "k" + (index % 25),
-  签约日期: "2025-" + String(1 + (index % 6)).padStart(2, "0") + "-" + String(5 + (index % 3)).padStart(2, "0"),
-  回访日期: index < 12 ? "2025-0" + (1 + (index % 4)) + "-10" : ""
-}));
 const conclusions = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.chartInsights)"));
-const conclusionShown = (scope, id) => !scope.elements.get(id).classList.contains("hidden");
-
-test("v2.7.0 conclusions: each sentence follows its own chart select, a field change redoes only its sentence", () => {
-  const scope = createScriptContext();
-  commitRows(scope, ["部门", "品名", "签约日期", "回访日期"], CONCLUSION_ROWS, "conclusions.csv");
-  assert.equal(scope.evaluate("dom.categoryChartField.value"), "部门");
-  assert.equal(scope.evaluate("dom.dateChartField.value"), "签约日期");
-  const start = conclusions(scope);
-  assert.equal(start.category, "文字列「部门」中占比最高的类别是「A」，出现 15 次，占比 50.0%。");
-  assert.equal(start.trend, scope.evaluate('buildTrendInsight("签约日期")'));
-  assert.equal(scope.elements.get("categoryChartInsight").textContent, start.category);
-  assert.equal(scope.elements.get("dateChartInsight").textContent, start.trend);
-  assert.equal(conclusionShown(scope, "categoryChartInsight") && conclusionShown(scope, "dateChartInsight"), true);
-
-  scope.evaluate('dom.categoryChartField.value = "品名"; renderCategoryInsight()');
-  assert.deepEqual(conclusions(scope), { category: "「品名」取值比较分散（超过 20 个不同值，或没有重复出现的值），不做概括。", trend: start.trend });
-  assert.equal(scope.elements.get("categoryChartInsight").textContent, conclusions(scope).category);
-
-  scope.evaluate('dom.dateChartField.value = "回访日期"; renderTrendInsight()');
-  assert.equal(conclusions(scope).trend, scope.evaluate('buildTrendInsight("回访日期")'));
-  assert.notEqual(conclusions(scope).trend, start.trend);
-  assert.match(conclusions(scope).category, /^「品名」取值比较分散/);
-
-  // The metric and aggregate selects of the trend chart do not move the sentence.
-  scope.evaluate('dom.dateChartMetric.value = ""; dom.dateChartAggregate.value = "sum"; renderCharts()');
-  assert.equal(conclusions(scope).trend, scope.evaluate('buildTrendInsight("回访日期")'));
-});
-
-test("v2.7.0 conclusions: import, field configuration and placeholder confirmation all refresh them", () => {
-  const scope = createScriptContext();
-  const rows = CONCLUSION_ROWS.map((row, index) => ({ ...row, 部门: index < 14 ? "N/A" : ["A", "A", "B", "C"][index % 4] }));
-  commitRows(scope, ["部门", "品名", "签约日期", "回访日期"], rows, "conclusions.csv");
-  // import: N/A is still a category value until confirmed.
-  assert.match(conclusions(scope).category, /^文字列「部门」中占比最高的类别是「N\/A」，出现 14 次/);
-  // placeholder confirmation (the 4th trigger): N/A drops out, the top category changes.
-  scope.evaluate('confirmPlaceholder("部门", "N/A")');
-  assert.match(conclusions(scope).category, /^文字列「部门」中占比最高的类别是「A」/);
-  // field configuration (the 3rd path) ; ignoring the
-  // selected category field moves the select, and the sentence, to the next category field.
-  scope.evaluate('changeFieldType("部门", "ignore")');
-  assert.equal(scope.evaluate("dom.categoryChartField.value"), "品名");
-  assert.equal(conclusions(scope).category, "「品名」取值比较分散（超过 20 个不同值，或没有重复出现的值），不做概括。");
-  // every field ignored: nothing to say.
-  scope.evaluate(["品名", "签约日期", "回访日期"].map((field) => 'changeFieldType("' + field + '", "ignore");').join(" ") + "");
-  assert.deepEqual(conclusions(scope), { category: "", trend: "" });
-  assert.equal(conclusionShown(scope, "categoryChartInsight") || conclusionShown(scope, "dateChartInsight"), false);
-});
-
-test("v2.7.0 conclusions: a field with no values and a new import reset the sentences", () => {
-  const scope = createScriptContext();
-  commitRows(scope, ["备注", "金额"], Array.from({ length: 6 }, (_, index) => ({ 备注: "", 金额: String(index + 1) })), "empty-category.csv");
-  assert.equal(scope.evaluate("dom.categoryChartField.value"), "备注");
-  assert.equal(conclusions(scope).category, "「备注」当前没有可统计的取值，不做概括。");
-  scope.evaluate("resetAnalysisState()");
-  assert.deepEqual(conclusions(scope), { category: "", trend: "" });
-  assert.equal(scope.elements.get("categoryChartInsight").textContent, "");
-  assert.equal(conclusionShown(scope, "categoryChartInsight"), false);
-});
-
-test("v2.7.0 conclusions: they do not depend on Chart.js being loaded", () => {
-  const withoutChart = createScriptContext();
-  assert.equal(withoutChart.evaluate("window.Chart"), null);
-  commitRows(withoutChart, ["部门", "品名", "签约日期", "回访日期"], CONCLUSION_ROWS, "conclusions.csv");
-  const withChart = createChartContext();
-  commitRows(withChart, ["部门", "品名", "签约日期", "回访日期"], CONCLUSION_ROWS, "conclusions.csv");
-  assert.ok(conclusions(withoutChart).category && conclusions(withoutChart).trend);
-  assert.deepEqual(conclusions(withoutChart), conclusions(withChart));
-});
-
-test("v2.7.0 conclusions: the report shows the sentences on the page, 暂无 when there are none, and old snapshots as they were", () => {
-  const scope = createScriptContext();
-  commitRows(scope, ["部门", "品名", "签约日期", "回访日期"], CONCLUSION_ROWS, "conclusions.csv");
-  const { report, html } = reportOf(scope);
-  assert.deepEqual(report.insights, [conclusions(scope).category, conclusions(scope).trend]);
-  assert.ok(html.includes("<h2>自动分析结论</h2>"));
-  assert.ok(html.includes("<li>" + conclusions(scope).category + "</li>"));
-  // Both sentences, the category one first and the trend one right after it.
-  assert.ok(html.includes('<ol class="insights"><li>' + conclusions(scope).category + "</li><li>" + conclusions(scope).trend + "</li></ol>"));
-  // one sentence only
-  scope.evaluate('dom.dateChartField.value = ""; renderTrendInsight()');
-  assert.deepEqual(reportOf(scope).report.insights, [conclusions(scope).category]);
-  // none
-  scope.evaluate('changeFieldType("部门", "ignore"); changeFieldType("品名", "ignore"); changeFieldType("签约日期", "ignore"); changeFieldType("回访日期", "ignore")');
-  const none = reportOf(scope);
-  assert.deepEqual(none.report.insights, []);
-  assert.ok(none.html.includes("暂无自动分析结论。"));
-  // an old snapshot with the six v2.6.1 sentences is printed as it is; one without the field prints 暂无
-  const old = ["数据集包含 30 行，当前分析使用全部记录。", "当前有 4 个字段参与分析。", "缺失值 0 个。", "数字列「金额」的平均值为 1。", "文字列「部门」中占比最高的类别是「A」。", "基于日期列「签约日期」观察。"];
-  put(scope.context, "__oldInsights", old);
-  const normalized = JSON.parse(scope.evaluate("JSON.stringify(normalizeReportSnapshot({ insights: __oldInsights }).insights)"));
-  assert.deepEqual(normalized, old);
-  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(normalizeReportSnapshot({}).insights)")), []);
-});
-
 test("v2.7.0 statistics helpers: the five functions only the removed features used are gone", () => {
   const scope = createScriptContext();
   assert.deepEqual(
@@ -4593,7 +4088,7 @@ test("v2.8.0 report: sections and summary counts only when there is something, o
   delete report.quality.formulaErrors;
   put(store.context, "__old", report);
   assert.equal(store.evaluate("JSON.stringify([normalizeReportSnapshot(__old).quality.suspectedTotals, normalizeReportSnapshot(__old).quality.formulaErrors])"), "[null,null]");
-  assert.doesNotMatch(store.evaluate("buildHtmlReport(__old, [])"), /疑似合计|公式错误/);
+  assert.doesNotMatch(store.evaluate("buildHtmlReport(__old)"), /疑似合计|公式错误/);
 });
 
 test("v2.8.0 report: the note matches the page, at most 20 totals, the counts and overflow say how many there are", async () => {
@@ -4789,6 +4284,7 @@ test("v2.9.0 fixture: 写法不一致.csv has the bytes, types and totals of kno
 // The state v2.8.1 computed, by file: profiles, statistics, quality figures, existing problem rows.
 // v4.2.0 ②: only the types' names in the profiles changed (数值 → 数字, 分类 → 文字, ID → 编号): the 26 states, with just
 // those replaced, are byte for byte the same.
+// v4.2.0 ③: the statistics of a column have sum instead of std: without those two the 26 states are byte for byte the same.
 // Regenerate tests/fixtures/v2.8.1-guard.json (see docs/TESTING.md) or remove this guard in the
 // version that changes these results on purpose, and say so in its PR.
 const V281_GUARD_KINDS = ["missing", "formulaError", "conversion", "outlier", "duplicateRows", "suspectedTotal", "idDuplicate", "placeholder", "parseWarnings"];
@@ -5607,7 +5103,7 @@ test("v2.9.0 reports: old snapshots leave the sections out, and the snapshot sha
   put(store.context, "__old", old);
   // null itself: JSON.stringify would write undefined in an array as null too.
   assert.equal(store.evaluate("(() => { const quality = normalizeReportSnapshot(__old).quality; return quality.dateStyles === null && quality.constantFields === null && quality.lookAlikes === null; })()"), true);
-  const oldOutput = store.evaluate("buildHtmlReport(__old, [])");
+  const oldOutput = store.evaluate("buildHtmlReport(__old)");
   for (const title of ["日期写法混用", "整列只有一个值", "同一个值，写法不一样"]) assert.ok(!oldOutput.includes(title), title);
   store.evaluate('__snapshot = buildReportData(new Date("2026-10-25T00:00:00.000Z"))');
   const shared = JSON.parse(store.evaluate(`JSON.stringify([
@@ -6248,9 +5744,6 @@ test("v2.11.0 sample: the status line, the six pills and every hint with its row
   ]);
   assert.deepEqual(sampleOrdersPills(scope), ["空值总数：6", "重复行：1", "认不出的数字或日期：1 个值", "偏大或偏小的值：2 个字段", "编号重复：1 个字段", "像是空值的写法：2 个字段"]);
   assert.deepEqual(sampleOrdersShownSections(scope), ["suspectedTotalSection", "numberConversionSection", "dateStyleSection", "lookAlikeSection"]);
-  for (const id of ["categoryChartInsight", "dateChartInsight"]) assert.equal(sampleOrdersHidden(scope, id), false, id);
-  assert.equal(scope.elements.get("categoryChartInsight").textContent, "文字列「地区」中占比最高的类别是「华东」，出现 10 次，占比 24.4%。");
-  assert.equal(scope.elements.get("dateChartInsight").textContent, "基于日期列「下单日期」观察，记录数趋势 从 2025-01 到 2025-06 呈上升变化，变化幅度约 66.7%。");
   assert.equal(sampleOrdersHidden(scope, "parseWarningSummary"), true);
   assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "第 44 行「合计」：数量、金额等于第 3\u201343 行之和（41 行）。 查看 不计入分析");
   assert.equal(sampleOrdersText(scope, "numberConversionDetails"), "「金额」：按\"元\"读取了 3 个值（5400元、900元、1050元）");
@@ -6377,7 +5870,7 @@ function findOldWordsInElements(scope, where, hits, prefix = "") {
 }
 
 // Import → report → every problem-row category (name, aria label, file name, notes, viewer) →
-// 统一写法 → confirm all → 统一写法 again, its step and the change list → trend summed by a number.
+// 统一写法 → confirm all → 统一写法 again, its step and the change list → the statistics' cards.
 function findOldWordsInImport(scope, name, hits) {
   findOldWordsInElements(scope, `${name} import`, hits);
   const first = reportOf(scope);
@@ -6409,132 +5902,38 @@ function findOldWordsInImport(scope, name, hits) {
   const confirmed = reportOf(scope);
   findOldInterfaceWords(`${name} confirmed html report`, confirmed.html, hits);
 
-  const numeric = scope.evaluate('getProfilesByType("numeric").map((profile) => profile.field)')[0];
-  const dateField = scope.evaluate('getProfilesByType("date").map((profile) => profile.field)')[0];
-  if (!numeric || !dateField) return 0;
-  class FakeChart { destroy() {} }
-  scope.context.Chart = FakeChart;
-  scope.context.window.Chart = FakeChart;
-  put(scope.context, "__oldWordsMetric", numeric);
-  put(scope.context, "__oldWordsDate", dateField);
-  scope.evaluate('dom.dateChartField.value = __oldWordsDate; dom.dateChartMetric.value = __oldWordsMetric; dom.dateChartAggregate.value = "sum"; renderDateTrendChart()');
-  const title = scope.elements.get("dateChartTitle").textContent;
-  findOldInterfaceWords(`${name} trend title`, title, hits);
-  if (title && !title.endsWith("（求和）")) hits.push(`${name} trend title: ${title}`);
-  const trend = reportOf(scope);
-  findOldInterfaceWords(`${name} trend report`, trend.html, hits);
-  return title ? 1 : 0;
+  // The statistics' cards (v4.2.0 ③), with the placeholders confirmed.
+  const cards = openStatistics(scope);
+  findOldInterfaceWords(`${name} statistics`, cards, hits);
+  return cards.split("<article ").length - 1;
 }
 
 test("v2.12.0: old interface words no longer appear in pages, reports, file names or exported notes", async () => {
   const hits = [];
   const html = indexHtmlSource().replace(/<!--[\s\S]*?-->/g, "");
   findOldInterfaceWords("index.html", html, hits);
-  const selectStart = html.indexOf('<select id="dateChartAggregate">');
-  assert.ok(selectStart >= 0);
-  const aggregateOptions = html.slice(selectStart, html.indexOf("</select>", selectStart));
-  if (!aggregateOptions.includes('<option value="sum">求和</option>') || aggregateOptions.includes("合计")) hits.push(`index.html #dateChartAggregate: ${aggregateOptions}`);
 
   const { evaluate } = createScriptContext();
   for (const name of SHARED_NOTE_NAMES) {
     if (HAN_SPACE_HAN.test(evaluate(name))) hits.push(`${name}: a space between two Chinese characters`);
   }
 
-  let trendTitles = 0;
-  for (const fileName of STAGE3_IMPORT_FILES) trendTitles += findOldWordsInImport(await importStage3Fixture(fileName), fileName, hits);
-  for (const fileName of EXAMPLE_CSV_FILES) trendTitles += findOldWordsInImport(await importCsvFile(readExampleCsv(fileName), fileName), fileName, hits);
+  let cards = 0;
+  for (const fileName of STAGE3_IMPORT_FILES) cards += findOldWordsInImport(await importStage3Fixture(fileName), fileName, hits);
+  for (const fileName of EXAMPLE_CSV_FILES) cards += findOldWordsInImport(await importCsvFile(readExampleCsv(fileName), fileName), fileName, hits);
   // No fixture has a parse warning or an empty custom-analysis group: a short row and a blank
   // 备注 cover 读取时有疑问 and the empty group's name.
   const warned = await importCsvFile("名,额,备注\r\nA,1,x\r\nB\r\nC,3,\r\nD,4,x\r\nE,5,y\r\n", "warned.csv");
   assert.equal(warned.evaluate("state.parseWarnings.length"), 1);
   findOldWordsInImport(warned, "warned.csv", hits);
-  assert.ok(trendTitles > 0);
+  assert.ok(cards > 0);
 
   assert.deepEqual(hits.slice(0, 20), [], `${hits.length} hits`);
-});
-
-// v2.12.0 (D3): the four "nothing readable" sentences. No fixture reaches them, so a filtered
-// range without dates or numbers is built here: 25 rows of 组 A with a date and an amount,
-// then 5 rows of 组 B with neither, filtered to 组 B.
-test("v2.12.0: charts, insights and the report say 认得出 when a column has no dates or numbers", () => {
-  const scope = createChartContext();
-  const rows = Array.from({ length: 30 }, (_, index) => (index < 25
-    ? { 日期: `2025-01-${String(index + 1).padStart(2, "0")}`, 金额: String(100 + index * 10), 组: "A" }
-    : { 日期: "", 金额: "", 组: "B" }));
-  put(scope.context, "__emptyRangeRows", rows);
-  scope.evaluate('commitTabularData(["日期", "金额", "组"], __emptyRangeRows, "empty-range.csv", beginImport())');
-  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["date", "numeric", "category"]);
-
-  scope.evaluate(`(() => {
-    globalThis.__emptyChartTexts = [];
-    globalThis.__originalDrawEmptyChart = drawEmptyChart;
-    drawEmptyChart = function (canvas, text) {
-      const id = ["dateTrendChart", "numericDistributionChart"].find((name) => document.getElementById(name) === canvas) || "other";
-      __emptyChartTexts.push([id, text]);
-      return __originalDrawEmptyChart(canvas, text);
-    };
-  })()`);
-  try {
-    const texts = () => JSON.parse(scope.evaluate("JSON.stringify(__emptyChartTexts)"));
-    setFieldType(scope, "组", "date");
-    scope.evaluate('__emptyChartTexts.length = 0; dom.dateChartField.value = "组"; renderDateTrendChart(); renderTrendInsight()');
-    assert.deepEqual(texts(), [["dateTrendChart", "该字段没有认得出的日期"]]);
-    assert.equal(scope.evaluate("state.chartInsights.trend"), "日期列「组」里没有认得出的日期，因此未生成趋势结论。");
-    const { html } = reportOf(scope);
-    assert.ok(html.includes("日期列「组」里没有认得出的日期。"));
-
-    // fieldHasNumericData() keeps 组 out of #numericChartField (in a browser too), so the page shows
-    // another column; this sentence is the fallback for a selected field with nothing readable,
-    // reached here by setting the value by hand.
-    setFieldType(scope, "组", "numeric");
-    scope.evaluate('__emptyChartTexts.length = 0; dom.numericChartField.value = "组"; renderNumericDistributionChart()');
-    assert.deepEqual(texts(), [["numericDistributionChart", "该字段没有认得出的数字"]]);
-  } finally {
-    scope.evaluate("drawEmptyChart = __originalDrawEmptyChart");
-  }
 });
 
 // v3.0.0 guards (commit 0). They pass on v2.12.0: they pin what the new shell must leave as it
 // is, so the later commits cannot change it unnoticed.
 
-// A fake Chart whose instances the report can capture (captureCurrentChartImages() keeps only
-// png / jpeg / webp data URLs).
-function withCapturableCharts(scope) {
-  scope.context.Chart = scope.context.window.Chart = class {
-    constructor(canvas, config) { this.canvas = canvas; this.data = config.data; }
-    destroy() {}
-    toBase64Image() { return "data:image/png;base64,iVBORw0KGgo="; }
-  };
-}
-const capturedCharts = (scope) => JSON.parse(scope.evaluate("JSON.stringify(captureCurrentChartImages().map((chart) => [chart.id, chart.title]))"));
-
-test("v3.0.0 guard: the HTML report takes the three charts and their titles", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
-  withCapturableCharts(orders);
-  // A browser <select> shows its first option; the fake one stays "" until set (contract 11).
-  orders.evaluate('dom.numericChartField.value = "数量"; renderCharts()');
-  const three = [
-    ["numericDistributionChart", "数量 数值分布（记录频数）"],
-    ["categoryTopChart", "地区 Top 10（记录数）"],
-    ["dateTrendChart", "下单日期 按月份趋势（记录数）"]
-  ];
-  assert.deepEqual(capturedCharts(orders), three);
-});
-
-// Records every drawEmptyChart() call as [canvas id, text]; installed before the commit so the
-// sentences drawn while importing count too.
-function collectEmptyChartTexts(scope) {
-  scope.evaluate(`(() => {
-    globalThis.__guardEmptyTexts = [];
-    const ids = ["numericDistributionChart", "categoryTopChart", "dateTrendChart"];
-    const original = drawEmptyChart;
-    drawEmptyChart = function (canvas, text) {
-      __guardEmptyTexts.push([ids.find((id) => document.getElementById(id) === canvas) || "other", text]);
-      return original(canvas, text);
-    };
-  })()`);
-  return () => JSON.parse(scope.evaluate("JSON.stringify(__guardEmptyTexts.splice(0))"));
-}
 function commitGuardRows(scope, fields, rows, fileName) {
   put(scope.context, "__guardFields", fields);
   put(scope.context, "__guardRows", rows);
@@ -6548,52 +5947,27 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
   const text = (scope, id) => scope.elements.get(id).textContent;
 
   // Only text columns: no numeric, date or ID field, no placeholder.
-  const words = createChartContext();
-  const wordTexts = collectEmptyChartTexts(words);
+  const words = createScriptContext();
   commitGuardRows(words, ["名称", "备注"], Array.from({ length: 20 }, (_, index) => ({ 名称: ["甲", "乙", "丙"][index % 3], 备注: index % 2 ? "x" : "y" })), "words.csv");
   assert.deepEqual(JSON.parse(words.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["category", "category"]);
   assert.match(html(words, "outlierTable"), /<td>未识别到数字列。<\/td>/);
-  assert.match(html(words, "numericStatsTable"), /<td>未识别到数字列。<\/td>/);
   assert.match(html(words, "idDuplicateDetails"), />未识别到编号列。</);
   assert.match(html(words, "placeholderDetails"), />没有发现像是空值的写法。</);
-  assert.deepEqual(wordTexts(), [["numericDistributionChart", "没有可用的数字列"], ["dateTrendChart", "没有可用的日期列"]]);
-  // Only a numeric column: no category field.
-  const amounts = createChartContext();
-  const amountTexts = collectEmptyChartTexts(amounts);
-  commitGuardRows(amounts, ["金额"], Array.from({ length: 20 }, (_, index) => ({ 金额: String(index * 10 + 1) })), "amounts.csv");
-  assert.match(html(amounts, "categoryStats"), />未识别到文字列。</);
-  assert.deepEqual(amountTexts().filter(([id]) => id === "categoryTopChart"), [["categoryTopChart", "没有可用的文字列"]]);
 
-  // A column with nothing in it, and a text column read as dates, then as numbers.
-  const blank = createChartContext();
-  const blankTexts = collectEmptyChartTexts(blank);
+  // A column with nothing in it, and a text column read as dates, then as numbers: its card has that sentence only
+  // (v4.2.0 ③; the charts' own sentences went with them).
+  const blank = createScriptContext();
   commitGuardRows(blank, ["金额", "备注"], Array.from({ length: 30 }, (_, index) => ({ 金额: String(100 + index * 10), 备注: "" })), "blank.csv");
   assert.deepEqual(JSON.parse(blank.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["numeric", "category"]);
-  assert.match(html(blank, "categoryStats"), />当前分析的行里没有非空类别值。</);
-  blankTexts();
-  blank.evaluate('dom.categoryChartField.value = "备注"; renderCategoryTopChart()');
-  assert.deepEqual(blankTexts(), [["categoryTopChart", "当前分析的行里没有可统计的分类值"]]);
+  assert.equal(statisticsText(blank, "备注"), "Aa 备注 30 格都是空的");
   setFieldType(words, "备注", "date");
-  wordTexts();
-  words.evaluate('dom.dateChartField.value = "备注"; renderDateTrendChart()');
-  assert.deepEqual(wordTexts(), [["dateTrendChart", "该字段没有认得出的日期"]]);
+  assert.equal(statisticsText(words, "备注"), "日 备注 20 格都认不出：y、x");
   setFieldType(words, "备注", "numeric");
-  wordTexts();
-  words.evaluate('dom.numericChartField.value = "备注"; renderNumericDistributionChart()');
-  assert.deepEqual(wordTexts(), [["numericDistributionChart", "该字段没有认得出的数字"]]);
-
-  // Chart.js missing: every chart says so.
-  const noChart = createScriptContext();
-  const noChartTexts = collectEmptyChartTexts(noChart);
-  commitGuardRows(noChart, ["日期", "金额", "组"], Array.from({ length: 30 }, (_, index) => ({
-    日期: `2025-01-${String(index + 1).padStart(2, "0")}`, 金额: String(100 + index * 10), 组: index % 2 ? "A" : "B"
-  })), "no-chart.csv");
-  noChartTexts();
-  noChart.evaluate("renderCharts()");
-  const failed = "图表组件加载失败，请刷新页面重试";
-  assert.deepEqual(noChartTexts(), [
-    ["numericDistributionChart", failed], ["categoryTopChart", failed], ["dateTrendChart", failed]
-  ]);
+  assert.equal(statisticsText(words, "备注"), "12 备注 20 格都认不出：y、x");
+  // No column left to count.
+  setFieldType(words, "备注", "ignore");
+  setFieldType(words, "名称", "ignore");
+  assert.equal(htmlText(words, "statisticsCards"), words.evaluate("STATISTICS_LABELS.noCards[0]"));
 });
 
 // The report text of the sample (as imported, then with the total and the repeated row left out), times and version
@@ -6609,7 +5983,9 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // filters and breakdowns: v4.1.1's reports with just that are the new ones byte for byte (396 reports, 22 tables × 9
 // states × 2 languages). v4.2.0 ② changed only the names of the types and of the columns by type, and the two sentences
 // that named the column settings page (528 reports, 22 tables × 12 states × 2 languages, byte for byte with those replaced). The two states here are now as imported and with both kinds of rows left out.
-const GUARD_REPORT_SHA256 = "cefb7d96ca3c657b936943fd6b5b12411c73ed2f0773becd849458a7b28237e6";
+// v4.2.0 ③ took out 日期趋势摘要, 当前图表, 自动分析结论 and the column 标准差, put in the column 合计, the sentence of the
+// total rows under it and the section 日期列, and named the section 数字列统计: the same 528 reports, byte for byte without those.
+const GUARD_REPORT_SHA256 = "86cbc07fa0bcb6dc5b414f995aca455bfa68dda7f9fa16d30c2786fa29afefc0";
 test("v3.0.1 guard: the sample's report text is pinned, as imported and with rows left out", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
@@ -6621,7 +5997,7 @@ test("v3.0.1 guard: the sample's report text is pinned, as imported and with row
       report[key] = "T";
     });
     put(orders.context, "__guardReport", report);
-    texts.push(orders.evaluate("buildHtmlReport(__guardReport, [])"));
+    texts.push(orders.evaluate("buildHtmlReport(__guardReport)"));
   };
   snapshot();
   orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
@@ -6632,7 +6008,7 @@ test("v3.0.1 guard: the sample's report text is pinned, as imported and with row
 });
 
 // v3.0.0 commit 1: one module at a time.
-const MODULE_SECTION_IDS = ["overviewSection", "qualitySection", "statisticsSection", "chartsSection", "exportSection"];
+const MODULE_SECTION_IDS = ["overviewSection", "qualitySection", "statisticsSection", "exportSection"];
 
 // The fake page has no navigation links, history or scrolling, and its focus() does nothing:
 // this gives showModule() all three and records what it did.
@@ -6699,8 +6075,9 @@ test("v3.0.0 modules: hidden modules keep their layout (visibility, never displa
   assert.equal((css.match(/@media print \{/g) || []).length, 1);
   assert.match(print, /\.module-stage \.module-off \{[^}]*position: static !important;[^}]*visibility: visible !important;/);
   assert.match(print, /\.skip-link,/);
-  assert.match(print, /\.chart-frame canvas \{[^}]*max-width: 100% !important;/);
-  assert.match(print, /\.chart-frame,\s*\.chart-card\.wide \.chart-frame \{\s*height: auto;/);
+  // The statistics' cards: two a row, and their bars printed in their colour.
+  assert.match(print, /\.statistics-cards \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(print, /print-color-adjust: exact;/);
 });
 
 test("v3.0.0 modules: showModule shows one module, marks one link, writes the hash, scrolls up and focuses its title", () => {
@@ -6722,7 +6099,7 @@ test("v3.0.0 modules: showModule shows one module, marks one link, writes the ha
 });
 
 test("v3.0.0 modules: an import shows the overview, scrolls up and focuses its title; a reset goes back quietly", () => {
-  const scope = createChartContext();
+  const scope = createScriptContext();
   const record = withModuleNavigation(scope);
   scope.evaluate('showModule("exportSection")');
   record.clear();
@@ -6731,7 +6108,7 @@ test("v3.0.0 modules: an import shows the overview, scrolls up and focuses its t
   assert.deepEqual(record.current(), ["#overviewSection"]);
   assert.deepEqual(record.focused, ["overviewSection"]);
   assert.deepEqual(record.scrolls, [[{ top: 0, behavior: "instant" }]]);
-  scope.evaluate('showModule("chartsSection")');
+  scope.evaluate('showModule("statisticsSection")');
   record.clear();
   scope.evaluate("resetAnalysisState()");
   assert.deepEqual(record.shown(), ["overviewSection"]);
@@ -6798,48 +6175,33 @@ test("v3.0.0 shell: the sidebar's static parts, and one 换一个文件 inside i
   assert.equal((html.match(/class="nav-new-analysis /g) || []).length, 2);
 });
 
-test("v3.0.0 shell: the analysis range sits by four module titles; only the overview's carries the ids", () => {
+test("v3.0.0 shell: the analysis range is on the first screen and the statistics only (v4.2.0 ③)", () => {
   const html = indexHtmlSource();
   const heading = (id) => {
     const section = html.slice(html.indexOf(`<section id="${id}"`));
     return section.slice(0, section.indexOf("</h2>") + 600);
   };
   assert.match(heading("overviewSection"), /<p id="globalFilterStatus" class="filter-scope" aria-live="polite">当前分析范围：<span id="globalFilterSummary">尚未加载数据<\/span><\/p>/);
-  ["statisticsSection", "chartsSection"].forEach((id) => {
-    assert.match(heading(id), /<p class="filter-scope">当前分析范围：<span class="filter-scope-text">尚未加载数据<\/span><\/p>/, id);
-  });
+  assert.match(heading("statisticsSection"), /<p class="filter-scope">按数据表里现在的样子算，<span id="statisticsScope">尚未加载数据<\/span><\/p>/);
   ["qualitySection", "exportSection"].forEach((id) => assert.doesNotMatch(heading(id), /当前分析范围：/, id));
   assert.doesNotMatch(html, /清除筛选/);
 });
 
-// The two range sentences without ids: the fake page's querySelectorAll returns [], so this
-// gives it two of each.
-function withFilterScopes(scope) {
-  const make = () => Array.from({ length: 2 }, () => {
-    const classes = new Set(["hidden"]);
-    return { textContent: "", classList: { toggle(name, force) { if (force) classes.add(name); else classes.delete(name); return classes.has(name); }, contains: (name) => classes.has(name) } };
-  });
-  const parts = { ".filter-scope": make(), ".filter-scope-text": make() };
-  const document = scope.context.document;
-  const originalQuery = document.querySelectorAll;
-  document.querySelectorAll = (selector) => parts[selector] || originalQuery.call(document, selector);
-  return parts;
-}
-
-test("v3.0.0 shell: the range sentences follow #globalFilterSummary", async () => {
+test("v3.0.0 shell: the statistics' range follows #globalFilterSummary; with no row left out it is the number of rows", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
-  const parts = withFilterScopes(orders);
+  const scopeText = () => orders.elements.get("statisticsScope").textContent;
+  assert.equal(scopeText(), "42 行");
   const summary = () => orders.elements.get("globalFilterSummary").textContent;
   orders.evaluate('setRowExclusion("suspectedTotal", true)');
   assert.equal(summary(), "41 行（另有 1 行不计入分析）");
-  assert.deepEqual(parts[".filter-scope-text"].map((part) => part.textContent), [summary(), summary()]);
+  assert.equal(scopeText(), summary());
   orders.evaluate('setRowExclusion("suspectedTotal", false)');
   assert.equal(summary(), "全部 42 行");
-  assert.deepEqual(parts[".filter-scope-text"].map((part) => part.textContent), ["全部 42 行", "全部 42 行"]);
+  assert.equal(scopeText(), "42 行");
 });
 
 // v3.4.0 commit 7: the last column is the aria-labels of the checkup dots (H), [] without any.
-const sidebarItems = (scope) => [...scope.elements.get("sidebarFieldList").innerHTML.matchAll(/<li class="([^"]*)" title="([^"]*)"><(?:span class="sidebar-type"|button type="button" class="sidebar-type"[^>]*)>([^<]*)<\/(?:span|button)><span class="sidebar-field-name">([^<]*)<\/span>(?:<span class="sidebar-unit">([^<]*)<\/span>)?(?:<span class="sidebar-dots">((?:<span class="sidebar-dot" data-kind="[^"]+" role="img" title="[^"]*" aria-label="[^"]*"><\/span>)+)<\/span>)?<\/li>/g)]
+const sidebarItems = (scope) => [...scope.elements.get("sidebarFieldList").innerHTML.matchAll(/<li class="([^"]*)" title="([^"]*)"><(?:span class="sidebar-type"|button type="button" class="sidebar-type"[^>]*)>([^<]*)<\/(?:span|button)><button type="button" class="sidebar-field-name" data-name-column="\d+">([^<]*)<\/button>(?:<span class="sidebar-unit">([^<]*)<\/span>)?(?:<span class="sidebar-dots">((?:<span class="sidebar-dot" data-kind="[^"]+" role="img" title="[^"]*" aria-label="[^"]*"><\/span>)+)<\/span>)?<\/li>/g)]
   .map((match) => [match[1], match[2], match[3], match[4], match[5] || "", [...(match[6] || "").matchAll(/aria-label="([^"]*)"/g)].map((dot) => dot[1])]);
 
 test("v3.0.0 shell: the sidebar lists the file, its size and every field with its applied type, and the state rows", async () => {
@@ -6890,7 +6252,7 @@ test("v3.4.0 sidebar dots: one per kind in its fields, in the cards' order; dupl
   assert.deepEqual(sidebarDots(messy), {
     订单号: ["整行重复"], 日期: ["认不出的数字或日期", "日期写法混用"], 门店: ["同一个值，写法不一样"], 金额: ["认不出的数字或日期", "像是空值的写法"]
   });
-  assert.match(messy.elements.get("sidebarFieldList").innerHTML, /<span class="sidebar-field-name">日期<\/span><span class="sidebar-dots"><span class="sidebar-dot" data-kind="conversion" role="img" title="认不出的数字或日期" aria-label="认不出的数字或日期"><\/span><span class="sidebar-dot" data-kind="dateStyle" role="img" title="日期写法混用" aria-label="日期写法混用"><\/span><\/span><\/li>/);
+  assert.match(messy.elements.get("sidebarFieldList").innerHTML, /<button type="button" class="sidebar-field-name" data-name-column="1">日期<\/button><span class="sidebar-dots"><span class="sidebar-dot" data-kind="conversion" role="img" title="认不出的数字或日期" aria-label="认不出的数字或日期"><\/span><span class="sidebar-dot" data-kind="dateStyle" role="img" title="日期写法混用" aria-label="日期写法混用"><\/span><\/span><\/li>/);
   const english = await importCheckupFixture("messy-en.csv", "en");
   assert.deepEqual(sidebarDots(english), {
     "Order ID": ["Duplicate rows"], Date: ["Numbers or dates not recognized", "Mixed date formats"], Store: ["Same value, written differently"], Amount: ["Numbers or dates not recognized", "Values that may mean blank"]
@@ -7072,7 +6434,7 @@ test("v3.0.0 status note: N counts the notes that are there; a warning is one mo
   assert.equal(warned.elements.get("statusNote").classList.contains("is-collapsed"), true);
   assert.equal(warned.elements.get("statusNoteSummary").textContent, "warned.csv 已载入，有 1 条说明");
   // A plain success has no note: no summary, nothing to fold.
-  const plain = createChartContext();
+  const plain = createScriptContext();
   commitGuardRows(plain, ["城市"], Array.from({ length: 12 }, (_, index) => ({ 城市: index % 2 ? "上海" : "北京" })), "plain.csv");
   assert.equal(plain.elements.get("statusPanel").className, "status-panel success");
   assert.equal(plain.elements.get("statusNote").classList.contains("can-collapse"), false);
@@ -7082,8 +6444,8 @@ test("v3.0.0 status note: N counts the notes that are there; a warning is one mo
 test("v3.0.0 status note: showModule marks the current module on <body>, so the note shows only on the overview", () => {
   const scope = createScriptContext();
   const body = scope.context.document.body;
-  scope.evaluate('showModule("chartsSection")');
-  assert.equal(body.dataset.module, "chartsSection");
+  scope.evaluate('showModule("statisticsSection")');
+  assert.equal(body.dataset.module, "statisticsSection");
   scope.evaluate('showModule("overviewSection", { quiet: true })');
   assert.equal(body.dataset.module, "overviewSection");
 });
@@ -7199,7 +6561,7 @@ test("v3.0.0 upload page: an error shows between the title and the card; loading
 function withRenderCounts(scope) {
   scope.evaluate(`(() => {
     globalThis.__renderCalls = 0;
-    ["renderCheckup", "renderSidebar", "renderQuality", "renderNumericStats", "renderCategoryStats", "renderCharts", "renderChartInsights", "populateControls"].forEach((name) => {
+    ["renderCheckup", "renderSidebar", "renderQuality", "renderStatistics", "refreshStatistics", "redrawStatistics"].forEach((name) => {
       const original = globalThis[name];
       globalThis[name] = function (...args) { __renderCalls += 1; return original.apply(this, args); };
     });
@@ -7218,7 +6580,7 @@ test("v3.0.0 way back: 换一个文件 keeps the analysis, offers 回到「名�
   const panel = orders.elements.get("statusPanel");
   const imported = { className: panel.className, text: panel.textContent, summary: orders.elements.get("statusNoteSummary").textContent };
   assert.equal(imported.summary, "sample-orders.csv 已载入，有 2 条说明");
-  orders.evaluate('showModule("chartsSection")');
+  orders.evaluate('showModule("statisticsSection")');
   const renders = withRenderCounts(orders);
 
   orders.evaluate("showUploadPage()");
@@ -7236,8 +6598,8 @@ test("v3.0.0 way back: 换一个文件 keeps the analysis, offers 回到「名�
   assert.equal(body.classList.contains("has-results"), true);
   assert.equal(orders.elements.get("results").classList.contains("hidden"), false);
   assert.equal(entry.classList.contains("hidden"), true);
-  assert.deepEqual(record.shown(), ["chartsSection"]);
-  assert.deepEqual(record.focused, ["chartsSection"]);
+  assert.deepEqual(record.shown(), ["statisticsSection"]);
+  assert.deepEqual(record.focused, ["statisticsSection"]);
   assert.deepEqual({ className: panel.className, text: panel.textContent, summary: orders.elements.get("statusNoteSummary").textContent }, imported);
   assert.equal(orders.elements.get("statusNote").classList.contains("can-collapse"), true);
   assert.equal(renders(), 0);
@@ -7283,69 +6645,11 @@ test("v3.0.0 way back: 换一个文件 and the entry are bound in script.js", ()
   assert.equal((script.match(/dom\.returnToAnalysis\.addEventListener\("click", returnToAnalysis\)/g) || []).length, 1);
 });
 
-// 21 fields: 6 numeric (one named Price), 5 category, 5 date, 5 ID-like, 20 rows each.
-// v3.0.0 commit 6 (F3): empty states as text. drawEmptyChart(canvas, text) keeps its name and
-// arguments (basic:7002 and the commit-0 guard wrap it) but writes the sentence into a static
-// element over the chart instead of painting it on the canvas.
-const CHART_CANVAS_IDS = ["numericDistributionChart", "categoryTopChart", "dateTrendChart"];
-
-// The fake page's elements have no id of their own; the browser's do.
-function withChartCanvasIds(scope) {
-  const painted = [];
-  CHART_CANVAS_IDS.forEach((id) => {
-    const canvas = scope.context.document.getElementById(id);
-    canvas.id = id;
-    canvas.getContext = () => ({ clearRect() {}, save() {}, restore() {}, fillText(text) { painted.push([id, text]); } });
-  });
-  return painted;
-}
-const chartEmpty = (scope, id) => {
-  const element = scope.context.document.getElementById(`${id}Empty`);
-  return { text: element.textContent, hidden: element.classList.contains("hidden") };
-};
-
-test("v3.0.0 F3: every chart frame has a static, hidden empty-state line after its canvas", () => {
-  const html = indexHtmlSource();
-  CHART_CANVAS_IDS.forEach((id) => {
-    assert.match(html, new RegExp(`<div class="chart-frame"><canvas id="${id}" [^>]*></canvas><p id="${id}Empty" class="empty-state chart-empty hidden"></p></div>`), id);
-  });
-  const css = repoFile("style.css");
-  assert.match(css, /\n\.chart-empty \{[^}]*position: absolute;/);
-});
-
-test("v3.0.0 F3: drawEmptyChart writes its sentence as text, word for word, and paints nothing; the next real chart clears it", () => {
-  const scope = createChartContext();
-  const painted = withChartCanvasIds(scope);
-  commitGuardRows(scope, ["名称", "备注"], Array.from({ length: 20 }, (_, index) => ({ 名称: ["甲", "乙", "丙"][index % 3], 备注: index % 2 ? "x" : "y" })), "words.csv");
-  assert.deepEqual(chartEmpty(scope, "numericDistributionChart"), { text: "没有可用的数字列", hidden: false });
-  assert.deepEqual(chartEmpty(scope, "dateTrendChart"), { text: "没有可用的日期列", hidden: false });
-  assert.deepEqual(chartEmpty(scope, "categoryTopChart"), { text: "", hidden: true });
-  assert.deepEqual(painted, []);
-  // A file with numbers and dates: the charts are drawn and the sentences go.
-  commitGuardRows(scope, ["日期", "金额", "组"], Array.from({ length: 30 }, (_, index) => ({
-    日期: `2025-01-${String(index + 1).padStart(2, "0")}`, 金额: String(100 + index * 10), 组: index % 2 ? "A" : "B"
-  })), "numbers.csv");
-  scope.evaluate('dom.numericChartField.value = "金额"; renderCharts()');
-  assert.deepEqual(chartEmpty(scope, "numericDistributionChart"), { text: "", hidden: true });
-  assert.deepEqual(chartEmpty(scope, "dateTrendChart"), { text: "", hidden: true });
-  // Chart.js missing: the sentence goes into all three frames.
-  scope.context.Chart = scope.context.window.Chart = null;
-  scope.evaluate("renderCharts()");
-  ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
-    assert.deepEqual(chartEmpty(scope, id), { text: "图表组件加载失败，请刷新页面重试", hidden: false }, id);
-  });
-  // A reset clears all three.
-  scope.evaluate("resetAnalysisState()");
-  CHART_CANVAS_IDS.forEach((id) => assert.deepEqual(chartEmpty(scope, id), { text: "", hidden: true }, id));
-  assert.deepEqual(painted, []);
-});
-
 test("v3.0.0 F3: empty tables and lists get the shared empty-state look by a class on their container; the sentences stay as they were", () => {
-  const words = createChartContext();
+  const words = createScriptContext();
   commitGuardRows(words, ["名称", "备注"], Array.from({ length: 20 }, (_, index) => ({ 名称: ["甲", "乙", "丙"][index % 3], 备注: index % 2 ? "x" : "y" })), "words.csv");
   const has = (id, name) => words.elements.get(id).classList.contains(name);
   assert.equal(has("outlierTable", "is-empty-table"), true);
-  assert.equal(has("numericStatsTable", "is-empty-table"), true);
   assert.equal(has("idDuplicateDetails", "is-empty"), true);
   assert.equal(has("placeholderDetails", "is-empty"), true);
   assert.match(words.elements.get("outlierTable").innerHTML, /<td>未识别到数字列。<\/td>/);
@@ -7353,13 +6657,13 @@ test("v3.0.0 F3: empty tables and lists get the shared empty-state look by a cla
   // 订单ID is an ID by its name (two values repeat); 金额 has an N/A.
   commitGuardRows(words, ["日期", "金额", "订单ID", "组"], Array.from({ length: 20 }, (_, index) => ({ 日期: `2025-01-${String(index + 1).padStart(2, "0")}`, 金额: index === 3 ? "N/A" : String(index), 订单ID: `K${index % 18}`, 组: index % 2 ? "A" : "B" })), "data.csv");
   assert.deepEqual(JSON.parse(words.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["date", "numeric", "id", "category"]);
-  ["outlierTable", "numericStatsTable"].forEach((id) => assert.equal(has(id, "is-empty-table"), false, id));
+  assert.equal(has("outlierTable", "is-empty-table"), false);
   assert.equal(has("idDuplicateDetails", "is-empty"), false);
   assert.equal(has("placeholderDetails", "is-empty"), false);
   const css = repoFile("style.css");
   const shared = css.match(/\n(\.empty-state,[^{]*)\{/);
   assert.ok(shared, "one shared rule");
-  [".empty-note", ".id-duplicate-details.is-empty .id-duplicate-note", ".placeholder-details.is-empty .placeholder-note"]
+  [".id-duplicate-details.is-empty .id-duplicate-note", ".placeholder-details.is-empty .placeholder-note"]
     .forEach((selector) => assert.ok(shared[1].includes(selector), selector));
   assert.match(css, /\.is-empty-table td \{/);
 });
@@ -7413,13 +6717,16 @@ test("v3.0.0 quality: 展开 / 收起 opens the note before it and says so", () 
   scope.evaluate("toggleSectionNote(__otherEvent)");
 });
 
-test("v3.0.0 statistics: each frequency row has a bar as long as its share, and each card title a tooltip", async () => {
+test("v3.0.0 statistics: each value of a text card has a bar as long as its share and its whole text as a tooltip; so has the column's name", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
-  const html = orders.elements.get("categoryStats").innerHTML;
-  const rows = [...html.matchAll(/<span class="category-name" title="([^"]*)">[^<]*<\/span>\s*<span class="frequency-bar" aria-hidden="true"><span style="width: ([\d.]+)%"><\/span><\/span>\s*<strong>([^<]*)<\/strong>\s*<span>([^<]*)<\/span>/g)];
+  const html = statisticsCard(orders, "地区");
+  const rows = [...html.matchAll(/<li><span class="statistics-value" title="([^"]*)">([^<]*)<\/span><span class="statistics-share" aria-hidden="true"><span style="width: ([\d.]+)%"><\/span><\/span><strong>([^<]*)<\/strong><span>([^<]*)<\/span><\/li>/g)];
   assert.ok(rows.length > 0);
-  rows.forEach(([, , width, , percent]) => assert.equal(`${Number(width).toFixed(1)}%`, percent, width));
-  assert.match(html, /<h3 title="地区">地区<\/h3>/);
+  rows.forEach(([, title, name, width, , percent]) => {
+    assert.equal(title, name);
+    assert.equal(`${Number(width).toFixed(1)}%`, percent, width);
+  });
+  assert.match(html, /<h3 id="statisticsColumn2" title="地区">地区<\/h3>/);
 });
 
 test("v3.0.0 export: each option shows its own row count after its title; the separate count row is gone", () => {
@@ -7435,7 +6742,7 @@ test("v3.0.0 export: each option shows its own row count after its title; the se
   assert.doesNotMatch(html, /数据导出记录统计/);
 });
 
-test("v3.0.0 dirty data: a truncated table cell shows its full text on hover; chart titles carry their text as a tooltip", async () => {
+test("v3.0.0 dirty data: a truncated table cell shows its full text on hover", () => {
   const scope = createScriptContext();
   const cell = (scrollWidth, text) => ({ tagName: "TD", textContent: text, scrollWidth, clientWidth: 100, title: "" });
   const long = cell(300, "很长的一格内容");
@@ -7445,15 +6752,6 @@ test("v3.0.0 dirty data: a truncated table cell shows its full text on hover; ch
   assert.equal(long.title, "很长的一格内容");
   assert.equal(short.title, "");
   assert.equal((repoFile("script.js").match(/dom\.results\.addEventListener\("mouseover", showTruncatedCellTitle\)/g) || []).length, 1);
-
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
-  withCapturableCharts(orders);
-  orders.evaluate('dom.numericChartField.value = "数量"; renderCharts()');
-  ["numericChartTitle", "categoryChartTitle", "dateChartTitle"].forEach((id) => {
-    const element = orders.elements.get(id);
-    assert.ok(element.textContent.length > 0, id);
-    assert.equal(element.title, element.textContent, id);
-  });
 });
 
 test("v3.0.0 dirty data and phones: table cells are capped and cut; the upload sample rows wrap their reason below on phones", () => {
@@ -7471,9 +6769,10 @@ test("v3.0.0 dirty data and phones: table cells are capped and cut; the upload s
   assert.match(phone, /\.sample-preview-table td\.sample-fix \{\s*grid-column: 4 \/ -1;/);
   // Where ten columns do not fit, the three extra ones go, never the last two.
   assert.match(css, /@media \(max-width: 1140px\) \{\s*\.sample-preview-table \{\s*min-width: 0;\s*\}\s*\.sample-preview-table \.col-extra \{\s*display: none;/);
-  // The quality page's two tables stack (only there: the charts stay side by side).
+  // The quality page's two tables stack (only there).
   assert.match(css, /#qualitySection \.two-column \{\s*grid-template-columns: 1fr;/);
-  assert.match(css, /\n\.chart-grid \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  // The statistics' cards: three a row, fewer where one would be narrower than 300 px.
+  assert.match(css, /\n\.statistics-cards \{[^}]*grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, max\(300px, \(100% - 28px\) \/ 3\)\), 1fr\)\);/);
 });
 
 // v3.0.0 commit 7b: the look (section 二·7, 二·11). Styles only: these read style.css.
@@ -7520,10 +6819,10 @@ test("v3.0.0 look: modules sit on the grey page; their content blocks are white 
   assert.match(block, /background: transparent;/);
   assert.doesNotMatch(block, /box-shadow/);
   // The content blocks inside it are the cards.
-  const cards = css.match(/\n(\.table-wrap,\s*\.frequency-card,[^{]*)\{([^}]*)\}/);
+  const cards = css.match(/\n(\.table-wrap,\s*\.statistics-card,[^{]*)\{([^}]*)\}/);
   assert.ok(cards, "one card rule");
   const cardSelectors = cards[1].split(",").map((part) => part.trim());
-  assert.deepEqual(cardSelectors, [".table-wrap", ".frequency-card", ".data-export-options", ".chart-card"]);
+  assert.deepEqual(cardSelectors, [".table-wrap", ".statistics-card", ".data-export-options"]);
   assert.match(cards[2], /border: 1px solid var\(--card-border\);/);
   assert.match(cards[2], /border-radius: var\(--radius-card\);/);
   assert.match(cards[2], /background: #fff;/);
@@ -7619,36 +6918,6 @@ test("v3.0.0 look: the 空值检查 box shows about ten fields without scrolling
   assert.match(print, /\.table-wrap\.compact \{\s*max-height: none !important;/);
 });
 
-test("v3.0.0 look: charts take the new blue and the page's font", () => {
-  const scope = createChartContext();
-  const theme = JSON.parse(scope.evaluate("JSON.stringify(CHART_THEME)"));
-  assert.deepEqual(Object.keys(theme), ["primary", "primaryFill", "secondary", "secondaryFill", "warning", "text", "grid"]);
-  assert.equal(theme.primary, "#0068e0");
-  assert.equal(theme.text, "#636366");
-  // The second series is a lighter blue that still has 3:1 against the white card.
-  const luminance = (hex) => {
-    const [r, g, b] = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255)
-      .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  assert.match(theme.secondary, /^#[0-9a-f]{6}$/);
-  const [red, green, blue] = [1, 3, 5].map((index) => parseInt(theme.secondary.slice(index, index + 2), 16));
-  assert.ok(blue > red && blue > green, theme.secondary);
-  assert.ok(luminance(theme.secondary) > luminance(theme.primary), "lighter than the primary");
-  assert.ok(1.05 / (luminance(theme.secondary) + 0.05) >= 3, "3:1 on white");
-  assert.equal(theme.secondaryFill, `rgba(${red}, ${green}, ${blue}, 0.14)`);
-  // The insight under a chart: a light grey box, no side line.
-  const insight = cssRule(repoFile("style.css"), ".chart-insight");
-  assert.doesNotMatch(insight, /border-left/);
-  assert.match(insight, /background: #f6f6f9;/);
-  assert.match(insight, /border-radius: 10px;/);
-  assert.match(insight, /color: var\(--text-secondary\);/);
-  const script = repoFile("script.js");
-  const family = script.match(/Chart\.defaults\.font\.family = '([^']+)';/)[1];
-  assert.equal(family, cssRule(repoFile("style.css"), "body").match(/font-family: ([^;]+);/)[1]);
-  assert.match(script, /Chart\.defaults\.font\.size = 12;/);
-});
-
 // v3.0.0 look, second pass (impl-v3.0.0-look2): fewer template touches. Items 1–7 of that file.
 test("v3.0.0 look2: the top bar has only the icon and the wordmark (no subtitle, no privacy badge); the footer only the GitHub link", () => {
   const html = indexHtmlSource();
@@ -7710,7 +6979,7 @@ test("v3.0.0 look2: module titles are 17 px without a rule; the quality page car
   assert.doesNotMatch(html, /系统已自动推断字段类型|本模块始终基于导入的原始数据计算|分类、数值和日期条件可以同时应用/);
   assert.equal((html.match(/class="section-aside"/g) || []).length, 1);
   assert.doesNotMatch(html, /不受筛选影响/);
-  assert.equal((html.match(/<p class="filter-scope">当前分析范围：/g) || []).length, 2);
+  assert.equal((html.match(/class="filter-scope"/g) || []).length, 2);
 });
 
 test("v3.0.0 look2: the quality page is cards: three of their own, and one holding the seven note subsections", () => {
@@ -7740,7 +7009,7 @@ test("v3.0.0 look2: the quality page is cards: three of their own, and one holdi
   assert.match(cssRule(css, ".quality-notes > .module-subsection"), /border-top: 0;/);
 });
 
-test("v3.0.0 look2: number columns of the three quality and statistics tables carry the num class; the report has none", async () => {
+test("v3.0.0 look2: number columns of the two quality tables carry the num class; the report has none", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const classesOf = (tableHtml) => [...tableHtml.matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
     .map((row) => [...row[1].matchAll(/<t[hd](?: class="([^"]*)")?>/g)].map((cell) => (cell[1] || "").split(" ").includes("num")));
@@ -7751,51 +7020,11 @@ test("v3.0.0 look2: number columns of the three quality and statistics tables ca
   };
   expectRows("qualityTable", [false, false, true, true, true, false, false]);
   expectRows("outlierTable", [false, true, true, true, false, false]);
-  expectRows("numericStatsTable", [false, true, true, true, true, true, true, true]);
   // The warning colour still sits on the same cell.
   assert.match(orders.elements.get("qualityTable").innerHTML, /<td class="num cell-warning">/);
   assert.match(repoFile("style.css"), /\nth\.num,\r?\ntd\.num \{[^}]*text-align: right;/);
   const report = orders.evaluate("buildHtmlReport(buildReportData(new Date(2026, 0, 1)))");
   assert.doesNotMatch(report, /class="num/);
-});
-
-test("v3.0.0 look2: trend lines are straight with white points; every chart has at most 5 y ticks", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
-  const charts = withFakeCharts(orders);
-  orders.evaluate(`
-    dom.numericChartField.value = "金额";
-    renderCharts();
-  `);
-  const lines = charts.filter((config) => config.type === "line");
-  assert.equal(lines.length, 1);
-  for (const config of lines) {
-    const dataset = config.data.datasets[0];
-    assert.equal(dataset.tension, 0);
-    assert.equal(dataset.fill, false);
-    assert.equal(dataset.borderWidth, 2.5);
-    assert.equal(dataset.pointRadius, 4);
-    assert.equal(dataset.pointBackgroundColor, "#ffffff");
-    assert.equal(dataset.pointBorderColor, dataset.borderColor);
-  }
-  assert.equal(charts.length, 3);
-  charts.forEach((config) => assert.equal(config.options.scales.y.ticks.maxTicksLimit, 5));
-  assert.equal(orders.evaluate('chartOptions("记录数").scales.y.ticks.maxTicksLimit'), 5);
-  // CHART_THEME keeps its seven keys.
-  assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(Object.keys(CHART_THEME))")), ["primary", "primaryFill", "secondary", "secondaryFill", "warning", "text", "grid"]);
-});
-
-test("v3.0.0 look2: x-axis labels keep a visible gap (autoSkipPadding 16) on every chart", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
-  const charts = withFakeCharts(orders);
-  orders.evaluate(`
-    dom.numericChartField.value = "金额";
-    renderCharts();
-  `);
-  assert.equal(charts.length, 3);
-  charts.forEach((config) => {
-    assert.equal(config.options.scales.x.ticks.autoSkip, true);
-    assert.equal(config.options.scales.x.ticks.autoSkipPadding, 16);
-  });
 });
 
 test("v3.0.0 look2: subheadings inside modules are 15 px, weight 600 (the export headings no longer look like module titles; v3.4.0: but the checkup's 17 px)", () => {
@@ -7811,7 +7040,7 @@ test("v3.0.0 look2: subheadings inside modules are 15 px, weight 600 (the export
   assert.match(checkup[0][1], /font-weight: 600;/);
   const rules = found.filter(([selector]) => selector !== ".checkup-caption h3");
   const selectors = rules.map(([selector]) => selector);
-  assert.deepEqual(selectors, [".subsection-title", ".frequency-card h3", ".chart-header h3", ".data-export-option h3"]);
+  assert.deepEqual(selectors, [".subsection-title", ".statistics-head h3", ".data-export-option h3"]);
   rules.forEach(([selector, body]) => {
     assert.match(body, /font-size: 15px;/, selector);
     assert.match(body, /font-weight: 600;/, selector);
@@ -7915,7 +7144,7 @@ test("v3.1.0 empty values: a numeric field says the counts, that no row went and
 test("v3.1.0 empty values: a date field says the trend by date stays, not the average", async () => {
   const dates = await importStage3Fixture("订单表.csv");
   dates.evaluate('confirmPlaceholder("下单日期", "—")');
-  assert.equal(placeholderMessage(dates), "已把「下单日期」的 1 个「—」按空值处理：空值 0 → 1，认不出 1 → 0。只是把这 1 格当作空，这一行没有删，其他字段照常参与分析，所以行数还是 30。按日期的趋势不变，因为「—」本来就没有算进去。");
+  assert.equal(placeholderMessage(dates), "已把「下单日期」的 1 个「—」按空值处理：空值 0 → 1，认不出 1 → 0。只是把这 1 格当作空，这一行没有删，其他字段照常参与分析，所以行数还是 30。日期的统计不变，因为「—」本来就没有算进去。");
   assert.doesNotMatch(placeholderMessage(dates), /平均值/);
 });
 
@@ -8022,8 +7251,8 @@ test("v3.1.0 counted rows: every exit counts 40 rows after both kinds are left o
       quantity: state.numericStats.find((item) => item.field === "数量").count,
       amount: state.numericStats.find((item) => item.field === "金额").count,
       region: state.categoryStats.find((item) => item.field === "地区").total,
-      histogram: getNumericValues("数量").length,
-      trend: buildDateTrend("下单日期", "").values.reduce((sum, value) => sum + value, 0),
+      histogram: readNumberColumn("数量").values.length,
+      dates: readDateColumn("下单日期").count,
       report: buildReportData(new Date(2026, 10, 15)).dataScale,
       quality: getQualityNumericStats().find((item) => item.field === "数量").count,
       // v3.4.1: the quality page counts the rows in analysis; the whole file's statistics stay for finding.
@@ -8031,7 +7260,7 @@ test("v3.1.0 counted rows: every exit counts 40 rows after both kinds are left o
     };
   })())`));
   const expected = {
-    included: 40, quantity: 40, amount: 39, region: 40, histogram: 40, trend: 40,
+    included: 40, quantity: 40, amount: 39, region: 40, histogram: 40, dates: 40,
     report: { rows: 40, originalRows: 42, excludedRows: 2, fields: 9, activeFields: 9, numericFields: 2, categoryFields: 5, dateFields: 1, idFields: 1, ignoredFields: 0 },
     quality: 40, whole: 42
   };
@@ -8041,23 +7270,25 @@ test("v3.1.0 counted rows: every exit counts 40 rows after both kinds are left o
   assert.deepEqual(exits(), expected);
 });
 
-test("v3.1.0 counted rows: no analysis output shows the total row's 123440, before or after a rebuild", async () => {
+test("v3.1.0 counted rows: no analysis output shows the total row's 123440, before or after a rebuild; only the sum of the other rows is that number", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  const chartConfigs = withFakeCharts(orders);
   orders.evaluate('setRowExclusion("suspectedTotal", true)');
-  const outputs = () => orders.evaluate(`(() => {
-    dom.numericChartField.value = "金额"; dom.categoryChartField.value = "地区"; dom.dateChartField.value = "下单日期";
-    renderCharts(); renderChartInsights(); renderNumericStats(); renderCategoryStats();
-    const report = buildReportData(new Date(2026, 10, 15));
-    return [dom.numericStatsTable.innerHTML, dom.categoryStats.innerHTML,
-      state.chartInsights.category, state.chartInsights.trend, JSON.stringify(report.numericStats),
-      JSON.stringify(report.categoryStats), JSON.stringify(report.dateTrends),
+  const outputs = () => {
+    const report = JSON.parse(orders.evaluate("JSON.stringify(buildReportData(new Date(2026, 10, 15)))"));
+    // v4.2.0 ③: the sum of the other rows is the total row's number: looked at here, once on the card and once in
+    // the report, and nowhere else.
+    const cards = openStatistics(orders);
+    const sum = '<p class="statistics-big"><span>合计</span> <strong>123,440</strong></p>';
+    assert.equal(cards.split(sum).length, 2);
+    const amount = report.numericStats.find((item) => item.field.startsWith("金额"));
+    assert.equal(amount.sum, "123,440");
+    amount.sum = "";
+    return [cards.replace(sum, ""), JSON.stringify([report.numericStats, report.categoryStats, report.dateColumns, report.totalsCounted]),
       // v3.4.1: the quality page leaves the total out too.
-      dom.qualitySummary.innerHTML, dom.qualityTable.innerHTML, dom.outlierTable.innerHTML].join("\\n");
-  })()`) + JSON.stringify(chartConfigs.map((config) => config.data));
+      orders.evaluate('[dom.qualitySummary.innerHTML, dom.qualityTable.innerHTML, dom.outlierTable.innerHTML].join("\\n")')].join("\n");
+  };
   const before = outputs();
   for (const value of SAMPLE_TOTAL_VALUES) assert.ok(!before.includes(value), value);
-  assert.ok(chartConfigs.length >= 3, "charts were drawn");
   assert.ok(before.includes("7,200"), "the largest counted amount is there");
   rebuildKeepingTypes(orders);
   const after = outputs();
@@ -8355,54 +7586,40 @@ test("v3.1.0 status bar: the totals sentence offers to leave them out and never 
   assert.ok(textOf(region, "statusPanel").endsWith("发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“数据质量”里设为不计入分析。"));
 });
 
-test("v3.1.0 empty states: without a filter they no longer say 当前筛选", () => {
-  const scope = createScriptContext();
-  withFakeCharts(scope);
-  const emptyTexts = collectEmptyChartTexts(scope);
-  const rows = [...Array.from({ length: 6 }, (_, i) => ({ 名称: `商品${i + 1}`, 金额: String((i + 1) * 10), 备注: "" })), { 名称: "合计", 金额: "210", 备注: "手工合计" }];
-  commitRows(scope, ["名称", "金额", "备注"], rows, "only-total-note.csv");
-  scope.evaluate('setRowExclusion("suspectedTotal", true)');
-  emptyTexts();
-  scope.evaluate('dom.categoryChartField.value = "备注"; renderCategoryTopChart()');
-  assert.ok(scope.elements.get("categoryStats").innerHTML.includes("当前分析的行里没有非空类别值。"));
-  assert.deepEqual(emptyTexts(), [["categoryTopChart", "当前分析的行里没有可统计的分类值"]]);
-  assert.doesNotMatch(scope.elements.get("categoryStats").innerHTML, /当前筛选/);
-});
-
-const CONTAINS_NOTE_IDS = ["statisticsContainsNote", "chartsContainsNote"];
+const CONTAINS_NOTE_IDS = ["statisticsContainsNote"];
 const containsNotes = (scope) => CONTAINS_NOTE_IDS.map((id) => (isHidden(scope, id) ? null : htmlText(scope, id)));
-const containsTarget = (scope) => (scope.elements.get("statisticsContainsNote").innerHTML.match(/data-quality-target="(\w+)" aria-label="([^"]*)"/) || []).slice(1);
+const containsTarget = (scope) => (scope.elements.get("statisticsContainsNote").innerHTML.match(/data-checkup-target="(\w+)"/) || [])[1];
 
-test("v3.1.0 modules: statistics and charts say what the rows in analysis still contain", async () => {
+test("v3.1.0 modules: the statistics say what the rows in analysis still contain", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  const both = "这些结果包含 1 行疑似合计行、1 行重复的行。 去数据质量处理";
-  assert.deepEqual(containsNotes(orders), [both, both]);
-  assert.deepEqual(containsTarget(orders), ["suspectedTotal", "去数据质量处理疑似合计行和重复的行"]);
+  const both = "这些数里算进了 1 行像是合计的行、1 行重复的行。 去体检结果处理";
+  assert.deepEqual(containsNotes(orders), [both]);
+  assert.equal(containsTarget(orders), "suspectedTotal");
   // The import built no list of repeated rows for it: state.duplicateRows says how many.
   assert.equal(orders.evaluate("state.repeatedRowSource === state.rows"), false);
 
-  const repeated = "这些结果包含 1 行重复的行。 去数据质量处理";
+  const repeated = "这些数里算进了 1 行重复的行。 去体检结果处理";
 
   // Rows left out are no longer contained; both kinds out, no note.
   orders.evaluate('setRowExclusion("suspectedTotal", true)');
-  assert.deepEqual(containsNotes(orders), [repeated, repeated]);
-  assert.deepEqual(containsTarget(orders), ["duplicateRows", "去数据质量处理重复的行"]);
+  assert.deepEqual(containsNotes(orders), [repeated]);
+  assert.equal(containsTarget(orders), "duplicateRows");
   orders.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(containsNotes(orders), [null, null]);
+  assert.deepEqual(containsNotes(orders), [null]);
   assert.equal(orders.elements.get("statisticsContainsNote").innerHTML, "");
   orders.evaluate('setRowExclusion("suspectedTotal", false)');
-  const total = "这些结果包含 1 行疑似合计行。 去数据质量处理";
-  assert.deepEqual(containsNotes(orders), [total, total]);
-  assert.deepEqual(containsTarget(orders), ["suspectedTotal", "去数据质量处理疑似合计行"]);
+  const total = "这些数里算进了 1 行像是合计的行。 去体检结果处理";
+  assert.deepEqual(containsNotes(orders), [total]);
+  assert.equal(containsTarget(orders), "suspectedTotal");
 
   // Without a clean ID column the repeated rows are not named (they may be different records).
   const noId = await clickSampleButton(sampleOrdersFetchedText());
   noId.evaluate('changeFieldType("订单编号", "category")');
-  assert.deepEqual(containsNotes(noId), [total, total]);
+  assert.deepEqual(containsNotes(noId), [total]);
   noId.evaluate("resetAnalysisState()");
-  assert.deepEqual(containsNotes(noId), [null, null]);
+  assert.deepEqual(containsNotes(noId), [null]);
   assert.equal(formatAnalysisContainsNoteOf(noId, 0, 0), "");
-  assert.equal(formatAnalysisContainsNoteOf(noId, 1234, 5678), "这些结果包含 1,234 行疑似合计行、5,678 行重复的行。");
+  assert.equal(formatAnalysisContainsNoteOf(noId, 1234, 5678), "这些数里算进了 1,234 行像是合计的行、5,678 行重复的行。");
 });
 
 test("v3.1.0 modules: the repeated-row list is built once per import, however often rows are left out", async () => {
@@ -8434,9 +7651,9 @@ test("v3.1.0 modules: the repeated-row list is built once per import, however of
   orders.evaluate("globalThis.__rowKeys = 0");
   orders.evaluate('setRowExclusion("duplicateRows", true)');
   assert.equal(calls(), 2);
-  assert.deepEqual(containsNotes(orders), [null, null]);
+  assert.deepEqual(containsNotes(orders), [null]);
   orders.evaluate('setRowExclusion("duplicateRows", false)');
-  assert.deepEqual(containsNotes(orders), Array(2).fill("这些结果包含 1 行重复的行。 去数据质量处理"));
+  assert.deepEqual(containsNotes(orders), ["这些数里算进了 1 行重复的行。 去体检结果处理"]);
   orders.evaluate('setRowExclusion("duplicateRows", true)');
   assert.equal(calls(), 2);
   assert.equal(rowKeys(), 0);
@@ -8446,41 +7663,39 @@ function formatAnalysisContainsNoteOf(scope, totals, duplicates) {
   return scope.evaluate(`formatAnalysisContainsNote(${totals}, ${duplicates})`);
 }
 
-test("v3.1.0 modules: 去数据质量处理 opens the quality module at the subsection and focuses it", async () => {
+test("v3.1.0 modules: 去体检结果处理 opens the first screen at the card, lit up, and focuses its action (v4.2.0 ③; it was 去数据质量处理)", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const calls = [];
-  const record = (id, name) => { orders.elements.get(id)[name] = (options) => calls.push(`${id}.${name}${options ? ` ${JSON.stringify(options)}` : ""}`); };
-  record("suspectedTotalSection", "scrollIntoView");
-  record("suspectedTotalTitle", "focus");
-  record("duplicateExclusion", "scrollIntoView");
-  const duplicateButton = { focus: (options) => calls.push(`duplicate button.focus ${JSON.stringify(options)}`) };
-  orders.elements.get("duplicateExclusionAction").querySelector = (selector) => (selector === "button[data-exclusion-kind]" ? duplicateButton : null);
-  const click = (target) => orders.evaluate(`showModule("statisticsSection"); handleAnalysisNoteClick({ target: { closest: () => ({ dataset: { qualityTarget: "${target}" } }) } })`);
-
-  click("suspectedTotal");
-  assert.equal(orders.evaluate("document.body.dataset.module"), "qualitySection");
-  assert.deepEqual(calls, ['suspectedTotalSection.scrollIntoView {"block":"start"}', 'suspectedTotalTitle.focus {"preventScroll":true}']);
-  calls.length = 0;
-  click("duplicateRows");
-  assert.equal(orders.evaluate("document.body.dataset.module"), "qualitySection");
-  assert.deepEqual(calls, ['duplicateExclusion.scrollIntoView {"block":"start"}', 'duplicate button.focus {"preventScroll":true}']);
+  for (const kind of ["suspectedTotal", "duplicateRows"]) {
+    const card = orders.context.document.getElementById(`checkupCard-${kind}`);
+    card.scrollIntoView = (options) => calls.push(`${kind}.scrollIntoView ${JSON.stringify(options)}`);
+    card.querySelector = (selector) => (selector === "button[data-checkup-action]:not(.checkup-sample-line)" ? { focus: (options) => calls.push(`${kind} action.focus ${JSON.stringify(options)}`) } : null);
+  }
+  orders.evaluate("flashCheckupCard = (card) => { globalThis.__flashed = card; }");
+  const click = (target) => orders.evaluate(`showModule("statisticsSection"); handleStatisticsClick({ target: { closest: () => ({ dataset: { checkupTarget: "${target}" } }) } })`);
+  for (const kind of ["suspectedTotal", "duplicateRows"]) {
+    calls.length = 0;
+    click(kind);
+    assert.equal(orders.evaluate("document.body.dataset.module"), "overviewSection");
+    assert.deepEqual(calls, [`${kind}.scrollIntoView {"block":"start"}`, `${kind} action.focus {"preventScroll":true}`]);
+    assert.equal(orders.evaluate(`__flashed === document.getElementById("checkupCard-${kind}")`), true);
+  }
+  // The cards do have those ids and actions.
+  const cards = orders.elements.get("checkupCards").innerHTML;
+  for (const kind of ["suspectedTotal", "duplicateRows"]) assert.match(cards.slice(cards.indexOf(`id="checkupCard-${kind}"`)), /^id="[^>]*>[\s\S]*?<button[^>]*data-checkup-action/, kind);
   // A click beside the button does nothing.
   calls.length = 0;
-  orders.evaluate('showModule("chartsSection"); handleAnalysisNoteClick({ target: { closest: () => null } })');
-  assert.equal(orders.evaluate("document.body.dataset.module"), "chartsSection");
+  orders.evaluate('showModule("statisticsSection"); handleStatisticsClick({ target: { closest: () => null } })');
+  assert.equal(orders.evaluate("document.body.dataset.module"), "statisticsSection");
   assert.deepEqual(calls, []);
 
+  // v3.2.0 commit 10: a bar of its own right under the heading, before the cards.
   const html = indexHtmlSource();
-  assert.match(html, /<h3 id="suspectedTotalTitle" class="subsection-title" tabindex="-1">疑似合计 \/ 小计行<\/h3>/);
-  for (const [section, id] of [["statisticsSection", "statisticsContainsNote"], ["chartsSection", "chartsContainsNote"]]) {
-    const start = html.indexOf(`<section id="${section}"`);
-    const heading = html.slice(html.indexOf('<div class="section-heading">', start), html.indexOf(`id="${id}"`, start));
-    // v3.2.0 commit 10: a bar of its own right under the heading (the range sentence is the
-    // heading's last child), before the module's first content.
-    assert.match(heading, /<\/h2>\s*<\/div>\s*<p class="filter-scope">当前分析范围：[^\n]*<\/p>\s*<\/div>\s*<p $/, section);
-    assert.match(html.slice(html.indexOf(`id="${id}"`)), /^id="[^"]+" class="analysis-contains-note hidden"><\/p>\s*<(div|p) class=/, section);
-  }
-  assert.match(repoFile("script.js"), /\[dom\.statisticsContainsNote, dom\.chartsContainsNote\]\.forEach\(\(note\) => note\.addEventListener\("click", handleAnalysisNoteClick\)\)/);
+  const start = html.indexOf('<section id="statisticsSection"');
+  const heading = html.slice(html.indexOf('<div class="section-heading', start), html.indexOf('id="statisticsContainsNote"', start));
+  assert.match(heading, /<\/h2>\s*<p class="filter-scope">[^\n]*<\/p>\s*<\/div>\s*<p $/);
+  assert.match(html.slice(html.indexOf('id="statisticsContainsNote"')), /^id="[^"]+" class="analysis-contains-note hidden"><\/p>\s*<(div|p) /);
+  assert.match(repoFile("script.js"), /dom\.statisticsSection\.addEventListener\("click", handleStatisticsClick\);/);
 });
 
 test("v3.1.0 quality page: a total whose columns match different ranges is not one that only equals the row above", () => {
@@ -8572,7 +7787,7 @@ test("v3.1.0 report: nothing left out, or an old snapshot, prints none of it", a
   put(excluded.context, "__oldReport", report);
   const normalized = JSON.parse(excluded.evaluate("JSON.stringify(normalizeReportSnapshot(__oldReport))"));
   assert.deepEqual([normalized.dataScale.excludedRows, normalized.exclusions, normalized.quality.excludedScope, normalized.quality.suspectedTotalsExcluded, normalized.quality.suspectedTotalExtras], [0, null, null, 0, null]);
-  const html = excluded.evaluate("buildHtmlReport(__oldReport, [])");
+  const html = excluded.evaluate("buildHtmlReport(__oldReport)");
   for (const text of [html]) {
     assert.ok(!text.includes("不计入分析"));
     assert.ok(!text.includes("质量页检查的是"));
@@ -8596,7 +7811,7 @@ test("v3.1.0 report: line numbers up to 20, then 等; none when a row has no lin
   scope.evaluate('setRowExclusion("suspectedTotal", true)');
   const report = JSON.parse(scope.evaluate("JSON.stringify(buildReportData())"));
   assert.deepEqual(report.exclusions, { suspectedTotal: { count: 2, lines: null }, duplicateRows: { count: 0, lines: [] }, overlap: null });
-  assert.ok(scope.evaluate("buildHtmlReport(buildReportData(), [])").includes("<p>不计入分析：疑似合计行 2 行。</p>"));
+  assert.ok(scope.evaluate("buildHtmlReport(buildReportData())").includes("<p>不计入分析：疑似合计行 2 行。</p>"));
 });
 
 test("v3.1.0 report: a row of both kinds is counted once, and named, in the 不计入分析 line", async () => {
@@ -8618,7 +7833,7 @@ test("v3.1.0 report: a row of both kinds is counted once, and named, in the 不�
   delete old.exclusions.overlap;
   put(both.context, "__oldOverlap", old);
   assert.equal(both.evaluate("normalizeReportSnapshot(__oldOverlap).exclusions.overlap"), null);
-  assert.ok(both.evaluate("buildHtmlReport(__oldOverlap, [])").includes("<p>不计入分析：疑似合计行 2 行（第 6、7 行）、重复的行 2 行（第 4、7 行）。</p>"));
+  assert.ok(both.evaluate("buildHtmlReport(__oldOverlap)").includes("<p>不计入分析：疑似合计行 2 行（第 6、7 行）、重复的行 2 行（第 4、7 行）。</p>"));
 
   // More than 20 rows of both kinds end in 等; without line numbers only 共 N 行.
   const sentence = (exclusions) => both.evaluate(`formatReportExclusions(${JSON.stringify(exclusions)})`);
@@ -8692,7 +7907,7 @@ test("v3.1.0 wording: the new sentences use no old interface word and no space b
     formatSuspectedTotalExcludedNote(1), formatSuspectedTotalExcludedNote(5), formatDuplicateIncludedNote(1), formatDuplicateExcludedNote(1), formatFieldTypeChanged("金额", "numeric", { count: 1, all: false }), formatFieldTypeChanged("金额", "ignore", { count: 0, all: false }), formatFieldTypesRestored(2), formatFieldTypeRunning("金额", "id"), formatFieldTypeMenuTitle("金额"), formatFieldTypeSquare("金额", "id"),
     formatQualityExcludedScope(2, [21, 44]), formatQualityExcludedScope(1, [21]), formatQualityExcludedScope(25, Array.from({ length: 25 }, (_, i) => i + 1)),
     formatQualityExcludedScope(2, [21, null]), formatAnalysisScope(40, 2),
-    formatAnalysisContainsNote(1, 1), formatAnalysisContainsNote(1, 0), formatAnalysisContainsNote(0, 1), formatGoToQualityAriaLabel(1, 1), GO_TO_QUALITY_LABEL[0],
+    formatAnalysisContainsNote(1, 1), formatAnalysisContainsNote(1, 0), formatAnalysisContainsNote(0, 1), GO_TO_CHECKUP_LABEL[0], ...Object.values(STATISTICS_LABELS).map((pair) => pair[0]), STATISTICS_TYPE_ALL[0],
     formatReportExclusions({ suspectedTotal: { count: 1, lines: [44] }, duplicateRows: { count: 30, lines: Array.from({ length: 20 }, (_, i) => i + 2) } })])`));
   for (const text of fixed) {
     findOldInterfaceWords("format.js", text, hits);
@@ -8830,8 +8045,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // filters in the worksheet note, the quality page's four asides and its two notes; nothing else.
   // That page was f801f52d…38d9; v4.2.0 ② took out #schemaSection with its navigation link and #problemRowsDraftNote, put in
   // #sidebarTypeNotice, #sidebarTypesRow, #dataColumnMenuType with its line, #fieldTypeBackdrop and #fieldTypeMenu, and renamed the
-  // columns by type (数字列, 文字列, 日期列); nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "1f3efb7010eba36f51c711f9ac014e423311c75614d67c502d2f48a5ffe7144e");
+  // columns by type (数字列, 文字列, 日期列); nothing else. That page was 1f3efb70…144e; v4.2.0 ③ took out the <script> of Chart.js,
+  // #chartsSection with its navigation link, the two tables of #statisticsSection and 带图表 in the report's note, put in #sidebarSearch,
+  // #sidebarSearchEmpty and the statistics page's line, kinds, cards and foot; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "0f186a22f4d73a7db0fd220fe2b4c0062a3704c4d4ba28e401f5c57c65a11854");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -9043,7 +8260,7 @@ test("v3.2.0 static guard: index.html has a key for every Chinese text and attri
   const bad = i18nGuard.checkIndexHtml('<p data-i18n="hero.title">甲</p><p>乙</p><b aria-label="丙">x</b><i data-i18n="no.such">丁</i>', english);
   assert.deepEqual(bad.problems.filter((problem) => problem.line > 0).map((problem) => problem.kind), ["text without data-i18n", "attribute aria-label not in data-i18n-attr"]);
   assert.ok(bad.problems.some((problem) => problem.kind === "key not in I18N_EN" && problem.text === "no.such"));
-  assert.ok(keys.size > 180, `${keys.size} keys`);
+  assert.ok(keys.size > 150, `${keys.size} keys`);
 });
 
 const LANGUAGE_CASES = [
@@ -9193,24 +8410,24 @@ test("v3.2.0 language: the static text switches by its own text nodes and attrib
 test("v3.2.0 language: the page's Chinese is read at startup, so a switch leaves the text and attributes a script wrote", () => {
   const scope = createScriptContext();
   const scopeText = i18nElement({ "data-i18n": "scope.none" }, ["尚未加载数据"]);
-  const title = i18nElement({ "data-i18n": "charts.numeric" }, ["数字列分布（记录频数）"]);
-  const canvas = i18nElement({ "aria-label": "数字列分布图", "data-i18n-attr": "aria-label=charts.numericChart" }, []);
-  const untouched = i18nElement({ "data-i18n": "nav.charts", "aria-label": "Unmess 首页", "data-i18n-attr": "aria-label=brand.label" }, ["图表"]);
-  put(scope.context, "__i18nElements", [scopeText, title, canvas, untouched]);
+  const title = i18nElement({ "data-i18n": "statistics.title" }, ["统计"]);
+  const group = i18nElement({ "aria-label": "只看一种列", "data-i18n-attr": "aria-label=statistics.types" }, []);
+  const untouched = i18nElement({ "data-i18n": "nav.quality", "aria-label": "Unmess 首页", "data-i18n-attr": "aria-label=brand.label" }, ["数据质量"]);
+  put(scope.context, "__i18nElements", [scopeText, title, group, untouched]);
   scope.evaluate("document.querySelectorAll = (selector) => selector === '[data-i18n], [data-i18n-attr]' ? __i18nElements : []");
   scope.evaluate("rememberStaticLanguage()");
   // After an import the scripts write their own text (textContent puts a new text node in) and
-  // the chart's aria-label.
+  // another aria-label.
   scopeText.childNodes = [{ nodeType: 3, nodeValue: "40 行" }];
   title.childNodes = [{ nodeType: 3, nodeValue: "Amount（元） 数值分布（记录频数）" }];
-  canvas.setAttribute("aria-label", "Amount（元） 数值分布（记录频数）");
+  group.setAttribute("aria-label", "Amount（元） 数值分布（记录频数）");
   scope.evaluate('setInterfaceLanguage("en")');
   assert.equal(scopeText.childNodes[0].nodeValue, "40 行");
   assert.equal(title.childNodes[0].nodeValue, "Amount（元） 数值分布（记录频数）");
-  assert.equal(canvas.attributes["aria-label"], "Amount（元） 数值分布（记录频数）");
-  assert.deepEqual([untouched.childNodes[0].nodeValue, untouched.attributes["aria-label"]], ["Charts", "Unmess home"]);
+  assert.equal(group.attributes["aria-label"], "Amount（元） 数值分布（记录频数）");
+  assert.deepEqual([untouched.childNodes[0].nodeValue, untouched.attributes["aria-label"]], ["Quality", "Unmess home"]);
   scope.evaluate('setInterfaceLanguage("zh")');
-  assert.deepEqual([scopeText.childNodes[0].nodeValue, canvas.attributes["aria-label"], untouched.childNodes[0].nodeValue, untouched.attributes["aria-label"]], ["40 行", "Amount（元） 数值分布（记录频数）", "图表", "Unmess 首页"]);
+  assert.deepEqual([scopeText.childNodes[0].nodeValue, group.attributes["aria-label"], untouched.childNodes[0].nodeValue, untouched.attributes["aria-label"]], ["40 行", "Amount（元） 数值分布（记录频数）", "数据质量", "Unmess 首页"]);
   // script.js reads it before the first switch, in both languages.
   const script = repoFile("script.js");
   assert.ok(script.indexOf("rememberStaticLanguage();") > 0 && script.indexOf("rememberStaticLanguage();") < script.indexOf("if (INITIAL_LANGUAGE !== \"zh\") setInterfaceLanguage(INITIAL_LANGUAGE);"));
@@ -9226,7 +8443,7 @@ test("v3.2.0 language: every key of the page has English that keeps its numbers,
     if (attrs["data-i18n"]) pairs.push([attrs["data-i18n"], match[3].trim()]);
     for (const [name, key] of String(attrs["data-i18n-attr"] || "").split(/\s+/).filter(Boolean).map((pair) => pair.split("="))) pairs.push([key, attrs[name]]);
   }
-  assert.ok(pairs.length > 200, `${pairs.length}`);
+  assert.ok(pairs.length > 170, `${pairs.length}`);
   for (const [key, chinese] of pairs) {
     if (!chinese) continue;
     assert.ok(english[key] && !ENGLISH_BAD.test(english[key]), `${key}: ${english[key]}`);
@@ -9246,10 +8463,10 @@ test("v3.2.0 language: every key of the page has English that keeps its numbers,
   // The names the scripts write into the same places.
   assert.equal(english["data.standardize"], "Standardize…");
   assert.equal(english["sidebar.typesRestore"], "Restore all");
-  // The five module titles say what the Chinese title says, not the navigation's short names;
+  // The four module titles say what the Chinese title says, not the navigation's short names;
   // v3.4.0: the first title is 体检结果 / Checkup, as its navigation name (it is for screen readers only).
-  assert.deepEqual(["overview", "quality", "statistics", "charts", "export"].map((name) => english[`${name}.title`]),
-    ["Checkup", "Blanks, duplicates and other issues", "Number and text stats", "Distributions and trends", "Save the data and the report"]);
+  assert.deepEqual(["overview", "quality", "statistics", "export"].map((name) => english[`${name}.title`]),
+    ["Checkup", "Blanks, duplicates and other issues", "Statistics", "Save the data and the report"]);
   assert.equal(english["sample.row"], "#");
   assert.equal(english["note.expand"], scope.evaluate('(() => { const button = { getAttribute: () => "true", setAttribute() {}, previousElementSibling: { classList: { toggle() {} } } }; setInterfaceLanguage("en"); toggleSectionNote({ target: { closest: () => button } }); return button.textContent; })()'));
 });
@@ -9312,14 +8529,19 @@ test("v3.2.0 language: two switches, in the top bar of the upload page and at th
 
 // ---- v3.2.0 commit 5: the sentences of format.js in English ----
 // The 22 constants set at load time (v4.1.0 ⑥: six of the tools in place of the two of the old check): [中文, English] pairs (Lp), read with Lpick() or [0] / [1].
-const FORMAT_PAIRED_CONSTANTS = ["SUSPECTED_TOTAL_NOTE", "FORMULA_ERROR_NOTE", "EXCLUSION_KIND_LABELS", "FIELD_TYPE_DETECTED", "NO_ID_DUPLICATE_NOTE", "CATEGORY_STATS_EMPTY_NOTE",
-  "CATEGORY_CHART_EMPTY_NOTE", "GO_TO_QUALITY_LABEL", "PLACEHOLDER_MAYBE_NOTE", "PLACEHOLDER_DASH_NOTE", "DATE_STYLE_NOTE", "CONSTANT_FIELD_NOTE", "LOOK_ALIKE_NOTE", "DATE_STYLE_NAMES",
+const FORMAT_PAIRED_CONSTANTS = ["SUSPECTED_TOTAL_NOTE", "FORMULA_ERROR_NOTE", "EXCLUSION_KIND_LABELS", "FIELD_TYPE_DETECTED", "NO_ID_DUPLICATE_NOTE", "GO_TO_CHECKUP_LABEL",
+  "STATISTICS_TYPE_ALL", "STATISTICS_LABELS", "PLACEHOLDER_MAYBE_NOTE", "PLACEHOLDER_DASH_NOTE", "DATE_STYLE_NOTE", "CONSTANT_FIELD_NOTE", "LOOK_ALIKE_NOTE", "DATE_STYLE_NAMES",
   "VISIBLE_TEXT_NAMES", "LOOK_ALIKE_REASON_NAMES", "DATA_STANDARDIZE_PARTS", "DATA_STANDARDIZE_KEPT", "DATA_REPLACE_NOTE", "DATA_REPLACE_LOOKING", "DATA_COLUMN_REPLACE", "DATA_COLUMN_FILL"];
 const ENGLISH_BAD = /[\p{Script=Han}\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/u;
 // The one exception (commit 7): the trend note writes its last date as “up to YYYY-MM-DD” in
 // English and “截至 M 月 D 日” in Chinese; that date counts as its month and day, without zeros
 // (its year is in the period's name in both languages).
-const numbersOf = (text) => (String(text).replace(/(only has data up to )(\d{4})-(\d{2})-(\d{2})(?=,)/g, (_, words, year, month, day) => `${words}${Number(month)} ${Number(day)}`).match(/\d[\d,.]*\d|\d/g) || []).sort();
+// v4.2.0 ③: so do the names of the months: “June 2025” and “2025 年 6 月”; short ones only as a bar's label.
+const ENGLISH_MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const numbersOf = (text) => (String(text)
+  .replace(new RegExp(`\\b(${ENGLISH_MONTH_NAMES.join("|")}) (?=\\d{4})`, "g"), (_, name) => `${ENGLISH_MONTH_NAMES.indexOf(name) + 1} `)
+  .replace(/<span>([A-Z][a-z]{2})<\/span>/g, (whole, name) => { const month = ENGLISH_MONTH_NAMES.findIndex((item) => item.startsWith(name)); return month < 0 ? whole : `<span>${month + 1}</span>`; })
+  .replace(/(only has data up to )(\d{4})-(\d{2})-(\d{2})(?=,)/g, (_, words, year, month, day) => `${words}${Number(month)} ${Number(day)}`).match(/\d[\d,.]*\d|\d/g) || []).sort();
 
 test("v3.2.0 format.js: the 22 constants are frozen [中文, English] pairs, and the English has no Chinese", () => {
   const scope = createScriptContext();
@@ -9341,7 +8563,8 @@ test("v3.2.0 format.js: the 22 constants are frozen [中文, English] pairs, and
   }
   // 12 single sentences, EXCLUSION_KIND_LABELS 2, DATE_STYLE_NAMES 11 (v3.3.0: twoDigitYear), VISIBLE_TEXT_NAMES 13, LOOK_ALIKE_REASON_NAMES 4;
   // v4.1.0 ⑥: four more single sentences, DATA_STANDARDIZE_PARTS 4 and DATA_STANDARDIZE_KEPT 9 (STANDARDIZE_ACTION_LABELS had the same 13).
-  assert.equal(pairs, 12 + 2 + 11 + 13 + 4 + 4 + 4 + 9);
+  // v4.2.0 ③: two sentences of the charts and 去数据质量处理 went; 去体检结果处理 and 全部 came, and the words of the cards.
+  assert.equal(pairs, 11 + scope.evaluate("Object.keys(STATISTICS_LABELS).length") + 2 + 11 + 13 + 4 + 4 + 4 + 9);
   // The page notes, as index.html will have them in English (commit 9 checks I18N_EN against these).
   assert.equal(scope.evaluate("SUSPECTED_TOTAL_NOTE[1]"), "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.");
   assert.equal(scope.evaluate("LOOK_ALIKE_NOTE[1]").split(": ")[0], "Leading or trailing spaces");
@@ -9350,7 +8573,7 @@ test("v3.2.0 format.js: the 22 constants are frozen [中文, English] pairs, and
 // Every function of format.js that writes text, called with the same arguments in both languages.
 const FORMAT_TEXT_CALLS = [
   'formatConversionFailures(3, ["N/A", "x1", "about 500"], "3")',
-  'numericAxisLabel("Weight", "Weight")', 'numericAxisLabel("Rate", "Rate")', 'formatFieldLabelWithUnit("Amount", "kg")',
+  'formatFieldLabelWithUnit("Amount", "kg")',
   'formatNumberConversion({ field: "Weight", unit: "kg", unitCount: 5, unitSamples: ["5kg", "6kg", "7kg"], magnitudeCount: 2, fullwidthCount: 1, conflictUnits: [] })',
   'formatNumberConversion({ field: "Weight", unit: "", unitCount: 0, unitSamples: [], magnitudeCount: 0, fullwidthCount: 0, conflictUnits: [{ unit: "kg", count: 5 }, { unit: "t", count: 1 }] })',
   'formatNumericLookingHint({ field: "Floor", valueCount: 6, numericCount: 4, ratio: 0.6667, samples: ["B1", "B2"] })',
@@ -9376,7 +8599,20 @@ const FORMAT_TEXT_CALLS = [
   "formatReportExclusions({ suspectedTotal: { count: 2, lines: [6, 7] }, duplicateRows: { count: 2, lines: [4, 7] }, overlap: { count: 1, lines: [7] } })",
   "formatReportExclusions({ suspectedTotal: { count: 2, lines: null }, duplicateRows: { count: 2, lines: null }, overlap: { count: 1, lines: null } })",
   "formatDuplicateIncludedNote(1)", "formatDuplicateIncludedNote(3)", "formatDuplicateExcludedNote(1)", "formatDuplicateExcludedNote(3)",
-  "formatAnalysisContainsNote(1, 1)", "formatAnalysisContainsNote(2, 0)", "formatAnalysisContainsNote(0, 3)", "formatGoToQualityAriaLabel(1, 1)", "formatGoToQualityAriaLabel(0, 1)",
+  "formatAnalysisContainsNote(1, 1)", "formatAnalysisContainsNote(2, 0)", "formatAnalysisContainsNote(0, 3)",
+  // v4.2.0 ③: the statistics' cards.
+  'formatStatisticsTotalsNote([{ line: 44, label: "Total" }])', 'formatStatisticsTotalsNote([{ line: null, label: "Total" }])', 'formatStatisticsTotalsNote([{ line: 5, label: "A" }, { line: 8, label: "B" }])',
+  'formatStatisticsOutside("high", 2)', 'formatStatisticsOutside("low", 1234)',
+  ...["numeric", "date", "id"].flatMap((kind) => [`formatStatisticsCells("${kind}", { count: 41, invalidCount: 1, blankCount: 1, samples: ["N/A"] })`, `formatStatisticsCells("${kind}", { count: 1, blankCount: 0 })`, `formatStatisticsCells("${kind}", { count: 42, blankCount: 0 })`, `formatStatisticsCells("${kind}", { count: 1, blankCount: 2 })`]),
+  'formatStatisticsCells("numeric", { count: 0, blankCount: 0 })', 'formatStatisticsCells("numeric", { count: 0, blankCount: 3 })', 'formatStatisticsCells("numeric", { count: 0, invalidCount: 3, blankCount: 2, samples: ["x", "y"] })',
+  "formatStatisticsAllBlank(1)", "formatStatisticsKinds(6, 2)", "formatStatisticsKinds(1, 0)", "formatStatisticsMore(8)", "formatStatisticsMore(1000)",
+  "formatStatisticsIds(42)", "formatStatisticsIds(1)", "formatStatisticsRepeat(2)", "formatStatisticsMoreRepeats(1)", "formatStatisticsMoreRepeats(4)",
+  "formatStatisticsSpan({ first: 20091, last: 20269, days: 178 }, false)", "formatStatisticsSpan({ first: 20091, last: 20092, days: 1 }, false)", "formatStatisticsSpan({ first: 20091, last: 20091, days: 0 }, false)",
+  "formatStatisticsSpan({ first: 18262, last: 20089, days: 1827 }, true)", "formatStatisticsSpan({ first: 18262, last: 18262, days: 0 }, true)",
+  ...["day", "month", "year"].map((unit) => `formatStatisticsBusiestLabel("${unit}")`),
+  'formatStatisticsBusiest({ unit: "month", busiest: [24305], busiestCount: 10 })', 'formatStatisticsBusiest({ unit: "month", busiest: [24300, 24305], busiestCount: 6 })', 'formatStatisticsBusiest({ unit: "year", busiest: [2020, 2021, 2022], busiestCount: 1 })', 'formatStatisticsBusiest({ unit: "day", busiest: [20091], busiestCount: 1 })',
+  "formatStatisticsShown(30, 200)", "formatStatisticsShowMore(30)",
+  "formatReportTotalsCounted(1, [44])", "formatReportTotalsCounted(5, [5, 8, 10, 14, 15])", "formatReportTotalsCounted(30, Array.from({ length: 20 }, (_, i) => i + 2))", "formatReportTotalsCounted(2, null)",
   'formatExclusionMessage({ kind: "suspectedTotal", on: true, rows: 1, changed: 1, before: 42, after: 41 })',
   'formatExclusionMessage({ kind: "duplicateRows", on: true, rows: 2, changed: 0, before: 40, after: 40 })',
   'formatExclusionMessage({ kind: "suspectedTotal", on: true, rows: 1, changed: 0, before: 40, after: 40 })',
@@ -9706,8 +8942,6 @@ test("v3.2.0 format.js English wording: values (not categories), treated as blan
   const scope = createScriptContext();
   scope.evaluate('setInterfaceLanguage("en")');
   const en = (expression) => scope.evaluate(expression);
-  assert.equal(en("Lpick(CATEGORY_STATS_EMPTY_NOTE)"), "The rows in analysis have no non-blank values.");
-  assert.equal(en("Lpick(CATEGORY_CHART_EMPTY_NOTE)"), "The rows in analysis have no values to count");
   assert.equal(en('formatPlaceholderCounts("-", { missing: 0, failures: 0, typeKey: "category", listed: false }, { missing: 1, failures: 0, typeKey: "category", listed: false }, true)'), "blanks 0 → 1, the value counts no longer have “-”");
   assert.equal(en('formatPlaceholderCounts("-", { missing: 1, failures: 0, typeKey: "category", listed: false }, { missing: 0, failures: 0, typeKey: "category", listed: false }, false)'), "blanks 1 → 0, the value counts have “-” again");
   assert.match(en("Lpick(LOOK_ALIKE_NOTE)"), /so value counts and duplicate IDs count them separately\..*so value counts show an extra value you cannot see\.$/);
@@ -9791,58 +9025,6 @@ test("v3.2.0 importer.js: reading issues are kept as code and figures and writte
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.parseWarnings.map(formatParseWarning))")), chinese);
   // An old message (a string) is shown as it is.
   assert.equal(scope.evaluate('formatParseWarning({ row: 3, code: "X", message: "原样" })'), "原样");
-});
-
-test("v3.2.0 stats.js: the trend conclusion is figures (computeTrendInsight) and a sentence (formatTrendInsight)", () => {
-  const scope = createScriptContext({ language: "zh" });
-  const sentence = (data, language) => {
-    scope.evaluate(`setInterfaceLanguage("${language}")`);
-    put(scope.context, "__trend", data);
-    return scope.evaluate("formatTrendInsight(__trend)");
-  };
-  const partial = { yearly: false, year: 2025, label: "2025-06", month: 6, day: 15 };
-  const cases = [
-    [{ dateField: "Date", kind: "none" }, "日期列「Date」里没有认得出的日期，因此未生成趋势结论。", "The date column “Date” has no recognized dates, so there is no trend summary."],
-    [{ dateField: "Date", kind: "few" }, "日期列「Date」可用于趋势分析，但有效时间点不足以判断变化方向。", "The date column “Date” can show a trend, but it has too few points in time to tell the direction."],
-    [{ dateField: "Date", kind: "flat", yearly: false, from: "2025-01", to: "2025-06", ratio: 0, partial: null }, "基于日期列「Date」观察，记录数趋势 从 2025-01 到 2025-06 基本持平。", "By the date column “Date”, the record count stays about the same from 2025-01 to 2025-06."],
-    [{ dateField: "Date", kind: "up", yearly: false, from: "2025-01", to: "2025-06", ratio: 0.25, partial },
-      "基于日期列「Date」观察，记录数趋势 从 2025-01 到 2025-06 呈上升变化，变化幅度约 25.0%。注意：最后一期（2025-06）的数据截至 6 月 15 日，可能不完整，比较结果仅供参考。",
-      "By the date column “Date”, the record count rises from 2025-01 to 2025-06, by about 25.0%. Note: the last period (2025-06) only has data up to 2025-06-15, so it may be incomplete and the comparison is only a guide."],
-    [{ dateField: "Year", kind: "down", yearly: true, from: "2023", to: "2025", ratio: 0.5, partial: { yearly: true, year: 2025, label: "2025", month: 3, day: 1 } },
-      "基于日期列「Year」观察，年度记录数趋势 从 2023 到 2025 呈下降变化，变化幅度约 50.0%。注意：最后一期（2025 年）的数据截至 3 月 1 日，可能不完整，比较结果仅供参考。",
-      "By the date column “Year”, the yearly record count falls from 2023 to 2025, by about 50.0%. Note: the last period (2025) only has data up to 2025-03-01, so it may be incomplete and the comparison is only a guide."]
-  ];
-  for (const [data, zh, en] of cases) {
-    assert.equal(sentence(data, "zh"), zh);
-    assert.equal(sentence(data, "en"), en);
-    assert.deepEqual(numbersOf(en), numbersOf(zh), en);
-  }
-  // The exception of numbersOf() is that sentence only, and still tells a wrong day or month.
-  assert.deepEqual(numbersOf("only has data up to 2025-06-15, so"), ["15", "6"]);
-  assert.deepEqual(numbersOf("from 2025-06-15 to 2025-07-01."), ["2025-06-15", "2025-07-01"].flatMap((date) => date.split("-")).sort());
-  assert.notDeepEqual(numbersOf(cases[3][2].replace("2025-06-15", "2025-06-16")), numbersOf(cases[3][1]));
-  // (Month and day swapped have the same numbers; the whole sentences above catch that.)
-  assert.notDeepEqual(numbersOf(cases[4][2].replace("2025-03-01", "2025-03-02")), numbersOf(cases[4][1]));
-});
-
-test("v3.2.0 app.js: the trend figures are kept for a switch and cleared with the analysis", async () => {
-  const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
-  const data = JSON.parse(scope.evaluate("JSON.stringify(state.trendInsightData)"));
-  assert.ok(data && ["flat", "up", "down"].includes(data.kind), JSON.stringify(data));
-  const chinese = scope.evaluate("state.chartInsights.trend");
-  assert.equal(chinese, scope.evaluate("buildTrendInsight(dom.dateChartField.value)"));
-  // The figures are not computed again: the sentence from the kept figures in English keeps the
-  // numbers. (Commit 11: a switch draws the page again from the rows, so it is the trend's
-  // computation that must not run, not every read of the rows.)
-  scope.evaluate("globalThis.__realTrend = computeTrendInsight; computeTrendInsight = () => { throw new Error(\"computed\"); }");
-  scope.evaluate('setInterfaceLanguage("en")');
-  const english = scope.evaluate("formatTrendInsight(state.trendInsightData)");
-  assert.equal(scope.evaluate("state.chartInsights.trend"), english);
-  scope.evaluate("computeTrendInsight = globalThis.__realTrend");
-  assert.ok(!ENGLISH_BAD.test(english), english);
-  assert.deepEqual(numbersOf(english), numbersOf(chinese), `${english} / ${chinese}`);
-  scope.evaluate("resetAnalysisState()");
-  assert.equal(scope.evaluate("state.trendInsightData"), null);
 });
 
 test("v3.2.0 quality.js: problem-row notes in English, picked once per list (no L() call per row)", async () => {
@@ -9934,11 +9116,10 @@ test("v3.2.0 report.js: an English report has <html lang=\"en\">, no Chinese and
   assert.ok(!ENGLISH_BAD.test(text), text.slice(Math.max(0, text.search(ENGLISH_BAD) - 40), text.search(ENGLISH_BAD) + 40));
   assert.deepEqual(numbersOf(text), numbersOf(reportVisibleText(zh.html)));
   // Every part was there: the row left out, the pending blank-like values.
-  for (const heading of ["Column types", "Data quality", "Values that may mean blank", "Date trends", "Automatic conclusions"]) {
+  for (const heading of ["Column types", "Data quality", "Values that may mean blank", "Number columns", "Date columns"]) {
     assert.ok(text.includes(heading), heading);
   }
-  // The trend sentence, with its direction.
-  assert.match(text, /The date column “Date” has \d+ points in time; the record count goes from \d+ in \d{4}-\d{2}(?:-\d{2})? to \d+ in \d{4}-\d{2}(?:-\d{2})?, (?:rising|falling|about the same) overall\./);
+  assert.match(text, /Date columns\s+Column\s+Cells with a date\s+First\s+Last\s+Date\s+\d+\s+\d{4}-\d{2}-\d{2}\s+\d{4}-\d{2}-\d{2}\s/);
   assert.match(en.html, /<title>orders\.csv - Checkup report<\/title>/);
   // The version is the report's own (pinned by the version test), so a release does not touch this.
   const reportVersion = en.report.version.replace(/\./g, "\\.");
@@ -10027,7 +9208,7 @@ test("v3.2.0 report.js: the exported CSV files of an English export start with t
   assert.match(files[0].fileName, /^orders_problem-rows_blank_/);
 });
 
-test("v3.2.0 report.js: an old snapshot's sentences come out as written; the section of the custom analysis is gone", () => {
+test("v3.2.0 report.js: an old snapshot's date trends, conclusions and custom analysis are left out (v4.2.0 ③), the rest comes out", () => {
   const scope = createScriptContext({ language: "en" });
   put(scope.context, "__oldSnapshot", {
     fileName: "old.csv",
@@ -10035,10 +9216,10 @@ test("v3.2.0 report.js: an old snapshot's sentences come out as written; the sec
     customAnalysis: { completed: false, message: "旧版本写的句子。" },
     insights: ["旧的结论。"]
   });
-  const html = scope.evaluate("buildHtmlReport(__oldSnapshot, [])");
-  for (const text of ["日期列「日期」包含 3 个时间点。", "旧的结论。"]) assert.ok(html.includes(text), text);
-  assert.ok(!html.includes("旧版本写的句子。"));
-  assert.doesNotMatch(scope.evaluate("buildHtmlReport({}, [])"), /[Bb]reakdown|Filters/);
+  const html = scope.evaluate("buildHtmlReport(__oldSnapshot)");
+  assert.ok(html.includes("old.csv"));
+  for (const text of ["日期列「日期」包含 3 个时间点。", "旧的结论。", "旧版本写的句子。"]) assert.ok(!html.includes(text), text);
+  assert.doesNotMatch(scope.evaluate("buildHtmlReport({})"), /[Bb]reakdown|Filters|[Tt]rend|[Cc]hart|conclusions/);
 });
 
 test("v3.2.0 report.js: the export status lines are written again in the other language, and back byte for byte", async () => {
@@ -10066,20 +9247,6 @@ test("v3.2.0 report.js (R10): the report's file name never had the 已载入 pre
   assert.equal(scope.evaluate("getReportSourceFileName()"), "book.xlsx");
   scope.evaluate('dom.sourceName.title = ""; dom.sourceName.textContent = ""');
   assert.equal(scope.evaluate("getReportSourceFileName()"), "data-report");
-});
-
-test("v3.2.0 app.js English wording: the chart's value conclusion says value", () => {
-  const texts = {};
-  for (const language of ["zh", "en"]) {
-    const scope = createScriptContext({ language });
-    commitRows(scope, ["Region"], [..."EEEEEEEEEEEE", ..."W".repeat(20), ..."N".repeat(8)].map((letter) => ({ Region: { E: "East", W: "West", N: "North" }[letter] })));
-    const insight = scope.evaluate('buildCategoryInsight("Region")');
-    texts[language] = insight;
-  }
-  assert.equal(texts.zh, "文字列「Region」中占比最高的类别是「West」，出现 20 次，占比 50.0%。");
-  assert.equal(texts.en, "In “Region”, the most common value is “West”: 20 times, 50.0%.");
-  // The problem category's sentence keeps category (it is a category of problem rows).
-  assert.match(repoFile("app.js"), /"This category has no problem rows any more\."/);
 });
 
 test("v3.2.0 navigation: a second row only when the links overflow, measured without that row; a language switch measures again", () => {
@@ -10134,7 +9301,7 @@ test("v3.2.0 commit 10: the note above the results is a white bar under the head
   const scope = createScriptContext();
   commitRows(scope, ["名称", "金额"], [{ 名称: "甲", 金额: "1" }, { 名称: "乙", 金额: "2" }, { 名称: "合计", 金额: "3" }]);
   const html = scope.evaluate("dom.statisticsContainsNote.innerHTML");
-  assert.match(html, /^[^<]+ <button type="button" class="text-button" data-quality-target="suspectedTotal" aria-label="[^"]+">去数据质量处理<\/button>$/);
+  assert.match(html, /^[^<]+ <button type="button" class="text-button" data-checkup-target="suspectedTotal">去体检结果处理<\/button>$/);
 });
 
 test("v3.2.0 commit 10: the cleaned table's rows and columns, the number alone in its <strong>", async () => {
@@ -10165,6 +9332,9 @@ async function switchScenario(language) {
   scope.evaluate('changeFieldType("ID", "category")');
   scope.evaluate("openDataStandardize()");
   scope.evaluate('openProblemView(state.problemCategories.find((category) => category.kind === "missing") || state.problemCategories[0])');
+  // v4.2.0 ③: the statistics open, the first text column's longer list too.
+  openStatistics(scope);
+  scope.evaluate('state.statisticsView.opened.add(getProfilesByType("category")[0].field); renderStatistics()');
   return scope;
 }
 
@@ -10175,7 +9345,7 @@ const KEPT_STATE = `JSON.stringify({
   excluded: state.excludedRows, module: document.body.dataset.module ?? null,
   problem: state.problemView && { category: state.problemView.category, page: state.problemView.page },
   dataPage: state.dataPage, types: state.manualFieldTypes, typeNotice: state.fieldTypeNotice, batch: state.dataBatch && [state.dataBatch.kind, state.dataBatch.count, state.dataBatch.choices],
-  selects: [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate].map((select) => select.value)
+  statistics: [state.statisticsView.type, state.statisticsView.shown, [...state.statisticsView.opened]]
 })`;
 
 test("v3.2.0 commit 11: Chinese → English → Chinese gives every element of the page back byte for byte and keeps the state", async () => {
@@ -10188,9 +9358,6 @@ test("v3.2.0 commit 11: Chinese → English → Chinese gives every element of t
     assert.equal(scope.evaluate("state.dataPage"), 2);
     const before = withoutSwitches(elementTexts(scope));
     const state = scope.evaluate(KEPT_STATE);
-    // A browser's <select> loses its choice when its options are written again; the fake one keeps
-    // it, so this does what the browser does (the switch must put every choice back).
-    scope.evaluate("globalThis.__realSetSelectOptions = setSelectOptions; setSelectOptions = (select, ...args) => { __realSetSelectOptions(select, ...args); select.value = \"\"; }");
     scope.evaluate('setInterfaceLanguage("en")');
     const english = elementTexts(scope);
     assert.equal(scope.evaluate(KEPT_STATE), state, "the state after the switch to English");
@@ -10219,19 +9386,15 @@ test("v3.2.0 commit 11: Chinese switched to English shows what a page opened in 
   });
 });
 
-test("v3.2.0 commit 11: the switch draws again without computing again: no trend figures, charts destroyed and drawn", async () => {
+test("v3.2.0 commit 11: the switch draws again without computing again: no column read, the cards drawn once", async () => {
   const scope = await switchScenario("zh");
-  scope.evaluate(`globalThis.__calls = { trend: 0, charts: 0, stats: 0 };
-    for (const [name, key] of [["computeTrendInsight", "trend"], ["renderCharts", "charts"], ["buildCategoryStats", "stats"]]) {
+  scope.evaluate(`globalThis.__calls = { reads: 0, cards: 0, stats: 0 };
+    for (const [name, key] of [["readNumberColumn", "reads"], ["readDateColumn", "reads"], ["readIdColumn", "reads"], ["renderStatistics", "cards"], ["buildCategoryStats", "stats"], ["buildNumericStats", "stats"]]) {
       const real = globalThis[name];
       globalThis[name] = (...args) => { __calls[key] += 1; return real(...args); };
     }`);
   scope.evaluate('setInterfaceLanguage("en")');
-  const calls = JSON.parse(scope.evaluate("JSON.stringify(__calls)"));
-  assert.deepEqual([calls.trend, calls.stats], [0, 0]);
-  // The charts are drawn again (renderCharts() destroys each first, 契约 11; the fake page has no
-  // Chart.js, so the count is of the calls).
-  assert.equal(calls.charts, 1);
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(__calls)")), { reads: 0, cards: 1, stats: 0 });
   // The open problem rows are listed again in English, on the same page.
   assert.match(scope.evaluate("state.problemView.list.items[0].note"), /^[A-Z][a-z]/);
 });
@@ -10292,33 +9455,6 @@ test("v3.2.0 commit 11: a switch says so in a role=status element made at the fi
   assert.match(app, /languageAnnouncer\.setAttribute\("role", "status"\);/);
   assert.match(app, /document\.getElementById\("mainContent"\)\?\.appendChild\(languageAnnouncer\);/);
   assert.doesNotMatch(repoFile("script.js"), /languageAnnouncer/);
-});
-
-// ---- fix after commit 11: the English y-axis titles start with a capital ----
-test("v3.2.0 fix: English chart axis titles are capitalized; the words in sentences and the Chinese stay as they were", async () => {
-  const axisTitles = async (language) => {
-    const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", language);
-    const charts = withFakeCharts(scope);
-    const titles = [];
-    for (const [metric, aggregate] of [["", "count"], ["Amount", "avg"], ["Amount", "sum"]]) {
-      charts.length = 0;
-      scope.evaluate(`populateControls(); dom.dateChartField.value = "Date"; dom.dateChartMetric.value = ${JSON.stringify(metric)}; dom.dateChartAggregate.value = ${JSON.stringify(aggregate)}; renderDateTrendChart()`);
-      titles.push(charts.at(-1).options.scales.y.title.text);
-    }
-    return { scope, titles };
-  };
-  const english = await axisTitles("en");
-  assert.deepEqual(english.titles, ["Record count", "Average", "Sum"]);
-  // The sentences keep the lower-case words (the chart titles).
-  assert.deepEqual(JSON.parse(english.scope.evaluate('JSON.stringify([getDateChartAggregateLabel("count"), getDateChartAggregateLabel("sum")])')),
-    ["record count", "sum"]);
-  // A unit or a percent column keeps its words after the capital.
-  assert.equal(english.scope.evaluate('numericAxisLabel("Amount", "Sum")'), "Sum");
-  // Chinese: the same words as before, in the titles and in the sentences.
-  const chinese = await axisTitles("zh");
-  assert.deepEqual(chinese.titles, ["记录数", "平均值", "求和"]);
-  assert.deepEqual(JSON.parse(chinese.scope.evaluate('JSON.stringify([getDateChartAggregateLabel("count"), getDateChartAggregateLabel("sum")])')),
-    ["记录数", "求和"]);
 });
 
 // ---- v3.2.0 commit 12: the English sample and two English fixtures ----
@@ -10492,7 +9628,7 @@ test("v3.2.0 commit 12: without its problems the English sample flags nothing, a
   assert.equal(SAMPLE_ORDERS_EN_FIXES.date(full).filter((line) => /^SO-\d+,(?!\d{4}-\d{2}-\d{2},)/.test(line)).length, 0);
 });
 
-test("v3.2.0 commit 12: the English sample in English: the status line, the six pills, every hint with its rows and the two conclusions", async () => {
+test("v3.2.0 commit 12: the English sample in English: the status line, the six pills and every hint with its rows", async () => {
   const scope = await importCsvInLanguage(fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN), "utf8"), SAMPLE_ORDERS_EN, "en");
   assert.equal(scope.elements.get("statusPanel").className, "status-panel success has-note");
   assert.equal(scope.elements.get("statusPanel").textContent,
@@ -10505,9 +9641,6 @@ test("v3.2.0 commit 12: the English sample in English: the status line, the six 
   // v3.3.0: the amounts in USD are read by unit, like 5400元 in the Chinese sample.
   assert.deepEqual(sampleOrdersShownSections(scope), ["suspectedTotalSection", "numberConversionSection", "dateStyleSection", "lookAlikeSection"]);
   assert.equal(sampleOrdersText(scope, "numberConversionDetails"), "“Amount”: read 3 values as “USD” (5,400 USD, 900 USD, 1,050 USD)");
-  assert.equal(scope.elements.get("categoryChartInsight").textContent, "In “Region”, the most common value is “East”: 9 times, 22.0%.");
-  assert.equal(scope.elements.get("dateChartInsight").textContent, "By the date column “Order date”, the record count rises from 2025-01 to 2025-06, by about 66.7%.");
-  assert.equal(scope.evaluate("dom.categoryChartField.value"), "Region");
   assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "Row 44 “Total”: Quantity, Amount equal the sum of rows 3\u201343 (41 rows). View Exclude from analysis");
   assert.equal(sampleOrdersText(scope, "dateStyleDetails"),
     "“Order date”: the main format is text YYYY-MM-DD: 36 (e.g. 2025-01-03); 5 other rows use other formats: text MM/DD/YYYY: 3 (e.g. 02/18/2025), text with English month names: 2 (e.g. Apr 16, 2025). Rows 12 , 19 , 25 and more View");
@@ -10681,13 +9814,11 @@ function walkEnglishOutputs(scope, name, take) {
   const downloads = [];
   put(scope.context, "__downloads", downloads);
   scope.evaluate("downloadUtf8TextFile = (content, fileName) => { __downloads.push([fileName, content]); }");
-  const charts = withFakeCharts(scope);
   const reached = {};
   const snapshot = (operation) => {
-    // v3.5.1: the charts wait while their module is hidden; drawn here, every step's are looked at.
-    scope.evaluate("drawStaleCharts()");
+    // v4.2.0 ③: the statistics' cards wait while their module is hidden; opened here, every step's are looked at.
+    openStatistics(scope);
     for (const [id, text] of Object.entries(elementTexts(scope))) take(`#${id}`, text, `${name} ${operation}`);
-    for (const config of charts.splice(0)) take("chart", JSON.stringify([config.data.datasets.map((set) => set.label), Object.values(config.options.scales || {}).map((axis) => axis.title?.text)]), `${name} ${operation}`);
   };
   const flushDownloads = (operation) => {
     for (const [fileName, content] of downloads.splice(0)) {
@@ -10749,15 +9880,9 @@ function walkEnglishOutputs(scope, name, take) {
   flushDownloads("standardized");
   snapshot("standardized");
   if (standardized) scope.evaluate("undoTableStep()");
-  // The trend summed by a number, where the file has the columns.
-  const [metric] = fields("numeric");
-  const [dateField] = fields("date");
-  if (metric && dateField) {
-    put(scope.context, "__walkMetric", metric);
-    put(scope.context, "__walkDate", dateField);
-    scope.evaluate('dom.dateChartField.value = __walkDate; dom.dateChartMetric.value = __walkMetric; dom.dateChartAggregate.value = "sum"; renderDateTrendChart()');
-    snapshot("trend");
-  }
+  // Every value list of the cards open.
+  scope.evaluate('getProfilesByType("category").forEach((profile) => state.statisticsView.opened.add(profile.field)); state.statisticsStale = true');
+  snapshot("value lists open");
   scope.evaluate("exportAnalysisReport()");
   flushDownloads("report at the end");
   return reached;
@@ -10793,14 +9918,14 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
   const reached = {};
   const allowedSeen = { switches: 0, fallback: 0, blankKey: 0 };
   let outputs = 0;
-  const chartTexts = {};
+  const cardCounts = {};
   const take = (where, text, operation) => {
     outputs += 1;
     const value = String(text);
-    // v3.5.1: the chart texts with letters that were looked at, per step of the sample file.
-    if (where === "chart" && operation.startsWith(`${SAMPLE_ORDERS_EN} `) && /[A-Za-z]/.test(value)) {
+    // The cards that were looked at, per step of the sample file.
+    if (where === "#statisticsCards" && operation.startsWith(`${SAMPLE_ORDERS_EN} `) && /[A-Za-z]/.test(value)) {
       const step = operation.slice(SAMPLE_ORDERS_EN.length + 1);
-      chartTexts[step] = (chartTexts[step] || 0) + 1;
+      cardCounts[step] = (cardCounts[step] || 0) + value.split("<article ").length - 1;
     }
     if (/^#(languageSwitch|sidebarLanguageSwitch)$/.test(where) && value.split(" ¦ ").includes("中文")) allowedSeen.switches += 1;
     if (value.includes(chineseLeftInEnglish.constants.fallback)) allowedSeen.fallback += 1;
@@ -10826,10 +9951,9 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
   });
   assert.deepEqual(problems.slice(0, 15), [], `${problems.length} outputs with Chinese`);
   assert.ok(outputs > 5000, `${outputs} outputs`);
-  // v3.5.1: the steps that redo the analysis each had chart texts to look at (they draw no chart by
-  // themselves while the charts module is hidden).
+  // The steps that redo the analysis each had cards to look at.
   for (const step of ["exclude", "treat as blank", "undo blank", "column type changed", "columns restored"]) {
-    assert.ok(chartTexts[step] > 0, `${step}: ${JSON.stringify(chartTexts)}`);
+    assert.ok(cardCounts[step] > 0, `${step}: ${JSON.stringify(cardCounts)}`);
   }
   // Every kind of problem rows was opened (its label, notes, viewer and exported file looked at).
   assert.deepEqual(Object.keys(reached).sort(), [...ALL_PROBLEM_KINDS].sort());
@@ -10860,7 +9984,7 @@ const SAME_IN_BOTH_STATE = `JSON.stringify({
   profiles: state.profiles, qualityNumericStats: state.qualityNumericStats, numericStats: state.numericStats, categoryStats: state.categoryStats,
   idDuplicates: state.idDuplicates, placeholders: state.placeholders, numericLooking: state.numericLooking, suspectedTotals: state.suspectedTotals,
   formulaErrors: state.formulaErrors, parseWarnings: state.parseWarnings, dateStyles: state.dateStyles, constantFields: state.constantFields,
-  lookAlikes: state.lookAlikes, headerDetection: state.headerDetection, trend: state.trendInsightData, categoryChartField: dom.categoryChartField.value,
+  lookAlikes: state.lookAlikes, headerDetection: state.headerDetection, statistics: listStatisticsProfiles().map((profile) => [profile.field, readStatisticsColumn(profile)]),
   problems: listProblemCategories().map((category) => [category, listProblemRows(category).items.map((item) => [item.line, item.rowIndex])]),
   batch: state.dataBatch && { panel: state.dataBatch.panel, input: state.dataBatch.input, count: state.dataBatch.count }
 })`;
@@ -10894,6 +10018,7 @@ test("v3.2.0 commit 13: the same file in Chinese and in English gives the same n
       if (JSON.stringify(withoutStrings(reports[0].report)) !== JSON.stringify(withoutStrings(reports[1].report))) gaps.push(`${name} ${step} report snapshot`);
       const reportNumbers = reports.map(({ html }) => numbersOf(html.replace(/<[^>]+>/g, " ")).filter((number) => !ENGLISH_EXTRA_NUMBERS.includes(number)).join(" "));
       if (reportNumbers[0] !== reportNumbers[1]) gaps.push(`${name} ${step} report numbers`);
+      for (const scope of [zh, en]) openStatistics(scope);
       const zhTexts = elementTexts(zh);
       const enTexts = elementTexts(en);
       for (const id of Object.keys({ ...zhTexts, ...enTexts })) {
@@ -11204,7 +10329,7 @@ function v321ApplyScenario(scope) {
 function v321Snapshot(scope) {
   scope.evaluate(`state.analysisCompletedAt = ${V321_FIXED_TIME}`);
   return JSON.parse(scope.evaluate(`JSON.stringify({
-    report: buildHtmlReport(buildReportData(${V321_FIXED_TIME}), []),
+    report: buildHtmlReport(buildReportData(${V321_FIXED_TIME})),
     status: dom.statusPanel.textContent, summary: dom.statusNoteSummary.textContent,
     sourceName: dom.sourceName.textContent, title: dom.sourceName.title, topbar: dom.topbarFileName.textContent,
     size: dom.sidebarFileSize.textContent,
@@ -11445,7 +10570,7 @@ test("v3.2.1 commit 3: with more than one sheet the sidebar names the file alone
   // The top bar, the import message and the report keep “file · sheet”.
   assert.equal(textOf(scope, "topbarFileName"), "book.xlsx · Orders");
   assert.match(textOf(scope, "statusPanel"), /^book\.xlsx · Orders 已成功载入/);
-  assert.match(scope.evaluate(`buildHtmlReport(buildReportData(${V321_FIXED_TIME}), [])`), /book\.xlsx/);
+  assert.match(scope.evaluate(`buildHtmlReport(buildReportData(${V321_FIXED_TIME}))`), /book\.xlsx/);
   scope.evaluate('setInterfaceLanguage("en")');
   assert.equal(textOf(scope, "sidebarSheetLine"), "Worksheet: Orders (5 in this file)");
   scope.evaluate('setInterfaceLanguage("zh")');
@@ -11636,7 +10761,7 @@ test("v3.2.1 commit 5: 回到「…」的分析 may wrap, at any character, and 
 
 // ---- v3.2.1 commit 6: the worksheet list on the upload page ----
 
-const v321ReportHash = (scope) => crypto.createHash("sha256").update(scope.evaluate(`buildHtmlReport(buildReportData(${V321_FIXED_TIME}), [])`)).digest("hex");
+const v321ReportHash = (scope) => crypto.createHash("sha256").update(scope.evaluate(`buildHtmlReport(buildReportData(${V321_FIXED_TIME}))`)).digest("hex");
 const v321UploadSwitch = (scope) => ({
   toggleHidden: scope.elements.get("uploadSheetToggle").classList.contains("hidden"),
   expanded: scope.elements.get("uploadSheetToggle").getAttribute("aria-expanded"),
@@ -13321,19 +12446,19 @@ test("v3.4.0 handled: N 12 → 11 → 9 and back, 按空值处理 12 → 10 and 
   assert.equal(rowCountOf(orders), 9);
   assert.deepEqual(toastOf(orders), ["第 21 行（重复的那一行）不再计入分析，第 20 行保留。需要处理的行从 11 变成 9。", "success", true]);
   assert.equal(isHidden(orders, "checkupHandledSection"), false);
-  assert.equal(handledOf(orders), "疑似合计 / 小计行：第 44 行不计入分析 求和、平均值和图表都不再算它，原表不变 撤销 整行重复：多出来的第 21 行不计入分析 第 20 行保留 撤销");
+  assert.equal(handledOf(orders), "疑似合计 / 小计行：第 44 行不计入分析 统计不再算它，原表不变 撤销 整行重复：多出来的第 21 行不计入分析 第 20 行保留 撤销");
   assert.match(checkupHtml(orders, "checkupHandled"), /<button type="button" class="secondary-button checkup-handled-undo" data-checkup-undo="suspectedTotal" aria-label="撤销：让疑似合计行重新计入分析">撤销<\/button>/);
   // A language switch writes both again; back in Chinese they are as they were.
   const zh = checkupHtml(orders, "checkupHandled") + textOf(orders, "checkupToastText");
   switchLanguage(orders, "en");
   assert.deepEqual(toastOf(orders), ["Row 21 (the repeated one) is now left out of the analysis; row 20 stays. Rows that need attention went from 11 to 9.", "success", true]);
-  assert.equal(handledOf(orders), "Possible total or subtotal rows: row 44 is left out of the analysis sums, averages and charts no longer count it; the file is unchanged Undo Duplicate rows: the extra row 21 is left out of the analysis row 20 stays Undo");
+  assert.equal(handledOf(orders), "Possible total or subtotal rows: row 44 is left out of the analysis the statistics no longer count it; the file is unchanged Undo Duplicate rows: the extra row 21 is left out of the analysis row 20 stays Undo");
   switchLanguage(orders, "zh");
   assert.equal(checkupHtml(orders, "checkupHandled") + textOf(orders, "checkupToastText"), zh);
   // The toast's 撤销 takes back its operation; 已处理's 撤销 its own row.
   orders.evaluate("undoCheckupToast()");
   assert.deepEqual(toastOf(orders), ["第 21 行（重复的那一行）重新计入分析。需要处理的行从 9 变成 11。", "success", true]);
-  assert.equal(handledOf(orders), "疑似合计 / 小计行：第 44 行不计入分析 求和、平均值和图表都不再算它，原表不变 撤销");
+  assert.equal(handledOf(orders), "疑似合计 / 小计行：第 44 行不计入分析 统计不再算它，原表不变 撤销");
   handledClick(orders, "suspectedTotal");
   assert.deepEqual(toastOf(orders), ["第 44 行（合计）重新计入分析。需要处理的行从 11 变成 12。", "success", true]);
   assert.equal(isHidden(orders, "checkupHandledSection"), true);
@@ -13591,7 +12716,7 @@ test("v3.4.1 viewer strip: totals and duplicate rows only; the click keeps the v
   assert.match(indexHtmlSource(), /<p id="problemRowsSummary"[^>]*>[^<]*<\/p>\s*<div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"><\/p><span id="problemRowsExclusionAction"><\/span><\/div>\s*<div id="problemRowsTableWrap" class="table-wrap"/);
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   orders.evaluate('openProblemView({ kind: "suspectedTotal" })');
-  assert.deepEqual(viewerStrip(orders), [false, "这 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。", "这一行不计入分析"]);
+  assert.deepEqual(viewerStrip(orders), [false, "这 1 行可以不计入分析：统计不再算它，原表不变。", "这一行不计入分析"]);
   const button = orders.elements.get("problemRowsExclusionAction").innerHTML;
   assert.match(button, /^<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="suspectedTotal" data-exclusion-on="true" data-exclusion-place="viewer">这一行不计入分析<\/button>$/);
   assert.doesNotMatch(button, /data-problem-index|data-placeholder-index/);
@@ -13608,7 +12733,7 @@ test("v3.4.1 viewer strip: totals and duplicate rows only; the click keeps the v
   assert.equal(textOf(orders, "problemRowsMessage"), "已撤销：1 行疑似合计行重新计入分析，参与分析的行 41 → 42。");
   // Duplicate rows: the extra row; another kind: no strip.
   orders.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.deepEqual(viewerStrip(orders), [false, "多出来的 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。", "多出来的 1 行不计入分析"]);
+  assert.deepEqual(viewerStrip(orders), [false, "多出来的 1 行可以不计入分析：统计不再算它，原表不变。", "多出来的 1 行不计入分析"]);
   orders.evaluate('openProblemView(state.problemCategories.find((item) => item.kind === "missing"))');
   assert.deepEqual(viewerStrip(orders), [true, "", ""]);
   // Closing clears it.
@@ -13617,19 +12742,19 @@ test("v3.4.1 viewer strip: totals and duplicate rows only; the click keeps the v
   // Several rows, both languages; English singular for one extra row (“The extra row …”).
   const totals = await importStage3Fixture("分区小计表.csv");
   totals.evaluate('openProblemView({ kind: "suspectedTotal" })');
-  assert.deepEqual(viewerStrip(totals), [false, "这 5 行可以不计入分析：求和、平均值和图表都不再算它们，原表不变。", "这 5 行不计入分析"]);
+  assert.deepEqual(viewerStrip(totals), [false, "这 5 行可以不计入分析：统计不再算它们，原表不变。", "这 5 行不计入分析"]);
   viewerStripClick(totals, "suspectedTotal", true);
   assert.deepEqual(viewerStrip(totals), [false, "第 5、8、10、14、15 行已不计入分析。", "撤销"]);
   totals.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
   assert.deepEqual(viewerStrip(totals), [false, "Rows 5, 8, 10, 14, 15 are excluded from analysis.", "Undo"]);
   const messy = await importCheckupFixture("messy.csv", "en");
   messy.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.deepEqual(viewerStrip(messy), [false, "The 12 extra rows can be excluded from analysis: sums, averages and charts stop counting them, and the file stays as it is.", "Exclude the 12 extra rows"]);
+  assert.deepEqual(viewerStrip(messy), [false, "The 12 extra rows can be excluded from analysis: the statistics stop counting them, and the file stays as it is.", "Exclude the 12 extra rows"]);
   const english = await clickSampleButton(sampleOrdersFetchedText(), "en");
   english.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.deepEqual(viewerStrip(english).slice(0, 2), [false, "The extra row can be excluded from analysis: sums, averages and charts stop counting it, and the file stays as it is."]);
+  assert.deepEqual(viewerStrip(english).slice(0, 2), [false, "The extra row can be excluded from analysis: the statistics stop counting it, and the file stays as it is."]);
   english.evaluate('openProblemView({ kind: "suspectedTotal" })');
-  assert.deepEqual(viewerStrip(english), [false, "This row can be excluded from analysis: sums, averages and charts stop counting it, and the file stays as it is.", "Exclude this row"]);
+  assert.deepEqual(viewerStrip(english), [false, "This row can be excluded from analysis: the statistics stop counting it, and the file stays as it is.", "Exclude this row"]);
   viewerStripClick(english, "suspectedTotal", true);
   assert.deepEqual(viewerStrip(english), [false, "Row 44 is excluded from analysis.", "Undo"]);
   // Rows without a file row, and more than 20: the sentence's two other forms.
@@ -13755,7 +12880,7 @@ function v341PageHashes(scope, skip = [], adjust = null) {
   // version; the version itself is the version test's ("public current version markers agree…").
   const reports = JSON.parse(scope.evaluate(`(() => {
     const shown = currentLanguage; const out = [];
-    for (const language of ["zh", "en"]) { currentLanguage = language; const data = buildReportData(new Date(2026, 10, 15, 9, 0, 0)); data.analysisTime = "T"; data.analysisTimeIso = "T"; data.exportTime = "T"; data.version = "v3.4.0"; out.push(buildHtmlReport(data, [])); }
+    for (const language of ["zh", "en"]) { currentLanguage = language; const data = buildReportData(new Date(2026, 10, 15, 9, 0, 0)); data.analysisTime = "T"; data.analysisTimeIso = "T"; data.exportTime = "T"; data.version = "v3.4.0"; out.push(buildHtmlReport(data)); }
     currentLanguage = shown; return JSON.stringify(out);
   })()`));
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -13825,6 +12950,9 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // as before; the twelve report hashes as GUARD_REPORT_SHA256's.
   // v4.2.0 ②: without the twelve elements of the column settings page and the drafts; of the others only the squares in the
   // sidebar (buttons now) and the types' names changed, byte for byte with those put back; TYPE_IDS are new.
+  // v4.2.0 ③: without the 21 elements of the charts and the two tables of the statistics; of the others only the column names
+  // of the sidebar (buttons now) and the strip over the statistics changed, byte for byte with those put back; STATISTICS_IDS are new.
+  const STATISTICS_IDS = ["statisticsScope", "statisticsTypeNotice", "statisticsTypes", "statisticsCards", "statisticsMore", "sidebarSearch", "sidebarSearchEmpty"];
   const TYPE_IDS = ["sidebarTypeNotice", "sidebarTypesRow", "sidebarTypesValue", "sidebarTypesRestore", "dataColumnMenuType", "dataColumnMenuTypeLine", "fieldTypeBackdrop", "fieldTypeMenu", "fieldTypeTitle", "fieldTypeClose", "fieldTypeItems"];
   const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
   const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
@@ -13867,12 +12995,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", " 条", "格子里的换行统一成换行符 \\n。", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", " lines", "Line breaks in cells are written as \\n.", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "8635dfcd833a7e8d146f9de73c0ef48938715b1a5c9979d3c5735af1d76c740c", "0205b7c1c0f0ceeb171946a36a562a3a8ee268df55b3ad9e14aa1804d4c6fc1f", "6401cf06e6d140a3e44cca3ea1e212ee8fdfad6382e0573c4e158e189f3320a4", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
-    ["examples/sample-orders.csv", "treated", "3f82959dae4fcaa4c32d6b7acfab2e678473dd92397d14f185994898cf417593", "b4114a729b22c44025874a870157bd4f37904ef2ceea72d3b0148db7f08da07d", "865fba5d0a4424dce86b1043132e84a5e974f81826333d4da4daebaac67acfb8", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
-    ["examples/sample-orders.csv", "retyped", "f7e3ba74e50a712777dd185e5e5b3f1c55cad783e63ee6f5c16f018e23201a08", "4530c7277df74ed787ed0ea5e41f1fca8ccacaf88bbd7f53ddc859ee5adbba11", "cb1ab86e9938d581fd6ff264648bd58e20348625365d4d7856cbe9c4705c6bd1", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
-    ["examples/sample-orders-en.csv", "import", "73fcacee7890e594298ba8a20b21761691910a758471b262f66ade1f363910a9", "32bc980fed1757ac0ac681e64e82dd0d0bfce90cc87c41b35f0beede45149f18", "55d82fd2934377c60794b4f7510187d2ad5f270bf0725418cf59bea55ea4fd1c", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
-    ["examples/sample-orders-en.csv", "treated", "1b7d1c24d70c8c8df861187cca469e8cb8c9ac9da37539509d7423d0ee0e57d8", "b000a4a89716879f314d7594f36aa2d94eb614423637a48e50d6bbc3c1c7afd4", "4f7d98804c6af5ed8495c27525145b6b1cc4309499e3268e1bae075ec785d812", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
-    ["examples/sample-orders-en.csv", "retyped", "d31f2884a7d42b0f2e91cb0eca3de127fa8513c17e3cc8f04c08842b9efd9630", "1d2553f44472157d299261e80959a4683b3ee6449dd4217e20195216a083416f", "52a44f6a091372a62c3d14ad9c2d8860c07c8a1182a51ec1f66f95767b2593c0", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
+    ["examples/sample-orders.csv", "import", "60213b7c2ea61c1608bec9b316705ad7dd2b6a9f53551cb4badbcee6e0ce9a01", "b8c646a6288aab0aabc0dd5ce966e235a0974bb1ce84dd7545c756fb0bf9c550", "9ea08d395807ca7da7468d6b8aa65afc89725c38d36bf390416a20b25ac66f67", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
+    ["examples/sample-orders.csv", "treated", "855618c8dfbd42a6d7abe0de1a84147ca8f65e9f05219cb0bcffb4ba6c47fb91", "526129443e780e89280eac6a480276ea288fa015569bcba3311ae716410ef47a", "76cbc9b2327d698ed1a6b336834555a547a37c7c2d8e139e5f6266d9e5fca242", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
+    ["examples/sample-orders.csv", "retyped", "00fcfae105410ab0a4f2f2e73fe88dd405f7911bd3cf96c8840ffe9f235ec772", "bc43f6420425322dc71d5a64647bebf20cac441ef87d5bd7a18dc06d9d9769b7", "1a7e259c3bc04e4c3ce83cc52dec4f52c1fb5bc493233fbeaf7ddf066ace835d", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
+    ["examples/sample-orders-en.csv", "import", "ca524d66aca44ef36a69819c9e6fdf51f9e09ff27fcc5ec89c38da2446b0b31d", "0c767f635705718ac35e021ea07ee48874f9f1b7007a7bf96a4d300f100c2a82", "d6e119a4c996f62f27722738eb076dae1c220bd44dac0ce60244c044acc9ed8b", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
+    ["examples/sample-orders-en.csv", "treated", "3e82c0bb8d86c0533325e087f54eed07b676748e184e9ac879772f522ef41ee7", "e748524ae25dbaa30748e59361711a66142fd30fa8c10382a8c87f0f30c569a8", "14e4998705ca3ef2e2a5af174dc4edb5ebdb26e0e2185aca0fee4dfff1599470", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
+    ["examples/sample-orders-en.csv", "retyped", "af2e304b26e44b697052230ac93cb98aa669e5bc48f7c2eb32fca21fab69a2d4", "aba51eaa44dde1dd822fa796f6dd7658506248ac930644e4abec217dd3e23b95", "a5fa9422bba22a9adffe611add18ecb6750f9b5bdd45e2060c0725be759ad1d1", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -13884,7 +13012,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // v4.1.0 ①: the five elements with 在哪些行 or 去处理 count without them (each has some after the import),
       // its two asides for a changed table and the bar's 删除这一行 are left out (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
@@ -13922,6 +13050,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(V410_IDS.map((id) => hashes.skipped[id][3]), ["hidden", "hidden", "hidden"], `${file} ${name}`);
       // Closed and empty; only the retyped table has a sentence under the list and the row 改过类型.
       assert.deepEqual(TYPE_IDS.filter((id) => hashes.skipped[id].some((value, i) => i < 3 && value)), name === "retyped" ? ["sidebarTypeNotice", "sidebarTypesValue"] : [], `${file} ${name}`);
+      // The statistics page is not the one open: no cards, no kinds; only the rows it counts.
+      assert.deepEqual(STATISTICS_IDS.map((id) => hashes.skipped[id]), [said(language === "zh" ? "42 行" : "42 rows"), ["", "", "", "hidden", null], ["", "", "", "hidden", null], blank, ["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "hidden", null]], `${file} ${name}`);
       row += 1;
     }
   }
@@ -14396,7 +13526,7 @@ test("v3.4.1 layer: leaving rows out builds the statistics once, shared with the
     assert.equal(scope.calls().buildNumericStats, 1, kind);
     assert.equal(scope.evaluate("state.numericStats === state.qualityLayer.numericStats"), true, kind);
     assert.equal(scope.evaluate("gCanon(state.numericStats) === gCanon(buildNumericStats(getIncludedRows()))"), true, kind);
-    assert.equal(scope.evaluate("state.numericStats.every((item) => Number.isFinite(item.mean) && Number.isFinite(item.std))"), true, kind);
+    assert.equal(scope.evaluate("state.numericStats.every((item) => Number.isFinite(item.mean) && Number.isFinite(item.sum))"), true, kind);
   }
 });
 
@@ -14592,7 +13722,7 @@ test("v3.4.1 report: the quality part counts the rows in analysis, types from th
   const old = JSON.parse(JSON.stringify(zh.report));
   old.quality.excludedScope = { totalRows: 42, excludedRows: 2, excludedMissing: 6 };
   put(orders.context, "__oldScopeReport", old);
-  const oldHtml = orders.evaluate("buildHtmlReport(normalizeReportSnapshot(__oldScopeReport), [])");
+  const oldHtml = orders.evaluate("buildHtmlReport(normalizeReportSnapshot(__oldScopeReport))");
   assert.match(oldHtml, /<h2>数据质量报告<\/h2>\s*<p>下面的检查不含不计入分析的 2 行。<\/p>/);
 
   // The old-word guard (v2.12.0) and the English wording guard, on what only shows with rows left out.
@@ -14705,10 +13835,10 @@ const V341_SENTENCES = [
   ['formatPlaceholderUndoOnlyExcluded("备注", "N/A")', "已撤销「备注」的「N/A」。它只出现在不计入分析的行里，计入分析的数不变。", "Undone “N/A” in “备注”. It is only in rows excluded from analysis, so the counts of the rows in analysis stay the same."],
   ["formatCheckupExcludeTotals(1)", "这一行不计入分析", "Exclude this row"],
   ["formatCheckupExcludeTotals(3)", "这 3 行不计入分析", "Exclude these 3 rows"],
-  ['formatViewerExclusion("suspectedTotal", 1)', "这 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。", "This row can be excluded from analysis: sums, averages and charts stop counting it, and the file stays as it is."],
-  ['formatViewerExclusion("suspectedTotal", 3)', "这 3 行可以不计入分析：求和、平均值和图表都不再算它们，原表不变。", "These 3 rows can be excluded from analysis: sums, averages and charts stop counting them, and the file stays as it is."],
-  ['formatViewerExclusion("duplicateRows", 1)', "多出来的 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。", "The extra row can be excluded from analysis: sums, averages and charts stop counting it, and the file stays as it is."],
-  ['formatViewerExclusion("duplicateRows", 4)', "多出来的 4 行可以不计入分析：求和、平均值和图表都不再算它们，原表不变。", "The 4 extra rows can be excluded from analysis: sums, averages and charts stop counting them, and the file stays as it is."],
+  ['formatViewerExclusion("suspectedTotal", 1)', "这 1 行可以不计入分析：统计不再算它，原表不变。", "This row can be excluded from analysis: the statistics stop counting it, and the file stays as it is."],
+  ['formatViewerExclusion("suspectedTotal", 3)', "这 3 行可以不计入分析：统计不再算它们，原表不变。", "These 3 rows can be excluded from analysis: the statistics stop counting them, and the file stays as it is."],
+  ['formatViewerExclusion("duplicateRows", 1)', "多出来的 1 行可以不计入分析：统计不再算它，原表不变。", "The extra row can be excluded from analysis: the statistics stop counting it, and the file stays as it is."],
+  ['formatViewerExclusion("duplicateRows", 4)', "多出来的 4 行可以不计入分析：统计不再算它们，原表不变。", "The 4 extra rows can be excluded from analysis: the statistics stop counting them, and the file stays as it is."],
   ["formatViewerExcluded([44], 1)", "第 44 行已不计入分析。", "Row 44 is excluded from analysis."],
   ["formatViewerExcluded([21, 44], 2)", "第 21、44 行已不计入分析。", "Rows 21, 44 are excluded from analysis."],
   ["formatViewerExcluded([5, null, 9], 3)", "3 行已不计入分析。", "3 rows are excluded from analysis."],
@@ -14758,10 +13888,10 @@ const dataAreaState = (scope) => ({
 test("v3.5.0 data area: a 数据 module second in the navigation, the table in it and none on the first screen", () => {
   const html = indexHtmlSource();
   const hrefs = [...html.slice(html.indexOf('<nav id="moduleNav"'), html.indexOf("</nav>")).matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(hrefs, ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "chartsSection", "exportSection"]);
+  assert.deepEqual(hrefs, ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"]);
   assert.match(html, /<a href="#dataSection">数据<\/a>/);
   const script = repoFile("script.js");
-  assert.ok(script.includes('const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "chartsSection", "exportSection"];'));
+  assert.ok(script.includes('const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"];'));
   // The module sits between the first screen and the quality page (v4.1.0), as the navigation.
   const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="qualitySection"'));
   assert.ok(html.indexOf('<section id="overviewSection"') < html.indexOf('<section id="dataSection"'));
@@ -15274,7 +14404,7 @@ test("v3.5.0 jump: 不计入分析 under the bar, then 已不计入分析 · 撤
   const before = { jump: jumpState(scope), bar: jumpBar(scope), page: scope.evaluate("state.dataPage") };
   const strip = () => [isHidden(scope, "dataJumpExclusion"), textOf(scope, "dataJumpExclusionText"), scope.elements.get("dataJumpExclusionAction").innerHTML];
   const click = (on) => scope.evaluate(`handleDataJumpExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "${on}" } }) } })`);
-  assert.deepEqual(strip(), [false, "多出来的 12 行可以不计入分析：求和、平均值和图表都不再算它们，原表不变。", '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="true" data-exclusion-place="data">多出来的 12 行不计入分析</button>']);
+  assert.deepEqual(strip(), [false, "多出来的 12 行可以不计入分析：统计不再算它们，原表不变。", '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="true" data-exclusion-place="data">多出来的 12 行不计入分析</button>']);
   click(true);
   assert.equal(scope.evaluate("countExcludedRows()"), 12);
   assert.deepEqual(jumpState(scope).items, []);
@@ -15297,7 +14427,7 @@ test("v3.5.0 jump: 不计入分析 under the bar, then 已不计入分析 · 撤
   // A total: the strip of the suspected totals; a cell kind has none.
   const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
   openCard(orders, "suspectedTotal");
-  assert.equal(textOf(orders, "dataJumpExclusionText"), "这 1 行可以不计入分析：求和、平均值和图表都不再算它，原表不变。");
+  assert.equal(textOf(orders, "dataJumpExclusionText"), "这 1 行可以不计入分析：统计不再算它，原表不变。");
   orders.evaluate('handleDataJumpExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "suspectedTotal", exclusionOn: "true" } }) } })');
   assert.equal(textOf(orders, "dataJumpExclusionText"), "第 44 行已不计入分析。");
   openCard(orders, "dateStyle");
@@ -15305,11 +14435,11 @@ test("v3.5.0 jump: 不计入分析 under the bar, then 已不计入分析 · 撤
 });
 
 test("v3.5.0 jump: the problem-row viewer's strip is as it was, byte for byte", async () => {
-  // Pinned on e364265 (before the strip's builder was shared).
+  // Pinned on e364265 (before the strip's builder was shared); v4.2.0 ③ changed only 求和、平均值和图表都 to 统计.
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
   const strip = () => [isHidden(scope, "problemRowsExclusion"), textOf(scope, "problemRowsExclusionText"), scope.elements.get("problemRowsExclusionAction").innerHTML];
   scope.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.deepEqual(strip(), [false, "多出来的 12 行可以不计入分析：求和、平均值和图表都不再算它们，原表不变。", '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="true" data-exclusion-place="viewer">多出来的 12 行不计入分析</button>']);
+  assert.deepEqual(strip(), [false, "多出来的 12 行可以不计入分析：统计不再算它们，原表不变。", '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="true" data-exclusion-place="viewer">多出来的 12 行不计入分析</button>']);
   scope.evaluate('handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "true", exclusionPlace: "viewer" } }) } })');
   assert.match(strip()[1], /^第 [\d、]+ 行等?已不计入分析。$/);
   assert.equal(strip()[2], '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="false" data-exclusion-place="viewer">撤销</button>');
@@ -15528,213 +14658,6 @@ test("v3.5.0 entries: above 640 px the bar has no room it does not need, so it i
   assert.match(cssRule(css, ".data-jump-buttons"), /margin-left: auto;/);
 });
 
-// v3.5.1 commit 1 (口径 A): the three charts are drawn while the charts module shows; otherwise they
-// wait (state.chartsStale) and are drawn when it opens, before the report and before printing.
-const LAZY_CHART_IDS = ["numericDistributionChart", "categoryTopChart", "dateTrendChart"];
-function withCountedCharts(scope) {
-  const made = [];
-  const FakeChart = class {
-    constructor(canvas, config) {
-      this.canvas = canvas;
-      this.config = config;
-      this.data = config.data;
-      this.calls = [];
-      canvas.width = 40;
-      canvas.height = 30;
-      canvas.getContext = () => ({
-        clearRect() {},
-        getImageData: (...box) => { this.calls.push(`read ${box}`); return this; },
-        putImageData: (pixels, ...at) => { this.calls.push(`write ${pixels === this} ${at}`); }
-      });
-      this.alive = true;
-      made.push(this);
-    }
-    destroy() { this.alive = false; }
-    stop() { this.calls.push("stop"); }
-    update(mode) { this.calls.push(`update ${mode}`); }
-    // The whole config, so two reports are the same only when the charts are.
-    toBase64Image() { return `data:image/png;base64,${Buffer.from(JSON.stringify(this.config)).toString("base64")}`; }
-  };
-  scope.context.Chart = FakeChart;
-  scope.context.window.Chart = FakeChart;
-  return made;
-}
-const lazyOrders = () => {
-  const scope = createScriptContext();
-  const made = withCountedCharts(scope);
-  // Below the file's title rows (the import's header detection is not the subject here).
-  const lines = Papa.parse(readExampleCsv("sample-orders.csv"), { skipEmptyLines: true }).data;
-  const header = lines.findIndex((cells) => cells.includes("下单日期"));
-  const rows = lines.slice(header + 1).map((cells) => Object.fromEntries(lines[header].map((field, index) => [field, cells[index]])));
-  put(scope.context, "__lazyFields", lines[header]);
-  put(scope.context, "__lazyRows", rows);
-  return { scope, made, commit: () => scope.evaluate('dom.numericChartField.value = "金额"; commitTabularData(__lazyFields, __lazyRows, "sample-orders.csv", beginImport())') };
-};
-const liveConfigs = (scope) => JSON.parse(scope.evaluate(`JSON.stringify(${JSON.stringify(LAZY_CHART_IDS)}.map((id) => state.charts[id] ? state.charts[id].config : null))`));
-const lazyTitles = (scope) => ["numericChartTitle", "categoryChartTitle", "dateChartTitle"].map((id) => scope.elements.get(id).textContent);
-// What the same step shows with the charts module open all along.
-const alwaysOpen = (step) => {
-  const { scope, commit } = lazyOrders();
-  commit();
-  scope.evaluate('showModule("chartsSection")');
-  if (step) scope.evaluate(step);
-  scope.evaluate("renderCharts()");
-  return { configs: liveConfigs(scope), titles: lazyTitles(scope) };
-};
-
-test("v3.5.1 charts: an import draws none, writes the titles and labels, and leaves them stale; opening the charts draws the same three", () => {
-  const { scope, made, commit } = lazyOrders();
-  const labels = {};
-  LAZY_CHART_IDS.forEach((id) => { scope.context.document.getElementById(id).setAttribute = (name, value) => { labels[id] = [name, value]; }; });
-  commit();
-  assert.equal(made.length, 0);
-  assert.equal(scope.evaluate("state.chartsStale"), true);
-  assert.equal(lazyTitles(scope)[1], "地区 Top 10（记录数）");
-  assert.equal(lazyTitles(scope)[2], "下单日期 按月份趋势（记录数）");
-  LAZY_CHART_IDS.forEach((id, index) => assert.deepEqual(labels[id], ["aria-label", lazyTitles(scope)[index]]));
-  // Every other module leaves them alone.
-  ["dataSection", "qualitySection", "exportSection"].forEach((id) => scope.evaluate(`showModule("${id}")`));
-  assert.equal(made.length, 0);
-  scope.evaluate('showModule("chartsSection")');
-  assert.deepEqual(made.map((chart) => LAZY_CHART_IDS.find((id) => scope.context.document.getElementById(id) === chart.canvas)), LAZY_CHART_IDS);
-  assert.equal(scope.evaluate("state.chartsStale"), false);
-  const open = alwaysOpen("");
-  assert.deepEqual(liveConfigs(scope), open.configs);
-  assert.ok(liveConfigs(scope).every(Boolean));
-  assert.deepEqual(lazyTitles(scope), open.titles);
-  // Going away and back draws nothing again.
-  scope.evaluate('showModule("overviewSection"); showModule("chartsSection")');
-  assert.equal(made.length, 3);
-});
-
-test("v3.5.1 charts: after a type change, blanks and rows left out they are stale, the old ones are gone, and opening draws the new data", () => {
-  const steps = {
-    type: 'changeFieldType("下单日期", "category")',
-    blanks: "confirmAllCommonPlaceholders()",
-    excluded: 'setRowExclusion("suspectedTotal", true)'
-  };
-  const plain = JSON.stringify(alwaysOpen("").configs);
-  let changed = 0;
-  for (const [name, step] of Object.entries(steps)) {
-    const { scope, made, commit } = lazyOrders();
-    commit();
-    scope.evaluate('showModule("chartsSection"); showModule("exportSection")');
-    assert.equal(made.length, 3, name);
-    scope.evaluate(step);
-    assert.equal(made.length, 3, name);
-    assert.equal(made.every((chart) => !chart.alive), true, name);
-    assert.deepEqual(liveConfigs(scope), [null, null, null], name);
-    assert.equal(scope.evaluate("state.chartsStale"), true, name);
-    const open = alwaysOpen(step);
-    assert.deepEqual(lazyTitles(scope), open.titles, name);
-    scope.evaluate('showModule("chartsSection")');
-    assert.equal(made.length > 3, true, name);
-    assert.deepEqual(liveConfigs(scope), open.configs, name);
-    if (JSON.stringify(open.configs) !== plain) changed += 1;
-  }
-  assert.ok(changed >= 2, `${changed} steps change the charts`);
-});
-
-test("v3.5.1 charts: on the charts module a refresh draws at once; a reset clears the mark", () => {
-  const { scope, made, commit } = lazyOrders();
-  commit();
-  scope.evaluate('showModule("chartsSection")');
-  scope.evaluate('setRowExclusion("suspectedTotal", true)');
-  assert.equal(made.length, 6);
-  assert.equal(scope.evaluate("state.chartsStale"), false);
-  scope.evaluate('setInterfaceLanguage("en")');
-  assert.equal(made.length, 9);
-  assert.equal(scope.evaluate("state.chartsStale"), false);
-  assert.equal(made[7].config.options.scales.y.title.text, "Record count");
-  // The selects of the module draw at once (renderCharts() gets the event).
-  put(scope.context, "__event", { type: "change" });
-  scope.evaluate("renderCharts(__event)");
-  assert.equal(made.length, 12);
-  // Another module: the switch marks them, and the module shows them in the new language.
-  scope.evaluate('showModule("overviewSection"); setInterfaceLanguage("zh")');
-  assert.equal(made.length, 12);
-  assert.equal(scope.evaluate("state.chartsStale"), true);
-  scope.evaluate('showModule("chartsSection")');
-  assert.equal(made.length, 15);
-  assert.equal(made[13].config.options.scales.y.title.text, "记录数");
-  scope.evaluate('showModule("overviewSection"); setInterfaceLanguage("en")');
-  assert.equal(scope.evaluate("state.chartsStale"), true);
-  scope.evaluate("resetAnalysisState()");
-  assert.equal(scope.evaluate("state.chartsStale"), false);
-});
-
-test("v3.5.1 charts: on the upload page the charts do not count as shown, though their module is the one left", () => {
-  const { scope, made, commit } = lazyOrders();
-  commit();
-  scope.evaluate('showModule("chartsSection"); showUploadPage(); setInterfaceLanguage("en")');
-  assert.equal(made.length, 3);
-  assert.equal(scope.evaluate("state.chartsStale"), true);
-  scope.evaluate("drawChartsForPrint()");
-  assert.equal(made.length, 3);
-  scope.evaluate("returnToAnalysis()");
-  assert.equal(made.length, 6);
-  assert.equal(scope.evaluate("state.chartsStale"), false);
-});
-
-test("v3.5.1 charts: a report exported without opening the charts, from the first screen or the export module, is the one exported after opening them", () => {
-  const exported = (before, action) => {
-    const { scope, made, commit } = lazyOrders();
-    commit();
-    const files = [];
-    put(scope.context, "__files", files);
-    scope.evaluate(`downloadUtf8TextFile = (content, name) => __files.push(content); state.analysisCompletedAt = new Date(2026, 11, 3, 8); buildReportFileName = () => "r.html"; { const real = buildReportData; buildReportData = () => real(new Date(2026, 11, 3, 9)); }`);
-    scope.evaluate(before);
-    const drawn = made.length;
-    scope.evaluate(action);
-    assert.equal(files.length, 1);
-    assert.equal(made.length, 3);
-    assert.equal(scope.evaluate("state.chartsStale"), false);
-    return { drawn, html: files[0] };
-  };
-  const opened = exported('showModule("chartsSection"); showModule("exportSection")', "exportHtmlReport()");
-  assert.equal(opened.drawn, 3);
-  assert.equal((opened.html.match(/<img[^>]*src="data:image\/png;base64,/g) || []).length, 3);
-  for (const [before, action] of [["", "exportHtmlReport()"], ['showModule("exportSection")', "exportHtmlReport()"]]) {
-    const direct = exported(before, action);
-    assert.equal(direct.drawn, 0);
-    assert.equal(direct.html, opened.html);
-  }
-});
-
-test("v3.5.1 charts: before printing the waiting charts are drawn in full, without animation, and their pixels written back (no vectors), once", () => {
-  const { scope, made, commit } = lazyOrders();
-  scope.evaluate("drawChartsForPrint()");
-  assert.equal(made.length, 0);
-  commit();
-  scope.evaluate("drawChartsForPrint()");
-  assert.equal(made.length, 3);
-  made.forEach((chart) => assert.deepEqual(chart.calls, ["stop", "update none", "read 0,0,40,30", "write true 0,0"]));
-  assert.deepEqual(liveConfigs(scope), alwaysOpen("").configs);
-  scope.evaluate("drawChartsForPrint()");
-  assert.equal(made.length, 3);
-  assert.match(repoFile("script.js"), /\nwindow\.addEventListener\("beforeprint", drawChartsForPrint\);/);
-});
-
-test("v3.5.1 charts: without Chart.js, and without a column to draw, the sentences are there before the charts module opens", () => {
-  const missing = createScriptContext();
-  withChartCanvasIds(missing);
-  commitGuardRows(missing, ["名称", "金额"], Array.from({ length: 20 }, (_, index) => ({ 名称: `n${index % 3}`, 金额: String(index) })), "a.csv");
-  LAZY_CHART_IDS.forEach((id) => assert.deepEqual(chartEmpty(missing, id), { text: "图表组件加载失败，请刷新页面重试", hidden: false }, id));
-  assert.equal(missing.evaluate("state.chartsStale"), false);
-  const scope = createScriptContext();
-  withChartCanvasIds(scope);
-  const made = withCountedCharts(scope);
-  commitGuardRows(scope, ["日期", "金额", "组"], Array.from({ length: 30 }, (_, index) => ({
-    日期: index < 25 ? `2025-01-${String(index + 1).padStart(2, "0")}` : "", 金额: index < 25 ? String(100 + index * 10) : "", 组: index < 25 ? "A" : "B"
-  })), "range.csv");
-  const draws = made.length;
-  scope.evaluate('changeFieldType("组", "numeric"); dom.numericChartField.value = "组"; renderCharts({ draw: false })');
-  assert.deepEqual(chartEmpty(scope, "numericDistributionChart"), { text: "该字段没有认得出的数字", hidden: false });
-  scope.evaluate('changeFieldType("组", "date"); dom.numericChartField.value = "金额"; dom.dateChartField.value = "组"; renderCharts({ draw: false })');
-  assert.equal(made.length, draws);
-  assert.deepEqual(chartEmpty(scope, "dateTrendChart"), { text: "该字段没有认得出的日期", hidden: false });
-  assert.deepEqual(chartEmpty(scope, "categoryTopChart"), { text: "没有可用的文字列", hidden: false });
-});
 // ---- v3.5.1 commit 2: the findings with places open the bar of the data module (口径 B) ----
 const clickFinding = (scope, kind) => {
   const position = scope.evaluate(`state.checkupOthers.findIndex((item) => item.kind === ${JSON.stringify(kind)})`);
@@ -16482,35 +15405,6 @@ test("v4.0.0 ②a: rebuildQualityFromProfiles() calls setExclusions once the tot
   assert.equal(scope.evaluate("Array.isArray(state.placeholders) && state.idDuplicates !== null"), true);
 });
 
-test("v4.0.0 ②a: the chart selects come back only when not empty and still an option (R25)", () => {
-  const scope = createScriptContext();
-  v400Commit(scope, V400_FIELDS, v400Rows());
-  assert.equal(scope.evaluate("typeof saveChartSelections"), "function");
-  assert.deepEqual(v400Json(scope, "listChartSelects().map((select) => Object.keys(dom).find((key) => dom[key] === select))"),
-    ["numericChartField", "categoryChartField", "dateChartField", "dateChartMetric", "dateChartAggregate"]);
-  scope.evaluate('setSelectOptions(dom.numericChartField, ["金额", "数<量>"], "请选择数字列"); setSelectOptions(dom.categoryChartField, ["城市"], "请选择文字列")');
-  scope.evaluate('dom.numericChartField.value = "数<量>"; dom.categoryChartField.value = "城市"');
-  const saved = v400Json(scope, "saveChartSelections()");
-  assert.deepEqual(saved.slice(0, 2), ["数<量>", "城市"]);
-  // The number select's options no longer have it; the text select was emptied by the user.
-  scope.evaluate('setSelectOptions(dom.numericChartField, ["金额"], "请选择数字列"); dom.numericChartField.value = "金额"; dom.categoryChartField.value = "其他"');
-  put(scope.context, "__v400Saved", [saved[0], "", ...saved.slice(2)]);
-  scope.evaluate("restoreChartSelections(__v400Saved)");
-  assert.equal(scope.evaluate("dom.numericChartField.value"), "金额", "not an option any more: left as it was");
-  assert.equal(scope.evaluate("dom.categoryChartField.value"), "其他", "empty: not put back");
-  put(scope.context, "__v400Saved", saved);
-  scope.evaluate('setSelectOptions(dom.numericChartField, ["金额", "数<量>"], "请选择数字列"); restoreChartSelections(__v400Saved)');
-  assert.equal(scope.evaluate("dom.numericChartField.value"), "数<量>");
-  assert.equal(scope.evaluate("dom.categoryChartField.value"), "城市");
-  // A select of a page: its options decide.
-  assert.equal(scope.evaluate('selectHasOption({ options: [{ value: "a" }, { value: "b" }], innerHTML: "" }, "b")'), true);
-  assert.equal(scope.evaluate('selectHasOption({ options: [{ value: "a" }], innerHTML: \'<option value="b">b</option>\' }, "b")'), false);
-  // The language switch goes through them, once each.
-  v400Wrap(scope, ["saveChartSelections", "restoreChartSelections", "populateControls"]);
-  scope.evaluate("rerenderForLanguage()");
-  assert.deepEqual(v400Json(scope, "__v400Calls"), ["saveChartSelections", "populateControls", "restoreChartSelections"]);
-});
-
 // ---- v4.0.0 ②b: the sixth refresh path (recheckEditedTable) and the rules of a change ----
 
 // Rows 0 and 2 are the same, rows 1 and 4 are the same (the review's table "dup").
@@ -16776,38 +15670,6 @@ test("v4.0.0 ②b: a changed cell that held a formula error is no formula error 
   assert.deepEqual(v400Json({ evaluate }, "qualityOf('formulaErrors').map((item) => [item.field, item.count])"), [["金额", 1]]);
 });
 
-// v4.0.0 ②c: the filters and the charts after a change of the data (spec 3.8, 3.9; D7 乙).
-const V402C_SPLIT = "类别,金额,日期,城市\n" + [["A", "", "", "北京"], ["A", "", "", "上海"], ["B", "10", "2025-01-05", "北京"], ["B", "20", "2025-02-05", "上海"], ["A", "", "", "北京"], ["B", "30", "2025-03-05", "广州"]].map((row) => row.join(",")).join("\n");
-const v402cOptions = (evaluate, id) => evaluate(`[${["金额", "日期", "数量", "城市", "部门", "数"].map((f) => JSON.stringify(f)).join(",")}].filter((f) => selectHasOption(dom.${id}, f)).join()`);
-
-test("v4.0.0 ②c: after a change the chart selects list the columns with data in the counted rows (D7 乙)", async () => {
-  const { evaluate } = await importCsvFile(V402C_SPLIT, "t.csv");
-  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "城市", value: "深圳" }] })');
-  assert.equal(v402cOptions(evaluate, "numericChartField"), "金额");
-  assert.equal(v402cOptions(evaluate, "dateChartField"), "日期");
-  assert.equal(v402cOptions(evaluate, "dateChartMetric"), "金额");
-});
-
-test("v4.0.0 ②c: a change of language lists the columns with data in the counted rows (D7 乙)", async () => {
-  const { evaluate } = await importCsvFile(V402C_SPLIT, "t.csv");
-  evaluate("setInterfaceLanguage('en'); rerenderForLanguage();");
-  assert.equal(v402cOptions(evaluate, "numericChartField"), "金额");
-  assert.equal(v402cOptions(evaluate, "dateChartField"), "日期");
-  assert.equal(v402cOptions(evaluate, "dateChartMetric"), "金额");
-});
-
-test("v4.0.0 ②c: a change keeps the chart choices that are still options; a removed column is no option (ui4)", async () => {
-  const text = "日期,入职,城市,部门,金额,数量\n" + Array.from({ length: 40 }, (_, i) => `2025-${String(i % 12 + 1).padStart(2, "0")}-03,2024-0${i % 9 + 1}-05,${i % 3 ? "北京" : "上海"},${i % 2 ? "甲" : "乙"},${i * 3 + 1},${i + 2}`).join("\n");
-  const { evaluate } = await importCsvFile(text, "two.csv");
-  evaluate("(() => { dom.numericChartField.value = '数量'; dom.dateChartField.value = '入职'; dom.categoryChartField.value = '部门'; dom.dateChartMetric.value = '数量'; dom.dateChartAggregate.value = 'sum'; })()");
-  const chosen = "['numericChartField', 'dateChartField', 'categoryChartField', 'dateChartMetric', 'dateChartAggregate'].map((id) => dom[id].value).join()";
-  evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "城市", value: "深圳" }] })');
-  assert.equal(evaluate(chosen), "数量,入职,部门,数量,sum");
-  evaluate('applyTableStep({ kind: "dropField", field: "金额" })');
-  assert.equal(evaluate("selectHasOption(dom.numericChartField, '金额')"), false);
-  assert.equal(evaluate("dom.numericChartField.value"), "数量", "the other choices stay");
-});
-
 // The addendum: places only a break showed CI could not see.
 const V402C_BLANKS = "编号,备注,金额\n1,,10\n2,x,20\n3,,30\n3,,30\n4,,40";
 
@@ -16850,17 +15712,14 @@ test("v4.0.0 ②c: in a year-named date column whose order the change would turn
   assert.deepEqual(preview, actual);
 });
 
-test("v4.0.0 ②c: a change keeps the manual types and the chart choices; the touched column's scans and the total labels are made again (f, s, b, c)", async () => {
+test("v4.0.0 ②c: a change keeps the manual types; the touched column's scans and the total labels are made again (f, b, c)", async () => {
   let { evaluate } = await importCsvFile("城市,金额,数量,日期\n北京,1,5,2025-01-02\n上海,2,6,2025-01-03\n北京,3,7,2025/01/04\n广州,4,8,2025-01-05\n合计,10,26,2025-01-06", "t.csv");
-  evaluate("(() => { dom.numericChartField.value = '数量'; })()");
   evaluate("changeFieldType('数量', 'category');");
-  evaluate("(() => { dom.numericChartField.value = '金额'; dom.dateChartMetric.value = '金额'; })()");
   assert.equal(evaluate("state.dateStyles.length"), 1);
   assert.deepEqual(v400Json({ evaluate }, "state.totalLabelRows.map((item) => item.index)"), [4]);
   evaluate('applyTableStep({ kind: "cells", cells: [{ index: 2, field: "日期", value: "2025-01-04" }, { index: 3, field: "数量", value: "9" }, { index: 4, field: "城市", value: "深圳" }] })');
   assert.equal(evaluate("getFieldProfile('数量').typeKey"), "category", "f: the manual type stays");
   assert.equal(evaluate("state.manualFieldTypes['数量']"), "category");
-  assert.equal(evaluate("dom.dateChartMetric.value"), "金额", "s: the chart choice stays");
   assert.equal(evaluate("state.dateStyles.length"), 0, "b: the date column's scan is made again");
   assert.deepEqual(v400Json({ evaluate }, "state.totalLabelRows"), [], "c: the total labels are found again");
 });
@@ -17829,10 +16688,10 @@ test("v4.0.0 ⑥ (spec 5.4; v4.2.0 ②: in the sidebar): a removed column says �
   const before = line("b");
   assert.match(before, /<button type="button" class="sidebar-type" data-type-column="1"/);
   scope.evaluate('applyTableStep({ kind: "dropField", field: "b" })');
-  assert.equal(line("b"), '<li class="sidebar-field is-ignored" title="b"><span class="sidebar-type">–</span><span class="sidebar-field-name">b</span><span class="sidebar-unit">已去掉</span></li>');
+  assert.equal(line("b"), '<li class="sidebar-field is-ignored" title="b"><span class="sidebar-type">–</span><button type="button" class="sidebar-field-name" data-name-column="1">b</button><span class="sidebar-unit">已去掉</span></li>');
   assert.match(line("a"), /<button type="button" class="sidebar-type" data-type-column="0"/);
   scope.evaluate('setInterfaceLanguage("en")');
-  assert.match(line("b"), /^<li class="sidebar-field is-ignored" title="b"><span class="sidebar-type">–<\/span><span class="sidebar-field-name">b<\/span><span class="sidebar-unit">Removed<\/span><\/li>$/);
+  assert.match(line("b"), /^<li class="sidebar-field is-ignored" title="b"><span class="sidebar-type">–<\/span><button type="button" class="sidebar-field-name" data-name-column="1">b<\/button><span class="sidebar-unit">Removed<\/span><\/li>$/);
   scope.evaluate('setInterfaceLanguage("zh")');
   // Undone: the line as it was, byte for byte.
   scope.evaluate("undoTableStep()");
@@ -18183,7 +17042,7 @@ test("v4.0.0 ⑦: 重新体检 on the strip checks once (正在重新体检…, 
   assert.deepEqual([...v403(scope, '[state.recheckPending, state.rows[1].c, state.rows[2].c, countDeletedRows(), state.checkedSteps]'), ...v407Strip(scope), scope.context.__focus], [null, "8", "6", 1, "1,2,3", true, "", false, "", ["dataTableWrap"]]);
 });
 
-test("v4.0.0 ⑦: the strip under the go-to line, before the go-to bar, with 重新体检 and its English; the sentence's line; printing checks before the charts are drawn", () => {
+test("v4.0.0 ⑦: the strip under the go-to line, before the go-to bar, with 重新体检 and its English; the sentence's line; printing checks before the statistics are drawn", () => {
   const html = indexHtmlSource().replace(/\r\n/g, "\n");
   assertInOrder(html, ['<div class="data-go-to">', '<div id="dataRecheck" class="data-recheck hidden"><span id="dataRecheckText"></span><button id="dataRecheckButton" class="secondary-button" type="button">重新体检</button></div>', '<p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>', '<div id="dataJumpBar"']);
   const scope = createScriptContext();
@@ -18192,7 +17051,7 @@ test("v4.0.0 ⑦: the strip under the go-to line, before the go-to bar, with 重
   assert.match(css, /\.data-recheck \{\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 12px;\n  margin: 0 0 12px;\n  font-size: 13px;\n  line-height: 20px;\n\}/);
   assert.match(css, /\.data-recheck-message \{\n  margin: 0;\n  font-size: 13px;\n  line-height: 20px;\n\}/);
   const js = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
-  assertInOrder(js, ['window.addEventListener("beforeprint", recheckBeforePrint);', 'window.addEventListener("beforeprint", drawChartsForPrint);']);
+  assertInOrder(js, ['window.addEventListener("beforeprint", recheckBeforePrint);', 'window.addEventListener("beforeprint", drawStatisticsForPrint);']);
   assert.match(js, /dom\.dataRecheckButton\.addEventListener\("click", handleDataRecheckClick\);/);
 });
 
@@ -18570,7 +17429,7 @@ test("v4.0.0 ⑧: the export page's markup (v4.1.0 ⑧, spec 1.4: one card, thre
     + '<div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label></div>'
     + `<p id="cleanedExportFormatNote"></p><p id="cleanedExportFile" class="export-file"></p></div>${button("exportCleaned", "cleanedExportTitle", false)}</div>`
     + `<div class="data-export-option"><div><h3 id="changesExportTitle">改动清单</h3><p class="export-count"><strong id="changesExportCount">0</strong><span id="changesExportAfter"></span></p><p>每一处改动一行：文件行号、列、原来、改后、怎么改的。CSV，Excel 能直接打开。</p><p id="changesExportFile" class="export-file"></p></div>${button("exportEditChanges", "changesExportTitle", true)}</div>`
-    + `<div class="data-export-option"><div><h3 id="reportExportTitle">体检报告</h3><p>查出了什么、改了什么、还剩什么，带图表。在浏览器里打开，可以打印成 PDF。</p><p id="reportExportFile" class="export-file"></p></div>${button("exportHtmlReport", "reportExportTitle", true)}</div></div>`
+    + `<div class="data-export-option"><div><h3 id="reportExportTitle">体检报告</h3><p>查出了什么、改了什么、还剩什么。在浏览器里打开，可以打印成 PDF。</p><p id="reportExportFile" class="export-file"></p></div>${button("exportHtmlReport", "reportExportTitle", true)}</div></div>`
     + '<div id="exportConfirm" class="export-confirm hidden" role="dialog" aria-labelledby="exportConfirmTitle" aria-describedby="exportConfirmFile exportConfirmNote exportConfirmWarning"><p id="exportConfirmTitle" class="export-confirm-title">下载这个文件？</p><p id="exportConfirmFile" class="export-confirm-file"></p><p id="exportConfirmNote" class="export-confirm-note"></p><p id="exportConfirmWarning" class="export-confirm-warning"></p>'
     + '<div class="export-confirm-actions"><button id="exportConfirmCancel" class="secondary-button" type="button">取消</button><button id="exportConfirmDownload" type="button">下载</button></div></div></div>'
     + '<p id="dataExportStatus" class="inline-status" aria-live="polite"></p><p id="reportExportStatus" class="inline-status" aria-live="polite"></p></section></div></section>');
@@ -18926,7 +17785,7 @@ test("v4.0.0 ⑨ (D3, R40): a total whose details include a deleted row says （
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
   assert.deepEqual(v403(scope, "state.suspectedTotals"), [], "D3 乙: 10 + 30 is not 60");
   assert.doesNotMatch(scope.evaluate("JSON.stringify([state.suspectedTotals, buildReportData(new Date(2026, 11, 6)).quality.suspectedTotals])"), /deletedLines/);
-  assert.doesNotMatch(scope.evaluate("buildHtmlReport(buildReportData(new Date(2026, 11, 6)), [])"), /含已删除/);
+  assert.doesNotMatch(scope.evaluate("buildHtmlReport(buildReportData(new Date(2026, 11, 6)))"), /含已删除/);
   const other = await importCsvFile("项目,金额\na,10\nb,20\nc,30\n合计,40\n", "合计.csv");
   assert.deepEqual(v403(other, "state.suspectedTotals"), []);
   other.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
@@ -18945,7 +17804,7 @@ test("v4.0.0 ⑨ (D3, R40): a total whose details include a deleted row says （
 test("v4.0.0 ⑨ (spec 7, R40): the report says it uses the changed table, counts 删掉的行, names the deleted rows in its scope and writes 已去掉 for a removed column; without a change it is as before; English", async () => {
   const scope = await importCsvFile(V409_TABLE, "范围.csv");
   // The times fixed (as v341PageHashes() does): the import's own time is the clock's.
-  const report = () => scope.evaluate('(() => { const data = buildReportData(new Date(2026, 11, 6, 9, 0)); data.analysisTime = "T"; data.analysisTimeIso = "T"; data.exportTime = "T"; return buildHtmlReport(data, []); })()');
+  const report = () => scope.evaluate('(() => { const data = buildReportData(new Date(2026, 11, 6, 9, 0)); data.analysisTime = "T"; data.analysisTimeIso = "T"; data.exportTime = "T"; return buildHtmlReport(data); })()');
   const before = report();
   assert.doesNotMatch(before, /在页面里改了|删掉的行|已去掉/);
   scope.evaluate(v404Change([{ index: 1, field: "金额", value: "25" }]));
@@ -19641,9 +18500,9 @@ test("v4.1.0 ①: every other finding ends in a blue 去处理 (去核对 for th
 test("v4.1.0 ①: the navigation, the modules and their order", async () => {
   const html = indexHtmlSource();
   const nav = [...html.slice(html.indexOf('id="moduleNav"'), html.indexOf("</nav>", html.indexOf('id="moduleNav"'))).matchAll(/<a[^>]* href="#(\w+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[1], match[2]]);
-  const order = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "chartsSection", "exportSection"];
+  const order = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"];
   assert.deepEqual(nav.map(([id]) => id), order);
-  assert.deepEqual(nav.map(([, text]) => text), ["体检结果", "数据", "数据质量", "统计", "图表", "导出"]);
+  assert.deepEqual(nav.map(([, text]) => text), ["体检结果", "数据", "数据质量", "统计", "导出"]);
   const sections = [...html.matchAll(/<section id="(\w+Section)" class="section-block/g)].map((match) => match[1]);
   assert.deepEqual(sections, order);
   assert.ok(repoFile("script.js").includes(`const MODULE_IDS = ${JSON.stringify(order).replace(/","/g, '", "')};`));
@@ -19651,7 +18510,7 @@ test("v4.1.0 ①: the navigation, the modules and their order", async () => {
 
 const v411Aside = (scope) => ["qualityAside", "qualityAsideExcluded", "qualityAsideEdited", "qualityAsideEditedExcluded"].filter((id) => !scope.elements.get(id).classList.contains("hidden"));
 const v411ReportScope = (scope) => {
-  const html = scope.evaluate("buildHtmlReport(buildReportData(), [])");
+  const html = scope.evaluate("buildHtmlReport(buildReportData())");
   return [...html.matchAll(/<p>(数据质量部分[^<]*|The data quality part[^<]*)<\/p>/g)].map((match) => match[1]);
 };
 
@@ -22216,7 +21075,7 @@ test("v4.1.0 ⑨ (spec 5): a row deleted from its card is said so in the change 
 test("v4.1.0 ⑨: 已处理 and the report say the steps and the cells when a step changed several places, not each cell; without one the words are as before; while changes wait, those of the last check", async () => {
   const page = await v410Page({ text: V41J_TABLE, name: "店.csv" });
   const handled = () => htmlText(page, "checkupHandled").split(" 查看改动")[0].split(" See the changes")[0];
-  const report = () => /<h2>(?:数据规模|Data size)<\/h2>\s*<p>([^<]*)<\/p>/.exec(page.evaluate("buildHtmlReport(buildReportData(), [])"))[1];
+  const report = () => /<h2>(?:数据规模|Data size)<\/h2>\s*<p>([^<]*)<\/p>/.exec(page.evaluate("buildHtmlReport(buildReportData())"))[1];
   page.evaluate(v404Change([{ index: 0, field: "金额", value: "11" }]));
   page.evaluate('applyTableStep({ kind: "deleteRows", rows: [9] })');
   assert.deepEqual([handled(), report()], ["在“数据”里改了 2 处 · 改了 1 格，删了 1 行", "在页面里改了 2 处（改了 1 格、删了 1 行），这份报告按改过的表写。"]);
@@ -22410,7 +21269,7 @@ const V420_GONE_IDS = [
 test("v4.2.0 ①: the filter and custom analysis pages are gone: none of their ids, functions or state", () => {
   const html = indexHtmlSource();
   assert.deepEqual([...html.matchAll(/<section id="(\w+)" class="section-block/g)].map((match) => match[1]),
-    ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "chartsSection", "exportSection"]);
+    ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"]);
   const code = ["app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
   for (const id of V420_GONE_IDS) {
     assert.ok(!html.includes(`"${id}"`), id);
@@ -22426,20 +21285,20 @@ test("v4.2.0 ①: the scope line and the notes of what the results hold follow e
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const said = () => [textOf(orders, "globalFilterSummary"), ...containsNotes(orders).map(Boolean)];
   // As imported: the line of this file, and the notes that the results hold a total and a repeated row.
-  assert.deepEqual(said(), ["全部 42 行", true, true]);
+  assert.deepEqual(said(), ["全部 42 行", true]);
   orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(said(), ["40 行（另有 2 行不计入分析）", false, false]);
+  assert.deepEqual(said(), ["40 行（另有 2 行不计入分析）", false]);
   // A type change that clears the total: its row counts again, and both say so.
   orders.evaluate('["数量", "金额"].forEach((field) => changeFieldType(field, "ignore"))');
   assert.equal(orders.evaluate("state.suspectedTotals.length"), 0);
-  assert.deepEqual(said(), ["41 行（另有 1 行不计入分析）", false, false]);
+  assert.deepEqual(said(), ["41 行（另有 1 行不计入分析）", false]);
   orders.evaluate('setRowExclusion("duplicateRows", false); applyTableStep({ kind: "deleteRows", rows: [0] })');
-  assert.deepEqual(said(), ["41 行（删掉 1 行）", true, true]);
+  assert.deepEqual(said(), ["41 行（删掉 1 行）", true]);
   switchLanguage(orders, "en");
-  assert.deepEqual(said(), ["41 rows (1 deleted)", true, true]);
+  assert.deepEqual(said(), ["41 rows (1 deleted)", true]);
   // Another file: its own line.
   commitRows(orders, ["名称", "金额"], Array.from({ length: 6 }, (_, i) => ({ 名称: `n${i}`, 金额: String(i * 7 % 5 + 1) })), "another.csv");
-  assert.deepEqual(said(), ["All 6 rows", false, false]);
+  assert.deepEqual(said(), ["All 6 rows", false]);
 });
 
 test("v4.2.0 ①: the report says the rows left out at the end of the data scale, in both languages, and nothing without them", async () => {
@@ -22761,4 +21620,412 @@ test("v4.2.0 ② (spec 3.10): the old names of the types are in no text of the p
       assert.doesNotMatch(String(element.innerHTML), /<td>\s*(?:数值|分类|忽略|Ignored)\s*<\/td>/, id);
     }
   }
+});
+
+// ---- v4.2.0 ③: one statistics page with a card per column ----
+
+// The kinds and the amount of cards of the page, and what is under them.
+const v423Columns = (scope) => [...openStatistics(scope).matchAll(/data-statistics-column="(\d+)"/g)].map((match) => Number(match[1]));
+const v423Bars = (card) => [...card.matchAll(/<span class="statistics-bar( is-(?:low|high|none))?"[^>]*><span(?: style="height: ([\d.]+)%")?><\/span><\/span>/g)].map((match) => [match[1] ? match[1].trim().slice(3) : "", match[2] ? Number(match[2]) : 0]);
+const v423Click = (scope, dataset) => {
+  put(scope.context, "__click", { target: { closest: () => ({ dataset }) } });
+  return scope.evaluate("handleStatisticsClick(__click)");
+};
+const v423Leave = (scope) => scope.evaluate('document.body.dataset.module = "overviewSection"');
+// A table of one column, and its card's words.
+const v423Card = (values, field = "值", type = "") => {
+  const scope = commitColumns({ [field]: values });
+  if (type) scope.evaluate(`changeFieldType(${JSON.stringify(field)}, ${JSON.stringify(type)})`);
+  return { scope, text: statisticsText(scope, field), read: (code) => v403(scope, code) };
+};
+
+test("v4.2.0 ③ (spec 4): the sample's cards: their order, every number of them, in both languages", async () => {
+  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const fields = v403(orders, "state.fields");
+  // Numbers, dates, text, IDs; as in the table within a kind.
+  assert.deepEqual(v423Columns(orders).map((column) => fields[column]), ["数量", "金额", "下单日期", "地区", "品类", "产品", "客户类型", "销售代表", "订单编号"]);
+  assert.equal(statisticsText(orders, "数量"), "12 数量 合计 1,600 算进了第 44 行“合计”，去掉后是 800 平均 38.1 中位数 8.5 最小 1 最大 800 1 80 偏大 1 格 42 格都有数字");
+  assert.equal(statisticsText(orders, "金额"), "12 金额 元 合计 246,880 算进了第 44 行“合计”，去掉后是 123,440 平均 6,021.46 中位数 2,880 最小 480 最大 123,440 480 7,200 偏大 1 格 41 格有数字，1 格认不出：N/A");
+  assert.deepEqual(v403(orders, '["数量", "金额"].map((field) => { const stat = state.numericStats.find((item) => item.field === field); const { bars, low, high } = buildNumberBars(readNumberColumn(field).values, stat.lowerBound, stat.upperBound); return [bars, low, high]; })'),
+    [[[21, 7, 1, 1, 3, 1, 3, 2, 1, 1], 0, 1], [[7, 9, 1, 7, 2, 5, 0, 6, 0, 3], 0, 1]]);
+  // The bars drawn: the highest full, none lower than 4%, an empty one a line, the one outside marked.
+  const bars = v423Bars(statisticsCard(orders, "金额"));
+  assert.deepEqual(bars.map(([kind]) => kind), ["", "", "", "", "", "", "none", "", "none", "", "high"]);
+  assert.deepEqual([bars[0][1], bars[1][1], bars[6][1], bars[10][1]], [77.8, 100, 0, 11.1]);
+  assert.match(statisticsCard(orders, "金额"), /<div class="statistics-bars" aria-hidden="true">/);
+  assert.equal(statisticsText(orders, "下单日期"), "日 下单日期 2025-01-03 到 2025-06-30 最早到最晚，相差 178 天 最多的一个月 2025 年 6 月，10 行 1 月 2 月 3 月 4 月 5 月 6 月 41 格有日期，1 格是空的");
+  assert.deepEqual(v403(orders, '(({ unit, bars }) => [unit, bars])(readDateColumn("下单日期"))'), ["month", [6, 6, 7, 6, 6, 10]]);
+  assert.match(statisticsText(orders, "订单编号"), /^# 订单编号 41 个不同的编号，一共 42 格 SO-1018 出现 2 次 42 格都有内容$/);
+  // A language switch: the cards again, the same numbers.
+  switchLanguage(orders, "en");
+  assert.equal(statisticsText(orders, "金额"), "12 金额 元 Total 246,880 Counts row 44 “合计”; without it: 123,440 Average 6,021.46 Median 2,880 Lowest 480 Highest 123,440 480 7,200 1 high 41 cells have numbers, 1 not recognized: N/A");
+  assert.match(statisticsText(orders, "下单日期"), /^D\S* 下单日期 2025-01-03 to 2025-06-30 First to last, 178 days apart Busiest month June 2025, 10 rows Jan Feb Mar Apr May Jun 41 cells have dates, 1 blank$/);
+  assert.match(statisticsText(orders, "订单编号"), /41 different IDs in 42 cells SO-1018 2 times All 42 cells have values$/);
+});
+
+test("v4.2.0 ③ (spec 4.4): the total without the total rows is added up again, for one row and for more, and goes with them", async () => {
+  // 0.1 + 0.2 + 0.3 - 0.3 is not 0.3 - 0.3 + …: subtracting would show the noise.
+  const scope = await importCsvFile("名称,数\n甲,0.1\n乙,0.2\n丙,1e15\n丁,0.4\n合计,1000000000000000.7\n", "t.csv");
+  assert.equal(scope.evaluate("state.suspectedTotals.length"), 1);
+  assert.equal(scope.evaluate('readNumberColumn("数").sumWithoutTotals === sumNumbers([0.1, 0.2, 1e15, 0.4])'), true);
+  const regions = await importStage3Fixture("分区小计表.csv");
+  const field = v403(regions, "state.numericStats.map((stat) => stat.field)")[0];
+  const totals = v403(regions, `readNumberColumn(${JSON.stringify(field)}).totals.length`);
+  assert.ok(totals > 1);
+  assert.ok(statisticsText(regions, field).includes(`算进了 ${totals} 行像是合计的行，去掉后是 `));
+  // Left out: no sentence, and the total is the one without them.
+  const without = v403(regions, `formatFieldNumber(${JSON.stringify(field)}, readNumberColumn(${JSON.stringify(field)}).sumWithoutTotals)`);
+  regions.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.doesNotMatch(statisticsText(regions, field), /算进了/);
+  assert.ok(statisticsText(regions, field).includes(`合计 ${without} 平均`));
+  // A total row without a number in the column: no sentence on that card.
+  const gap = await importCsvFile("名称,数,量\n甲,1,1\n乙,2,2\n丙,3,3\n合计,6,\n", "t.csv");
+  assert.deepEqual(["数", "量"].map((name) => /算进了/.test(statisticsText(gap, name))), [true, false]);
+});
+
+test("v4.2.0 ③ (spec 4.4): a percent column has its average and no total, a sum too large is said, a unit stands after the name", () => {
+  const percent = v423Card(["10%", "20%", "60%", "5%"], "占比");
+  assert.equal(percent.text, "12 占比 平均 23.75% 中位数 15% 最小 5% 最大 60% 5% 60% 4 格都有数字");
+  const { html } = reportOf(percent.scope);
+  assert.match(html, /<td>占比<\/td><td>4<\/td><td>0<\/td><td>—<\/td><td>23\.75%<\/td>/);
+  const large = v423Card(["1e308", "1e308", "1e308"], "数");
+  assert.match(large.text, /^12 数 数太大，算不出合计 平均 /);
+  assert.match(reportOf(large.scope).html, /<td>数太大，算不出合计<\/td>/);
+  switchLanguage(large.scope, "en");
+  assert.match(statisticsText(large.scope, "数"), /Too large to add up/);
+  const weight = v423Card(["5kg", "6kg", "7kg", "8kg"], "重量");
+  assert.match(weight.text, /^12 重量 kg 合计 26 /);
+});
+
+test("v4.2.0 ③ (spec 4.4): the bars of numbers: a bar for each value up to ten, ten steps after that, one for one value, and the values outside on their side", () => {
+  const bars = (values, low, high) => v403(createScriptContext(), `buildNumberBars(${JSON.stringify(values)}, ${low}, ${high})`);
+  assert.deepEqual(bars([3, 1, 1, 2, 10, 10, 10], 0, 20), { bars: [2, 1, 1, 3], min: 1, max: 10, low: 0, high: 0 });
+  assert.deepEqual(bars([7, 7, 7], 7, 7), { bars: [3], min: 7, max: 7, low: 0, high: 0 });
+  const ten = Array.from({ length: 10 }, (_, i) => i * i);
+  assert.deepEqual(bars(ten, -1, 100).bars, Array(10).fill(1));
+  assert.deepEqual(bars([...ten, 100], -1, 100).bars, [4, 1, 1, 1, 1, 0, 1, 0, 1, 1]);
+  // The bounds are inside; only past them is outside.
+  assert.deepEqual(bars([-5, 0, 5, 10, 15, 16], 0, 10), { bars: [1, 1, 1], min: 0, max: 10, low: 1, high: 2 });
+  const { text, scope } = v423Card(["-900", "10", "11", "12", "13", "14", "15", "900", "901"], "数");
+  assert.match(text, /偏小 1 格 10 15 偏大 2 格 9 格都有数字$/);
+  assert.deepEqual(v423Bars(statisticsCard(scope, "数")).map(([kind]) => kind), ["low", "", "", "", "", "", "", "high"]);
+  assert.match(v423Card(["7", "7", "7"], "数").text, / 最小 7 最大 7 7 3 格都有数字$/);
+});
+
+test("v4.2.0 ③ (spec 4.5): dates by day within 31 days, by month within 36 months, then by year; empty periods have a place; more than 36 years no bars", () => {
+  const read = (values, field = "日期") => v423Card(values, field, "date").read(`(({ unit, bars, days }) => [unit, bars.length, days])(readDateColumn(${JSON.stringify(field)}))`);
+  assert.deepEqual(read(["2025-01-01", "2025-01-31"]), ["day", 31, 30]);
+  assert.deepEqual(read(["2025-01-01", "2025-02-01"]), ["month", 2, 31]);
+  assert.deepEqual(read(["2022-01-31", "2024-12-01"]), ["month", 36, 1035]);
+  assert.deepEqual(read(["2022-01-31", "2025-01-01"]), ["year", 4, 1066]);
+  assert.deepEqual(read(["1990-05-05", "2025-01-01"]), ["year", 36, 12660]);
+  assert.deepEqual(read(["1989-05-05", "2025-01-01"]), ["year", 0, 13025]);
+  // A column of years: years, however near they are.
+  const years = v423Card(["2023", "2024", "2024", "2025"], "年份");
+  assert.deepEqual(years.read('(({ unit, bars }) => [unit, bars])(readDateColumn("年份"))'), ["year", [1, 2, 1]]);
+  assert.equal(years.text, "日 年份 2023 到 2025 最早到最晚，相差 2 年 最多的一年 2024 年，2 行 2023 2024 2025 4 格都有日期");
+  // The month in the middle with no row keeps its place, as a line.
+  const gap = v423Card(["2025-01-05", "2025-03-05", "2025-03-06"], "日期");
+  assert.deepEqual(v423Bars(statisticsCard(gap.scope, "日期")), [["", 50], ["none", 0], ["", 100]]);
+  // One tie is named, more are counted; one day is said so.
+  assert.match(v423Card(["2025-01-05", "2025-03-05"], "日期").text, /最多的一个月 2025 年 1 月、2025 年 3 月，各 1 行/);
+  assert.match(v423Card(["2025-01-05", "2025-03-05", "2025-04-05"], "日期").text, /最多的一个月 有 3 个月并列，各 1 行/);
+  assert.match(v423Card(["2025-01-05", "2025-01-05"], "日期").text, /^日 日期 2025-01-05 都是同一天 最多的一天 2025-01-05，2 行 01-05 2 格都有日期$/);
+  // Nothing read as a date: only that.
+  assert.equal(v423Card(["甲", "乙", "丙", "丁"], "日期", "date").text, "日 日期 4 格都认不出：甲、乙、丙");
+});
+
+test("v4.2.0 ③ (spec 4.6, 4.7): text shows five values, ten on a click, and back; IDs show five repeats and how many more", () => {
+  const texts = Array.from({ length: 12 }, (_, i) => Array(12 - i).fill(`写法${i}`)).flat();
+  const { scope } = v423Card([...texts, ""], "甲", "category");
+  const list = () => (statisticsCard(scope, "甲").match(/<li>/g) || []).length;
+  assert.equal(list(), 5);
+  assert.match(statisticsText(scope, "甲"), /^Aa 甲 写法0 12 15\.4% .* 12 种，1 格是空的 · 看前 10 种$/);
+  assert.match(statisticsCard(scope, "甲"), /<span class="statistics-share" aria-hidden="true"><span style="width: 15\.4%"><\/span><\/span><strong>12<\/strong>/);
+  assert.equal(v423Click(scope, { statisticsOpen: "0" }), true);
+  scope.evaluate("renderStatistics()");
+  assert.equal(list(), 10);
+  assert.match(statisticsCard(scope, "甲"), /aria-expanded="true">收起<\/button>/);
+  v423Click(scope, { statisticsOpen: "0" });
+  scope.evaluate("renderStatistics()");
+  assert.equal(list(), 5);
+  // Ten or fewer: all of them; five or fewer: nothing to open.
+  assert.match(v423Card(["a", "b", "c", "d", "e", "f"], "甲", "category").text, /6 种 · 看全部 6 种$/);
+  assert.match(v423Card(["a", "b", "c", "d", "e"], "甲", "category").text, /5 种$/);
+  const ids = v423Card([..."abcdefg"].flatMap((id) => [id, id]).concat(["h", ""]), "编号", "id");
+  assert.equal((statisticsCard(ids.scope, "编号").match(/<li>/g) || []).length, 5);
+  assert.match(ids.text, /^# 编号 8 个不同的编号，一共 15 格 a 出现 2 次 .* 另有 2 个编号重复 15 格有内容，1 格是空的$/);
+  assert.match(v423Card(["a", "b"], "编号", "id").text, /2 个不同的编号，一共 2 格 没有重复 2 格都有内容$/);
+});
+
+test("v4.2.0 ③ (spec 4.3): blank columns, columns with nothing recognized, removed and unchecked columns", () => {
+  const scope = commitColumns({ 空: ["", "", ""], 数: ["a", "b", "c"], 名: ["x", "y", "z"], 量: ["1", "2", "3"] });
+  scope.evaluate('changeFieldType("数", "numeric")');
+  assert.equal(statisticsText(scope, "空"), "Aa 空 3 格都是空的");
+  assert.equal(statisticsText(scope, "数"), "12 数 3 格都认不出：a、b、c");
+  assert.deepEqual(v423Columns(scope), [1, 3, 0, 2]);
+  scope.evaluate('changeFieldType("名", "ignore")');
+  assert.deepEqual(v423Columns(scope), [1, 3, 0]);
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "量" })');
+  assert.deepEqual(v423Columns(scope), [1, 0]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(v423Columns(scope), [1, 3, 0]);
+  scope.evaluate('state.fields.forEach((field) => changeFieldType(field, "ignore"))');
+  assert.match(openStatistics(scope), /^<p class="empty-state">没有可以统计的列。<\/p>$/);
+  switchLanguage(scope, "en");
+  assert.match(openStatistics(scope), /No columns to show\./);
+});
+
+// 64 columns: 40 numbers, 14 text, 10 IDs; no dates.
+const v423Wide = () => {
+  const kinds = (i) => (i % 32 < 20 ? "数" : i % 32 < 27 ? "名" : "编号");
+  const fields = Array.from({ length: 64 }, (_, i) => `${kinds(i)}${i}`);
+  const scope = createScriptContext();
+  commitRows(scope, fields, Array.from({ length: 13 }, (_, row) => Object.fromEntries(fields.map((field) => [field, field.startsWith("数") ? String(row * 3 % 7 + 1) : field.startsWith("名") ? "甲乙丙"[row % 3] : `K-${1000 + row}`]))), "wide.csv");
+  return scope;
+};
+
+test("v4.2.0 ③ (spec 4.8): over 20 columns: the kinds with their numbers, 30 cards at a time, only those counted", () => {
+  const scope = v423Wide();
+  openStatistics(scope);
+  const kinds = () => [...scope.elements.get("statisticsTypes").innerHTML.matchAll(/data-statistics-type="(\w+)" aria-pressed="(\w+)">([^<]*)</g)].map((match) => match.slice(1).join(" "));
+  assert.deepEqual(kinds(), ["all true 全部 64", "numeric false 数字 40", "category false 文字 14", "id false 编号 10"]);
+  assert.equal(isHidden(scope, "statisticsTypes"), false);
+  const more = () => [isHidden(scope, "statisticsMore"), scope.elements.get("statisticsMore").innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()];
+  assert.deepEqual([v423Columns(scope).length, scope.evaluate("state.statisticsReads.size"), more()], [30, 30, [false, "显示了 30 / 64 列 再显示 30 列"]]);
+  assert.equal(v423Click(scope, { statisticsMore: "true" }), true);
+  assert.deepEqual([v423Columns(scope).length, more()[1]], [60, "显示了 60 / 64 列 再显示 4 列"]);
+  v423Click(scope, { statisticsMore: "true" });
+  assert.deepEqual([v423Columns(scope).length, more()], [64, [true, ""]]);
+  // A kind: its columns from the start, 30 again.
+  v423Click(scope, { statisticsType: "numeric" });
+  assert.deepEqual([v423Columns(scope).length, more()[1], kinds()[1]], [30, "显示了 30 / 40 列 再显示 10 列", "numeric true 数字 40"]);
+  v423Click(scope, { statisticsType: "id" });
+  assert.equal(v423Columns(scope).length, 10);
+  // The kind chosen stays over an edit and a language; gone when no column has it.
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  switchLanguage(scope, "en");
+  assert.deepEqual([v423Columns(scope).length, kinds()[3]], [10, "id true ID 10"]);
+  scope.evaluate('state.fields.filter((field) => field.startsWith("编号")).forEach((field) => changeFieldType(field, "category"))');
+  openStatistics(scope);
+  assert.deepEqual(kinds(), ["all true All 64", "numeric false Number 40", "category false Text 24"]);
+  // Another file starts over, the kind and the number of cards; 20 columns have no kinds.
+  v423Click(scope, { statisticsType: "numeric" });
+  v423Click(scope, { statisticsMore: "true" });
+  assert.equal(v423Columns(scope).length, 40);
+  commitRows(scope, v403(scope, "state.fields"), v403(scope, "state.baseRows"), "wide2.csv");
+  assert.deepEqual([v423Columns(scope).length, kinds()[0]], [30, "all true All 64"]);
+  const fields = Array.from({ length: 20 }, (_, i) => `列${i}`);
+  commitRows(scope, fields, [Object.fromEntries(fields.map((field) => [field, "x"]))], "t.csv");
+  assert.deepEqual([v423Columns(scope).length, isHidden(scope, "statisticsTypes"), isHidden(scope, "sidebarSearch")], [20, true, true]);
+});
+
+test("v4.2.0 ③ (spec 4.8): 找一列 in the sidebar over 20 columns, whatever the case and width; nothing found is said; another file clears it", () => {
+  const fields = [...Array.from({ length: 20 }, (_, i) => `列${i}`), "Amount", "ＡＭＴ"];
+  const row = Object.fromEntries(fields.map((field) => [field, "x"]));
+  const scope = createScriptContext();
+  commitRows(scope, fields, [row, row], "t.csv");
+  assert.equal(isHidden(scope, "sidebarSearch"), false);
+  const hidden = new Map();
+  put(scope.context, "__items", fields.map((field) => ({ classList: { toggle: (name, on) => hidden.set(field, on) } })));
+  scope.evaluate("dom.sidebarFieldList.children = __items");
+  const find = (words) => { hidden.clear(); scope.evaluate(`dom.sidebarSearch.value = ${JSON.stringify(words)}; filterSidebarFields()`); return fields.filter((field) => !hidden.get(field)); };
+  assert.deepEqual(find(" am "), ["Amount", "ＡＭＴ"]);
+  assert.deepEqual(find("列19"), ["列19"]);
+  assert.equal(isHidden(scope, "sidebarSearchEmpty"), true);
+  assert.deepEqual(find("没有"), []);
+  assert.deepEqual([isHidden(scope, "sidebarSearchEmpty"), textOf(scope, "sidebarSearchEmpty")], [false, "没有找到这样的列"]);
+  assert.equal(find("").length, 22);
+  find("am");
+  commitRows(scope, ["a"], [{ a: "1" }], "b.csv");
+  assert.deepEqual([scope.evaluate("dom.sidebarSearch.value"), isHidden(scope, "sidebarSearch"), isHidden(scope, "sidebarSearchEmpty")], ["", true, true]);
+});
+
+test("v4.2.0 ③ (spec 4.9): a column name in the sidebar: to its card on the statistics page, drawn first when it is not; elsewhere to the table", () => {
+  const scope = v423Wide();
+  openStatistics(scope);
+  const click = (column) => {
+    put(scope.context, "__name", { target: { closest: (selector) => (selector === "button[data-name-column]" ? { dataset: { nameColumn: String(column) } } : null) } });
+    return scope.evaluate("handleSidebarNameClick(__name)");
+  };
+  assert.match(scope.elements.get("sidebarFieldList").innerHTML, /<button type="button" class="sidebar-field-name" data-name-column="63">编号63<\/button>/);
+  // 编号63 is the last of 64: the 64 are drawn.
+  assert.equal(click(63), true);
+  assert.equal(scope.evaluate("document.body.dataset.module"), "statisticsSection");
+  assert.ok(scope.elements.get("statisticsCards").innerHTML.includes('data-statistics-column="63"'));
+  // The kind chosen leaves it out: all kinds again.
+  v423Click(scope, { statisticsType: "numeric" });
+  assert.equal(scope.elements.get("statisticsCards").innerHTML.includes('data-statistics-column="63"'), false);
+  click(63);
+  assert.equal(scope.evaluate("state.statisticsView.type"), "all");
+  assert.ok(scope.elements.get("statisticsCards").innerHTML.includes('data-statistics-column="63"'));
+  // Without a card (not checked), or on another page: the table.
+  put(scope.context, "__shown", []);
+  scope.evaluate("showModule = (id) => { __shown.push(id); }");
+  scope.evaluate('changeFieldType("数0", "ignore")');
+  click(0);
+  scope.evaluate('document.body.dataset.module = "qualitySection"');
+  click(1);
+  scope.evaluate('document.body.dataset.module = "dataSection"');
+  click(1);
+  assert.deepEqual(v403(scope, "__shown"), ["dataSection", "dataSection"]);
+});
+
+test("v4.2.0 ③ (spec 4.12): the cards are drawn only while their page shows: every refresh path marks them, the page and a printout draw them", async () => {
+  const scope = await importCsvFile(V422_TABLE, "t.csv");
+  const cards = () => scope.elements.get("statisticsCards").innerHTML;
+  const total = () => (statisticsText(scope, "金额").match(/合计 ([\d,]+)/) || [])[1];
+  assert.deepEqual([cards(), v403(scope, "state.statisticsStale")], ["", true]);
+  assert.equal(total(), "320");
+  const paths = [
+    ["left out", 'setRowExclusion("suspectedTotal", true)', "160"],
+    ["counted again", 'setRowExclusion("suspectedTotal", false)', "320"],
+    ["an edit", 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "金额", value: "11" }] })', "321"],
+    ["undo", "undoTableStep()", "320"], ["redo", "redoTableStep()", "321"],
+    ["a row deleted", 'applyTableStep({ kind: "deleteRows", rows: [1] })', "311"],
+    ["a type", 'changeFieldType("数量", "category")', "311"],
+    ["all detected types", "restoreAutomaticFieldTypes()", "311"]
+  ];
+  for (const [name, code, expected] of paths) {
+    // Elsewhere: nothing drawn, marked.
+    v423Leave(scope);
+    scope.evaluate(code);
+    assert.deepEqual([cards(), v403(scope, "state.statisticsStale")], ["", true], name);
+    assert.equal(total(), expected, name);
+    assert.equal(v403(scope, "state.statisticsStale"), false, name);
+  }
+  // On the page: at once.
+  scope.evaluate("undoTableStep()");
+  assert.ok(cards().includes("321"));
+  // A language switch elsewhere, then a printout: every module prints.
+  v423Leave(scope);
+  switchLanguage(scope, "en");
+  assert.equal(cards(), "");
+  scope.evaluate("drawStatisticsForPrint()");
+  assert.match(cards(), /Total<\/span> <strong>321</);
+  // The upload page shows no results: nothing to draw, and nothing for a printout.
+  scope.evaluate('document.body.dataset.module = "statisticsSection"; dom.results.classList.add("hidden"); refreshStatistics(); drawStatisticsForPrint()');
+  assert.deepEqual([cards(), v403(scope, "state.statisticsStale")], ["", true]);
+  // Another file: nothing of the last one.
+  commitRows(scope, ["金额"], [{ 金额: "5" }, { 金额: "6" }], "b.csv");
+  assert.equal(total() || (statisticsText(scope, "金额").match(/Total ([\d,]+)/) || [])[1], "11");
+  assert.match(repoFile("script.js"), /window\.addEventListener\("beforeprint", drawStatisticsForPrint\);/);
+});
+
+test("v4.2.0 ③ (spec 4.2): the strip over the cards goes to its card in the checkup; the scope line counts the rows", async () => {
+  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  assert.equal(textOf(orders, "statisticsScope"), "42 行");
+  const note = orders.elements.get("statisticsContainsNote").innerHTML;
+  assert.match(note, /^这些数里算进了 1 行像是合计的行、1 行重复的行。 <button type="button" class="text-button" data-checkup-target="suspectedTotal">去体检结果处理<\/button>$/);
+  assert.equal(v423Click(orders, { checkupTarget: "suspectedTotal" }), true);
+  assert.equal(orders.evaluate("document.body.dataset.module"), "overviewSection");
+  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.match(orders.elements.get("statisticsContainsNote").innerHTML, /^这些数里算进了 1 行重复的行。 .*data-checkup-target="duplicateRows"/);
+  orders.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.equal(isHidden(orders, "statisticsContainsNote"), true);
+  assert.equal(textOf(orders, "statisticsScope"), "40 行（另有 2 行不计入分析）");
+});
+
+test("v4.2.0 ③ (decision): a card's square is the third way to a type: the same menu, the sentence on this page, and 改回…… there", async () => {
+  const scope = await importCsvFile(V422_TABLE, "t.csv");
+  openStatistics(scope);
+  assert.match(statisticsCard(scope, "金额"), /<button type="button" class="sidebar-type" data-type-column="2" aria-haspopup="menu" aria-expanded="false" aria-label="「金额」按数字读，改">12<\/button>/);
+  v423Click(scope, { typeColumn: "2" });
+  assert.deepEqual([v403(scope, "state.fieldTypeMenu.field"), isHidden(scope, "fieldTypeMenu")], ["金额", false]);
+  assert.equal(v422Choose(scope, "金额", "id", "statistics"), true);
+  const notice = () => [scope.elements.get("statisticsTypeNotice").innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), typeNotice(scope)];
+  assert.match(notice()[0], /^「金额」改成按编号读了，已经重新检查。 ?改回数字$/);
+  assert.equal(notice()[1], "");
+  assert.match(statisticsText(scope, "金额"), /^# 金额 /);
+  assert.equal(v423Click(scope, { typeBack: "true" }), true);
+  assert.equal(v422Type(scope, "金额"), "numeric");
+  // From the sidebar the sentence is there, and this page has none.
+  v422Choose(scope, "金额", "id");
+  assert.equal(notice()[0], "");
+  assert.match(notice()[1], /改成按编号读了/);
+});
+
+test("v4.2.0 ③ (decision): 全部恢复 clears the type of a column removed since, so undoing 去掉这一列 gives it the detected one", async () => {
+  const scope = await importCsvFile(V422_TABLE, "t.csv");
+  scope.evaluate('changeFieldType("金额", "category"); changeFieldType("数量", "id"); applyTableStep({ kind: "dropField", field: "金额" })');
+  assert.deepEqual(Object.keys(v403(scope, "state.manualFieldTypes")).sort(), ["数量", "金额"]);
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  assert.deepEqual(v403(scope, "state.manualFieldTypes"), {});
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual([v422Type(scope, "金额"), v422Type(scope, "数量"), v403(scope, 'isFieldDropped("金额")')], ["numeric", "numeric", false]);
+  assert.equal(isHidden(scope, "sidebarTypesRow"), true);
+});
+
+test("v4.2.0 ③ (spec 5): the report has the number columns with their totals and the sentence, the date columns or no such section, and no picture", async () => {
+  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const headings = (html) => [...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map((match) => match[1]);
+  const { html } = reportOf(orders);
+  assert.deepEqual(headings(html), ["数据规模", "字段类型结果", "数据质量报告", "数字列统计", "日期列", "文字列 Top 10"]);
+  const section = (title) => html.split("<section>").find((part) => part.includes(`<h2>${title}</h2>`)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  assert.equal(section("数字列统计"), "数字列统计 字段 有效数量 认不出 合计 平均值 中位数 最小值 最大值 数量 42 0 1,600 38.1 8.5 1 800 金额（元） 41 1 246,880 6,021.46 2,880 480 123,440 这些数里算进了 1 行像是合计的行（第 44 行）。");
+  assert.equal(section("日期列"), "日期列 字段 有日期的格数 最早 最晚 下单日期 41 2025-01-03 2025-06-30");
+  assert.doesNotMatch(html, /<img|data:image|<canvas/);
+  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.doesNotMatch(reportOf(orders).html, /这些数里算进了/);
+  // No date column: no section; the name of a column is text.
+  const plain = commitColumns({ "<i>名</i>": ["a", "b"], 量: ["1", "2"] });
+  assert.deepEqual(headings(reportOf(plain).html), ["数据规模", "字段类型结果", "数据质量报告", "数字列统计", "文字列 Top 10"]);
+  assert.match(statisticsCard(plain, "<i>名</i>"), /<h3 id="statisticsColumn0" title="&lt;i&gt;名&lt;\/i&gt;">&lt;i&gt;名&lt;\/i&gt;<\/h3>/);
+});
+
+const V423_GONE_IDS = ["numericStatsTable", "categoryStats", "chartsSection", "chartsSectionTitle", "chartsContainsNote", "numericChartTitle", "numericChartField", "categoryChartTitle", "categoryChartField", "categoryChartInsight",
+  "dateChartTitle", "dateChartField", "dateChartMetric", "dateChartAggregate", "dateChartInsight", "numericDistributionChart", "categoryTopChart", "dateTrendChart", "numericDistributionChartEmpty", "categoryTopChartEmpty", "dateTrendChartEmpty"];
+
+test("v4.2.0 ③ (spec 4.10, 4.11): no Chart.js, no canvas and none of the charts' elements, functions and state", () => {
+  const html = indexHtmlSource();
+  const code = ["app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
+  assert.doesNotMatch(html, /<canvas|chart/i);
+  assert.doesNotMatch(code, /\bChart\b|CHART_THEME|state\.charts\b|chartInsights|trendInsightData/);
+  for (const id of V423_GONE_IDS) {
+    assert.ok(!html.includes(`"${id}"`), id);
+    // The snapshot's list of text columns keeps its name.
+    if (id !== "categoryStats") assert.doesNotMatch(code, new RegExp(`["']${id}["']|\\bdom\\.${id}\\b`), id);
+  }
+  assert.deepEqual(fs.readdirSync(path.join(__dirname, "..", "vendor")).filter((name) => /chart/i.test(name)), []);
+  const scope = createScriptContext();
+  for (const name of ["renderCharts", "destroyChart", "drawStaleCharts", "drawChartsForPrint", "captureCurrentChartImages", "isSafeChartDataUrl", "findConcentratedCategory", "buildTrendInsight", "renderChartInsights", "standardDeviation"]) assert.equal(scope.evaluate(`typeof ${name}`), "undefined", name);
+});
+
+test("v4.2.0 ③ (decision): 筛选, 自定义分析, 字段配置, 图表 and 趋势, and their English, are in no text of the page or the report, but for what Excel cannot do with dates as text", async () => {
+  const OLD = /筛选|自定义分析|自定义分组|字段配置|图表|趋势|\b[Ff]ilter(?:s|ed|ing)?\b|[Cc]ustom analysis|\b[Bb]reakdowns?\b|[Cc]olumn settings|\b[Cc]harts?\b|\b[Tt]rends?\b/;
+  // The one exception, whole, in both languages.
+  const allowed = [/在 Excel 里文本日期不能按日期排序、筛选/g, /Excel cannot sort or filter dates stored as text/g];
+  const clean = (text) => allowed.reduce((rest, pattern) => rest.replace(pattern, ""), String(text));
+  const files = ["parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js"];
+  // Text: a string with a space or a Chinese character (a key, a class or an id has neither).
+  const shown = (source) => i18nGuard.lex(source).filter((token) => ["str", "tmpl"].includes(token.type) && /[\s\u4e00-\u9fff]/.test(token.value) && OLD.test(clean(token.value).replace(/filter-scope[\w-]*/g, ""))).map((token) => token.value);
+  for (const file of files) assert.deepEqual(shown(repoFile(file)), [], file);
+  // The page: its text and the labels that are read out.
+  const texts = (html) => clean(`${html.replace(/<(script|style|svg)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, "\n")}\n${[...html.matchAll(/(?:aria-label|title|placeholder|alt)="([^"]*)"/g)].map((match) => match[1]).join("\n")}`);
+  assert.doesNotMatch(texts(indexHtmlSource()), OLD);
+  // Written wrong on purpose: caught in a text, not in a comment nor in the exception.
+  assert.deepEqual(shown('// 图表\nconst a = L("看图表", "See the charts"), b = L("在 Excel 里文本日期不能按日期排序、筛选。", "Excel cannot sort or filter dates stored as text.");'), ["看图表", "See the charts"]);
+  assert.match(texts('<button aria-label="清除筛选">x</button>'), OLD);
+  for (const name of ["sample-orders.csv", "sample-data.csv"]) {
+    const scope = await importCsvFile(readExampleCsv(name), name);
+    for (const code of ["", 'setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)', 'applyTableStep({ kind: "deleteRows", rows: [0] })']) {
+      if (code) scope.evaluate(code);
+      for (const language of ["zh", "en"]) {
+        switchLanguage(scope, language);
+        openStatistics(scope);
+        assert.doesNotMatch(texts(reportOf(scope).html), OLD, `${name} ${language}`);
+        for (const [id, element] of scope.elements) assert.doesNotMatch(texts(`${element.innerHTML || ""}\n${element.textContent || ""}`), OLD, `${name} ${language} ${id}`);
+      }
+    }
+  }
+});
+
+test("v4.2.0 ③ style: three cards a row, equal height with their last line at the bottom, bars that print, no shadow; names cut, not the page", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const rule = (selector) => { const at = css.indexOf(`\n${selector} {`); assert.ok(at >= 0, selector); return css.slice(at, css.indexOf("}", at)); };
+  assert.match(rule(".statistics-cards"), /display: grid;[\s\S]*minmax\(min\(100%, max\(300px, \(100% - 28px\) \/ 3\)\), 1fr\)/);
+  assert.match(rule(".statistics-card"), /display: flex;[\s\S]*flex-direction: column;/);
+  assert.match(css, /\n\.statistics-foot \{\n  margin-top: auto !important;/);
+  assert.match(css, /print-color-adjust: exact;/);
+  for (const [, selector, body] of css.matchAll(/([^{}]*statistics[^{}]*)\{([^{}]*)\}/g)) assert.doesNotMatch(body, /box-shadow: (?!none)/, selector);
 });

@@ -115,9 +115,9 @@ test("scientific notation and extreme finite numbers remain numeric without over
   const stats = JSON.parse(evaluate('JSON.stringify(buildNumericStats(state.rows)[0])'));
   assert.equal(stats.mean, 0);
   assert.equal(stats.median, 0);
-  assert.equal(stats.std, 1e308);
+  assert.equal(stats.sum, 0);
   assert.equal(Number.isFinite(stats.mean), true);
-  assert.equal(Number.isFinite(stats.std), true);
+  assert.equal(evaluate("sumNumbers([1e308, 1e308])"), null);
 });
 
 test("non-standard and invalid dates are handled conservatively", () => {
@@ -166,47 +166,6 @@ test("a newer upload invalidates older results and removes stale state", () => {
   assert.equal(evaluate('state.fields.join(",")'), "new");
   assert.equal(evaluate('state.rows[0].new'), "current");
   assert.equal(evaluate('Object.prototype.hasOwnProperty.call(state.rows[0], "old")'), false);
-});
-
-test("a newer upload without date data does not keep the previous date chart title", () => {
-  const { context, evaluate } = createScriptContext();
-  class FakeChart {
-    destroy() {}
-  }
-  context.Chart = FakeChart;
-  context.window.Chart = FakeChart;
-  const byId = (id) => context.document.getElementById(id);
-  const canvasAttributes = {};
-  byId("dateTrendChart").setAttribute = (name, value) => { canvasAttributes[name] = value; };
-  const defaultTitle = "日期列趋势（记录数）";
-
-  context.__datedRows = [
-    { 日期: "2026-07-01", 金额: "10" },
-    { 日期: "2026-07-02", 金额: "20" }
-  ];
-  evaluate('commitTabularData(["日期", "金额"], __datedRows, "dated.csv", beginImport())');
-  byId("dateChartField").value = "日期";
-  // The trend chart reads its own metric select.
-  byId("dateChartMetric").value = "金额";
-  evaluate("renderCharts()");
-  const previousTitle = byId("dateChartTitle").textContent;
-  assert.match(previousTitle, /金额/);
-
-  // The date select keeps a field name the new dataset no longer has valid dates for.
-  context.__undatedRows = [{ 城市: "上海", 分数: "90" }, { 城市: "北京", 分数: "80" }];
-  evaluate('commitTabularData(["城市", "分数"], __undatedRows, "undated.csv", beginImport())');
-  assert.equal(byId("dateChartMetric").value, "");
-  evaluate("renderCharts()");
-  assert.equal(byId("dateChartTitle").textContent, defaultTitle);
-  assert.equal(canvasAttributes["aria-label"], defaultTitle);
-
-  // No date field selected at all.
-  byId("dateChartField").value = "";
-  canvasAttributes["aria-label"] = previousTitle;
-  byId("dateChartTitle").textContent = previousTitle;
-  evaluate("renderCharts()");
-  assert.equal(byId("dateChartTitle").textContent, defaultTitle);
-  assert.equal(canvasAttributes["aria-label"], defaultTitle);
 });
 
 test("repeated field type changes rebuild cleanly", () => {

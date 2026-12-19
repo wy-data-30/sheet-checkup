@@ -64,7 +64,6 @@ function loadScriptWithMissingElement(missingId, files = APP_SCRIPT_FILES, { eng
     querySelectorAll() { return []; }
   };
   const window = {
-    Chart: null,
     location: { reload() { reloads.push("reload"); } },
     addEventListener() {},
     requestAnimationFrame(callback) { callback(); return 1; },
@@ -91,9 +90,9 @@ function loadScriptWithMissingElement(missingId, files = APP_SCRIPT_FILES, { eng
   };
 }
 
-const brokenStartup = loadScriptWithMissingElement("dateChartMetric");
+const brokenStartup = loadScriptWithMissingElement("statisticsCards");
 assert.ok(brokenStartup.error, "script.js must stop when a DOM element is missing");
-assert.match(String(brokenStartup.error.message), /dateChartMetric/);
+assert.match(String(brokenStartup.error.message), /statisticsCards/);
 const refreshNotice = brokenStartup.body.children[0];
 assert.equal(refreshNotice?.attributes.role, "alert");
 const refreshNoticeText = refreshNotice.children.find((node) => node.tagName !== "button")?.textContent;
@@ -104,7 +103,7 @@ assert.deepEqual(brokenStartup.domListeners, [], "no listener may be attached af
 assert.deepEqual(brokenStartup.reloads, []);
 // v3.2.0: an English page: the mark is gone, so the notice is not hidden with the page, and the
 // notice is in English (the mark tells the language: format.js may be the file that is missing).
-const brokenEnglishStartup = loadScriptWithMissingElement("dateChartMetric", APP_SCRIPT_FILES, { english: true });
+const brokenEnglishStartup = loadScriptWithMissingElement("statisticsCards", APP_SCRIPT_FILES, { english: true });
 assert.ok(brokenEnglishStartup.error);
 assert.equal("data-lang-pending" in brokenEnglishStartup.documentElement.attributes, false);
 const englishNotice = brokenEnglishStartup.body.children[0];
@@ -161,7 +160,6 @@ assert.deepEqual(scriptTags.filter(({ src }) => /^(?:https?:)?\/\//i.test(src)).
 const vendorScripts = scriptTags.filter(({ src }) => src.startsWith("vendor/"));
 assert.deepEqual(vendorScripts.map(({ src }) => src), [
   "vendor/papaparse-5.4.1.min.js",
-  "vendor/chart-4.4.1.umd.min.js",
   "vendor/xlsx-0.20.3.full.min.js"
 ]);
 // App scripts carry a ?v= cache-busting parameter; compare the path only.
@@ -200,7 +198,7 @@ vendorScripts.forEach(({ tag, src }) => {
 });
 const licenseDir = path.join(projectRoot, "vendor", "licenses");
 const licenseFiles = fs.existsSync(licenseDir) ? fs.readdirSync(licenseDir).sort() : [];
-assert.deepEqual(licenseFiles, ["chartjs-LICENSE.md", "papaparse-LICENSE", "sheetjs-LICENSE"]);
+assert.deepEqual(licenseFiles, ["papaparse-LICENSE", "sheetjs-LICENSE"]);
 assert.equal(fs.existsSync(path.join(projectRoot, ".nojekyll")), true);
 
 const localAssetReferences = [...htmlSource.matchAll(/(?:src|href)="([^"]+)"/g)]
@@ -218,13 +216,12 @@ const resultSectionOrder = [
   "overviewSection",
   "qualitySection",
   "statisticsSection",
-  "chartsSection",
   "exportSection"
 ].map((id) => htmlSource.indexOf(`id="${id}"`));
 assert.equal(resultSectionOrder.every((position, index) => position >= 0 && (!index || position > resultSectionOrder[index - 1])), true);
-// v3.0.0: no phone select; one navigation of six module links.
+// v3.0.0: no phone select; one navigation, a link for each module.
 assert.doesNotMatch(htmlSource, /id="mobileSectionNav"/);
-assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|quality|statistics|charts|export)Section"/g) || []).length, 5);
+assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|quality|statistics|export)Section"/g) || []).length, 4);
 assert.match(htmlSource, /id="globalFilterSummary"/);
 assert.match(htmlSource, /href="#exportSection"/);
 assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);
@@ -310,14 +307,9 @@ assert.equal(evaluate('buildColumnProfile("年份", __yearRows).conversionFailur
 assert.equal(evaluate('buildColumnProfile("销售额", __yearRows).typeKey'), "numeric");
 assert.equal(evaluate('buildColumnProfile("年龄", [{"年龄":"20"},{"年龄":"21"}]).typeKey'), "numeric");
 evaluate('state.rows = __yearRows; state.profiles = [buildColumnProfile("年份", __yearRows), buildColumnProfile("销售额", __yearRows)]');
-assert.equal(
-  evaluate('JSON.stringify(buildDateTrend("年份", "销售额").labels)'),
-  JSON.stringify(["2023", "2024", "2025"])
-);
-assert.equal(
-  evaluate('JSON.stringify(buildTrendFromRows("年份", (row) => toNumber(row["销售额"]), "sum").labels)'),
-  JSON.stringify(["2023", "2024", "2025"])
-);
+assert.deepEqual(JSON.parse(evaluate('JSON.stringify(readDateColumn("年份"))')), {
+  count: 3, blankCount: 0, invalidCount: 0, samples: [], first: 19358, last: 20089, days: 731, unit: "year", from: 2023, busiest: [2023, 2024, 2025], busiestCount: 1, bars: [1, 1, 1]
+});
 
 const mixedDateRows = [
   { 日期: "2025-01-02", 指标: "10" },
@@ -332,7 +324,7 @@ assert.equal(evaluate('buildColumnProfile("日期", __mixedDateRows).dateRatio')
 assert.equal(evaluate('buildColumnProfile("日期", __mixedDateRows).typeKey'), "date");
 evaluate('state.rows = __mixedDateRows; state.profiles = [buildColumnProfile("日期", __mixedDateRows), buildColumnProfile("指标", __mixedDateRows)]');
 assert.equal(evaluate('parseFieldDate("日期", "01/02/2025").toISOString()'), "2025-02-01T00:00:00.000Z");
-assert.equal(evaluate('buildDateTrend("日期", "指标").labels.length'), 5);
+assert.equal(evaluate('readDateColumn("日期").count'), 5);
 
 const conflictingDateRows = [
   { 日期: "20/07/2026" },
@@ -363,7 +355,6 @@ assert.equal(evaluate('buildColumnProfile("混合比例", [{"混合比例":"10%"
 evaluate('state.rows = __formattedNumericRows; state.profiles = [buildColumnProfile("价格", __formattedNumericRows), buildColumnProfile("转化率", __formattedNumericRows)]');
 assert.equal(evaluate('formatFieldNumber("转化率", 0.3375)'), "33.75%");
 assert.equal(evaluate('formatFieldNumber("价格", 1234.5)'), "1,234.5");
-assert.equal(evaluate('chartOptions("平均值", "转化率").scales.y.ticks.callback(0.1)'), "10%");
 
 context.__largeValues = Array.from({ length: 125_000 }, (_, index) => index - 62_500);
 assert.equal(evaluate("numericExtents(__largeValues).min"), -62_500);
@@ -625,19 +616,14 @@ assert.equal(evaluate('state.profiles.find((item) => item.field === "下单日�
 assert.equal(evaluate('state.profiles.find((item) => item.field === "备注").typeKey'), "ignore");
 assert.equal(evaluate('state.numericStats.find((item) => item.field === "金额").count'), 2);
 assert.equal(evaluate('state.numericStats.find((item) => item.field === "金额").mean'), 200);
-assert.equal(
-  evaluate('JSON.stringify(buildDateTrend("下单日期", "金额"))'),
-  JSON.stringify({
-    labels: ["2026-01-01", "2026-01-03"],
-    values: [100, 300],
-    label: "金额 平均值趋势",
-    axisLabel: "平均值"
-  })
-);
+assert.deepEqual(JSON.parse(evaluate('JSON.stringify(readDateColumn("下单日期"))')), {
+  count: 2, blankCount: 1, invalidCount: 1, samples: ["not-a-date"], first: 20454, last: 20456, days: 2, unit: "day", from: 20454, busiest: [20454, 20456], busiestCount: 1, bars: [1, 0, 1]
+});
 assert.equal(evaluate('state.categoryStats.some((item) => item.field === "备注")'), false);
 assert.equal(evaluate('getActiveProfiles().some((item) => item.field === "备注")'), false);
-assert.equal(evaluate('document.getElementById("numericChartField").innerHTML.includes("金额")'), true);
-assert.equal(evaluate('document.getElementById("categoryChartField").innerHTML.includes("备注")'), false);
+evaluate("renderStatistics()");
+assert.equal(evaluate('document.getElementById("statisticsCards").innerHTML.includes("金额")'), true);
+assert.equal(evaluate('document.getElementById("statisticsCards").innerHTML.includes("备注")'), false);
 assert.equal(evaluate("JSON.stringify(state.rows)"), originalRows);
 
 evaluate("restoreAutomaticFieldTypes()");
@@ -649,34 +635,8 @@ assert.equal(evaluate("state.numericStats.length"), 0);
 evaluate('changeFieldType("渠道", "numeric")');
 assert.equal(evaluate('state.profiles.find((item) => item.field === "渠道").conversionFailureCount'), 4);
 assert.equal(evaluate("state.numericStats.length"), 0);
-assert.equal(evaluate('document.getElementById("numericChartField").innerHTML.includes("渠道")'), false);
-assert.equal(evaluate('JSON.stringify(buildDateTrend("下单日期", "渠道").labels)'), "[]");
+assert.deepEqual(JSON.parse(evaluate('JSON.stringify(readNumberColumn("渠道"))')), { values: [], blankCount: 0, invalidCount: 4, samples: ["线上", "门店"], totals: [], sumWithoutTotals: null });
 evaluate("restoreAutomaticFieldTypes()");
-
-// The trend conclusion compares record counts, so a metric that moves from 0
-// is irrelevant: one record per day on both days is a flat count.
-const flatCountInsight = "基于日期列「date」观察，记录数趋势 从 2026-01-01 到 2026-01-02 基本持平。";
-const zeroBaselineInsight = evaluate(`(() => {
-  state.rows = [
-    { date: "2026-01-01", metric: "0" },
-    { date: "2026-01-02", metric: "10" }
-  ];
-  state.fields = ["date", "metric"];
-  state.profiles = state.fields.map((field) => buildColumnProfile(field, state.rows));
-  return buildTrendInsight("date");
-})()`);
-assert.equal(zeroBaselineInsight, flatCountInsight);
-
-const negativeZeroBaselineInsight = evaluate(`(() => {
-  state.rows = [
-    { date: "2026-01-01", metric: "0" },
-    { date: "2026-01-02", metric: "-10" }
-  ];
-  state.fields = ["date", "metric"];
-  state.profiles = state.fields.map((field) => buildColumnProfile(field, state.rows));
-  return buildTrendInsight("date");
-})()`);
-assert.equal(negativeZeroBaselineInsight, flatCountInsight);
 
 // V2.1 report export: build a serializable report model that is shared by
 // both exporters. Keep these tests DOM-independent so empty analytical
@@ -711,7 +671,6 @@ evaluate(`(() => {
   state.sourceFileName = "销售 数据.xlsx";
   state.sourceSheetName = "华东<明细>";
   state.analysisCompletedAt = new Date(2026, 6, 17, 14, 30, 5);
-  state.chartInsights = { category: "文字列「地区」中占比最高的类别是「华南」，出现 2 次，占比 66.7%。", trend: "销售额整体上升。" };
 })()`);
 
 const reportData = JSON.parse(evaluate(
@@ -729,16 +688,12 @@ assert.equal(reportData.quality.totalMissing, 1);
 assert.equal(reportData.quality.duplicateRows, 1);
 assert.equal(reportData.quality.parseWarnings.length, 1);
 assert.equal(reportData.numericStats.find((item) => item.field === "销售额").mean, "166.67");
+assert.equal(reportData.numericStats.find((item) => item.field === "销售额").sum, "500");
 assert.equal(reportData.categoryStats.find((item) => item.field === "测试 Top 10").top.length, 10);
-assert.equal(reportData.dateTrends.find((item) => item.field === "日期").labels.length, 2);
-assert.deepEqual(reportData.insights, ["文字列「地区」中占比最高的类别是「华南」，出现 2 次，占比 66.7%。", "销售额整体上升。"]);
+assert.deepEqual(reportData.dateColumns, [{ field: "日期", count: 3, first: "2026-01-01", last: "2026-01-02" }]);
 
 context.__reportData = reportData;
-const reportHtml = evaluate(`buildHtmlReport(__reportData, [{
-  id: "numericDistributionChart",
-  title: "销售额 <分布>",
-  dataUrl: "data:image/png;base64,ZmFrZS1jaGFydA=="
-}])`);
+const reportHtml = evaluate("buildHtmlReport(__reportData)");
 assert.match(reportHtml, /^<!DOCTYPE html>/i);
 assert.match(reportHtml, /<meta[^>]+charset=["']?UTF-8/i);
 assert.match(reportHtml, /<style[\s>]/i);
@@ -746,13 +701,11 @@ assert.match(reportHtml, /销售 数据\.xlsx/);
 assert.match(reportHtml, /华东&lt;明细&gt;/);
 assert.match(reportHtml, /字段类型结果/);
 assert.match(reportHtml, /数据质量报告/);
-assert.match(reportHtml, /数字列描述性统计/);
+assert.match(reportHtml, /数字列统计/);
 assert.match(reportHtml, /文字列 Top 10/);
-assert.match(reportHtml, /日期趋势摘要/);
-assert.doesNotMatch(reportHtml, /自定义分组分析结果|筛选条件|筛除行数/);
-assert.match(reportHtml, /自动分析结论/);
-assert.match(reportHtml, /销售额 &lt;分布&gt;/);
-assert.match(reportHtml, /data:image\/png;base64,ZmFrZS1jaGFydA==/);
+assert.match(reportHtml, /<h2>日期列<\/h2>/);
+// v4.2.0 ③: no charts, trends or conclusions, so no pictures either.
+assert.doesNotMatch(reportHtml, /自定义分组分析结果|筛选条件|筛除行数|日期趋势摘要|当前图表|自动分析结论|<img|data:image/);
 assert.match(reportHtml, /<footer>由 <a href="https:\/\/github\.com\/wy-data-30\/sheet-checkup">Unmess<\/a> /);
 assert.match(reportHtml, /https:\/\/github\.com\/wy-data-30\/sheet-checkup/);
 assert.doesNotMatch(reportHtml, legacyProductNamePattern);
@@ -786,8 +739,7 @@ assert.equal(typeof context.buildMarkdownReport, "undefined");
 evaluate("state.analysisCompletedAt = new Date(2026, 6, 17, 14, 30, 5); state.rows = []");
 assert.equal(evaluate("canExportReport()"), false);
 
-// A date/category-only file still gets a date summary even though descriptive
-// numeric statistics and metric-based charts are unavailable.
+// A file without number columns still gets its date columns.
 context.__noNumericRows = [
   { 日期: "2026-01-01", 说明: "开始" },
   { 日期: "2026-01-02", 说明: "继续" }
@@ -805,19 +757,17 @@ evaluate(`(() => {
   state.sourceSheetName = "";
   state.sourceType = "csv";
   state.analysisCompletedAt = new Date(2026, 6, 17, 15, 0, 0);
-  state.chartInsights = { category: "", trend: "" };
 })()`);
 const noNumericReport = JSON.parse(evaluate(
   'JSON.stringify(buildReportData(new Date(2026, 6, 17, 15, 0, 0)))'
 ));
 assert.equal(noNumericReport.numericStats.length, 0);
-assert.equal(noNumericReport.dateTrends.length, 1);
-assert.deepEqual(noNumericReport.dateTrends[0].labels, ["2026-01-01", "2026-01-02"]);
+assert.deepEqual(noNumericReport.dateColumns, [{ field: "日期", count: 2, first: "2026-01-01", last: "2026-01-02" }]);
 context.__noNumericReport = noNumericReport;
-assert.doesNotThrow(() => evaluate("buildHtmlReport(__noNumericReport, [])"));
+assert.doesNotThrow(() => evaluate("buildHtmlReport(__noNumericReport)"));
 
 // Report renderers must keep working when no optional analytical section has
-// data. This covers category-only files and empty trends.
+// data. This covers files of text columns only.
 const emptySectionsReport = {
   ...reportData,
   dataScale: { rows: 1, fields: 1 },
@@ -840,12 +790,11 @@ const emptySectionsReport = {
   },
   numericStats: [],
   categoryStats: [],
-  dateTrends: [],
-  insights: ["未识别到可用于统计的数字列。"]
+  dateColumns: []
 };
 context.__emptySectionsReport = emptySectionsReport;
-assert.doesNotThrow(() => evaluate("buildHtmlReport(__emptySectionsReport, [])"));
-assert.match(evaluate("buildHtmlReport(__emptySectionsReport, [])"), /未识别到数字列|无可用数值统计/);
-assert.doesNotThrow(() => evaluate('buildHtmlReport({fileName:"空数据.csv", dataScale:{rows:0, fields:0}}, [])'));
+assert.doesNotThrow(() => evaluate("buildHtmlReport(__emptySectionsReport)"));
+assert.match(evaluate("buildHtmlReport(__emptySectionsReport)"), /未识别到数字列|无可用数值统计/);
+assert.doesNotThrow(() => evaluate('buildHtmlReport({fileName:"空数据.csv", dataScale:{rows:0, fields:0}})'));
 
 console.log("core tests passed");

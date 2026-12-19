@@ -57,37 +57,6 @@ for (const timezone of ["Asia/Shanghai", "UTC", "America/Los_Angeles"]) {
     });
   });
 
-  test(`trend insight month-end and year-end checks use calendar days in ${timezone}`, () => {
-    const output = execFileSync(process.execPath, ["-e", `
-      const { createScriptContext } = require('./tests/test-context.cjs');
-      const cases = [
-        ["日期", ["2023-10-01", "2023-11-01", "2023-12-01", "2024-01-01", "2024-02-29"]],
-        ["日期", ["2023-10-01", "2023-11-01", "2023-12-01", "2024-01-01", "2024-02-28"]],
-        ["日期", ["2025-01-05", "2025-03-05", "2025-05-05", "2025-06-30"]],
-        ["日期", ["2025-01-05", "2025-03-05", "2025-05-05", "2025-06-01"]],
-        ["年份", ["2021", "2022", "2023", "2024", "2025-12-31"]],
-        ["年份", ["2021", "2022", "2023", "2024", "2025-01-01"]]
-      ];
-      console.log(JSON.stringify(cases.map(([field, values]) => {
-        const { context, evaluate } = createScriptContext();
-        context.__rows = values.map((value) => ({ [field]: value }));
-        context.__field = field;
-        evaluate('commitTabularData([__field], __rows, "tz.csv", beginImport())');
-        const text = evaluate('buildTrendInsight(__field)');
-        const start = text.indexOf("注意：最后一期");
-        return start < 0 ? "" : text.slice(start, text.indexOf("日，", start) + 1);
-      })));
-    `], { cwd: path.join(__dirname, ".."), env: { ...process.env, TZ: timezone }, encoding: "utf8" });
-    assert.deepEqual(JSON.parse(output), [
-      "",
-      "注意：最后一期（2024-02）的数据截至 2 月 28 日",
-      "",
-      "注意：最后一期（2025-06）的数据截至 6 月 1 日",
-      "",
-      "注意：最后一期（2025 年）的数据截至 1 月 1 日"
-    ]);
-  });
-
   test(`English calendar dates and existing date formats are stable in ${timezone}`, () => {
     const output = execFileSync(process.execPath, ["-e", `
       const { createScriptContext } = require('./tests/test-context.cjs');
@@ -624,7 +593,7 @@ test("a single-row single-column Chinese dataset remains analyzable", () => {
   assert.equal(stats.count, 1);
   assert.equal(stats.mean, 88);
   assert.equal(stats.median, 88);
-  assert.equal(stats.std, 0);
+  assert.equal(stats.sum, 88);
   assert.equal(stats.outlierCount, 0);
 });
 
@@ -658,12 +627,12 @@ test("duplicate row detection compares every original field value exactly", () =
   assert.equal(evaluate('state.rows.length'), 5);
 });
 
-test("mean and population standard deviation are correct", () => {
+test("mean and sum are correct", () => {
   const { context, evaluate } = createScriptContext();
   context.__values = [1, 2, 3, 4, 5];
 
   assert.equal(evaluate("mean(__values)"), 3);
-  assert.ok(Math.abs(evaluate("standardDeviation(__values)") - Math.sqrt(2)) < 1e-12);
+  assert.equal(evaluate("sumNumbers(__values)"), 15);
 });
 
 test("IQR outlier detection identifies values outside the fences", () => {
@@ -685,7 +654,7 @@ test("an all-equal numeric column has zero spread and no outliers", () => {
   const stats = JSON.parse(evaluate('JSON.stringify(buildNumericStats(state.rows)[0])'));
   assert.equal(stats.min, 7);
   assert.equal(stats.max, 7);
-  assert.equal(stats.std, 0);
+  assert.equal(stats.sum, 56);
   assert.equal(stats.lowerBound, 7);
   assert.equal(stats.upperBound, 7);
   assert.equal(stats.outlierCount, 0);
@@ -700,33 +669,7 @@ test("IQR detection handles an extreme outlier without numeric overflow", () => 
   assert.equal(stats.outlierCount, 1);
   assert.equal(stats.max, 1_000_000_000);
   assert.equal(Number.isFinite(stats.mean), true);
-  assert.equal(Number.isFinite(stats.std), true);
-});
-
-test("small integer ranges are counted per value instead of binned", () => {
-  const { context, evaluate } = createScriptContext();
-  const counts = (values, field = "") => {
-    context.__values = values;
-    return JSON.parse(evaluate(`JSON.stringify(buildDiscreteValueCounts(__values, ${JSON.stringify(field)}))`));
-  };
-  const labels = (result) => result.map((bin) => bin.label);
-  const tallies = (result) => result.map((bin) => bin.count);
-
-  const scores = counts([2, 3, 4, 9, 9, 3]);
-  assert.deepEqual(labels(scores), ["2", "3", "4", "5", "6", "7", "8", "9"]);
-  assert.deepEqual(tallies(scores), [1, 2, 1, 0, 0, 0, 0, 2]);
-  assert.deepEqual(labels(counts([1, 2, 3, 4, 5, 3])), ["1", "2", "3", "4", "5"]);
-  assert.deepEqual(counts([4, 4, 4]), [{ label: "4", count: 3 }]);
-  assert.deepEqual(labels(counts([-2, 0, 3])), ["-2", "-1", "0", "1", "2", "3"]);
-  assert.equal(counts([0, 11]).length, 12);
-  assert.equal(counts([0, 12]), null);
-  assert.equal(counts([1, 2.5, 3]), null);
-  assert.equal(counts([]), null);
-  assert.deepEqual(labels(counts([1000000, 1000003])), ["1,000,000", "1,000,001", "1,000,002", "1,000,003"]);
-  assert.equal(counts([-Number.MAX_VALUE, Number.MAX_VALUE]), null);
-
-  evaluate('state.profiles = [{ field: "比例", numericFormat: "percent" }]');
-  assert.equal(counts([0, 1], "比例"), null);
+  assert.equal(stats.sum, 1_000_000_091);
 });
 
 test("extreme finite values do not crash histograms or overflow sums", () => {
@@ -1932,12 +1875,12 @@ const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) =>
 const V410_ROW_READS = {
   "app.js": [
     // The file row of a row.
-    "buildFieldTypeNoticeHtml", "buildRebuildMessage", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
+    "buildFieldTypeNoticeHtml", "buildNumberCardHtml", "buildRebuildMessage", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
     // Counting the checks: formula errors of the rows left out (no layer).
     "checkupViewedRowCount"
   ],
   "edits.js": ["showExcludedAgain"],
-  "report.js": ["buildReportExclusions"],
+  "report.js": ["buildReportExclusions", "buildReportTotalsCounted"],
   "format.js": [],
   "script.js": []
 };
@@ -1959,13 +1902,13 @@ test("v4.1.0 ②a (spec 6.4, guard 1): the page and the exports read state.rows[
 const V410_PROFILE_READS = {
   "app.js": [
     // Types, order, number readings, column counts and the user's types.
-    "buildCheckupCheckedData", "buildCheckupOtherData", "getSuspectedTotalExtras", "listFieldTypeChanges", "listManualFieldTypes", "renderSidebar", "renderSuspectedTotalDetails",
+    "buildCheckupCheckedData", "buildCheckupOtherData", "getSuspectedTotalExtras", "listFieldTypeChanges", "listManualFieldTypes", "listStatisticsProfiles", "renderSidebar", "renderSuspectedTotalDetails",
     // Working them out.
     "commitTabularData", "rebuildConfirmedFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState", "updatePlaceholderConfirmations"
   ],
   "edits.js": ["initEditState", "recheckEditedTable"],
-  // Whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).
-  "report.js": ["canExportReport", "exportCleanedTable", "exportConfirmKey"],
+  // The date columns; whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).
+  "report.js": ["buildReportDateColumns", "canExportReport", "exportCleanedTable", "exportConfirmKey"],
   "format.js": [],
   "script.js": []
 };

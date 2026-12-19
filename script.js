@@ -1,7 +1,7 @@
-// 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
+// 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
-// The eight modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "chartsSection", "exportSection"];
+// The modules in page order (v3.0.0). Declared before the load-time calls below use it.
+const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"];
 
 ensureDomElementsPresent();
 
@@ -60,17 +60,6 @@ rememberStaticLanguage();
 if (INITIAL_LANGUAGE !== "zh") setInterfaceLanguage(INITIAL_LANGUAGE);
 document.documentElement?.removeAttribute("data-lang-pending");
 
-if (window.Chart) {
-  Chart.defaults.color = CHART_THEME.text;
-  Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-  Chart.defaults.font.size = 12;
-  Chart.defaults.elements.bar.borderRadius = 6;
-  Chart.defaults.elements.bar.borderSkipped = false;
-  Chart.defaults.elements.line.borderWidth = 2.25;
-  Chart.defaults.elements.point.radius = 0;
-  Chart.defaults.elements.point.hoverRadius = 4;
-}
-
 setupResultNavigation();
 
 setupWorkspaceNavigation();
@@ -111,18 +100,6 @@ window.addEventListener("drop", handleDialogFileDrag);
 // the drop that opens the dialog must not reach them as a second one (it said 先处理上面的对话框 at once).
 ["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => window.addEventListener(eventName, handlePageFileDrag));
 window.addEventListener("beforeunload", handleBeforeUnload);
-
-[
-  dom.numericChartField,
-  dom.categoryChartField,
-  dom.dateChartField,
-  dom.dateChartMetric,
-  dom.dateChartAggregate
-].forEach((control) => control.addEventListener("change", renderCharts));
-
-dom.categoryChartField.addEventListener("change", renderCategoryInsight);
-
-dom.dateChartField.addEventListener("change", renderTrendInsight);
 
 dom.statusNoteToggle.addEventListener("click", toggleStatusNote);
 
@@ -180,10 +157,10 @@ if (typeof ResizeObserver === "function" && document.querySelector?.(".app-heade
   navFitObserver.observe(document.getElementById("moduleNav"));
 }
 
-// v3.5.1: the printout has every module, the charts too.
-// v4.0.0 ⑦: waiting changes are checked before anything prints (first, so the charts are the new ones).
+// The printout has every module, the statistics' cards too.
+// v4.0.0 ⑦: waiting changes are checked before anything prints (first, so the cards are the new ones).
 window.addEventListener("beforeprint", recheckBeforePrint);
-window.addEventListener("beforeprint", drawChartsForPrint);
+window.addEventListener("beforeprint", drawStatisticsForPrint);
 
 // The switches are disabled while a worksheet waits to be chosen: follow the list's panel.
 if (typeof MutationObserver === "function") {
@@ -340,8 +317,10 @@ dom.dataGoToRow.addEventListener("keydown", (event) => {
   goToDataRow();
 });
 
-// v4.2.0 ②: how a column is read: the squares of the sidebar, the menu, 改回……, 全部恢复.
+// v4.2.0 ②: how a column is read: the squares of the sidebar (and its names, ③), the menu, 改回……, 全部恢复.
 dom.sidebarFieldList.addEventListener("click", handleSidebarTypeClick);
+dom.sidebarFieldList.addEventListener("click", handleSidebarNameClick);
+dom.sidebarSearch.addEventListener("input", filterSidebarFields);
 dom.sidebarTypeNotice.addEventListener("click", handleFieldTypeBackClick);
 dom.sidebarTypesRestore.addEventListener("click", restoreAutomaticFieldTypes);
 [dom.sidebarFieldList, dom.sidebarTypeNotice, dom.sidebarTypesRow, dom.dataEditNotice].forEach((element) => element.addEventListener("mousedown", holdFieldTypePress));
@@ -360,7 +339,8 @@ dom.qualitySection.addEventListener("click", handleProblemViewClick);
 
 dom.qualitySection.addEventListener("click", handleExclusionClick);
 
-[dom.statisticsContainsNote, dom.chartsContainsNote].forEach((note) => note.addEventListener("click", handleAnalysisNoteClick));
+// v4.2.0 ③: the statistics page: the kinds, the cards, their squares, the way to the checkup.
+dom.statisticsSection.addEventListener("click", handleStatisticsClick);
 
 dom.qualitySection.addEventListener("click", toggleSectionNote);
 
@@ -388,10 +368,9 @@ dom.problemRowsLastPage.addEventListener("click", () => goToProblemRowsPage("las
 updateExportButtons();
 
 // v3.0.0: one module at a time. The others get .module-off (visibility: hidden, laid out in
-// place, see style.css) and inert, never display: none or .hidden: a chart drawn while its
-// module is hidden must keep its size, and captureCurrentChartImages() skips anything inside
-// .hidden. Switching only shows and hides; it recalculates nothing, and draws only the charts that
-// waited for their module (v3.5.1).
+// place, see style.css) and inert, never display: none or .hidden, so every module prints and keeps its
+// layout. Switching only shows and hides; only the statistics' cards that waited for their page are counted and
+// drawn then (v4.2.0 ③).
 // quiet: only the classes (resets). hash: false keeps the address (imports).
 function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (!MODULE_IDS.includes(sectionId)) return;
@@ -421,7 +400,7 @@ function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (hash) window.history.replaceState(null, "", `#${sectionId}`);
   window.scrollTo({ top: 0, behavior: "instant" });
   document.getElementById(`${sectionId}Title`).focus({ preventScroll: true });
-  if (areChartsShown()) drawStaleCharts();
+  if (areStatisticsShown()) drawStaleStatistics();
 }
 
 function setupResultNavigation() {

@@ -1,21 +1,6 @@
 // 报告与导出：报告快照、HTML 报告生成、处理后 CSV 导出、问题行 CSV 导出、整理好的表和改动清单、导出门禁、文件名和下载。
 
-// v3.2.0: [中文, English] pairs (Lp), read with Lpick(); the report, its file names and its CSV
-// columns follow the language at the moment of the export.
-const REPORT_CHART_TITLES = Object.freeze({
-  numericDistributionChart: Lp("数字列分布", "Distribution of number columns"),
-  categoryTopChart: Lp("文字列 Top 10", "Top 10 values of text columns"),
-  dateTrendChart: Lp("日期列趋势", "Trend of date columns")
-});
-
 const REPORT_DROPPED_TYPE = Lp("已去掉", "Removed");
-
-
-const REPORT_CHART_HEADING_IDS = Object.freeze({
-  numericDistributionChart: "numericChartTitle",
-  categoryTopChart: "categoryChartTitle",
-  dateTrendChart: "dateChartTitle"
-});
 
 function canExportReport() {
   return Boolean(
@@ -781,10 +766,8 @@ function exportAnalysisReport(at) {
 
   try {
     const exportedAt = new Date();
-    // v3.5.1: charts still waiting for the charts module are drawn, so the report has their images.
-    drawStaleCharts();
     const reportData = buildReportData(exportedAt);
-    const content = buildHtmlReport(reportData, captureCurrentChartImages());
+    const content = buildHtmlReport(reportData);
     const fileName = buildReportFileName("html", at);
     downloadUtf8TextFile(content, fileName, "text/html;charset=utf-8");
     setStatus(() => L(`报告已生成：${fileName}`, `The report is ready: ${fileName}`), "success");
@@ -828,45 +811,6 @@ function downloadUtf8TextFile(content, fileName, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function captureCurrentChartImages() {
-  const knownIds = Object.keys(REPORT_CHART_TITLES);
-  const chartIds = [
-    ...knownIds,
-    ...Object.keys(state.charts).filter((id) => !knownIds.includes(id))
-  ];
-
-  return chartIds.flatMap((id) => {
-    const chart = state.charts[id];
-    if (!chart) return [];
-    const canvas = chart.canvas || document.getElementById(id);
-    if (!canvas) return [];
-    if (typeof canvas.closest === "function" && canvas.closest(".hidden")) return [];
-
-    try {
-      if (typeof chart.stop === "function") chart.stop();
-      if (typeof chart.update === "function") chart.update("none");
-      const dataUrl = typeof chart.toBase64Image === "function"
-        ? chart.toBase64Image()
-        : canvas.toDataURL("image/png");
-      if (!isSafeChartDataUrl(dataUrl)) return [];
-      return [{
-        id,
-        title: document.getElementById(REPORT_CHART_HEADING_IDS[id])?.textContent?.trim()
-          || (REPORT_CHART_TITLES[id] && Lpick(REPORT_CHART_TITLES[id]))
-          || chart.data?.datasets?.[0]?.label
-          || L("分析图表", "Chart"),
-        dataUrl
-      }];
-    } catch {
-      return [];
-    }
-  });
-}
-
-function isSafeChartDataUrl(value) {
-  return /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(String(value || ""));
-}
-
 function buildReportData(now = new Date()) {
   const exportedAt = normalizeReportDate(now, new Date());
   const analysisAt = normalizeReportDate(state.analysisCompletedAt, exportedAt);
@@ -893,11 +837,11 @@ function buildReportData(now = new Date()) {
     field: stat.field,
     count: stat.count,
     invalidCount: stat.invalidCount || 0,
+    sum: formatReportSum(stat),
     mean: formatFieldNumber(stat.field, stat.mean),
     median: formatFieldNumber(stat.field, stat.median),
     min: formatFieldNumber(stat.field, stat.min),
     max: formatFieldNumber(stat.field, stat.max),
-    standardDeviation: formatFieldNumber(stat.field, stat.std),
     outlierCount: stat.outlierCount
   }));
   const categoryStats = state.categoryStats.map((category) => ({
@@ -990,10 +934,40 @@ function buildReportData(now = new Date()) {
       lookAlikes: qualityOf("lookAlikes").map((item) => ({ ...item, groups: item.groups.map((group) => ({ ...group, reasons: [...group.reasons], variants: group.variants.map((variant) => ({ ...variant })) })) }))
     },
     numericStats,
-    categoryStats,
-    dateTrends: buildReportDateTrends(),
-    insights: [state.chartInsights.category, state.chartInsights.trend].filter(Boolean)
+    totalsCounted: buildReportTotalsCounted(),
+    dateColumns: buildReportDateColumns(),
+    categoryStats
   };
+}
+
+// v4.2.0 ③: percentages are not added up.
+function formatReportSum(stat) {
+  if (getNumericFormat(stat.field) === "percent") return "—";
+  return stat.sum === null ? Lpick(STATISTICS_LABELS.noSum) : formatFieldNumber(stat.field, stat.sum);
+}
+
+// v4.2.0 ③: the suspected total rows the number columns' figures still count: how many, and the file rows of the
+// first REPORT_EXCLUSION_LINE_LIMIT (none when one of them has no file row). null when none, or without number columns.
+function buildReportTotalsCounted() {
+  const left = getExcludedIndexSet();
+  const indexes = state.numericStats.length ? state.suspectedTotals.map((item) => item.index).filter((index) => !left.has(index)) : [];
+  if (!indexes.length) return null;
+  const lines = indexes.slice(0, REPORT_EXCLUSION_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
+  return { count: indexes.length, lines: lines.some((line) => line === null) ? [] : lines };
+}
+
+// v4.2.0 ③: the date columns, from the first day to the last.
+function buildReportDateColumns() {
+  return state.profiles.filter((profile) => profile.typeKey === "date" && !isFieldDropped(profile.field)).map((profile) => {
+    const read = readDateColumn(profile.field);
+    const yearOnly = getDateGranularity(profile.field) === "year";
+    return {
+      field: profile.field,
+      count: read.count,
+      first: read.count ? formatStatisticsDay(read.first, yearOnly) : "—",
+      last: read.count ? formatStatisticsDay(read.last, yearOnly) : "—"
+    };
+  });
 }
 
 // v3.1.0: the rows left out of the analysis, by kind: how many and the file rows of the first
@@ -1067,62 +1041,6 @@ function getSourceFileNameParts(fallback) {
   const stem = originalName.replace(/\.(?:csv|xlsx|xls)$/i, "") || fallback;
   const sheet = getSheetFileNamePart();
   return sheet ? [{ text: stem, cut: true }, { text: sheet, cut: true }] : [{ text: stem, cut: true }];
-}
-
-// Every date field uses the trend chart's current metric / aggregate selection.
-function buildReportDateTrends() {
-  const { metricField, aggregate } = getDateChartSelection();
-  return getProfilesByType("date").map((profile) => {
-    const trend = buildDateChartTrend(profile.field, metricField, aggregate);
-    if (!trend.labels.length) {
-      return {
-        field: profile.field,
-        metricField,
-        pointCount: 0,
-        labels: [],
-        values: [],
-        start: "",
-        end: "",
-        summary: L(`日期列「${profile.field}」里没有认得出的日期。`, `The date column “${profile.field}” has no recognized dates.`)
-      };
-    }
-
-    const firstValue = trend.values[0];
-    const lastValue = trend.values[trend.values.length - 1];
-    const valueLabel = metricField
-      ? L(`${formatFieldLabel(metricField)}${getDateChartAggregateLabel(aggregate)}`, `the ${getDateChartAggregateLabel(aggregate)} of ${formatFieldLabel(metricField)}`)
-      : L("记录数", "the record count");
-    const firstDisplay = metricField
-      ? formatFieldNumber(metricField, firstValue)
-      : formatInteger(firstValue);
-    const lastDisplay = metricField
-      ? formatFieldNumber(metricField, lastValue)
-      : formatInteger(lastValue);
-    const direction = formatReportTrendDirection(trend.values.length, firstValue, lastValue);
-
-    return {
-      field: profile.field,
-      metricField,
-      pointCount: trend.labels.length,
-      labels: [...trend.labels],
-      values: [...trend.values],
-      start: trend.labels[0],
-      end: trend.labels[trend.labels.length - 1],
-      summary: L(
-        `日期列「${profile.field}」包含 ${formatInteger(trend.labels.length)} 个时间点；${valueLabel}从 ${trend.labels[0]} 的 ${firstDisplay} 变为 ${trend.labels[trend.labels.length - 1]} 的 ${lastDisplay}，${direction}。`,
-        `The date column “${profile.field}” has ${enCount(trend.labels.length, "point in time", "points in time")}; ${valueLabel} goes from ${firstDisplay} in ${trend.labels[0]} to ${lastDisplay} in ${trend.labels[trend.labels.length - 1]}${direction}`
-      )
-    };
-  });
-}
-
-// The direction at the end of a trend sentence: Chinese "整体上升" (the sentence adds "。"),
-// English with its own punctuation (", rising overall." or " (only one point in time).").
-function formatReportTrendDirection(pointCount, first, last) {
-  if (pointCount < 2) return L("仅有一个时间点", " (only one point in time).");
-  if (last > first) return L("整体上升", ", rising overall.");
-  if (last < first) return L("整体下降", ", falling overall.");
-  return L("整体持平", ", about the same overall.");
 }
 
 function normalizeReportSnapshot(reportData = {}) {
@@ -1199,11 +1117,13 @@ function normalizeReportSnapshot(reportData = {}) {
     },
     numericStats: (Array.isArray(reportData.numericStats) ? reportData.numericStats : []).map((item) => ({
       ...item,
-      invalidCount: item.invalidCount ?? 0
+      invalidCount: item.invalidCount ?? 0,
+      sum: item.sum ?? "—"
     })),
     categoryStats: Array.isArray(reportData.categoryStats) ? reportData.categoryStats : [],
-    dateTrends: Array.isArray(reportData.dateTrends) ? reportData.dateTrends : [],
-    insights: Array.isArray(reportData.insights) ? reportData.insights : []
+    // Snapshots from before v4.2.0 have neither.
+    totalsCounted: reportData.totalsCounted || null,
+    dateColumns: Array.isArray(reportData.dateColumns) ? reportData.dateColumns : []
   };
 }
 
@@ -1328,7 +1248,7 @@ function reportCountUnit(count, one, many) {
   return Number(count) === 1 ? one : many;
 }
 
-function buildHtmlReport(reportData, chartImages = []) {
+function buildHtmlReport(reportData) {
   reportData = normalizeReportSnapshot(reportData);
   const fieldLabel = buildReportFieldLabeler(reportData);
   const numberSections = buildReportNumberSections(reportData.quality);
@@ -1362,7 +1282,6 @@ function buildHtmlReport(reportData, chartImages = []) {
     : "";
   // ⑨ (spec 7): the overview says the report uses the changed table.
   const editsText = reportData.edits && reportData.edits.count ? formatReportTableChanges(reportData.edits) : "";
-  const safeCharts = chartImages.filter((chart) => isSafeChartDataUrl(chart.dataUrl));
   const sampleSeparator = L("、", ", ");
   const sheetMeta = reportData.sheetName
     ? `<div><dt>${L("工作表名称", "Worksheet")}</dt><dd>${escapeHtml(reportData.sheetName)}</dd></div>`
@@ -1404,18 +1323,6 @@ function buildHtmlReport(reportData, chartImages = []) {
       </section>
     `).join("")
     : `<p class="empty">${L("无适用的文字列。", "There are no text columns.")}</p>`;
-  const dateTrendItems = reportData.dateTrends.length
-    ? `<ul class="summary-list">${reportData.dateTrends.map((trend) => `<li>${escapeHtml(trend.summary)}</li>`).join("")}</ul>`
-    : `<p class="empty">${L("无适用的日期列。", "There are no date columns.")}</p>`;
-  const chartSection = safeCharts.length
-    ? `<div class="chart-list">${safeCharts.map((chart) => `
-        <figure>
-          <figcaption>${escapeHtml(chart.title)}</figcaption>
-          <img src="${chart.dataUrl}" alt="${escapeHtml(chart.title)}">
-        </figure>
-      `).join("")}</div>`
-    : `<p class="empty">${L("当前没有可嵌入的图表。", "There are no charts to include.")}</p>`;
-
   return `<!DOCTYPE html>
 <html lang="${L("zh-CN", "en")}">
 <head>
@@ -1443,15 +1350,11 @@ function buildHtmlReport(reportData, chartImages = []) {
     th, td { padding: 9px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
     th { background: #f0efff; }
     .subsection + .subsection { margin-top: 22px; }
-    .summary-list, .insights { margin: 0; padding-left: 22px; }
-    .summary-list li, .insights li { margin: 7px 0; }
+    .summary-list { margin: 0; padding-left: 22px; }
+    .summary-list li { margin: 7px 0; }
     .empty { margin: 0; padding: 12px; border-radius: 8px; color: var(--muted); background: #f7f7fb; }
-    .chart-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-    figure { margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
-    figcaption { margin-bottom: 10px; font-weight: 650; }
-    img { display: block; width: 100%; height: auto; }
     footer { color: var(--muted); text-align: center; font-size: 12px; }
-    @media (max-width: 640px) { body { padding: 14px 8px; } header, section { padding: 16px; } .chart-list { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { body { padding: 14px 8px; } header, section { padding: 16px; } }
     @media print { body { padding: 0; background: #fff; } header, section { break-inside: avoid; box-shadow: none; } }
   </style>
 </head>
@@ -1530,30 +1433,25 @@ function buildHtmlReport(reportData, chartImages = []) {
     ${idSectionHtml}
   </section>
   <section>
-    <h2>${L("数字列描述性统计", "Number column statistics")}</h2>
+    <h2>${L("数字列统计", "Number columns")}</h2>
     ${buildHtmlReportTable(
       Lpick(REPORT_NUMERIC_HEADERS),
-      reportData.numericStats.map((item) => [fieldLabel(item.field), item.count, item.invalidCount, item.mean, item.median, item.min, item.max, item.standardDeviation]),
+      reportData.numericStats.map((item) => [fieldLabel(item.field), item.count, item.invalidCount, item.sum, item.mean, item.median, item.min, item.max]),
       Lpick(REPORT_NO_NUMBER_FIELDS)
+    )}${reportData.totalsCounted ? `
+    <p>${escapeHtml(formatReportTotalsCounted(reportData.totalsCounted.count, reportData.totalsCounted.lines))}</p>` : ""}
+  </section>${reportData.dateColumns.length ? `
+  <section>
+    <h2>${L("日期列", "Date columns")}</h2>
+    ${buildHtmlReportTable(
+      Lpick(REPORT_DATE_HEADERS),
+      reportData.dateColumns.map((item) => [item.field, item.count, item.first, item.last]),
+      ""
     )}
-  </section>
+  </section>` : ""}
   <section>
     <h2>${L("文字列 Top 10", "Top 10 values of text columns")}</h2>
     ${categorySections}
-  </section>
-  <section>
-    <h2>${L("日期趋势摘要", "Date trends")}</h2>
-    ${dateTrendItems}
-  </section>
-  <section>
-    <h2>${L("当前图表", "Charts")}</h2>
-    ${chartSection}
-  </section>
-  <section>
-    <h2>${L("自动分析结论", "Automatic conclusions")}</h2>
-    ${reportData.insights.length
-      ? `<ol class="insights">${reportData.insights.map((insight) => `<li>${escapeHtml(insight)}</li>`).join("")}</ol>`
-      : `<p class="empty">${L("暂无自动分析结论。", "There are no automatic conclusions.")}</p>`}
   </section>
   <footer>${L(
     `由 <a href="https://github.com/wy-data-30/sheet-checkup">Unmess</a> ${escapeHtml(reportData.version)} 在浏览器本地生成；数据未上传。`,
@@ -1569,7 +1467,8 @@ const REPORT_CATEGORY_HEADERS = Lp(["类别", "数量", "占比"], ["Value", "Co
 const REPORT_FIELD_TYPE_HEADERS = Lp(["字段名", "自动识别类型", "最终类型", "非空值", "唯一值", "空值", "认不出", "示例值"], ["Column", "Detected type", "Applied type", "Non-blank", "Unique", "Blank", "Unrecognized", "Sample values"]);
 const REPORT_MISSING_HEADERS = Lp(["字段", "类型", "空值", "空值占比"], ["Column", "Type", "Blank", "Blank share"]);
 const REPORT_OUTLIER_HEADERS = Lp(["字段", "偏大或偏小的个数", "下界", "上界"], ["Column", "High/low values", "Lower bound", "Upper bound"]);
-const REPORT_NUMERIC_HEADERS = Lp(["字段", "有效数量", "认不出", "平均值", "中位数", "最小值", "最大值", "标准差"], ["Column", "Valid", "Unrecognized", "Average", "Median", "Minimum", "Maximum", "Standard deviation"]);
+const REPORT_NUMERIC_HEADERS = Lp(["字段", "有效数量", "认不出", "合计", "平均值", "中位数", "最小值", "最大值"], ["Column", "Valid", "Unrecognized", "Total", "Average", "Median", "Minimum", "Maximum"]);
+const REPORT_DATE_HEADERS = Lp(["字段", "有日期的格数", "最早", "最晚"], ["Column", "Cells with a date", "First", "Last"]);
 const REPORT_NO_NUMBER_FIELDS = Lp("未识别到数字列，暂无可用数值统计。", "No number columns were found, so there are no number statistics.");
 
 function buildHtmlReportTable(headers, rows, emptyMessage) {

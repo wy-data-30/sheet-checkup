@@ -1286,11 +1286,54 @@ button.sidebar-type::after {
   display: none;
 }
 
+/* v4.2.0 ③: the name goes to its column. */
 .sidebar-field-name {
+  display: block;
   overflow: hidden;
   min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar-field-name:hover {
+  background: transparent;
+  color: var(--primary);
+}
+
+.sidebar-field-name:focus-visible {
+  outline-offset: -2px;
+}
+
+.sidebar-search {
+  width: 100%;
+  min-height: 34px;
+  margin: 8px 0 2px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.sidebar-search.hidden,
+.sidebar-search-empty.hidden,
+.sidebar-field.hidden {
+  display: none;
+}
+
+.sidebar-search-empty {
+  margin: 8px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 .sidebar-unit {
@@ -1303,7 +1346,7 @@ button.sidebar-type::after {
   color: var(--text-secondary);
 }
 
-.sidebar-field.is-ignored > :not(button) {
+.sidebar-field.is-ignored > :not(.sidebar-type) {
   opacity: 0.6;
 }
 
@@ -1471,7 +1514,7 @@ button.sidebar-type::after {
 }
 
 /* v3.0.0: a module is not a card: its title and notes sit on the grey page, and the blocks of
-   content inside it (tables, frequency cards, the export lists, the charts)
+   content inside it (tables, the statistics' cards, the export lists)
    are the white cards. Containers that hold such cards are not cards themselves. */
 .section-block {
   margin-bottom: 14px;
@@ -1482,16 +1525,15 @@ button.sidebar-type::after {
 }
 
 .table-wrap,
-.frequency-card,
-.data-export-options,
-.chart-card {
+.statistics-card,
+.data-export-options {
   border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   background: #fff;
 }
 
 /* v3.0.0: one module at a time. A hidden module stays laid out at the stage's width, so a
-   chart drawn there keeps its size for the HTML report; clip (not hidden) keeps sticky
+   printout has its layout ready; clip (not hidden) keeps sticky
    elements inside the modules working and stops a long hidden module from lengthening
    the page. */
 .module-stage {
@@ -3611,11 +3653,6 @@ td.cell-problem {
   font-weight: 600;
 }
 
-/* The controls keep the normal weight of their (semibold) labels. */
-.chart-control select {
-  font-weight: 400;
-}
-
 .text-button {
   min-height: 28px;
   padding: 0;
@@ -3693,64 +3730,366 @@ td.cell-problem {
   vertical-align: 0.1em;
 }
 
-.category-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+/* v4.2.0 ③: the statistics page: up to three cards a row, none narrower than 300 px. Wider than the
+   other pages, whose one column ends at 920 px. */
+@media screen {
+  body.has-results[data-module="statisticsSection"] .results {
+    max-width: none;
+  }
 }
 
-.frequency-card {
-  min-width: 0;
-  padding: 16px;
+.statistics-heading {
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 2px 12px;
 }
 
-.frequency-card h3 {
-  margin-bottom: 8px;
-  font-size: 15px;
-  font-weight: 600;
+.statistics-heading .filter-scope {
+  text-align: left;
 }
 
-.frequency-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(40px, 30%) auto auto;
-  gap: 10px;
-  align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--text-secondary);
+/* What a change of a type did, in sight wherever the card was. */
+.statistics-type-notice {
+  position: sticky;
+  top: calc(var(--header-height) + 8px);
+  z-index: 5;
+  margin: 0 0 14px;
+  padding: 10px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: #fff;
   font-size: 13px;
 }
 
-.frequency-row:last-child {
-  border-bottom: 0;
+.statistics-type-notice.hidden {
+  display: none;
 }
 
-.category-name {
-  overflow: hidden;
+.statistics-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.statistics-types.hidden {
+  display: none;
+}
+
+.statistics-type {
+  border-color: rgba(28, 28, 30, 0.14);
+  border-radius: 17px;
+  background: #fff;
   color: var(--text);
+}
+
+.statistics-type:hover {
+  border-color: rgba(28, 28, 30, 0.24);
+  background: #f6f6f9;
+}
+
+.statistics-type[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: #fff;
+}
+
+.statistics-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(300px, (100% - 28px) / 3)), 1fr));
+  gap: 14px;
+}
+
+.statistics-cards > .empty-state {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.statistics-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 16px 18px;
+  scroll-margin-top: 12px;
+}
+
+.statistics-card p,
+.statistics-card dl,
+.statistics-card ul {
+  margin: 0;
+}
+
+.statistics-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.statistics-head h3 {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.frequency-bar {
+.statistics-unit {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.statistics-big,
+.statistics-no-sum,
+.statistics-dates {
+  overflow-wrap: anywhere;
+}
+
+.statistics-big > span,
+.statistics-dates > span,
+.statistics-span,
+.statistics-axis,
+.statistics-foot {
+  color: var(--text-secondary);
+}
+
+.statistics-big strong {
+  margin-left: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+.statistics-big.is-ids strong {
+  margin-left: 0;
+}
+
+.statistics-no-sum {
+  font-weight: 600;
+  line-height: 32px;
+}
+
+.statistics-dates strong {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 32px;
+  white-space: nowrap;
+}
+
+.statistics-totals {
+  color: #3f3ba5;
+  font-size: 12px;
+}
+
+.statistics-span,
+.statistics-axis,
+.statistics-foot,
+.statistics-foot .text-button,
+.statistics-facts dt {
+  font-size: 12px;
+}
+
+.statistics-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 10px 0 0;
+}
+
+/* Four equal parts; a long number takes the room it needs. */
+.statistics-facts > div {
+  min-width: fit-content;
+  flex: 1 1 20%;
+}
+
+.statistics-facts.is-one {
   display: block;
-  height: 6px;
+}
+
+.statistics-facts dt {
+  color: var(--text-secondary);
+}
+
+.statistics-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.statistics-bars {
+  display: flex;
+  height: 64px;
+  align-items: flex-end;
+  gap: 3px;
+  margin-top: 12px;
+}
+
+.statistics-bars.is-dense {
+  gap: 1px;
+}
+
+.statistics-bar {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex: 1 1 0;
+  align-items: flex-end;
+}
+
+.statistics-bar > span {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: #4792e9;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.statistics-bar.is-none > span {
+  height: 1px;
+  border-radius: 0;
+  background: rgba(28, 28, 30, 0.18);
+}
+
+.statistics-bar.is-low {
+  margin-right: 13px;
+}
+
+.statistics-bar.is-high {
+  margin-left: 13px;
+}
+
+.statistics-bar.is-low > span,
+.statistics-bar.is-high > span {
+  background: #a05c00;
+}
+
+.statistics-axis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.statistics-axis-end,
+.statistics-axis:not(.is-each) > span:last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.statistics-axis-end + .statistics-outside {
+  margin-left: 0 !important;
+}
+
+.statistics-axis.is-each {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.statistics-axis.is-each > span {
+  min-width: 0;
+  flex: 1 1 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.statistics-outside {
+  color: #8a4f00;
+}
+
+/* The last line of every card of a row at the same height. */
+.statistics-foot {
+  margin-top: auto !important;
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.statistics-foot .text-button {
+  display: inline;
+  min-height: 0;
+}
+
+.statistics-values,
+.statistics-repeats {
+  padding: 0;
+  list-style: none;
+}
+
+.statistics-values li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(40px, 29%) minmax(2.5em, auto) 3.6em;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.statistics-values strong,
+.statistics-values li > span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.statistics-values li > span:last-child {
+  color: var(--text-secondary);
+}
+
+.statistics-value {
   overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statistics-share {
+  overflow: hidden;
+  height: 6px;
   border-radius: 3px;
   background: rgba(28, 28, 30, 0.08);
 }
 
-.frequency-bar > span {
+.statistics-share,
+.statistics-share > span {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.statistics-share > span {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: #8e8e93;
+  background: #4792e9;
 }
 
-.frequency-card h3 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.statistics-repeats {
+  padding-top: 8px;
+}
+
+.statistics-repeats li {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.statistics-repeats strong {
+  flex: none;
+}
+
+.statistics-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  margin: 14px 0 0;
+  color: var(--text-secondary);
+}
+
+.statistics-more.hidden {
+  display: none;
 }
 
 /* 二·9: long text without spaces may break anywhere. */
@@ -3759,60 +4098,6 @@ td.cell-problem {
 .sidebar-status dd,
 .status-panel {
   overflow-wrap: anywhere;
-}
-
-.chart-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.chart-card {
-  min-width: 0;
-  padding: 16px;
-}
-
-.chart-card.wide {
-  grid-column: 1 / -1;
-}
-
-.chart-header {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  min-height: 38px;
-  margin-bottom: 12px;
-}
-
-.chart-header h3 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-bottom: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.chart-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.chart-control select {
-  max-width: 16em;
-}
-
-.chart-control-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px 14px;
 }
 
 select {
@@ -3835,34 +4120,9 @@ select:hover {
   border-color: rgba(28, 28, 30, 0.32);
 }
 
-.chart-frame {
-  position: relative;
-  height: 310px;
-}
-
-.chart-insight {
-  margin: 12px 0 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #f6f6f9;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.chart-card.wide .chart-frame {
-  height: 340px;
-}
-
-.empty-note {
-  display: grid;
-  min-height: 110px;
-  place-items: center;
-}
-
 /* v3.0.0 F3: one look for every empty state; the sentences are unchanged. The ID duplicate
    and placeholder notes are empty states only when their container is marked is-empty. */
 .empty-state,
-.empty-note,
 .id-duplicate-details.is-empty .id-duplicate-note,
 .placeholder-details.is-empty .placeholder-note {
   margin: 12px 0;
@@ -3879,19 +4139,6 @@ select:hover {
   padding: 24px 16px;
   color: var(--text-secondary);
   text-align: center;
-}
-
-/* The chart's empty sentence sits over its frame (the canvas stays, empty). */
-.chart-empty {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  margin: 0;
-  place-items: center;
-}
-
-.chart-empty.hidden {
-  display: none;
 }
 
 .data-export-option h3,
@@ -4342,19 +4589,6 @@ select:focus-visible,
     padding-left: 16px;
   }
 
-  .chart-grid,
-  .category-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .chart-card.wide {
-    grid-column: auto;
-  }
-
-  .chart-card.wide .chart-frame {
-    height: 310px;
-  }
-
 }
 
 @media (max-width: 640px) {
@@ -4709,31 +4943,6 @@ select:focus-visible,
     min-width: 640px;
   }
 
-  .chart-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .chart-control {
-    display: grid;
-  }
-
-  .chart-control-group {
-    display: grid;
-    justify-content: stretch;
-    gap: 10px;
-  }
-
-  .chart-control select {
-    width: 100%;
-    max-width: none;
-  }
-
-  .chart-frame,
-  .chart-card.wide .chart-frame {
-    height: 270px;
-  }
-
   .report-actions {
     display: grid;
     grid-template-columns: 1fr;
@@ -4764,16 +4973,6 @@ select:focus-visible,
   .module-stage .module-off {
     position: static !important;
     visibility: visible !important;
-  }
-
-  .chart-frame,
-  .chart-card.wide .chart-frame {
-    height: auto;
-  }
-
-  .chart-frame canvas {
-    max-width: 100% !important;
-    height: auto !important;
   }
 
   .skip-link,
@@ -4849,7 +5048,7 @@ select:focus-visible,
   }
 
   .section-block,
-  .chart-card {
+  .statistics-card {
     break-inside: avoid;
   }
 
@@ -4857,6 +5056,14 @@ select:focus-visible,
   .data-table-wrap {
     max-height: none;
     overflow: visible;
+  }
+
+  .statistics-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .statistics-type-notice {
+    position: static;
   }
 
   .checkup-segment {

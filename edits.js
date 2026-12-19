@@ -511,12 +511,7 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   state.qualityNumericStats = buildNumericStats(state.rows);
   refreshQualityLayer();
   refreshCheckupSummary();
-  // 7. The statistics and the charts; the chart selects kept (R25).
-  // populateControls() picks the default chart column from state.categoryStats, so they come first.
-  state.categoryStats = buildCategoryStats(getIncludedRows());
-  const chosen = saveChartSelections();
-  populateControls({ keepChartSelections: true });
-  restoreChartSelections(chosen);
+  // 7. The statistics.
   refreshAnalysis();
   // 8. Drawn again: the bar, the 数据 module, the quality page on its page, the sidebar.
   state.lastExclusion = null;

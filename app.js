@@ -184,16 +184,16 @@ const state = {
   keptExcel: null,
   activeFileReader: null,
   activeImportId: 0,
-  charts: {},
-  // v3.5.1: true while the three charts of the charts module wait to be drawn (refreshCharts()).
-  chartsStale: false,
+  // v4.2.0 ③: the statistics page. stale: its cards wait until the page shows; view: the kind of column shown
+  // ("all" or a type), how many cards, the text columns opened to ten; reads: what each drawn card counted, kept
+  // until the next refresh.
+  statisticsStale: false,
+  statisticsView: { type: "all", shown: 30, opened: new Set() },
+  statisticsReads: new Map(),
   sourceFileName: "",
   sourceSheetName: "",
   sourceType: "",
   analysisCompletedAt: null,
-  chartInsights: { category: "", trend: "" },
-  // v3.2.0: the figures behind chartInsights.trend (computeTrendInsight()), or null.
-  trendInsightData: null,
   // v3.0.0: the import's message { message, tone, hasNote, summary }, set by every commit and
   // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
   importStatus: null,
@@ -265,8 +265,6 @@ const dom = {
   checkupToastUndo: document.getElementById("checkupToastUndo"),
   checkupHandledSection: document.getElementById("checkupHandledSection"),
   checkupHandled: document.getElementById("checkupHandled"),
-  categoryChartInsight: document.getElementById("categoryChartInsight"),
-  dateChartInsight: document.getElementById("dateChartInsight"),
   dataAreaNote: document.getElementById("dataAreaNote"),
   dataGoToBefore: document.getElementById("dataGoToBefore"),
   dataGoToRow: document.getElementById("dataGoToRow"),
@@ -373,8 +371,15 @@ const dom = {
   suspectedTotalExcludedNote: document.getElementById("suspectedTotalExcludedNote"),
   suspectedTotalMessage: document.getElementById("suspectedTotalMessage"),
   suspectedTotalTitle: document.getElementById("suspectedTotalTitle"),
+  statisticsSection: document.getElementById("statisticsSection"),
+  statisticsScope: document.getElementById("statisticsScope"),
   statisticsContainsNote: document.getElementById("statisticsContainsNote"),
-  chartsContainsNote: document.getElementById("chartsContainsNote"),
+  statisticsTypeNotice: document.getElementById("statisticsTypeNotice"),
+  statisticsTypes: document.getElementById("statisticsTypes"),
+  statisticsCards: document.getElementById("statisticsCards"),
+  statisticsMore: document.getElementById("statisticsMore"),
+  sidebarSearch: document.getElementById("sidebarSearch"),
+  sidebarSearchEmpty: document.getElementById("sidebarSearchEmpty"),
   qualitySection: document.getElementById("qualitySection"),
   qualitySummary: document.getElementById("qualitySummary"),
   parseWarningSummary: document.getElementById("parseWarningSummary"),
@@ -415,16 +420,6 @@ const dom = {
   placeholderDetails: document.getElementById("placeholderDetails"),
   placeholderMessage: document.getElementById("placeholderMessage"),
   idDuplicateDetails: document.getElementById("idDuplicateDetails"),
-  numericStatsTable: document.getElementById("numericStatsTable"),
-  categoryStats: document.getElementById("categoryStats"),
-  numericChartField: document.getElementById("numericChartField"),
-  categoryChartField: document.getElementById("categoryChartField"),
-  dateChartField: document.getElementById("dateChartField"),
-  dateChartMetric: document.getElementById("dateChartMetric"),
-  dateChartAggregate: document.getElementById("dateChartAggregate"),
-  numericChartTitle: document.getElementById("numericChartTitle"),
-  categoryChartTitle: document.getElementById("categoryChartTitle"),
-  dateChartTitle: document.getElementById("dateChartTitle"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
   cleanedExportTitle: document.getElementById("cleanedExportTitle"),
   cleanedExportCount: document.getElementById("cleanedExportCount"),
@@ -464,20 +459,6 @@ const dom = {
   uploadSheetPanel: document.getElementById("uploadSheetPanel"),
   uploadSheetList: document.getElementById("uploadSheetList"),
   uploadSheetMessage: document.getElementById("uploadSheetMessage")
-};
-
-// A category field with more distinct values than this is too scattered for
-// the automatic category conclusion.
-const INSIGHT_CATEGORY_MAX_DISTINCT = 20;
-
-const CHART_THEME = {
-  primary: "#0068e0",
-  primaryFill: "rgba(0, 104, 224, 0.12)",
-  secondary: "#4792e9",
-  secondaryFill: "rgba(71, 146, 233, 0.14)",
-  warning: "#b54708",
-  text: "#636366",
-  grid: "rgba(28, 28, 30, 0.08)"
 };
 
 function setImportBusy(isBusy) {
@@ -699,8 +680,7 @@ function applyStaticLanguage() {
         : chinese.text.replace(chinese.text.trim(), () => english);
     }
     readI18nAttributePairs(element).forEach(([name, attributeKey]) => {
-      // Only an attribute that still holds the page's own text (a chart's aria-label is the
-      // script's once it is drawn).
+      // Only an attribute that still holds the page's own text (a script may have written its own).
       const current = element.getAttribute(name);
       if (current !== chinese.attributes[name] && current !== I18N_EN[attributeKey]) return;
       const english = currentLanguage === "en" ? I18N_EN[attributeKey] : undefined;
@@ -726,9 +706,9 @@ function setInterfaceLanguage(language) {
 }
 
 // v3.2.0 commit 11: everything the scripts wrote, written again in the current language from the
-// state, nothing computed again (契约 5 of the plan): the rows left out, the module, the selects of
-// the charts, the problem-row viewer's category and page, the preview page and unapplied column drafts all stay. Order
-// as the refresh paths. Charts are destroyed and drawn again (契约 11).
+// state, nothing computed again (契约 5 of the plan): the rows left out, the module, the statistics
+// page's choices, the problem-row viewer's category and page, the preview page and unapplied column drafts all stay. Order
+// as the refresh paths.
 function rerenderForLanguage() {
   // The messages on screen now: a render below may clear one (opening the problem rows again
   // clears its export status), so they are all written back at the end.
@@ -737,7 +717,6 @@ function rerenderForLanguage() {
   rewriteStatusMessage();
   rewriteLanguageTexts();
   if (!state.rows.length || !state.analysisCompletedAt) return;
-  const chosen = saveChartSelections();
   const problemPage = state.problemView ? state.problemView.page : null;
 
   renderCheckup();
@@ -756,14 +735,7 @@ function rerenderForLanguage() {
     state.problemView.page = problemPage;
     renderProblemView();
   }
-  renderNumericStats();
-  renderCategoryStats();
-  populateControls({ keepChartSelections: true });
-  restoreChartSelections(chosen);
-  refreshCharts();
-  renderCategoryInsight();
-  state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
-  setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
+  redrawStatistics();
   updateExportButtons();
   // The messages the render functions above cleared or wrote over, back in the new language.
   messages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
@@ -891,6 +863,7 @@ function renderSidebar() {
   const kindsByField = getCheckupKindsByField();
   // An open menu is at a square about to be drawn again.
   closeFieldTypeMenu({ focus: false });
+  dom.sidebarSearch.classList.toggle("hidden", state.fields.length <= STATISTICS_MANY_COLUMNS);
   dom.sidebarFieldList.innerHTML = state.profiles.map((profile, column) => {
     const unit = profile.typeKey === "numeric" ? getFieldNumberUnit(profile.field) : "";
     // One coloured dot per kind (H); its aria-label is the kind's name. A field without any has none.
@@ -907,8 +880,9 @@ function renderSidebar() {
     const square = dropped
       ? `<span class="sidebar-type">${mark}</span>`
       : `<button type="button" class="sidebar-type" data-type-column="${column}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(formatFieldTypeSquare(profile.field, profile.typeKey))}">${mark}</button>`;
-    return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(profile.field)}">${square}<span class="sidebar-field-name">${escapeHtml(profile.field)}</span>${dropped ? `<span class="sidebar-unit">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>` : ""}${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
+    return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(profile.field)}">${square}<button type="button" class="sidebar-field-name" data-name-column="${column}">${escapeHtml(profile.field)}</button>${dropped ? `<span class="sidebar-unit">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>` : ""}${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
   }).join("");
+  filterSidebarFields();
   const headerRowNumber = state.headerDetection?.headerRowNumber;
   const showsHeader = Boolean(headerRowNumber) && headerRowNumber !== 1;
   dom.sidebarHeaderRow.classList.toggle("hidden", !showsHeader);
@@ -1090,7 +1064,7 @@ function handleSidebarKeydown(event) {
     return;
   }
   if (event.key !== "Tab") return;
-  const focusable = Array.from(dom.appSidebar.querySelectorAll("button, a[href]")).filter((element) => element.offsetParent !== null);
+  const focusable = Array.from(dom.appSidebar.querySelectorAll("button, a[href], input")).filter((element) => element.offsetParent !== null);
   if (!focusable.length) return;
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
@@ -1107,6 +1081,36 @@ function toggleSidebarFields() {
   const expanded = dom.sidebarFieldsToggle.getAttribute("aria-expanded") !== "false";
   dom.sidebarFieldsToggle.setAttribute("aria-expanded", String(!expanded));
   dom.sidebarFieldList.classList.toggle("hidden", expanded);
+  dom.sidebarSearch.classList.toggle("hidden", expanded || state.fields.length <= STATISTICS_MANY_COLUMNS);
+  if (expanded) dom.sidebarSearchEmpty.classList.add("hidden");
+  else filterSidebarFields();
+}
+
+// v4.2.0 ③: 找一列, over the list when there are more than STATISTICS_MANY_COLUMNS columns: the columns whose
+// name has the words, whatever the case and the width of the letters.
+function filterSidebarFields() {
+  const normalize = (text) => String(text).normalize("NFKC").trim().toLowerCase();
+  const words = state.fields.length > STATISTICS_MANY_COLUMNS ? normalize(dom.sidebarSearch.value) : "";
+  const found = state.fields.map((field) => !words || normalize(field).includes(words));
+  Array.from(dom.sidebarFieldList.children || []).forEach((item, column) => item.classList.toggle("hidden", !found[column]));
+  const none = state.fields.length > 0 && !found.some(Boolean);
+  dom.sidebarSearchEmpty.textContent = none ? Lpick(STATISTICS_LABELS.noFields) : "";
+  dom.sidebarSearchEmpty.classList.toggle("hidden", !none);
+}
+
+// v4.2.0 ③: a column name in the sidebar goes to the column: to its card on the statistics page, elsewhere (or
+// without a card: removed or not checked) to the column in the table.
+function handleSidebarNameClick(event) {
+  const button = event.target.closest?.("button[data-name-column]");
+  if (!button) return false;
+  const field = state.fields[Number(button.dataset.nameColumn)];
+  if (!isSidebarWide()) closeSidebar({ returnFocus: false });
+  if (document.body.dataset.module === "statisticsSection" && listStatisticsProfiles().some((profile) => profile.field === field)) return showStatisticsCard(field);
+  if (document.body.dataset.module !== "dataSection") showModule("dataSection");
+  const head = getDataHeadCell(state.fields.indexOf(field));
+  head?.scrollIntoView?.({ block: "nearest", inline: "center", behavior: "instant" });
+  head?.focus?.({ preventScroll: true });
+  return true;
 }
 
 // The format-consistency summaries: on import, field configuration and placeholder
@@ -1168,8 +1172,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.sourceSheetName = sheetName;
   state.sourceType = sheetName ? "excel" : "csv";
   state.analysisCompletedAt = new Date();
-  state.chartInsights = { category: "", trend: "" };
-  state.trendInsightData = null;
+  state.statisticsView = createStatisticsView();
+  dom.sidebarSearch.value = "";
   state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
@@ -1255,11 +1259,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   renderSidebar();
   renderAnalysisScope();
   renderQuality();
-  renderNumericStats();
-  renderCategoryStats();
-  populateControls();
-  refreshCharts();
-  renderChartInsights();
+  refreshStatistics();
   updateExportButtons();
   showResultsWorkspace();
 }
@@ -2082,60 +2082,6 @@ function showTruncatedCellTitle(event) {
   const cell = event.target.closest(".table-wrap td, .table-wrap th");
   if (!cell || cell.title || cell.scrollWidth <= cell.clientWidth) return;
   cell.title = cell.textContent;
-}
-
-// A category field's values are concentrated enough to summarise when there are at most
-// INSIGHT_CATEGORY_MAX_DISTINCT distinct values in the current rows and the top category
-// repeats. The category conclusion and the category chart's default field both use it.
-function isConcentratedCategory(item) {
-  return Boolean(item.top.length && item.distinctCount <= INSIGHT_CATEGORY_MAX_DISTINCT && item.top[0].count >= 2);
-}
-
-// The first category field, in field order, that isConcentratedCategory().
-function findConcentratedCategory(categoryStats) {
-  return categoryStats.find(isConcentratedCategory);
-}
-
-// The sentence under the category chart for the chart's selected field, "" when there is
-// nothing to say (no field, no rows). The field is looked up in state.categoryStats, which
-// is built from the current analysis rows.
-function buildCategoryInsight(field) {
-  if (!field || !getIncludedRows().length) return "";
-  const item = state.categoryStats.find((entry) => entry.field === field);
-  if (!item) return "";
-  if (isConcentratedCategory(item)) {
-    const top = item.top[0];
-    return L(`文字列「${field}」中占比最高的类别是「${top.name}」，出现 ${formatInteger(top.count)} 次，占比 ${formatPercent(top.ratio)}。`, `In “${field}”, the most common value is “${top.name}”: ${enCount(top.count, "time", "times")}, ${formatPercent(top.ratio)}.`);
-  }
-  if (!item.top.length) return L(`「${field}」当前没有可统计的取值，不做概括。`, `“${field}” has no values to count right now, so there is no summary.`);
-  return L(`「${field}」取值比较分散（超过 ${INSIGHT_CATEGORY_MAX_DISTINCT} 个不同值，或没有重复出现的值），不做概括。`, `“${field}” is too scattered to summarize (more than ${INSIGHT_CATEGORY_MAX_DISTINCT} distinct values, or no value appears twice).`);
-}
-
-function renderCategoryInsight() {
-  state.chartInsights.category = buildCategoryInsight(dom.categoryChartField.value);
-  setChartInsight(dom.categoryChartInsight, state.chartInsights.category);
-}
-
-function renderTrendInsight() {
-  const field = dom.dateChartField.value;
-  // v3.2.0: the figures are kept until the next refresh; a language switch only writes the
-  // sentence again (formatTrendInsight()).
-  state.trendInsightData = field && getIncludedRows().length ? computeTrendInsight(field) : null;
-  state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
-  setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
-}
-
-// Both conclusions follow the chart selects, so every path that rebuilds the selects or
-// the analysis rows calls this after populateControls() / refreshCharts(); a change of one
-// of the two selects only redoes its own sentence (script.js).
-function renderChartInsights() {
-  renderCategoryInsight();
-  renderTrendInsight();
-}
-
-function setChartInsight(element, text) {
-  element.textContent = text;
-  element.classList.toggle("hidden", !text);
 }
 
 const ROW_TABLE_PAGE_SIZE = 50;
@@ -4311,8 +4257,8 @@ function clearDataArea() {
 // ---- v4.2.0 ②: how a column is read ----
 // changeFieldType() is the one way to read a column another way, at once and for the whole page; it is no
 // step of the table (no undo, no line of the changes). Opened from the square before a column in the
-// sidebar (place "sidebar") and from a column name's menu (place "data"); the sentence of the change is
-// written where it was pressed.
+// sidebar (place "sidebar"), from a column name's menu (place "data") and from the square on a card of the
+// statistics page (place "statistics"); the sentence of the change is written where it was pressed.
 
 // Over this many rows a change writes 正在…… first and gives the page a frame.
 const FIELD_TYPE_PAUSE_ROWS = 20000;
@@ -4405,18 +4351,27 @@ function applyFieldTypeChange(change) {
   return true;
 }
 
-function getFieldTypeSquare(field) {
-  return dom.sidebarFieldList.querySelector?.(`button[data-type-column="${state.fields.indexOf(field)}"]`) || null;
+function getFieldTypeSquare(field, place = "sidebar") {
+  return (place === "statistics" ? dom.statisticsCards : dom.sidebarFieldList).querySelector?.(`button[data-type-column="${state.fields.indexOf(field)}"]`) || null;
 }
 
 function focusFieldTypeOpener(field, place) {
-  const opener = place === "data" ? getDataHeadCell(state.fields.indexOf(field)) : getFieldTypeSquare(field);
+  const opener = place === "data" ? getDataHeadCell(state.fields.indexOf(field)) : getFieldTypeSquare(field, place);
   opener?.focus?.({ preventScroll: true });
+  return Boolean(opener);
+}
+
+// Where a place writes the sentence of a change.
+function getFieldTypeNotice(place) {
+  return { data: dom.dataEditNotice, statistics: dom.statisticsTypeNotice }[place] || dom.sidebarTypeNotice;
 }
 
 function focusAfterFieldTypeChange({ field, place, focus }) {
-  const notice = place === "data" ? dom.dataEditNotice : dom.sidebarTypeNotice;
-  const back = focus === "opener" ? null : notice.querySelector?.("button[data-type-back]");
+  const notice = getFieldTypeNotice(place);
+  // The card of a column read another way is at another place, and one no longer checked has none.
+  const card = place === "statistics" && field !== null ? getStatisticsCard(field) : null;
+  if (card) card.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+  const back = focus === "opener" && (place !== "statistics" || card) ? null : notice.querySelector?.("button[data-type-back]");
   if (back) back.focus();
   else if (field === null) notice.focus?.({ preventScroll: true });
   else focusFieldTypeOpener(field, place);
@@ -4450,15 +4405,18 @@ function buildFieldTypeNoticeHtml(place) {
   }
   notes.push(formatExclusionRestored(notice.restored));
   // Over the 数据 table the same sentence has 仍要计入 (renderDataEditNotice()).
-  const again = place === "sidebar" && notice.again && state.excludedAgain ? state.excludedAgain.suspectedTotal : null;
+  const again = place !== "data" && notice.again && state.excludedAgain ? state.excludedAgain.suspectedTotal : null;
   if (again && again.length) notes.push(formatExcludedAgain("suspectedTotal", again.map((index) => getSourceRowNumber(state.rows[index]))));
   return `<span>${escapeHtml(notes.filter(Boolean).join(L("", " ")))}</span>${back}`;
 }
 
 function renderFieldTypeNotice() {
-  const html = buildFieldTypeNoticeHtml("sidebar");
-  dom.sidebarTypeNotice.innerHTML = html;
-  dom.sidebarTypeNotice.classList.toggle("hidden", !html);
+  ["sidebar", "statistics"].forEach((place) => {
+    const html = buildFieldTypeNoticeHtml(place);
+    const element = getFieldTypeNotice(place);
+    element.innerHTML = html;
+    element.classList.toggle("hidden", !html);
+  });
   if (state.fieldTypeNotice && state.fieldTypeNotice.place === "data") renderDataEditNotice();
 }
 
@@ -4493,7 +4451,7 @@ function isFieldTypeSheet() {
 
 function getFieldTypeMenuOpener() {
   const menu = state.fieldTypeMenu;
-  return menu.place === "data" ? dom.dataColumnMenuType : getFieldTypeSquare(menu.field);
+  return menu.place === "data" ? dom.dataColumnMenuType : getFieldTypeSquare(menu.field, menu.place);
 }
 
 function openFieldTypeMenu(field, place = "sidebar") {
@@ -4628,12 +4586,15 @@ function handleFieldTypeMenuResize() {
 function handleSidebarTypeClick(event) {
   const square = event.target.closest?.("button[data-type-column]");
   if (!square) return false;
-  const field = state.fields[Number(square.dataset.typeColumn)];
-  if (state.fieldTypeMenu && state.fieldTypeMenu.place === "sidebar" && state.fieldTypeMenu.field === field) {
+  return toggleFieldTypeMenu(state.fields[Number(square.dataset.typeColumn)], "sidebar");
+}
+
+function toggleFieldTypeMenu(field, place) {
+  if (state.fieldTypeMenu && state.fieldTypeMenu.place === place && state.fieldTypeMenu.field === field) {
     closeFieldTypeMenu();
     return false;
   }
-  return openFieldTypeMenu(field, "sidebar");
+  return openFieldTypeMenu(field, place);
 }
 
 // The column menu's first item.
@@ -4853,7 +4814,7 @@ function rebuildIncludedRows() {
   state.includedRows = excluded.size ? state.rows.filter((row, index) => !excluded.has(index)) : state.rows;
 }
 
-// The scope line of the checkup, statistics and charts, then the bars saying what the analysis contains.
+// The scope line of the checkup and the statistics, then the bar saying what the analysis contains.
 function renderAnalysisScope() {
   updateAnalysisScope();
   renderAnalysisContainsNotes();
@@ -4876,29 +4837,26 @@ function countAnalysisContains() {
 function renderAnalysisContainsNotes() {
   const { totals, duplicates } = state.rows.length ? countAnalysisContains() : { totals: 0, duplicates: 0 };
   const text = formatAnalysisContainsNote(totals, duplicates);
-  const html = text
-    ? `${escapeHtml(text)} <button type="button" class="text-button" data-quality-target="${totals ? "suspectedTotal" : "duplicateRows"}" aria-label="${escapeHtml(formatGoToQualityAriaLabel(totals, duplicates))}">${Lpick(GO_TO_QUALITY_LABEL)}</button>`
+  dom.statisticsContainsNote.innerHTML = text
+    ? `${escapeHtml(text)} <button type="button" class="text-button" data-checkup-target="${totals ? "suspectedTotal" : "duplicateRows"}">${escapeHtml(Lpick(GO_TO_CHECKUP_LABEL))}</button>`
     : "";
-  [dom.statisticsContainsNote, dom.chartsContainsNote].forEach((element) => {
-    element.innerHTML = html;
-    element.classList.toggle("hidden", !text);
-  });
+  dom.statisticsContainsNote.classList.toggle("hidden", !text);
 }
 
-// 去数据质量处理: the quality module, then its subsection at the top (as 查看 does) and the
-// focus on the subsection title; showModule() itself scrolls up and focuses the module title,
-// so this comes after it. The repeated rows have no title: their button takes the focus.
+// 去体检结果处理: the first screen, its card of the kind at the top, lit up as by the bar's segments, the focus on
+// the card's action. showModule() itself scrolls up and focuses the title, so this comes after it.
 function handleAnalysisNoteClick(event) {
-  const button = event.target.closest("button[data-quality-target]");
+  const button = event.target.closest("button[data-checkup-target]");
   if (!button) return;
-  showModule("qualitySection");
-  const totals = button.dataset.qualityTarget === "suspectedTotal";
-  (totals ? dom.suspectedTotalSection : dom.duplicateExclusion).scrollIntoView({ block: "start" });
-  const target = totals ? dom.suspectedTotalTitle : dom.duplicateExclusionAction.querySelector?.("button[data-exclusion-kind]");
-  target?.focus?.({ preventScroll: true });
+  showModule("overviewSection");
+  const card = document.getElementById(`checkupCard-${button.dataset.checkupTarget}`);
+  if (!card) return;
+  card.scrollIntoView({ block: "start" });
+  flashCheckupCard(card);
+  card.querySelector?.("button[data-checkup-action]:not(.checkup-sample-line)")?.focus?.({ preventScroll: true });
 }
 
-// 当前分析范围 on the checkup (only while rows are left out or deleted), the statistics and the charts.
+// 当前分析范围 on the checkup (only while rows are left out or deleted) and the statistics.
 function updateAnalysisScope() {
   if (!dom.globalFilterSummary) return;
   const excluded = countExcludedRows();
@@ -4906,7 +4864,7 @@ function updateAnalysisScope() {
   const summary = formatAnalysisScope(getIncludedRows().length, excluded, deleted);
   dom.globalFilterSummary.textContent = summary;
   dom.globalFilterStatus.classList.toggle("hidden", excluded === 0 && deleted === 0);
-  document.querySelectorAll(".filter-scope-text").forEach((text) => { text.textContent = summary; });
+  dom.statisticsScope.textContent = excluded || deleted || !state.rows.length ? summary : formatCheckupRows(state.rows.length);
 }
 
 // The statistics of the rows in analysis and what shows them: after rows are left out or brought back
@@ -4927,10 +4885,7 @@ function refreshAnalysis() {
   state.categoryStats = buildCategoryStats(included);
   renderCheckup();
   renderAnalysisScope();
-  renderNumericStats();
-  renderCategoryStats();
-  refreshCharts();
-  renderChartInsights();
+  refreshStatistics();
   state.analysisCompletedAt = new Date();
   updateExportButtons();
 }
@@ -4984,11 +4939,7 @@ function rebuildAnalysisFromProfiles(message = "", setMessage = null) {
   renderAnalysisScope();
   renderQuality();
   renderDataJump();
-  renderNumericStats();
-  renderCategoryStats();
-  populateControls({ keepChartSelections: true });
-  refreshCharts();
-  renderChartInsights();
+  refreshStatistics();
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
   showExcludedAgain();
@@ -5778,374 +5729,260 @@ function handlePlaceholderClick(event) {
   else confirmPlaceholder(entry.field, entry.key);
 }
 
-function renderNumericStats() {
-  if (!state.numericStats.length) {
-    dom.numericStatsTable.classList.add("is-empty-table");
-    dom.numericStatsTable.innerHTML = emptyTable(L("未识别到数字列。", "No number columns found."));
-    return;
-  }
+// ---- v4.2.0 ③: the statistics page (口径 四) ----
+// One card for each column read as numbers, dates, text or IDs, in that order; not the removed columns and not
+// those not checked. The cards are counted and drawn only while the page shows: the refresh paths call
+// refreshStatistics(), which leaves them for drawStaleStatistics() otherwise (showModule(), beforeprint). The bars are HTML and CSS,
+// hidden from screen readers; every number is in words.
+const STATISTICS_TYPE_ORDER = Object.freeze(["numeric", "date", "category", "id"]);
+// More columns than this: 找一列 in the sidebar and the kinds over the cards.
+const STATISTICS_MANY_COLUMNS = 20;
+const STATISTICS_PAGE_SIZE = 30;
+const STATISTICS_SHORT_LIST = 5;
+// More bars than this: only the first and the last have their date below.
+const STATISTICS_LABELED_BARS = 7;
 
-  dom.numericStatsTable.classList.remove("is-empty-table");
-  dom.numericStatsTable.innerHTML = `
-    <thead>
-      <tr>
-        <th>${L("字段", "Column")}</th>
-        <th class="num">${L("有效数量", "Count")}</th>
-        <th class="num">${L("认不出", "Unrecognized")}</th>
-        <th class="num">${L("平均值", "Mean")}</th>
-        <th class="num">${L("中位数", "Median")}</th>
-        <th class="num">${L("最大值", "Max")}</th>
-        <th class="num">${L("最小值", "Min")}</th>
-        <th class="num">${L("标准差", "Std dev")}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${state.numericStats.map((stat) => `
-        <tr>
-          <td>${escapeHtml(formatFieldLabel(stat.field))}</td>
-          <td class="num">${formatInteger(stat.count)}</td>
-          <td class="num${stat.invalidCount ? " cell-warning" : ""}">${formatInteger(stat.invalidCount)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.mean)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.median)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.max)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.min)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.std)}</td>
-        </tr>
-      `).join("")}
-    </tbody>
-  `;
+function createStatisticsView() {
+  return { type: "all", shown: STATISTICS_PAGE_SIZE, opened: new Set() };
 }
 
-function renderCategoryStats() {
-  if (!state.categoryStats.length) {
-    dom.categoryStats.innerHTML = `<div class="empty-note">${L("未识别到文字列。", "No text columns found.")}</div>`;
-    return;
-  }
-
-  // v3.0.0: a bar as long as the share in each row; the card title carries a tooltip.
-  dom.categoryStats.innerHTML = state.categoryStats.map((category) => `
-    <div class="frequency-card">
-      <h3 title="${escapeHtml(category.field)}">${escapeHtml(category.field)}</h3>
-      ${category.top.length ? category.top.map((item) => `
-        <div class="frequency-row">
-          <span class="category-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
-          <span class="frequency-bar" aria-hidden="true"><span style="width: ${(absorbFloatNoise(item.ratio) * 100).toFixed(1)}%"></span></span>
-          <strong>${formatInteger(item.count)}</strong>
-          <span>${formatPercent(item.ratio)}</span>
-        </div>
-      `).join("") : `<div class="empty-note">${escapeHtml(Lpick(CATEGORY_STATS_EMPTY_NOTE))}</div>`}
-    </div>
-  `).join("");
+// The statistics page is the one left, and the results are on the page (not the upload page).
+function areStatisticsShown() {
+  return document.body.dataset.module === "statisticsSection" && !dom.results.classList.contains("hidden");
 }
 
-// A new import resets the trend chart to record counts and the category chart to the
-// first concentrated category field (or the first category field when none is
-// concentrated). A field-configuration rebuild keeps the chosen trend metric while it is
-// still a numeric field with data, and the chosen category field while it is still a
-// category field.
-// v4.0.0 ②a: the selects of the three charts, kept over a redraw
-// (rerenderForLanguage(); the edited table in ②c). Put back only a value that is not empty and is still
-// one of the select's options; anything else stays as populateControls() left it (R25).
-function listChartSelects() {
-  return [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate];
+// The rows, the types or what is left out changed: everything is counted again, now or when the page shows.
+function refreshStatistics() {
+  state.statisticsReads = new Map();
+  redrawStatistics();
 }
 
-function saveChartSelections() {
-  return listChartSelects().map((select) => select.value);
+function redrawStatistics() {
+  if (areStatisticsShown()) renderStatistics();
+  else clearStatisticsCards({ stale: true });
 }
 
-function restoreChartSelections(saved) {
-  listChartSelects().forEach((select, index) => {
-    const value = saved[index];
-    if (value && selectHasOption(select, value)) select.value = value;
-  });
+function drawStaleStatistics() {
+  if (state.statisticsStale) renderStatistics();
 }
 
-// A page's select lists its options; otherwise (the tests' elements) the options setSelectOptions() wrote.
-function selectHasOption(select, value) {
-  if (select.options && select.options.length) return Array.from(select.options).some((option) => option.value === value);
-  return String(select.innerHTML || "").includes(`<option value="${escapeHtml(value)}">`);
+// beforeprint: every module prints.
+function drawStatisticsForPrint() {
+  if (!dom.results.classList.contains("hidden")) drawStaleStatistics();
 }
 
-// A number or date column is offered while the counted rows have data in it (v4.0.0, D7 乙).
-function populateControls({ keepChartSelections = false } = {}) {
-  const rowsWithData = getIncludedRows();
-  const numericProfiles = getProfilesByType("numeric")
-    .filter((profile) => fieldHasNumericData(profile.field, rowsWithData));
-  const categoryProfiles = getProfilesByType("category");
-  const dateProfiles = getProfilesByType("date")
-    .filter((profile) => fieldHasDateData(profile.field, rowsWithData));
-  const numericFields = numericProfiles.map((profile) => profile.field);
-  const previousDateChartMetric = dom.dateChartMetric.value;
-  const previousDateChartAggregate = dom.dateChartAggregate.value;
-  const previousCategoryChartField = dom.categoryChartField.value;
-  const categoryFields = categoryProfiles.map((profile) => profile.field);
+function clearStatisticsCards({ stale = false } = {}) {
+  state.statisticsStale = stale;
+  dom.statisticsTypes.innerHTML = "";
+  dom.statisticsTypes.classList.add("hidden");
+  dom.statisticsCards.innerHTML = "";
+  dom.statisticsMore.innerHTML = "";
+  dom.statisticsMore.classList.add("hidden");
+}
 
-  setSelectOptions(dom.numericChartField, numericProfiles.map((profile) => profile.field));
-  setSelectOptions(dom.categoryChartField, categoryFields);
-  dom.categoryChartField.value = keepChartSelections && categoryFields.includes(previousCategoryChartField)
-    ? previousCategoryChartField
-    : findConcentratedCategory(state.categoryStats)?.field ?? categoryFields[0] ?? "";
-  setSelectOptions(dom.dateChartField, dateProfiles.map((profile) => profile.field));
-  dom.dateChartField.value = dateProfiles[0]?.field ?? "";
-  setSelectOptions(dom.dateChartMetric, numericFields, L("记录数", "Record count"), true);
-  dom.dateChartMetric.value = keepChartSelections && numericFields.includes(previousDateChartMetric)
-    ? previousDateChartMetric
+// The columns with a card, in the order of the cards.
+function listStatisticsProfiles() {
+  const profiles = state.profiles.filter((profile) => !isFieldDropped(profile.field));
+  return STATISTICS_TYPE_ORDER.flatMap((typeKey) => profiles.filter((profile) => profile.typeKey === typeKey));
+}
+
+function renderStatistics() {
+  state.statisticsStale = false;
+  const all = listStatisticsProfiles();
+  const view = state.statisticsView;
+  if (state.fields.length <= STATISTICS_MANY_COLUMNS || !all.some((profile) => profile.typeKey === view.type)) view.type = "all";
+  const listed = view.type === "all" ? all : all.filter((profile) => profile.typeKey === view.type);
+  const hasTypes = state.fields.length > STATISTICS_MANY_COLUMNS && all.length > 0;
+  dom.statisticsTypes.innerHTML = hasTypes
+    ? [["all", Lpick(STATISTICS_TYPE_ALL), all.length], ...STATISTICS_TYPE_ORDER.map((typeKey) => [typeKey, Lpick(FIELD_TYPE_MENU[typeKey].name), all.filter((profile) => profile.typeKey === typeKey).length])]
+      .filter(([, , count]) => count)
+      .map(([typeKey, name, count]) => `<button type="button" class="statistics-type" data-statistics-type="${typeKey}" aria-pressed="${typeKey === view.type}">${escapeHtml(name)} ${formatInteger(count)}</button>`).join("")
     : "";
-  dom.dateChartAggregate.value = keepChartSelections && previousDateChartAggregate === "sum" ? "sum" : "avg";
+  dom.statisticsTypes.classList.toggle("hidden", !hasTypes);
+  const shown = listed.slice(0, view.shown);
+  dom.statisticsCards.innerHTML = shown.length
+    ? shown.map(buildStatisticsCard).join("")
+    : `<p class="empty-state">${escapeHtml(Lpick(STATISTICS_LABELS.noCards))}</p>`;
+  renderStatisticsMore(shown.length, listed.length);
 }
 
-// v3.5.1: the charts are only created while the charts module shows. The refresh paths call this: with
-// the module hidden the titles, the labels and the empty sentences are written as always, the old
-// charts go, and the new ones wait (state.chartsStale) for drawStaleCharts(): when the module opens
-// (showModule()), before a report takes their images, before printing.
-function refreshCharts() {
-  renderCharts({ draw: areChartsShown() });
+// 显示了 30 / 200 列 · 再显示 30 列.
+function renderStatisticsMore(shown, total) {
+  dom.statisticsMore.innerHTML = shown < total
+    ? `<span>${escapeHtml(formatStatisticsShown(shown, total))}</span> <button type="button" class="secondary-button" data-statistics-more="true">${escapeHtml(formatStatisticsShowMore(Math.min(STATISTICS_PAGE_SIZE, total - shown)))}</button>`
+    : "";
+  dom.statisticsMore.classList.toggle("hidden", shown >= total);
 }
 
-// The charts module is the one left, and the results are on the page (not the upload page).
-function areChartsShown() {
-  return document.body.dataset.module === "chartsSection" && !dom.results.classList.contains("hidden");
-}
-
-function drawStaleCharts() {
-  if (state.chartsStale) renderCharts();
-}
-
-// beforeprint: every module prints. A chart just made would print its animation's first frame, so it
-// is finished at once, as the report does (captureCurrentChartImages()). Its pixels are then
-// written back: what a canvas only drew during beforeprint Chromium prints as vectors, where Chart.js's
-// clearing of the canvas takes the rest of the page with it; now it prints as a chart drawn before.
-function drawChartsForPrint() {
-  if (!state.chartsStale || dom.results.classList.contains("hidden")) return;
-  drawStaleCharts();
-  ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
-    const chart = state.charts[id];
-    if (!chart) return;
-    chart.stop();
-    chart.update("none");
-    const { canvas } = chart;
-    const context = canvas.getContext("2d");
-    if (canvas.width && canvas.height) context.putImageData(context.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
-  });
-}
-
-// draw: false writes the texts only. The chart selects call it with their event: the charts are drawn.
-function renderCharts({ draw = true } = {}) {
-  state.chartsStale = false;
-  if (!window.Chart) {
-    ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
-      drawEmptyChart(document.getElementById(id), Lpick(CHART_LIBRARY_MISSING));
-    });
-    return;
+// What a card counts, once for each column until the next refresh.
+function readStatisticsColumn(profile) {
+  const { field, typeKey } = profile;
+  if (!state.statisticsReads.has(field)) {
+    const read = { numeric: readNumberColumn, date: readDateColumn, id: readIdColumn }[typeKey];
+    state.statisticsReads.set(field, read ? read(field) : null);
   }
-  renderNumericDistributionChart({ draw });
-  renderCategoryTopChart({ draw });
-  renderDateTrendChart({ draw });
-  state.chartsStale = !draw;
+  return state.statisticsReads.get(field);
 }
 
-function renderNumericDistributionChart({ draw = true } = {}) {
-  const field = dom.numericChartField.value;
-  const canvas = document.getElementById("numericDistributionChart");
-  destroyChart("numericDistributionChart");
-  dom.numericChartTitle.textContent = field ? L(`${formatFieldLabel(field)} 数值分布（记录频数）`, `${formatFieldLabel(field)} distribution (record count)`) : L("数字列分布（记录频数）", "Number column distribution (record count)");
-  canvas.setAttribute("aria-label", dom.numericChartTitle.textContent);
-  dom.numericChartTitle.title = dom.numericChartTitle.textContent;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的数字列", "No number columns available"));
-
-  if (!fieldHasNumericData(field)) return drawEmptyChart(canvas, L("该字段没有认得出的数字", "This column has no recognized numbers"));
-  if (!draw) return;
-  const values = getNumericValues(field);
-  const bins = buildDiscreteValueCounts(values, field) || buildHistogram(values, 10, field);
-  state.charts.numericDistributionChart = new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: bins.map((bin) => bin.label),
-      datasets: [{
-        label: L(`${formatFieldLabel(field)} 分布（记录频数）`, `${formatFieldLabel(field)} distribution (record count)`),
-        data: bins.map((bin) => bin.count),
-        backgroundColor: CHART_THEME.primary
-      }]
-    },
-    options: chartOptions(L("记录频数", "Record count"))
-  });
+function buildStatisticsCard(profile) {
+  const { field, typeKey } = profile;
+  const column = state.fields.indexOf(field);
+  const unit = typeKey === "numeric" && formatFieldLabel(field) !== field ? getFieldNumberUnit(field) : "";
+  const build = { numeric: buildNumberCardHtml, date: buildDateCardHtml, category: buildTextCardHtml, id: buildIdCardHtml }[typeKey];
+  return `<article class="statistics-card" data-statistics-column="${column}" tabindex="-1" aria-labelledby="statisticsColumn${column}">
+    <div class="statistics-head"><button type="button" class="sidebar-type" data-type-column="${column}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(formatFieldTypeSquare(field, typeKey))}">${escapeHtml(Lpick(SIDEBAR_TYPE_MARKS[typeKey]))}</button><h3 id="statisticsColumn${column}" title="${escapeHtml(field)}">${escapeHtml(field)}</h3>${unit ? `<span class="statistics-unit">${escapeHtml(unit)}</span>` : ""}</div>
+    ${build(field, readStatisticsColumn(profile))}
+  </article>`;
 }
 
-function renderCategoryTopChart({ draw = true } = {}) {
-  const field = dom.categoryChartField.value;
-  const canvas = document.getElementById("categoryTopChart");
-  destroyChart("categoryTopChart");
-  dom.categoryChartTitle.textContent = field ? L(`${field} Top 10（记录数）`, `${field} top 10 (record count)`) : L("文字列 Top 10（记录数）", "Text column top 10 (record count)");
-  canvas.setAttribute("aria-label", dom.categoryChartTitle.textContent);
-  dom.categoryChartTitle.title = dom.categoryChartTitle.textContent;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的文字列", "No text columns available"));
-
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
-  if (!getIncludedRows().some((row) => !isMissingOrConfirmed(row[field], confirmedKeys))) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
-  if (!draw) return;
-  const counts = Array.from(countValues(field).entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
-  state.charts.categoryTopChart = new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: counts.map(([name]) => name),
-      datasets: [{
-        label: L(`${field} Top 10（记录数）`, `${field} top 10 (record count)`),
-        data: counts.map(([, count]) => count),
-        backgroundColor: CHART_THEME.secondary
-      }]
-    },
-    options: chartOptions(L("记录数", "Record count"))
-  });
+// Bars of counts: as high as their share of the highest; one that counts something is never invisible, one that counts
+// nothing is a line. outside: the bar of the values above or below the bounds.
+function buildStatisticsBars(bars) {
+  const highest = numericExtents(bars.map((bar) => bar.count)).max;
+  return `<div class="statistics-bars${bars.length > STATISTICS_LABELED_BARS * 2 ? " is-dense" : ""}" aria-hidden="true">${bars.map(({ count, outside = "", label = "" }) => {
+    const height = count ? `height: ${Math.max(4, count / highest * 100).toFixed(1)}%` : "";
+    const mark = [outside ? `is-${outside}` : "", count ? "" : "is-none"].filter(Boolean).join(" ");
+    return `<span class="statistics-bar${mark ? ` ${mark}` : ""}"${label ? ` title="${escapeHtml(label)}"` : ""}><span${height ? ` style="${height}"` : ""}></span></span>`;
+  }).join("")}</div>`;
 }
 
-function renderDateTrendChart({ draw = true } = {}) {
-  const field = dom.dateChartField.value;
-  const canvas = document.getElementById("dateTrendChart");
-  destroyChart("dateTrendChart");
-  dom.dateChartTitle.textContent = L("日期列趋势（记录数）", "Date column trend (record count)");
-  canvas.setAttribute("aria-label", dom.dateChartTitle.textContent);
-  dom.dateChartTitle.title = dom.dateChartTitle.textContent;
-  const { metricField: numericField, aggregate } = getDateChartSelection();
-  dom.dateChartAggregate.disabled = !numericField;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的日期列", "No date columns available"));
-
-  const trend = buildDateChartTrend(field, numericField, aggregate);
-  if (!trend.labels.length) return drawEmptyChart(canvas, L("该字段没有认得出的日期", "This column has no recognized dates"));
-  const timeUnit = getDateGranularity(field) === "year"
-    ? L("年份", "year")
-    : trend.labels.some((label) => /^\d{4}-\d{2}$/.test(label)) ? L("月份", "month") : L("日期", "date");
-  const aggregationLabel = getDateChartAggregateLabel(aggregate);
-  const yearly = getDateGranularity(field) === "year";
-  dom.dateChartTitle.textContent = L(
-    `${numericField ? formatFieldLabel(numericField) : field} 按${timeUnit}趋势（${aggregationLabel}）`,
-    `${numericField ? formatFieldLabel(numericField) : field} by ${timeUnit} (${aggregationLabel})`
-  );
-  canvas.setAttribute("aria-label", dom.dateChartTitle.textContent);
-  dom.dateChartTitle.title = dom.dateChartTitle.textContent;
-  if (!draw) return;
-  state.charts.dateTrendChart = new Chart(canvas, {
-    type: "line",
-    data: {
-      labels: trend.labels,
-      datasets: [{
-        label: numericField
-          ? L(`${formatFieldLabel(numericField)}${yearly ? "年度" : " "}${aggregationLabel}趋势`, `${formatFieldLabel(numericField)} ${yearly ? "yearly " : ""}${aggregationLabel} trend`)
-          : L(`${yearly ? "年度" : ""}记录数趋势`, `${yearly ? "Yearly record count" : "Record count"} trend`),
-        data: trend.values,
-        ...trendLineStyle(CHART_THEME.primary)
-      }]
-    },
-    options: chartOptions(numericAxisLabel(numericField, getDateChartAxisLabel(aggregate)), numericField)
-  });
+function buildStatisticsFacts(facts) {
+  return `<dl class="statistics-facts">${facts.map(([name, value]) => `<div><dt>${escapeHtml(Lpick(STATISTICS_LABELS[name]))}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>`;
 }
 
-// Reads the trend chart's own metric and aggregate selects. An empty or no
-// longer numeric metric means record counts.
-function getDateChartSelection() {
-  const selected = dom.dateChartMetric.value;
-  const metricField = getProfilesByType("numeric").some((profile) => profile.field === selected) ? selected : "";
-  if (!metricField) return { metricField: "", aggregate: "count" };
-  return { metricField, aggregate: dom.dateChartAggregate.value === "sum" ? "sum" : "avg" };
+function buildStatisticsFoot(text, html = "") {
+  return `<p class="statistics-foot">${escapeHtml(text)}${html}</p>`;
 }
 
-function getDateChartAggregateLabel(aggregate) {
-  return L({ count: "记录数", avg: "平均值", sum: "求和" }[aggregate] || "记录数", { count: "record count", avg: "average", sum: "sum" }[aggregate] || "record count");
+function buildNumberCardHtml(field, read) {
+  const foot = buildStatisticsFoot(formatStatisticsCells("numeric", { ...read, count: read.values.length }));
+  const stat = state.numericStats.find((item) => item.field === field);
+  if (!stat || !read.values.length) return foot;
+  const number = (value) => formatFieldNumber(field, value);
+  // Percentages are not added up.
+  const isPercent = getNumericFormat(field) === "percent";
+  const hasSum = !isPercent && stat.sum !== null;
+  const big = isPercent
+    ? `<p class="statistics-big"><span>${escapeHtml(Lpick(STATISTICS_LABELS.mean))}</span> <strong>${escapeHtml(number(stat.mean))}</strong></p>`
+    : hasSum
+      ? `<p class="statistics-big"><span>${escapeHtml(Lpick(STATISTICS_LABELS.sum))}</span> <strong>${escapeHtml(number(stat.sum))}</strong></p>`
+      : `<p class="statistics-no-sum">${escapeHtml(Lpick(STATISTICS_LABELS.noSum))}</p>`;
+  const totals = read.totals.map((item) => ({ line: getSourceRowNumber(state.rows[item.index]), label: item.label }));
+  const without = !isPercent && totals.length && read.sumWithoutTotals !== null
+    ? `<p class="statistics-totals">${escapeHtml(formatStatisticsTotalsNote(totals))}<strong>${escapeHtml(number(read.sumWithoutTotals))}</strong></p>`
+    : "";
+  const facts = [["mean", stat.mean], ["median", stat.median], ["min", stat.min], ["max", stat.max]].filter(([name]) => !isPercent || name !== "mean");
+  const bars = buildNumberBars(read.values, stat.lowerBound, stat.upperBound);
+  const outside = (kind, count) => (count ? `<span class="statistics-outside">${escapeHtml(formatStatisticsOutside(kind, count))}</span>` : "");
+  return `${big}${without}${buildStatisticsFacts(facts.map(([name, value]) => [name, number(value)]))}
+    ${buildStatisticsBars([
+    ...(bars.low ? [{ count: bars.low, outside: "low" }] : []),
+    ...bars.bars.map((count) => ({ count })),
+    ...(bars.high ? [{ count: bars.high, outside: "high" }] : [])
+  ])}
+    <p class="statistics-axis">${outside("low", bars.low)}<span>${escapeHtml(number(bars.min))}</span>${bars.min === bars.max ? "" : `<span class="statistics-axis-end">${escapeHtml(number(bars.max))}</span>`}${outside("high", bars.high)}</p>
+    ${foot}`;
 }
 
-// The y-axis title: the same Chinese, the English with a capital (the words above are for sentences).
-function getDateChartAxisLabel(aggregate) {
-  return L({ count: "记录数", avg: "平均值", sum: "求和" }[aggregate] || "记录数", { count: "Record count", avg: "Average", sum: "Sum" }[aggregate] || "Record count");
+function buildDateCardHtml(field, read) {
+  const foot = buildStatisticsFoot(formatStatisticsCells("date", read));
+  if (!read.count) return foot;
+  const yearOnly = getDateGranularity(field) === "year";
+  const first = formatStatisticsDay(read.first, yearOnly);
+  const last = formatStatisticsDay(read.last, yearOnly);
+  const names = read.bars.map((count, index) => formatStatisticsPeriod(read.unit, read.from + index));
+  const labels = read.bars.length <= STATISTICS_LABELED_BARS
+    ? read.bars.map((count, index) => (read.unit === "day" ? names[index].slice(5) : formatStatisticsPeriod(read.unit, read.from + index, true)))
+    : [names[0], names[names.length - 1]];
+  const axis = read.bars.length
+    ? `<p class="statistics-axis${read.bars.length <= STATISTICS_LABELED_BARS ? " is-each" : ""}" aria-hidden="true">${labels.map((label) => `<span>${escapeHtml(label)}</span>`).join("")}</p>`
+    : "";
+  return `<p class="statistics-dates"><strong>${escapeHtml(first)}</strong>${first === last ? "" : ` <span>${escapeHtml(Lpick(STATISTICS_LABELS.to))}</span> <strong>${escapeHtml(last)}</strong>`}</p>
+    <p class="statistics-span">${escapeHtml(formatStatisticsSpan(read, yearOnly))}</p>
+    <dl class="statistics-facts is-one"><div><dt>${escapeHtml(formatStatisticsBusiestLabel(read.unit))}</dt><dd>${escapeHtml(formatStatisticsBusiest(read))}</dd></div></dl>
+    ${read.bars.length ? buildStatisticsBars(read.bars.map((count, index) => ({ count, label: names[index] }))) : ""}${axis}
+    ${foot}`;
 }
 
-// v3.0.0: a trend is a straight line with white points outlined in the line's colour, no fill.
-function trendLineStyle(color) {
-  return {
-    borderColor: color,
-    borderWidth: 2.5,
-    tension: 0,
-    fill: false,
-    pointRadius: 4,
-    pointHoverRadius: 5,
-    pointBackgroundColor: "#ffffff",
-    pointBorderColor: color,
-    pointBorderWidth: 2
-  };
+function buildTextCardHtml(field) {
+  const item = state.categoryStats.find((entry) => entry.field === field);
+  const blankCount = item ? getIncludedRows().length - item.total : 0;
+  if (!item || !item.top.length) return buildStatisticsFoot(blankCount ? formatStatisticsAllBlank(blankCount) : Lpick(STATISTICS_LABELS.noRows));
+  const opened = state.statisticsView.opened.has(field);
+  const rows = item.top.slice(0, opened ? item.top.length : STATISTICS_SHORT_LIST);
+  const more = item.top.length > STATISTICS_SHORT_LIST
+    ? ` · <button type="button" class="text-button" data-statistics-open="${state.fields.indexOf(field)}" aria-expanded="${opened}">${escapeHtml(opened ? Lpick(STATISTICS_LABELS.collapse) : formatStatisticsMore(item.distinctCount))}</button>`
+    : "";
+  return `<ul class="statistics-values">${rows.map((value) => `<li><span class="statistics-value" title="${escapeHtml(value.name)}">${escapeHtml(value.name)}</span><span class="statistics-share" aria-hidden="true"><span style="width: ${(absorbFloatNoise(value.ratio) * 100).toFixed(1)}%"></span></span><strong>${formatInteger(value.count)}</strong><span>${formatPercent(value.ratio)}</span></li>`).join("")}</ul>
+    ${buildStatisticsFoot(formatStatisticsKinds(item.distinctCount, blankCount), more)}`;
 }
 
-function chartOptions(axisLabel, valueField = "") {
-  return {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        mode: "index",
-        intersect: false,
-        displayColors: false,
-        backgroundColor: "rgba(22, 24, 40, 0.94)",
-        titleColor: "#ffffff",
-        bodyColor: "#e5e7ef",
-        padding: 11,
-        cornerRadius: 8,
-        ...(valueField ? {
-          callbacks: {
-            label(context) {
-              const datasetLabel = context.dataset?.label ? `${context.dataset.label}: ` : "";
-              const value = typeof context.parsed?.y === "number" ? context.parsed.y : Number(context.raw);
-              return `${datasetLabel}${formatFieldNumber(valueField, value)}`;
-            }
-          }
-        } : {})
-      }
-    },
-    scales: {
-      x: {
-        ticks: { maxRotation: 0, minRotation: 0, color: CHART_THEME.text, autoSkip: true, autoSkipPadding: 16, maxTicksLimit: 9 },
-        grid: { display: false },
-        border: { display: false }
-      },
-      y: {
-        beginAtZero: true,
-        title: { display: true, text: axisLabel, color: CHART_THEME.text },
-        ticks: {
-          color: CHART_THEME.text,
-          maxTicksLimit: 5,
-          ...(valueField ? { callback: (value) => formatFieldNumber(valueField, Number(value)) } : {})
-        },
-        grid: { color: CHART_THEME.grid },
-        border: { display: false }
-      }
-    }
-  };
+function buildIdCardHtml(field, read) {
+  const foot = buildStatisticsFoot(formatStatisticsCells("id", read));
+  if (!read.count) return foot;
+  const others = read.repeatCount - read.repeats.length;
+  return `<p class="statistics-big is-ids"><strong>${formatInteger(read.distinctCount)}</strong> <span>${escapeHtml(formatStatisticsIds(read.count))}</span></p>
+    ${read.repeats.length
+    ? `<ul class="statistics-repeats">${read.repeats.map((item) => `<li><span class="statistics-value" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</span><strong>${escapeHtml(formatStatisticsRepeat(item.count))}</strong></li>`).join("")}</ul>${others ? `<p class="statistics-span">${escapeHtml(formatStatisticsMoreRepeats(others))}</p>` : ""}`
+    : `<p class="statistics-span">${escapeHtml(Lpick(STATISTICS_LABELS.noRepeats))}</p>`}
+    ${foot}`;
 }
 
-// v3.0.0 F3: the sentence is ordinary text in the static <p id="<canvas id>Empty"> over the
-// chart frame, no longer painted on the canvas; destroyChart() clears it before a chart is drawn.
-// Name and arguments stay: tests wrap this function to collect the sentences.
-function drawEmptyChart(canvas, text) {
-  const context = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
-  if (context) context.clearRect(0, 0, canvas.width, canvas.height);
-  const empty = document.getElementById(`${canvas.id}Empty`);
-  if (!empty) return;
-  empty.textContent = text;
-  empty.classList.remove("hidden");
+function getStatisticsCard(field) {
+  return dom.statisticsCards.querySelector?.(`[data-statistics-column="${state.fields.indexOf(field)}"]`) || null;
 }
 
-function clearChartEmpty(id) {
-  const empty = document.getElementById(`${id}Empty`);
-  if (!empty) return;
-  empty.textContent = "";
-  empty.classList.add("hidden");
+// A column's card at the top, with the focus: all kinds again when the chosen one leaves it out, and as many cards as
+// it takes.
+function showStatisticsCard(field) {
+  const all = listStatisticsProfiles();
+  const profile = all.find((item) => item.field === field);
+  if (!profile) return false;
+  const view = state.statisticsView;
+  if (view.type !== "all" && view.type !== profile.typeKey) view.type = "all";
+  const at = (view.type === "all" ? all : all.filter((item) => item.typeKey === view.type)).indexOf(profile);
+  if (at >= view.shown) view.shown = Math.ceil((at + 1) / STATISTICS_PAGE_SIZE) * STATISTICS_PAGE_SIZE;
+  if (!getStatisticsCard(field)) renderStatistics();
+  const card = getStatisticsCard(field);
+  card?.scrollIntoView?.({ block: "start", behavior: "instant" });
+  card?.focus?.({ preventScroll: true });
+  return true;
+}
+
+// The clicks on the statistics page: a kind of column, 再显示 30 列, 看前 10 种 / 收起, a card's square, 改回……,
+// 去体检结果处理.
+function handleStatisticsClick(event) {
+  const button = event.target.closest?.("button");
+  if (!button || !button.dataset) return false;
+  const { statisticsType, statisticsMore, statisticsOpen, typeColumn, typeBack, checkupTarget } = button.dataset;
+  const view = state.statisticsView;
+  if (statisticsType) {
+    view.type = statisticsType;
+    view.shown = STATISTICS_PAGE_SIZE;
+    renderStatistics();
+    dom.statisticsTypes.querySelector?.(`button[data-statistics-type="${statisticsType}"]`)?.focus?.({ preventScroll: true });
+  } else if (statisticsMore) {
+    const from = view.shown;
+    view.shown += STATISTICS_PAGE_SIZE;
+    renderStatistics();
+    dom.statisticsCards.children?.[from]?.focus?.({ preventScroll: true });
+  } else if (statisticsOpen) {
+    const field = state.fields[Number(statisticsOpen)];
+    if (!view.opened.delete(field)) view.opened.add(field);
+    const card = getStatisticsCard(field);
+    if (card) card.outerHTML = buildStatisticsCard(getFieldProfile(field));
+    dom.statisticsCards.querySelector?.(`button[data-statistics-open="${statisticsOpen}"]`)?.focus?.({ preventScroll: true });
+  } else if (typeColumn) toggleFieldTypeMenu(state.fields[Number(typeColumn)], "statistics");
+  else if (typeBack) handleFieldTypeBackClick(event);
+  else if (checkupTarget) handleAnalysisNoteClick(event);
+  else return false;
+  return true;
 }
 
 function resetAnalysisState() {
-  Object.keys(state.charts).forEach((id) => destroyChart(id));
-  ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach(clearChartEmpty);
-  state.charts = {};
-  state.chartsStale = false;
+  state.statisticsView = createStatisticsView();
+  state.statisticsReads = new Map();
+  clearStatisticsCards();
   state.rows = [];
   state.excludedRows = { suspectedTotal: [], duplicateRows: [] };
   state.exclusionSourceRows = null;
@@ -6207,8 +6044,6 @@ function resetAnalysisState() {
   state.sourceSheetName = "";
   state.sourceType = "";
   state.analysisCompletedAt = null;
-  state.chartInsights = { category: "", trend: "" };
-  state.trendInsightData = null;
 
   document.body.classList.remove("has-results");
   clearDataExportStatus();
@@ -6222,6 +6057,10 @@ function resetAnalysisState() {
   dom.sidebarFieldCount.textContent = "";
   dom.sidebarFieldList.innerHTML = "";
   dom.sidebarFieldList.classList.remove("hidden");
+  dom.sidebarSearch.value = "";
+  dom.sidebarSearch.classList.add("hidden");
+  dom.sidebarSearchEmpty.textContent = "";
+  dom.sidebarSearchEmpty.classList.add("hidden");
   dom.sidebarFieldsToggle.setAttribute("aria-expanded", "true");
   dom.sidebarHeaderRow.classList.add("hidden");
   dom.sidebarHeaderValue.textContent = "";
@@ -6244,8 +6083,6 @@ function resetAnalysisState() {
   writeLanguageText(dom.returnToAnalysis, "");
   writeLanguageText(dom.reportTitle, () => L("数据分析工作区", "Analysis workspace"));
   renderCheckup();
-  setChartInsight(dom.categoryChartInsight, "");
-  setChartInsight(dom.dateChartInsight, "");
   clearDataArea();
   dom.qualitySummary.innerHTML = "";
   dom.parseWarningSummary.innerHTML = "";
@@ -6265,10 +6102,10 @@ function resetAnalysisState() {
   dom.duplicateExclusionText.textContent = "";
   dom.duplicateExclusionAction.innerHTML = "";
   setExclusionMessage("duplicateRows", "");
-  [dom.statisticsContainsNote, dom.chartsContainsNote].forEach((element) => {
-    element.innerHTML = "";
-    element.classList.add("hidden");
-  });
+  dom.statisticsContainsNote.innerHTML = "";
+  dom.statisticsContainsNote.classList.add("hidden");
+  dom.statisticsTypeNotice.innerHTML = "";
+  dom.statisticsTypeNotice.classList.add("hidden");
   renderRowNoteSection(dom.formulaErrorSection, dom.formulaErrorDetails, []);
   renderRowNoteSection(dom.dateStyleSection, dom.dateStyleDetails, []);
   renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, []);
@@ -6283,9 +6120,6 @@ function resetAnalysisState() {
   dom.placeholderDetails.innerHTML = "";
   dom.placeholderDetails.classList.remove("is-empty");
   setPlaceholderMessage("");
-  dom.numericStatsTable.innerHTML = "";
-  dom.numericStatsTable.classList.remove("is-empty-table");
-  dom.categoryStats.innerHTML = "";
   dom.excelWorkbookName.textContent = "";
   dom.excelSheetSelect.innerHTML = "";
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
@@ -6294,27 +6128,6 @@ function resetAnalysisState() {
   dom.results.classList.add("hidden");
   updateAnalysisScope();
   updateExportButtons();
-}
-
-const CHART_LIBRARY_MISSING = Lp("图表组件加载失败，请刷新页面重试", "The chart library failed to load; refresh the page and try again");
-
-function destroyChart(id) {
-  clearChartEmpty(id);
-  if (state.charts[id]) {
-    state.charts[id].destroy();
-    state.charts[id] = null;
-  }
-}
-
-function setSelectOptions(select, values, placeholder = "", allowEmpty = false) {
-  const placeholderOption = placeholder
-    ? `<option value="">${escapeHtml(placeholder)}</option>`
-    : "";
-  const valueOptions = values.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
-  select.innerHTML = values.length || allowEmpty
-    ? `${placeholderOption}${valueOptions}`
-    : `<option value="">${L("无可用字段", "No columns available")}</option>`;
-  select.disabled = values.length === 0 && !allowEmpty;
 }
 
 function emptyTable(message) {

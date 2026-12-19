@@ -21,7 +21,6 @@
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css?v=4.1.1">
   <script src="vendor/papaparse-5.4.1.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"></script>
-  <script src="vendor/chart-4.4.1.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"></script>
   <script src="vendor/xlsx-0.20.3.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"></script>
 </head>
 <body>
@@ -46,7 +45,6 @@
         <a href="#dataSection" data-i18n="nav.data">数据</a>
         <a href="#qualitySection" data-i18n="nav.quality">数据质量</a>
         <a href="#statisticsSection" data-i18n="nav.statistics">统计</a>
-        <a href="#chartsSection" data-i18n="nav.charts">图表</a>
         <a href="#exportSection" data-i18n="nav.export">导出</a>
       </nav>
 
@@ -80,7 +78,9 @@
     </div>
     <div class="sidebar-section">
       <button id="sidebarFieldsToggle" class="sidebar-section-toggle" type="button" aria-expanded="true" aria-controls="sidebarFieldList" data-i18n="sidebar.fields">字段 <span id="sidebarFieldCount"></span></button>
+      <input id="sidebarSearch" class="sidebar-search hidden" type="search" autocomplete="off" placeholder="找一列" aria-label="找一列" data-i18n-attr="placeholder=sidebar.search aria-label=sidebar.search">
       <ul id="sidebarFieldList" class="sidebar-field-list"></ul>
+      <p id="sidebarSearchEmpty" class="sidebar-search-empty hidden" role="status"></p>
       <p id="sidebarTypeNotice" class="sidebar-type-notice hidden" role="status" tabindex="-1"></p>
     </div>
     <div class="sidebar-section">
@@ -416,67 +416,15 @@
       </section>
 
       <section id="statisticsSection" class="section-block">
-        <div class="section-heading">
-          <div>
-            <h2 id="statisticsSectionTitle" tabindex="-1" data-i18n="statistics.title">数字列和文字列统计</h2>
-          </div>
-          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span></p>
+        <div class="section-heading statistics-heading">
+          <h2 id="statisticsSectionTitle" tabindex="-1" data-i18n="statistics.title">统计</h2>
+          <p class="filter-scope" data-i18n="statistics.scope">按数据表里现在的样子算，<span id="statisticsScope" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
         <p id="statisticsContainsNote" class="analysis-contains-note hidden"></p>
-        <div class="module-subsection first">
-          <h3 class="subsection-title" data-i18n="statistics.numeric">数字列统计指标</h3>
-          <div class="table-wrap" tabindex="0" aria-label="数字列统计表，可横向滚动" data-i18n-attr="aria-label=statistics.numericWrap">
-            <table id="numericStatsTable" aria-label="数字列描述性统计" data-i18n-attr="aria-label=statistics.numericTable"></table>
-          </div>
-        </div>
-        <div class="module-subsection">
-          <h3 class="subsection-title" data-i18n="statistics.category">文字列频数统计</h3>
-          <div id="categoryStats" class="category-grid"></div>
-        </div>
-      </section>
-
-      <section id="chartsSection" class="section-block">
-        <div class="section-heading">
-          <div>
-            <h2 id="chartsSectionTitle" tabindex="-1" data-i18n="charts.title">字段分布与趋势</h2>
-          </div>
-          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span></p>
-        </div>
-        <p id="chartsContainsNote" class="analysis-contains-note hidden"></p>
-        <div class="chart-grid">
-          <div class="chart-card">
-            <div class="chart-header">
-              <h3 id="numericChartTitle" data-i18n="charts.numeric">数字列分布（记录频数）</h3>
-              <label class="chart-control" for="numericChartField"><span data-i18n="charts.field">选择字段</span><select id="numericChartField"></select></label>
-            </div>
-            <div class="chart-frame"><canvas id="numericDistributionChart" role="img" aria-label="数字列分布图" data-i18n-attr="aria-label=charts.numericChart"></canvas><p id="numericDistributionChartEmpty" class="empty-state chart-empty hidden"></p></div>
-          </div>
-          <div class="chart-card">
-            <div class="chart-header">
-              <h3 id="categoryChartTitle" data-i18n="charts.category">文字列 Top 10（记录数）</h3>
-              <label class="chart-control" for="categoryChartField"><span data-i18n="charts.field">选择字段</span><select id="categoryChartField"></select></label>
-            </div>
-            <div class="chart-frame"><canvas id="categoryTopChart" role="img" aria-label="文字列前十项图表" data-i18n-attr="aria-label=charts.categoryChart"></canvas><p id="categoryTopChartEmpty" class="empty-state chart-empty hidden"></p></div>
-            <p id="categoryChartInsight" class="chart-insight hidden"></p>
-          </div>
-          <div class="chart-card wide">
-            <div class="chart-header">
-              <h3 id="dateChartTitle" data-i18n="charts.date">日期列趋势（记录数）</h3>
-              <div class="chart-control-group">
-                <label class="chart-control" for="dateChartField"><span data-i18n="charts.field">选择字段</span><select id="dateChartField"></select></label>
-                <label class="chart-control" for="dateChartMetric"><span data-i18n="charts.metric">选择指标</span><select id="dateChartMetric"></select></label>
-                <label class="chart-control" for="dateChartAggregate"><span data-i18n="charts.aggregate">汇总方式</span>
-                  <select id="dateChartAggregate">
-                    <option value="avg" selected data-i18n="aggregate.avg">平均值</option>
-                    <option value="sum" data-i18n="aggregate.sum">求和</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-            <div class="chart-frame"><canvas id="dateTrendChart" role="img" aria-label="日期列趋势图" data-i18n-attr="aria-label=charts.dateChart"></canvas><p id="dateTrendChartEmpty" class="empty-state chart-empty hidden"></p></div>
-            <p id="dateChartInsight" class="chart-insight hidden"></p>
-          </div>
-        </div>
+        <p id="statisticsTypeNotice" class="statistics-type-notice hidden" role="status" tabindex="-1"></p>
+        <div id="statisticsTypes" class="statistics-types hidden" role="group" aria-label="只看一种列" data-i18n-attr="aria-label=statistics.types"></div>
+        <div id="statisticsCards" class="statistics-cards"></div>
+        <p id="statisticsMore" class="statistics-more hidden"></p>
       </section>
 
       <section id="exportSection" class="section-block export-section">
@@ -515,7 +463,7 @@
             <div class="data-export-option">
               <div>
                 <h3 id="reportExportTitle" data-i18n="export.report">体检报告</h3>
-                <p data-i18n="export.reportNote">查出了什么、改了什么、还剩什么，带图表。在浏览器里打开，可以打印成 PDF。</p>
+                <p data-i18n="export.reportNote">查出了什么、改了什么、还剩什么。在浏览器里打开，可以打印成 PDF。</p>
                 <p id="reportExportFile" class="export-file"></p>
               </div>
               <button id="exportHtmlReport" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportHtmlReport reportExportTitle" disabled data-i18n="export.download">下载…</button>

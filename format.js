@@ -83,7 +83,6 @@ const I18N_EN = Object.freeze({
   "nav.data": "Data",
   "nav.quality": "Quality",
   "nav.statistics": "Stats",
-  "nav.charts": "Charts",
   "nav.export": "Export",
   "changeFile": "Change file",
   "sidebar.title": "File and columns",
@@ -229,23 +228,10 @@ const I18N_EN = Object.freeze({
   "quality.placeholders": "Values that may mean blank",
   "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10 and the duplicate ID check. The original data, the values shown in Data and the exported CSV do not change.",
   "quality.idDuplicates": "Duplicate IDs",
-  "statistics.title": "Number and text stats",
-  "statistics.numeric": "Number columns",
-  "statistics.numericWrap": "Number statistics table, scrolls sideways",
-  "statistics.numericTable": "Number column statistics",
-  "statistics.category": "Value counts of text columns",
-  "charts.title": "Distributions and trends",
-  "charts.numeric": "Number column distribution (record count)",
-  "charts.field": "Column",
-  "charts.numericChart": "Number column distribution chart",
-  "charts.category": "Text column top 10 (record count)",
-  "charts.categoryChart": "Most common values chart",
-  "charts.date": "Date column trend (record count)",
-  "charts.metric": "Metric",
-  "charts.aggregate": "Aggregation",
-  "aggregate.avg": "Average",
-  "aggregate.sum": "Sum",
-  "charts.dateChart": "Date column trend chart",
+  "statistics.title": "Statistics",
+  "statistics.scope": "Worked out from the table as it is now: ",
+  "statistics.types": "Show one kind of column",
+  "sidebar.search": "Find a column",
   "export.title": "Save the data and the report",
   "export.note": "The files are created in this browser and nothing is uploaded; the original file is not changed.",
   "export.cleaned": "Cleaned table",
@@ -253,7 +239,7 @@ const I18N_EN = Object.freeze({
   "export.changes": "Change list",
   "export.changesNote": "One line for each change: file row, column, original, changed to, how. CSV; Excel opens it directly.",
   "export.report": "Checkup report",
-  "export.reportNote": "What was found, what was changed and what is left, with charts. It opens in the browser and can be printed to PDF.",
+  "export.reportNote": "What was found, what was changed and what is left. It opens in the browser and can be printed to PDF.",
   "export.download": "Download…",
   "export.confirm": "Download this file?",
   "export.confirmCancel": "Cancel",
@@ -314,15 +300,6 @@ function formatFieldNumber(field, value) {
     }).format(absorbFloatNoise(value)));
   }
   return formatNumber(value);
-}
-
-// The unit goes before "（百分比）".
-function numericAxisLabel(field, fallbackLabel) {
-  const unit = getFieldNumberUnit(field);
-  const unitText = unit ? L(`（${unit}）`, ` (${unit})`) : "";
-  return getNumericFormat(field) === "percent"
-    ? L(`${fallbackLabel}${unitText}（百分比）`, `${fallbackLabel}${unitText} (percent)`)
-    : `${fallbackLabel}${unitText}`;
 }
 
 // "金额（元）" for a field read with a unit; the name stays when it already ends
@@ -516,10 +493,6 @@ const NO_ID_DUPLICATE_NOTE = Lp(
   "这张表没有能区分每一行的编号列，内容相同的行也可能是不同的记录，先点“查看重复行”确认。",
   "This table has no ID column that tells each row apart, so rows with the same content may still be different records. Click “View duplicate rows” to check first."
 );
-// Empty states.
-const CATEGORY_STATS_EMPTY_NOTE = Lp("当前分析的行里没有非空类别值。", "The rows in analysis have no non-blank values.");
-const CATEGORY_CHART_EMPTY_NOTE = Lp("当前分析的行里没有可统计的分类值", "The rows in analysis have no values to count");
-
 // "（另有 2 行不计入分析）", or "" when nothing is left out. v4.0.0 ⑨ (spec 5.3, R16): the deleted
 // rows are said apart: "（删掉 1 行）", "（删掉 1 行，另有 2 行不计入分析）".
 function formatExcludedTail(excludedCount, deletedCount = 0) {
@@ -531,7 +504,8 @@ function formatExcludedTail(excludedCount, deletedCount = 0) {
   );
 }
 
-// The scope sentence of #globalFilterSummary and the .filter-scope-text of the statistics and charts.
+// The scope sentence of #globalFilterSummary; the statistics page (#statisticsScope) has it when rows are left out
+// or deleted.
 // Nothing left out or deleted: the v3.0.1 sentence.
 function formatAnalysisScope(includedCount, excludedCount, deletedCount = 0) {
   const tail = formatExcludedTail(excludedCount, deletedCount);
@@ -1502,23 +1476,154 @@ function formatDuplicateExcludedNote(count) {
   return L(`多出来的 ${formatInteger(count)} 行已不计入分析。`, `${enCount(count, "extra copy is", "extra copies are")} excluded from analysis.`);
 }
 
-// The note on top of the statistics and charts: the rows of the current
-// analysis that are still suspected totals or extra repeated rows. Empty when there are none.
-const GO_TO_QUALITY_LABEL = Lp("去数据质量处理", "Go to Data quality");
+// The bar on top of the statistics: the rows in analysis that are still suspected totals or extra
+// repeated rows. Empty when there are none.
+const GO_TO_CHECKUP_LABEL = Lp("去体检结果处理", "Deal with them in Checkup");
 
 function formatAnalysisContainsNote(totalCount, duplicateCount) {
   if (!totalCount && !duplicateCount) return "";
   return L(
-    `这些结果包含 ${[totalCount ? `${formatInteger(totalCount)} 行疑似合计行` : "", duplicateCount ? `${formatInteger(duplicateCount)} 行重复的行` : ""].filter(Boolean).join("、")}。`,
-    `These results include ${[totalCount ? enCount(totalCount, "possible total row", "possible total rows") : "", duplicateCount ? enCount(duplicateCount, "duplicate row", "duplicate rows") : ""].filter(Boolean).join(" and ")}.`
+    `这些数里算进了 ${[totalCount ? `${formatInteger(totalCount)} 行像是合计的行` : "", duplicateCount ? `${formatInteger(duplicateCount)} 行重复的行` : ""].filter(Boolean).join("、")}。`,
+    `These figures count ${[totalCount ? enCount(totalCount, "possible total row", "possible total rows") : "", duplicateCount ? enCount(duplicateCount, "duplicate row", "duplicate rows") : ""].filter(Boolean).join(" and ")}.`
   );
 }
 
-function formatGoToQualityAriaLabel(totalCount, duplicateCount) {
-  return L(
-    `${GO_TO_QUALITY_LABEL[0]}${[totalCount ? "疑似合计行" : "", duplicateCount ? "重复的行" : ""].filter(Boolean).join("和")}`,
-    `${GO_TO_QUALITY_LABEL[1]} for ${[totalCount ? "possible total rows" : "", duplicateCount ? "duplicate rows" : ""].filter(Boolean).join(" and ")}`
-  );
+// ---- v4.2.0 ③: the statistics page, a card for each column ----
+const STATISTICS_TYPE_ALL = Lp("全部", "All");
+const STATISTICS_LABELS = Object.freeze({
+  sum: Lp("合计", "Total"),
+  mean: Lp("平均", "Average"),
+  median: Lp("中位数", "Median"),
+  min: Lp("最小", "Lowest"),
+  max: Lp("最大", "Highest"),
+  noSum: Lp("数太大，算不出合计", "Too large to add up"),
+  to: Lp("到", "to"),
+  noRepeats: Lp("没有重复", "No repeats"),
+  collapse: Lp("收起", "Show less"),
+  noRows: Lp("没有可以算的行。", "No rows to work with."),
+  noCards: Lp("没有可以统计的列。", "No columns to show."),
+  noFields: Lp("没有找到这样的列", "No columns found")
+});
+
+// “算进了第 44 行“合计”，去掉后是 ” and the number after it is drawn bold. totals: the suspected total rows with a
+// number in the column ([{ line, label }]).
+function formatStatisticsTotalsNote(totals) {
+  const [{ line, label }] = totals;
+  if (totals.length === 1 && line !== null && line !== undefined) {
+    return L(`算进了第 ${line} 行“${label}”，去掉后是 `, `Counts row ${line} “${label}”; without it: `);
+  }
+  return L(`算进了 ${formatInteger(totals.length)} 行像是合计的行，去掉后是 `, `Counts ${enCount(totals.length, "possible total row", "possible total rows")}; without ${totals.length === 1 ? "it" : "them"}: `);
+}
+
+function formatStatisticsOutside(kind, count) {
+  return kind === "high"
+    ? L(`偏大 ${formatInteger(count)} 格`, `${formatInteger(count)} high`)
+    : L(`偏小 ${formatInteger(count)} 格`, `${formatInteger(count)} low`);
+}
+
+// The last line of a card. kind: numeric, date or id. “41 格有数字，1 格认不出：N/A，1 格是空的”.
+function formatStatisticsCells(kind, { count, invalidCount = 0, blankCount, samples = [] }) {
+  const noun = { numeric: L("数字", "number"), date: L("日期", "date"), id: L("内容", "value") }[kind];
+  if (!count && !invalidCount) return blankCount ? formatStatisticsAllBlank(blankCount) : Lpick(STATISTICS_LABELS.noRows);
+  const examples = samples.length ? L(`：${samples.join("、")}`, `: ${samples.join(", ")}`) : "";
+  const blank = blankCount ? formatStatisticsBlank(blankCount) : "";
+  const parts = [];
+  if (count) {
+    parts.push(invalidCount || blankCount
+      ? L(`${formatInteger(count)} 格有${noun}`, `${enCount(count, "cell has", "cells have")} ${count === 1 ? `a ${noun}` : `${noun}s`}`)
+      : L(`${formatInteger(count)} 格都有${noun}`, count === 1 ? `The 1 cell has a ${noun}` : `All ${formatInteger(count)} cells have ${noun}s`));
+  }
+  if (invalidCount) {
+    parts.push((count ? L(`${formatInteger(invalidCount)} 格认不出`, `${formatInteger(invalidCount)} not recognized`) : formatFieldTypeFailures({ count: invalidCount, all: true })) + examples);
+  }
+  if (blank) parts.push(blank);
+  return parts.join(L("，", ", "));
+}
+
+function formatStatisticsBlank(count) {
+  return L(`${formatInteger(count)} 格是空的`, `${formatInteger(count)} blank`);
+}
+
+function formatStatisticsAllBlank(count) {
+  return L(`${formatInteger(count)} 格都是空的`, count === 1 ? "The 1 cell is blank" : `All ${formatInteger(count)} cells are blank`);
+}
+
+function formatStatisticsKinds(distinctCount, blankCount) {
+  return [L(`${formatInteger(distinctCount)} 种`, enCount(distinctCount, "value", "values")), blankCount ? formatStatisticsBlank(blankCount) : ""].filter(Boolean).join(L("，", ", "));
+}
+
+// 看前 10 种, or 看全部 6 种 when ten show them all.
+function formatStatisticsMore(distinctCount) {
+  return distinctCount > 10 ? L("看前 10 种", "Show the top 10") : L(`看全部 ${formatInteger(distinctCount)} 种`, `Show all ${formatInteger(distinctCount)}`);
+}
+
+function formatStatisticsIds(count) {
+  return L(`个不同的编号，一共 ${formatInteger(count)} 格`, `different IDs in ${enCount(count, "cell", "cells")}`);
+}
+
+function formatStatisticsRepeat(count) {
+  return L(`出现 ${formatInteger(count)} 次`, enCount(count, "time", "times"));
+}
+
+function formatStatisticsMoreRepeats(count) {
+  return L(`另有 ${formatInteger(count)} 个编号重复`, `${enCount(count, "more ID repeats", "more IDs repeat")}`);
+}
+
+// A day (counted from 1970-01-01) as written in the cards; of a column of years only, its year.
+function formatStatisticsDay(day, yearOnly = false) {
+  const text = new Date(day * 86400000).toISOString().slice(0, 10);
+  return yearOnly ? text.slice(0, 4) : text;
+}
+
+function formatStatisticsSpan({ first, last, days }, yearOnly) {
+  if (yearOnly) {
+    const years = Number(formatStatisticsDay(last, true)) - Number(formatStatisticsDay(first, true));
+    return years ? L(`最早到最晚，相差 ${formatInteger(years)} 年`, `First to last, ${enCount(years, "year", "years")} apart`) : L("都是同一年", "All in one year");
+  }
+  return days ? L(`最早到最晚，相差 ${formatInteger(days)} 天`, `First to last, ${enCount(days, "day", "days")} apart`) : L("都是同一天", "All on one day");
+}
+
+const ENGLISH_MONTHS = Object.freeze(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]);
+
+// The name of a period of readDateColumn(): a day, a month (years × 12 + month) or a year. short: under its bar.
+function formatStatisticsPeriod(unit, period, short = false) {
+  if (unit === "day") return formatStatisticsDay(period);
+  if (unit === "year") return short ? String(period) : L(`${period} 年`, String(period));
+  const year = Math.floor(period / 12);
+  const month = period - year * 12;
+  if (short) return L(`${month + 1} 月`, ENGLISH_MONTHS[month].slice(0, 3));
+  return L(`${year} 年 ${month + 1} 月`, `${ENGLISH_MONTHS[month]} ${year}`);
+}
+
+function formatStatisticsBusiestLabel(unit) {
+  return L(`最多的一${{ day: "天", month: "个月", year: "年" }[unit]}`, `Busiest ${unit}`);
+}
+
+// “2025 年 6 月，10 行”; two periods that tie are both named, more are counted.
+function formatStatisticsBusiest({ unit, busiest, busiestCount }) {
+  const rows = L(`${formatInteger(busiestCount)} 行`, enCount(busiestCount, "row", "rows"));
+  if (busiest.length > 2) {
+    return L(
+      `有 ${formatInteger(busiest.length)} ${{ day: "天", month: "个月", year: "年" }[unit]}并列，各 ${rows}`,
+      `${formatInteger(busiest.length)} ${unit}s tie, ${rows} each`
+    );
+  }
+  const names = busiest.map((period) => formatStatisticsPeriod(unit, period)).join(L("、", " and "));
+  return busiest.length === 2 ? L(`${names}，各 ${rows}`, `${names}, ${rows} each`) : L(`${names}，${rows}`, `${names}, ${rows}`);
+}
+
+function formatStatisticsShown(shown, total) {
+  return L(`显示了 ${formatInteger(shown)} / ${formatInteger(total)} 列`, `${formatInteger(shown)} of ${formatInteger(total)} columns shown`);
+}
+
+function formatStatisticsShowMore(count) {
+  return L(`再显示 ${formatInteger(count)} 列`, `Show ${formatInteger(count)} more`);
+}
+
+// Under the report's table of the number columns.
+function formatReportTotalsCounted(count, lines) {
+  const named = lines && lines.length ? L(`（第 ${lines.map((line) => formatInteger(line)).join("、")} 行${count > lines.length ? "等" : ""}）`, ` (${lines.length === 1 ? "row" : "rows"} ${lines.map((line) => formatInteger(line)).join(", ")}${count > lines.length ? " and more" : ""})`) : "";
+  return L(`这些数里算进了 ${formatInteger(count)} 行像是合计的行${named}。`, `These figures count ${enCount(count, "possible total row", "possible total rows")}${named}.`);
 }
 
 // The message of a click: { kind, on, rows, changed, before, after } (state.lastExclusion).
@@ -1785,7 +1890,7 @@ function formatCheckupExcludeTotals(count) {
 // these rows out does. count: the rows the button leaves out.
 function formatViewerExclusion(kind, count) {
   const one = count === 1;
-  const effect = L(`求和、平均值和图表都不再算${one ? "它" : "它们"}，原表不变。`, `sums, averages and charts stop counting ${one ? "it" : "them"}, and the file stays as it is.`);
+  const effect = L(`统计不再算${one ? "它" : "它们"}，原表不变。`, `the statistics stop counting ${one ? "it" : "them"}, and the file stays as it is.`);
   if (kind === "suspectedTotal") {
     return L(
       `这 ${formatInteger(count)} 行可以不计入分析：${effect}`,
@@ -2085,8 +2190,8 @@ function formatCheckupHandledItems(data) {
         ? L(`${name("suspectedTotal")}：第 ${lines.join("、")} 行不计入分析`, `${name("suspectedTotal")}: ${enRows} ${one ? "is" : "are"} left out of the analysis`)
         : L(`${name("suspectedTotal")}：${formatInteger(total.count)} 行不计入分析`, `${name("suspectedTotal")}: ${enRows} ${one ? "is" : "are"} left out of the analysis`),
       note: one
-        ? L("求和、平均值和图表都不再算它，原表不变", "sums, averages and charts no longer count it; the file is unchanged")
-        : L("求和、平均值和图表都不再算它们，原表不变", "sums, averages and charts no longer count them; the file is unchanged")
+        ? L("统计不再算它，原表不变", "the statistics no longer count it; the file is unchanged")
+        : L("统计不再算它们，原表不变", "the statistics no longer count them; the file is unchanged")
     });
   }
   const duplicates = data.duplicateRows;
@@ -2470,8 +2575,8 @@ function formatPlaceholderConfirmMessage({ field, key, count, before, after, row
   const rowCountText = formatPlaceholderRowCount(rowCount, rowsLeftOut);
   const typeText = typeChanged ? formatPlaceholderTypeChange(field, before.typeKey, after.typeKey) : "";
   return L(
-    `已把「${field}」的 ${cells} 个「${key}」按空值处理：${counts}。只是把这 ${cells} 格当作空，${count === 1 ? "这一行" : "这些行"}没有删，其他字段照常参与分析，所以${rowCountText}。${typeChanged ? `${typeText}。` : after.typeKey === "numeric" ? `平均值等统计不变，因为「${key}」本来就没有算进去。` : after.typeKey === "date" ? `按日期的趋势不变，因为「${key}」本来就没有算进去。` : ""}`,
-    `Treated ${cells} “${key}” in “${field}” as blank: ${counts}. ${count === 1 ? "Only this 1 cell is" : `Only these ${cells} cells are`} treated as blank; ${count === 1 ? "its row is" : "their rows are"} not deleted and the other columns still count, so ${rowCountText}.${typeChanged ? ` ${typeText}.` : after.typeKey === "numeric" ? ` Averages and other stats do not change, because “${key}” was never counted in them.` : after.typeKey === "date" ? ` Trends by date do not change, because “${key}” was never counted in them.` : ""}`
+    `已把「${field}」的 ${cells} 个「${key}」按空值处理：${counts}。只是把这 ${cells} 格当作空，${count === 1 ? "这一行" : "这些行"}没有删，其他字段照常参与分析，所以${rowCountText}。${typeChanged ? `${typeText}。` : after.typeKey === "numeric" ? `平均值等统计不变，因为「${key}」本来就没有算进去。` : after.typeKey === "date" ? `日期的统计不变，因为「${key}」本来就没有算进去。` : ""}`,
+    `Treated ${cells} “${key}” in “${field}” as blank: ${counts}. ${count === 1 ? "Only this 1 cell is" : `Only these ${cells} cells are`} treated as blank; ${count === 1 ? "its row is" : "their rows are"} not deleted and the other columns still count, so ${rowCountText}.${typeChanged ? ` ${typeText}.` : after.typeKey === "numeric" ? ` Averages and other stats do not change, because “${key}” was never counted in them.` : after.typeKey === "date" ? ` Date stats do not change, because “${key}” was never counted in them.` : ""}`
   );
 }
 

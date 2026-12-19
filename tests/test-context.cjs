@@ -64,7 +64,6 @@ function createScriptContext({ language, search } = {}) {
     console,
     document,
     window: {
-      Chart: null,
       addEventListener() {},
       innerHeight: 900,
       print() {},
