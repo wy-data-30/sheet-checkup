@@ -2311,23 +2311,58 @@ button.sidebar-type::after {
 /* v3.5.0: the 数据 module. The table scrolls both ways inside its own box, so the header row (every
    th is sticky at the top) and the row column (the first cell of a .table-wrap row is sticky at the
    left) stay put; both have opaque backgrounds. */
-.data-area-note {
-  margin: 0 0 12px;
-  color: var(--text-secondary);
-  font-size: 13px;
+/* v4.2.0 ⑤: the module is as wide as the window beside the sidebar. */
+@media screen {
+  body.has-results[data-module="dataSection"] .app-shell {
+    width: 100%;
+  }
+
+  body.has-results[data-module="dataSection"] .results {
+    max-width: none;
+  }
 }
 
+@media screen and (min-width: 1100px) {
+  body.has-results[data-module="dataSection"]:not(.sidebar-closed) .app-shell {
+    width: calc(100% - var(--sidebar-width));
+  }
+}
+
+/* Its name, 怎么操作 and, at the right, undo, redo, the changes and 统一写法…; the list of the changes under it. */
+.data-toolbar {
+  display: flex;
+  position: relative;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.data-toolbar h2 {
+  margin: 0 8px 0 0;
+}
+
+.data-toolbar > button.hidden {
+  display: none;
+}
+
+.data-messages {
+  display: flow-root;
+}
+
+/* 跳到第 N 行, by the pages. */
 .data-go-to {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 0 0 12px;
+  margin: 0 auto 0 6px;
+  color: var(--text-secondary);
   font-size: 13px;
 }
 
 .data-go-to input {
-  width: 88px;
+  width: 64px;
   min-height: 30px;
   padding: 0 10px;
   border: 1px solid var(--border-strong);
@@ -2346,21 +2381,21 @@ button.sidebar-type::after {
   color: var(--text-secondary);
 }
 
-/* v4.0.0 ④: undo, redo and the changes at the right of the go-to line; the list under it. */
-.data-go-to {
-  position: relative;
-}
-
+/* v4.0.0 ④: undo, redo and the changes at the right; the list under them. */
 .data-edit-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin-left: auto;
 }
 
-.data-edit-bar button {
-  min-height: 30px;
+.data-toolbar button {
+  min-height: 34px;
   font-size: 13px;
+}
+
+.data-edit-word {
+  margin-left: 4px;
 }
 
 .data-edit-bar .hidden,
@@ -2492,9 +2527,137 @@ button.sidebar-type::after {
   display: none;
 }
 
+/* v4.2.0 ⑤ (spec 7): the table and 怎么操作 have one height, set by sizeDataTable(): 42 + 84 × k. The box's
+   hairline is in the head's 42 px, so the rows are at 42 + 42 × n under the box's top; a line of 怎么操作
+   is as high as two rows. */
+.data-table-area {
+  display: flex;
+  position: relative;
+  align-items: stretch;
+  gap: 14px;
+}
+
 .data-table-wrap {
-  max-height: 70vh;
+  flex: 1 1 0;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
   overflow: auto;
+}
+
+.data-table th {
+  height: 41px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.data-table tbody td {
+  height: 42px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.data-how-to {
+  display: flex;
+  box-sizing: border-box;
+  flex: 0 0 204px;
+  flex-direction: column;
+  width: 204px;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: #fff;
+  font-size: 13px;
+}
+
+.data-how-to.hidden {
+  display: none;
+}
+
+.data-how-to-head {
+  display: flex;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 41px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: #fafafb;
+}
+
+.data-how-to-head p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.data-how-to-head button {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.data-how-to-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.data-how-to-items > div {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  height: 84px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.data-how-to-items > div:last-child {
+  border-bottom: 0;
+}
+
+.data-how-to-items dt {
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.data-how-to-items dd {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 18px;
+}
+
+/* Narrower, it is the same block over the table's right end; on a phone a sheet from the bottom. */
+@media (max-width: 1279px) {
+  .data-how-to {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 15;
+  }
+}
+
+.data-how-to.is-sheet {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 110;
+  width: 100%;
+  max-height: 80vh;
+  border-width: 1px 0 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+.data-how-to.is-sheet .data-how-to-items > div {
+  height: 64px;
 }
 
 .data-table td {
@@ -4756,6 +4919,59 @@ select:focus-visible,
     width: 44px;
   }
 
+  /* v4.2.0 ⑤ (spec 7.8): the table's name and 统一写法… on one line; 怎么操作, ↶ and ↷ on the next. */
+  .data-toolbar h2 {
+    margin-right: auto;
+  }
+
+  .data-edit-bar {
+    display: contents;
+  }
+
+  #dataStandardize {
+    order: 1;
+  }
+
+  #dataChanges {
+    order: 0;
+  }
+
+  .data-toolbar::after {
+    flex-basis: 100%;
+    order: 2;
+    height: 0;
+    margin-top: -8px;
+    content: "";
+  }
+
+  #dataHowToOpen {
+    order: 3;
+  }
+
+  #dataUndo {
+    order: 4;
+    margin-left: auto;
+  }
+
+  #dataRedo {
+    order: 5;
+  }
+
+  .data-toolbar button,
+  .data-go-to button {
+    min-height: 44px;
+  }
+
+  #dataUndo,
+  #dataRedo {
+    width: 44px;
+    padding: 0;
+  }
+
+  .data-edit-word {
+    display: none;
+  }
+
   /* Below 640 px no table box limits its height; it only scrolls sideways (二·9). */
   .table-wrap.compact {
     max-height: none;
@@ -4954,6 +5170,9 @@ select:focus-visible,
 
   /* v4.1.0 ① (spec 5): the buttons of the data area, the cards and the quality page are not printed;
      the row numbers (buttons too) are. */
+  .data-toolbar button,
+  .data-change-list,
+  .data-how-to,
   .data-go-to,
   .data-recheck,
   .data-jump,
@@ -5013,8 +5232,12 @@ select:focus-visible,
   }
 
   /* v3.5.0: the 数据 table scrolls in its own box on screen; the printout has the whole page of rows. */
+  .data-table-area {
+    display: block;
+    height: auto !important;
+  }
+
   .data-table-wrap {
-    max-height: none;
     overflow: visible;
   }
 

@@ -80,8 +80,8 @@ const I18N_EN = Object.freeze({
   "brand.label": "Unmess home",
   "nav.label": "Analysis modules",
   "nav.overview": "Checkup",
-  "nav.data": "Data",
   "nav.quality": "Quality",
+  "nav.data": "Table",
   "nav.statistics": "Stats",
   "changeFile": "Change file",
   "sidebar.title": "File and columns",
@@ -166,7 +166,10 @@ const I18N_EN = Object.freeze({
   "checkup.undo": "Undo",
   "quality.countNote": "Most counts here are cells; “Need attention” in Checkup counts rows, each row once.",
   // v3.5.0: the 数据 module (it took the place of the first screen's data preview).
-  "data.title": "Data",
+  "data.title": "Table",
+  "data.table": "Table; press Esc, then Tab to leave it",
+  "data.howTo": "How to",
+  "data.howToClose": "Hide",
   "data.tableWrap": "Data table, scrolls both ways",
   "data.goTo": "Go",
   "data.jump": "One place at a time",
@@ -185,8 +188,8 @@ const I18N_EN = Object.freeze({
   "data.recheck": "Check again",
   // v4.0.0 ④: the bar of undo, redo and the changes, and the list of the changes.
   "data.editBar": "Changes",
-  "data.undo": "↶ Undo",
-  "data.redo": "↷ Redo",
+  "data.undo": "Undo",
+  "data.redo": "Redo",
   "data.changeList": "Change list",
   "data.changeNote": "Only on this page; refreshing or opening another file loses these changes.",
   "data.changeExport": "Export the change list",
@@ -197,8 +200,8 @@ const I18N_EN = Object.freeze({
   "quality.title": "Blanks, duplicates and other issues",
   "quality.aside": "Always based on the imported data",
   "quality.asideExcluded": "Based on the rows in analysis",
-  "quality.asideEdited": "Based on the table as changed in Data",
-  "quality.asideEditedExcluded": "Based on the table as changed in Data, rows in analysis only",
+  "quality.asideEdited": "Based on the table as changed in Table",
+  "quality.asideEditedExcluded": "Based on the table as changed in Table, rows in analysis only",
   "quality.totals": "Possible total or subtotal rows",
   "quality.totalsNote": "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.",
   "quality.formulaNote": "The formulas in these cells returned an error; they are treated as blank (and counted as blanks). Rows that are all errors are not imported and are not listed here.",
@@ -223,7 +226,7 @@ const I18N_EN = Object.freeze({
   "quality.constant": "Single-value columns",
   "quality.lookAlike": "Same value, written differently",
   "quality.placeholders": "Values that may mean blank",
-  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10 and the duplicate ID check. The original data, the values shown in Data and the exported CSV do not change.",
+  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10 and the duplicate ID check. The original data, the values shown in Table and the exported CSV do not change.",
   "quality.idDuplicates": "Duplicate IDs",
   "statistics.title": "Statistics",
   "statistics.scope": "Worked out from the table as it is now: ",
@@ -544,21 +547,43 @@ function formatCleanedXlsxProblem({ line, field, kind }) {
 }
 
 // v3.5.0: the 数据 module's page line: every row of the file (the rows left out are shown too).
-function formatDataPageInfo(page, pageCount, rowCount) {
+function formatDataPageInfo(page, pageCount, rowCount, deletedCount = 0, excludedCount = 0) {
   return L(
-    `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行`,
-    `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}`
+    `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行${formatDataRowsApart(deletedCount, excludedCount)}`,
+    `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}${formatDataRowsApart(deletedCount, excludedCount)}`
   );
 }
 
-// v3.5.0 (口径 B1): the sentence above the 数据 table; the rows left out are named when there are some.
-// v4.0.0 ⑤ (spec 5.1): a cell can be changed; the deleted rows (when there are some) stay in place and
-// are not exported. excludedCount: the rows left out and not deleted.
-function formatDataAreaNote(rowCount, excludedCount, deletedCount = 0) {
-  return L(
-    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改；点行号可以删除这一行，点列名可以查找替换、去掉这一列。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
-    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; click a row number to delete the row, or a column name to find and replace in the column or remove it.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
-  );
+// v4.2.0 ⑤: the rows that stay in their place and are not exported, or not counted.
+function formatDataRowsApart(deletedCount, excludedCount) {
+  return [
+    deletedCount ? L(`，删掉了 ${formatInteger(deletedCount)} 行`, `, ${formatInteger(deletedCount)} deleted`) : "",
+    excludedCount ? L(`，不计入分析 ${formatInteger(excludedCount)} 行`, `, ${formatInteger(excludedCount)} excluded from analysis`) : ""
+  ].join("");
+}
+
+// v4.2.0 ⑤ (spec 7): 怎么操作, what to press and what it does. Ctrl is ⌘ on a Mac; a touch screen has
+// four of them, in its own words.
+function listDataHowTo({ touch = false, mac = false } = {}) {
+  const key = mac ? "⌘" : "Ctrl";
+  if (touch) {
+    return [
+      [L("点一下再打字", "Tap, then type"), L("换掉这一格", "Replaces the cell")],
+      [L("点行号", "Tap a row number"), L("删除这一行", "Delete the row")],
+      [L("点列名", "Tap a column name"), L("查找替换、改类型、去掉", "Replace, change type, remove")],
+      ["↶ ↷", L("撤销 / 重做", "Undo / redo")]
+    ];
+  }
+  return [
+    [L("直接打字", "Just type"), L("换掉这一格", "Replaces the cell")],
+    [L("双击，或按 Enter", "Double-click or Enter"), L("在原来的字上改", "Edits what is there")],
+    [L("打完按 Enter / Tab", "Then Enter / Tab"), L("往下 / 往右", "Goes down / right")],
+    ["Delete", L("清空这一格", "Clears the cell")],
+    [`${key} + V`, L("从 Excel 粘贴，可以多格", "Paste from Excel, many cells at once")],
+    [`${key} + Z / Y`, L("撤销 / 重做", "Undo / redo")],
+    [L("点行号", "Click a row number"), L("删除；按住 Shift 选多行", "Delete; hold Shift for several")],
+    [L("点列名", "Click a column name"), L("查找替换、改类型、去掉", "Replace, change type, remove")]
+  ];
 }
 
 // v3.5.0 (口径 B6): the words before and after the row box, and the row that is not in the table.
@@ -570,7 +595,7 @@ function formatDataRowNotFound(line) {
 
 // v3.5.0 commit 4: a file row as a button that goes to it in the 数据 module.
 function formatDataRowButton(line) {
-  return L(`在数据里看第 ${line} 行`, `Show row ${line} in the data`);
+  return L(`在数据表里看第 ${line} 行`, `Show row ${line} in the table`);
 }
 
 function formatDataRowNumberNeeded() {
@@ -1291,13 +1316,13 @@ function formatTableChangeParts({ cells, rows, columns }, separator) {
   ].filter(Boolean).join(separator);
 }
 
-// 已处理's first line: "在“数据”里改了 2 处 · 改了 1 格，删了 1 行"; with a step of several places (changes.steps)
-// "在“数据”里用 3 步改了 312 处 · …".
+// 已处理's first line: "在“数据表”里改了 2 处 · 改了 1 格，删了 1 行"; with a step of several places (changes.steps)
+// "在“数据表”里用 3 步改了 312 处 · …".
 function formatCheckupTableChanges(changes) {
   const steps = changes.steps || 0;
   return L(
-    `在“数据”里${steps ? `用 ${formatInteger(steps)} 步` : ""}改了 ${formatInteger(changes.count)} 处 · ${formatTableChangeParts(changes, "，")}`,
-    `${enCount(changes.count, "change", "changes")} in Data${steps ? `, in ${enCount(steps, "step", "steps")}` : ""} · ${formatTableChangeParts(changes, ", ")}`
+    `在“数据表”里${steps ? `用 ${formatInteger(steps)} 步` : ""}改了 ${formatInteger(changes.count)} 处 · ${formatTableChangeParts(changes, "，")}`,
+    `${enCount(changes.count, "change", "changes")} in Table${steps ? `, in ${enCount(steps, "step", "steps")}` : ""} · ${formatTableChangeParts(changes, ", ")}`
   );
 }
 const CHECKUP_SEE_CHANGES = Lp("查看改动", "See the changes");
@@ -1322,7 +1347,7 @@ const IMPORT_STATUS_AGAIN = Lp("读文件时：", "When the file was read: ");
 // ⑩ (spec 5.5): the dialog before another file replaces changes not exported. count: the changes in
 // the 数据 module (more than 0: the dialog is only asked with one).
 function formatLeaveWarning(count) {
-  return L(`改动还没导出：在“数据”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Data will be lost when another file is opened.`);
+  return L(`改动还没导出：在“数据表”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Table will be lost when another file is opened.`);
 }
 const LEAVE_EXPORT_FAILED = Lp("没有导出，改动还在。可以选“不要了，继续”或“取消”。", "Nothing was exported; the changes are still here. Choose “Discard and continue” or “Cancel”.");
 const LEAVE_DIALOG_FIRST = Lp("先处理上面的对话框", "First answer the dialog above.");

@@ -30,6 +30,7 @@ function resetEditState() {
   state.excludedAgain = null;
   state.dataCell = null;
   state.dataCellEdit = null;
+  state.dataCellLast = null;
   // v4.1.0 ⑦: the text of the cell copied last, and an IME composing on the selected cell.
   state.dataCellCopied = null;
   state.dataCellComposing = false;
@@ -42,6 +43,7 @@ function resetEditState() {
   // v4.1.0 ⑤: the rows chosen by their numbers.
   state.dataRowPick = null;
   state.dataColumnMenu = null;
+  state.dataColumnMenuCell = null;
   state.dataColumnMenuTaken = false;
   state.displayRowsCache = new WeakMap();
 }

@@ -1,7 +1,7 @@
 // 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
 // The modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection"];
+const MODULE_IDS = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];
 
 ensureDomElementsPresent();
 
@@ -189,6 +189,14 @@ dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));
 // v4.0.0 ③: a cell selected by a press (before the editor's blur), changed by a double click, by typing
 // or an IME's composition on its input (R27), by Enter / F2; Delete / Backspace clears it.
 dom.dataTable.addEventListener("mousedown", handleDataTablePointerDown);
+// v4.2.0 ⑤: Enter on the table's box; 怎么操作; the table as high as the window has room for.
+dom.dataTableWrap.addEventListener("keydown", handleDataTableWrapKeydown);
+dom.dataHowToOpen.addEventListener("click", () => toggleDataHowTo(!isDataHowToOpen()));
+dom.dataHowToClose.addEventListener("click", () => toggleDataHowTo(false));
+dom.dataHowToBackdrop.addEventListener("click", () => toggleDataHowTo(false));
+dom.dataHowTo.addEventListener("keydown", handleDataHowToKeydown);
+window.addEventListener("resize", handleDataHowToResize);
+if (typeof ResizeObserver === "function") new ResizeObserver(sizeDataTable).observe(dom.dataBars);
 
 dom.dataTable.addEventListener("dblclick", handleDataTableDoubleClick);
 
@@ -392,6 +400,7 @@ function showModule(sectionId, { quiet = false, hash = true } = {}) {
     else link.removeAttribute("aria-current");
   });
   if (quiet) return;
+  if (sectionId === "dataSection") sizeDataTable();
   // A narrow navigation scrolls sideways; bring the current link into view.
   document.querySelector?.(`#moduleNav a[href="#${sectionId}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   if (hash) window.history.replaceState(null, "", `#${sectionId}`);

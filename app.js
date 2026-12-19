@@ -48,6 +48,13 @@ const state = {
   // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
   dataCell: null,
   dataCellEdit: null,
+  // v4.2.0 ⑤: the cell selected before the focus left the cells; the cell the column menu was opened from.
+  dataCellLast: null,
+  dataColumnMenuCell: null,
+  // 怎么操作: null as the window is wide, or what the user chose (until another file); on a phone the open
+  // sheet { inerted }.
+  dataHowTo: null,
+  dataHowToSheet: null,
   dataEditNotice: null,
   dataJumpStepTaken: false,
   // v4.1.0 ③: the open 一起改 panel, or null (see openDataBatch()).
@@ -265,7 +272,16 @@ const dom = {
   checkupToastUndo: document.getElementById("checkupToastUndo"),
   checkupHandledSection: document.getElementById("checkupHandledSection"),
   checkupHandled: document.getElementById("checkupHandled"),
-  dataAreaNote: document.getElementById("dataAreaNote"),
+  // v4.2.0 ⑤: what is over the table, its one-off sentences, the table with 怎么操作 beside it, the pager.
+  dataBars: document.getElementById("dataBars"),
+  dataMessages: document.getElementById("dataMessages"),
+  dataTableArea: document.getElementById("dataTableArea"),
+  dataPager: document.getElementById("dataPager"),
+  dataHowTo: document.getElementById("dataHowTo"),
+  dataHowToOpen: document.getElementById("dataHowToOpen"),
+  dataHowToClose: document.getElementById("dataHowToClose"),
+  dataHowToItems: document.getElementById("dataHowToItems"),
+  dataHowToBackdrop: document.getElementById("dataHowToBackdrop"),
   dataGoToBefore: document.getElementById("dataGoToBefore"),
   dataGoToRow: document.getElementById("dataGoToRow"),
   dataGoToAfter: document.getElementById("dataGoToAfter"),
@@ -716,6 +732,7 @@ function rerenderForLanguage() {
   renderAnalysisScope();
   // v4.1.0 ③: an open 一起改 panel in the new language (its ticks and boxes kept in state).
   renderDataBatch();
+  renderDataHowTo();
   renderDataArea();
   renderSidebar();
   renderQuality();
@@ -2179,9 +2196,8 @@ function renderDataArea() {
   for (let index = 0; index < rows.length; index += 1) {
     if (table.isDeleted(index)) deletedCount += 1;
   }
-  dom.dataAreaNote.textContent = formatDataAreaNote(rows.length, excludedCount, deletedCount);
   [dom.dataGoToBefore.textContent, dom.dataGoToAfter.textContent] = Lpick(DATA_GO_TO_WORDS);
-  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length);
+  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length, deletedCount, excludedCount);
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
@@ -2383,6 +2399,63 @@ function selectDataCell(row, col, { focus = true } = {}) {
   cell.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
 }
 
+// v4.2.0 ⑤ (spec 7.5): the cell Tab (1) or Shift+Tab (-1) goes to: the next one in the row, then in the next
+// row; null past the table's last cell and before its first.
+function nextDataCell(at, step) {
+  const columns = state.fields.length;
+  const to = at.row * columns + at.col + step;
+  return to < 0 || to >= getDataAreaRows().length * columns ? null : { row: Math.floor(to / columns), col: to % columns };
+}
+
+// Tab on the table's last cell, Shift+Tab on its first: the key is the browser's, so the focus goes to what
+// is after or before the table. Going back, the table's box (a tab stop before its cells) is passed over.
+function leaveDataTable(step) {
+  if (step > 0) return;
+  dom.dataTableWrap.tabIndex = -1;
+  setTimeout(() => { dom.dataTableWrap.tabIndex = 0; }, 0);
+}
+
+// No cell selected any more; Enter on the box selects it again.
+function dropDataCell() {
+  state.dataCellLast = state.dataCell || state.dataCellLast;
+  state.dataCell = null;
+  paintDataCellSelection();
+}
+
+// Esc on the selected cell (spec 7.6): an open question or menu first, else the cell is left and the table's
+// box takes the focus: the next Tab goes on after the table, Shift+Tab before it.
+function leaveDataCell() {
+  if (state.dataEditNotice && state.dataEditNotice.ask) {
+    answerDataPaste(false);
+  } else if (state.dataColumnMenu !== null) {
+    closeDataColumnMenu({ focus: false });
+  } else if (state.dataRowMenu !== null || state.dataRowPick) {
+    closeDataRowMenu({ focus: false });
+  } else {
+    setDataEditMessage("");
+    dropDataCell();
+    dom.dataTableWrap.focus?.({ preventScroll: true });
+  }
+}
+
+// Enter on the table's box: the cell selected before, else the first one of the page.
+function handleDataTableWrapKeydown(event) {
+  if (event.target !== dom.dataTableWrap || event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  event.preventDefault();
+  const at = state.dataCellLast || { row: getRowPage(getDataAreaRows().length, state.dataPage).start, col: 0 };
+  selectDataCell(at.row, at.col);
+  return true;
+}
+
+// ← from the first column (spec 7.6): the row's number, on its page and in view, has the focus; no cell is selected.
+function focusDataLine(row) {
+  selectDataCell(row, 0, { focus: false });
+  const at = state.dataCell;
+  if (!at) return;
+  dropDataCell();
+  getDataLineCell(at.row)?.focus?.({ preventScroll: true });
+}
+
 // Why a cell cannot be changed now, as a function of the language, or null: the column was removed.
 function getDataCellRefusal(field) {
   if (state.droppedFields.has(field)) return () => formatDataCellDropped(field);
@@ -2449,7 +2522,8 @@ function commitDataCellEdit(how = "blur") {
   renderDataArea();
   if (how === "blur") return step;
   if (how === "tab" || how === "shifttab") {
-    selectDataCell(edit.row, edit.col + (how === "tab" ? 1 : -1));
+    const to = nextDataCell(edit, how === "tab" ? 1 : -1) || edit;
+    selectDataCell(to.row, to.col);
     return step;
   }
   moveAfterDataCellEdit(edit.row, edit.col);
@@ -2505,7 +2579,34 @@ function isComposingKey(event) {
 // Keys on the selected cell's input. Returns true when the key was taken.
 function handleDataCellInputKeydown(event) {
   const at = state.dataCell;
-  if (!at || state.dataCellEdit || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+  if (!at || state.dataCellEdit || isComposingKey(event) || event.ctrlKey || event.metaKey) return false;
+  // v4.2.0 ⑤: Alt+↓ opens the column's menu, as Excel does; closed, the focus is back on the cell.
+  if (event.altKey) {
+    if (event.key !== "ArrowDown") return false;
+    event.preventDefault();
+    return openDataColumnMenu(at.col, { cell: at });
+  }
+  if (event.key === "Tab") {
+    const step = event.shiftKey ? -1 : 1;
+    const to = nextDataCell(at, step);
+    if (!to) {
+      leaveDataTable(step);
+      return false;
+    }
+    event.preventDefault();
+    selectDataCell(to.row, to.col);
+    return true;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    leaveDataCell();
+    return true;
+  }
+  if (event.key === "ArrowLeft" && at.col === 0) {
+    event.preventDefault();
+    focusDataLine(at.row);
+    return true;
+  }
   const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
   if (move) {
     event.preventDefault();
@@ -2634,9 +2735,13 @@ function handleDataCellEditorKeydown(event) {
     return true;
   }
   if (event.key === "Tab") {
-    event.preventDefault();
+    // v4.2.0 ⑤: at the table's last (first) cell the change is done and the key is the browser's.
+    const step = event.shiftKey ? -1 : 1;
+    const inside = Boolean(nextDataCell(state.dataCellEdit, step));
+    if (inside) event.preventDefault();
     commitDataCellEdit(event.shiftKey ? "shifttab" : "tab");
-    return true;
+    if (!inside) leaveDataTable(step);
+    return inside;
   }
   if (event.key === "Escape") {
     event.preventDefault();
@@ -3214,6 +3319,10 @@ function closeDataBatch({ focus = false } = {}) {
   if (!focus) return;
   if (isDataTool(batch.kind)) {
     // v4.1.0 ⑥: back to the column's name, or to 统一写法….
+    if (batch.opener.field !== null && state.dataColumnMenuCell) {
+      focusDataColumnOpener(state.fields.indexOf(batch.opener.field));
+      return;
+    }
     const head = batch.opener.field === null ? dom.dataStandardize : getDataHeadCell(state.fields.indexOf(batch.opener.field));
     (head || dom.dataTableWrap).focus?.({ preventScroll: true });
     return;
@@ -3466,11 +3575,11 @@ function pressDataRow(index, { shiftKey = false, ctrlKey = false, metaKey = fals
 }
 
 // The row cells take the focus and say they open a menu (set on the cells drawn: the table's HTML stays
-// as it was).
+// as it was). v4.2.0 ⑤: by ← from a cell, not by Tab: the whole table is one tab stop.
 function markDataLineCells() {
   const picked = listPickedDataRows();
   dom.dataTable.querySelectorAll?.("tbody td.data-line").forEach((cell) => {
-    cell.tabIndex = 0;
+    cell.tabIndex = -1;
     cell.setAttribute("aria-haspopup", "menu");
     cell.setAttribute("aria-expanded", String(state.dataRowMenu !== null && getDataLineRow(cell) === state.dataRowMenu));
     // v4.1.0 ⑤: the rows chosen, unless it is the menu's own row alone.
@@ -3596,14 +3705,27 @@ function handleDataLineClick(event) {
 
 // Enter or Space on a row cell opens its menu. v4.1.0 ⑤: with Shift, the rows from the last one chosen to
 // this one; with Ctrl or ⌘, one more or one less: the focus stays on the row cell, to go on choosing with
-// Tab; Enter or Space on one of the rows chosen goes into the menu; Esc drops them.
+// ↑ ↓ (v4.2.0 ⑤); Enter or Space on one of the rows chosen goes into the menu; Esc drops them.
 function handleDataLineKeydown(event) {
   const cell = event.target.closest?.("td.data-line");
   if (!cell || isComposingKey(event) || event.altKey) return false;
-  if (event.key === "Escape") return handleDataRowMenuKeydown(event);
-  if (event.key !== "Enter" && event.key !== " ") return false;
+  if (event.key === "Escape") {
+    if (handleDataRowMenuKeydown(event)) return true;
+    event.preventDefault();
+    dom.dataTableWrap.focus?.({ preventScroll: true });
+    return true;
+  }
   const index = getDataLineRow(cell);
   if (index === null) return false;
+  // v4.2.0 ⑤: ↑ ↓ the row numbers, → back to the row's cells.
+  const to = { ArrowUp: -1, ArrowDown: 1, ArrowRight: 0 }[event.key];
+  if (to !== undefined && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    if (to) focusDataLine(index + to);
+    else selectDataCell(index, 0);
+    return true;
+  }
+  if (event.key !== "Enter" && event.key !== " ") return false;
   event.preventDefault();
   if (event.shiftKey || event.ctrlKey || event.metaKey) {
     pressDataRow(index, event, { focus: false });
@@ -3655,10 +3777,11 @@ function getDataHeadCell(column) {
   return cells ? cells[column + 1] || null : null;
 }
 
-// The column names take the focus and say they open a menu (set on the cells drawn).
+// The column names take the focus and say they open a menu (set on the cells drawn; v4.2.0 ⑤: no tab stop,
+// Alt+↓ on a cell opens its column's menu).
 function markDataHeadCells() {
   dom.dataTable.querySelectorAll?.(DATA_HEAD_SELECTOR).forEach((head) => {
-    head.tabIndex = 0;
+    head.tabIndex = -1;
     head.setAttribute("aria-haspopup", "menu");
     head.setAttribute("aria-expanded", String(state.dataColumnMenu !== null && getDataHeadColumn(head) === state.dataColumnMenu));
   });
@@ -3705,17 +3828,26 @@ function placeDataColumnMenu() {
   placeFieldTypeMenu();
 }
 
-// Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item.
-function openDataColumnMenu(column, { focus = true } = {}) {
+// Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item. cell: the
+// cell it was opened from by Alt+↓, where the focus goes back (v4.2.0 ⑤).
+function openDataColumnMenu(column, { focus = true, cell = null } = {}) {
   if (state.fields[column] === undefined || !getDataHeadCell(column)) return false;
   if (state.dataRowMenu !== null) closeDataRowMenu({ focus: false });
   state.dataColumnMenu = column;
+  state.dataColumnMenuCell = cell;
   renderDataColumnMenu();
   dom.dataColumnMenu.classList.remove("hidden");
   placeDataColumnMenu();
   markDataHeadCells();
   if (focus) listDataColumnMenuItems()[0].focus?.({ preventScroll: true });
   return true;
+}
+
+// Back to what the column menu was opened from: the cell, or the column name.
+function focusDataColumnOpener(column) {
+  const cell = state.dataColumnMenuCell;
+  if (cell && cell.col === column) selectDataCell(cell.row, cell.col);
+  else getDataHeadCell(column)?.focus?.({ preventScroll: true });
 }
 
 // Closes the menu; focus: the focus goes back to its column name.
@@ -3729,7 +3861,7 @@ function closeDataColumnMenu({ focus = true } = {}) {
   [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].forEach((item) => { item.textContent = ""; });
   dom.dataColumnMenuNote.textContent = "";
   markDataHeadCells();
-  if (focus && column !== null) getDataHeadCell(column)?.focus?.({ preventScroll: true });
+  if (focus && column !== null) focusDataColumnOpener(column);
 }
 
 // One step: the column removed, or restored. say: the line it clears (the 数据 module's, or the bar's).
@@ -3747,7 +3879,7 @@ function applyDataColumnMenu() {
   closeDataColumnMenu({ focus: false });
   const step = toggleDataColumn(state.fields[column]);
   renderDataArea();
-  getDataHeadCell(column)?.focus?.({ preventScroll: true });
+  focusDataColumnOpener(column);
   return step;
 }
 
@@ -4222,13 +4354,95 @@ function handleDataRecheckClick() {
   startRecheck(() => dom.dataTableWrap.focus({ preventScroll: true }));
 }
 
+// ---- v4.2.0 ⑤ (spec 7): the height of the table, and 怎么操作 beside it ----
+// The head is 42 px and a row too; a line of 怎么操作 is as high as two rows. The box is 42 + 84 × k high, k as
+// many as the window has room for over the pager (a phone's: without the pager), at least 3.
+const DATA_TABLE_HEAD = 42;
+const DATA_TABLE_STEP = 84;
+const DATA_TABLE_LEAST = 3;
+const DATA_TABLE_BELOW = 16;
+const DATA_HOW_TO_WIDE_QUERY = "(min-width: 1280px)";
+const TOUCH_QUERY = "(hover: none) and (pointer: coarse)";
+
+function isWindowMatching(query) {
+  return typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false;
+}
+
+function pickDataTableHeight(room) {
+  return DATA_TABLE_HEAD + DATA_TABLE_STEP * Math.max(DATA_TABLE_LEAST, Math.floor((room - DATA_TABLE_HEAD) / DATA_TABLE_STEP) || 0);
+}
+
+// The sentences over the table come and go: they move it, they do not change its height.
+function sizeDataTable() {
+  const area = dom.dataTableArea;
+  if (!area.getBoundingClientRect || !area.style) return;
+  const top = area.getBoundingClientRect().top + (window.scrollY || 0) - (dom.dataMessages.offsetHeight || 0);
+  const below = DATA_TABLE_BELOW + (isNarrowSheet() ? 0 : dom.dataPager.offsetHeight || 0);
+  const height = `${pickDataTableHeight(document.documentElement.clientHeight - top - below)}px`;
+  if (area.style.height !== height) area.style.height = height;
+}
+
+// Open by itself when the window is at least 1280 px wide, else a button of the toolbar; what the user opened
+// or closed stays so until another file. On a phone always closed, a sheet from the bottom when pressed.
+function isDataHowToOpen() {
+  if (isNarrowSheet()) return Boolean(state.dataHowToSheet);
+  return state.dataHowTo === null ? isWindowMatching(DATA_HOW_TO_WIDE_QUERY) : state.dataHowTo;
+}
+
+function renderDataHowTo() {
+  const sheet = isNarrowSheet();
+  const open = isDataHowToOpen();
+  const mac = /Mac|iPhone|iPad/.test(String(window.navigator?.platform || ""));
+  dom.dataHowTo.classList.toggle("hidden", !open);
+  dom.dataHowTo.classList.toggle("is-sheet", sheet);
+  dom.dataHowToBackdrop.hidden = !(open && sheet);
+  // Beside the table it has its own 收起.
+  dom.dataHowToOpen.classList.toggle("hidden", open && !sheet);
+  dom.dataHowToOpen.setAttribute("aria-expanded", String(open));
+  dom.dataHowToItems.innerHTML = listDataHowTo({ touch: isWindowMatching(TOUCH_QUERY), mac }).map(([press, does]) => `<div><dt>${escapeHtml(press)}</dt><dd>${escapeHtml(does)}</dd></div>`).join("");
+}
+
+// The toolbar's 怎么操作 and the panel's 收起; the focus goes to the other one.
+function toggleDataHowTo(open) {
+  if (isNarrowSheet()) {
+    if (!open) closeDataHowToSheet();
+    else if (!state.dataHowToSheet) state.dataHowToSheet = { inerted: makeOthersInert([dom.dataHowTo, dom.dataHowToBackdrop]) };
+  } else state.dataHowTo = open;
+  renderDataHowTo();
+  (open ? dom.dataHowToClose : dom.dataHowToOpen).focus?.({ preventScroll: true });
+}
+
+function closeDataHowToSheet() {
+  if (!state.dataHowToSheet) return;
+  state.dataHowToSheet.inerted.forEach((element) => { element.inert = false; });
+  state.dataHowToSheet = null;
+}
+
+// Esc closes it when it is over the table; beside it, Esc is not its own.
+function handleDataHowToKeydown(event) {
+  if (event.key !== "Escape" || isComposingKey(event) || (!state.dataHowToSheet && isWindowMatching(DATA_HOW_TO_WIDE_QUERY))) return false;
+  event.preventDefault();
+  toggleDataHowTo(false);
+  return true;
+}
+
+// The window's width changed: a sheet stays only on a phone.
+function handleDataHowToResize() {
+  if (!isNarrowSheet()) closeDataHowToSheet();
+  renderDataHowTo();
+  sizeDataTable();
+}
+
 // Empties the 数据 module (resetAnalysisState()).
 function clearDataArea() {
   state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
-  dom.dataAreaNote.textContent = "";
   dom.dataTable.innerHTML = "";
+  // v4.2.0 ⑤: 怎么操作 as the window is, until the user says otherwise.
+  closeDataHowToSheet();
+  state.dataHowTo = null;
+  renderDataHowTo();
   // v4.0.0 ③: the input and the editor go back to their holder, the line over the table and the
   // editor's line go (resetEditState() has cleared their states).
   paintDataCellSelection();
@@ -4349,6 +4563,10 @@ function getFieldTypeSquare(field, place = "sidebar") {
 }
 
 function focusFieldTypeOpener(field, place) {
+  if (place === "data" && state.dataColumnMenuCell) {
+    focusDataColumnOpener(state.fields.indexOf(field));
+    return true;
+  }
   const opener = place === "data" ? getDataHeadCell(state.fields.indexOf(field)) : getFieldTypeSquare(field, place);
   opener?.focus?.({ preventScroll: true });
   return Boolean(opener);
@@ -4439,12 +4657,15 @@ const NARROW_SHEET_QUERY = "(max-width: 699px)";
 const FIELD_TYPE_MENU_GAP = 8;
 
 function isNarrowSheet() {
-  return typeof window.matchMedia === "function" ? window.matchMedia(NARROW_SHEET_QUERY).matches : false;
+  return isWindowMatching(NARROW_SHEET_QUERY);
 }
 
-// Under a sheet everything else of the page is inert; returns what was made so.
+// Under a sheet everything else of the page is inert; returns what was made so. A sheet inside the page
+// (v4.2.0 ⑤) keeps what it is in.
 function makeOthersInert(kept) {
-  const others = Array.from(document.body.children || []).filter((element) => !kept.includes(element) && element.tagName !== "SCRIPT" && !element.inert);
+  const parents = [document.body];
+  for (let parent = kept[0].parentElement; parent && parent !== document.body; parent = parent.parentElement) parents.push(parent);
+  const others = parents.flatMap((parent) => Array.from(parent.children || [])).filter((element) => !kept.includes(element) && !parents.includes(element) && element.tagName !== "SCRIPT" && !element.inert);
   others.forEach((element) => { element.inert = true; });
   return others;
 }
@@ -6142,8 +6363,8 @@ function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, head
   const headerNote = notes.join(L("", " "));
   const message = warningCount
     ? L(
-      `CSV 已载入，但读取时有 ${formatInteger(warningCount)} 处疑问${affectedRows ? `，涉及 ${formatInteger(affectedRows)} 行` : ""}。请在“数据”里核对这几行和列数。${headerNote}`,
-      `The CSV is loaded, but there ${warningCount === 1 ? "is 1 reading issue" : `are ${formatInteger(warningCount)} reading issues`}${affectedRows ? ` in ${enCount(affectedRows, "row", "rows")}` : ""}. Check those rows and the number of columns in Data.${headerNote ? ` ${headerNote}` : ""}`
+      `CSV 已载入，但读取时有 ${formatInteger(warningCount)} 处疑问${affectedRows ? `，涉及 ${formatInteger(affectedRows)} 行` : ""}。请在“数据表”里核对这几行和列数。${headerNote}`,
+      `The CSV is loaded, but there ${warningCount === 1 ? "is 1 reading issue" : `are ${formatInteger(warningCount)} reading issues`}${affectedRows ? ` in ${enCount(affectedRows, "row", "rows")}` : ""}. Check those rows and the number of columns in Table.${headerNote ? ` ${headerNote}` : ""}`
     )
     : L(`${sourceDisplayName} 已成功载入，分析结果已生成。${headerNote}`, `${sourceDisplayName} is loaded and the analysis is ready.${headerNote ? ` ${headerNote}` : ""}`);
   return {
