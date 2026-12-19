@@ -215,15 +215,14 @@ assert.match(source, /const sampleName = L\("sample-orders\.csv", "sample-orders
 const resultSectionOrder = [
   "overviewSection",
   "qualitySection",
-  "statisticsSection",
-  "exportSection"
+  "statisticsSection"
 ].map((id) => htmlSource.indexOf(`id="${id}"`));
 assert.equal(resultSectionOrder.every((position, index) => position >= 0 && (!index || position > resultSectionOrder[index - 1])), true);
 // v3.0.0: no phone select; one navigation, a link for each module.
 assert.doesNotMatch(htmlSource, /id="mobileSectionNav"/);
-assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|quality|statistics|export)Section"/g) || []).length, 4);
+assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|data|quality|statistics)Section"/g) || []).length, 4);
 assert.match(htmlSource, /id="globalFilterSummary"/);
-assert.match(htmlSource, /href="#exportSection"/);
+assert.doesNotMatch(htmlSource, /exportSection/);
 assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);
 assert.match(htmlSource, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
 // v3.0.0 look2: the top bar shows the name only; the footer only the GitHub link.
@@ -734,7 +733,7 @@ evaluate("updateExportButtons()");
 assert.equal(elements.get("exportHtmlReport").disabled, true);
 // v3.2.0: one report. The fake getElementById answers any id, so only the page source can tell.
 assert.ok(!htmlSource.includes('id="exportMarkdownReport"'));
-assert.ok(htmlSource.includes('aria-labelledby="exportHtmlReport reportExportTitle" disabled>下载…</button>'));
+assert.ok(htmlSource.includes('aria-labelledby="exportHtmlReport reportExportTitle" disabled>下载</button>'));
 assert.equal(typeof context.buildMarkdownReport, "undefined");
 evaluate("state.analysisCompletedAt = new Date(2026, 6, 17, 14, 30, 5); state.rows = []");
 assert.equal(evaluate("canExportReport()"), false);

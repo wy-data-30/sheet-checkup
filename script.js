@@ -1,7 +1,7 @@
 // 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
 // The modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"];
+const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection"];
 
 ensureDomElementsPresent();
 
@@ -110,20 +110,18 @@ dom.sidebarFieldsToggle.addEventListener("click", toggleSidebarFields);
 dom.appSidebar.addEventListener("keydown", handleSidebarKeydown);
 if (typeof window.matchMedia === "function") window.matchMedia(SIDEBAR_WIDE_QUERY).addEventListener("change", syncSidebarToggle);
 
-// v4.1.0 ⑧: the export page: the cleaned table's format, 下载… of each file, the box under it.
+// v4.2.0 ④: the export panel under 导出.
+dom.exportOpen.addEventListener("click", toggleExportPanel);
+dom.exportPanelClose.addEventListener("click", () => closeExportPanel());
 dom.exportFormatCsv.addEventListener("change", () => setExportFormat("csv"));
 dom.exportFormatXlsx.addEventListener("change", () => setExportFormat("xlsx"));
-dom.exportCleaned.addEventListener("click", () => openExportConfirm("cleaned"));
-dom.exportEditChanges.addEventListener("click", () => openExportConfirm("changes"));
-dom.exportHtmlReport.addEventListener("click", () => openExportConfirm("report"));
-dom.exportConfirmDownload.addEventListener("click", confirmExport);
-dom.exportConfirmCancel.addEventListener("click", () => closeExportConfirm());
-dom.exportFiles.addEventListener("keydown", handleExportConfirmKeydown);
-dom.exportConfirm.addEventListener("focusout", handleExportConfirmFocusOut);
-window.addEventListener("pointerdown", handleExportConfirmOutside);
-window.addEventListener("resize", placeExportConfirm);
-// v3.4.0: the checkup's 导出体检报告 is the same HTML report, with the same gate (exportHtmlReport()).
-dom.checkupExportReport.addEventListener("click", () => exportHtmlReport());
+dom.exportCleaned.addEventListener("click", () => exportCleanedTable(state.exportFormat));
+dom.exportEditChanges.addEventListener("click", exportEditChanges);
+dom.exportHtmlReport.addEventListener("click", exportHtmlReport);
+[dom.exportOpen, dom.exportPanel].forEach((element) => element.addEventListener("keydown", handleExportPanelKeydown));
+window.addEventListener("pointerdown", handleExportPanelOutside);
+window.addEventListener("pointerup", returnExportFocus);
+window.addEventListener("resize", handleExportPanelResize);
 // v3.4.0 commit 6: the toast's 撤销 and 已处理's.
 dom.checkupToastUndo.addEventListener("click", undoCheckupToast);
 dom.checkupHandled.addEventListener("click", handleCheckupHandledClick);
@@ -263,8 +261,7 @@ dom.dataSection.addEventListener("keydown", handleDataSectionKeydown);
 dom.dataChanges.addEventListener("click", () => toggleDataChangeList());
 
 dom.dataChangeList.addEventListener("click", handleDataChangeListClick);
-dom.dataExportCleaned.addEventListener("click", openCleanedExport);
-dom.dataChangeExport.addEventListener("click", () => exportEditChanges());
+dom.dataChangeExport.addEventListener("click", exportEditChanges);
 
 dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
 
@@ -414,7 +411,7 @@ function setupResultNavigation() {
 }
 
 function setupWorkspaceNavigation() {
-  // 换一个文件: the top bar's, and the copy in the phone sidebar.
+  // 换一个文件, in the sidebar.
   document.querySelectorAll(".nav-new-analysis").forEach((link) => {
     link.addEventListener("click", (event) => {
       event.preventDefault();
@@ -431,6 +428,7 @@ function showUploadPage() {
   const canReturn = state.rows.length > 0 && Boolean(state.importStatus) && !state.pendingExcel
     && !document.body.classList.contains("is-loading");
   state.returnModule = document.body.dataset.module || MODULE_IDS[0];
+  closeExportPanel({ focus: false });
   if (!isSidebarWide()) document.body.classList.remove("sidebar-open");
   syncSidebarToggle();
   document.body.classList.remove("has-results");

@@ -83,7 +83,6 @@ const I18N_EN = Object.freeze({
   "nav.data": "Data",
   "nav.quality": "Quality",
   "nav.statistics": "Stats",
-  "nav.export": "Export",
   "changeFile": "Change file",
   "sidebar.title": "File and columns",
   "sidebar.close": "Close file and columns",
@@ -157,7 +156,6 @@ const I18N_EN = Object.freeze({
   "scope.label": "In analysis: ",
   "scope.none": "No data loaded yet",
   "overview.title": "Checkup",
-  "checkup.export": "Export checkup report",
   "checkup.bar": "Rows that need attention, by kind",
   "checkup.needs": "Need attention",
   "checkup.rowNumbers": "Row numbers match the file, usually Excel too",
@@ -192,7 +190,6 @@ const I18N_EN = Object.freeze({
   "data.changeList": "Change list",
   "data.changeNote": "Only on this page; refreshing or opening another file loses these changes.",
   "data.changeExport": "Export the change list",
-  "data.exportCleaned": "Export cleaned table",
   "pager.first": "First",
   "pager.prev": "Previous",
   "pager.next": "Next",
@@ -232,18 +229,15 @@ const I18N_EN = Object.freeze({
   "statistics.scope": "Worked out from the table as it is now: ",
   "statistics.types": "Show one kind of column",
   "sidebar.search": "Find a column",
-  "export.title": "Save the data and the report",
-  "export.note": "The files are created in this browser and nothing is uploaded; the original file is not changed.",
+  "export.open": "Export",
+  "export.close": "Close",
   "export.cleaned": "Cleaned table",
   "export.format": "File format",
   "export.changes": "Change list",
-  "export.changesNote": "One line for each change: file row, column, original, changed to, how. CSV; Excel opens it directly.",
   "export.report": "Checkup report",
-  "export.reportNote": "What was found, what was changed and what is left. It opens in the browser and can be printed to PDF.",
-  "export.download": "Download…",
-  "export.confirm": "Download this file?",
-  "export.confirmCancel": "Cancel",
-  "export.confirmDownload": "Download",
+  "export.reportNote": "What was found, what was changed and what is left",
+  "export.download": "Download",
+  "export.note": "The files are created in this browser and nothing is uploaded; the original file is not changed.",
   "footer.github": "GitHub repository"
 });
 
@@ -513,59 +507,32 @@ function formatAnalysisScope(includedCount, excludedCount, deletedCount = 0) {
   return L(`全部 ${formatInteger(includedCount)} 行`, includedCount === 1 ? "1 row" : `All ${formatInteger(includedCount)} rows`);
 }
 
-// v4.0.0 ⑧ (spec 6.1): what the cleaned table holds. “数据”里改过的表：改了 1 格，不含删掉的 1 行和不计入分析
-// 的 12 行。全空的 2 行没有写出。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。
-function formatCleanedExportNote({ cells, dropped, deleted, excluded, blank }) {
-  const done = [
-    cells ? L(`改了 ${formatInteger(cells)} 格`, `${enCount(cells, "cell", "cells")} changed`) : "",
-    dropped ? L(`去掉了 ${formatInteger(dropped)} 列`, `${enCount(dropped, "column", "columns")} removed`) : ""
-  ].filter(Boolean);
-  const left = [
-    deleted ? L(`删掉的 ${formatInteger(deleted)} 行`, `the ${enCount(deleted, "row", "rows")} deleted`) : "",
-    excluded ? L(`不计入分析的 ${formatInteger(excluded)} 行`, `the ${enCount(excluded, "row", "rows")} excluded from analysis`) : ""
-  ].filter(Boolean);
-  const without = left.length ? L(`不含${left.join("和")}`, `without ${left.join(" and ")}`) : "";
-  const parts = [...done, without].filter(Boolean);
-  const head = cells || dropped || deleted
-    ? L(`“数据”里改过的表：${parts.join("，")}。`, `The table as changed in “Data”: ${parts.join(", ")}.`)
-    : L(`“数据”里的表，还没有改过${without ? `，${without}` : ""}。`, `The table in “Data”, not changed yet${without ? `, ${without}` : ""}.`);
+// v4.2.0 ④: the export panel. What the cleaned table's file holds: “41 行 × 9 列，删掉了 1 行”; null: no
+// column is left to write. blank: the rows with every cell blank, which are not written.
+const EXPORT_NO_COLUMN = Lp("每一列都去掉了，没有可以导出的列。", "Every column was removed; there is no column to export.");
+
+function formatCleanedExportSize(size) {
+  if (!size) return Lpick(EXPORT_NO_COLUMN);
+  const { count, columns, deleted, excluded, blank } = size;
   return [
-    head,
-    blank ? L(`全空的 ${formatInteger(blank)} 行没有写出。`, `${enCount(blank, "row", "rows")} with every cell blank ${blank === 1 ? "is" : "are"} not written.`) : "",
-    L("只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "Only the data: the colors, formulas and column widths of the original Excel file are not carried over.")
-  ].filter(Boolean).join(L("", " "));
+    L(`${formatInteger(count)} 行 × ${formatInteger(columns)} 列`, `${enCount(count, "row", "rows")} × ${enCount(columns, "column", "columns")}`),
+    deleted ? L(`删掉了 ${formatInteger(deleted)} 行`, `${enCount(deleted, "row", "rows")} deleted`) : "",
+    excluded ? L(`不计入分析 ${formatInteger(excluded)} 行`, `${enCount(excluded, "row", "rows")} excluded from analysis`) : "",
+    blank ? L(`全空的 ${formatInteger(blank)} 行没有写出`, `${enCount(blank, "row", "rows")} with every cell blank not written`) : ""
+  ].filter(Boolean).join(L("，", ", "));
 }
 
-// v4.1.0 ⑧ (spec 1.4): “297 行 × 7 列”; on the page the first number is in its own <strong>.
-function formatExportTableAfter(rows, columns) {
-  return L(` 行 × ${formatInteger(columns)} 列`, ` ${rows === 1 ? "row" : "rows"} × ${enCount(columns, "column", "columns")}`);
-}
-
-// “ 条” / “ lines” after the change list's number.
-function formatExportLinesAfter(count) {
-  return L(" 条", count === 1 ? " line" : " lines");
-}
-
-// What the cleaned table's file does to some texts, by its format.
-function formatCleanedFormatNote(format) {
-  return format === "csv"
-    ? L("以 = + - @ 开头的文字前面会加一个 '，防止 Excel 当公式算。", "Text starting with = + - @ gets a ' in front, so Excel does not calculate it.")
-    : L("格子里的换行统一成换行符 \\n。", "Line breaks in cells are written as \\n.");
-}
-
-// The box under 下载…: the file's format and size.
-function formatExportConfirmNote({ kind, format, rows, columns, lines }) {
-  if (kind === "report") return L("网页文件（HTML），在浏览器里打开", "Web page (HTML), opens in the browser");
-  if (kind === "changes") return L(`CSV · ${formatInteger(lines)} 行`, `CSV · ${enCount(lines, "line", "lines")}`);
-  const size = `${formatInteger(rows)}${formatExportTableAfter(rows, columns)}`;
-  return format === "csv" ? `CSV · ${size}` : L(`Excel 工作簿 · ${size} · 一张工作表`, `Excel workbook · ${size} · one worksheet`);
+function formatChangesExportSize(count) {
+  if (!count) return L("还没有改动", "No changes yet");
+  return L(`${formatInteger(count)} 处改动，每处一行`, count === 1 ? "1 change, one line" : `${enCount(count, "change", "changes")}, one line each`);
 }
 
 const EXPORT_MANY_LINES = Lp("行数很多，Excel 打开会比较慢。", "There are many lines; Excel may open the file slowly.");
 const EXPORT_LARGE_XLSX = Lp("这张表很大，生成 Excel 要多等一会儿，建议改选 CSV。", "This table is large: creating the Excel file takes longer, and CSV is the better choice.");
+const EXPORT_STARTED = Lp("已开始下载", "The download has started.");
 
-function formatCleanedExported(count, fileName) {
-  return L(`已导出整理好的表 ${formatInteger(count)} 行：${fileName}`, `Exported the cleaned table, ${enCount(count, "row", "rows")}: ${fileName}`);
+function formatExportFailed(error) {
+  return L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`);
 }
 
 // R29: a cell Excel cannot hold; the Excel file is not written.
@@ -1357,7 +1324,6 @@ const IMPORT_STATUS_AGAIN = Lp("读文件时：", "When the file was read: ");
 function formatLeaveWarning(count) {
   return L(`改动还没导出：在“数据”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Data will be lost when another file is opened.`);
 }
-const LEAVE_EXPORT_STARTED = Lp("已开始下载", "The download has started.");
 const LEAVE_EXPORT_FAILED = Lp("没有导出，改动还在。可以选“不要了，继续”或“取消”。", "Nothing was exported; the changes are still here. Choose “Discard and continue” or “Cancel”.");
 const LEAVE_DIALOG_FIRST = Lp("先处理上面的对话框", "First answer the dialog above.");
 

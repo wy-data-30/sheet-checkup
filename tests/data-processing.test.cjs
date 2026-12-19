@@ -1908,7 +1908,7 @@ const V410_PROFILE_READS = {
   ],
   "edits.js": ["initEditState", "recheckEditedTable"],
   // The date columns; whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).
-  "report.js": ["buildReportDateColumns", "canExportReport", "exportCleanedTable", "exportConfirmKey"],
+  "report.js": ["buildReportDateColumns", "canExportReport", "exportCleanedTable"],
   "format.js": [],
   "script.js": []
 };

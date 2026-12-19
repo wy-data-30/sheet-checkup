@@ -682,7 +682,7 @@ test("CSV exports preserve fields, Chinese text, BOM and original rows", async (
   assert.deepEqual(Array.from(bytes.slice(0, 3)), [0xef, 0xbb, 0xbf]);
 
   evaluate("updateExportButtons()");
-  assert.equal(elements.get("cleanedExportCount").textContent, "3");
+  assert.equal(elements.get("cleanedExportCount").textContent, "3 行 × 2 列");
 
   assert.equal(
     csvOf("[]"),
@@ -5531,14 +5531,11 @@ test("v2.10.0 the panel follows the check: everything that drops it hides and em
   hidden("reset");
 });
 
-test("v2.10.0 the page: 统一写法… on the 数据 module's first line, bound once; the export page's option, its check and its files are gone (v4.1.0 ⑥)", () => {
+test("v2.10.0 the page: 统一写法… on the 数据 module's first line, bound once; the old export of it, its check and its files are gone (v4.1.0 ⑥)", () => {
   const html = indexHtmlSource();
-  const options = html.slice(html.indexOf('<div class="data-export-options">'), html.indexOf('<p id="dataExportStatus"'));
-  // v4.1.0 ⑧: the cleaned table, the change list, the report.
-  assert.equal((options.match(/<div class="data-export-option">/g) || []).length, 3);
   const everything = [html, ...["app.js", "report.js", "format.js", "script.js", "rules.js", "parsing.js", "importer.js", "edits.js", "style.css"].map((file) => repoFile(file))].join("\n");
   assert.doesNotMatch(everything, /写法统一的表|写法统一改动清单|检查会改哪些格|standardizedExport|StandardizedExport|StandardizedChanges|standardized-changes|standardized table/);
-  assert.match(html, /<button id="dataStandardize" class="secondary-button" type="button">统一写法…<\/button><button id="dataExportCleaned"/);
+  assert.match(html, /<button id="dataStandardize" class="secondary-button" type="button">统一写法…<\/button><\/span>/);
   const script = repoFile("script.js");
   assert.equal((script.match(/dom\.dataStandardize\.addEventListener\("click", openDataStandardize\)/g) || []).length, 1);
 });
@@ -6008,7 +6005,7 @@ test("v3.0.1 guard: the sample's report text is pinned, as imported and with row
 });
 
 // v3.0.0 commit 1: one module at a time.
-const MODULE_SECTION_IDS = ["overviewSection", "qualitySection", "statisticsSection", "exportSection"];
+const MODULE_SECTION_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection"];
 
 // The fake page has no navigation links, history or scrolling, and its focus() does nothing:
 // this gives showModule() all three and records what it did.
@@ -6101,7 +6098,7 @@ test("v3.0.0 modules: showModule shows one module, marks one link, writes the ha
 test("v3.0.0 modules: an import shows the overview, scrolls up and focuses its title; a reset goes back quietly", () => {
   const scope = createScriptContext();
   const record = withModuleNavigation(scope);
-  scope.evaluate('showModule("exportSection")');
+  scope.evaluate('showModule("qualitySection")');
   record.clear();
   commitGuardRows(scope, ["城市", "金额"], Array.from({ length: 12 }, (_, index) => ({ 城市: index % 2 ? "上海" : "北京", 金额: String(index) })), "cities.csv");
   assert.deepEqual(record.shown(), ["overviewSection"]);
@@ -6132,16 +6129,17 @@ test("v3.0.0 modules: field configuration and placeholder confirmations stay in 
 });
 
 // v3.0.0 commit 2: top bar and sidebar.
-test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 换一个文件; no section labels", () => {
+test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 导出 (v4.2.0: 换一个文件 only in the sidebar); no section labels", () => {
   const html = indexHtmlSource();
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
-  assertInOrder(header, ['<button id="sidebarToggle"', '<svg class="brand-wordmark"', '<nav id="moduleNav"', '<a class="nav-new-analysis secondary-button" href="#dropZone">换一个文件</a>']);
+  assertInOrder(header, ['<button id="sidebarToggle"', '<svg class="brand-wordmark"', '<nav id="moduleNav"', '<button id="exportOpen"']);
   assert.match(header, /<button id="sidebarToggle" class="[^"]*" type="button" aria-controls="appSidebar" aria-expanded="false" aria-label="文件和字段">/);
-  // v3.0.0 look2: no privacy badge in the top bar. Outside the export module (whose notes say how
+  // v3.0.0 look2: no privacy badge in the top bar. Outside the export panel (whose foot says how
   // exporting works) the page states it twice: under the upload title and at the foot of the sidebar.
-  assert.doesNotMatch(header, /数据仅在浏览器本地处理/);
-  const exportStart = html.indexOf('<section id="exportSection"');
-  const outsideExport = html.slice(0, exportStart) + html.slice(html.indexOf("<footer", exportStart));
+  assert.doesNotMatch(header, /数据仅在浏览器本地处理|换一个文件/);
+  const exportStart = html.indexOf('<div id="exportPanel"');
+  assert.ok(exportStart > 0);
+  const outsideExport = html.slice(0, exportStart) + html.slice(html.indexOf('<div id="leaveDialog"', exportStart));
   assert.doesNotMatch(outsideExport.replace(/<p class="sidebar-privacy">[^<]*<\/p>|<p class="product-description">(?:<span[^>]*>[^<]*<\/span>)+<\/p>/g, ""), /不会上传|不会离开|仅在浏览器本地|本地处理/);
   assert.deepEqual(outsideExport.match(/<p class="[^"]+">[^<]*(?:不会上传|不会离开)[^<]*<\/p>/g), ['<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。</p>']);
   // v4.1.1: under the upload title, 这台电脑 with a mouse and 这台设备 on a touch screen (style.css shows one).
@@ -6153,7 +6151,7 @@ test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 
   assert.match(html, /<section id="results" class="results hidden" aria-labelledby="reportTitle">/);
 });
 
-test("v3.0.0 shell: the sidebar's static parts, and one 换一个文件 inside it for phones", () => {
+test("v3.0.0 shell: the sidebar's static parts, and the one 换一个文件 inside it", () => {
   const html = indexHtmlSource();
   const start = html.indexOf('<aside id="appSidebar"');
   assert.ok(start >= 0);
@@ -6172,7 +6170,7 @@ test("v3.0.0 shell: the sidebar's static parts, and one 换一个文件 inside i
     "表格只在这台电脑的浏览器里处理，不会上传。"
   ]);
   assert.match(html, /<div id="sidebarBackdrop" class="sidebar-backdrop" hidden><\/div>/);
-  assert.equal((html.match(/class="nav-new-analysis /g) || []).length, 2);
+  assert.equal((html.match(/class="nav-new-analysis /g) || []).length, 1);
 });
 
 test("v3.0.0 shell: the analysis range is on the first screen and the statistics only (v4.2.0 ③)", () => {
@@ -6450,14 +6448,13 @@ test("v3.0.0 status note: showModule marks the current module on <body>, so the 
   assert.equal(body.dataset.module, "overviewSection");
 });
 
-test("v3.0.0 status note: on the export module, setStatus marks warnings and errors so they show; #statusPanel is as setStatus wrote it", async () => {
+test("v3.0.0 status note: on another module, setStatus marks warnings and errors so they show; #statusPanel is as setStatus wrote it", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const note = orders.elements.get("statusNote");
   const panel = orders.elements.get("statusPanel");
   assert.equal(note.dataset.tone, "success");
-  orders.evaluate('showModule("exportSection")');
-  assert.equal(orders.context.document.body.dataset.module, "exportSection");
-  // report.js:433 and report.js:464 write these two.
+  orders.evaluate('showModule("qualitySection")');
+  assert.equal(orders.context.document.body.dataset.module, "qualitySection");
   orders.evaluate('setStatus("请先完成数据分析，再导出报告。", "warning")');
   assert.equal(note.dataset.tone, "warning");
   assert.equal(panel.className, "status-panel warning");
@@ -6729,19 +6726,6 @@ test("v3.0.0 statistics: each value of a text card has a bar as long as its shar
   assert.match(html, /<h3 id="statisticsColumn2" title="地区">地区<\/h3>/);
 });
 
-test("v3.0.0 export: each option shows its own row count after its title; the separate count row is gone", () => {
-  const html = indexHtmlSource();
-  const options = html.slice(html.indexOf('<div class="data-export-options">'), html.indexOf('<p id="dataExportStatus"'));
-  // v3.2.0 commit 10: the words around the number are written by the script (“共 42 行” / “42 rows”).
-  assert.doesNotMatch(options, /去重/);
-  // v4.1.0 ⑥: 写法统一的表 is gone; the cleaned table's option has its own count.
-  assert.equal((options.match(/<p class="export-count">/g) || []).length, 2);
-  // v4.1.0 ⑧: “3 行 × 4 列”, “6 条”: the number first, no word before it.
-  assert.match(options, /<p class="export-count"><strong id="cleanedExportCount">0<\/strong><span id="cleanedExportAfter"><\/span><\/p>/);
-  assert.match(options, /<p class="export-count"><strong id="changesExportCount">0<\/strong><span id="changesExportAfter"><\/span><\/p>/);
-  assert.doesNotMatch(html, /数据导出记录统计/);
-});
-
 test("v3.0.0 dirty data: a truncated table cell shows its full text on hover", () => {
   const scope = createScriptContext();
   const cell = (scrollWidth, text) => ({ tagName: "TD", textContent: text, scrollWidth, clientWidth: 100, title: "" });
@@ -6819,10 +6803,10 @@ test("v3.0.0 look: modules sit on the grey page; their content blocks are white 
   assert.match(block, /background: transparent;/);
   assert.doesNotMatch(block, /box-shadow/);
   // The content blocks inside it are the cards.
-  const cards = css.match(/\n(\.table-wrap,\s*\.statistics-card,[^{]*)\{([^}]*)\}/);
+  const cards = css.match(/\n(\.table-wrap,\s*\.statistics-card[^{]*)\{([^}]*)\}/);
   assert.ok(cards, "one card rule");
   const cardSelectors = cards[1].split(",").map((part) => part.trim());
-  assert.deepEqual(cardSelectors, [".table-wrap", ".statistics-card", ".data-export-options"]);
+  assert.deepEqual(cardSelectors, [".table-wrap", ".statistics-card"]);
   assert.match(cards[2], /border: 1px solid var\(--card-border\);/);
   assert.match(cards[2], /border-radius: var\(--radius-card\);/);
   assert.match(cards[2], /background: #fff;/);
@@ -7040,7 +7024,7 @@ test("v3.0.0 look2: subheadings inside modules are 15 px, weight 600 (the export
   assert.match(checkup[0][1], /font-weight: 600;/);
   const rules = found.filter(([selector]) => selector !== ".checkup-caption h3");
   const selectors = rules.map(([selector]) => selector);
-  assert.deepEqual(selectors, [".subsection-title", ".statistics-head h3", ".data-export-option h3"]);
+  assert.deepEqual(selectors, [".subsection-title", ".statistics-head h3", ".export-item h3"]);
   rules.forEach(([selector, body]) => {
     assert.match(body, /font-size: 15px;/, selector);
     assert.match(body, /font-weight: 600;/, selector);
@@ -8047,8 +8031,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #sidebarTypeNotice, #sidebarTypesRow, #dataColumnMenuType with its line, #fieldTypeBackdrop and #fieldTypeMenu, and renamed the
   // columns by type (数字列, 文字列, 日期列); nothing else. That page was 1f3efb70…144e; v4.2.0 ③ took out the <script> of Chart.js,
   // #chartsSection with its navigation link, the two tables of #statisticsSection and 带图表 in the report's note, put in #sidebarSearch,
-  // #sidebarSearchEmpty and the statistics page's line, kinds, cards and foot; nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "0f186a22f4d73a7db0fd220fe2b4c0062a3704c4d4ba28e401f5c57c65a11854");
+  // #sidebarSearchEmpty and the statistics page's line, kinds, cards and foot; nothing else. That page was 0f186a22…1854;
+  // v4.2.0 ④ took out #exportSection with its navigation link, the top bar's 换一个文件, #checkupExportReport and #dataExportCleaned, put in
+  // #exportOpen at the end of the top bar and #exportBackdrop with #exportPanel before #leaveDialog; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "263d6e1e4a169f6213d3bb9edd85c78003d80c9cfd127e6179fde6b851f9326b");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -8463,10 +8449,10 @@ test("v3.2.0 language: every key of the page has English that keeps its numbers,
   // The names the scripts write into the same places.
   assert.equal(english["data.standardize"], "Standardize…");
   assert.equal(english["sidebar.typesRestore"], "Restore all");
-  // The four module titles say what the Chinese title says, not the navigation's short names;
+  // The module titles say what the Chinese title says, not the navigation's short names;
   // v3.4.0: the first title is 体检结果 / Checkup, as its navigation name (it is for screen readers only).
-  assert.deepEqual(["overview", "quality", "statistics", "export"].map((name) => english[`${name}.title`]),
-    ["Checkup", "Blanks, duplicates and other issues", "Statistics", "Save the data and the report"]);
+  assert.deepEqual(["overview", "quality", "statistics"].map((name) => english[`${name}.title`]),
+    ["Checkup", "Blanks, duplicates and other issues", "Statistics"]);
   assert.equal(english["sample.row"], "#");
   assert.equal(english["note.expand"], scope.evaluate('(() => { const button = { getAttribute: () => "true", setAttribute() {}, previousElementSibling: { classList: { toggle() {} } } }; setInterfaceLanguage("en"); toggleSectionNote({ target: { closest: () => button } }); return button.textContent; })()'));
 });
@@ -8518,7 +8504,7 @@ test("v3.2.0 language: the switch names the other language, sets <html lang> and
 test("v3.2.0 language: two switches, in the top bar of the upload page and at the sidebar's foot, written in the other language", () => {
   const html = indexHtmlSource();
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>"));
-  assert.match(header, /<div class="header-actions">\s*<button id="languageSwitch" class="secondary-button language-switch" type="button" lang="en">English<\/button>\s*<a class="nav-new-analysis secondary-button" href="#dropZone">换一个文件<\/a>/);
+  assert.match(header, /<div class="header-actions">\s*<button id="languageSwitch" class="secondary-button language-switch" type="button" lang="en">English<\/button>\s*<button id="exportOpen"/);
   const sidebar = html.slice(html.indexOf('<aside id="appSidebar"'), html.indexOf("</aside>"));
   assert.match(sidebar, /<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。<\/p>\s*<button id="sidebarLanguageSwitch" class="secondary-button language-switch sidebar-language-switch" type="button" lang="en">English<\/button>\s*$/);
   assert.equal((html.match(/class="[^"]*\blanguage-switch\b/g) || []).length, 2);
@@ -9225,14 +9211,14 @@ test("v3.2.0 report.js: an old snapshot's date trends, conclusions and custom an
 test("v3.2.0 report.js: the export status lines are written again in the other language, and back byte for byte", async () => {
   const scope = await reportScenario("zh");
   captureDownloads(scope);
-  scope.evaluate('exportCleanedTable("csv"); openProblemView(state.problemCategories[0]); exportProblemRows(); exportAnalysisReport()');
-  const ids = ["dataExportStatus", "problemRowsExportStatus", "reportExportStatus"];
+  scope.evaluate('exportCleanedTable("csv"); openProblemView(state.problemCategories[0]); exportProblemRows(); exportHtmlReport()');
+  const ids = ["cleanedExportStatus", "problemRowsExportStatus", "reportExportStatus"];
   const chinese = ids.map((id) => textOf(scope, id));
-  chinese.forEach((text, index) => assert.match(text, /^已导出|^报告已生成：/, ids[index]));
+  chinese.forEach((text, index) => assert.match(text, /^已开始下载$|^已导出 /, ids[index]));
   scope.evaluate('setInterfaceLanguage("en"); rewriteOneOffMessages()');
   const english = ids.map((id) => textOf(scope, id));
-  assert.match(english[0], /^Exported .*orders_整理好的表_\d{8}\.csv$/);
-  assert.match(english[2], /^The report is ready: orders_体检报告_\d{8}\.html$/);
+  assert.match(english[0], /^The download has started\.$/);
+  assert.match(english[2], /^The download has started\.$/);
   english.forEach((text, index) => assert.deepEqual(numbersOf(text), numbersOf(chinese[index]), text));
   scope.evaluate('setInterfaceLanguage("zh"); rewriteOneOffMessages()');
   assert.deepEqual(ids.map((id) => textOf(scope, id)), chinese);
@@ -9304,7 +9290,7 @@ test("v3.2.0 commit 10: the note above the results is a white bar under the head
   assert.match(html, /^[^<]+ <button type="button" class="text-button" data-checkup-target="suspectedTotal">去体检结果处理<\/button>$/);
 });
 
-test("v3.2.0 commit 10: the cleaned table's rows and columns, the number alone in its <strong>", async () => {
+test("v3.2.0 commit 10: the cleaned table's rows and columns", async () => {
   for (const language of ["zh", "en"]) {
     const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", language);
     scope.evaluate('setRowExclusion("duplicateRows", true)');
@@ -9312,9 +9298,7 @@ test("v3.2.0 commit 10: the cleaned table's rows and columns, the number alone i
     // v4.1.0 ⑧: and its columns.
     const columns = scope.evaluate("state.fields.length");
     assert.ok(columns > 1);
-    const cleaned = ["Count", "After"].map((part) => textOf(scope, `cleanedExport${part}`)).join("");
-    assert.equal(cleaned, language === "zh" ? `18 行 × ${columns} 列` : `18 rows × ${columns} columns`);
-    assert.equal(textOf(scope, "cleanedExportCount"), "18");
+    assert.equal(textOf(scope, "cleanedExportCount"), language === "zh" ? `18 行 × ${columns} 列，不计入分析 1 行` : `18 rows × ${columns} columns, 1 row excluded from analysis`);
   }
   // The old labels are gone from the page and from the English table.
   const page = indexHtmlSource();
@@ -9421,13 +9405,7 @@ test("v3.2.0 commit 11: the status bar, an import error and the worksheet messag
   assert.ok(english && !ENGLISH_BAD.test(english), english);
   scope.evaluate('setInterfaceLanguage("zh")');
   assert.equal(textOf(scope, "statusPanel"), chinese);
-  // A message the report export writes into the status bar.
-  const done = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
-  captureDownloads(done);
-  done.evaluate("exportAnalysisReport()");
-  assert.match(textOf(done, "statusPanel"), /^报告已生成：orders_体检报告_\d{8}\.html$/);
-  done.evaluate('setInterfaceLanguage("en")');
-  assert.match(textOf(done, "statusPanel"), /^The report is ready: orders_体检报告_\d{8}\.html$/);
+  const done = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "en");
   // The worksheet message (a one-off message since commit 11).
   done.evaluate('showSheetSelectionError(() => L("请选择一个工作表后再继续。", "Choose a worksheet to continue."))');
   assert.equal(textOf(done, "sheetSelectionMessage"), "Choose a worksheet to continue.");
@@ -9842,7 +9820,7 @@ function walkEnglishOutputs(scope, name, take) {
   const fields = (type) => JSON.parse(scope.evaluate(`JSON.stringify(getProfilesByType(${JSON.stringify(type)}).map((profile) => profile.field))`));
 
   snapshot("import");
-  scope.evaluate("exportAnalysisReport()");
+  scope.evaluate("exportHtmlReport()");
   flushDownloads("report");
   snapshot("report");
   problemRows("problem rows");
@@ -9883,7 +9861,7 @@ function walkEnglishOutputs(scope, name, take) {
   // Every value list of the cards open.
   scope.evaluate('getProfilesByType("category").forEach((profile) => state.statisticsView.opened.add(profile.field)); state.statisticsStale = true');
   snapshot("value lists open");
-  scope.evaluate("exportAnalysisReport()");
+  scope.evaluate("exportHtmlReport()");
   flushDownloads("report at the end");
   return reached;
 }
@@ -10337,7 +10315,7 @@ function v321Snapshot(scope) {
     fields: state.fields, rows: state.rows.length, types: state.profiles.map((profile) => profile.typeKey), typeNotice: state.fieldTypeNotice, typesRow: dom.sidebarTypesRow.classList.contains("hidden"),
     module: document.body.dataset.module ?? null,
     // The one-off messages of the old analysis (and the switch's own) must be gone as after an import.
-    messages: ["sidebarSheetMessage", "uploadSheetMessage", "placeholderMessage", "problemRowsMessage", "duplicateExclusionMessage", "suspectedTotalMessage", "dataBatchSummary", "dataEditMessage", "dataExportStatus", "filterExportStatus", "reportExportStatus"].map((id) => [id, document.getElementById(id).textContent])
+    messages: ["sidebarSheetMessage", "uploadSheetMessage", "placeholderMessage", "problemRowsMessage", "duplicateExclusionMessage", "suspectedTotalMessage", "dataBatchSummary", "dataEditMessage", "cleanedExportStatus", "changesExportStatus", "reportExportStatus"].map((id) => [id, document.getElementById(id).textContent])
   })`));
 }
 
@@ -11825,7 +11803,7 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   assert.equal(scope(), true);
   // English names.
   const english = JSON.parse(orders.evaluate("JSON.stringify(I18N_EN)"));
-  assert.deepEqual([english["nav.overview"], english["overview.title"], english["checkup.export"], english["checkup.bar"]], ["Checkup", "Checkup", "Export checkup report", "Rows that need attention, by kind"]);
+  assert.deepEqual([english["nav.overview"], english["overview.title"], english["checkup.bar"]], ["Checkup", "Checkup", "Rows that need attention, by kind"]);
   const en = await sampleOrdersEn();
   assert.deepEqual(tableSize(en), [42, 9]);
   // Folded, the note is the boards' grey line with an (i) icon and a regular 看说明. Opened, the note
@@ -11840,17 +11818,6 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   const print = css.slice(css.indexOf("@media print {"));
   assert.match(print, /\.data-table-wrap \{\s*max-height: none;\s*overflow: visible;\s*\}/);
   assert.match(print, /\.checkup-segment \{\s*-webkit-print-color-adjust: exact;\s*print-color-adjust: exact;\s*\}/);
-});
-
-test("v3.4.0 first screen: 导出体检报告 is the HTML report, with its gate", async () => {
-  assert.match(indexHtmlSource(), /<button id="checkupExportReport" class="secondary-button checkup-export" type="button">导出体检报告<\/button>/);
-  const script = repoFile("script.js");
-  // v4.2.0 ②: nothing is refused for drafts any more: the button is exportHtmlReport() itself.
-  assert.equal((script.match(/dom\.checkupExportReport\.addEventListener\("click", \(\) => exportHtmlReport\(\)\);/g) || []).length, 1);
-  // Before an analysis the export says so, as the export module's button does.
-  const scope = createScriptContext();
-  scope.evaluate("exportHtmlReport()");
-  assert.equal(textOf(scope, "statusPanel"), "请先完成数据分析，再导出报告。");
 });
 
 // ---- v3.4.0 commit 4: the cards ----
@@ -12217,9 +12184,9 @@ test("v3.4.0 checked (R21): nothing to fix shows what was checked and a way to t
     "Numbers and dates all read, one date format per column · “入职日期” is always like 2023-03-13",
     "No values that may mean blank to confirm, and no values written differently · including extra spaces, upper and lower case, and full-width forms"
   ]);
-  // The buttons: 查看统计 (primary) next to 导出体检报告.
+  // The buttons: 查看统计 (primary) (v4.2.0 ④: 导出体检报告 is in the export panel).
   const html = indexHtmlSource();
-  assert.match(html, /<div class="checkup-actions">\s*<button id="checkupOpenStats" class="checkup-open hidden" type="button">查看统计<\/button>\s*<button id="checkupExportReport"/);
+  assert.match(html, /<div class="checkup-actions">\s*<button id="checkupOpenStats" class="checkup-open hidden" type="button">查看统计<\/button>\s*<\/div>/);
   const english = JSON.parse(en.evaluate("JSON.stringify(I18N_EN)"));
   assert.deepEqual([english["checkup.openStats"], english["checkup.checked"], english["checkup.others"]], ["Open Stats", "What was checked", "Also noticed"]);
   const script = repoFile("script.js");
@@ -12976,11 +12943,10 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const COLUMN_MENU_IDS = ["dataColumnMenu", "dataColumnMenuAction", "dataColumnMenuNote", "dataJumpDropColumn"];
   // v4.0.0 ⑦: the strip of the changes waiting (hidden: nothing waits here) and the sentence after a check (empty).
   const RECHECK_IDS = ["dataRecheck", "dataRecheckText", "dataRecheckButton", "dataRecheckMessage"];
-  // v4.0.0 ⑧: the bar's 导出整理好的表, the list's 导出改动清单, the cleaned table's option (its rows, what it
-  // holds: nothing changed here). v4.1.0 ⑧: its columns, format and file name, the change list's number (0) and
-  // file name, the report's file name and the box under 下载… (closed, empty).
-  const CLEANED_IDS = ["dataExportCleaned", "dataChangeExport", "cleanedExportTitle", "cleanedExportCount", "cleanedExportAfter", "cleanedExportNote", "exportFormatCsv", "exportFormatXlsx", "cleanedExportFormatNote", "cleanedExportFile", "exportCleaned",
-    "changesExportCount", "changesExportAfter", "changesExportFile", "exportEditChanges", "reportExportFile", "exportFiles", "exportConfirm", "exportConfirmFile", "exportConfirmNote", "exportConfirmWarning", "exportConfirmCancel", "exportConfirmDownload"];
+  // v4.0.0 ⑧: the list's 导出改动清单. v4.2.0 ④: the export panel, closed, with what each file holds, its name and an
+  // empty line for what becomes of it.
+  const CLEANED_IDS = ["dataChangeExport", "cleanedExportCount", "exportFormatCsv", "exportFormatXlsx", "cleanedExportFile", "exportCleaned", "cleanedExportStatus", "changesExportCount", "changesExportNote", "changesExportFile",
+    "exportEditChanges", "changesExportStatus", "reportExportFile", "exportHtmlReport", "reportExportStatus", "exportOpen", "exportBackdrop", "exportPanel", "exportPanelClose"];
   // v4.0.0 ⑨: the sidebar's 改动 row, hidden and empty (no change here).
   const CHANGES_IDS = ["sidebarChangesRow", "sidebarChangesValue"];
   // v4.0.0 ⑩: the dialog before another file, closed and empty (nothing here changes the table).
@@ -12992,15 +12958,15 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // v4.1.0 ⑥: the tools' button, boxes, samples and menu items, empty here (a new table closes and empties the panel).
   const TOOL_IDS = ["dataStandardize", "dataReplace", "dataReplaceFind", "dataReplaceWith", "dataReplaceScope", "dataReplaceWhole", "dataReplaceCase", "dataBatchSamples", "dataColumnMenuReplace", "dataColumnMenuStandardize", "dataColumnMenuFill", "dataColumnMenuLine"];
   const cleanedWords = (language) => (language === "zh"
-    ? [" 行 × ", " 列", "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", " 条", "格子里的换行统一成换行符 \\n。", "整理好的表", "改动清单", "体检报告"]
-    : [" rows × ", " columns", "The table in “Data”, not changed yet. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.", " lines", "Line breaks in cells are written as \\n.", "cleaned", "changes", "checkup-report"]);
+    ? [" 行 × ", " 列", "还没有改动", "整理好的表", "改动清单", "体检报告"]
+    : [" rows × ", " columns", "No changes yet", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "60213b7c2ea61c1608bec9b316705ad7dd2b6a9f53551cb4badbcee6e0ce9a01", "b8c646a6288aab0aabc0dd5ce966e235a0974bb1ce84dd7545c756fb0bf9c550", "9ea08d395807ca7da7468d6b8aa65afc89725c38d36bf390416a20b25ac66f67", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
-    ["examples/sample-orders.csv", "treated", "855618c8dfbd42a6d7abe0de1a84147ca8f65e9f05219cb0bcffb4ba6c47fb91", "526129443e780e89280eac6a480276ea288fa015569bcba3311ae716410ef47a", "76cbc9b2327d698ed1a6b336834555a547a37c7c2d8e139e5f6266d9e5fca242", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
-    ["examples/sample-orders.csv", "retyped", "00fcfae105410ab0a4f2f2e73fe88dd405f7911bd3cf96c8840ffe9f235ec772", "bc43f6420425322dc71d5a64647bebf20cac441ef87d5bd7a18dc06d9d9769b7", "1a7e259c3bc04e4c3ce83cc52dec4f52c1fb5bc493233fbeaf7ddf066ace835d", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
-    ["examples/sample-orders-en.csv", "import", "ca524d66aca44ef36a69819c9e6fdf51f9e09ff27fcc5ec89c38da2446b0b31d", "0c767f635705718ac35e021ea07ee48874f9f1b7007a7bf96a4d300f100c2a82", "d6e119a4c996f62f27722738eb076dae1c220bd44dac0ce60244c044acc9ed8b", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
-    ["examples/sample-orders-en.csv", "treated", "3e82c0bb8d86c0533325e087f54eed07b676748e184e9ac879772f522ef41ee7", "e748524ae25dbaa30748e59361711a66142fd30fa8c10382a8c87f0f30c569a8", "14e4998705ca3ef2e2a5af174dc4edb5ebdb26e0e2185aca0fee4dfff1599470", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
-    ["examples/sample-orders-en.csv", "retyped", "af2e304b26e44b697052230ac93cb98aa669e5bc48f7c2eb32fca21fab69a2d4", "aba51eaa44dde1dd822fa796f6dd7658506248ac930644e4abec217dd3e23b95", "a5fa9422bba22a9adffe611add18ecb6750f9b5bdd45e2060c0725be759ad1d1", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
+    ["examples/sample-orders.csv", "import", "3bd835d6a28a67e76f5eb2c17036131d36946fee0c4b461c724c8cce99d8d729", "b8c646a6288aab0aabc0dd5ce966e235a0974bb1ce84dd7545c756fb0bf9c550", "9ea08d395807ca7da7468d6b8aa65afc89725c38d36bf390416a20b25ac66f67", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
+    ["examples/sample-orders.csv", "treated", "45f824ccc9ae33a58bf447c0df9aa423aea46031799f69547a6732d2f0da0d30", "526129443e780e89280eac6a480276ea288fa015569bcba3311ae716410ef47a", "76cbc9b2327d698ed1a6b336834555a547a37c7c2d8e139e5f6266d9e5fca242", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
+    ["examples/sample-orders.csv", "retyped", "320928fea5b3b6eb8bee183373521edc1e08fb7e4ae9a5011d6c19a969ce2990", "bc43f6420425322dc71d5a64647bebf20cac441ef87d5bd7a18dc06d9d9769b7", "1a7e259c3bc04e4c3ce83cc52dec4f52c1fb5bc493233fbeaf7ddf066ace835d", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
+    ["examples/sample-orders-en.csv", "import", "bb413aef75e64e3408b11033f1db9eba885526d5ecf4a8dcc41a9ed7ba2d95fe", "0c767f635705718ac35e021ea07ee48874f9f1b7007a7bf96a4d300f100c2a82", "d6e119a4c996f62f27722738eb076dae1c220bd44dac0ce60244c044acc9ed8b", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
+    ["examples/sample-orders-en.csv", "treated", "acc5b97bdb0f442e107434e4f2311c4bea453c33fedd72a1337533eb491bec0d", "e748524ae25dbaa30748e59361711a66142fd30fa8c10382a8c87f0f30c569a8", "14e4998705ca3ef2e2a5af174dc4edb5ebdb26e0e2185aca0fee4dfff1599470", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
+    ["examples/sample-orders-en.csv", "retyped", "f88ad6bead0893dfe473e26c713dcd34c09208663216dd9b3e347eb7ce667250", "aba51eaa44dde1dd822fa796f6dd7658506248ac930644e4abec217dd3e23b95", "a5fa9422bba22a9adffe611add18ecb6750f9b5bdd45e2060c0725be759ad1d1", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -13038,13 +13004,13 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(ROW_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(COLUMN_MENU_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null]], `${file} ${name}`);
       assert.deepEqual(RECHECK_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
-      const [rowsWord, columnsWord, note, linesWord, formatNote, ...labels] = cleanedWords(language);
+      const [rowsWord, columnsWord, noChange, ...labels] = cleanedWords(language);
       const blank = ["", "", "", "", null];
       const said = (text) => ["", text, "", "", null];
       const stem = file.replace(/^examples\/|\.csv$/g, "");
       const [cleanedFile, changesFile, reportFile] = labels.map((label, position) => said(`${stem}_${label}_${scope.evaluate("formatReportFileDate(new Date())")}.${["xlsx", "csv", "html"][position]}`));
-      assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, blank, blank, said("42"), said(`${rowsWord}${scope.evaluate("state.fields.length")}${columnsWord}`), said(note), blank, blank, said(formatNote), cleanedFile, blank,
-        said("0"), said(linesWord), changesFile, blank, reportFile, blank, ["", "", "", "hidden", null], blank, blank, blank, blank, blank], `${file} ${name}`);
+      assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, said(`42${rowsWord}${scope.evaluate("state.fields.length")}${columnsWord}`), blank, blank, cleanedFile, blank, blank, said(noChange), blank, changesFile,
+        blank, blank, reportFile, blank, blank, blank, blank, blank, blank], `${file} ${name}`);
       assert.deepEqual(CHANGES_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(LEAVE_IDS.map((id) => hashes.skipped[id]), Array(6).fill(["", "", "", "", null]), `${file} ${name}`);
       assert.deepEqual(V410_IDS.map((id) => hashes.skipped[id][3]), ["hidden", "hidden", "hidden"], `${file} ${name}`);
@@ -13888,10 +13854,10 @@ const dataAreaState = (scope) => ({
 test("v3.5.0 data area: a 数据 module second in the navigation, the table in it and none on the first screen", () => {
   const html = indexHtmlSource();
   const hrefs = [...html.slice(html.indexOf('<nav id="moduleNav"'), html.indexOf("</nav>")).matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(hrefs, ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"]);
+  assert.deepEqual(hrefs, ["overviewSection", "dataSection", "qualitySection", "statisticsSection"]);
   assert.match(html, /<a href="#dataSection">数据<\/a>/);
   const script = repoFile("script.js");
-  assert.ok(script.includes('const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"];'));
+  assert.ok(script.includes('const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "statisticsSection"];'));
   // The module sits between the first screen and the quality page (v4.1.0), as the navigation.
   const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="qualitySection"'));
   assert.ok(html.indexOf('<section id="overviewSection"') < html.indexOf('<section id="dataSection"'));
@@ -14111,17 +14077,6 @@ test("v3.5.0 data area: a type change, blanks, rows left out and a language keep
   await sheets.evaluate('switchExcelSheet("乙表", "sidebar")');
   assert.deepEqual([sheets.evaluate("state.sourceSheetName"), sheets.evaluate("state.dataPage"), sheets.elements.get("dataPageInfo").textContent], ["乙表", 1, "第 1 / 3 页，共 120 行"]);
   assert.match(sheets.elements.get("dataTable").innerHTML, /<td data-row="0" data-col="0">乙表1<\/td>/);
-});
-test("v3.5.0 navigation: in its own row above 640 px each link gives 1 px of padding a side; one row and the phone strip keep 12 px and their own", () => {
-  const css = repoFile("style.css").replace(/\r\n/g, "\n");
-  // Nine links: the English ones were up to 4 px too wide for their own row at 641–644 px.
-  const wide = css.slice(css.indexOf("@media (min-width: 641px) {"));
-  const block = wide.slice(0, wide.indexOf("\n}\n"));
-  assert.equal(block.split("\n  body.has-results.nav-wrap .module-nav a {\n    padding: 0 11px;\n  }\n").length, 2);
-  assert.equal((css.match(/nav-wrap \.module-nav a\b/g) || []).length, 1);
-  assert.match(cssRule(css, ".module-nav a"), /\n  padding: 0 12px;\n/);
-  // It comes after the rule it changes.
-  assert.ok(css.indexOf("\n.module-nav a {") < css.indexOf("body.has-results.nav-wrap .module-nav a {"));
 });
 // ---- v3.5.0 commit 2: 跳到第 N 行 (口径 B6) ----
 // A table the fake page can look into: querySelector() reads the cell from the table's HTML.
@@ -16256,7 +16211,7 @@ test("v4.0.0 ④ (R44): a line of the list shows its cell, row or column and und
 
 test("v4.0.0 ④: the bar is at the right of the go-to line, the list under it with its sentence; their English", () => {
   const html = indexHtmlSource();
-  assert.match(html, /<div class="data-go-to">.*<span id="dataGoToMessage" class="data-go-to-message" role="status"><\/span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动"><button id="dataUndo" class="secondary-button" type="button" disabled>↶ 撤销<\/button><button id="dataRedo" class="secondary-button" type="button" disabled>↷ 重做<\/button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"><\/button><button id="dataStandardize" class="secondary-button" type="button">统一写法…<\/button><button id="dataExportCleaned" type="button" disabled>导出整理好的表<\/button><\/span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表"><ol id="dataChangeItems" class="data-change-items"><\/ol><p class="data-change-note">只在这个页面里，刷新或换文件会丢。<\/p><button id="dataChangeExport" class="text-button data-change-export" type="button">导出改动清单<\/button><\/div><\/div>/);
+  assert.match(html, /<div class="data-go-to">.*<span id="dataGoToMessage" class="data-go-to-message" role="status"><\/span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动"><button id="dataUndo" class="secondary-button" type="button" disabled>↶ 撤销<\/button><button id="dataRedo" class="secondary-button" type="button" disabled>↷ 重做<\/button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"><\/button><button id="dataStandardize" class="secondary-button" type="button">统一写法…<\/button><\/span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表"><ol id="dataChangeItems" class="data-change-items"><\/ol><p class="data-change-note">只在这个页面里，刷新或换文件会丢。<\/p><button id="dataChangeExport" class="text-button data-change-export" type="button">导出改动清单<\/button><\/div><\/div>/);
   const css = repoFile("style.css");
   assert.match(css, /\.data-edit-bar \{[^}]*margin-left: auto;/);
   assert.match(css, /\.data-change-list \{[^}]*position: absolute;[^}]*top: 100%;[^}]*right: 0;[^}]*width: min\(420px, 100%\);/);
@@ -17098,7 +17053,7 @@ function v408Sheet(bytes) {
   return { names: book.SheetNames, ref: sheet["!ref"], cells };
 }
 const v408Frame = () => new Promise((resolve) => setTimeout(resolve, 20));
-const v408Status = (scope) => [scope.elements.get("dataExportStatus").textContent, scope.elements.get("dataExportStatus").className];
+const v408Status = (scope, file = "cleaned") => [scope.elements.get(`${file}ExportStatus`).textContent, scope.elements.get(`${file}ExportStatus`).className];
 // The page's cleaned table, as the exports read it.
 const v408Table = (scope) => JSON.parse(scope.evaluate("JSON.stringify((() => { const t = buildCleanedTable(); return { fields: t.fields, cells: t.cells, blankRows: t.blankRows }; })())"));
 const V408_TABLE = "编号,金额,日期,备注,城市\n1,300,2025-01-03,a,上海\n2,12.5,2025-01-04,b,北京\n3,40,2025-01-05,,上海\n3,40,2025-01-05,,上海\n5,合计,,,\n6,7,2025-01-08,c,广州\n";
@@ -17116,20 +17071,18 @@ test("v4.0.0 ⑧ (spec 6.1, R42): the cleaned table is the edited table without 
     cells: [["1", "1,234.50", "2025-01-03", "上海"], ["3", "40", "2025-01-05", "上海"], ["5", "合计", "", ""]],
     blankRows: 1
   });
-  assert.deepEqual([textOf(scope, "cleanedExportCount"), textOf(scope, "cleanedExportAfter")], ["3", " 行 × 4 列"]);
-  assert.equal(textOf(scope, "cleanedExportNote"), "“数据”里改过的表：改了 5 格，去掉了 1 列，不含删掉的 1 行和不计入分析的 1 行。全空的 1 行没有写出。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。");
+  assert.equal(textOf(scope, "cleanedExportCount"), "3 行 × 4 列，删掉了 1 行，不计入分析 1 行，全空的 1 行没有写出");
   switchLanguage(scope, "en");
-  assert.deepEqual([textOf(scope, "cleanedExportCount"), textOf(scope, "cleanedExportAfter")], ["3", " rows × 4 columns"]);
-  assert.equal(textOf(scope, "cleanedExportNote"), "The table as changed in “Data”: 5 cells changed, 1 column removed, without the 1 row deleted and the 1 row excluded from analysis. 1 row with every cell blank is not written. Only the data: the colors, formulas and column widths of the original Excel file are not carried over.");
-  // Nothing changed; only rows left out; one column removed and every other one too: no column, gray buttons.
+  assert.equal(textOf(scope, "cleanedExportCount"), "3 rows × 4 columns, 1 row deleted, 1 row excluded from analysis, 1 row with every cell blank not written");
+  // Nothing changed; only rows left out; one column removed and every other one too: no column, a gray button.
   const fresh = await importCsvFile(V408_TABLE, "订单.csv");
-  assert.equal(textOf(fresh, "cleanedExportNote"), "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。");
+  assert.equal(textOf(fresh, "cleanedExportCount"), "6 行 × 5 列");
   fresh.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.equal(textOf(fresh, "cleanedExportNote"), "“数据”里的表，还没有改过，不含不计入分析的 1 行。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。");
-  assert.equal(fresh.evaluate("formatCleanedExportNote({ cells: 0, dropped: 0, deleted: 2, excluded: 0, blank: 2 })"), "“数据”里改过的表：不含删掉的 2 行。全空的 2 行没有写出。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。");
-  assert.deepEqual(v403(fresh, "[dom.exportCleaned.disabled, dom.dataExportCleaned.disabled]"), [false, false]);
+  assert.equal(textOf(fresh, "cleanedExportCount"), "5 行 × 5 列，不计入分析 1 行");
+  assert.equal(fresh.evaluate("formatCleanedExportSize({ count: 1200, columns: 1, deleted: 2, excluded: 0, blank: 2 })"), "1,200 行 × 1 列，删掉了 2 行，全空的 2 行没有写出");
+  assert.equal(fresh.evaluate("dom.exportCleaned.disabled"), false);
   for (const field of ["编号", "金额", "日期", "备注", "城市"]) fresh.evaluate(`applyTableStep({ kind: "dropField", field: ${JSON.stringify(field)} })`);
-  assert.deepEqual(v403(fresh, "[dom.exportCleaned.disabled, dom.dataExportCleaned.disabled, dom.cleanedExportCount.textContent]"), [true, true, "0"]);
+  assert.deepEqual(v403(fresh, "[dom.exportCleaned.disabled, dom.cleanedExportCount.textContent]"), [true, "每一列都去掉了，没有可以导出的列。"]);
   const downloads = v408Downloads(fresh);
   fresh.evaluate('exportCleanedTable("csv")');
   assert.deepEqual([(await downloads()).length, ...v408Status(fresh)], [0, "每一列都去掉了，没有可以导出的列。", "inline-status warning"]);
@@ -17148,7 +17101,7 @@ test("v4.0.0 ⑧ (spec 6.1, contract 13, R43): the CSV: UTF-8 with BOM, a text s
   assert.match(file.fileName, /^t_整理好的表_\d{8}\.csv$/);
   assert.equal(file.type, "text/csv;charset=utf-8");
   assert.deepEqual(v408Csv(file), [["编号", "金额", "备注"], ["1", "#DIV/0!", "'=1+1"], ["2", "5", "'-x"], ["3", "-42", "'@a"]]);
-  assert.deepEqual(v408Status(scope), [`已导出整理好的表 3 行：${file.fileName}`, "inline-status success"]);
+  assert.deepEqual(v408Status(scope), ["已开始下载", "inline-status success"]);
   // Read again, every cell is the cleaned table's but for the ' in front of a formula-like text.
   const again = await importCsvFile(file.bytes.subarray(3).toString("utf8"), "back.csv");
   const cells = v408Table(scope).cells;
@@ -17206,7 +17159,7 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
   assert.deepEqual(at(12).slice(0, 1), [["B", "n", -0.5, "0.0"]]);
   // The text column A stays text, numbers there too ("A1").
   assert.ok(sheet.cells.filter(([address]) => /^A/.test(address)).every(([, t]) => t === "s"));
-  assert.deepEqual(v408Status(scope), [`已导出整理好的表 12 行：${file.fileName}`, "inline-status success"]);
+  assert.deepEqual(v408Status(scope), ["已开始下载", "inline-status success"]);
   // The formats alone.
   const format = (text, percent = false) => scope.evaluate(`excelNumberFormatOf(${JSON.stringify(text)}, null, ${percent}) ?? null`);
   assert.deepEqual(["300", "12.50", "1,234", "-1,234.5", "15.5%", "€12", "12 €", "USD 200", "$-", "0.15", "15%", "0.155", "0.10", "1", "0.0000123", "0.1500"].map((text, i) => format(text, i >= 9)),
@@ -17271,7 +17224,7 @@ test("v4.0.0 ⑧ (R29): 32,767 characters are written, 32,768 refuse the Excel f
   assert.equal((await downloads()).length, 2);
 });
 
-test("v4.0.0 ⑧ (R29): from 2,000,000 cells or about 20 MB a large table is asked about first (v4.1.0 ⑧: in the box under 下载…; 下载 goes on); a change while 正在生成… writes nothing", async () => {
+test("v4.0.0 ⑧ (R29): from 2,000,000 cells or about 20 MB the large table is said while its Excel file is made, CSV is not; a change while 正在生成… writes nothing", async () => {
   const scope = await importCsvFile(V408_TABLE, "订单.csv");
   const fake = (rows, columns, text = "x") => `isCleanedXlsxLarge({ fields: Array(${columns}).fill("f"), cells: Array.from({ length: ${rows} }, () => Array(${columns}).fill(${JSON.stringify(text)})) })`;
   // 2,000,000 cells; 1,999,999 one-character cells are 20,499,990 bytes, under 20 MB (20,971,520).
@@ -17282,28 +17235,13 @@ test("v4.0.0 ⑧ (R29): from 2,000,000 cells or about 20 MB a large table is ask
   assert.deepEqual(["a".repeat(83846), "a".repeat(83847), "字".repeat(27948), "字".repeat(27949)].map((text) => scope.evaluate(fake(1000, 1, text))), [false, true, false, true]);
   scope.evaluate("isCleanedXlsxLarge = () => true");
   const downloads = v408Downloads(scope);
-  const box = () => {
-    scope.evaluate('openExportConfirm("cleaned")');
-    return [isHidden(scope, "exportConfirm"), textOf(scope, "exportConfirmWarning")];
-  };
-  assert.deepEqual(box(), [false, "这张表很大，生成 Excel 要多等一会儿，建议改选 CSV。"]);
-  await v408Frame();
-  assert.deepEqual([(await downloads()).length, v408Status(scope)[0]], [0, ""]);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  assert.deepEqual(v408Status(scope), ["这张表很大，生成 Excel 要多等一会儿，建议改选 CSV。", "inline-status loading"]);
   switchLanguage(scope, "en");
-  assert.deepEqual([isHidden(scope, "exportConfirm"), textOf(scope, "exportConfirmWarning")], [false, "This table is large: creating the Excel file takes longer, and CSV is the better choice."]);
+  assert.equal(v408Status(scope)[0], "This table is large: creating the Excel file takes longer, and CSV is the better choice.");
   switchLanguage(scope, "zh");
-  // A change: the question was about another table.
-  scope.evaluate(v404Change([{ index: 0, field: "备注", value: "q" }]));
-  assert.deepEqual([isHidden(scope, "exportConfirm"), scope.evaluate("state.exportConfirm"), scope.evaluate("confirmExport()")], [true, null, false]);
-  // CSV is not asked about its size.
-  scope.evaluate('setExportFormat("csv")');
-  assert.deepEqual(box(), [false, ""]);
-  scope.evaluate('setExportFormat("xlsx")');
-  assert.deepEqual(box(), [false, "这张表很大，生成 Excel 要多等一会儿，建议改选 CSV。"]);
-  scope.evaluate("confirmExport()");
-  assert.deepEqual([v408Status(scope)[0], isHidden(scope, "exportConfirm")], ["正在生成…", true]);
   await v408Frame();
-  assert.equal((await downloads()).length, 1);
+  assert.deepEqual([(await downloads()).length, ...v408Status(scope)], [1, "已开始下载", "inline-status success"]);
   // A change between 正在生成… and the frame: nothing is written, the line is cleared.
   scope.evaluate('exportCleanedTable("xlsx")');
   scope.evaluate(v404Change([{ index: 0, field: "备注", value: "r" }]));
@@ -17330,7 +17268,7 @@ test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row, row l
     [6, "金额", "（空值）", "8", "改了这一格（手动）"],
     ["—", "编号", "", "", "去掉这一列"]
   ]);
-  assert.deepEqual([scope.evaluate("countEditChanges()"), textOf(scope, "changesExportCount") + textOf(scope, "changesExportAfter"), scope.evaluate("dom.exportEditChanges.disabled")], [6, "6 条", false]);
+  assert.deepEqual([scope.evaluate("countEditChanges()"), textOf(scope, "changesExportCount"), scope.evaluate("dom.exportEditChanges.disabled")], [6, "6 处改动，每处一行", false]);
   const downloads = v408Downloads(scope);
   scope.evaluate("exportEditChanges()");
   const [file] = await downloads();
@@ -17338,19 +17276,19 @@ test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row, row l
   const rows = v408Csv(file);
   assert.deepEqual(rows[0], ["文件行号", "字段", "原值", "改后", "怎么改的"]);
   assert.deepEqual(rows[4], ["5", "备注", "y", "'=z", "改了这一格（手动）"]);
-  assert.deepEqual(v408Status(scope), [`已导出改动清单 6 条：${file.fileName}`, "inline-status success"]);
+  assert.deepEqual(v408Status(scope, "changes"), ["已开始下载", "inline-status success"]);
   switchLanguage(scope, "en");
   assert.deepEqual(v403(scope, "listEditChanges()").map((line) => line.slice(2)), [["#N/A (formula error)", "7", "Cell changed (by hand)"], ["", "", "Excluded from analysis (duplicate row)"], ["", "", "Row deleted (by hand)"], ["y", "=z", "Cell changed (by hand)"], ["(Blank)", "8", "Cell changed (by hand)"], ["", "", "Column removed"]]);
-  assert.equal(textOf(scope, "changesExportCount") + textOf(scope, "changesExportAfter"), "6 lines");
+  assert.equal(textOf(scope, "changesExportCount"), "6 changes, one line each");
   scope.evaluate("exportEditChanges()");
   const second = (await downloads())[1];
   assert.match(second.fileName, /^t_changes_\d{8}\.csv$/);
   assert.deepEqual(v408Csv(second)[0], ["File row", "Column", "Original", "Changed to", "Change"]);
-  // No change: nothing to export, the link gray.
+  // No change: nothing to export, the button gray.
   const fresh = await importCsvFile(V408_TABLE, "订单.csv");
-  assert.deepEqual([textOf(fresh, "changesExportCount") + textOf(fresh, "changesExportAfter"), fresh.evaluate("dom.exportEditChanges.disabled")], ["0 条", true]);
+  assert.deepEqual([textOf(fresh, "changesExportCount"), fresh.evaluate("dom.exportEditChanges.disabled")], ["还没有改动", true]);
   fresh.evaluate("exportEditChanges()");
-  assert.deepEqual(v408Status(fresh), ["还没有改动，没有可以导出的改动清单。", "inline-status warning"]);
+  assert.deepEqual(v408Status(fresh, "changes"), ["还没有改动", "inline-status warning"]);
 });
 
 test("v4.0.0 ⑧ (contract 27): the names of the cleaned table and the change list carry the worksheet of a multi-sheet file; English names", async () => {
@@ -17390,13 +17328,10 @@ test("v4.0.0 ⑧ (R36): the problem rows leave the removed columns out; 统一�
   assert.match(textOf(scope, "problemRowsExportStatus"), /^已导出 \d+ 条：/);
 });
 
-test("v4.0.0 ⑧: 导出整理好的表 on the 数据 module's bar opens the export module at the cleaned table; 导出改动清单 under the list exports it; with changes waiting each of the three checks them first and is not carried out", async () => {
+test("v4.0.0 ⑧: 导出改动清单 under the list exports it; with changes waiting each download checks them first and is not carried out, and its item says so", async () => {
   const scope = await v407Open();
-  scope.evaluate('globalThis.__focused = []; dom.cleanedExportTitle.focus = () => __focused.push("cleanedExportTitle")');
   scope.evaluate("shouldBatchEdits = () => false");
   scope.evaluate(v404Change([{ index: 0, field: "b", value: "q" }]));
-  scope.evaluate("openCleanedExport()");
-  assert.deepEqual([scope.evaluate("document.body.dataset.module"), v403(scope, "__focused")], ["exportSection", ["cleanedExportTitle"]]);
   const downloads = v408Downloads(scope);
   scope.evaluate('showModule("dataSection"); toggleDataChangeList(true)');
   scope.evaluate("exportEditChanges()");
@@ -17404,46 +17339,17 @@ test("v4.0.0 ⑧: 导出整理好的表 on the 数据 module's bar opens the exp
   // Waiting changes: checked first, the press not carried out, then carried out.
   scope.evaluate("shouldBatchEdits = () => true");
   let value = 0;
-  for (const [name, code] of [["exportCleanedTable csv", 'exportCleanedTable("csv")'], ["exportCleanedTable xlsx", 'exportCleanedTable("xlsx")'], ["exportEditChanges", "exportEditChanges()"], ["openCleanedExport", "openCleanedExport()"]]) {
+  for (const [name, code] of [["cleaned", 'exportCleanedTable("csv")'], ["cleaned", 'exportCleanedTable("xlsx")'], ["changes", "exportEditChanges()"], ["report", "exportHtmlReport()"]]) {
     scope.evaluate('showModule("dataSection")');
     scope.evaluate(v404Change([{ index: 2, field: "b", value: `w${value += 1}` }]));
     const count = (await downloads()).length;
     scope.evaluate(code);
     await v408Frame();
-    assert.deepEqual([name, (await downloads()).length, scope.evaluate("state.recheckPending"), scope.evaluate("document.body.dataset.module"), textOf(scope, "dataRecheckMessage")], [name, count, null, "dataSection", V407_RECHECKED]);
+    assert.deepEqual([name, (await downloads()).length, scope.evaluate("state.recheckPending"), textOf(scope, "dataRecheckMessage"), ...v408Status(scope, name)], [name, count, null, V407_RECHECKED, V407_RECHECKED, "inline-status warning"]);
     scope.evaluate(code);
     await v408Frame();
-    assert.equal((await downloads()).length + (name === "openCleanedExport" ? 1 : 0), count + 1, name);
+    assert.deepEqual([(await downloads()).length, v408Status(scope, name)[0]], [count + 1, "已开始下载"], name);
   }
-  assert.equal(scope.evaluate("document.body.dataset.module"), "exportSection");
-});
-
-test("v4.0.0 ⑧: the export page's markup (v4.1.0 ⑧, spec 1.4: one card, three files, the box under 下载…); the bar's 导出整理好的表; English of each", () => {
-  const html = indexHtmlSource();
-  const button = (id, title, secondary) => `<button id="${id}"${secondary ? ' class="secondary-button"' : ""} type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="${id} ${title}" disabled>下载…</button>`;
-  const flat = html.slice(html.indexOf('<section id="exportSection"'), html.indexOf("</main>")).replace(/>\s+</g, "><").trim();
-  assert.equal(flat, '<section id="exportSection" class="section-block export-section"><div class="section-heading"><div><h2 id="exportSectionTitle" tabindex="-1">保存数据与分析报告</h2></div></div>'
-    + '<p class="export-note section-note">文件都在这个浏览器里生成，不会上传；原来的文件不会被改动。</p>'
-    + '<div id="exportFiles" class="export-files"><div class="data-export-options">'
-    + '<div class="data-export-option"><div><h3 id="cleanedExportTitle" tabindex="-1">整理好的表</h3><p class="export-count"><strong id="cleanedExportCount">0</strong><span id="cleanedExportAfter"></span></p><p id="cleanedExportNote"></p>'
-    + '<div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label></div>'
-    + `<p id="cleanedExportFormatNote"></p><p id="cleanedExportFile" class="export-file"></p></div>${button("exportCleaned", "cleanedExportTitle", false)}</div>`
-    + `<div class="data-export-option"><div><h3 id="changesExportTitle">改动清单</h3><p class="export-count"><strong id="changesExportCount">0</strong><span id="changesExportAfter"></span></p><p>每一处改动一行：文件行号、列、原来、改后、怎么改的。CSV，Excel 能直接打开。</p><p id="changesExportFile" class="export-file"></p></div>${button("exportEditChanges", "changesExportTitle", true)}</div>`
-    + `<div class="data-export-option"><div><h3 id="reportExportTitle">体检报告</h3><p>查出了什么、改了什么、还剩什么。在浏览器里打开，可以打印成 PDF。</p><p id="reportExportFile" class="export-file"></p></div>${button("exportHtmlReport", "reportExportTitle", true)}</div></div>`
-    + '<div id="exportConfirm" class="export-confirm hidden" role="dialog" aria-labelledby="exportConfirmTitle" aria-describedby="exportConfirmFile exportConfirmNote exportConfirmWarning"><p id="exportConfirmTitle" class="export-confirm-title">下载这个文件？</p><p id="exportConfirmFile" class="export-confirm-file"></p><p id="exportConfirmNote" class="export-confirm-note"></p><p id="exportConfirmWarning" class="export-confirm-warning"></p>'
-    + '<div class="export-confirm-actions"><button id="exportConfirmCancel" class="secondary-button" type="button">取消</button><button id="exportConfirmDownload" type="button">下载</button></div></div></div>'
-    + '<p id="dataExportStatus" class="inline-status" aria-live="polite"></p><p id="reportExportStatus" class="inline-status" aria-live="polite"></p></section></div></section>');
-  assert.doesNotMatch([html, repoFile("app.js"), repoFile("report.js"), repoFile("script.js"), repoFile("style.css")].join("\n"), /仍要导出|exportCleanedCsv|exportCleanedXlsx|cleanedXlsxAsk|report-export|export-module/);
-  const en = (key) => new Function(`${repoFile("format.js").match(/const I18N_EN = [\s\S]*?\n\}\);/)[0].replace("const I18N_EN =", "return")}`)()[key];
-  assert.deepEqual(["data.exportCleaned", "data.changeExport", "export.cleaned", "export.changes", "export.report", "export.download", "export.confirm", "export.confirmCancel", "export.confirmDownload"].map(en), [
-    "Export cleaned table", "Export the change list", "Cleaned table", "Change list", "Checkup report", "Download…", "Download this file?", "Cancel", "Download"
-  ]);
-  const css = repoFile("style.css");
-  assert.match(css, /\.export-files \{\s*position: relative;\s*\}/);
-  assert.match(css, /\.export-confirm \{\s*position: absolute;/);
-  assert.match(css, /\.export-confirm\.hidden \{\s*display: none;\s*\}/);
-  // Printed: the files, not the buttons, the format and the box.
-  assert.match(css, /\.data-export-option button,\s*\.export-format,\s*\.export-confirm,/);
 });
 
 // The round trip (spec 9.5): every fixture and example table's cleaned table written and read again.
@@ -17503,7 +17409,7 @@ test("v4.0.0 ⑧ (spec 9.5): every fixture and example table, as imported and af
 // ⑧ with ⑦: while changes wait, the export page shows the table of the last check (R33 ①: the checks
 // read the deleted rows and removed columns of the last check), the language round included; the check
 // brings in the changes. (Found by the fuzz in BATCH mode.)
-test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export page counts the table of the last check: the cleaned table's rows, columns and note; after the check, the changes", async () => {
+test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export panel counts the cleaned table of the last check; after the check, the changes", async () => {
   const scope = await importCsvFile(V408_TABLE, "订单.csv");
   scope.evaluate("shouldBatchEdits = () => true");
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
@@ -17511,10 +17417,10 @@ test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export page co
   assert.equal(scope.evaluate("Boolean(state.recheckPending)"), true);
   switchLanguage(scope, "en");
   switchLanguage(scope, "zh");
-  const page = () => [textOf(scope, "cleanedExportCount"), v403(scope, "listCleanedFields()"), textOf(scope, "cleanedExportNote")];
-  assert.deepEqual(page(), ["6", ["编号", "金额", "日期", "备注", "城市"], "“数据”里的表，还没有改过。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。"]);
+  const page = () => [textOf(scope, "cleanedExportCount"), v403(scope, "listCleanedFields()")];
+  assert.deepEqual(page(), ["6 行 × 5 列", ["编号", "金额", "日期", "备注", "城市"]]);
   scope.evaluate("recheckPendingChanges()");
-  assert.deepEqual(page(), ["5", ["编号", "金额", "日期", "城市"], "“数据”里改过的表：去掉了 1 列，不含删掉的 1 行。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。"]);
+  assert.deepEqual(page(), ["5 行 × 4 列，删掉了 1 行", ["编号", "金额", "日期", "城市"]]);
 });
 
 // ---- v4.0.0 ⑧b: what the user saw in Excel and the answers to ⑧'s questions ----
@@ -18500,9 +18406,9 @@ test("v4.1.0 ①: every other finding ends in a blue 去处理 (去核对 for th
 test("v4.1.0 ①: the navigation, the modules and their order", async () => {
   const html = indexHtmlSource();
   const nav = [...html.slice(html.indexOf('id="moduleNav"'), html.indexOf("</nav>", html.indexOf('id="moduleNav"'))).matchAll(/<a[^>]* href="#(\w+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[1], match[2]]);
-  const order = ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"];
+  const order = ["overviewSection", "dataSection", "qualitySection", "statisticsSection"];
   assert.deepEqual(nav.map(([id]) => id), order);
-  assert.deepEqual(nav.map(([, text]) => text), ["体检结果", "数据", "数据质量", "统计", "导出"]);
+  assert.deepEqual(nav.map(([, text]) => text), ["体检结果", "数据", "数据质量", "统计"]);
   const sections = [...html.matchAll(/<section id="(\w+Section)" class="section-block/g)].map((match) => match[1]);
   assert.deepEqual(sections, order);
   assert.ok(repoFile("script.js").includes(`const MODULE_IDS = ${JSON.stringify(order).replace(/","/g, '", "')};`));
@@ -20804,162 +20710,58 @@ test("v4.1.0 ⑦ (spec 4, 6.3): more than 200,000 cells asks over the table firs
   assert.deepEqual([page.evaluate("state.editPosition"), textOf(page, "dataEditMessage")], [0, "要改 6 格。一次最多改 300 万格。先去掉用不到的列，或者分几列做。"]);
 });
 
-// ---- v4.1.0 ⑧: the export page: three files, the box under 下载…, the filter page's export (spec 1.4) ----
+// ---- v4.1.0 ⑧: the three files; v4.2.0 ④: in the export panel, without the box under 下载… ----
 
 async function v41iPage(options = {}) {
   const page = await v410Page({ text: V408_TABLE, name: "订单.csv", ...options });
   put(page.context, "__focused", []);
-  page.expanded = {};
-  for (const id of ["exportCleaned", "exportEditChanges", "exportHtmlReport"]) {
-    page.elements.get(id).setAttribute = (name, value) => { if (name === "aria-expanded") page.expanded[id] = String(value); };
-  }
-  page.evaluate('["exportCleaned", "exportEditChanges", "exportHtmlReport", "exportConfirmDownload", "exportConfirmCancel"].forEach((id) => { dom[id].focus = function () { document.activeElement = this; __focused.push(id); }; })');
-  page.evaluate('showModule("exportSection")');
+  page.evaluate('["exportOpen", "exportPanel", "exportCleaned"].forEach((id) => { dom[id].focus = function () { document.activeElement = this; __focused.push(id); }; })');
   return page;
 }
-const v41iBox = (page) => (isHidden(page, "exportConfirm") ? null : ["exportConfirmFile", "exportConfirmNote", "exportConfirmWarning"].map((id) => textOf(page, id)));
 const v41iFocus = (page) => v400Json(page, "__focused").at(-1);
 const v41iDay = (page) => page.evaluate("formatReportFileDate(new Date())");
-const v41iExpanded = (page, id) => page.expanded[id];
 
-test("v4.1.0 ⑧ (spec 1.4): each file's 下载… opens the box under it with its name, format and size, the focus on 下载; 下载 makes that file, 取消 and Esc none, the focus back on 下载…; in both languages", async () => {
-  for (const language of ["zh", "en"]) {
-    const zh = language === "zh";
-    const page = await v41iPage({ language });
-    page.evaluate(v404Change([{ index: 0, field: "金额", value: "301" }, { index: 1, field: "金额", value: "13" }]));
-    page.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] }); applyTableStep({ kind: "dropField", field: "备注" })');
-    const day = v41iDay(page);
-    const files = zh
-      ? [["exportCleaned", `订单_整理好的表_${day}.xlsx`, "Excel 工作簿 · 5 行 × 4 列 · 一张工作表"], ["exportEditChanges", `订单_改动清单_${day}.csv`, "CSV · 4 行"], ["exportHtmlReport", `订单_体检报告_${day}.html`, "网页文件（HTML），在浏览器里打开"]]
-      : [["exportCleaned", `订单_cleaned_${day}.xlsx`, "Excel workbook · 5 rows × 4 columns · one worksheet"], ["exportEditChanges", `订单_changes_${day}.csv`, "CSV · 4 lines"], ["exportHtmlReport", `订单_checkup-report_${day}.html`, "Web page (HTML), opens in the browser"]];
-    // The names are on the page before anything is pressed.
-    assert.deepEqual(["cleanedExportFile", "changesExportFile", "reportExportFile"].map((id) => textOf(page, id)), files.map(([, name]) => name));
-    for (const [id, name, note] of files) {
-      page.fire(id, "click", {});
-      assert.deepEqual([v41iBox(page), v41iFocus(page), v41iExpanded(page, id)], [[name, note, ""], "exportConfirmDownload", "true"]);
-      let stopped = 0;
-      page.fire("exportFiles", "keydown", { key: "Escape", preventDefault() { stopped += 1; } });
-      assert.deepEqual([v41iBox(page), v41iFocus(page), stopped, v41iExpanded(page, id)], [null, id, 1, "false"]);
-      page.fire(id, "click", {});
-      page.fire("exportConfirmCancel", "click", {});
-      assert.deepEqual([v41iBox(page), v41iFocus(page)], [null, id]);
-      // Pressed again while it is open: closed.
-      page.fire(id, "click", {});
-      page.fire(id, "click", {});
-      assert.deepEqual([v41iBox(page), page.downloads.length], [null, 0]);
-      page.fire(id, "click", {});
-      page.fire("exportConfirmDownload", "click", {});
-      await v408Frame();
-      assert.deepEqual([v41iBox(page), page.downloads.splice(0), page.evaluate("state.exportConfirm")], [null, [name], null]);
-    }
-    assert.equal(page.evaluate("confirmExport()"), false, "no box, no file");
-  }
-});
-
-test("v4.1.0 ⑧ (spec 1.4): CSV / Excel only chooses the format: the name, the note and the box follow, nothing is downloaded; another file starts with Excel again", async () => {
+test("v4.1.0 ⑧ (spec 1.4): CSV / Excel only chooses the format: the name follows, nothing is downloaded; another file starts with Excel again", async () => {
   const page = await v41iPage();
   const day = v41iDay(page);
-  const shown = () => [textOf(page, "cleanedExportFile"), textOf(page, "cleanedExportFormatNote"), ...v400Json(page, "[dom.exportFormatCsv.checked, dom.exportFormatXlsx.checked]")];
-  assert.deepEqual(shown(), [`订单_整理好的表_${day}.xlsx`, "格子里的换行统一成换行符 \\n。", false, true]);
-  page.fire("exportCleaned", "click", {});
+  const shown = () => [textOf(page, "cleanedExportFile"), ...v400Json(page, "[dom.exportFormatCsv.checked, dom.exportFormatXlsx.checked]")];
+  assert.deepEqual(shown(), [`订单_整理好的表_${day}.xlsx`, false, true]);
   page.fire("exportFormatCsv", "change", {});
-  // The open box was about the other format.
-  assert.equal(v41iBox(page), null);
-  assert.deepEqual(shown(), [`订单_整理好的表_${day}.csv`, "以 = + - @ 开头的文字前面会加一个 '，防止 Excel 当公式算。", true, false]);
+  assert.deepEqual(shown(), [`订单_整理好的表_${day}.csv`, true, false]);
   assert.deepEqual(page.downloads, []);
   page.fire("exportCleaned", "click", {});
-  assert.deepEqual(v41iBox(page), [`订单_整理好的表_${day}.csv`, "CSV · 6 行 × 5 列", ""]);
-  page.fire("exportConfirmDownload", "click", {});
   assert.deepEqual(page.downloads, [`订单_整理好的表_${day}.csv`]);
   // A change or the other language keeps the choice; another import does not.
   page.evaluate(v404Change([{ index: 0, field: "金额", value: "1" }]));
   switchLanguage(page, "en");
-  assert.deepEqual(shown(), [`订单_cleaned_${day}.csv`, "Text starting with = + - @ gets a ' in front, so Excel does not calculate it.", true, false]);
+  assert.deepEqual(shown(), [`订单_cleaned_${day}.csv`, true, false]);
   switchLanguage(page, "zh");
   put(page.context, "__file", v410File("另一份.csv", "a,b\n1,2\n"));
   await page.evaluate("parseDataFile(__file)");
-  assert.deepEqual(shown().filter((_, index) => index !== 1), [`另一份_整理好的表_${day}.xlsx`, false, true]);
+  assert.deepEqual(shown(), [`另一份_整理好的表_${day}.xlsx`, false, true]);
 });
 
-test("v4.1.0 ⑧ (R21): a change list of more than 200,000 lines is said in the box; 200,000 is not", async () => {
+test("v4.1.0 ⑧ (R21): a change list of more than 200,000 lines is said in the panel; 200,000 is not", async () => {
   const page = await v41iPage();
   page.evaluate(v404Change([{ index: 0, field: "金额", value: "1" }]));
-  const box = (count) => {
-    page.evaluate(`countEditChanges = () => ${count}; state.exportConfirm = null; openExportConfirm("changes")`);
-    return v41iBox(page).slice(1);
+  const said = (count) => {
+    page.evaluate(`countEditChanges = () => ${count}; updateExportButtons()`);
+    return [textOf(page, "changesExportCount"), textOf(page, "changesExportNote")];
   };
-  assert.deepEqual(box(200000), ["CSV · 200,000 行", ""]);
-  assert.deepEqual(box(200001), ["CSV · 200,001 行", "行数很多，Excel 打开会比较慢。"]);
+  assert.deepEqual(said(200000), ["200,000 处改动，每处一行", ""]);
+  assert.deepEqual(said(200001), ["200,001 处改动，每处一行", "行数很多，Excel 打开会比较慢。"]);
   switchLanguage(page, "en");
-  assert.deepEqual(v41iBox(page).slice(1), ["CSV · 200,001 lines", "There are many lines; Excel may open the file slowly."]);
+  assert.deepEqual(said(200001), ["200,001 changes, one line each", "There are many lines; Excel may open the file slowly."]);
 });
 
-test("v4.1.0 ⑧: the box closes when the table under it changes, at a press elsewhere, when the focus goes on and for another file; its own text and its 下载… do not close it; the file has the name the box said", async () => {
-  const page = await v41iPage();
-  page.evaluate(v404Change([{ index: 0, field: "金额", value: "1" }]));
-  const open = () => {
-    page.fire("exportCleaned", "click", {});
-    assert.ok(v41iBox(page));
-  };
-  const away = { closest: () => null };
-  const inside = { closest: (selector) => (selector === "#exportConfirm" ? {} : null) };
-  put(page.context, "__away", away);
-  put(page.context, "__inside", inside);
-  open();
-  page.evaluate("handleExportConfirmOutside({ target: __inside }); handleExportConfirmOutside({ target: dom.exportCleaned })");
-  page.fire("exportConfirm", "focusout", { relatedTarget: null });
-  page.fire("exportConfirm", "focusout", { relatedTarget: inside });
-  page.evaluate("handleExportConfirmFocusOut({ relatedTarget: dom.exportCleaned }); updateExportButtons()");
-  assert.ok(v41iBox(page));
-  page.evaluate("handleExportConfirmOutside({ target: __away })");
-  assert.equal(v41iBox(page), null);
-  open();
-  page.fire("exportConfirm", "focusout", { relatedTarget: away });
-  assert.equal(v41iBox(page), null);
-  open();
-  page.fire("exportEditChanges", "click", {});
-  assert.match(v41iBox(page)[0], /改动清单/);
-  assert.deepEqual(["exportCleaned", "exportEditChanges"].map((id) => v41iExpanded(page, id)), ["false", "true"]);
-  page.evaluate("undoTableStep()");
-  assert.equal(v41iBox(page), null);
-  // Other keys are the browser's (Enter presses 下载, which has the focus).
-  open();
-  assert.deepEqual(page.fire("exportFiles", "keydown", { key: "Enter", preventDefault() { throw new Error("taken"); } }), [false]);
-  // Opened before midnight, downloaded after: the name the box said.
-  page.evaluate("state.exportConfirm.at = new Date(2026, 0, 31, 23, 59); updateExportButtons()");
-  assert.equal(v41iBox(page)[0], "订单_整理好的表_20260131.xlsx");
-  page.evaluate("confirmExport()");
-  await v408Frame();
-  page.evaluate('openExportConfirm("report"); state.exportConfirm.at = new Date(2026, 0, 31, 23, 59); confirmExport()');
-  page.evaluate(v404Change([{ index: 0, field: "金额", value: "2" }]));
-  page.evaluate('openExportConfirm("changes"); state.exportConfirm.at = new Date(2026, 0, 31, 23, 59); confirmExport()');
-  assert.deepEqual(page.downloads, ["订单_整理好的表_20260131.xlsx", "订单_体检报告_20260131.html", "订单_改动清单_20260131.csv"]);
-});
-
-test("v4.1.0 ⑧: no box for a file that cannot be made: it says why; changes waiting are checked first and the press is not carried out", async () => {
-  const page = await v41iPage();
-  page.evaluate('openExportConfirm("changes")');
-  assert.deepEqual([v41iBox(page), textOf(page, "dataExportStatus")], [null, "还没有改动，没有可以导出的改动清单。"]);
-  const waiting = await v41iPage();
-  waiting.evaluate('shouldBatchEdits = () => true; showModule("dataSection")');
-  waiting.evaluate(v404Change([{ index: 0, field: "金额", value: "8" }]));
-  assert.ok(waiting.evaluate("Boolean(state.recheckPending)"));
-  waiting.evaluate('openExportConfirm("cleaned")');
-  await v408Frame();
-  assert.deepEqual([v41iBox(waiting), waiting.evaluate("state.recheckPending"), waiting.downloads], [null, null, []]);
-  waiting.evaluate('openExportConfirm("cleaned")');
-  assert.ok(v41iBox(waiting));
-});
-
-test("v4.1.0 ⑧ (spec 1.4): the checkup's 导出体检报告, 先导出整理好的表 before another file and 导出改动清单 under the list are not asked about", async () => {
+test("v4.1.0 ⑧ (spec 1.4): 先导出整理好的表 before another file and 导出改动清单 under the list download at once, the panel closed", async () => {
   const page = await v41iPage();
   const day = v41iDay(page);
   page.evaluate(v404Change([{ index: 0, field: "金额", value: "8" }]));
-  page.fire("checkupExportReport", "click");
   page.fire("dataChangeExport", "click", { at: new Date(2001, 1, 3) });
-  assert.deepEqual([page.downloads.splice(0), v41iBox(page)], [[`订单_体检报告_${day}.html`, `订单_改动清单_${day}.csv`], null]);
+  assert.deepEqual([page.downloads.splice(0), page.evaluate("state.exportPanel")], [[`订单_改动清单_${day}.csv`], null]);
   page.evaluate("askBeforeReplacing(); exportBeforeLeaving()");
-  assert.deepEqual([page.downloads.splice(0), v41iBox(page)], [[`订单_整理好的表_${day}.csv`], null]);
+  assert.deepEqual([page.downloads.splice(0), page.evaluate("state.exportPanel")], [[`订单_整理好的表_${day}.csv`], null]);
 });
 
 // ---- v4.1.0 ⑨: the words of the changes: the list, the change list's 怎么改的, 已处理, the report ----
@@ -21117,7 +20919,7 @@ test("v4.1.0 ⑨ with v4.0.0 ⑦: waiting changes taken back end the wait; 已�
   assert.ok(evaluate("buildHtmlReport(buildReportData())").includes("在页面里用 3 步改了 2 处"));
 });
 
-test("v4.1.0 ⑨ with v4.0.0 ⑦: the wait ends by itself after a language switch: the sidebar, the export page and 已处理 are of now", async () => {
+test("v4.1.0 ⑨ with v4.0.0 ⑦: the wait ends by itself after a language switch: the sidebar, the export panel and 已处理 are of now", async () => {
   const shown = "JSON.stringify(Object.entries(dom).filter(([, e]) => e && typeof e === 'object' && e.classList && 'innerHTML' in e).map(([k, e]) => [k, e.innerHTML, e.textContent, e.disabled, e.classList.contains('hidden')]))";
   const endings = {
     undo: "undoTableStep()",
@@ -21132,13 +20934,13 @@ test("v4.1.0 ⑨ with v4.0.0 ⑦: the wait ends by itself after a language switc
     if (how !== "undo") evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: state.fields[0], value: "改了" }] })');
     evaluate('setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
     const live = how === "undo" ? "3" : "4";
-    assert.deepEqual([evaluate("dom.sidebarChangesValue.textContent"), evaluate("dom.changesExportCount.textContent")], [`${live} 处`, live], "the switch draws the changes of now");
+    assert.deepEqual([evaluate("dom.sidebarChangesValue.textContent"), evaluate("dom.changesExportCount.textContent")], [`${live} 处`, `${live} 处改动，每处一行`], "the switch draws the changes of now");
     evaluate(code);
     assert.equal(evaluate("state.recheckPending"), null, how);
     assert.equal(evaluate("dom.sidebarChangesValue.textContent"), "2 处", how);
-    assert.equal(evaluate("dom.changesExportCount.textContent"), "2", how);
+    assert.equal(evaluate("dom.changesExportCount.textContent"), "2 处改动，每处一行", how);
     assert.equal(evaluate("dom.dataChanges.textContent"), "改动 2 处 ›", how);
-    assert.ok(evaluate("dom.cleanedExportNote.textContent").startsWith("“数据”里改过的表：不含删掉的 2 行。"), how);
+    assert.match(evaluate("dom.cleanedExportCount.textContent"), /列，删掉了 2 行$/, how);
     const before = evaluate(shown);
     evaluate("recheckEditedTable(new Set(), new Set())");
     assert.equal(before, evaluate(shown), `${how}: a check changes nothing on the page`);
@@ -21206,27 +21008,6 @@ test("v4.1.0 ⑪: the row menu stands to the right of its row cell, its top at t
   }
 });
 
-// ---- v4.1.0 ⑪b: the room the download box asks for is inside the export module ----
-test("v4.1.0 ⑪b: the export module holds the margin placeExportConfirm() makes (display: flow-root), so the stage's clip never cuts the download box of the last file", async () => {
-  const css = repoFile("style.css").replace(/\r\n/g, "\n");
-  // The stage clips what is outside its modules, and #exportFiles is followed only by status lines that are
-  // empty until something is downloaded: in a plain block the margin would go through the module's end.
-  assert.match(css, /\n\.module-stage \{[^}]*\n  overflow: clip;/);
-  assert.match(css, /\n\.export-section \{\n  display: flow-root;\n\}/);
-  assert.equal((css.match(/\.export-section\b/g) || []).length, 1, "no other rule undoes it");
-  const html = indexHtmlSource();
-  const section = html.slice(html.indexOf('<section id="exportSection"'), html.indexOf("</section>", html.indexOf('<section id="exportSection"')));
-  assert.ok(section.startsWith('<section id="exportSection" class="section-block export-section">'));
-  assert.ok(section.includes('id="exportFiles"') && section.includes('id="exportConfirm"'));
-  // The margin itself: the box's part below the files, and 16 px; none when the box ends above their end.
-  const scope = await v403Open();
-  for (const [bottom, margin] of [[685, "137px"], [564, ""], [500, ""]]) {
-    put(scope.context, "__bottom", bottom);
-    scope.evaluate('state.exportConfirm = { kind: "report" }; getExportFileButton = () => ({ getBoundingClientRect: () => ({ bottom: 530, right: 1254 }) }); dom.exportFiles.style = { marginBottom: "1px" }; dom.exportFiles.getBoundingClientRect = () => ({ top: 184, bottom: 564, right: 1270 }); dom.exportConfirm.style = {}; dom.exportConfirm.getBoundingClientRect = () => ({ bottom: __bottom }); placeExportConfirm()');
-    assert.deepEqual(v403(scope, "[dom.exportConfirm.style.top, dom.exportConfirm.style.right, dom.exportFiles.style.marginBottom]"), ["352px", "16px", margin]);
-  }
-});
-
 // ---- v4.1.0 ⑪c: no button is printed, the row numbers are ----
 test("v4.1.0 ⑪c: print hides every button but the row numbers (data table, problem rows, card samples, the quality page's rows) and the findings, whose button is their text", () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
@@ -21269,7 +21050,7 @@ const V420_GONE_IDS = [
 test("v4.2.0 ①: the filter and custom analysis pages are gone: none of their ids, functions or state", () => {
   const html = indexHtmlSource();
   assert.deepEqual([...html.matchAll(/<section id="(\w+)" class="section-block/g)].map((match) => match[1]),
-    ["overviewSection", "dataSection", "qualitySection", "statisticsSection", "exportSection"]);
+    ["overviewSection", "dataSection", "qualitySection", "statisticsSection"]);
   const code = ["app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
   for (const id of V420_GONE_IDS) {
     assert.ok(!html.includes(`"${id}"`), id);
@@ -22022,10 +21803,208 @@ test("v4.2.0 ③ (decision): 筛选, 自定义分析, 字段配置, 图表 and �
 
 test("v4.2.0 ③ style: three cards a row, equal height with their last line at the bottom, bars that print, no shadow; names cut, not the page", () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
-  const rule = (selector) => { const at = css.indexOf(`\n${selector} {`); assert.ok(at >= 0, selector); return css.slice(at, css.indexOf("}", at)); };
+  const rule = (selector) => { const at = css.indexOf(`}\n\n${selector} {`) + 2; assert.ok(at >= 2, selector); return css.slice(at, css.indexOf("}", at)); };
   assert.match(rule(".statistics-cards"), /display: grid;[\s\S]*minmax\(min\(100%, max\(300px, \(100% - 28px\) \/ 3\)\), 1fr\)/);
   assert.match(rule(".statistics-card"), /display: flex;[\s\S]*flex-direction: column;/);
   assert.match(css, /\n\.statistics-foot \{\n  margin-top: auto !important;/);
   assert.match(css, /print-color-adjust: exact;/);
   for (const [, selector, body] of css.matchAll(/([^{}]*statistics[^{}]*)\{([^{}]*)\}/g)) assert.doesNotMatch(body, /box-shadow: (?!none)/, selector);
+});
+
+// ---- v4.2.0 ④: the export panel under 导出 in the top bar ----
+
+const V424_GONE_IDS = ["exportSection", "exportSectionTitle", "checkupExportReport", "dataExportCleaned", "cleanedExportAfter", "cleanedExportNote", "cleanedExportFormatNote", "changesExportAfter",
+  "exportFiles", "exportConfirm", "exportConfirmTitle", "exportConfirmFile", "exportConfirmNote", "exportConfirmWarning", "exportConfirmCancel", "exportConfirmDownload", "dataExportStatus"];
+const v424Panel = (page) => v400Json(page, '[Boolean(state.exportPanel), !dom.exportPanel.classList.contains("hidden")]');
+const v424Sizes = (page) => ["cleanedExportCount", "changesExportCount"].map((id) => textOf(page, id));
+
+test("v4.2.0 ④ (spec 6): the panel's markup: three files, each with its name, 下载 and its own line; 导出 at the end of the top bar; the English", () => {
+  const html = indexHtmlSource();
+  const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>"));
+  assert.match(header, /<button id="exportOpen" class="export-open" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="exportPanel">导出<\/button>\s*<\/div>\s*<\/div>\s*$/);
+  const panel = html.slice(html.indexOf('<div id="exportBackdrop"'), html.indexOf('<div id="leaveDialog"')).replace(/>\s+</g, "><").replace(/<svg.*?<\/svg>/g, "").trim();
+  const item = (title, name, middle, file, status, id, secondary) => `<section class="export-item"><div class="export-words"><h3 id="${title}">${name}</h3>${middle}<p id="${file}" class="export-file"></p><p id="${status}" class="inline-status" aria-live="polite"></p></div><button id="${id}"${secondary ? ' class="secondary-button"' : ""} type="button" aria-labelledby="${id} ${title}" disabled>下载</button></section>`;
+  assert.equal(panel, '<div id="exportBackdrop" class="field-type-backdrop" hidden></div><div id="exportPanel" class="export-panel hidden" role="dialog" aria-labelledby="exportPanelTitle" tabindex="-1">'
+    + '<div class="export-panel-head"><h2 id="exportPanelTitle">导出</h2><button id="exportPanelClose" class="icon-button" type="button" aria-label="关闭"></button></div>'
+    + item("cleanedExportTitle", "整理好的表", '<p id="cleanedExportCount"></p><div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label></div>', "cleanedExportFile", "cleanedExportStatus", "exportCleaned", false)
+    + item("changesExportTitle", "改动清单", '<p id="changesExportCount"></p><p id="changesExportNote"></p>', "changesExportFile", "changesExportStatus", "exportEditChanges", true)
+    + item("reportExportTitle", "体检报告", "<p>查出了什么、改了什么、还剩什么</p>", "reportExportFile", "reportExportStatus", "exportHtmlReport", true)
+    + '<p class="export-foot">文件在浏览器里生成，不上传；原来的文件不会变。</p></div>');
+  const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
+  assert.deepEqual(Object.keys(english).filter((key) => key.startsWith("export.")).map((key) => english[key]), ["Export", "Close", "Cleaned table", "File format", "Change list", "Checkup report", "What was found, what was changed and what is left", "Download",
+    "The files are created in this browser and nothing is uploaded; the original file is not changed."]);
+});
+
+test("v4.2.0 ④ (spec 6.3, 6.6): the export page, the box under 下载…, the checkup's and the table's export buttons are gone; the three exports elsewhere stay", () => {
+  const html = indexHtmlSource();
+  const code = ["app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
+  for (const id of V424_GONE_IDS) {
+    assert.ok(!html.includes(`"${id}"`), id);
+    assert.doesNotMatch(code, new RegExp(`["'#]${id}["']|\\bdom\\.${id}\\b`), id);
+  }
+  assert.doesNotMatch(code + repoFile("style.css"), /[eE]xportConfirm|export-confirm|openCleanedExport|exportAnalysisReport|data-export-option/);
+  for (const id of ["dataChangeExport", "problemRowsExport", "leaveDialogExport"]) assert.ok(html.includes(`id="${id}"`), id);
+  assert.deepEqual([...html.matchAll(/class="nav-new-analysis /g)].length, 1);
+});
+
+test("v4.2.0 ④ style: the panel is 392 px with a border and no shadow, a sheet when narrow, not printed; 导出 only with a table open; four links across a phone", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const rule = (selector) => { const at = css.indexOf(`\n${selector} {`); assert.ok(at >= 0, selector); return css.slice(at, css.indexOf("}", at)); };
+  assert.match(rule(".export-panel"), /position: fixed;[\s\S]*width: 392px;[\s\S]*overflow-y: auto;[\s\S]*border: 1px solid var\(--card-border\);/);
+  for (const [, selector, body] of css.matchAll(/([^{}]*export-(?:panel|item|foot)[^{}]*)\{([^{}]*)\}/g)) assert.doesNotMatch(body, /box-shadow/, selector);
+  assert.match(rule(".export-panel.is-sheet"), /right: 0;\n  bottom: 0;\n  left: 0;\n  width: 100%;/);
+  assert.match(rule(".export-panel.hidden"), /display: none;/);
+  assert.match(css, /\n\.module-nav,\n\.export-open,\n\.topbar-file-name \{\n  display: none;/);
+  assert.match(rule("body.has-results .export-open"), /display: inline-flex;/);
+  assert.match(css.slice(css.indexOf("@media print {")), /\n  \.export-panel,\n[\s\S]*?display: none !important;/);
+  const phone = css.slice(css.indexOf("@media (max-width: 640px) {"));
+  assert.match(phone, /body\.has-results \.module-nav a \{\n    flex: 1 1 auto;\n    justify-content: center;\n    min-height: 44px;/);
+  assert.doesNotMatch(phone, /\.header-actions[^{}]*\{\s*display: none;/);
+});
+
+test("v4.2.0 ④ (spec 6.1, 6.5): 导出 opens and closes the panel; Esc, the close button and a press outside close it and 导出 has the focus; the focus leaving does not", async () => {
+  const page = await v41iPage();
+  const expanded = [];
+  page.elements.get("exportOpen").setAttribute = (name, value) => { if (name === "aria-expanded") expanded.push(value); };
+  const open = () => { page.fire("exportOpen", "click", {}); assert.deepEqual([v424Panel(page), v41iFocus(page), expanded.at(-1)], [[true, true], "exportPanel", "true"]); };
+  const closed = (how) => assert.deepEqual([v424Panel(page), expanded.at(-1)], [[false, false], "false"], how);
+  open();
+  page.fire("exportOpen", "click", {});
+  closed("pressed again");
+  assert.equal(v41iFocus(page), "exportOpen");
+  let stopped = 0;
+  for (const from of ["exportPanel", "exportOpen"]) {
+    open();
+    page.fire(from, "keydown", { key: "Enter", preventDefault() { throw new Error("taken"); } });
+    assert.deepEqual(v424Panel(page), [true, true]);
+    page.fire(from, "keydown", { key: "Escape", preventDefault() { stopped += 1; } });
+    closed(`Esc on ${from}`);
+    assert.equal(v41iFocus(page), "exportOpen");
+  }
+  assert.equal(stopped, 2);
+  page.fire("exportOpen", "keydown", { key: "Escape", preventDefault() { throw new Error("closed already"); } });
+  open();
+  page.fire("exportPanelClose", "click", {});
+  closed("the close button");
+  // A press in the panel or on 导出 is not outside; the focus elsewhere changes nothing.
+  open();
+  put(page.context, "__inside", { closest: (selector) => (/#exportPanel\b.*#exportOpen\b/.test(selector) ? {} : null) });
+  put(page.context, "__away", { closest: () => null });
+  page.evaluate("handleExportPanelOutside({ target: __inside }); returnExportFocus(); document.activeElement = dom.dataTable; updateExportButtons()");
+  assert.deepEqual(v424Panel(page), [true, true]);
+  // Outside: closed; 导出 has the focus once the press ends, unless what was pressed took it.
+  const focusedBefore = page.evaluate("__focused.length");
+  page.evaluate("handleExportPanelOutside({ target: __away }); document.activeElement = document.body");
+  closed("outside");
+  assert.equal(page.evaluate("__focused.length"), focusedBefore);
+  page.evaluate("returnExportFocus()");
+  assert.deepEqual([page.evaluate("__focused.length"), v41iFocus(page)], [focusedBefore + 1, "exportOpen"]);
+  page.evaluate("document.activeElement = document.body; returnExportFocus()");
+  assert.equal(page.evaluate("__focused.length"), focusedBefore + 1, "once a press");
+  open();
+  const taken = page.evaluate("__focused.length");
+  page.evaluate("handleExportPanelOutside({ target: __away }); document.activeElement = dom.dataTable; returnExportFocus()");
+  assert.equal(page.evaluate("__focused.length"), taken);
+});
+
+test("v4.2.0 ④ (spec 6.3, 6.7): 下载 makes the file at once, the panel stays and the file's own line says so; a failure is said there too", async () => {
+  for (const [language, started, failed] of [["zh", "已开始下载", "导出失败：坏了"], ["en", "The download has started.", "The export failed: 坏了"]]) {
+    const page = await v41iPage({ language });
+    page.evaluate(v404Change([{ index: 0, field: "金额", value: "301" }]));
+    page.fire("exportOpen", "click", {});
+    const day = v41iDay(page);
+    const names = language === "zh" ? [`订单_整理好的表_${day}.xlsx`, `订单_改动清单_${day}.csv`, `订单_体检报告_${day}.html`] : [`订单_cleaned_${day}.xlsx`, `订单_changes_${day}.csv`, `订单_checkup-report_${day}.html`];
+    assert.deepEqual(["cleanedExportFile", "changesExportFile", "reportExportFile"].map((id) => textOf(page, id)), names);
+    const lines = () => ["cleaned", "changes", "report"].map((file) => v408Status(page, file)[0]);
+    const status = textOf(page, "statusPanel");
+    for (const [position, id] of ["exportCleaned", "exportEditChanges", "exportHtmlReport"].entries()) {
+      page.fire(id, "click", {});
+      await v408Frame();
+      assert.deepEqual([page.downloads.splice(0), v424Panel(page)], [[names[position]], [true, true]]);
+      assert.deepEqual(lines(), [0, 1, 2].map((at) => (at <= position ? started : "")));
+    }
+    assert.equal(textOf(page, "statusPanel"), status, "nothing over the page");
+    // Opened again: the lines are empty.
+    page.evaluate("closeExportPanel(); toggleExportPanel()");
+    assert.deepEqual(lines(), ["", "", ""]);
+    page.evaluate('downloadUtf8TextFile = () => { throw new Error("坏了"); }; downloadBinaryFile = downloadUtf8TextFile');
+    for (const id of ["exportCleaned", "exportEditChanges", "exportHtmlReport"]) page.fire(id, "click", {});
+    await v408Frame();
+    assert.deepEqual(["cleaned", "changes", "report"].map((file) => v408Status(page, file)), Array(3).fill([failed, "inline-status error"]));
+    assert.equal(page.evaluate("dom.exportCleaned.disabled"), false);
+    page.evaluate('setExportFormat("csv")');
+    assert.deepEqual(lines(), ["", failed, failed], "another format is another file");
+  }
+});
+
+test("v4.2.0 ④ (spec 6.4): the open panel's numbers follow a change, an undo, deleted rows, rows left out and the language, also while changes wait and when the wait ends by itself", async () => {
+  const page = await v41iPage();
+  page.fire("exportOpen", "click", {});
+  assert.deepEqual(v424Sizes(page), ["6 行 × 5 列", "还没有改动"]);
+  assert.equal(page.evaluate("dom.exportEditChanges.disabled"), true);
+  page.evaluate(v404Change([{ index: 0, field: "金额", value: "301" }]));
+  assert.deepEqual(v424Sizes(page), ["6 行 × 5 列", "1 处改动，每处一行"]);
+  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
+  assert.deepEqual(v424Sizes(page), ["5 行 × 5 列，删掉了 1 行", "2 处改动，每处一行"]);
+  page.evaluate('setRowExclusion("duplicateRows", true)');
+  assert.deepEqual(v424Sizes(page), ["4 行 × 5 列，删掉了 1 行，不计入分析 1 行", "3 处改动，每处一行"]);
+  switchLanguage(page, "en");
+  assert.deepEqual(v424Sizes(page), ["4 rows × 5 columns, 1 row deleted, 1 row excluded from analysis", "3 changes, one line each"]);
+  switchLanguage(page, "zh");
+  page.evaluate('setRowExclusion("duplicateRows", false); undoTableStep()');
+  assert.deepEqual(v424Sizes(page), ["6 行 × 5 列", "1 处改动，每处一行"]);
+  // Waiting: the change list is of now, the table of the last check.
+  page.evaluate("shouldBatchEdits = () => true");
+  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [1, 2] })');
+  assert.equal(page.evaluate("Boolean(state.recheckPending)"), true);
+  assert.deepEqual(v424Sizes(page), ["6 行 × 5 列", "3 处改动，每处一行"]);
+  switchLanguage(page, "en");
+  assert.deepEqual(v424Sizes(page), ["6 rows × 5 columns", "3 changes, one line each"]);
+  switchLanguage(page, "zh");
+  page.evaluate(v404Change([{ index: 3, field: "城市", value: "广州" }]));
+  assert.equal(v424Sizes(page)[1], "4 处改动，每处一行", "a second change while waiting");
+  page.evaluate("undoTableStep(); undoTableStep()");
+  assert.equal(page.evaluate("state.recheckPending"), null, "the wait ended by itself");
+  assert.deepEqual(v424Sizes(page), ["6 行 × 5 列", "1 处改动，每处一行"]);
+  assert.deepEqual(v424Panel(page), [true, true]);
+});
+
+test("v4.2.0 ④ (spec 6.4): changes that wait are checked first, then the panel opens with the numbers of now", async () => {
+  const page = await v41iPage();
+  page.evaluate('shouldBatchEdits = () => true; applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.ok(page.evaluate("Boolean(state.recheckPending)"));
+  page.fire("exportOpen", "click", {});
+  assert.equal(page.evaluate("state.exportPanel"), null);
+  await v408Frame();
+  assert.deepEqual([page.evaluate("state.recheckPending"), v424Panel(page), v424Sizes(page)], [null, [true, true], ["5 行 × 5 列，删掉了 1 行", "1 处改动，每处一行"]]);
+});
+
+test("v4.2.0 ④ (spec 6.2): below 700 px the panel is a sheet with the rest of the page inert; closing gives back exactly what it took; the other width closes it", async () => {
+  const page = await v41iPage();
+  page.evaluate('var __narrow = true; isNarrowSheet = () => __narrow; var __a = { tagName: "MAIN", inert: false }, __b = { tagName: "ASIDE", inert: true }, __s = { tagName: "SCRIPT", inert: false }; document.body.children = [__a, __b, __s, dom.exportPanel, dom.exportBackdrop]; dom.exportPanel.inert = false; dom.exportBackdrop.inert = false');
+  const inert = () => v400Json(page, "[__a.inert, __b.inert, __s.inert, dom.exportPanel.inert, dom.exportBackdrop.inert, dom.exportBackdrop.hidden, dom.exportPanel.classList.contains('is-sheet')]");
+  page.fire("exportOpen", "click", {});
+  assert.deepEqual(inert(), [true, true, false, false, false, false, true]);
+  page.evaluate("handleExportPanelResize()");
+  assert.deepEqual(v424Panel(page), [true, true]);
+  page.evaluate("__narrow = false; handleExportPanelResize()");
+  assert.deepEqual(v424Panel(page), [false, false]);
+  assert.deepEqual(inert().slice(0, 6), [false, true, false, false, false, true]);
+  page.fire("exportOpen", "click", {});
+  assert.deepEqual(inert(), [false, true, false, false, false, true, false]);
+});
+
+test("v4.2.0 ④: another file or 换一个文件 closes the panel; without a table it does not open", async () => {
+  const page = await v41iPage();
+  page.fire("exportOpen", "click", {});
+  page.evaluate("showUploadPage()");
+  assert.deepEqual(v424Panel(page), [false, false]);
+  page.evaluate("returnToAnalysis(); openExportPanel()");
+  assert.deepEqual(v424Panel(page), [true, true]);
+  put(page.context, "__file", v410File("另一份.csv", "a,b\n1,2\n"));
+  await page.evaluate("parseDataFile(__file)");
+  assert.deepEqual([v424Panel(page), v424Sizes(page)], [[false, false], ["1 行 × 2 列", "还没有改动"]]);
+  const empty = createScriptContext();
+  empty.evaluate("openExportPanel()");
+  assert.equal(empty.evaluate("state.exportPanel"), null);
 });

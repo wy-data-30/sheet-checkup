@@ -45,12 +45,11 @@
         <a href="#dataSection" data-i18n="nav.data">数据</a>
         <a href="#qualitySection" data-i18n="nav.quality">数据质量</a>
         <a href="#statisticsSection" data-i18n="nav.statistics">统计</a>
-        <a href="#exportSection" data-i18n="nav.export">导出</a>
       </nav>
 
       <div class="header-actions">
         <button id="languageSwitch" class="secondary-button language-switch" type="button" lang="en">English</button>
-        <a class="nav-new-analysis secondary-button" href="#dropZone" data-i18n="changeFile">换一个文件</a>
+        <button id="exportOpen" class="export-open" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="exportPanel" data-i18n="export.open">导出</button>
       </div>
     </div>
   </header>
@@ -206,7 +205,6 @@
             <p id="checkupTotal" class="checkup-total"></p>
             <div class="checkup-actions">
               <button id="checkupOpenStats" class="checkup-open hidden" type="button" data-i18n="checkup.openStats">查看统计</button>
-              <button id="checkupExportReport" class="secondary-button checkup-export" type="button" data-i18n="checkup.export">导出体检报告</button>
             </div>
           </div>
           <div id="checkupBar" class="checkup-bar" role="group" aria-label="需要处理的行按类别" data-i18n-attr="aria-label=checkup.bar"></div>
@@ -248,7 +246,7 @@
           </div>
         </div>
         <p id="dataAreaNote" class="data-area-note"></p>
-        <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar"><button id="dataUndo" class="secondary-button" type="button" disabled data-i18n="data.undo">↶ 撤销</button><button id="dataRedo" class="secondary-button" type="button" disabled data-i18n="data.redo">↷ 重做</button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"></button><button id="dataStandardize" class="secondary-button" type="button" data-i18n="data.standardize">统一写法…</button><button id="dataExportCleaned" type="button" disabled data-i18n="data.exportCleaned">导出整理好的表</button></span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表" data-i18n-attr="aria-label=data.changeList"><ol id="dataChangeItems" class="data-change-items"></ol><p class="data-change-note" data-i18n="data.changeNote">只在这个页面里，刷新或换文件会丢。</p><button id="dataChangeExport" class="text-button data-change-export" type="button" data-i18n="data.changeExport">导出改动清单</button></div></div>
+        <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar"><button id="dataUndo" class="secondary-button" type="button" disabled data-i18n="data.undo">↶ 撤销</button><button id="dataRedo" class="secondary-button" type="button" disabled data-i18n="data.redo">↷ 重做</button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"></button><button id="dataStandardize" class="secondary-button" type="button" data-i18n="data.standardize">统一写法…</button></span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表" data-i18n-attr="aria-label=data.changeList"><ol id="dataChangeItems" class="data-change-items"></ol><p class="data-change-note" data-i18n="data.changeNote">只在这个页面里，刷新或换文件会丢。</p><button id="dataChangeExport" class="text-button data-change-export" type="button" data-i18n="data.changeExport">导出改动清单</button></div></div>
         <div id="dataRecheck" class="data-recheck hidden"><span id="dataRecheckText"></span><button id="dataRecheckButton" class="secondary-button" type="button" data-i18n="data.recheck">重新体检</button></div>
         <p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>
         <div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看" data-i18n-attr="aria-label=data.jump">
@@ -427,62 +425,6 @@
         <p id="statisticsMore" class="statistics-more hidden"></p>
       </section>
 
-      <section id="exportSection" class="section-block export-section">
-        <div class="section-heading">
-          <div>
-            <h2 id="exportSectionTitle" tabindex="-1" data-i18n="export.title">保存数据与分析报告</h2>
-          </div>
-        </div>
-        <p class="export-note section-note" data-i18n="export.note">文件都在这个浏览器里生成，不会上传；原来的文件不会被改动。</p>
-
-        <div id="exportFiles" class="export-files">
-          <div class="data-export-options">
-            <div class="data-export-option">
-              <div>
-                <h3 id="cleanedExportTitle" tabindex="-1" data-i18n="export.cleaned">整理好的表</h3>
-                <p class="export-count"><strong id="cleanedExportCount">0</strong><span id="cleanedExportAfter"></span></p>
-                <p id="cleanedExportNote"></p>
-                <div class="export-format" role="radiogroup" aria-label="文件格式" data-i18n-attr="aria-label=export.format">
-                  <label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label>
-                  <label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label>
-                </div>
-                <p id="cleanedExportFormatNote"></p>
-                <p id="cleanedExportFile" class="export-file"></p>
-              </div>
-              <button id="exportCleaned" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportCleaned cleanedExportTitle" disabled data-i18n="export.download">下载…</button>
-            </div>
-            <div class="data-export-option">
-              <div>
-                <h3 id="changesExportTitle" data-i18n="export.changes">改动清单</h3>
-                <p class="export-count"><strong id="changesExportCount">0</strong><span id="changesExportAfter"></span></p>
-                <p data-i18n="export.changesNote">每一处改动一行：文件行号、列、原来、改后、怎么改的。CSV，Excel 能直接打开。</p>
-                <p id="changesExportFile" class="export-file"></p>
-              </div>
-              <button id="exportEditChanges" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportEditChanges changesExportTitle" disabled data-i18n="export.download">下载…</button>
-            </div>
-            <div class="data-export-option">
-              <div>
-                <h3 id="reportExportTitle" data-i18n="export.report">体检报告</h3>
-                <p data-i18n="export.reportNote">查出了什么、改了什么、还剩什么。在浏览器里打开，可以打印成 PDF。</p>
-                <p id="reportExportFile" class="export-file"></p>
-              </div>
-              <button id="exportHtmlReport" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportHtmlReport reportExportTitle" disabled data-i18n="export.download">下载…</button>
-            </div>
-          </div>
-          <div id="exportConfirm" class="export-confirm hidden" role="dialog" aria-labelledby="exportConfirmTitle" aria-describedby="exportConfirmFile exportConfirmNote exportConfirmWarning">
-            <p id="exportConfirmTitle" class="export-confirm-title" data-i18n="export.confirm">下载这个文件？</p>
-            <p id="exportConfirmFile" class="export-confirm-file"></p>
-            <p id="exportConfirmNote" class="export-confirm-note"></p>
-            <p id="exportConfirmWarning" class="export-confirm-warning"></p>
-            <div class="export-confirm-actions">
-              <button id="exportConfirmCancel" class="secondary-button" type="button" data-i18n="export.confirmCancel">取消</button>
-              <button id="exportConfirmDownload" type="button" data-i18n="export.confirmDownload">下载</button>
-            </div>
-          </div>
-        </div>
-        <p id="dataExportStatus" class="inline-status" aria-live="polite"></p>
-        <p id="reportExportStatus" class="inline-status" aria-live="polite"></p>
-      </section>
       </div>
     </section>
   </main>
@@ -498,6 +440,47 @@
       <button id="fieldTypeClose" class="icon-button field-type-close" type="button" aria-label="关闭" data-i18n-attr="aria-label=fieldType.close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"/></svg></button>
     </div>
     <div id="fieldTypeItems" class="field-type-items" role="menu" aria-labelledby="fieldTypeTitle"></div>
+  </div>
+
+  <div id="exportBackdrop" class="field-type-backdrop" hidden></div>
+  <div id="exportPanel" class="export-panel hidden" role="dialog" aria-labelledby="exportPanelTitle" tabindex="-1">
+    <div class="export-panel-head">
+      <h2 id="exportPanelTitle" data-i18n="export.open">导出</h2>
+      <button id="exportPanelClose" class="icon-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=export.close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"/></svg></button>
+    </div>
+    <section class="export-item">
+      <div class="export-words">
+        <h3 id="cleanedExportTitle" data-i18n="export.cleaned">整理好的表</h3>
+        <p id="cleanedExportCount"></p>
+        <div class="export-format" role="radiogroup" aria-label="文件格式" data-i18n-attr="aria-label=export.format">
+          <label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label>
+          <label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label>
+        </div>
+        <p id="cleanedExportFile" class="export-file"></p>
+        <p id="cleanedExportStatus" class="inline-status" aria-live="polite"></p>
+      </div>
+      <button id="exportCleaned" type="button" aria-labelledby="exportCleaned cleanedExportTitle" disabled data-i18n="export.download">下载</button>
+    </section>
+    <section class="export-item">
+      <div class="export-words">
+        <h3 id="changesExportTitle" data-i18n="export.changes">改动清单</h3>
+        <p id="changesExportCount"></p>
+        <p id="changesExportNote"></p>
+        <p id="changesExportFile" class="export-file"></p>
+        <p id="changesExportStatus" class="inline-status" aria-live="polite"></p>
+      </div>
+      <button id="exportEditChanges" class="secondary-button" type="button" aria-labelledby="exportEditChanges changesExportTitle" disabled data-i18n="export.download">下载</button>
+    </section>
+    <section class="export-item">
+      <div class="export-words">
+        <h3 id="reportExportTitle" data-i18n="export.report">体检报告</h3>
+        <p data-i18n="export.reportNote">查出了什么、改了什么、还剩什么</p>
+        <p id="reportExportFile" class="export-file"></p>
+        <p id="reportExportStatus" class="inline-status" aria-live="polite"></p>
+      </div>
+      <button id="exportHtmlReport" class="secondary-button" type="button" aria-labelledby="exportHtmlReport reportExportTitle" disabled data-i18n="export.download">下载</button>
+    </section>
+    <p class="export-foot" data-i18n="export.note">文件在浏览器里生成，不上传；原来的文件不会变。</p>
   </div>
 
   <div id="leaveDialog" class="leave-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="leaveDialogText">

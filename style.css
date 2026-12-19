@@ -125,11 +125,11 @@ svg {
   padding: 0 16px;
 }
 
-/* v3.0.0: the toggle, the navigation, 换一个文件 and the phone file name belong to the
+/* v3.0.0: the toggle, the navigation, 导出 and the phone file name belong to the
    workspace; the upload page shows only the brand and the privacy note. */
 body:not(.has-results) .sidebar-toggle,
 .module-nav,
-.header-actions .nav-new-analysis,
+.export-open,
 .topbar-file-name {
   display: none;
 }
@@ -142,7 +142,7 @@ body.has-results .module-nav {
   display: flex;
 }
 
-body.has-results .header-actions .nav-new-analysis {
+body.has-results .export-open {
   display: inline-flex;
 }
 
@@ -253,7 +253,7 @@ body.has-results .header-actions .nav-new-analysis {
 
 /* v3.2.0 commit 9: when the module links do not fit beside the brand (body.nav-wrap, set by
    updateNavFit() from the real widths), the navigation takes a second row, as on a phone; the
-   brand and 换一个文件 stay in the first. overflow-x: auto of .module-nav stays as a fallback. */
+   brand and 导出 stay in the first. overflow-x: auto of .module-nav stays as a fallback. */
 body.has-results.nav-wrap .header-inner {
   flex-wrap: wrap;
   gap: 4px 12px;
@@ -1044,7 +1044,7 @@ body.has-results .app-sidebar {
 }
 
 .sidebar-new-analysis {
-  display: none;
+  align-self: flex-start;
 }
 
 /* v3.2.1 换一个工作表: the line under the file name, the button (next to 换一个文件 on phones)
@@ -1514,7 +1514,7 @@ button.sidebar-type::after {
 }
 
 /* v3.0.0: a module is not a card: its title and notes sit on the grey page, and the blocks of
-   content inside it (tables, the statistics' cards, the export lists)
+   content inside it (tables, the statistics' cards)
    are the white cards. Containers that hold such cards are not cards themselves. */
 .section-block {
   margin-bottom: 14px;
@@ -1525,8 +1525,7 @@ button.sidebar-type::after {
 }
 
 .table-wrap,
-.statistics-card,
-.data-export-options {
+.statistics-card {
   border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   background: #fff;
@@ -1629,12 +1628,7 @@ button.sidebar-type::after {
   line-height: 30px;
 }
 
-.checkup-export {
-  flex: none;
-  margin-left: auto;
-}
-
-/* v3.4.0 commit 5: 查看统计 (the primary button), 去看图表 and 导出体检报告, together on the right. */
+/* v3.4.0 commit 5: 查看统计, on the right. */
 .checkup-actions {
   display: flex;
   flex: none;
@@ -3690,12 +3684,6 @@ td.cell-problem {
     width: 190px;
   }
 
-  /* v3.5.0: nine links; the navigation's own row (below 641 px the strip scrolls) needs these 18 px
-     in English. One row keeps its 12 px. */
-  body.has-results.nav-wrap .module-nav a {
-    padding: 0 11px;
-  }
-
   /* v3.4.0 commit 8: an 其他发现 row stays one line of three parts: the title and the note wrap
      inside their own room, the tag keeps its line at the right (English notes are long). */
   .checkup-findings-list .checkup-finding {
@@ -4141,72 +4129,109 @@ select:hover {
   text-align: center;
 }
 
-.data-export-option h3,
-.export-count {
-  display: inline;
+/* v4.2.0 ④ (spec 六): the export panel under 导出: the three files one under another, 下载 at the right of
+   each; a sheet from the bottom of a narrow window (.is-sheet), with a title and a close button. */
+.export-panel {
+  position: fixed;
+  top: calc(var(--header-height) - 3px);
+  right: 16px;
+  z-index: 110;
+  box-sizing: border-box;
+  width: 392px;
+  max-height: calc(100vh - var(--header-height) - 13px);
+  overflow-y: auto;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
 }
 
-.export-count {
-  margin: 0 0 0 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
+.export-panel.hidden {
+  display: none;
 }
 
-.export-count strong {
-  color: var(--text);
+.export-panel:focus {
+  outline: none;
 }
 
-.data-export-option h3 + .export-count + p,
-.data-export-option h3 + p:not(.export-count) {
-  margin-top: 4px;
-}
-
-.data-export-option {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 24px;
+.export-panel-head {
+  display: flex;
   align-items: center;
-  padding: 14px 16px;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.export-panel-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.export-panel:not(.is-sheet) .export-panel-head {
+  display: none;
+}
+
+.export-panel.is-sheet {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-height: 85vh;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-width: 0;
+  border-radius: 16px 16px 0 0;
+}
+
+.export-panel.is-sheet .export-panel-head {
+  padding: 8px 8px 8px 18px;
   border-bottom: 1px solid var(--border);
 }
 
-.data-export-option:last-child {
-  border-bottom: 0;
+.export-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
 }
 
-.data-export-option h3 {
-  margin-bottom: 5px;
+.export-item h3 {
+  margin: 0;
   font-size: 15px;
   font-weight: 600;
 }
 
-.data-export-option p {
-  margin: 0;
-  color: var(--muted);
+.export-item p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
   font-size: 13px;
 }
 
-.data-export-option button {
-  min-width: 164px;
+.export-item p:empty {
+  display: none;
 }
 
-/* v4.1.0 ⑧ (spec 1.4): the three files of the export page: the format's two segments, the file's name,
-   and the box under 下载…. */
-
-/* v4.1.0 ⑪b: the module holds the margin placeExportConfirm() puts under the files for its box; in a plain
-   block the margin went through the module's end (the status lines are empty at first) and the stage cut the
-   box off. */
-.export-section {
-  display: flow-root;
+.export-item .export-file {
+  margin-top: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
-.export-files {
-  position: relative;
+.export-item .inline-status {
+  min-height: 0;
+}
+
+.export-foot {
+  margin: 0;
+  padding: 12px 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .export-format {
   display: inline-flex;
-  margin: 10px 0 8px;
+  margin: 8px 0 2px;
   padding: 2px;
   border-radius: 10px;
   background: var(--fill);
@@ -4232,7 +4257,6 @@ select:hover {
 
 .export-format span {
   display: block;
-  min-width: 72px;
   padding: 5px 14px;
   border-radius: 8px;
   color: var(--text);
@@ -4249,59 +4273,6 @@ select:hover {
 .export-format input:focus-visible + span {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
-}
-
-.data-export-option .export-file {
-  margin-top: 6px;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.export-confirm {
-  position: absolute;
-  z-index: 20;
-  box-sizing: border-box;
-  width: min(380px, calc(100% - 34px));
-  padding: 14px 16px;
-  border-radius: var(--radius-card);
-  background: var(--panel);
-  box-shadow: 0 0 0 1px rgba(28, 28, 30, 0.08), 0 12px 40px rgba(28, 28, 30, 0.18);
-  font-size: 13px;
-}
-
-.export-confirm.hidden {
-  display: none;
-}
-
-.export-confirm p {
-  margin: 0;
-}
-
-.export-confirm .export-confirm-title {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.export-confirm .export-confirm-file {
-  margin-top: 6px;
-  overflow-wrap: anywhere;
-}
-
-.export-confirm .export-confirm-note,
-.export-confirm .export-confirm-warning {
-  margin-top: 4px;
-  color: var(--text-secondary);
-}
-
-.export-confirm-warning:empty {
-  display: none;
-}
-
-.export-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
 }
 
 .inline-status {
@@ -4597,7 +4568,7 @@ select:focus-visible,
   }
 
   /* v3.4.0 commit 8 (board orig-07): the number and its words on one line, then the bar and the
-     legend, and the buttons (导出体检报告) across the foot of the card. The headline's box gives
+     legend, and the button (查看统计) across the foot of the card. The headline's box gives
      way (display: contents) so its two parts can sit apart; the number is 40 px on phones (the
      user chose 40 over the existing clamp(28px, 4vw, 40px); 52 and 40 are the two v3.4.0 sizes). */
   .checkup-panel {
@@ -4665,16 +4636,20 @@ select:focus-visible,
   }
 
   /* v3.0.0 phone workspace: the toggle and the file name on the first row, the navigation
-     sliding sideways on the second; 换一个文件 moves into the sidebar panel. */
+     on the second, its four links across the whole width. */
   body.has-results .header-inner {
     flex-wrap: wrap;
     gap: 4px 8px;
     padding-bottom: 6px;
   }
 
-  body.has-results .brand,
-  body.has-results .header-actions {
+  body.has-results .brand {
     display: none;
+  }
+
+  .export-open,
+  .export-panel button:not(.icon-button) {
+    min-height: 44px;
   }
 
   body.has-results .topbar-file-name {
@@ -4696,6 +4671,8 @@ select:focus-visible,
   }
 
   body.has-results .module-nav a {
+    flex: 1 1 auto;
+    justify-content: center;
     min-height: 44px;
   }
 
@@ -4708,11 +4685,6 @@ select:focus-visible,
   .sidebar-backdrop {
     inset: 0;
     z-index: 59;
-  }
-
-  body.has-results .sidebar-new-analysis {
-    display: inline-flex;
-    justify-content: center;
   }
 
   /* v3.2.1: 换一个工作表 and 换一个文件 side by side, only while the first is shown (without it
@@ -4929,16 +4901,6 @@ select:focus-visible,
     font-size: 17px;
   }
 
-  .data-export-option {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  .data-export-option button {
-    width: 100%;
-    min-width: 0;
-  }
-
   table {
     min-width: 640px;
   }
@@ -4985,9 +4947,7 @@ select:focus-visible,
   .nav-new-analysis,
   .field-type-menu,
   .field-type-backdrop,
-  .data-export-option button,
-  .export-format,
-  .export-confirm,
+  .export-panel,
   .app-footer {
     display: none !important;
   }

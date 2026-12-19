@@ -176,6 +176,7 @@ const state = {
   // "restored", place, count, restored, again } or { kind: "running", place, field, typeKey } (codes only,
   // contract 26); the change a large table waits a frame for: null or { rows }.
   fieldTypeMenu: null,
+  exportPanel: null,
   fieldTypeNotice: null,
   fieldTypeRun: null,
   pendingExcel: null,
@@ -248,7 +249,6 @@ const dom = {
   globalFilterSummary: document.getElementById("globalFilterSummary"),
   checkupPanel: document.getElementById("checkupPanel"),
   checkupTotal: document.getElementById("checkupTotal"),
-  checkupExportReport: document.getElementById("checkupExportReport"),
   checkupBar: document.getElementById("checkupBar"),
   checkupLegend: document.getElementById("checkupLegend"),
   checkupNeeds: document.getElementById("checkupNeeds"),
@@ -279,7 +279,6 @@ const dom = {
   dataChangeList: document.getElementById("dataChangeList"),
   dataChangeItems: document.getElementById("dataChangeItems"),
   // ⑧: 导出整理好的表 on the bar, 导出改动清单 under the list.
-  dataExportCleaned: document.getElementById("dataExportCleaned"),
   dataChangeExport: document.getElementById("dataChangeExport"),
   // ⑤: a row's menu, its item and its note.
   dataRowMenu: document.getElementById("dataRowMenu"),
@@ -421,28 +420,22 @@ const dom = {
   placeholderMessage: document.getElementById("placeholderMessage"),
   idDuplicateDetails: document.getElementById("idDuplicateDetails"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
-  cleanedExportTitle: document.getElementById("cleanedExportTitle"),
   cleanedExportCount: document.getElementById("cleanedExportCount"),
-  cleanedExportAfter: document.getElementById("cleanedExportAfter"),
-  cleanedExportNote: document.getElementById("cleanedExportNote"),
   exportFormatCsv: document.getElementById("exportFormatCsv"),
   exportFormatXlsx: document.getElementById("exportFormatXlsx"),
-  cleanedExportFormatNote: document.getElementById("cleanedExportFormatNote"),
   cleanedExportFile: document.getElementById("cleanedExportFile"),
   exportCleaned: document.getElementById("exportCleaned"),
   changesExportCount: document.getElementById("changesExportCount"),
-  changesExportAfter: document.getElementById("changesExportAfter"),
+  changesExportNote: document.getElementById("changesExportNote"),
   changesExportFile: document.getElementById("changesExportFile"),
   exportEditChanges: document.getElementById("exportEditChanges"),
   reportExportFile: document.getElementById("reportExportFile"),
-  exportFiles: document.getElementById("exportFiles"),
-  exportConfirm: document.getElementById("exportConfirm"),
-  exportConfirmFile: document.getElementById("exportConfirmFile"),
-  exportConfirmNote: document.getElementById("exportConfirmNote"),
-  exportConfirmWarning: document.getElementById("exportConfirmWarning"),
-  exportConfirmCancel: document.getElementById("exportConfirmCancel"),
-  exportConfirmDownload: document.getElementById("exportConfirmDownload"),
-  dataExportStatus: document.getElementById("dataExportStatus"),
+  exportOpen: document.getElementById("exportOpen"),
+  exportBackdrop: document.getElementById("exportBackdrop"),
+  exportPanel: document.getElementById("exportPanel"),
+  exportPanelClose: document.getElementById("exportPanelClose"),
+  cleanedExportStatus: document.getElementById("cleanedExportStatus"),
+  changesExportStatus: document.getElementById("changesExportStatus"),
   exportHtmlReport: document.getElementById("exportHtmlReport"),
   reportExportStatus: document.getElementById("reportExportStatus"),
   // v3.2.0: the language switch, in the top bar of the upload page and at the sidebar's foot.
@@ -549,7 +542,7 @@ function exportBeforeLeaving() {
     dom.leaveDialogMessage.textContent = Lpick(LEAVE_EXPORT_FAILED);
     return;
   }
-  dom.leaveDialogMessage.textContent = Lpick(LEAVE_EXPORT_STARTED);
+  dom.leaveDialogMessage.textContent = Lpick(EXPORT_STARTED);
   [dom.leaveDialogExport, dom.leaveDialogContinue, dom.leaveDialogCancel].forEach((button) => { button.disabled = true; });
   const open = leaveDialog;
   setTimeout(() => {
@@ -754,8 +747,8 @@ function rewriteLanguageTexts() {
   languageTexts.forEach((build, element) => { element.textContent = build(); });
 }
 
-// v3.2.0 commit 9 (the review's 甲): when the eight module links do not fit beside the brand and
-// 换一个文件, the navigation takes a row of its own (body.nav-wrap, style.css) instead of hiding
+// v3.2.0 commit 9 (the review's 甲): when the module links do not fit beside the brand and
+// 导出, the navigation takes a row of its own (body.nav-wrap, style.css) instead of hiding
 // its last items. Measured on the real widths, so no breakpoint depends on the words: take the
 // class off, measure, put it back only if the links overflow. script.js calls this on every size
 // change of the top bar (ResizeObserver) and of the window.
@@ -4442,11 +4435,18 @@ function renderSidebarTypes() {
 
 // ---- The menu of the five types (#fieldTypeMenu) ----
 // Below 700 px it comes up from the bottom, with a title and a close button, the page behind it inert.
-const FIELD_TYPE_SHEET_QUERY = "(max-width: 699px)";
+const NARROW_SHEET_QUERY = "(max-width: 699px)";
 const FIELD_TYPE_MENU_GAP = 8;
 
-function isFieldTypeSheet() {
-  return typeof window.matchMedia === "function" ? window.matchMedia(FIELD_TYPE_SHEET_QUERY).matches : false;
+function isNarrowSheet() {
+  return typeof window.matchMedia === "function" ? window.matchMedia(NARROW_SHEET_QUERY).matches : false;
+}
+
+// Under a sheet everything else of the page is inert; returns what was made so.
+function makeOthersInert(kept) {
+  const others = Array.from(document.body.children || []).filter((element) => !kept.includes(element) && element.tagName !== "SCRIPT" && !element.inert);
+  others.forEach((element) => { element.inert = true; });
+  return others;
 }
 
 function getFieldTypeMenuOpener() {
@@ -4458,7 +4458,7 @@ function openFieldTypeMenu(field, place = "sidebar") {
   finishDataCellEdit();
   if (!getFieldProfile(field) || isFieldDropped(field)) return false;
   closeFieldTypeMenu({ focus: false });
-  const sheet = isFieldTypeSheet();
+  const sheet = isNarrowSheet();
   // The sheet stands alone: closing it goes back to the column name.
   if (sheet && state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
   state.fieldTypeMenu = { field, place, sheet, inerted: [] };
@@ -4467,9 +4467,7 @@ function openFieldTypeMenu(field, place = "sidebar") {
   dom.fieldTypeMenu.classList.remove("hidden");
   dom.fieldTypeBackdrop.hidden = !sheet;
   if (sheet) {
-    const inerted = Array.from(document.body.children || []).filter((element) => element !== dom.fieldTypeMenu && element !== dom.fieldTypeBackdrop && element.tagName !== "SCRIPT" && !element.inert);
-    inerted.forEach((element) => { element.inert = true; });
-    state.fieldTypeMenu.inerted = inerted;
+    state.fieldTypeMenu.inerted = makeOthersInert([dom.fieldTypeMenu, dom.fieldTypeBackdrop]);
   }
   getFieldTypeMenuOpener()?.setAttribute?.("aria-expanded", "true");
   placeFieldTypeMenu();
@@ -4578,7 +4576,7 @@ function handleFieldTypeMenuOutside(event) {
 // The window changed: the menu follows its place, or closes when it would be the other kind.
 function handleFieldTypeMenuResize() {
   if (!state.fieldTypeMenu) return;
-  if (state.fieldTypeMenu.sheet !== isFieldTypeSheet()) closeFieldTypeMenu({ focus: false });
+  if (state.fieldTypeMenu.sheet !== isNarrowSheet()) closeFieldTypeMenu({ focus: false });
   else placeFieldTypeMenu();
 }
 
@@ -4870,7 +4868,7 @@ function updateAnalysisScope() {
 // The statistics of the rows in analysis and what shows them: after rows are left out or brought back
 // (the fifth refresh path) and after a change of the data (the sixth).
 function refreshAnalysis() {
-  clearDataExportStatus();
+  clearExportStatuses();
   state.analysisCompletedAt = null;
   updateExportButtons();
   const included = getIncludedRows();
@@ -4920,7 +4918,7 @@ function rebuildAnalysisFromProfiles(message = "", setMessage = null) {
   forgetFieldTypeNoticeRows();
   state.analysisCompletedAt = null;
   updateExportButtons();
-  clearDataExportStatus();
+  clearExportStatuses();
   // While nothing is left out the counted rows are the original rows and one calculation serves both,
   // shared as in commitTabularData(); otherwise the analysis gets its own (v3.1.0).
   state.qualityNumericStats = buildNumericStats(state.rows);
@@ -6046,8 +6044,8 @@ function resetAnalysisState() {
   state.analysisCompletedAt = null;
 
   document.body.classList.remove("has-results");
-  clearDataExportStatus();
-  setReportExportStatus("");
+  closeExportPanel({ focus: false });
+  clearExportStatuses();
 
   dom.sourceName.textContent = "";
   dom.sourceName.removeAttribute("title");
