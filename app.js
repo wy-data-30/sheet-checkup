@@ -55,6 +55,9 @@ const state = {
   // sheet { inerted }.
   dataHowTo: null,
   dataHowToSheet: null,
+  // v4.2.0 ⑥: 只看有问题的行: the rows listed, { rows (indexes into state.rows, in order), positions (index →
+  // its place among them) }, or null: every row.
+  dataView: null,
   dataEditNotice: null,
   dataJumpStepTaken: false,
   // v4.1.0 ③: the open 一起改 panel, or null (see openDataBatch()).
@@ -277,6 +280,13 @@ const dom = {
   dataMessages: document.getElementById("dataMessages"),
   dataTableArea: document.getElementById("dataTableArea"),
   dataPager: document.getElementById("dataPager"),
+  dataOnlyProblems: document.getElementById("dataOnlyProblems"),
+  dataOnlyProblemsCount: document.getElementById("dataOnlyProblemsCount"),
+  dataViewLegend: document.getElementById("dataViewLegend"),
+  dataViewKinds: document.getElementById("dataViewKinds"),
+  dataViewFixed: document.getElementById("dataViewFixed"),
+  dataViewCollapse: document.getElementById("dataViewCollapse"),
+  dataViewMessage: document.getElementById("dataViewMessage"),
   dataHowTo: document.getElementById("dataHowTo"),
   dataHowToOpen: document.getElementById("dataHowToOpen"),
   dataHowToClose: document.getElementById("dataHowToClose"),
@@ -1638,6 +1648,7 @@ function refreshCheckupSummary() {
   state.checkupOthers = state.checkupSummary ? buildCheckupOtherData() : null;
   state.checkupChecked = buildCheckupCheckedData(state.checkupSummary);
   state.checkupHandled = state.checkupSummary ? buildCheckupHandledData() : null;
+  refreshDataView();
 }
 
 // The cards in the current language, from state.checkupCards: words only, no row is read.
@@ -2178,11 +2189,168 @@ function describeDataCellOriginal(index, field) {
   return { text: original === null || original === undefined ? "" : String(original), formulaError: false };
 }
 
+// ---- v4.2.0 ⑥ (spec 8): 只看有问题的行 ----
+// The rows listed are those of the checkup's 8 kinds (state.checkupSummary.kindsOfRow, the rows 体检结果 counts),
+// in table order. They only get more while it is on: a row repaired stays, marked 已改好, until 收起改好的 or the
+// next time it is turned on. Everything that goes by rows asks the next three functions; a cell's data-row is
+// still the index into state.rows.
+
+// The rows listed (indexes, in order), or null: every row.
+function listDataViewRows() {
+  return state.dataView ? state.dataView.rows : null;
+}
+
+// The page (1-based) a row is on, or null when it is not listed.
+function dataViewPageOf(index) {
+  const position = state.dataView ? state.dataView.positions.get(index) : index;
+  return position === undefined ? null : Math.floor(position / ROW_TABLE_PAGE_SIZE) + 1;
+}
+
+// The row steps rows after (or before) a row among those listed, or null past the ends; from a row not
+// listed, as from its place between them.
+function stepDataViewRow(index, steps) {
+  const rows = listDataViewRows();
+  if (!rows) {
+    const to = index + steps;
+    return to >= 0 && to < getDataAreaRows().length ? to : null;
+  }
+  let position = state.dataView.positions.get(index);
+  if (position === undefined) {
+    const after = rows.findIndex((row) => row > index);
+    position = (after < 0 ? rows.length : after) - (steps > 0 ? 1 : 0);
+  }
+  return rows[position + steps] ?? null;
+}
+
+// The first row of the page shown.
+function firstDataViewRow() {
+  const rows = listDataViewRows();
+  const { start } = getRowPage(rows ? rows.length : getDataAreaRows().length, state.dataPage);
+  return rows ? rows[start] : start;
+}
+
+function setDataView(rows) {
+  state.dataView = rows ? { rows, positions: new Map(rows.map((index, position) => [index, position])) } : null;
+}
+
+function listProblemDataRows() {
+  return state.checkupSummary ? [...state.checkupSummary.kindsOfRow.keys()].sort((a, b) => a - b) : [];
+}
+
+// After every check (refreshCheckupSummary()): the rows with a problem now and not listed yet come in.
+function refreshDataView() {
+  if (!state.dataView) return;
+  const more = listProblemDataRows().filter((index) => !state.dataView.positions.has(index));
+  if (more.length) setDataView([...state.dataView.rows, ...more].sort((a, b) => a - b));
+}
+
+// The rows listed that have no problem any more: not the deleted ones nor those left out, which have their
+// own mark.
+function listFixedDataRows() {
+  const rows = listDataViewRows();
+  if (!rows || !state.checkupSummary) return [];
+  const { kindsOfRow } = state.checkupSummary;
+  const excluded = getExcludedIndexSet();
+  const table = getCurrentTable();
+  return rows.filter((index) => !kindsOfRow.has(index) && !excluded.has(index) && !table.isDeleted(index));
+}
+
+// The kind of the problem of each cell of some rows, for its color: index → { row (a whole row's kind, or
+// null), cells (field → kind) }; of several kinds the first in the cards' order.
+function buildDataViewMarks(indexes) {
+  const marks = new Map(indexes.map((index) => [index, { row: null, cells: new Map() }]));
+  (state.checkupSummary?.kinds || []).forEach(({ kind, cells }) => cells.forEach(({ index, field }) => {
+    const mark = marks.get(index);
+    if (!mark) return;
+    if (field === null) mark.row ||= kind;
+    else if (!mark.row && !mark.cells.has(field)) mark.cells.set(field, kind);
+  }));
+  return marks;
+}
+
+// To a row, whatever is listed: its page; a row not listed brings the whole table back, and says so. Returns
+// whether the table has to be drawn again.
+function openDataViewRow(index) {
+  let page = dataViewPageOf(index);
+  const left = page === null;
+  if (left) {
+    setDataView(null);
+    state.dataRowPick = null;
+    setDataViewMessage(() => formatDataViewLeft(getSourceRowNumber(getDataAreaRows()[index]) ?? null));
+    page = dataViewPageOf(index);
+  }
+  const changed = left || page !== state.dataPage;
+  state.dataPage = page;
+  return changed;
+}
+
+// The button: on, the rows with a problem now (changes that wait are checked first); off, every row. The
+// selected cell stays when its row is listed.
+function toggleDataView() {
+  finishDataCellEdit();
+  if (!state.dataView && state.recheckPending) {
+    startRecheck(toggleDataView);
+    return;
+  }
+  const rows = state.dataView ? null : listProblemDataRows();
+  if (rows && !rows.length) return;
+  showDataView(rows);
+}
+
+function showDataView(rows, message = "") {
+  setDataView(rows);
+  setDataViewMessage(message);
+  closeDataRowMenu({ focus: false });
+  closeDataColumnMenu({ focus: false });
+  const at = state.dataCell;
+  if (at && dataViewPageOf(at.row) === null) state.dataCell = null;
+  if (state.dataCellLast && dataViewPageOf(state.dataCellLast.row) === null) state.dataCellLast = null;
+  state.dataPage = state.dataCell ? dataViewPageOf(state.dataCell.row) : 1;
+  dom.dataTableWrap.scrollTop = 0;
+  renderDataBatch();
+  renderDataArea();
+}
+
+// 收起改好的: the repaired rows go; with none left the whole table is back.
+function collapseFixedDataRows() {
+  if (!state.dataView) return;
+  finishDataCellEdit();
+  const fixed = new Set(listFixedDataRows());
+  const rows = state.dataView.rows.filter((index) => !fixed.has(index));
+  if (rows.length) showDataView(rows);
+  else showDataView(null, () => Lpick(DATA_VIEW_DONE));
+  (state.dataView ? dom.dataTableWrap : dom.dataOnlyProblems.disabled ? dom.dataTableWrap : dom.dataOnlyProblems).focus?.({ preventScroll: true });
+}
+
+function setDataViewMessage(message) {
+  writeOneOffMessage(dom.dataViewMessage, "data-view-message", message, "");
+}
+
+// The button with the rows 体检结果 counts (gray at 0), and the line over the table: each color's kind and its
+// places; not while the jump bar or the 一起改 panel is open, which have marks of their own.
+function renderDataView() {
+  const summary = state.checkupSummary;
+  const count = summary ? summary.rowCount : 0;
+  dom.dataOnlyProblemsCount.textContent = formatInteger(count);
+  dom.dataOnlyProblems.disabled = !state.dataView && !count;
+  dom.dataOnlyProblems.setAttribute("aria-pressed", String(Boolean(state.dataView)));
+  const shown = Boolean(state.dataView) && !state.dataJump && !state.dataBatch;
+  const fixed = shown ? listFixedDataRows().length : 0;
+  const kinds = shown && summary ? summary.kinds : [];
+  dom.dataViewLegend.classList.toggle("hidden", !kinds.length && !fixed);
+  dom.dataViewKinds.innerHTML = kinds.map(({ kind, cells }) => `<span><span class="sidebar-dot" data-kind="${kind}" aria-hidden="true"></span>${escapeHtml(Lpick(CHECKUP_KIND_NAMES[kind]))} ${formatInteger(cells.length)}</span>`).join("");
+  dom.dataViewFixed.textContent = fixed ? formatDataViewFixed(fixed) : "";
+  dom.dataViewCollapse.textContent = fixed ? Lpick(DATA_VIEW_COLLAPSE) : "";
+  dom.dataViewCollapse.classList.toggle("hidden", !fixed);
+}
+
 // One page of the file's rows, state.dataPage clamped. A row left out of the analysis stays in its
 // place, gray (is-excluded) with 不计入 in its row cell. The words are picked once per draw.
 function renderDataArea() {
   const rows = getDataAreaRows();
-  const { page, pageCount, start, end } = getRowPage(rows.length, state.dataPage);
+  const view = listDataViewRows();
+  const listed = view ? view.length : rows.length;
+  const { page, pageCount, start, end } = getRowPage(listed, state.dataPage);
   state.dataPage = page;
   const excluded = getExcludedIndexSet();
   // ⑤: a deleted row is said and drawn as deleted, never as left out (a row both deleted and left out is
@@ -2197,7 +2365,7 @@ function renderDataArea() {
     if (table.isDeleted(index)) deletedCount += 1;
   }
   [dom.dataGoToBefore.textContent, dom.dataGoToAfter.textContent] = Lpick(DATA_GO_TO_WORDS);
-  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length, deletedCount, excludedCount);
+  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length, deletedCount, excludedCount, view ? listed : null);
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
@@ -2215,8 +2383,15 @@ function renderDataArea() {
   // The kind picks the color of the places (style.css), the dot's of the bar and the card.
   dom.dataTable.dataset.kind = jump ? dataJumpKind(jump) : "";
   const dropped = new Set(fields.filter((field) => table.isDropped(field)));
-  for (let index = start; index < Math.min(end, rows.length); index += 1) {
+  // v4.2.0 ⑥: the rows of the page; with 只看有问题的行 each problem in its kind's color, a repaired row 已改好.
+  const pageRows = view ? view.slice(start, end) : Array.from({ length: Math.min(end, rows.length) - start }, (_, offset) => start + offset);
+  renderDataView();
+  const marks = view && !batch && !jump ? buildDataViewMarks(pageRows) : null;
+  const fixed = view ? new Set(listFixedDataRows()) : null;
+  const fixedTag = `<span class="data-excluded-tag data-fixed-tag">${escapeHtml(Lpick(DATA_AREA_FIXED_TAG))}</span>`;
+  for (const index of pageRows) {
     const row = rows[index];
+    const mark = marks ? marks.get(index) : null;
     const line = getSourceRowNumber(row);
     const isDeleted = table.isDeleted(index);
     const isExcluded = !isDeleted && excluded.has(index);
@@ -2225,10 +2400,11 @@ function renderDataArea() {
     const isCurrent = Boolean(current) && current.index === index;
     // v4.1.0 ⑤: a row the open panel would delete.
     const isGoing = Boolean(batch) && batch.deleting.has(index);
-    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", isGoing ? "is-batch-deleting" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", isGoing ? "is-batch-deleting" : "", mark && mark.row ? `is-view-row is-view-${mark.row}` : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
     const placeOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
     // ⑥: a removed column's cells are striped (is-dropped) and cannot be changed.
-    const markOf = (field) => [placeOf(field), dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
+    const viewKindOf = (field) => (mark ? mark.cells.get(field) : undefined);
+    const markOf = (field) => [placeOf(field), viewKindOf(field) ? `is-view-cell is-view-${viewKindOf(field)}` : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
     // v4.0.0 ③: a changed cell says what it was.
     const edited = state.cellEdits.get(index);
     const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
@@ -2242,7 +2418,7 @@ function renderDataArea() {
       const visible = batch.kind === "lookAlike" || isDataTool(batch.kind);
       return { now: error ? String(error) : visible && !isMissing(row[field]) ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: isDataTool(batch.kind) ? formatVisibleText(changes.get(field)) : changes.get(field) };
     };
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : fixed && fixed.has(index) ? fixedTag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
   }
   // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
@@ -2280,7 +2456,7 @@ function renderDataArea() {
 function goToDataPage(action) {
   // v4.0.0 ③: another page keeps an open editor's text.
   finishDataCellEdit();
-  const { page, pageCount } = getRowPage(getDataAreaRows().length, state.dataPage);
+  const { page, pageCount } = getRowPage((listDataViewRows() || getDataAreaRows()).length, state.dataPage);
   state.dataPage = movePage(action, page, pageCount);
   renderDataArea();
 }
@@ -2291,6 +2467,7 @@ function goToDataPage(action) {
 function goToDataRow() {
   const text = String(dom.dataGoToRow.value).trim();
   setDataGoToMessage("");
+  setDataViewMessage("");
   if (!text) return;
   const line = /^\d+$/.test(text) ? Number(text) : 0;
   if (line < 1) {
@@ -2309,7 +2486,7 @@ function goToDataRow() {
     setDataGoToMessage(() => formatDataRowNotFound(text));
     return;
   }
-  state.dataPage = Math.floor(index / ROW_TABLE_PAGE_SIZE) + 1;
+  openDataViewRow(index);
   renderDataArea();
   const row = dom.dataTable.querySelector?.(`td[data-row="${index}"]`)?.closest("tr");
   if (!row) return;
@@ -2383,11 +2560,7 @@ function selectDataCell(row, col, { focus = true } = {}) {
   if (!rows.length || !state.fields.length) return;
   const at = { row: Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(state.fields.length - 1, col)) };
   state.dataCell = at;
-  const page = Math.floor(at.row / ROW_TABLE_PAGE_SIZE) + 1;
-  if (page !== state.dataPage) {
-    state.dataPage = page;
-    renderDataArea();
-  }
+  if (openDataViewRow(at.row)) renderDataArea();
   paintDataCellSelection({ focus });
   const cell = getDataCellElement(at.row, at.col);
   if (!cell) return;
@@ -2403,8 +2576,10 @@ function selectDataCell(row, col, { focus = true } = {}) {
 // row; null past the table's last cell and before its first.
 function nextDataCell(at, step) {
   const columns = state.fields.length;
-  const to = at.row * columns + at.col + step;
-  return to < 0 || to >= getDataAreaRows().length * columns ? null : { row: Math.floor(to / columns), col: to % columns };
+  const col = at.col + step;
+  if (col >= 0 && col < columns) return { row: at.row, col };
+  const row = stepDataViewRow(at.row, step);
+  return row === null ? null : { row, col: step > 0 ? 0 : columns - 1 };
 }
 
 // Tab on the table's last cell, Shift+Tab on its first: the key is the browser's, so the focus goes to what
@@ -2442,7 +2617,7 @@ function leaveDataCell() {
 function handleDataTableWrapKeydown(event) {
   if (event.target !== dom.dataTableWrap || event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
   event.preventDefault();
-  const at = state.dataCellLast || { row: getRowPage(getDataAreaRows().length, state.dataPage).start, col: 0 };
+  const at = state.dataCellLast || { row: firstDataViewRow(), col: 0 };
   selectDataCell(at.row, at.col);
   return true;
 }
@@ -2545,7 +2720,7 @@ function moveAfterDataCellEdit(row, col) {
       return;
     }
   }
-  selectDataCell(row + 1, col);
+  selectDataCell(stepDataViewRow(row, 1) ?? row, col);
 }
 
 // Any way out of the editor that keeps its text (a page, a module, the language): one call each.
@@ -2610,7 +2785,7 @@ function handleDataCellInputKeydown(event) {
   const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
   if (move) {
     event.preventDefault();
-    selectDataCell(at.row + move[0], at.col + move[1]);
+    selectDataCell(move[0] ? stepDataViewRow(at.row, move[0]) ?? at.row : at.row, at.col + move[1]);
     return true;
   }
   if (event.key === "Enter" || event.key === "F2") {
@@ -2666,6 +2841,7 @@ function pasteDataCells(row, col, grid) {
     setDataEditMessage(() => (paste.one ? formatDataCellDropped(field) : formatDataPasteSkipped(paste.skipped)), "warning");
     return null;
   }
+  if (isDataPasteHidden(cells)) return null;
   const size = judgeStepSize(cells.length);
   if (size === "refuse") {
     setDataEditMessage(() => formatStepSizeRefused(cells.length), "warning");
@@ -2681,7 +2857,16 @@ function pasteDataCells(row, col, grid) {
   return applyDataPaste(ask);
 }
 
+// v4.2.0 ⑥ (spec 8.6): the rows pasted into are counted by their places in the table; one that is not shown
+// among them: nothing is pasted, and it says so.
+function isDataPasteHidden(cells) {
+  if (!state.dataView || cells.every((cell) => state.dataView.positions.has(cell.index))) return false;
+  setDataEditMessage(() => Lpick(DATA_VIEW_PASTE_REFUSED), "warning");
+  return true;
+}
+
 function applyDataPaste({ row, col, cells, paste }) {
+  if (isDataPasteHidden(cells)) return null;
   const step = applyTableStep({ kind: "cells", source: "paste", cells });
   selectDataCell(row, col);
   if (!step) {
@@ -2928,9 +3113,8 @@ function openDataBatch(kind, opener) {
   if (kind === "replace") openDataReplaceBoxes();
   computeDataBatch();
   // The table opens at the page of the first cell to change, or of the first row to delete.
-  const input = state.dataBatch.input;
-  const first = input && input.cells ? input.cells[0]?.index : input && input.rows ? input.rows[0] : undefined;
-  if (first !== undefined) state.dataPage = Math.floor(first / ROW_TABLE_PAGE_SIZE) + 1;
+  // v4.2.0 ⑥ (spec 8.7): the first of those shown, else the page stays.
+  state.dataPage = findDataBatchPage(state.dataBatch) ?? state.dataPage;
   showModule("dataSection");
   if (document.body.dataset.module !== "dataSection") {
     state.dataBatch = null;
@@ -2942,6 +3126,14 @@ function openDataBatch(kind, opener) {
   dom.dataBatch.scrollIntoView?.({ block: "start", behavior: "instant" });
   (kind === "replace" ? dom.dataReplaceFind : dom.dataBatchTitle).focus?.({ preventScroll: true });
   return true;
+}
+
+// The page of the panel's first change among the rows shown, or null.
+function findDataBatchPage(batch) {
+  const input = batch.input;
+  const indexes = input && input.cells ? input.cells.map((cell) => cell.index) : input && input.rows ? input.rows : [];
+  const first = indexes.find((index) => dataViewPageOf(index) !== null);
+  return first === undefined ? null : dataViewPageOf(first);
 }
 
 // 查找替换 opens with empty boxes, on the column of its menu.
@@ -2982,8 +3174,7 @@ function lookDataReplace(batch, form) {
   batch.looking = false;
   computeDataBatch();
   const cells = batch.input ? batch.input.cells : [];
-  const start = (state.dataPage - 1) * ROW_TABLE_PAGE_SIZE;
-  if (cells.length && !cells.some((cell) => cell.index >= start && cell.index < start + ROW_TABLE_PAGE_SIZE)) state.dataPage = Math.floor(cells[0].index / ROW_TABLE_PAGE_SIZE) + 1;
+  if (!cells.some((cell) => dataViewPageOf(cell.index) === state.dataPage)) state.dataPage = findDataBatchPage(batch) ?? state.dataPage;
   renderDataBatchFoot();
   renderDataArea();
 }
@@ -3156,7 +3347,7 @@ function renderDataBatch() {
     dom.dataReplaceScope.value = form.all ? "all" : "one";
     dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
   }
-  dom.dataBatchNotes.innerHTML = [...batch.panel.notes.map(formatDataBatchNote), replacing ? Lpick(DATA_REPLACE_NOTE) : ""].filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
+  dom.dataBatchNotes.innerHTML = [...batch.panel.notes.map(formatDataBatchNote), replacing ? Lpick(DATA_REPLACE_NOTE) : "", state.dataView ? Lpick(DATA_VIEW_WHOLE_TABLE) : ""].filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
   const rows = batch.all ? batch.panel.rows : batch.panel.rows.slice(0, BATCH_PANEL_ROW_LIMIT);
   const deletes = batch.panel.rows.some(isBatchRowDeleting);
   const standardizing = batch.kind === "standardize";
@@ -3465,7 +3656,7 @@ function showTableStep(step, { focus = true } = {}) {
     row = step.rows[0];
     col = at ? at.col : 0;
   } else {
-    row = at ? at.row : (Math.max(1, state.dataPage || 1) - 1) * ROW_TABLE_PAGE_SIZE;
+    row = at ? at.row : firstDataViewRow();
     col = state.fields.indexOf(step.field);
   }
   selectDataCell(row, Math.max(0, col), { focus });
@@ -3558,7 +3749,7 @@ function pressDataRow(index, { shiftKey = false, ctrlKey = false, metaKey = fals
   if (shiftKey && before) {
     const from = Math.min(before.anchor, index);
     const to = Math.max(before.anchor, index);
-    state.dataRowPick = { rows: new Set(Array.from({ length: to - from + 1 }, (_, offset) => from + offset)), anchor: before.anchor };
+    state.dataRowPick = { rows: new Set(Array.from({ length: to - from + 1 }, (_, offset) => from + offset).filter((row) => dataViewPageOf(row) !== null)), anchor: before.anchor };
   } else if ((ctrlKey || metaKey) && before) {
     const rows = new Set(before.rows);
     if (!rows.delete(index)) rows.add(index);
@@ -3721,7 +3912,7 @@ function handleDataLineKeydown(event) {
   const to = { ArrowUp: -1, ArrowDown: 1, ArrowRight: 0 }[event.key];
   if (to !== undefined && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
-    if (to) focusDataLine(index + to);
+    if (to) focusDataLine(stepDataViewRow(index, to) ?? index);
     else selectDataCell(index, 0);
     return true;
   }
@@ -4132,6 +4323,7 @@ function openDataJump({ cardKind = null, finding = null, category = null, index 
   }
   state.dataJump = jump;
   setDataJumpMessage("");
+  setDataViewMessage("");
   showModule("dataSection");
   locateDataJump();
   return true;
@@ -4221,7 +4413,7 @@ function locateDataJump() {
   }
   const item = jump && jump.items[jump.position];
   if (!item) return;
-  state.dataPage = Math.floor(item.index / ROW_TABLE_PAGE_SIZE) + 1;
+  openDataViewRow(item.index);
   // v4.0.0 ③: a place in a cell is the selected cell (drawn so), so typing there changes it.
   if (item.field !== null) state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
   renderDataArea();
@@ -4438,6 +4630,10 @@ function clearDataArea() {
   state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
+  // v4.2.0 ⑥: another file shows every row.
+  setDataView(null);
+  setDataViewMessage("");
+  renderDataView();
   dom.dataTable.innerHTML = "";
   // v4.2.0 ⑤: 怎么操作 as the window is, until the user says otherwise.
   closeDataHowToSheet();

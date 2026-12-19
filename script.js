@@ -191,6 +191,8 @@ dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));
 dom.dataTable.addEventListener("mousedown", handleDataTablePointerDown);
 // v4.2.0 ⑤: Enter on the table's box; 怎么操作; the table as high as the window has room for.
 dom.dataTableWrap.addEventListener("keydown", handleDataTableWrapKeydown);
+dom.dataOnlyProblems.addEventListener("click", toggleDataView);
+dom.dataViewCollapse.addEventListener("click", collapseFixedDataRows);
 dom.dataHowToOpen.addEventListener("click", () => toggleDataHowTo(!isDataHowToOpen()));
 dom.dataHowToClose.addEventListener("click", () => toggleDataHowTo(false));
 dom.dataHowToBackdrop.addEventListener("click", () => toggleDataHowTo(false));

@@ -309,6 +309,7 @@ function finishTableStep(touched, cause = null) {
   touched.fields.forEach((field) => state.columnVersions.set(field, (state.columnVersions.get(field) || 0) + 1));
   // The sentence after a check is about the changes before this one.
   setDataRecheckMessage("");
+  setDataViewMessage("");
   const pending = state.recheckPending;
   if (!pending) {
     recheckEditedTable(touched.rows, touched.fields, cause);

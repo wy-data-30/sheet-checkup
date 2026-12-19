@@ -2350,6 +2350,76 @@ button.sidebar-type::after {
   display: flow-root;
 }
 
+/* v4.2.0 ⑥: 只看有问题的行 with its number, pressed in blue; the line over the table. */
+.data-only-problems {
+  gap: 8px;
+}
+
+.data-only-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(28, 28, 30, 0.08);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.data-only-problems[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: #e8f1fd;
+  color: #0057bd;
+}
+
+.data-only-problems[aria-pressed="true"] .data-only-count {
+  background: var(--primary);
+  color: #fff;
+}
+
+.data-view-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0 0 14px;
+  padding: 10px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-view-legend.hidden,
+.data-view-legend .hidden {
+  display: none;
+}
+
+.data-view-kinds {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.data-view-kinds > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.data-view-fixed {
+  color: var(--text-secondary);
+}
+
+.data-view-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-view-message:not(:empty) {
+  margin-bottom: 12px;
+}
+
 /* 跳到第 N 行, by the pages. */
 .data-go-to {
   display: flex;
@@ -2698,6 +2768,32 @@ button.sidebar-type::after {
 .data-table td.is-problem,
 .data-table tr.is-problem-row td {
   background: var(--data-tint);
+}
+
+/* v4.2.0 ⑥ (spec 8.2): 只看有问题的行: each problem in its card's color, the bar's tints; a cell's text in a darker
+   shade of it (4.5:1 on the tint). */
+.data-table .is-view-suspectedTotal { --data-tint: #eeeefb; }
+.data-table .is-view-duplicateRows { --data-tint: #f6ecfb; }
+.data-table .is-view-formulaError { --data-tint: #faede8; --data-ink: #a82c00; }
+.data-table .is-view-conversion { --data-tint: #ffeaee; --data-ink: #c4123a; }
+.data-table .is-view-placeholder { --data-tint: #e5f2f4; --data-ink: #0b6b7c; }
+.data-table .is-view-dateStyle { --data-tint: #f6f0e6; --data-ink: #8a5200; }
+.data-table .is-view-lookAlike { --data-tint: #e4f3e8; --data-ink: #17702d; }
+.data-table .is-view-parseWarnings { --data-tint: #f3efea; }
+
+.data-table tr.is-view-row td {
+  background-color: var(--data-tint);
+}
+
+.data-table td.is-view-cell {
+  background-color: var(--data-tint);
+  color: var(--data-ink);
+  font-weight: 600;
+}
+
+.data-table .data-excluded-tag.data-fixed-tag {
+  background: #e4f3e8;
+  color: #17702d;
 }
 
 /* v3.5.1: the column a bar over columns is on. */
@@ -4944,8 +5040,10 @@ select:focus-visible,
     content: "";
   }
 
+  #dataOnlyProblems,
   #dataHowToOpen {
     order: 3;
+    padding: 0 10px;
   }
 
   #dataUndo {

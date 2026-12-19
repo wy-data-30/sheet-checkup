@@ -168,6 +168,7 @@ const I18N_EN = Object.freeze({
   // v3.5.0: the 数据 module (it took the place of the first screen's data preview).
   "data.title": "Table",
   "data.table": "Table; press Esc, then Tab to leave it",
+  "data.onlyProblems": "Problem rows",
   "data.howTo": "How to",
   "data.howToClose": "Hide",
   "data.tableWrap": "Data table, scrolls both ways",
@@ -547,7 +548,15 @@ function formatCleanedXlsxProblem({ line, field, kind }) {
 }
 
 // v3.5.0: the 数据 module's page line: every row of the file (the rows left out are shown too).
-function formatDataPageInfo(page, pageCount, rowCount, deletedCount = 0, excludedCount = 0) {
+// v4.2.0 ⑥: shownCount: with 只看有问题的行, the rows listed; the rest is still of the whole table.
+function formatDataPageInfo(page, pageCount, rowCount, deletedCount = 0, excludedCount = 0, shownCount = null) {
+  if (shownCount !== null) {
+    const pages = pageCount > 1 ? L(`第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，`, `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, `) : "";
+    return pages + L(
+      `现在显示 ${formatInteger(shownCount)} 行，整份表 ${formatInteger(rowCount)} 行${formatDataRowsApart(deletedCount, excludedCount)}`,
+      `${pages ? "showing" : "Showing"} ${formatInteger(shownCount)} of ${enCount(rowCount, "row", "rows")}${formatDataRowsApart(deletedCount, excludedCount)}`
+    );
+  }
   return L(
     `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行${formatDataRowsApart(deletedCount, excludedCount)}`,
     `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}${formatDataRowsApart(deletedCount, excludedCount)}`
@@ -895,6 +904,26 @@ const DATA_AREA_EXCLUDED_TAG = Lp("不计入", "Excluded");
 
 // v4.0.0 ⑤ (spec 5.1, 5.6, D3): a deleted row's tag, and the row menu's words.
 const DATA_AREA_DELETED_TAG = Lp("已删除", "Deleted");
+
+// v4.2.0 ⑥ (spec 8): 只看有问题的行: a row that has no problem any more, the line over the table, and what is
+// said when the whole table is back, a paste would reach rows not shown, or a panel changes them too.
+const DATA_AREA_FIXED_TAG = Lp("已改好", "Fixed");
+const DATA_VIEW_COLLAPSE = Lp("收起改好的", "Hide fixed rows");
+const DATA_VIEW_DONE = Lp("有问题的行都改好了，已显示整份表。", "All the problem rows are fixed. The whole table is shown.");
+const DATA_VIEW_PASTE_REFUSED = Lp("这次粘贴会改到没显示的行。先关掉“只看有问题的行”再粘贴。", "This paste would change rows that are not shown. Turn off “Problem rows” first, then paste.");
+const DATA_VIEW_WHOLE_TABLE = Lp("会改整张表，包括现在没显示的行。", "This changes the whole table, including rows not shown now.");
+
+function formatDataViewFixed(count) {
+  return L(`${formatInteger(count)} 行刚改好，先留在原处`, `${enCount(count, "row", "rows")} just fixed, left in place for now`);
+}
+
+// line: the file row gone to, or null.
+function formatDataViewLeft(line) {
+  return L(
+    `${line === null ? "这一行" : `第 ${formatInteger(line)} 行`}不在有问题的行里，已改回显示整份表。`,
+    `${line === null ? "This row" : `Row ${formatInteger(line)}`} is not one of the problem rows. The whole table is shown again.`
+  );
+}
 // ⑨: by a removed column's name (its struck-through name alone is hard to see).
 const DATA_AREA_DROPPED_TAG = Lp("已去掉", "Removed");
 const DATA_ROW_DELETE = Lp("删除这一行", "Delete this row");

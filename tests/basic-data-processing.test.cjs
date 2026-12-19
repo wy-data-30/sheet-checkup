@@ -8036,8 +8036,10 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // v4.2.0 ④ took out #exportSection with its navigation link, the top bar's 换一个文件, #checkupExportReport and #dataExportCleaned, put in
   // #exportOpen at the end of the top bar and #exportBackdrop with #exportPanel before #leaveDialog; nothing else. That page was 263d6e1e…326b;
   // v4.2.0 ⑤ put #dataSection (now 数据表) after #qualitySection with its navigation link, and in it #dataBars, #dataHowToOpen, #dataMessages,
-  // #dataTableArea, #dataHowToBackdrop, #dataHowTo and #dataPager; #dataAreaNote went, the rest of the page says “数据表” for “数据” three times; nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "22ea3bf7f7ff10b81b8afec9ac0d1ec40637e104ba3ab5902fb51cfb58d8dc82");
+  // #dataTableArea, #dataHowToBackdrop, #dataHowTo and #dataPager; #dataAreaNote went, the rest of the page says “数据表” for “数据” three times; nothing else. That page was 22ea3bf7…dc82;
+  // v4.2.0 ⑥ put #dataOnlyProblems (with #dataOnlyProblemsCount) after the title of 数据表, #dataViewLegend (with #dataViewKinds,
+  // #dataViewFixed and #dataViewCollapse) before #dataMessages and #dataViewMessage first in it; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "ac050a1d3908e22d1f56ef9b460bdf93d7871ca830f38a9ed15cbec223fb1a95");
 });
 
 // v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
@@ -12936,6 +12938,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     "dataJumpExclusion", "dataJumpExclusionText", "dataJumpExclusionAction", "dataJumpMessage", "dataJumpLive"];
   // v4.2.0 ⑤: the how-to panel (open or closed by the screen's width, its lines from listDataHowTo()) and the table's own box.
   const HOW_TO_IDS = ["dataBars", "dataTableArea", "dataPager", "dataHowTo", "dataHowToOpen", "dataHowToClose", "dataHowToTitle", "dataHowToItems", "dataHowToBackdrop"];
+  // v4.2.0 ⑥: 只看有问题的行, off, with the number of 体检结果; its line and its sentence empty.
+  const VIEW_IDS = ["dataOnlyProblems", "dataOnlyProblemsCount", "dataViewLegend", "dataViewKinds", "dataViewFixed", "dataViewCollapse", "dataViewMessage"];
   // v4.0.0 ③: the five elements of editing a cell, all empty here (the notice hidden); every other element as pinned.
   const EDIT_IDS = ["dataEditNotice", "dataEditMessage", "dataCellHolder", "dataCellInput", "dataCellEditor"];
   // v4.0.0 ④: the bar and the list of the changes; no change here, so the changes' button and the list
@@ -12983,7 +12987,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // v4.1.0 ①: the five elements with 在哪些行 or 去处理 count without them (each has some after the import),
       // its two asides for a changed table and the bar's 删除这一行 are left out (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
@@ -16207,7 +16211,7 @@ test("v4.0.0 ④ (R44): a line of the list shows its cell, row or column and und
 
 test("v4.0.0 ④: the bar is at the right of the table's name (v4.2.0 ⑤), the list under it with its sentence; their English", () => {
   const html = indexHtmlSource();
-  assert.match(html, /<div class="data-toolbar">\s*<h2 id="dataSectionTitle" tabindex="-1">数据表<\/h2>\s*<button id="dataHowToOpen"[^>]*>怎么操作<\/button>\s*<span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动">\s*<button id="dataUndo" class="secondary-button" type="button" aria-label="撤销" disabled><span aria-hidden="true">↶<\/span><span class="data-edit-word">撤销<\/span><\/button>\s*<button id="dataRedo" class="secondary-button" type="button" aria-label="重做" disabled><span aria-hidden="true">↷<\/span><span class="data-edit-word">重做<\/span><\/button>\s*<button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"><\/button>\s*<button id="dataStandardize" class="secondary-button" type="button">统一写法…<\/button>\s*<\/span>\s*<div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表"><ol id="dataChangeItems" class="data-change-items"><\/ol><p class="data-change-note">只在这个页面里，刷新或换文件会丢。<\/p><button id="dataChangeExport" class="text-button data-change-export" type="button">导出改动清单<\/button><\/div>\s*<\/div>/);
+  assert.match(html, /<div class="data-toolbar">\s*<h2 id="dataSectionTitle" tabindex="-1">数据表<\/h2>\s*<button id="dataOnlyProblems"[^>]*><span>只看有问题的行<\/span><span id="dataOnlyProblemsCount" class="data-only-count"><\/span><\/button>\s*<button id="dataHowToOpen"[^>]*>怎么操作<\/button>\s*<span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动">\s*<button id="dataUndo" class="secondary-button" type="button" aria-label="撤销" disabled><span aria-hidden="true">↶<\/span><span class="data-edit-word">撤销<\/span><\/button>\s*<button id="dataRedo" class="secondary-button" type="button" aria-label="重做" disabled><span aria-hidden="true">↷<\/span><span class="data-edit-word">重做<\/span><\/button>\s*<button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"><\/button>\s*<button id="dataStandardize" class="secondary-button" type="button">统一写法…<\/button>\s*<\/span>\s*<div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表"><ol id="dataChangeItems" class="data-change-items"><\/ol><p class="data-change-note">只在这个页面里，刷新或换文件会丢。<\/p><button id="dataChangeExport" class="text-button data-change-export" type="button">导出改动清单<\/button><\/div>\s*<\/div>/);
   const css = repoFile("style.css");
   assert.match(css, /\.data-edit-bar \{[^}]*margin-left: auto;/);
   assert.match(css, /\.data-change-list \{[^}]*position: absolute;[^}]*top: 100%;[^}]*right: 0;[^}]*width: min\(420px, 100%\);/);
@@ -22241,4 +22245,313 @@ test("v4.2.0 ⑤ style: the module uses the window's width; rows 42, lines of �
   assert.match(phone, /\.data-toolbar button,\n  \.data-go-to button \{\n    min-height: 44px;/);
   assert.match(phone, /#dataUndo,\n  #dataRedo \{\n    width: 44px;/);
   assert.deepEqual(["#dataChanges", "#dataStandardize", ".data-toolbar::after", "#dataHowToOpen", "#dataUndo", "#dataRedo"].map((selector) => Number((phone.slice(phone.indexOf(`\n  ${selector} {`)).match(/order: (\d);/) || [])[1])), [0, 1, 2, 3, 4, 5]);
+});
+
+// ---- v4.2.0 ⑥: 只看有问题的行 ----
+
+const v426Table = (scope) => [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr(?: class="([^"]*)")?><td class="data-line">([^<]*)(?:<span class="data-excluded-tag(?: data-fixed-tag)?">([^<]*)<\/span>)?<\/td><td data-row="(\d+)"/g)].map(([, , line, tag, index]) => [Number(index), line, tag || ""]);
+const v426Rows = (scope) => v426Table(scope).map(([index]) => index);
+const v426On = (scope) => scope.evaluate("Boolean(state.dataView)");
+const v426Problems = (scope) => v403(scope, "[...state.checkupSummary.kindsOfRow.keys()].sort((a, b) => a - b)");
+async function v426Open(text = null) {
+  const scope = text === null ? await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv") : await importCsvFile(text, "t.csv");
+  withFakeDataCells(scope);
+  v406Heads(scope);
+  put(scope.context, "__key", v403Key);
+  if (text !== null) scope.evaluate('changeFieldType("a", "numeric")');
+  scope.evaluate('showModule("dataSection"); toggleDataView()');
+  return scope;
+}
+// Rows 2, 5, 8 … (index % 3 === 2) of 30 have a number not read, once a is read as numbers (v426Open()).
+const V426_TEXT = "a,b\n" + Array.from({ length: 30 }, (_, index) => `${index % 3 === 2 ? "约" + index : index},x${index}`).join("\n");
+
+test("v4.2.0 ⑥ (spec 8.1): the rows are the union of the checkup's kinds, the number of 体检结果; their order and file numbers as they were; off, the page is as before", async () => {
+  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const before = orders.elements.get("dataTable").innerHTML;
+  assert.equal(textOf(orders, "dataOnlyProblemsCount"), "12");
+  assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 12);
+  orders.evaluate("toggleDataView()");
+  assert.deepEqual(v426Table(orders), [10, 12, 16, 19, 20, 21, 25, 29, 32, 36, 39, 44].map((line) => [line - 3, String(line), ""]));
+  assert.deepEqual(v426Rows(orders), v426Problems(orders));
+  assert.equal(textOf(orders, "dataPageInfo"), "现在显示 12 行，整份表 42 行");
+  orders.evaluate('setInterfaceLanguage("en")');
+  assert.equal(textOf(orders, "dataPageInfo"), "Showing 12 of 42 rows");
+  orders.evaluate('setInterfaceLanguage("zh"); toggleDataView()');
+  assert.deepEqual([v426On(orders), orders.elements.get("dataTable").innerHTML === before, textOf(orders, "dataPageInfo")], [false, true, "第 1 / 1 页，共 42 行"]);
+  // Nothing to handle: gray.
+  const clean = await importCsvFile("a,b\n1,x\n2,y\n3,z", "t.csv");
+  assert.deepEqual([clean.evaluate("dom.dataOnlyProblems.disabled"), textOf(clean, "dataOnlyProblemsCount")], [true, "0"]);
+  clean.evaluate("toggleDataView()");
+  assert.equal(v426On(clean), false);
+  assert.deepEqual([clean.evaluate("formatDataPageInfo(2, 3, 12345, 1, 0, 120)"), (clean.evaluate('setInterfaceLanguage("en")'), clean.evaluate("formatDataPageInfo(2, 3, 12345, 1, 0, 120)"))], ["第 2 / 3 页，现在显示 120 行，整份表 12,345 行，删掉了 1 行", "Page 2 of 3, showing 120 of 12,345 rows, 1 deleted"]);
+});
+
+test("v4.2.0 ⑥ (spec 8.2): each problem in its kind's color, of several the first in the cards' order; the line over the table counts the places; the bar and the panel have their own marks", async () => {
+  const orders = await v426Open();
+  const html = () => orders.elements.get("dataTable").innerHTML;
+  const marks = () => {
+    const got = [];
+    for (const [, row, cells] of html().matchAll(/<tr(?: class="([^"]*)")?>(.*?)<\/tr>/g)) {
+      const whole = (/is-view-row is-view-(\w+)/.exec(row || "") || [])[1];
+      for (const [, index, col, attributes] of cells.matchAll(/<td data-row="(\d+)" data-col="(\d+)"([^>]*)>/g)) {
+        const kind = (/is-view-cell is-view-(\w+)/.exec(attributes) || [])[1] || whole;
+        if (kind) got.push(`${index} ${col} ${kind}`);
+      }
+    }
+    return got.sort();
+  };
+  const wanted = () => {
+    const first = new Map();
+    v403(orders, "state.checkupSummary.kinds.map(({ kind, cells }) => [kind, cells.map(({ index, field }) => [index, field === null ? null : state.fields.indexOf(field)])])")
+      .forEach(([kind, cells]) => cells.forEach(([index, col]) => (col === null ? Array.from({ length: 9 }, (_, at) => at) : [col]).forEach((at) => { if (!first.has(`${index} ${at}`)) first.set(`${index} ${at}`, kind); })));
+    return [...first].map(([place, kind]) => `${place} ${kind}`).sort();
+  };
+  assert.deepEqual(marks(), wanted());
+  assert.ok(new Set(marks().map((mark) => mark.split(" ")[2])).size === 5);
+  assert.match(html(), /is-view-lookAlike">[^<]*␣<\/td>/, "a space that cannot be seen is shown");
+  const kinds = v403(orders, "state.checkupSummary.kinds.map(({ kind, cells }) => [kind, cells.length])");
+  assert.deepEqual([...orders.elements.get("dataViewKinds").innerHTML.matchAll(/data-kind="(\w+)" aria-hidden="true"><\/span>([^<]*)<\/span>/g)].map(([, kind, words]) => [kind, words]), kinds.map(([kind, count]) => [kind, `${orders.evaluate(`Lpick(CHECKUP_KIND_NAMES.${kind})`)} ${count}`]));
+  // A cell with two kinds, of a row read with a question too (a whole row, the last kind).
+  put(orders.context, "__kinds", [{ kind: "conversion", cells: [{ index: 1, field: "x" }] }, { kind: "dateStyle", cells: [{ index: 1, field: "x" }, { index: 1, field: "y" }] }, { kind: "parseWarnings", cells: [{ index: 1, field: null }] }, { kind: "lookAlike", cells: [{ index: 1, field: "z" }] }]);
+  assert.deepEqual(JSON.parse(orders.evaluate("(() => { const was = state.checkupSummary; state.checkupSummary = { kinds: __kinds }; const mark = buildDataViewMarks([1]).get(1); state.checkupSummary = was; return JSON.stringify([mark.row, [...mark.cells]]); })()")), ["parseWarnings", [["x", "conversion"], ["y", "dateStyle"]]]);
+  // The jump bar: only it and its marks.
+  orders.evaluate('openDataJump({ cardKind: "dateStyle" })');
+  assert.deepEqual([isHidden(orders, "dataViewLegend"), /is-view-/.test(html()), /is-problem/.test(html()), v426On(orders)], [true, false, true, true]);
+  orders.evaluate("closeDataJump()");
+  assert.deepEqual([isHidden(orders, "dataViewLegend"), marks()], [false, wanted()]);
+  orders.evaluate('openDataBatch("dateStyle", { module: "dataSection", kind: "dateStyle" })');
+  assert.deepEqual([isHidden(orders, "dataViewLegend"), /is-view-/.test(html())], [true, false]);
+  orders.evaluate("closeDataBatch(); toggleDataView()");
+  assert.deepEqual([isHidden(orders, "dataViewLegend"), /is-view-|is-problem/.test(html())], [true, false]);
+});
+
+test("v4.2.0 ⑥ (spec 8.3): rows only come in: a repaired row stays with 已改好, a deleted one 已删除, one left out 不计入; a new problem comes in its place; 收起改好的 takes the repaired away", async () => {
+  const scope = await v426Open(V426_TEXT);
+  const rows = [2, 5, 8, 11, 14, 17, 20, 23, 26, 29];
+  assert.deepEqual(v426Rows(scope), rows);
+  const change = (index, value) => scope.evaluate(`applyTableStep({ kind: "cells", cells: [{ index: ${index}, field: "a", value: "${value}" }] })`);
+  change(5, "5");
+  assert.deepEqual([v426Rows(scope), v426Table(scope)[1], textOf(scope, "dataOnlyProblemsCount")], [rows, [5, "7", "已改好"], "9"]);
+  assert.deepEqual([textOf(scope, "dataViewFixed"), textOf(scope, "dataViewCollapse")], ["1 行刚改好，先留在原处", "收起改好的"]);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [8] })');
+  assert.deepEqual([v426Rows(scope), v426Table(scope)[2][2], textOf(scope, "dataViewFixed")], [rows, "已删除", "1 行刚改好，先留在原处"]);
+  // A row not listed gets a problem: it comes in between, in order (its change brought the whole table back only
+  // when one goes to it).
+  change(6, "约6");
+  assert.deepEqual([v426Rows(scope), v426On(scope)], [[2, 5, 6, 8, 11, 14, 17, 20, 23, 26, 29], true]);
+  scope.evaluate("collapseFixedDataRows()");
+  assert.deepEqual([v426Rows(scope), textOf(scope, "dataViewFixed"), isHidden(scope, "dataViewCollapse")], [[2, 6, 8, 11, 14, 17, 20, 23, 26, 29], "", true]);
+  // Undone, the problem is back, so is the row.
+  scope.evaluate("undoTableStep(); undoTableStep(); undoTableStep()");
+  assert.deepEqual(v426Table(scope).filter(([, , tag]) => tag), [[6, "8", "已改好"]]);
+  assert.deepEqual(v426Rows(scope), [2, 5, 6, 8, 11, 14, 17, 20, 23, 26, 29]);
+  // Turned on again: the list as it is now.
+  scope.evaluate("toggleDataView(); toggleDataView()");
+  assert.deepEqual(v426Rows(scope), rows);
+  // A type change repairs them all; 收起 leaves none: every row is back, and it says so.
+  scope.evaluate('changeFieldType("a", "category")');
+  assert.deepEqual([scope.evaluate("state.checkupSummary.rowCount"), v426Rows(scope), scope.evaluate("dom.dataOnlyProblems.disabled")], [0, rows, false]);
+  scope.evaluate("collapseFixedDataRows()");
+  assert.deepEqual([v426On(scope), v426Rows(scope).length, textOf(scope, "dataViewMessage"), scope.evaluate("dom.dataOnlyProblems.disabled")], [false, 30, "有问题的行都改好了，已显示整份表。", true]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(textOf(scope, "dataViewMessage"), "All the problem rows are fixed. The whole table is shown.");
+  // Rows left out keep their own mark.
+  const orders = await v426Open();
+  const listed = v426Rows(orders);
+  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  assert.deepEqual([v426Rows(orders), v426Table(orders).filter(([, , tag]) => tag), textOf(orders, "dataViewFixed")], [listed, [[41, "44", "不计入"]], ""]);
+  orders.evaluate("confirmAllCommonPlaceholders()");
+  assert.deepEqual(v426Table(orders).filter(([, , tag]) => tag === "已改好").map(([, line]) => line), ["16", "29"]);
+});
+
+test("v4.2.0 ⑥ (spec 8.3): another file or worksheet shows every row again", async () => {
+  const scope = await v426Open(V426_TEXT);
+  put(scope.context, "__file", v410File("另一份.csv", "a,b\n1,2\n"));
+  await scope.evaluate("parseDataFile(__file)");
+  assert.deepEqual([v426On(scope), isHidden(scope, "dataViewLegend")], [false, true]);
+  assert.equal(textOf(scope, "dataPageInfo"), "第 1 / 1 页，共 1 行");
+});
+
+test("v4.2.0 ⑥ (spec 8.4): one place knows which rows are shown: the page size is read by two functions only", () => {
+  const code = repoFile("app.js").replace(/\r\n/g, "\n");
+  const inside = [];
+  let name = "";
+  for (const line of code.split("\n")) {
+    const start = /^(?:async )?function (\w+)\(/.exec(line);
+    if (start) name = start[1];
+    else if (/^\S/.test(line) && line !== "}") name = "";
+    if (line.includes("ROW_TABLE_PAGE_SIZE")) inside.push(name || line.trim());
+  }
+  assert.deepEqual([...new Set(inside)], ["const ROW_TABLE_PAGE_SIZE = 50;", "getRowPage", "dataViewPageOf"]);
+  for (const file of ["edits.js", "rules.js", "script.js", "report.js", "format.js", "quality.js"]) assert.ok(!repoFile(file).includes("ROW_TABLE_PAGE_SIZE"), file);
+});
+
+test("v4.2.0 ⑥ (spec 8.5): arrows, Enter, Tab, the row numbers, the pages and Shift go only by the rows shown; the menu names them", async () => {
+  const scope = await v426Open(V426_TEXT);
+  const press = v425Keys(scope);
+  scope.evaluate("selectDataCell(2, 1)");
+  assert.ok(press("ArrowDown"));
+  assert.deepEqual(v425Cell(scope), [5, 1]);
+  press("ArrowUp");
+  press("ArrowUp");
+  assert.deepEqual(v425Cell(scope), [2, 1]);
+  press("Tab");
+  assert.deepEqual(v425Cell(scope), [5, 0]);
+  press("Tab", { shiftKey: true });
+  assert.deepEqual(v425Cell(scope), [2, 1]);
+  scope.evaluate('startDataCellEdit(5, 1); dom.dataCellEditor.value = "n"; handleDataCellEditorKeydown(__key("Enter"))');
+  assert.deepEqual(v425Cell(scope), [8, 1]);
+  scope.evaluate("selectDataCell(29, 1)");
+  assert.equal(press("Tab"), false);
+  press("ArrowDown");
+  assert.deepEqual(v425Cell(scope), [29, 1]);
+  const line = (row, key, more = "") => scope.evaluate(`handleDataLineKeydown({ key: "${key}", target: ${v405Line(row)}, preventDefault() {}${more} })`);
+  scope.context.__cells.log.length = 0;
+  line(8, "ArrowDown");
+  assert.ok(scope.context.__cells.log.some((entry) => /^line 11 focus/.test(entry)));
+  scope.evaluate("pressDataRow(5); pressDataRow(14, { shiftKey: true })");
+  assert.deepEqual(v403(scope, "listPickedDataRows()"), [5, 8, 11, 14]);
+  assert.equal(textOf(scope, "dataRowMenuAction"), "删除这 4 行（第 7、10、13、16 行）");
+  scope.evaluate("applyDataRowMenu()");
+  assert.deepEqual(v403(scope, "[...state.deletedRows]"), [5, 8, 11, 14]);
+  // Pages are of the rows shown.
+  const long = await v426Open("a,b\n" + Array.from({ length: 400 }, (_, index) => `${index % 3 === 2 ? "约" + index : index},x${index}`).join("\n"));
+  assert.deepEqual([textOf(long, "dataPageInfo"), v426Rows(long)[49]], ["第 1 / 3 页，现在显示 133 行，整份表 400 行", 149]);
+  long.evaluate("selectDataCell(149, 1)");
+  v425Keys(long)("ArrowDown");
+  assert.deepEqual([v425Cell(long), long.evaluate("state.dataPage")], [[152, 1], 2]);
+  long.evaluate('goToDataPage("last"); state.dataCell = null; state.dataCellLast = null; handleDataTableWrapKeydown({ key: "Enter", target: dom.dataTableWrap, preventDefault() {} })');
+  assert.deepEqual([v426Rows(long).length, v425Cell(long)], [33, [302, 0]]);
+  // Off: the selected cell stays, on its page.
+  long.evaluate("toggleDataView()");
+  assert.deepEqual([v425Cell(long), long.evaluate("state.dataPage")], [[302, 0], 7]);
+  // On, with a cell of a row not listed: no cell.
+  long.evaluate("selectDataCell(300, 0); toggleDataView()");
+  assert.deepEqual([v425Cell(long), long.evaluate("state.dataPage")], [null, 1]);
+});
+
+test("v4.2.0 ⑥ (spec 8.6): a paste goes down the table by place; with a row not shown among them nothing is pasted, and it says so", async () => {
+  const scope = await v426Open(V426_TEXT);
+  const paste = (row, grid) => scope.evaluate(`pasteDataCells(${row}, 0, ${JSON.stringify(grid)})`);
+  const print = () => scope.evaluate("buildContentFingerprint()");
+  const before = print();
+  paste(2, [["1"], ["2"]]);
+  assert.deepEqual([print() === before, v403Steps(scope), textOf(scope, "dataEditMessage"), v426On(scope)], [true, 0, "这次粘贴会改到没显示的行。先关掉“只看有问题的行”再粘贴。", true]);
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(textOf(scope, "dataEditMessage"), "This paste would change rows that are not shown. Turn off “Problem rows” first, then paste.");
+  scope.evaluate('setInterfaceLanguage("zh")');
+  // One row, and one that ends with the table.
+  paste(2, [["1", "q"]]);
+  assert.deepEqual([v403Steps(scope), v403(scope, "state.rows[2]"), v426On(scope)], [1, { a: "1", b: "q" }, true]);
+  paste(29, [["1"], ["2"], ["3"]]);
+  assert.equal(v403Steps(scope), 2);
+  // Rows next to each other, all shown.
+  const orders = await v426Open();
+  orders.evaluate('pasteDataCells(17, 4, [["甲"], ["乙"]])');
+  assert.deepEqual([v403Steps(orders), v403(orders, "[17, 18].map((index) => state.rows[index][state.fields[4]])")], [1, ["甲", "乙"]]);
+  // A question asked with every row shown, answered with some hidden.
+  const asked = await importCsvFile(V426_TEXT, "t.csv");
+  withFakeDataCells(asked);
+  asked.evaluate('changeFieldType("a", "numeric"); judgeStepSize = () => "ask"; pasteDataCells(2, 0, [["1"], ["2"]]); toggleDataView(); answerDataPaste(true)');
+  assert.deepEqual([v403Steps(asked), textOf(asked, "dataEditMessage")], [0, "这次粘贴会改到没显示的行。先关掉“只看有问题的行”再粘贴。"]);
+  // With rows hidden from the start it does not ask first.
+  asked.evaluate('setDataEditMessage(""); pasteDataCells(2, 0, [["1"], ["2"]])');
+  assert.deepEqual([asked.evaluate("Boolean(state.dataEditNotice && state.dataEditNotice.ask)"), textOf(asked, "dataEditMessage")], [false, "这次粘贴会改到没显示的行。先关掉“只看有问题的行”再粘贴。"]);
+});
+
+test("v4.2.0 ⑥ (spec 8.7): the panels work on the whole table and say so; the preview opens at the first change shown, else the page stays", async () => {
+  // x in rows 60 and 400; a number not read in every third row.
+  const long = await v426Open("a,b\n" + Array.from({ length: 600 }, (_, index) => `${index % 3 === 2 ? "约" + index : index},${index === 60 || index === 401 ? "x" : "y" + index}`).join("\n"));
+  long.evaluate("state.dataColumnMenu = 1; openDataColumnTool('replace'); lookDataReplace(state.dataBatch, state.dataBatch.choices.replace)");
+  const look = (find) => { long.evaluate(`(() => { const form = { find: "${find}", with: "z", all: false, whole: true, matchCase: false }; state.dataBatch.choices.replace = form; lookDataReplace(state.dataBatch, form); })()`); return [long.evaluate("state.dataBatch.count"), long.evaluate("state.dataPage")]; };
+  assert.match(long.elements.get("dataBatchNotes").innerHTML, /<p>会改整张表，包括现在没显示的行。<\/p>/);
+  // Row 401 is the 134th shown: page 3. Row 60 is not shown.
+  assert.deepEqual(look("x"), [2, 3]);
+  long.evaluate('goToDataPage("first")');
+  assert.deepEqual(look("y60"), [0, 1]);
+  assert.deepEqual(look("y61"), [1, 1], "not shown: the page stays");
+  assert.deepEqual(look("x"), [2, 3]);
+  long.evaluate("applyDataBatch()");
+  assert.deepEqual([v403(long, "[60, 401].map((index) => state.rows[index].b)"), v426On(long)], [["z", "z"], true]);
+  long.evaluate("toggleDataView(); state.dataColumnMenu = 1; openDataColumnTool('replace')");
+  assert.ok(!long.elements.get("dataBatchNotes").innerHTML.includes("会改整张表"));
+  long.evaluate("toggleDataView()");
+  assert.ok(long.elements.get("dataBatchNotes").innerHTML.includes("会改整张表"), "turned on with the panel open");
+});
+
+test("v4.2.0 ⑥ (spec 8.8): 跳到第 N 行, undo and redo, the change list and the jump bar bring every row back for a row not shown, with the sentence", async () => {
+  const scope = await v426Open(V426_TEXT);
+  const left = (line) => [false, `第 ${line} 行不在有问题的行里，已改回显示整份表。`];
+  const now = () => [v426On(scope), textOf(scope, "dataViewMessage")];
+  const on = () => { if (!v426On(scope)) scope.evaluate("toggleDataView()"); assert.deepEqual(now(), [true, ""]); };
+  const go = (line) => scope.evaluate(`dom.dataGoToRow.value = "${line}"; goToDataRow()`);
+  go(4);
+  assert.deepEqual(now(), [true, ""], "a row shown");
+  go(17);
+  assert.deepEqual(now(), left(17));
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.equal(textOf(scope, "dataViewMessage"), "Row 17 is not one of the problem rows. The whole table is shown again.");
+  scope.evaluate('setInterfaceLanguage("zh"); applyTableStep({ kind: "cells", cells: [{ index: 10, field: "b", value: "n" }] })');
+  assert.equal(textOf(scope, "dataViewMessage"), "", "a change takes the sentence away");
+  on();
+  scope.evaluate("moveDataStep(-1)");
+  assert.deepEqual([now(), v425Cell(scope)], [left(12), [10, 1]]);
+  on();
+  scope.evaluate("moveDataStep(1)");
+  assert.deepEqual(now(), left(12));
+  on();
+  scope.evaluate("showTableStep(state.editSteps[0])");
+  assert.deepEqual([now(), v425Cell(scope)], [left(12), [10, 1]]);
+  // The bar: a place of a row taken away by 收起改好的 and still in a category of the quality page.
+  on();
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [2] }); setDataView(state.dataView.rows.filter((index) => index !== 5)); openDataJump({ category: { kind: "conversion", field: "a" } })');
+  assert.deepEqual(now(), left(7));
+  assert.equal(scope.evaluate("state.dataJump.items[state.dataJump.position].index"), 5);
+  scope.evaluate('openDataJump({ category: { kind: "conversion", field: "a" } })');
+  assert.deepEqual(now(), [false, ""], "the bar opened again takes the sentence away");
+  // A row without a file number.
+  assert.deepEqual([scope.evaluate("formatDataViewLeft(null)"), scope.evaluate("formatDataViewLeft(12345)")], ["这一行不在有问题的行里，已改回显示整份表。", "第 12,345 行不在有问题的行里，已改回显示整份表。"]);
+});
+
+test("v4.2.0 ⑥ (spec 8.9): changes that wait are checked before it is turned on; on, the list waits for the check", async () => {
+  const scope = await importCsvFile(V426_TEXT, "t.csv");
+  withFakeDataCells(scope);
+  scope.evaluate('changeFieldType("a", "numeric"); shouldBatchEdits = () => true; showModule("dataSection"); window.requestAnimationFrame = (run) => { __later.push(run); }; setTimeout = (run) => { run(); }; var __later = []; applyTableStep({ kind: "cells", cells: [{ index: 5, field: "a", value: "5" }] })');
+  assert.ok(scope.evaluate("Boolean(state.recheckPending)"));
+  scope.evaluate("toggleDataView()");
+  assert.equal(v426On(scope), false);
+  scope.evaluate("__later.splice(0).forEach((run) => run())");
+  assert.deepEqual([scope.evaluate("Boolean(state.recheckPending)"), v426Rows(scope)], [false, [2, 8, 11, 14, 17, 20, 23, 26, 29]]);
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 6, field: "a", value: "约" }] }); applyTableStep({ kind: "cells", cells: [{ index: 8, field: "a", value: "8" }] })');
+  assert.deepEqual([v426Rows(scope), textOf(scope, "dataViewFixed")], [[2, 8, 11, 14, 17, 20, 23, 26, 29], ""]);
+  scope.evaluate("recheckPendingChanges()");
+  assert.deepEqual([v426Rows(scope), textOf(scope, "dataViewFixed")], [[2, 6, 8, 11, 14, 17, 20, 23, 26, 29], "1 行刚改好，先留在原处"]);
+  // A repaired row deleted while the check waits is a deleted one already.
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [8] })');
+  assert.deepEqual([scope.evaluate("Boolean(state.recheckPending)"), v426Table(scope).filter(([, , tag]) => tag), textOf(scope, "dataViewFixed")], [true, [[8, "10", "已删除"]], ""]);
+});
+
+test("v4.2.0 ⑥ markup and style: the button after the title, pressed in blue; the colors are the cards' tints with darker text; no shadow; both bound; the English", () => {
+  const html = indexHtmlSource();
+  assertInOrder(html, ['<h2 id="dataSectionTitle" tabindex="-1">数据表</h2>', '<button id="dataOnlyProblems" class="secondary-button data-only-problems" type="button" aria-pressed="false"><span>只看有问题的行</span><span id="dataOnlyProblemsCount" class="data-only-count"></span></button>', '<button id="dataHowToOpen"', '<div id="dataViewLegend" class="data-view-legend hidden">', '<button id="dataViewCollapse" class="text-button" type="button"></button>', '<div id="dataMessages"', '<p id="dataViewMessage" class="data-view-message" role="status"></p>', 'id="dataTableArea"']);
+  const script = repoFile("script.js");
+  assert.ok(script.includes('dom.dataOnlyProblems.addEventListener("click", toggleDataView);'));
+  assert.ok(script.includes('dom.dataViewCollapse.addEventListener("click", collapseFixedDataRows);'));
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const scope = createScriptContext();
+  const luminance = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, at) => sum + c * [0.2126, 0.7152, 0.0722][at], 0);
+  for (const kind of v403(scope, "CHECKUP_KINDS")) {
+    const bar = new RegExp(`\\n\\.data-table\\[data-kind="${kind}"\\] \\{ --data-tint: (#\\w{6}); \\}`).exec(css);
+    const view = new RegExp(`\\n\\.data-table \\.is-view-${kind} \\{ --data-tint: (#\\w{6});(?: --data-ink: (#\\w{6});)? \\}`).exec(css);
+    assert.ok(bar && view && bar[1] === view[1], kind);
+    if (["suspectedTotal", "duplicateRows", "parseWarnings"].includes(kind)) assert.equal(view[2], undefined, kind);
+    else assert.ok((luminance(view[1]) + 0.05) / (luminance(view[2]) + 0.05) >= 4.5, kind);
+  }
+  assert.match(cssRule(css, ".data-table .data-excluded-tag.data-fixed-tag"), /background: #e4f3e8;\s*color: #17702d;/);
+  assert.match(cssRule(css, '.data-only-problems[aria-pressed="true"]'), /border-color: var\(--primary\);/);
+  for (const [, selector, body] of css.matchAll(/([^{}]*data-(?:view|only)-[^{}]*)\{([^{}]*)\}/g)) assert.doesNotMatch(body, /box-shadow/, selector);
+  const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
+  scope.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual([english["data.onlyProblems"], ...["DATA_AREA_FIXED_TAG", "DATA_VIEW_COLLAPSE", "DATA_VIEW_WHOLE_TABLE"].map((name) => scope.evaluate(`Lpick(${name})`)), scope.evaluate("formatDataViewFixed(1)"), scope.evaluate("formatDataViewFixed(1200)"), scope.evaluate("formatDataViewLeft(null)")],
+    ["Problem rows", "Fixed", "Hide fixed rows", "This changes the whole table, including rows not shown now.", "1 row just fixed, left in place for now", "1,200 rows just fixed, left in place for now", "This row is not one of the problem rows. The whole table is shown again."]);
 });

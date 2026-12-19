@@ -353,6 +353,7 @@
         <div id="dataBars">
         <div class="data-toolbar">
           <h2 id="dataSectionTitle" tabindex="-1" data-i18n="data.title">数据表</h2>
+          <button id="dataOnlyProblems" class="secondary-button data-only-problems" type="button" aria-pressed="false"><span data-i18n="data.onlyProblems">只看有问题的行</span><span id="dataOnlyProblemsCount" class="data-only-count"></span></button>
           <button id="dataHowToOpen" class="secondary-button" type="button" aria-expanded="false" aria-controls="dataHowTo" data-i18n="data.howTo">怎么操作</button>
           <span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar">
             <button id="dataUndo" class="secondary-button" type="button" aria-label="撤销" data-i18n-attr="aria-label=data.undo" disabled><span aria-hidden="true">↶</span><span class="data-edit-word" data-i18n="data.undo">撤销</span></button>
@@ -396,7 +397,9 @@
           <div class="data-batch-foot"><p id="dataBatchSummary" class="data-batch-summary" role="status"></p><span class="data-batch-buttons"><button id="dataBatchApply" type="button"></button><button id="dataBatchCancel" class="secondary-button" type="button" data-i18n="data.batchCancel">取消</button><button id="dataBatchAskConfirm" class="hidden" type="button"></button><button id="dataBatchAskCancel" class="secondary-button hidden" type="button"></button></span></div>
         </div>
         <div id="dataJumpExclusion" class="problem-rows-exclusion hidden"><p id="dataJumpExclusionText"></p><span id="dataJumpExclusionAction"></span></div>
+        <div id="dataViewLegend" class="data-view-legend hidden"><span id="dataViewKinds" class="data-view-kinds"></span><span id="dataViewFixed" class="data-view-fixed"></span><button id="dataViewCollapse" class="text-button" type="button"></button></div>
         <div id="dataMessages" class="data-messages">
+          <p id="dataViewMessage" class="data-view-message" role="status"></p>
           <p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>
           <p id="dataJumpMessage" class="data-jump-message" role="status"></p>
           <p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>
