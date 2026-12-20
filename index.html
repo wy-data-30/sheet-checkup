@@ -19,9 +19,8 @@
   <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=4.1.1">
+  <link rel="stylesheet" href="style.css?v=4.2.0">
   <script src="vendor/papaparse-5.4.1.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"></script>
-  <script src="vendor/chart-4.4.1.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"></script>
   <script src="vendor/xlsx-0.20.3.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"></script>
 </head>
 <body>
@@ -43,19 +42,14 @@
 
       <nav id="moduleNav" class="module-nav" aria-label="分析模块目录" data-i18n-attr="aria-label=nav.label">
         <a class="active" href="#overviewSection" aria-current="page" data-i18n="nav.overview">体检结果</a>
-        <a href="#dataSection" data-i18n="nav.data">数据</a>
         <a href="#qualitySection" data-i18n="nav.quality">数据质量</a>
-        <a href="#schemaSection" data-i18n="nav.schema">字段配置</a>
-        <a href="#filterSection" data-i18n="nav.filter">筛选</a>
+        <a href="#dataSection" data-i18n="nav.data">数据表</a>
         <a href="#statisticsSection" data-i18n="nav.statistics">统计</a>
-        <a href="#chartsSection" data-i18n="nav.charts">图表</a>
-        <a href="#customSection" data-i18n="nav.custom">自定义分析</a>
-        <a href="#exportSection" data-i18n="nav.export">导出</a>
       </nav>
 
       <div class="header-actions">
         <button id="languageSwitch" class="secondary-button language-switch" type="button" lang="en">English</button>
-        <a class="nav-new-analysis secondary-button" href="#dropZone" data-i18n="changeFile">换一个文件</a>
+        <button id="exportOpen" class="export-open" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="exportPanel" data-i18n="export.open">导出</button>
       </div>
     </div>
   </header>
@@ -77,20 +71,23 @@
       <a class="nav-new-analysis secondary-button sidebar-new-analysis" href="#dropZone" data-i18n="changeFile">换一个文件</a>
     </div>
     <div id="sidebarSheetPanel" class="sheet-switch-panel hidden">
-      <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的筛选、不计入分析、按空值处理和改过的字段类型都不会保留。</p>
+      <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的不计入分析、按空值处理和改过的字段类型都不会保留。</p>
       <ul id="sidebarSheetList" class="sheet-switch-list" aria-label="本文件的工作表" data-i18n-attr="aria-label=sheetSwitch.list"></ul>
       <p id="sidebarSheetMessage" class="sheet-switch-message" role="status" aria-live="polite"></p>
     </div>
     <div class="sidebar-section">
       <button id="sidebarFieldsToggle" class="sidebar-section-toggle" type="button" aria-expanded="true" aria-controls="sidebarFieldList" data-i18n="sidebar.fields">字段 <span id="sidebarFieldCount"></span></button>
+      <input id="sidebarSearch" class="sidebar-search hidden" type="search" autocomplete="off" placeholder="找一列" aria-label="找一列" data-i18n-attr="placeholder=sidebar.search aria-label=sidebar.search">
       <ul id="sidebarFieldList" class="sidebar-field-list"></ul>
+      <p id="sidebarSearchEmpty" class="sidebar-search-empty hidden" role="status"></p>
+      <p id="sidebarTypeNotice" class="sidebar-type-notice hidden" role="status" tabindex="-1"></p>
     </div>
     <div class="sidebar-section">
       <h3 class="sidebar-subtitle" data-i18n="sidebar.status">当前状态</h3>
       <dl class="sidebar-status">
-        <div><dt data-i18n="sidebar.filter">筛选</dt><dd id="sidebarFilterSummary"></dd></div>
         <div id="sidebarHeaderRow" class="hidden"><dt data-i18n="sidebar.header">表头</dt><dd id="sidebarHeaderValue"></dd></div>
         <div id="sidebarPlaceholderRow" class="hidden"><dt data-i18n="sidebar.placeholders">已按空值处理</dt><dd id="sidebarPlaceholderValue"></dd></div>
+        <div id="sidebarTypesRow" class="hidden"><dt data-i18n="sidebar.types">改过类型</dt><dd><span id="sidebarTypesValue"></span> · <button id="sidebarTypesRestore" class="text-button" type="button" data-i18n="sidebar.typesRestore">全部恢复</button></dd></div>
         <div id="sidebarChangesRow" class="hidden"><dt data-i18n="sidebar.changes">改动</dt><dd id="sidebarChangesValue"></dd></div>
       </dl>
     </div>
@@ -110,7 +107,7 @@
         <button id="uploadSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="uploadSheetPanel"><span data-i18n="sheetSwitch.toggle">换一个工作表</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></button>
       </div>
       <div id="uploadSheetPanel" class="sheet-switch-panel hidden">
-        <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的筛选、不计入分析、按空值处理和改过的字段类型都不会保留。</p>
+        <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的不计入分析、按空值处理和改过的字段类型都不会保留。</p>
         <ul id="uploadSheetList" class="sheet-switch-list" aria-label="本文件的工作表" data-i18n-attr="aria-label=sheetSwitch.list"></ul>
         <p id="uploadSheetMessage" class="sheet-switch-message" role="status" aria-live="polite"></p>
       </div>
@@ -197,7 +194,7 @@
           <div>
             <h2 id="overviewSectionTitle" tabindex="-1" data-i18n="overview.title">体检结果</h2>
           </div>
-          <p id="globalFilterStatus" class="filter-scope" aria-live="polite" data-i18n="scope.label">当前分析范围：<span id="globalFilterSummary" data-i18n="scope.none">尚未加载数据</span> <button id="globalClearFilters" class="text-button hidden" type="button" data-i18n="scope.clear">清除筛选</button></p>
+          <p id="globalFilterStatus" class="filter-scope" aria-live="polite" data-i18n="scope.label">当前分析范围：<span id="globalFilterSummary" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
         <div id="checkupToast" class="checkup-toast is-empty">
           <p id="checkupToastText" class="checkup-toast-text" role="status"></p>
@@ -208,8 +205,6 @@
             <p id="checkupTotal" class="checkup-total"></p>
             <div class="checkup-actions">
               <button id="checkupOpenStats" class="checkup-open hidden" type="button" data-i18n="checkup.openStats">查看统计</button>
-              <button id="checkupOpenCharts" class="secondary-button checkup-open hidden" type="button" data-i18n="checkup.openCharts">去看图表</button>
-              <button id="checkupExportReport" class="secondary-button checkup-export" type="button" data-i18n="checkup.export">导出体检报告</button>
             </div>
           </div>
           <div id="checkupBar" class="checkup-bar" role="group" aria-label="需要处理的行按类别" data-i18n-attr="aria-label=checkup.bar"></div>
@@ -242,78 +237,13 @@
           </div>
           <div id="checkupOthersList" class="checkup-findings-list"></div>
         </section>
-        <div id="overviewCards" class="metric-grid hidden"></div>
-      </section>
-
-      <section id="dataSection" class="section-block">
-        <div class="section-heading">
-          <div class="section-title-line">
-            <h2 id="dataSectionTitle" tabindex="-1" data-i18n="data.title">数据</h2>
-          </div>
-        </div>
-        <p id="dataAreaNote" class="data-area-note"></p>
-        <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span><span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar"><button id="dataUndo" class="secondary-button" type="button" disabled data-i18n="data.undo">↶ 撤销</button><button id="dataRedo" class="secondary-button" type="button" disabled data-i18n="data.redo">↷ 重做</button><button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"></button><button id="dataStandardize" class="secondary-button" type="button" data-i18n="data.standardize">统一写法…</button><button id="dataExportCleaned" type="button" disabled data-i18n="data.exportCleaned">导出整理好的表</button></span><div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表" data-i18n-attr="aria-label=data.changeList"><ol id="dataChangeItems" class="data-change-items"></ol><p class="data-change-note" data-i18n="data.changeNote">只在这个页面里，刷新或换文件会丢。</p><button id="dataChangeExport" class="text-button data-change-export" type="button" data-i18n="data.changeExport">导出改动清单</button></div></div>
-        <div id="dataRecheck" class="data-recheck hidden"><span id="dataRecheckText"></span><button id="dataRecheckButton" class="secondary-button" type="button" data-i18n="data.recheck">重新体检</button></div>
-        <p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>
-        <div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看" data-i18n-attr="aria-label=data.jump">
-          <span id="dataJumpDot" class="sidebar-dot" aria-hidden="true"></span>
-          <strong id="dataJumpKind"></strong>
-          <select id="dataJumpCategory" aria-label="问题类别" data-i18n-attr="aria-label=data.jumpCategory"></select>
-          <span id="dataJumpField"></span>
-          <span id="dataJumpPosition" class="data-jump-position"></span>
-          <span id="dataJumpNote" class="data-jump-note"></span>
-          <span class="data-jump-buttons">
-            <button id="dataJumpPrev" class="secondary-button" type="button" data-i18n="data.jumpPrev">‹ 上一处</button>
-            <button id="dataJumpNext" class="secondary-button" type="button" data-i18n="data.jumpNext">下一处 ›</button>
-            <button id="dataJumpDropColumn" class="secondary-button hidden" type="button"></button>
-            <button id="dataJumpDeleteRow" class="secondary-button hidden" type="button"></button>
-            <button id="dataJumpBack" class="secondary-button" type="button" data-i18n="data.jumpBack">回到体检结果</button>
-            <button id="dataJumpClose" class="secondary-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=data.jumpClose">×</button>
-          </span>
-        </div>
-        <!-- v4.1.0 ③ (spec 2.1): the 一起改 panel, where the bar is (the bar folds away while it is open). -->
-        <div id="dataBatch" class="data-batch hidden" role="group" aria-labelledby="dataBatchTitle">
-          <h3 id="dataBatchTitle" class="data-batch-title" tabindex="-1"></h3>
-          <div id="dataBatchNotes" class="data-batch-notes"></div>
-          <!-- v4.1.0 ⑥ (spec 3): the boxes of 查找替换. -->
-          <div id="dataReplace" class="data-replace hidden">
-            <label for="dataReplaceFind" data-i18n="data.replaceFind">查找</label><input id="dataReplaceFind" type="text" autocomplete="off" spellcheck="false">
-            <label for="dataReplaceWith" data-i18n="data.replaceWith">替换为</label><input id="dataReplaceWith" type="text" autocomplete="off" spellcheck="false">
-            <label for="dataReplaceScope" data-i18n="data.replaceScope">范围</label><select id="dataReplaceScope"></select>
-            <span class="data-replace-options"><label><input id="dataReplaceWhole" type="checkbox"><span data-i18n="data.replaceWhole">整格相同才换</span></label><label><input id="dataReplaceCase" type="checkbox"><span data-i18n="data.replaceCase">区分大小写</span></label></span>
-          </div>
-          <div class="data-batch-table-wrap"><table id="dataBatchTable" class="data-batch-table"></table></div>
-          <ul id="dataBatchSamples" class="data-batch-samples hidden"></ul>
-          <button id="dataBatchMore" class="text-button data-batch-more hidden" type="button"></button>
-          <div class="data-batch-foot"><p id="dataBatchSummary" class="data-batch-summary" role="status"></p><span class="data-batch-buttons"><button id="dataBatchApply" type="button"></button><button id="dataBatchCancel" class="secondary-button" type="button" data-i18n="data.batchCancel">取消</button><button id="dataBatchAskConfirm" class="hidden" type="button"></button><button id="dataBatchAskCancel" class="secondary-button hidden" type="button"></button></span></div>
-        </div>
-        <div id="dataJumpExclusion" class="problem-rows-exclusion hidden"><p id="dataJumpExclusionText"></p><span id="dataJumpExclusionAction"></span></div>
-        <p id="dataJumpMessage" class="data-jump-message" role="status"></p>
-        <p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>
-        <p id="dataEditNotice" class="data-edit-notice hidden" role="status"></p>
-        <div id="dataCellHolder" class="data-cell-holder" hidden><textarea id="dataCellInput" class="data-cell-input" rows="1" autocomplete="off" spellcheck="false"></textarea><textarea id="dataCellEditor" class="data-cell-editor" rows="1" autocomplete="off" spellcheck="false"></textarea></div>
-        <div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0" aria-label="数据表，可横向和纵向滚动" data-i18n-attr="aria-label=data.tableWrap">
-          <table id="dataTable" class="data-table" aria-label="数据" data-i18n-attr="aria-label=data.title"></table>
-        </div>
-        <div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataRowMenuNote" class="data-row-menu-note"></p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"></button></div>
-        <div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuReplace" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuStandardize" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuFill" class="data-row-menu-item" type="button" role="menuitem"></button><div id="dataColumnMenuLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataColumnMenuNote" class="data-row-menu-note"></p></div>
-        <div class="row-pager">
-          <p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>
-          <p id="dataEditMessage" class="data-edit-message" role="status"></p>
-          <div class="row-pager-buttons">
-            <button id="dataFirstPage" class="secondary-button" type="button" disabled data-i18n="pager.first">首页</button>
-            <button id="dataPrevPage" class="secondary-button" type="button" disabled data-i18n="pager.prev">上一页</button>
-            <button id="dataNextPage" class="secondary-button" type="button" disabled data-i18n="pager.next">下一页</button>
-            <button id="dataLastPage" class="secondary-button" type="button" disabled data-i18n="pager.last">末页</button>
-          </div>
-        </div>
       </section>
 
       <section id="qualitySection" class="section-block">
         <div class="section-heading">
           <div class="section-title-line">
             <h2 id="qualitySectionTitle" tabindex="-1" data-i18n="quality.title">空值、重复和其他问题</h2>
-            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideExcluded" data-i18n="quality.asideExcluded">按计入分析的行算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideEdited" data-i18n="quality.asideEdited">按“数据”里改过的表算，不受筛选影响</p><p class="section-aside hidden" id="qualityAsideEditedExcluded" data-i18n="quality.asideEditedExcluded">按“数据”里改过的表、计入分析的行算，不受筛选影响</p>
+            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算</p><p class="section-aside hidden" id="qualityAsideExcluded" data-i18n="quality.asideExcluded">按计入分析的行算</p><p class="section-aside hidden" id="qualityAsideEdited" data-i18n="quality.asideEdited">按“数据表”里改过的表算</p><p class="section-aside hidden" id="qualityAsideEditedExcluded" data-i18n="quality.asideEditedExcluded">按“数据表”里改过的表、计入分析的行算</p>
           </div>
         </div>
         <p id="qualityCountNote" class="quality-count-note" data-i18n="quality.countNote">这里多数按格数算；体检结果的“需要处理”按行数算，同一行有几处问题只算一次。</p>
@@ -345,9 +275,9 @@
             </div>
           </div>
           <div>
-            <h3 class="subsection-title" data-i18n="quality.outliers">数值字段里偏大或偏小的值</h3>
+            <h3 class="subsection-title" data-i18n="quality.outliers">数字列里偏大或偏小的值</h3>
             <div class="table-wrap compact" tabindex="0" aria-label="偏大或偏小的值检查表，可横向滚动" data-i18n-attr="aria-label=quality.outliersWrap">
-              <table id="outlierTable" aria-label="数值字段里偏大或偏小的值" data-i18n-attr="aria-label=quality.outliers"></table>
+              <table id="outlierTable" aria-label="数字列里偏大或偏小的值" data-i18n-attr="aria-label=quality.outliers"></table>
             </div>
           </div>
         </div>
@@ -365,7 +295,6 @@
             <select id="problemRowsCategory"></select>
           </div>
           <p id="problemRowsSummary" class="problem-rows-summary" aria-live="polite"></p>
-          <p id="problemRowsDraftNote" class="problem-rows-note hidden" data-i18n="problemRows.draft">字段配置有未应用的修改，这里按已应用的字段配置列出。</p>
           <div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"></p><span id="problemRowsExclusionAction"></span></div>
           <div id="problemRowsTableWrap" class="table-wrap" tabindex="0" aria-label="问题行表，可横向滚动" data-i18n-attr="aria-label=problemRows.tableWrap">
             <table id="problemRowsTable" aria-label="问题行" data-i18n-attr="aria-label=problemRows.title"></table>
@@ -402,13 +331,13 @@
         </div>
         <div id="lookAlikeSection" class="module-subsection row-note-section hidden">
           <h3 class="subsection-title" data-i18n="quality.lookAlike">同一个值，写法不一样</h3>
-          <p class="section-note" data-i18n="quality.lookAlikeNote">首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，分类统计、筛选和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，分类统计和筛选里会多出一个看不见的值。</p>
+          <p class="section-note" data-i18n="quality.lookAlikeNote">首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，统计和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，统计里会多出一个看不见的值。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="lookAlikeDetails" class="number-note-details"></div>
         </div>
         <div id="placeholderSection" class="module-subsection">
           <h3 class="subsection-title" data-i18n="quality.placeholders">像是空值的写法</h3>
-          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10、分组、筛选选项和编号重复检查。原始数据、“数据”里显示的值和导出的 CSV 不变。</p>
+          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10 和编号重复检查。原始数据、“数据表”里显示的值和导出的 CSV 不变。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="placeholderDetails" class="placeholder-details"></div>
           <p id="placeholderMessage" class="placeholder-message" role="status" tabindex="-1"></p>
@@ -420,319 +349,101 @@
         </div>
       </section>
 
-      <section id="schemaSection" class="section-block">
-        <div class="section-heading">
-          <div class="section-title-line">
-            <h2 id="schemaSectionTitle" tabindex="-1" data-i18n="schema.title">确认字段类型</h2>
-            <p class="section-aside" data-i18n="schema.aside">识别不准时再改；应用后统一重新计算</p>
+      <section id="dataSection" class="section-block">
+        <div id="dataBars">
+        <div class="data-toolbar">
+          <h2 id="dataSectionTitle" tabindex="-1" data-i18n="data.title">数据表</h2>
+          <button id="dataOnlyProblems" class="secondary-button data-only-problems" type="button" aria-pressed="false"><span data-i18n="data.onlyProblems">只看有问题的行</span><span id="dataOnlyProblemsCount" class="data-only-count"></span></button>
+          <button id="dataHowToOpen" class="secondary-button" type="button" aria-expanded="false" aria-controls="dataHowTo" data-i18n="data.howTo">怎么操作</button>
+          <span id="dataEditBar" class="data-edit-bar" role="group" aria-label="改动" data-i18n-attr="aria-label=data.editBar">
+            <button id="dataUndo" class="secondary-button" type="button" aria-label="撤销" data-i18n-attr="aria-label=data.undo" disabled><span aria-hidden="true">↶</span><span class="data-edit-word" data-i18n="data.undo">撤销</span></button>
+            <button id="dataRedo" class="secondary-button" type="button" aria-label="重做" data-i18n-attr="aria-label=data.redo" disabled><span aria-hidden="true">↷</span><span class="data-edit-word" data-i18n="data.redo">重做</span></button>
+            <button id="dataChanges" class="secondary-button hidden" type="button" aria-expanded="false" aria-controls="dataChangeList"></button>
+            <button id="dataStandardize" class="secondary-button" type="button" data-i18n="data.standardize">统一写法…</button>
+          </span>
+          <div id="dataChangeList" class="data-change-list hidden" role="group" aria-label="改动列表" data-i18n-attr="aria-label=data.changeList"><ol id="dataChangeItems" class="data-change-items"></ol><p class="data-change-note" data-i18n="data.changeNote">只在这个页面里，刷新或换文件会丢。</p><button id="dataChangeExport" class="text-button data-change-export" type="button" data-i18n="data.changeExport">导出改动清单</button></div>
+        </div>
+        <div id="dataRecheck" class="data-recheck hidden"><span id="dataRecheckText"></span><button id="dataRecheckButton" class="secondary-button" type="button" data-i18n="data.recheck">重新体检</button></div>
+        <div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看" data-i18n-attr="aria-label=data.jump">
+          <span id="dataJumpDot" class="sidebar-dot" aria-hidden="true"></span>
+          <strong id="dataJumpKind"></strong>
+          <select id="dataJumpCategory" aria-label="问题类别" data-i18n-attr="aria-label=data.jumpCategory"></select>
+          <span id="dataJumpField"></span>
+          <span id="dataJumpPosition" class="data-jump-position"></span>
+          <span id="dataJumpNote" class="data-jump-note"></span>
+          <span class="data-jump-buttons">
+            <button id="dataJumpPrev" class="secondary-button" type="button" data-i18n="data.jumpPrev">‹ 上一处</button>
+            <button id="dataJumpNext" class="secondary-button" type="button" data-i18n="data.jumpNext">下一处 ›</button>
+            <button id="dataJumpDropColumn" class="secondary-button hidden" type="button"></button>
+            <button id="dataJumpDeleteRow" class="secondary-button hidden" type="button"></button>
+            <button id="dataJumpBack" class="secondary-button" type="button" data-i18n="data.jumpBack">回到体检结果</button>
+            <button id="dataJumpClose" class="secondary-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=data.jumpClose">×</button>
+          </span>
+        </div>
+        <!-- v4.1.0 ③ (spec 2.1): the 一起改 panel, where the bar is (the bar folds away while it is open). -->
+        <div id="dataBatch" class="data-batch hidden" role="group" aria-labelledby="dataBatchTitle">
+          <h3 id="dataBatchTitle" class="data-batch-title" tabindex="-1"></h3>
+          <div id="dataBatchNotes" class="data-batch-notes"></div>
+          <!-- v4.1.0 ⑥ (spec 3): the boxes of 查找替换. -->
+          <div id="dataReplace" class="data-replace hidden">
+            <label for="dataReplaceFind" data-i18n="data.replaceFind">查找</label><input id="dataReplaceFind" type="text" autocomplete="off" spellcheck="false">
+            <label for="dataReplaceWith" data-i18n="data.replaceWith">替换为</label><input id="dataReplaceWith" type="text" autocomplete="off" spellcheck="false">
+            <label for="dataReplaceScope" data-i18n="data.replaceScope">范围</label><select id="dataReplaceScope"></select>
+            <span class="data-replace-options"><label><input id="dataReplaceWhole" type="checkbox"><span data-i18n="data.replaceWhole">整格相同才换</span></label><label><input id="dataReplaceCase" type="checkbox"><span data-i18n="data.replaceCase">区分大小写</span></label></span>
+          </div>
+          <div class="data-batch-table-wrap"><table id="dataBatchTable" class="data-batch-table"></table></div>
+          <ul id="dataBatchSamples" class="data-batch-samples hidden"></ul>
+          <button id="dataBatchMore" class="text-button data-batch-more hidden" type="button"></button>
+          <div class="data-batch-foot"><p id="dataBatchSummary" class="data-batch-summary" role="status"></p><span class="data-batch-buttons"><button id="dataBatchApply" type="button"></button><button id="dataBatchCancel" class="secondary-button" type="button" data-i18n="data.batchCancel">取消</button><button id="dataBatchAskConfirm" class="hidden" type="button"></button><button id="dataBatchAskCancel" class="secondary-button hidden" type="button"></button></span></div>
+        </div>
+        <div id="dataJumpExclusion" class="problem-rows-exclusion hidden"><p id="dataJumpExclusionText"></p><span id="dataJumpExclusionAction"></span></div>
+        <div id="dataViewLegend" class="data-view-legend hidden"><span id="dataViewKinds" class="data-view-kinds"></span><span id="dataViewFixed" class="data-view-fixed"></span><button id="dataViewCollapse" class="text-button" type="button"></button></div>
+        <div id="dataMessages" class="data-messages">
+          <p id="dataViewMessage" class="data-view-message" role="status"></p>
+          <p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>
+          <p id="dataJumpMessage" class="data-jump-message" role="status"></p>
+          <p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>
+          <p id="dataEditNotice" class="data-edit-notice hidden" role="status"></p>
+        </div>
+        </div>
+        <div id="dataCellHolder" class="data-cell-holder" hidden><textarea id="dataCellInput" class="data-cell-input" rows="1" tabindex="-1" autocomplete="off" spellcheck="false"></textarea><textarea id="dataCellEditor" class="data-cell-editor" rows="1" tabindex="-1" autocomplete="off" spellcheck="false"></textarea></div>
+        <div id="dataTableArea" class="data-table-area">
+        <div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0" aria-label="数据表，可横向和纵向滚动" data-i18n-attr="aria-label=data.tableWrap">
+          <table id="dataTable" class="data-table" aria-label="数据表，按 Esc 再按 Tab 离开表格" data-i18n-attr="aria-label=data.table"></table>
+        </div>
+        <div id="dataHowToBackdrop" class="field-type-backdrop" hidden></div>
+        <section id="dataHowTo" class="data-how-to hidden" aria-labelledby="dataHowToTitle">
+          <div class="data-how-to-head"><p id="dataHowToTitle" data-i18n="data.howTo">怎么操作</p><button id="dataHowToClose" class="text-button" type="button" data-i18n="data.howToClose">收起</button></div>
+          <dl id="dataHowToItems" class="data-how-to-items"></dl>
+        </section>
+        </div>
+        <div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataRowMenuNote" class="data-row-menu-note"></p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"></button></div>
+        <div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuType" class="data-row-menu-item data-row-menu-type" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"></button><div id="dataColumnMenuTypeLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuReplace" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuStandardize" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuFill" class="data-row-menu-item" type="button" role="menuitem"></button><div id="dataColumnMenuLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataColumnMenuNote" class="data-row-menu-note"></p></div>
+        <div id="dataPager" class="row-pager">
+          <p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>
+          <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span></div>
+          <p id="dataEditMessage" class="data-edit-message" role="status"></p>
+          <div class="row-pager-buttons">
+            <button id="dataFirstPage" class="secondary-button" type="button" disabled data-i18n="pager.first">首页</button>
+            <button id="dataPrevPage" class="secondary-button" type="button" disabled data-i18n="pager.prev">上一页</button>
+            <button id="dataNextPage" class="secondary-button" type="button" disabled data-i18n="pager.next">下一页</button>
+            <button id="dataLastPage" class="secondary-button" type="button" disabled data-i18n="pager.last">末页</button>
           </div>
         </div>
-        <div id="schemaFilter" class="schema-filter hidden">
-          <input id="schemaSearch" class="schema-search" type="search" autocomplete="off" aria-label="搜索字段" data-i18n-attr="aria-label=schema.search">
-          <div id="schemaKinds" class="schema-kinds" role="group" aria-label="按类型筛选字段" data-i18n-attr="aria-label=schema.kinds"></div>
-        </div>
-        <p id="schemaFilterEmpty" class="empty-state hidden" data-i18n="schema.empty">没有符合条件的字段。</p>
-        <div class="table-wrap schema-table-wrap" tabindex="0" aria-label="字段配置表，可横向滚动" data-i18n-attr="aria-label=schema.tableWrap">
-          <table id="schemaTable" aria-label="字段类型配置" aria-describedby="fieldConfigMessage" data-i18n-attr="aria-label=schema.table"></table>
-        </div>
-        <div id="fieldConfigToolbar" class="field-config-toolbar">
-          <p id="fieldConfigMessage" class="field-config-message" aria-live="polite"></p>
-          <div class="field-config-actions">
-            <button id="restoreAutoFieldTypes" class="secondary-button" type="button" disabled data-i18n="schema.restore">恢复自动识别</button>
-            <button id="applyFieldConfig" type="button" disabled data-i18n="schema.apply">应用字段配置</button>
-          </div>
-        </div>
-      </section>
-
-      <section id="filterSection" class="section-block">
-        <div class="section-heading">
-          <div class="section-title-line">
-            <h2 id="filterSectionTitle" tabindex="-1" data-i18n="filter.title">设置当前分析范围</h2>
-            <p class="section-aside" data-i18n="filter.aside">只影响分析结果，不改原始数据和数据质量</p>
-          </div>
-        </div>
-
-        <div class="filter-count-grid" aria-label="筛选记录统计" data-i18n-attr="aria-label=filter.counts">
-          <div class="filter-count-item">
-            <span data-i18n="filter.original">原始记录数</span>
-            <strong id="filterOriginalCount">0</strong>
-          </div>
-          <div class="filter-count-item current">
-            <span data-i18n="filter.current">当前记录数</span>
-            <strong id="filterCurrentCount">0</strong>
-          </div>
-          <div class="filter-count-item">
-            <span data-i18n="filter.filteredOut">已筛除记录数</span>
-            <strong id="filterExcludedCount">0</strong>
-          </div>
-          <div id="filterNotCountedItem" class="filter-count-item hidden">
-            <span data-i18n="filter.notCounted">不计入分析</span>
-            <strong id="filterNotCountedCount">0</strong>
-          </div>
-        </div>
-
-        <div class="filter-builder-grid">
-          <div class="filter-condition">
-            <div class="filter-condition-heading">
-              <h3 data-i18n="filter.category">分类字段</h3>
-              <span id="categoryFilterSelectionCount" data-i18n="filter.noColumn">未选择字段</span>
-            </div>
-            <label class="filter-field-label" for="categoryFilterField" data-i18n="filter.field">筛选字段
-              <select id="categoryFilterField"></select>
-            </label>
-            <div id="categoryFilterControls" class="category-filter-controls hidden">
-              <label class="filter-search-label" for="categoryFilterSearch" data-i18n="filter.search">搜索类别
-                <input id="categoryFilterSearch" type="search" placeholder="输入关键词" autocomplete="off" data-i18n-attr="placeholder=filter.searchPlaceholder">
-              </label>
-              <div class="filter-selection-actions">
-                <button id="selectAllCategoryValues" class="text-button" type="button" data-i18n="filter.selectAll">全选</button>
-                <button id="clearCategoryValues" class="text-button" type="button" data-i18n="filter.clearSelection">取消全选</button>
-              </div>
-              <div id="categoryFilterValues" class="filter-value-list" role="group" aria-label="类别值" data-i18n-attr="aria-label=filter.values"></div>
-            </div>
-            <p id="categoryFilterEmpty" class="filter-empty-note" data-i18n="filter.chooseText">请选择分类字段。</p>
-          </div>
-
-          <div class="filter-condition">
-            <div class="filter-condition-heading">
-              <h3 data-i18n="filter.numeric">数值字段</h3>
-              <span id="numericFilterRange" data-i18n="filter.chooseColumn">请选择字段</span>
-            </div>
-            <label class="filter-field-label" for="numericFilterField" data-i18n="filter.field">筛选字段
-              <select id="numericFilterField"></select>
-            </label>
-            <div class="filter-range-grid">
-              <label for="numericFilterMin" data-i18n="filter.min">最小值
-                <input id="numericFilterMin" type="number" step="any" disabled>
-              </label>
-              <label for="numericFilterMax" data-i18n="filter.max">最大值
-                <input id="numericFilterMax" type="number" step="any" disabled>
-              </label>
-            </div>
-          </div>
-
-          <div class="filter-condition">
-            <div class="filter-condition-heading">
-              <h3 data-i18n="filter.date">日期字段</h3>
-              <span id="dateFilterRange" data-i18n="filter.chooseColumn">请选择字段</span>
-            </div>
-            <label class="filter-field-label" for="dateFilterField" data-i18n="filter.field">筛选字段
-              <select id="dateFilterField"></select>
-            </label>
-            <div class="filter-range-grid">
-              <label for="dateFilterStart" data-i18n="filter.start">开始日期
-                <input id="dateFilterStart" type="date" disabled>
-              </label>
-              <label for="dateFilterEnd" data-i18n="filter.end">结束日期
-                <input id="dateFilterEnd" type="date" disabled>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div class="filter-toolbar">
-          <p id="filterMessage" class="filter-message" aria-live="polite" data-i18n="filter.none">尚未应用筛选，当前分析使用全部记录。</p>
-          <div class="filter-toolbar-actions">
-            <button id="clearAllFilters" class="secondary-button" type="button" data-i18n="filter.clearAll">清除全部筛选</button>
-            <button id="applyFilters" type="button" data-i18n="filter.apply">应用筛选</button>
-          </div>
-        </div>
-        <div class="data-export-options filter-export">
-          <div class="data-export-option">
-            <div>
-              <h3 data-i18n="filter.export">筛选后的行</h3>
-              <p class="export-count"><span id="dataExportFilteredBefore"></span><strong id="dataExportFilteredCount">0</strong><span id="dataExportFilteredAfter"></span></p>
-              <p data-i18n="filter.exportNote">统计、图表用的那批行，导出成 CSV。<span id="dataExportExcludedNote"></span></p>
-            </div>
-            <button id="exportFilteredCsv" type="button" disabled data-i18n="filter.exportButton">导出筛选后的行</button>
-          </div>
-        </div>
-        <p id="filterExportStatus" class="inline-status" aria-live="polite"></p>
       </section>
 
       <section id="statisticsSection" class="section-block">
-        <div class="section-heading">
-          <div>
-            <h2 id="statisticsSectionTitle" tabindex="-1" data-i18n="statistics.title">数值与分类统计</h2>
-          </div>
-          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span> <button class="text-button filter-scope-clear hidden" type="button" data-i18n="scope.clear">清除筛选</button></p>
+        <div class="section-heading statistics-heading">
+          <h2 id="statisticsSectionTitle" tabindex="-1" data-i18n="statistics.title">统计</h2>
+          <p class="filter-scope" data-i18n="statistics.scope">按数据表里现在的样子算，<span id="statisticsScope" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
         <p id="statisticsContainsNote" class="analysis-contains-note hidden"></p>
-        <div class="module-subsection first">
-          <h3 class="subsection-title" data-i18n="statistics.numeric">数值字段统计指标</h3>
-          <div class="table-wrap" tabindex="0" aria-label="数值字段统计表，可横向滚动" data-i18n-attr="aria-label=statistics.numericWrap">
-            <table id="numericStatsTable" aria-label="数值字段描述性统计" data-i18n-attr="aria-label=statistics.numericTable"></table>
-          </div>
-        </div>
-        <div class="module-subsection">
-          <h3 class="subsection-title" data-i18n="statistics.category">分类字段频数统计</h3>
-          <div id="categoryStats" class="category-grid"></div>
-        </div>
+        <p id="statisticsTypeNotice" class="statistics-type-notice hidden" role="status" tabindex="-1"></p>
+        <div id="statisticsTypes" class="statistics-types hidden" role="group" aria-label="只看一种列" data-i18n-attr="aria-label=statistics.types"></div>
+        <div id="statisticsCards" class="statistics-cards"></div>
+        <p id="statisticsMore" class="statistics-more hidden"></p>
       </section>
 
-      <section id="chartsSection" class="section-block">
-        <div class="section-heading">
-          <div>
-            <h2 id="chartsSectionTitle" tabindex="-1" data-i18n="charts.title">字段分布与趋势</h2>
-          </div>
-          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span> <button class="text-button filter-scope-clear hidden" type="button" data-i18n="scope.clear">清除筛选</button></p>
-        </div>
-        <p id="chartsContainsNote" class="analysis-contains-note hidden"></p>
-        <div class="chart-grid">
-          <div class="chart-card">
-            <div class="chart-header">
-              <h3 id="numericChartTitle" data-i18n="charts.numeric">数值字段分布（记录频数）</h3>
-              <label class="chart-control" for="numericChartField"><span data-i18n="charts.field">选择字段</span><select id="numericChartField"></select></label>
-            </div>
-            <div class="chart-frame"><canvas id="numericDistributionChart" role="img" aria-label="数值字段分布图" data-i18n-attr="aria-label=charts.numericChart"></canvas><p id="numericDistributionChartEmpty" class="empty-state chart-empty hidden"></p></div>
-          </div>
-          <div class="chart-card">
-            <div class="chart-header">
-              <h3 id="categoryChartTitle" data-i18n="charts.category">分类字段 Top 10（记录数）</h3>
-              <label class="chart-control" for="categoryChartField"><span data-i18n="charts.field">选择字段</span><select id="categoryChartField"></select></label>
-            </div>
-            <div class="chart-frame"><canvas id="categoryTopChart" role="img" aria-label="分类字段前十项图表" data-i18n-attr="aria-label=charts.categoryChart"></canvas><p id="categoryTopChartEmpty" class="empty-state chart-empty hidden"></p></div>
-            <p id="categoryChartInsight" class="chart-insight hidden"></p>
-          </div>
-          <div class="chart-card wide">
-            <div class="chart-header">
-              <h3 id="dateChartTitle" data-i18n="charts.date">日期字段趋势（记录数）</h3>
-              <div class="chart-control-group">
-                <label class="chart-control" for="dateChartField"><span data-i18n="charts.field">选择字段</span><select id="dateChartField"></select></label>
-                <label class="chart-control" for="dateChartMetric"><span data-i18n="charts.metric">选择指标</span><select id="dateChartMetric"></select></label>
-                <label class="chart-control" for="dateChartAggregate"><span data-i18n="charts.aggregate">汇总方式</span>
-                  <select id="dateChartAggregate">
-                    <option value="avg" selected data-i18n="aggregate.avg">平均值</option>
-                    <option value="sum" data-i18n="aggregate.sum">求和</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-            <div class="chart-frame"><canvas id="dateTrendChart" role="img" aria-label="日期字段趋势图" data-i18n-attr="aria-label=charts.dateChart"></canvas><p id="dateTrendChartEmpty" class="empty-state chart-empty hidden"></p></div>
-            <p id="dateChartInsight" class="chart-insight hidden"></p>
-          </div>
-        </div>
-      </section>
-
-      <section id="customSection" class="section-block">
-        <div class="section-heading">
-          <div>
-            <h2 id="customSectionTitle" tabindex="-1" data-i18n="custom.title">按业务需要组合字段</h2>
-          </div>
-          <p class="filter-scope" data-i18n="scope.label">当前分析范围：<span class="filter-scope-text" data-i18n="scope.none">尚未加载数据</span> <button class="text-button filter-scope-clear hidden" type="button" data-i18n="scope.clear">清除筛选</button></p>
-        </div>
-        <p id="customContainsNote" class="analysis-contains-note hidden"></p>
-        <p class="section-note" data-i18n="custom.note">选择一个指标、一个分组维度和汇总方式即可生成结果；时间字段为可选。</p>
-
-        <div class="analysis-panel primary-analysis-panel">
-          <div class="analysis-panel-heading">
-            <h3 class="subsection-title" data-i18n="custom.create">生成自定义分析</h3>
-            <p data-i18n="custom.createNote">统一生成汇总表、分组图表和简要结果。</p>
-          </div>
-          <div class="field-selector-panel custom-primary-controls">
-            <label data-i18n="custom.metric">指标字段<select id="v2MetricField"></select></label>
-            <label data-i18n="custom.group">分组维度<select id="v2GroupField"></select></label>
-            <label data-i18n="custom.aggregate">聚合方式
-              <select id="v2AggregateMethod">
-                <option value="sum" data-i18n="aggregate.sum">求和</option>
-                <option value="avg" data-i18n="aggregate.avg">平均值</option>
-                <option value="median" data-i18n="aggregate.median">中位数</option>
-              </select>
-            </label>
-            <label data-i18n="custom.date">时间字段（可选）<select id="v2DateField"></select></label>
-            <button id="v2AnalyzeButton" type="button" data-i18n="custom.create">生成自定义分析</button>
-          </div>
-          <div id="v2FieldPrompt" class="analysis-prompt" aria-live="polite"></div>
-          <div id="v2AnalysisResults" class="v2-analysis-results hidden">
-            <div id="v2SummaryCards" class="analysis-summary-grid"></div>
-            <p id="v2ResultSummary" class="custom-result-summary"></p>
-            <div class="custom-result-grid">
-              <div class="custom-result-table">
-                <h3 id="v2PrimaryTableTitle" class="subsection-title" data-i18n="custom.summaryTable">汇总表</h3>
-                <div class="table-wrap compact" tabindex="0" aria-label="自定义分析汇总结果，可横向滚动" data-i18n-attr="aria-label=custom.summaryWrap"><table id="v2PrimaryTable" aria-label="自定义分析汇总结果" data-i18n-attr="aria-label=custom.summary"></table></div>
-              </div>
-              <div class="chart-card">
-                <div class="chart-header"><h3 id="v2TopGroupTitle" data-i18n="custom.groups">分组结果</h3></div>
-                <div class="chart-frame"><canvas id="v2TopGroupChart" role="img" aria-label="自定义分析分组柱状图" data-i18n-attr="aria-label=custom.groupsChart"></canvas><p id="v2TopGroupChartEmpty" class="empty-state chart-empty hidden"></p></div>
-              </div>
-            </div>
-            <div id="v2TrendCard" class="chart-card v2-trend-card">
-                <div class="chart-header"><h3 id="v2TrendTitle" data-i18n="custom.trend">时间趋势</h3></div>
-                <div class="chart-frame"><canvas id="v2SelectedTrendChart" role="img" aria-label="自定义分析时间趋势图" data-i18n-attr="aria-label=custom.trendChart"></canvas><p id="v2SelectedTrendChartEmpty" class="empty-state chart-empty hidden"></p></div>
-            </div>
-            <details class="analysis-details result-details">
-              <summary data-i18n="custom.details">查看完整统计</summary>
-              <div class="two-column analysis-details-content">
-                <div>
-                  <h3 class="subsection-title" data-i18n="custom.sum">按分组字段求和</h3>
-                  <div class="table-wrap compact" tabindex="0" aria-label="分组求和结果，可横向滚动" data-i18n-attr="aria-label=custom.sumWrap"><table id="v2SumTable" aria-label="分组求和结果" data-i18n-attr="aria-label=custom.sumTable"></table></div>
-                </div>
-                <div>
-                  <h3 class="subsection-title" data-i18n="custom.avg">按分组字段平均值</h3>
-                  <div class="table-wrap compact" tabindex="0" aria-label="分组平均值结果，可横向滚动" data-i18n-attr="aria-label=custom.avgWrap"><table id="v2AvgTable" aria-label="分组平均值结果" data-i18n-attr="aria-label=custom.avgTable"></table></div>
-                </div>
-              </div>
-            </details>
-          </div>
-        </div>
-      </section>
-
-      <section id="exportSection" class="section-block export-section">
-        <div class="section-heading">
-          <div>
-            <h2 id="exportSectionTitle" tabindex="-1" data-i18n="export.title">保存数据与分析报告</h2>
-          </div>
-        </div>
-        <p class="export-note section-note" data-i18n="export.note">文件都在这个浏览器里生成，不会上传；原来的文件不会被改动。</p>
-
-        <div id="exportFiles" class="export-files">
-          <div class="data-export-options">
-            <div class="data-export-option">
-              <div>
-                <h3 id="cleanedExportTitle" tabindex="-1" data-i18n="export.cleaned">整理好的表</h3>
-                <p class="export-count"><strong id="cleanedExportCount">0</strong><span id="cleanedExportAfter"></span></p>
-                <p id="cleanedExportNote"></p>
-                <div class="export-format" role="radiogroup" aria-label="文件格式" data-i18n-attr="aria-label=export.format">
-                  <label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label>
-                  <label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label>
-                </div>
-                <p id="cleanedExportFormatNote"></p>
-                <p id="cleanedExportFile" class="export-file"></p>
-              </div>
-              <button id="exportCleaned" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportCleaned cleanedExportTitle" disabled data-i18n="export.download">下载…</button>
-            </div>
-            <div class="data-export-option">
-              <div>
-                <h3 id="changesExportTitle" data-i18n="export.changes">改动清单</h3>
-                <p class="export-count"><strong id="changesExportCount">0</strong><span id="changesExportAfter"></span></p>
-                <p data-i18n="export.changesNote">每一处改动一行：文件行号、列、原来、改后、怎么改的。CSV，Excel 能直接打开。</p>
-                <p id="changesExportFile" class="export-file"></p>
-              </div>
-              <button id="exportEditChanges" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportEditChanges changesExportTitle" disabled data-i18n="export.download">下载…</button>
-            </div>
-            <div class="data-export-option">
-              <div>
-                <h3 id="reportExportTitle" data-i18n="export.report">体检报告</h3>
-                <p data-i18n="export.reportNote">查出了什么、改了什么、还剩什么，带图表。在浏览器里打开，可以打印成 PDF。</p>
-                <p id="reportExportFile" class="export-file"></p>
-              </div>
-              <button id="exportHtmlReport" class="secondary-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="exportHtmlReport reportExportTitle" disabled data-i18n="export.download">下载…</button>
-            </div>
-          </div>
-          <div id="exportConfirm" class="export-confirm hidden" role="dialog" aria-labelledby="exportConfirmTitle" aria-describedby="exportConfirmFile exportConfirmNote exportConfirmWarning">
-            <p id="exportConfirmTitle" class="export-confirm-title" data-i18n="export.confirm">下载这个文件？</p>
-            <p id="exportConfirmFile" class="export-confirm-file"></p>
-            <p id="exportConfirmNote" class="export-confirm-note"></p>
-            <p id="exportConfirmWarning" class="export-confirm-warning"></p>
-            <div class="export-confirm-actions">
-              <button id="exportConfirmCancel" class="secondary-button" type="button" data-i18n="export.confirmCancel">取消</button>
-              <button id="exportConfirmDownload" type="button" data-i18n="export.confirmDownload">下载</button>
-            </div>
-          </div>
-        </div>
-        <p id="dataExportStatus" class="inline-status" aria-live="polite"></p>
-        <p id="reportExportStatus" class="inline-status" aria-live="polite"></p>
-      </section>
       </div>
     </section>
   </main>
@@ -740,6 +451,58 @@
   <footer class="app-footer">
     <p><a class="footer-github-link" href="https://github.com/wy-data-30/sheet-checkup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8a9.2 9.2 0 0 0-2.9 17.9c.5.1.6-.2.6-.5v-1.8c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 0 1.6 1 1.6 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.7-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.7s.8-.3 2.8 1a9.5 9.5 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1a3.6 3.6 0 0 1 .1 2.7 3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.8v2.7c0 .4.2.7.7.5A9.2 9.2 0 0 0 12 2.8Z" fill="currentColor"/></svg><span data-i18n="footer.github">GitHub 仓库</span></a></p>
   </footer>
+
+  <div id="fieldTypeBackdrop" class="field-type-backdrop" hidden></div>
+  <div id="fieldTypeMenu" class="field-type-menu hidden">
+    <div class="field-type-head">
+      <p id="fieldTypeTitle" class="field-type-title"></p>
+      <button id="fieldTypeClose" class="icon-button field-type-close" type="button" aria-label="关闭" data-i18n-attr="aria-label=fieldType.close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"/></svg></button>
+    </div>
+    <div id="fieldTypeItems" class="field-type-items" role="menu" aria-labelledby="fieldTypeTitle"></div>
+  </div>
+
+  <div id="exportBackdrop" class="field-type-backdrop" hidden></div>
+  <div id="exportPanel" class="export-panel hidden" role="dialog" aria-labelledby="exportPanelTitle" tabindex="-1">
+    <div class="export-panel-head">
+      <h2 id="exportPanelTitle" data-i18n="export.open">导出</h2>
+      <button id="exportPanelClose" class="icon-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=export.close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"/></svg></button>
+    </div>
+    <section class="export-item">
+      <div class="export-words">
+        <h3 id="cleanedExportTitle" data-i18n="export.cleaned">整理好的表</h3>
+        <p id="cleanedExportCount"></p>
+        <p id="cleanedExportTotals"></p>
+        <p id="cleanedExportDataOnly"></p>
+        <div class="export-format" role="radiogroup" aria-label="文件格式" data-i18n-attr="aria-label=export.format">
+          <label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label>
+          <label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label>
+        </div>
+        <p id="cleanedExportFile" class="export-file"></p>
+        <p id="cleanedExportStatus" class="inline-status" aria-live="polite"></p>
+      </div>
+      <button id="exportCleaned" type="button" aria-labelledby="exportCleaned cleanedExportTitle" disabled data-i18n="export.download">下载</button>
+    </section>
+    <section class="export-item">
+      <div class="export-words">
+        <h3 id="changesExportTitle" data-i18n="export.changes">改动清单</h3>
+        <p id="changesExportCount"></p>
+        <p id="changesExportNote"></p>
+        <p id="changesExportFile" class="export-file"></p>
+        <p id="changesExportStatus" class="inline-status" aria-live="polite"></p>
+      </div>
+      <button id="exportEditChanges" class="secondary-button" type="button" aria-labelledby="exportEditChanges changesExportTitle" disabled data-i18n="export.download">下载</button>
+    </section>
+    <section class="export-item">
+      <div class="export-words">
+        <h3 id="reportExportTitle" data-i18n="export.report">体检报告</h3>
+        <p data-i18n="export.reportNote">查出了什么、改了什么、还剩什么</p>
+        <p id="reportExportFile" class="export-file"></p>
+        <p id="reportExportStatus" class="inline-status" aria-live="polite"></p>
+      </div>
+      <button id="exportHtmlReport" class="secondary-button" type="button" aria-labelledby="exportHtmlReport reportExportTitle" disabled data-i18n="export.download">下载</button>
+    </section>
+    <p class="export-foot" data-i18n="export.note">文件在浏览器里生成，不上传；原来的文件不会变。</p>
+  </div>
 
   <div id="leaveDialog" class="leave-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="leaveDialogText">
     <div class="leave-dialog-box">
@@ -753,16 +516,16 @@
     </div>
   </div>
 
-  <script src="parsing.js?v=4.1.1"></script>
-  <script src="profiling.js?v=4.1.1"></script>
-  <script src="format.js?v=4.1.1"></script>
-  <script src="stats.js?v=4.1.1"></script>
-  <script src="quality.js?v=4.1.1"></script>
-  <script src="app.js?v=4.1.1"></script>
-  <script src="edits.js?v=4.1.1"></script>
-  <script src="rules.js?v=4.1.1"></script>
-  <script src="importer.js?v=4.1.1"></script>
-  <script src="report.js?v=4.1.1"></script>
-  <script src="script.js?v=4.1.1"></script>
+  <script src="parsing.js?v=4.2.0"></script>
+  <script src="profiling.js?v=4.2.0"></script>
+  <script src="format.js?v=4.2.0"></script>
+  <script src="stats.js?v=4.2.0"></script>
+  <script src="quality.js?v=4.2.0"></script>
+  <script src="app.js?v=4.2.0"></script>
+  <script src="edits.js?v=4.2.0"></script>
+  <script src="rules.js?v=4.2.0"></script>
+  <script src="importer.js?v=4.2.0"></script>
+  <script src="report.js?v=4.2.0"></script>
+  <script src="script.js?v=4.2.0"></script>
 </body>
 </html>

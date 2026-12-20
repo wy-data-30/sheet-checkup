@@ -1,7 +1,7 @@
-// 启动入口（最后加载）：启动自检、Chart.js 全局样式、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
+// 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
-// The eight modules in page order (v3.0.0). Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "dataSection", "qualitySection", "schemaSection", "filterSection", "statisticsSection", "chartsSection", "customSection", "exportSection"];
+// The modules in page order (v3.0.0). Declared before the load-time calls below use it.
+const MODULE_IDS = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];
 
 ensureDomElementsPresent();
 
@@ -60,17 +60,6 @@ rememberStaticLanguage();
 if (INITIAL_LANGUAGE !== "zh") setInterfaceLanguage(INITIAL_LANGUAGE);
 document.documentElement?.removeAttribute("data-lang-pending");
 
-if (window.Chart) {
-  Chart.defaults.color = CHART_THEME.text;
-  Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-  Chart.defaults.font.size = 12;
-  Chart.defaults.elements.bar.borderRadius = 6;
-  Chart.defaults.elements.bar.borderSkipped = false;
-  Chart.defaults.elements.line.borderWidth = 2.25;
-  Chart.defaults.elements.point.radius = 0;
-  Chart.defaults.elements.point.hoverRadius = 4;
-}
-
 setupResultNavigation();
 
 setupWorkspaceNavigation();
@@ -112,25 +101,6 @@ window.addEventListener("drop", handleDialogFileDrag);
 ["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => window.addEventListener(eventName, handlePageFileDrag));
 window.addEventListener("beforeunload", handleBeforeUnload);
 
-[
-  dom.numericChartField,
-  dom.categoryChartField,
-  dom.dateChartField,
-  dom.dateChartMetric,
-  dom.dateChartAggregate
-].forEach((control) => control.addEventListener("change", renderCharts));
-
-dom.categoryChartField.addEventListener("change", renderCategoryInsight);
-
-dom.dateChartField.addEventListener("change", renderTrendInsight);
-
-dom.v2AnalyzeButton.addEventListener("click", renderV2Analysis);
-
-dom.globalClearFilters.addEventListener("click", clearAllFilters);
-
-// The other three 清除筛选 by the module titles carry no id (v3.0.0).
-document.querySelectorAll(".filter-scope-clear").forEach((button) => button.addEventListener("click", clearAllFilters));
-
 dom.statusNoteToggle.addEventListener("click", toggleStatusNote);
 
 dom.sidebarToggle.addEventListener("click", toggleSidebar);
@@ -140,32 +110,30 @@ dom.sidebarFieldsToggle.addEventListener("click", toggleSidebarFields);
 dom.appSidebar.addEventListener("keydown", handleSidebarKeydown);
 if (typeof window.matchMedia === "function") window.matchMedia(SIDEBAR_WIDE_QUERY).addEventListener("change", syncSidebarToggle);
 
-dom.exportFilteredCsv.addEventListener("click", () => exportProcessedCsv("filtered"));
-// v4.1.0 ⑧: the export page: the cleaned table's format, 下载… of each file, the box under it.
+// v4.2.0 ④: the export panel under 导出.
+dom.exportOpen.addEventListener("click", toggleExportPanel);
+dom.exportPanelClose.addEventListener("click", () => closeExportPanel());
 dom.exportFormatCsv.addEventListener("change", () => setExportFormat("csv"));
 dom.exportFormatXlsx.addEventListener("change", () => setExportFormat("xlsx"));
-dom.exportCleaned.addEventListener("click", () => openExportConfirm("cleaned"));
-dom.exportEditChanges.addEventListener("click", () => openExportConfirm("changes"));
-dom.exportHtmlReport.addEventListener("click", () => openExportConfirm("report"));
-dom.exportConfirmDownload.addEventListener("click", confirmExport);
-dom.exportConfirmCancel.addEventListener("click", () => closeExportConfirm());
-dom.exportFiles.addEventListener("keydown", handleExportConfirmKeydown);
-dom.exportConfirm.addEventListener("focusout", handleExportConfirmFocusOut);
-window.addEventListener("pointerdown", handleExportConfirmOutside);
-window.addEventListener("resize", placeExportConfirm);
-// v3.4.0: the checkup's 导出体检报告 is the same HTML report, with the same gate (exportHtmlReport());
-// commit 6: a refusal for drafts is written on the first screen (exportCheckupReport()).
-dom.checkupExportReport.addEventListener("click", exportCheckupReport);
+// Review R7: the second click of a double click makes no second file (a key's click has the detail 0).
+[[dom.exportCleaned, () => exportCleanedTable(state.exportFormat)], [dom.exportEditChanges, exportEditChanges], [dom.exportHtmlReport, exportHtmlReport]].forEach(([button, run]) => {
+  button.addEventListener("click", (event) => {
+    if (!(event.detail > 1)) run();
+  });
+});
+[dom.exportOpen, dom.exportPanel].forEach((element) => element.addEventListener("keydown", handleExportPanelKeydown));
+window.addEventListener("pointerdown", handleExportPanelOutside);
+window.addEventListener("pointerup", returnExportFocus);
+window.addEventListener("resize", handleExportPanelResize);
 // v3.4.0 commit 6: the toast's 撤销 and 已处理's.
 dom.checkupToastUndo.addEventListener("click", undoCheckupToast);
 dom.checkupHandled.addEventListener("click", handleCheckupHandledClick);
 // v3.4.0 commit 4: the bar's segments and the cards' actions.
 dom.checkupBar.addEventListener("click", handleCheckupClick);
 dom.checkupCards.addEventListener("click", handleCheckupClick);
-// v3.4.0 commit 5: 其他发现 go to the quality page; with nothing to fix, two ways to the analysis (R21).
+// v3.4.0 commit 5: 其他发现 go to the quality page; with nothing to fix, a way to the statistics (R21).
 dom.checkupOthersList.addEventListener("click", handleCheckupFindingClick);
 dom.checkupOpenStats.addEventListener("click", () => showModule("statisticsSection"));
-dom.checkupOpenCharts.addEventListener("click", () => showModule("chartsSection"));
 
 dom.confirmSheetSelection.addEventListener("click", analyzeSelectedExcelSheet);
 
@@ -190,10 +158,10 @@ if (typeof ResizeObserver === "function" && document.querySelector?.(".app-heade
   navFitObserver.observe(document.getElementById("moduleNav"));
 }
 
-// v3.5.1: the printout has every module, the charts too.
-// v4.0.0 ⑦: waiting changes are checked before anything prints (first, so the charts are the new ones).
+// The printout has every module, the statistics' cards too.
+// v4.0.0 ⑦: waiting changes are checked before anything prints (first, so the cards are the new ones).
 window.addEventListener("beforeprint", recheckBeforePrint);
-window.addEventListener("beforeprint", drawChartsForPrint);
+window.addEventListener("beforeprint", drawStatisticsForPrint);
 
 // The switches are disabled while a worksheet waits to be chosen: follow the list's panel.
 if (typeof MutationObserver === "function") {
@@ -224,6 +192,16 @@ dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));
 // v4.0.0 ③: a cell selected by a press (before the editor's blur), changed by a double click, by typing
 // or an IME's composition on its input (R27), by Enter / F2; Delete / Backspace clears it.
 dom.dataTable.addEventListener("mousedown", handleDataTablePointerDown);
+// v4.2.0 ⑤: Enter on the table's box; 怎么操作; the table as high as the window has room for.
+dom.dataTableWrap.addEventListener("keydown", handleDataTableWrapKeydown);
+dom.dataOnlyProblems.addEventListener("click", toggleDataView);
+dom.dataViewCollapse.addEventListener("click", collapseFixedDataRows);
+dom.dataHowToOpen.addEventListener("click", () => toggleDataHowTo(!isDataHowToOpen()));
+dom.dataHowToClose.addEventListener("click", () => toggleDataHowTo(false));
+dom.dataHowToBackdrop.addEventListener("click", () => toggleDataHowTo(false));
+dom.dataHowTo.addEventListener("keydown", handleDataHowToKeydown);
+window.addEventListener("resize", handleDataHowToResize);
+if (typeof ResizeObserver === "function") new ResizeObserver(sizeDataTable).observe(dom.dataBars);
 
 dom.dataTable.addEventListener("dblclick", handleDataTableDoubleClick);
 
@@ -296,8 +274,7 @@ dom.dataSection.addEventListener("keydown", handleDataSectionKeydown);
 dom.dataChanges.addEventListener("click", () => toggleDataChangeList());
 
 dom.dataChangeList.addEventListener("click", handleDataChangeListClick);
-dom.dataExportCleaned.addEventListener("click", openCleanedExport);
-dom.dataChangeExport.addEventListener("click", () => exportEditChanges());
+dom.dataChangeExport.addEventListener("click", exportEditChanges);
 
 dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
 
@@ -350,19 +327,21 @@ dom.dataGoToRow.addEventListener("keydown", (event) => {
   goToDataRow();
 });
 
-dom.schemaTable.addEventListener("change", (event) => {
-  const select = event.target.closest("select[data-field-type]");
-  if (!select) return;
-  stageFieldTypeChange(select.dataset.fieldType, select.value);
-});
-
-dom.applyFieldConfig.addEventListener("click", applyFieldConfiguration);
-
-dom.schemaSearch.addEventListener("input", handleSchemaSearch);
-
-dom.schemaKinds.addEventListener("click", handleSchemaKindClick);
-
-dom.restoreAutoFieldTypes.addEventListener("click", restoreAutomaticFieldTypes);
+// v4.2.0 ②: how a column is read: the squares of the sidebar (and its names, ③), the menu, 改回……, 全部恢复.
+dom.sidebarFieldList.addEventListener("click", handleSidebarTypeClick);
+dom.sidebarFieldList.addEventListener("click", handleSidebarNameClick);
+dom.sidebarSearch.addEventListener("input", filterSidebarFields);
+dom.sidebarTypeNotice.addEventListener("click", handleFieldTypeBackClick);
+dom.sidebarTypesRestore.addEventListener("click", restoreAutomaticFieldTypes);
+[dom.sidebarFieldList, dom.sidebarTypeNotice, dom.sidebarTypesRow, dom.dataEditNotice].forEach((element) => element.addEventListener("mousedown", holdFieldTypePress));
+dom.dataColumnMenuType.addEventListener("click", toggleDataColumnType);
+dom.fieldTypeItems.addEventListener("click", handleFieldTypeMenuClick);
+dom.fieldTypeClose.addEventListener("click", () => closeFieldTypeMenu());
+dom.fieldTypeMenu.addEventListener("keydown", handleFieldTypeMenuKeydown);
+window.addEventListener("pointerdown", handleFieldTypeMenuOutside);
+window.addEventListener("resize", handleFieldTypeMenuResize);
+// Anything under the menu scrolled (the sidebar's list, the table): it stays at its place.
+window.addEventListener("scroll", placeFieldTypeMenu, { capture: true, passive: true });
 
 dom.placeholderDetails.addEventListener("click", handlePlaceholderClick);
 
@@ -370,7 +349,8 @@ dom.qualitySection.addEventListener("click", handleProblemViewClick);
 
 dom.qualitySection.addEventListener("click", handleExclusionClick);
 
-[dom.statisticsContainsNote, dom.chartsContainsNote, dom.customContainsNote].forEach((note) => note.addEventListener("click", handleAnalysisNoteClick));
+// v4.2.0 ③: the statistics page: the kinds, the cards, their squares, the way to the checkup.
+dom.statisticsSection.addEventListener("click", handleStatisticsClick);
 
 dom.qualitySection.addEventListener("click", toggleSectionNote);
 
@@ -395,39 +375,12 @@ dom.problemRowsNextPage.addEventListener("click", () => goToProblemRowsPage("nex
 
 dom.problemRowsLastPage.addEventListener("click", () => goToProblemRowsPage("last"));
 
-dom.categoryFilterField.addEventListener("change", updateCategoryFilterField);
-
-dom.categoryFilterSearch.addEventListener("input", renderCategoryFilterValues);
-
-dom.categoryFilterValues.addEventListener("change", updateCategoryFilterDraftSelection);
-
-dom.selectAllCategoryValues.addEventListener("click", () => setAllCategoryFilterValues(true));
-
-dom.clearCategoryValues.addEventListener("click", () => setAllCategoryFilterValues(false));
-
-dom.numericFilterField.addEventListener("change", updateNumericFilterField);
-
-dom.dateFilterField.addEventListener("change", updateDateFilterField);
-
-dom.applyFilters.addEventListener("click", applyFilters);
-
-dom.clearAllFilters.addEventListener("click", clearAllFilters);
-
 updateExportButtons();
 
-[dom.v2MetricField, dom.v2GroupField, dom.v2DateField].forEach((control) => {
-  control.addEventListener("change", () => {
-    if (state.rows.length) {
-      writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => L("字段已更新，点击“生成自定义分析”生成新的结果。", "The columns changed; click “Create breakdown” for new results."));
-    }
-  });
-});
-
 // v3.0.0: one module at a time. The others get .module-off (visibility: hidden, laid out in
-// place, see style.css) and inert, never display: none or .hidden: a chart drawn while its
-// module is hidden must keep its size, and captureCurrentChartImages() skips anything inside
-// .hidden. Switching only shows and hides; it recalculates nothing, and draws only the charts that
-// waited for their module (v3.5.1).
+// place, see style.css) and inert, never display: none or .hidden, so every module prints and keeps its
+// layout. Switching only shows and hides; only the statistics' cards that waited for their page are counted and
+// drawn then (v4.2.0 ③).
 // quiet: only the classes (resets). hash: false keeps the address (imports).
 function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (!MODULE_IDS.includes(sectionId)) return;
@@ -452,12 +405,13 @@ function showModule(sectionId, { quiet = false, hash = true } = {}) {
     else link.removeAttribute("aria-current");
   });
   if (quiet) return;
+  if (sectionId === "dataSection") sizeDataTable();
   // A narrow navigation scrolls sideways; bring the current link into view.
   document.querySelector?.(`#moduleNav a[href="#${sectionId}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   if (hash) window.history.replaceState(null, "", `#${sectionId}`);
   window.scrollTo({ top: 0, behavior: "instant" });
   document.getElementById(`${sectionId}Title`).focus({ preventScroll: true });
-  if (areChartsShown()) drawStaleCharts();
+  if (areStatisticsShown()) drawStaleStatistics();
 }
 
 function setupResultNavigation() {
@@ -471,7 +425,7 @@ function setupResultNavigation() {
 }
 
 function setupWorkspaceNavigation() {
-  // 换一个文件: the top bar's, and the copy in the phone sidebar.
+  // 换一个文件, in the sidebar.
   document.querySelectorAll(".nav-new-analysis").forEach((link) => {
     link.addEventListener("click", (event) => {
       event.preventDefault();
@@ -488,6 +442,7 @@ function showUploadPage() {
   const canReturn = state.rows.length > 0 && Boolean(state.importStatus) && !state.pendingExcel
     && !document.body.classList.contains("is-loading");
   state.returnModule = document.body.dataset.module || MODULE_IDS[0];
+  closeExportPanel({ focus: false });
   if (!isSidebarWide()) document.body.classList.remove("sidebar-open");
   syncSidebarToggle();
   document.body.classList.remove("has-results");

@@ -80,23 +80,20 @@ const I18N_EN = Object.freeze({
   "brand.label": "Unmess home",
   "nav.label": "Analysis modules",
   "nav.overview": "Checkup",
-  "nav.data": "Data",
-  "nav.schema": "Columns",
   "nav.quality": "Quality",
-  "nav.filter": "Filter",
+  "nav.data": "Table",
   "nav.statistics": "Stats",
-  "nav.charts": "Charts",
-  "nav.custom": "Breakdown",
-  "nav.export": "Export",
   "changeFile": "Change file",
   "sidebar.title": "File and columns",
   "sidebar.close": "Close file and columns",
   "sidebar.fields": "Columns",
   "sidebar.status": "Current status",
-  "sidebar.filter": "Filter",
   "sidebar.header": "Header",
   "sidebar.placeholders": "Treated as blank",
+  "sidebar.types": "Types changed",
+  "sidebar.typesRestore": "Restore all",
   "sidebar.changes": "Changes",
+  "fieldType.close": "Close",
   "leave.export": "Export the cleaned table (CSV) first",
   "leave.continue": "Discard and continue",
   "leave.cancel": "Cancel",
@@ -122,7 +119,7 @@ const I18N_EN = Object.freeze({
   // v3.2.1 换一个工作表 (the sidebar's list; the upload page uses the same words).
   "sheetSwitch.toggle": "Change worksheet",
   "sheetSwitch.list": "Worksheets in this file",
-  "sheetSwitch.note": "Switching analyzes that worksheet from scratch: the filter, excluded rows, cells treated as blank and column types you changed here are not kept.",
+  "sheetSwitch.note": "Switching analyzes that worksheet from scratch: excluded rows, cells treated as blank and column types you changed here are not kept.",
   "sample.title": "What it finds and helps you fix",
   "sample.note": "A few rows of the sample data",
   "sample.tableWrap": "A few rows of the sample data, scrolls sideways",
@@ -158,21 +155,22 @@ const I18N_EN = Object.freeze({
   "workspace.title": "Workspace",
   "scope.label": "In analysis: ",
   "scope.none": "No data loaded yet",
-  "scope.clear": "Clear filters",
   "overview.title": "Checkup",
-  "checkup.export": "Export checkup report",
   "checkup.bar": "Rows that need attention, by kind",
   "checkup.needs": "Need attention",
   "checkup.rowNumbers": "Row numbers match the file, usually Excel too",
   "checkup.openStats": "Open Stats",
-  "checkup.openCharts": "Open Charts",
   "checkup.checked": "What was checked",
   "checkup.others": "Also noticed",
   "checkup.handled": "Handled",
   "checkup.undo": "Undo",
   "quality.countNote": "Most counts here are cells; “Need attention” in Checkup counts rows, each row once.",
   // v3.5.0: the 数据 module (it took the place of the first screen's data preview).
-  "data.title": "Data",
+  "data.title": "Table",
+  "data.table": "Table; press Esc, then Tab to leave it",
+  "data.onlyProblems": "Problem rows",
+  "data.howTo": "How to",
+  "data.howToClose": "Hide",
   "data.tableWrap": "Data table, scrolls both ways",
   "data.goTo": "Go",
   "data.jump": "One place at a time",
@@ -191,36 +189,26 @@ const I18N_EN = Object.freeze({
   "data.recheck": "Check again",
   // v4.0.0 ④: the bar of undo, redo and the changes, and the list of the changes.
   "data.editBar": "Changes",
-  "data.undo": "↶ Undo",
-  "data.redo": "↷ Redo",
+  "data.undo": "Undo",
+  "data.redo": "Redo",
   "data.changeList": "Change list",
   "data.changeNote": "Only on this page; refreshing or opening another file loses these changes.",
   "data.changeExport": "Export the change list",
-  "data.exportCleaned": "Export cleaned table",
   "pager.first": "First",
   "pager.prev": "Previous",
   "pager.next": "Next",
   "pager.last": "Last",
-  "schema.title": "Check column types",
-  "schema.aside": "Change a type only if it was detected wrongly; applying recalculates everything",
-  "schema.search": "Search columns",
-  "schema.kinds": "Filter columns by type",
-  "schema.empty": "No matching columns.",
-  "schema.tableWrap": "Column settings table, scrolls sideways",
-  "schema.table": "Column types",
-  "schema.restore": "Restore detected types",
-  "schema.apply": "Apply column settings",
   "quality.title": "Blanks, duplicates and other issues",
-  "quality.aside": "Always based on the imported data; filters do not change it",
-  "quality.asideExcluded": "Based on the rows in analysis; filters do not change it",
-  "quality.asideEdited": "Based on the table as changed in Data; filters do not change it",
-  "quality.asideEditedExcluded": "Based on the table as changed in Data, rows in analysis only; filters do not change it",
+  "quality.aside": "Always based on the imported data",
+  "quality.asideExcluded": "Based on the rows in analysis",
+  "quality.asideEdited": "Based on the table as changed in Table",
+  "quality.asideEditedExcluded": "Based on the table as changed in Table, rows in analysis only",
   "quality.totals": "Possible total or subtotal rows",
   "quality.totalsNote": "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.",
   "quality.formulaNote": "The formulas in these cells returned an error; they are treated as blank (and counted as blanks). Rows that are all errors are not imported and are not listed here.",
   "quality.dateStyleNote": "This tool reads all of these as the same date, but Excel cannot sort or filter dates stored as text, and other systems may read them wrongly.",
   "quality.constantNote": "All non-blank values in these columns are the same. That is not always an error: it may be a fixed column added on export, or values left out or filled in wrongly.",
-  "quality.lookAlikeNote": "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts, filters and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts and filters show an extra value you cannot see.",
+  "quality.lookAlikeNote": "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts show an extra value you cannot see.",
   "quality.formula": "Cells with formula errors",
   "note.expand": "Expand",
   "quality.missing": "Blanks",
@@ -232,7 +220,6 @@ const I18N_EN = Object.freeze({
   "problemRows.export": "Export these rows",
   "problemRows.close": "Close",
   "problemRows.category": "Category",
-  "problemRows.draft": "Column settings have changes that are not applied; these rows follow the applied settings.",
   "problemRows.tableWrap": "Problem rows table, scrolls sideways",
   "quality.units": "Numbers read with a unit",
   "quality.numericLooking": "Text columns that look numeric",
@@ -240,89 +227,21 @@ const I18N_EN = Object.freeze({
   "quality.constant": "Single-value columns",
   "quality.lookAlike": "Same value, written differently",
   "quality.placeholders": "Values that may mean blank",
-  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10, groups, filter options and the duplicate ID check. The original data, the values shown in Data and the exported CSV do not change.",
+  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10 and the duplicate ID check. The original data, the values shown in Table and the exported CSV do not change.",
   "quality.idDuplicates": "Duplicate IDs",
-  "filter.title": "Choose the rows to analyze",
-  "filter.aside": "Changes only the analysis, not the original data or data quality",
-  "filter.counts": "Row counts",
-  "filter.original": "Original rows",
-  "filter.current": "Rows in analysis",
-  "filter.filteredOut": "Rows filtered out",
-  "filter.notCounted": "Excluded from analysis",
-  "filter.category": "Text column",
-  "filter.noColumn": "No column chosen",
-  "filter.field": "Column",
-  "filter.search": "Search values",
-  "filter.searchPlaceholder": "Type to search",
-  "filter.selectAll": "Select all",
-  "filter.clearSelection": "Clear selection",
-  "filter.values": "Values",
-  "filter.chooseText": "Choose a text column.",
-  "filter.numeric": "Number column",
-  "filter.chooseColumn": "Choose a column",
-  "filter.min": "Minimum",
-  "filter.max": "Maximum",
-  "filter.date": "Date column",
-  "filter.start": "Start date",
-  "filter.end": "End date",
-  "filter.none": "No filter is applied; the analysis uses all rows.",
-  "filter.clearAll": "Clear all filters",
-  "filter.export": "Filtered rows",
-  "filter.exportNote": "The rows the statistics and charts use, as CSV.",
-  "filter.exportButton": "Export the filtered rows",
-  "filter.apply": "Apply filters",
-  "statistics.title": "Number and text stats",
-  "statistics.numeric": "Number columns",
-  "statistics.numericWrap": "Number statistics table, scrolls sideways",
-  "statistics.numericTable": "Number column statistics",
-  "statistics.category": "Value counts of text columns",
-  "charts.title": "Distributions and trends",
-  "charts.numeric": "Number column distribution (record count)",
-  "charts.field": "Column",
-  "charts.numericChart": "Number column distribution chart",
-  "charts.category": "Text column top 10 (record count)",
-  "charts.categoryChart": "Most common values chart",
-  "charts.date": "Date column trend (record count)",
-  "charts.metric": "Metric",
-  "charts.aggregate": "Aggregation",
-  "aggregate.avg": "Average",
-  "aggregate.sum": "Sum",
-  "charts.dateChart": "Date column trend chart",
-  "custom.title": "Combine columns as you need",
-  "custom.note": "Choose a metric, a column to group by and an aggregation to see the results; a date column is optional.",
-  "custom.create": "Create breakdown",
-  "custom.createNote": "Creates a summary table, a group chart and a short summary.",
-  "custom.metric": "Metric column",
-  "custom.group": "Group by",
-  "custom.aggregate": "Aggregation",
-  "aggregate.median": "Median",
-  "custom.date": "Date column (optional)",
-  "custom.summaryTable": "Summary table",
-  "custom.summaryWrap": "Breakdown summary, scrolls sideways",
-  "custom.summary": "Breakdown summary",
-  "custom.groups": "Groups",
-  "custom.groupsChart": "Breakdown group bar chart",
-  "custom.trend": "Trend over time",
-  "custom.trendChart": "Breakdown trend chart",
-  "custom.details": "See all statistics",
-  "custom.sum": "Sum by group",
-  "custom.sumTable": "Sum by group",
-  "custom.sumWrap": "Sum by group, scrolls sideways",
-  "custom.avg": "Average by group",
-  "custom.avgTable": "Average by group",
-  "custom.avgWrap": "Average by group, scrolls sideways",
-  "export.title": "Save the data and the report",
-  "export.note": "The files are created in this browser and nothing is uploaded; the original file is not changed.",
+  "statistics.title": "Statistics",
+  "statistics.scope": "Worked out from the table as it is now: ",
+  "statistics.types": "Show one kind of column",
+  "sidebar.search": "Find a column",
+  "export.open": "Export",
+  "export.close": "Close",
   "export.cleaned": "Cleaned table",
   "export.format": "File format",
   "export.changes": "Change list",
-  "export.changesNote": "One line for each change: file row, column, original, changed to, how. CSV; Excel opens it directly.",
   "export.report": "Checkup report",
-  "export.reportNote": "What was found, what was changed and what is left, with charts. It opens in the browser and can be printed to PDF.",
-  "export.download": "Download…",
-  "export.confirm": "Download this file?",
-  "export.confirmCancel": "Cancel",
-  "export.confirmDownload": "Download",
+  "export.reportNote": "What was found, what was changed and what is left",
+  "export.download": "Download",
+  "export.note": "The files are created in this browser and nothing is uploaded; the original file is not changed.",
   "footer.github": "GitHub repository"
 });
 
@@ -354,7 +273,7 @@ function formatInteger(value) {
 // v3.2.0: the list separator of the language, for lists built on a per-row path.
 const LIST_SEPARATOR = Lp("、", ", ");
 
-// The name of an applied type (数值 / 分类 / 日期 / ID / 忽略) in the current language.
+// The name of an applied type (数字 / 文字 / 日期 / 编号 / 不检查) in the current language.
 function fieldTypeLabel(typeKey) {
   return Lpick(FIELD_TYPE_LABELS[typeKey]);
 }
@@ -379,15 +298,6 @@ function formatFieldNumber(field, value) {
     }).format(absorbFloatNoise(value)));
   }
   return formatNumber(value);
-}
-
-// The unit goes before "（百分比）".
-function numericAxisLabel(field, fallbackLabel) {
-  const unit = getFieldNumberUnit(field);
-  const unitText = unit ? L(`（${unit}）`, ` (${unit})`) : "";
-  return getNumericFormat(field) === "percent"
-    ? L(`${fallbackLabel}${unitText}（百分比）`, `${fallbackLabel}${unitText} (percent)`)
-    : `${fallbackLabel}${unitText}`;
 }
 
 // "金额（元）" for a field read with a unit; the name stays when it already ends
@@ -440,8 +350,8 @@ function formatNumberConversion(item) {
 // One line of "疑似数值列" for a state.numericLooking item.
 function formatNumericLookingHint(item) {
   return L(
-    `「${item.field}」：去掉空值和像是空值的写法后，${formatInteger(item.valueCount)} 个值里有 ${formatInteger(item.numericCount)} 个能读成数字（${formatPercent(item.ratio)}），其余的如 ${item.samples.join("、")}。如果这一列应该是数字，请修正这些值，或在字段配置里把类型改成数值。`,
-    `“${item.field}”: leaving out blanks and values that may mean blank, ${formatInteger(item.numericCount)} of ${enCount(item.valueCount, "value", "values")} can be read as numbers (${formatPercent(item.ratio)}); the others include ${item.samples.join(", ")}. If this column should hold numbers, correct those values, or change its type to Number in Column settings.`
+    `「${item.field}」：去掉空值和像是空值的写法后，${formatInteger(item.valueCount)} 个值里有 ${formatInteger(item.numericCount)} 个能读成数字（${formatPercent(item.ratio)}），其余的如 ${item.samples.join("、")}。如果这一列应该是数字，请修正这些值，或把这一列改成按数字读。`,
+    `“${item.field}”: leaving out blanks and values that may mean blank, ${formatInteger(item.numericCount)} of ${enCount(item.valueCount, "value", "values")} can be read as numbers (${formatPercent(item.ratio)}); the others include ${item.samples.join(", ")}. If this column should hold numbers, correct those values, or set this column to be read as Number.`
   );
 }
 
@@ -573,36 +483,32 @@ function formatExclusionRestored(count) {
   );
 }
 
-// After a rebuild: totals that came back earlier in this import are suspected totals again
-// (they stay counted until the user leaves them out again).
-function formatTotalsFlaggedAgain(lines) {
+// v4.2.0 (review R1): after a change of the data, the totals left out before that are counted again. lines: their file
+// rows (null when unknown).
+function formatTotalsCountedAgain(lines) {
+  const named = formatExclusionLines(lines);
+  const one = lines.length === 1;
+  return L(
+    `${named || `有 ${formatInteger(lines.length)} 行`}的数字和上面的行对不上了，原来设的不计入分析不再起作用，${one ? "这一行" : "这几行"}又算进来了。不想算${one ? "它" : "它们"}，可以删掉${one ? "这一行" : "这几行"}。`,
+    `The numbers of ${named || enCount(lines.length, "row", "rows")} no longer add up to the rows above, so ${one ? "it is" : "they are"} counted again although you excluded ${one ? "it" : "them"}. To leave ${one ? "it" : "them"} out, delete the ${one ? "row" : "rows"}.`
+  );
+}
+
+// The same rows in the export panel: the cleaned table's file has them. "" when there is none.
+function formatExportTotalsCounted(lines) {
   if (!lines.length) return "";
   const named = formatExclusionLines(lines);
-  const subject = named ? `${named.charAt(0).toUpperCase()}${named.slice(1)}` : enCount(lines.length, "row", "rows");
-  return L(
-    `${named || `有 ${formatInteger(lines.length)} 行`}又被标为疑似合计行，目前仍计入分析，可以再设为不计入分析。`,
-    lines.length === 1
-      ? `${subject} is marked as a possible total row again; it still counts in the analysis, and you can exclude it again.`
-      : `${subject} are marked as possible total rows again; they still count in the analysis, and you can exclude them again.`
-  );
+  return L(`原来设了不计入的${named || ` ${formatInteger(lines.length)} 行`}，现在会写进文件。`, `${named ? capitalizeFirst(named) : enCount(lines.length, "row", "rows")}, which you excluded before, will be in the file.`);
 }
 
 // ---- v3.1.0: the page around rows left out of the analysis ----
 const EXCLUSION_KIND_LABELS = Object.freeze({ suspectedTotal: Lp("疑似合计行", "possible total rows"), duplicateRows: Lp("重复的行", "duplicate rows") });
 // English names with a count: [one, many].
 const EXCLUSION_KIND_NOUNS = Object.freeze({ suspectedTotal: ["possible total row", "possible total rows"], duplicateRows: ["duplicate row", "duplicate rows"] });
-const EXCLUSION_DRAFT_REFUSAL = Lp(
-  "字段配置有未应用的修改。请先点击“应用字段配置”，再设置不计入分析。",
-  "Column settings have changes that are not applied. Click “Apply column settings” first, then exclude rows from analysis."
-);
 const NO_ID_DUPLICATE_NOTE = Lp(
   "这张表没有能区分每一行的编号列，内容相同的行也可能是不同的记录，先点“查看重复行”确认。",
   "This table has no ID column that tells each row apart, so rows with the same content may still be different records. Click “View duplicate rows” to check first."
 );
-// Empty states that also show without a filter (they said 当前筛选 before v3.1.0).
-const CATEGORY_STATS_EMPTY_NOTE = Lp("当前分析的行里没有非空类别值。", "The rows in analysis have no non-blank values.");
-const CATEGORY_CHART_EMPTY_NOTE = Lp("当前分析的行里没有可统计的分类值", "The rows in analysis have no values to count");
-
 // "（另有 2 行不计入分析）", or "" when nothing is left out. v4.0.0 ⑨ (spec 5.3, R16): the deleted
 // rows are said apart: "（删掉 1 行）", "（删掉 1 行，另有 2 行不计入分析）".
 function formatExcludedTail(excludedCount, deletedCount = 0) {
@@ -614,101 +520,44 @@ function formatExcludedTail(excludedCount, deletedCount = 0) {
   );
 }
 
-// The scope sentence of #globalFilterSummary, the three .filter-scope-text and the sidebar.
+// The scope sentence of #globalFilterSummary; the statistics page (#statisticsScope) has it when rows are left out
+// or deleted.
 // Nothing left out or deleted: the v3.0.1 sentence.
-function formatAnalysisScope(activeCount, currentCount, includedCount, excludedCount, deletedCount = 0) {
+function formatAnalysisScope(includedCount, excludedCount, deletedCount = 0) {
   const tail = formatExcludedTail(excludedCount, deletedCount);
-  if (activeCount) {
-    return L(
-      `已筛选 ${formatInteger(activeCount)} 项 · ${formatInteger(currentCount)} / ${formatInteger(includedCount)} 行${tail}`,
-      `${enCount(activeCount, "filter", "filters")} · ${formatInteger(currentCount)} / ${enCount(includedCount, "row", "rows")}${tail}`
-    );
-  }
   if (excludedCount || deletedCount) return L(`${formatInteger(includedCount)} 行${tail}`, `${enCount(includedCount, "row", "rows")}${tail}`);
   return L(`全部 ${formatInteger(includedCount)} 行`, includedCount === 1 ? "1 row" : `All ${formatInteger(includedCount)} rows`);
 }
 
-// "全部记录", or "全部 40 行（不含不计入分析的 2 行）"; ⑨: "（不含删掉的 1 行和不计入分析的 2 行）".
-function formatAllIncludedRows(includedCount, excludedCount, deletedCount = 0) {
-  if (!excludedCount && !deletedCount) return L("全部记录", "all rows");
-  const parts = [
-    deletedCount ? L(`删掉的 ${formatInteger(deletedCount)} 行`, enCount(deletedCount, "deleted row", "deleted rows")) : "",
-    excludedCount ? L(`不计入分析的 ${formatInteger(excludedCount)} 行`, `${enCount(excludedCount, "row", "rows")} excluded from analysis`) : ""
-  ].filter(Boolean);
-  return L(
-    `全部 ${formatInteger(includedCount)} 行（不含${parts.join("和")}）`,
-    `all ${enCount(includedCount, "row", "rows")} (not counting ${parts.join(" and ")})`
-  );
-}
+// v4.2.0 ④: the export panel. What the cleaned table's file holds: “41 行 × 9 列，删掉了 1 行”; null: no
+// column is left to write. blank: the rows with every cell blank, which are not written.
+const EXPORT_NO_COLUMN = Lp("每一列都去掉了，没有可以导出的列。", "Every column was removed; there is no column to export.");
 
-// v3.2.0 commit 10: the words around an export option's row count: “共 42 行” / “42 rows”. The
-// number itself is written into its own <strong> (dataExportFilteredCount).
-function formatExportRowCount(count) {
-  return L({ before: "共 ", after: " 行" }, { before: "", after: count === 1 ? " row" : " rows" });
-}
-
-// After the export's static note while rows are left out (v3.1.0) or deleted (⑨).
-function formatDataExportExcludedNote(excludedCount, deletedCount = 0) {
-  if (!deletedCount) return L(`不含不计入分析的 ${formatInteger(excludedCount)} 行。`, `Not counting ${enCount(excludedCount, "row", "rows")} excluded from analysis.`);
-  return L(
-    `不含删掉的 ${formatInteger(deletedCount)} 行${excludedCount ? `和不计入分析的 ${formatInteger(excludedCount)} 行` : ""}。`,
-    `Not counting ${enCount(deletedCount, "deleted row", "deleted rows")}${excludedCount ? ` and ${enCount(excludedCount, "row", "rows")} excluded from analysis` : ""}.`
-  );
-}
-
-// v4.0.0 ⑧ (spec 6.1): what the cleaned table holds. “数据”里改过的表：改了 1 格，不含删掉的 1 行和不计入分析
-// 的 12 行。全空的 2 行没有写出。只有数据，Excel 里原来的颜色、公式和列宽不会带过来。
-function formatCleanedExportNote({ cells, dropped, deleted, excluded, blank }) {
-  const done = [
-    cells ? L(`改了 ${formatInteger(cells)} 格`, `${enCount(cells, "cell", "cells")} changed`) : "",
-    dropped ? L(`去掉了 ${formatInteger(dropped)} 列`, `${enCount(dropped, "column", "columns")} removed`) : ""
-  ].filter(Boolean);
-  const left = [
-    deleted ? L(`删掉的 ${formatInteger(deleted)} 行`, `the ${enCount(deleted, "row", "rows")} deleted`) : "",
-    excluded ? L(`不计入分析的 ${formatInteger(excluded)} 行`, `the ${enCount(excluded, "row", "rows")} excluded from analysis`) : ""
-  ].filter(Boolean);
-  const without = left.length ? L(`不含${left.join("和")}`, `without ${left.join(" and ")}`) : "";
-  const parts = [...done, without].filter(Boolean);
-  const head = cells || dropped || deleted
-    ? L(`“数据”里改过的表：${parts.join("，")}。`, `The table as changed in “Data”: ${parts.join(", ")}.`)
-    : L(`“数据”里的表，还没有改过${without ? `，${without}` : ""}。`, `The table in “Data”, not changed yet${without ? `, ${without}` : ""}.`);
+function formatCleanedExportSize(size) {
+  if (!size) return Lpick(EXPORT_NO_COLUMN);
+  const { count, columns, deleted, excluded, blank } = size;
   return [
-    head,
-    blank ? L(`全空的 ${formatInteger(blank)} 行没有写出。`, `${enCount(blank, "row", "rows")} with every cell blank ${blank === 1 ? "is" : "are"} not written.`) : "",
-    L("只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "Only the data: the colors, formulas and column widths of the original Excel file are not carried over.")
-  ].filter(Boolean).join(L("", " "));
+    L(`${formatInteger(count)} 行 × ${formatInteger(columns)} 列`, `${enCount(count, "row", "rows")} × ${enCount(columns, "column", "columns")}`),
+    deleted ? L(`删掉了 ${formatInteger(deleted)} 行`, `${enCount(deleted, "row", "rows")} deleted`) : "",
+    excluded ? L(`不计入分析 ${formatInteger(excluded)} 行`, `${enCount(excluded, "row", "rows")} excluded from analysis`) : "",
+    blank ? L(`全空的 ${formatInteger(blank)} 行没有写出`, `${enCount(blank, "row", "rows")} with every cell blank not written`) : ""
+  ].filter(Boolean).join(L("，", ", "));
 }
 
-// v4.1.0 ⑧ (spec 1.4): “297 行 × 7 列”; on the page the first number is in its own <strong>.
-function formatExportTableAfter(rows, columns) {
-  return L(` 行 × ${formatInteger(columns)} 列`, ` ${rows === 1 ? "row" : "rows"} × ${enCount(columns, "column", "columns")}`);
-}
-
-// “ 条” / “ lines” after the change list's number.
-function formatExportLinesAfter(count) {
-  return L(" 条", count === 1 ? " line" : " lines");
-}
-
-// What the cleaned table's file does to some texts, by its format.
-function formatCleanedFormatNote(format) {
-  return format === "csv"
-    ? L("以 = + - @ 开头的文字前面会加一个 '，防止 Excel 当公式算。", "Text starting with = + - @ gets a ' in front, so Excel does not calculate it.")
-    : L("格子里的换行统一成换行符 \\n。", "Line breaks in cells are written as \\n.");
-}
-
-// The box under 下载…: the file's format and size.
-function formatExportConfirmNote({ kind, format, rows, columns, lines }) {
-  if (kind === "report") return L("网页文件（HTML），在浏览器里打开", "Web page (HTML), opens in the browser");
-  if (kind === "changes") return L(`CSV · ${formatInteger(lines)} 行`, `CSV · ${enCount(lines, "line", "lines")}`);
-  const size = `${formatInteger(rows)}${formatExportTableAfter(rows, columns)}`;
-  return format === "csv" ? `CSV · ${size}` : L(`Excel 工作簿 · ${size} · 一张工作表`, `Excel workbook · ${size} · one worksheet`);
+function formatChangesExportSize(count) {
+  if (!count) return L("还没有改动", "No changes yet");
+  return L(`${formatInteger(count)} 处改动，每处一行`, count === 1 ? "1 change, one line" : `${enCount(count, "change", "changes")}, one line each`);
 }
 
 const EXPORT_MANY_LINES = Lp("行数很多，Excel 打开会比较慢。", "There are many lines; Excel may open the file slowly.");
 const EXPORT_LARGE_XLSX = Lp("这张表很大，生成 Excel 要多等一会儿，建议改选 CSV。", "This table is large: creating the Excel file takes longer, and CSV is the better choice.");
+const EXPORT_STARTED = Lp("已开始下载", "The download has started.");
+// Review R4: under the cleaned table when the file read was an Excel file. R6: the table changed while it was made.
+const EXPORT_DATA_ONLY = Lp("只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "Only the data: the colors, formulas and column widths of the original Excel file are not carried over.");
+const EXPORT_TABLE_CHANGED = Lp("表刚刚改过，这次没有下载。请再点一次“下载”。", "The table has just changed, so nothing was downloaded. Press Download again.");
 
-function formatCleanedExported(count, fileName) {
-  return L(`已导出整理好的表 ${formatInteger(count)} 行：${fileName}`, `Exported the cleaned table, ${enCount(count, "row", "rows")}: ${fileName}`);
+function formatExportFailed(error) {
+  return L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`);
 }
 
 // R29: a cell Excel cannot hold; the Excel file is not written.
@@ -719,52 +568,52 @@ function formatCleanedXlsxProblem({ line, field, kind }) {
     : L(`${at}里有一个不完整的字符，Excel 存不下，没有导出 Excel。请导出 CSV。`, `${at} holds a broken character that Excel cannot store, so the Excel file was not exported. Export CSV instead.`);
 }
 
-// The report's 筛选条件 without a filter while rows are left out; "" otherwise, and the report
-// keeps its REPORT_NO_FILTER_TEXT (完整数据).
-function formatReportNoFilterText(includedCount, excludedCount, deletedCount = 0) {
-  if (!excludedCount && !deletedCount) return "";
-  return L(
-    `未设置筛选，结果基于${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}。`,
-    `No filter is set; the results are based on ${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}.`
-  );
-}
-
-// The filter panel's message while no filter is applied.
-function formatNoFilterMessage(includedCount, excludedCount, deletedCount = 0) {
-  if (!excludedCount && !deletedCount) return L("尚未应用筛选，当前分析使用全部记录。", "No filter is applied; the analysis uses all rows.");
-  return L(`当前分析使用${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}。`, `The analysis uses ${formatAllIncludedRows(includedCount, excludedCount, deletedCount)}.`);
-}
-
-// After a filter is applied: filteredOutCount counts from the rows counted in the analysis.
-function formatFiltersApplied(activeCount, keptCount, filteredOutCount) {
-  if (!keptCount) {
-    return L(
-      `已应用 ${formatInteger(activeCount)} 个筛选条件，但没有记录符合条件。`,
-      `Applied ${enCount(activeCount, "filter", "filters")}, but no rows match.`
+// v3.5.0: the 数据 module's page line: every row of the file (the rows left out are shown too).
+// v4.2.0 ⑥: shownCount: with 只看有问题的行, the rows listed; the rest is still of the whole table.
+function formatDataPageInfo(page, pageCount, rowCount, deletedCount = 0, excludedCount = 0, shownCount = null) {
+  if (shownCount !== null) {
+    const pages = pageCount > 1 ? L(`第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，`, `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, `) : "";
+    return pages + L(
+      `现在显示 ${formatInteger(shownCount)} 行，整份表 ${formatInteger(rowCount)} 行${formatDataRowsApart(deletedCount, excludedCount)}`,
+      `${pages ? "showing" : "Showing"} ${formatInteger(shownCount)} of ${enCount(rowCount, "row", "rows")}${formatDataRowsApart(deletedCount, excludedCount)}`
     );
   }
   return L(
-    `已应用 ${formatInteger(activeCount)} 个筛选条件，保留 ${formatInteger(keptCount)} 行，筛除 ${formatInteger(filteredOutCount)} 行。`,
-    `Applied ${enCount(activeCount, "filter", "filters")}: kept ${enCount(keptCount, "row", "rows")}, filtered out ${enCount(filteredOutCount, "row", "rows")}.`
+    `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行${formatDataRowsApart(deletedCount, excludedCount)}`,
+    `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}${formatDataRowsApart(deletedCount, excludedCount)}`
   );
 }
 
-// v3.5.0: the 数据 module's page line: every row of the file (the rows left out are shown too).
-function formatDataPageInfo(page, pageCount, rowCount) {
-  return L(
-    `第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，共 ${formatInteger(rowCount)} 行`,
-    `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, ${enCount(rowCount, "row", "rows")}`
-  );
+// v4.2.0 ⑤: the rows that stay in their place and are not exported, or not counted.
+function formatDataRowsApart(deletedCount, excludedCount) {
+  return [
+    deletedCount ? L(`，删掉了 ${formatInteger(deletedCount)} 行`, `, ${formatInteger(deletedCount)} deleted`) : "",
+    excludedCount ? L(`，不计入分析 ${formatInteger(excludedCount)} 行`, `, ${formatInteger(excludedCount)} excluded from analysis`) : ""
+  ].join("");
 }
 
-// v3.5.0 (口径 B1): the sentence above the 数据 table; the rows left out are named when there are some.
-// v4.0.0 ⑤ (spec 5.1): a cell can be changed; the deleted rows (when there are some) stay in place and
-// are not exported. excludedCount: the rows left out and not deleted.
-function formatDataAreaNote(rowCount, excludedCount, deletedCount = 0) {
-  return L(
-    `整份文件的 ${formatInteger(rowCount)} 行，按文件里的顺序${deletedCount ? `；删掉的 ${formatInteger(deletedCount)} 行留在原处，导出时不要` : ""}。点一格就能改；点行号可以删除这一行，点列名可以查找替换、去掉这一列。筛选不影响这里。${excludedCount ? `其中 ${formatInteger(excludedCount)} 行不计入分析，显示为灰色。` : ""}`,
-    `${rowCount === 1 ? "The only row of the file" : `All ${formatInteger(rowCount)} rows of the file, in file order`}${deletedCount ? `; ${enCount(deletedCount, "deleted row stays", "deleted rows stay")} in place and ${deletedCount === 1 ? "is" : "are"} left out of the export` : ""}. Click a cell to change it; click a row number to delete the row, or a column name to find and replace in the column or remove it. Filters do not apply here.${excludedCount ? ` ${enCount(excludedCount, "row", "rows")} excluded from analysis ${excludedCount === 1 ? "is" : "are"} shown in gray.` : ""}`
-  );
+// v4.2.0 ⑤ (spec 7): 怎么操作, what to press and what it does. Ctrl is ⌘ on a Mac; a touch screen has
+// four of them, in its own words.
+function listDataHowTo({ touch = false, mac = false } = {}) {
+  const key = mac ? "⌘" : "Ctrl";
+  if (touch) {
+    return [
+      [L("点一下再打字", "Tap, then type"), L("换掉这一格", "Replaces the cell")],
+      [L("点行号", "Tap a row number"), L("删除这一行", "Delete the row")],
+      [L("点列名", "Tap a column name"), L("查找替换、改类型、去掉", "Replace, change type, remove")],
+      ["↶ ↷", L("撤销 / 重做", "Undo / redo")]
+    ];
+  }
+  return [
+    [L("直接打字", "Just type"), L("换掉这一格", "Replaces the cell")],
+    [L("双击，或按 Enter", "Double-click or Enter"), L("在原来的字上改", "Edits what is there")],
+    [L("打完按 Enter / Tab", "Then Enter / Tab"), L("往下 / 往右", "Goes down / right")],
+    ["Delete", L("清空这一格", "Clears the cell")],
+    [`${key} + V`, L("从 Excel 粘贴，可以多格", "Paste from Excel, many cells at once")],
+    [`${key} + Z / Y`, L("撤销 / 重做", "Undo / redo")],
+    [L("点行号", "Click a row number"), L("删除；按住 Shift 选多行", "Delete; hold Shift for several")],
+    [L("点列名", "Click a column name"), L("查找替换、改类型、去掉", "Replace, change type, remove")]
+  ];
 }
 
 // v3.5.0 (口径 B6): the words before and after the row box, and the row that is not in the table.
@@ -776,7 +625,7 @@ function formatDataRowNotFound(line) {
 
 // v3.5.0 commit 4: a file row as a button that goes to it in the 数据 module.
 function formatDataRowButton(line) {
-  return L(`在数据里看第 ${line} 行`, `Show row ${line} in the data`);
+  return L(`在数据表里看第 ${line} 行`, `Show row ${line} in the table`);
 }
 
 function formatDataRowNumberNeeded() {
@@ -965,12 +814,65 @@ function formatDataCellDropped(field) {
   return L(`「${field}」这一列已去掉，恢复这一列后才能改。`, `“${field}” was removed; restore the column to change it.`);
 }
 
-// The refusal of ensureFieldConfigurationApplied(); action: Lp("改数据", "change the data") and the like.
-function formatFieldConfigDraftRefusal(action) {
-  return L(
-    `字段配置有未应用的修改。请先点击“应用字段配置”，再${action[0]}。`,
-    `Column settings have changes that are not applied. Click “Apply column settings” first, then ${action[1]}.`
-  );
+// ---- v4.2.0 ②: how a column is read ----
+// The menu of the five types: the name and what the type does.
+const FIELD_TYPE_MENU = Object.freeze({
+  numeric: Object.freeze({ name: Lp("数字", "Number"), note: Lp("算合计、平均，查偏大偏小", "Totals and averages; checks for unusual values") }),
+  date: Object.freeze({ name: Lp("日期", "Date"), note: Lp("查日期写法，看起止", "Checks date formats; first and last") }),
+  category: Object.freeze({ name: Lp("文字", "Text"), note: Lp("查写法不一样，数每种有几个", "Checks spellings; counts each value") }),
+  id: Object.freeze({ name: Lp("编号", "ID"), note: Lp("查有没有重复，不算合计", "Checks for repeats; no totals") }),
+  ignore: Object.freeze({ name: Lp("不检查这一列", "Not checked"), note: Lp("不查也不统计，导出时还在", "Not checked or counted; still exported") })
+});
+const FIELD_TYPE_DETECTED = Lp("自动认出来的", "Detected automatically");
+
+function formatFieldTypeMenuTitle(field) {
+  return L(`「${field}」按什么读`, `Read “${field}” as`);
+}
+
+// “1 格认不出”, “42 格都认不出”. all: none of the column's cells can be read that way.
+function formatFieldTypeFailures({ count, all }) {
+  if (all && count > 1) return L(`${formatInteger(count)} 格都认不出`, `None of ${formatInteger(count)} cells recognized`);
+  return L(`${formatInteger(count)} 格认不出`, `${enCount(count, "cell", "cells")} not recognized`);
+}
+
+// The square before a column in the sidebar, for a screen reader.
+function formatFieldTypeSquare(field, typeKey) {
+  if (typeKey === "ignore") return L(`「${field}」不检查，改`, `“${field}” is not checked. Change`);
+  return L(`「${field}」按${fieldTypeLabel(typeKey)}读，改`, `“${field}” is read as ${fieldTypeLabel(typeKey)}. Change`);
+}
+
+// The column menu's first item: 按什么读： and the type.
+function formatDataColumnType(typeKey) {
+  return [L("按什么读：", "Read as: "), fieldTypeLabel(typeKey)];
+}
+
+// “「金额」改成按编号读了，已经重新检查。”, with the cells the type cannot read.
+function formatFieldTypeChanged(field, typeKey, failures) {
+  const changed = typeKey === "ignore"
+    ? L(`「${field}」改成不检查了，已经重新检查。`, `“${field}” is no longer checked; the table was checked again.`)
+    : L(`「${field}」改成按${fieldTypeLabel(typeKey)}读了，已经重新检查。`, `“${field}” is now read as ${fieldTypeLabel(typeKey)}; the table was checked again.`);
+  if (!failures.count) return changed;
+  const words = formatFieldTypeFailures(failures);
+  return changed + (typeKey === "numeric" ? L(`${words}，不算进合计和平均。`, ` ${words}; left out of totals and averages.`) : L(`${words}。`, ` ${words}.`));
+}
+
+function formatFieldTypeBack(typeKey) {
+  return L(`改回${fieldTypeLabel(typeKey)}`, `Back to ${fieldTypeLabel(typeKey)}`);
+}
+
+function formatFieldTypesRestored(count) {
+  return L(`${formatInteger(count)} 列改回了自动认出来的类型，已经重新检查。`, `${enCount(count, "column is", "columns are")} back to the detected type; the table was checked again.`);
+}
+
+// On a large table, before the check. field null: 全部恢复.
+function formatFieldTypeRunning(field, typeKey) {
+  if (field === null) return L("正在按自动认出来的类型重新检查……", "Checking again with the detected types…");
+  if (typeKey === "ignore") return L(`正在重新检查，不再检查「${field}」……`, `Checking again without “${field}”…`);
+  return L(`正在按${fieldTypeLabel(typeKey)}重新检查「${field}」……`, `Checking “${field}” again as ${fieldTypeLabel(typeKey)}…`);
+}
+
+function formatSidebarTypes(count) {
+  return L(`${formatInteger(count)} 列`, enCount(count, "column", "columns"));
 }
 
 // The line over the 数据 table: “「金额」现在按数字读了。”
@@ -982,13 +884,13 @@ function formatDataReadingChanged({ field, typeKey }, cause = null) {
     if (typeKey === "numeric") return L(`${said}「${field}」按数字读了。`, `${said}“${field}” reads as numbers.`);
     if (typeKey === "date") return L(`${said}「${field}」按日期读了。`, `${said}“${field}” reads as dates.`);
     if (typeKey === "category") return L(`${said}「${field}」按文字读了。`, `${said}“${field}” reads as text.`);
-    if (typeKey === "id") return L(`${said}「${field}」是 ID 列了。`, `${said}“${field}” is an ID column.`);
+    if (typeKey === "id") return L(`${said}「${field}」是编号列了。`, `${said}“${field}” is an ID column.`);
     return L(`${said}「${field}」不参与分析了。`, `${said}“${field}” is no longer analyzed.`);
   }
   if (typeKey === "numeric") return L(`「${field}」现在按数字读了。`, `“${field}” is now read as numbers.`);
   if (typeKey === "date") return L(`「${field}」现在按日期读了。`, `“${field}” is now read as dates.`);
   if (typeKey === "category") return L(`「${field}」现在按文字读了。`, `“${field}” is now read as text.`);
-  if (typeKey === "id") return L(`「${field}」现在是 ID 列了。`, `“${field}” is now an ID column.`);
+  if (typeKey === "id") return L(`「${field}」现在是编号列了。`, `“${field}” is now an ID column.`);
   return L(`「${field}」现在不参与分析了。`, `“${field}” is no longer analyzed.`);
 }
 
@@ -1023,6 +925,31 @@ const DATA_AREA_EXCLUDED_TAG = Lp("不计入", "Excluded");
 
 // v4.0.0 ⑤ (spec 5.1, 5.6, D3): a deleted row's tag, and the row menu's words.
 const DATA_AREA_DELETED_TAG = Lp("已删除", "Deleted");
+
+// v4.2.0 ⑥ (spec 8): 只看有问题的行: a row that has no problem any more, the line over the table, and what is
+// said when the whole table is back, a paste would reach rows not shown, or a panel changes them too.
+const DATA_AREA_FIXED_TAG = Lp("已改好", "Fixed");
+const DATA_VIEW_COLLAPSE = Lp("收起改好的", "Hide fixed rows");
+const DATA_VIEW_DONE = Lp("有问题的行都改好了，已显示整份表。", "All the problem rows are fixed. The whole table is shown.");
+const DATA_VIEW_PASTE_REFUSED = Lp("这次粘贴会改到没显示的行。先关掉“只看有问题的行”再粘贴。", "This paste would change rows that are not shown. Turn off “Problem rows” first, then paste.");
+const DATA_VIEW_WHOLE_TABLE = Lp("会改整张表，包括现在没显示的行。", "This changes the whole table, including rows not shown now.");
+
+function formatDataViewFixed(count) {
+  return L(`${formatInteger(count)} 行刚改好，先留在原处`, `${enCount(count, "row", "rows")} just fixed, left in place for now`);
+}
+
+// line: the file row gone to, or null.
+function formatDataViewLeft(line) {
+  return L(
+    `${line === null ? "这一行" : `第 ${formatInteger(line)} 行`}不在有问题的行里，已改回显示整份表。`,
+    `${line === null ? "This row" : `Row ${formatInteger(line)}`} is not one of the problem rows. The whole table is shown again.`
+  );
+}
+
+// Review R2: an undo or a redo also changed rows that are not listed.
+function formatDataViewUnseen(count) {
+  return L(`这一步还改到了 ${formatInteger(count)} 行没显示的。`, `This step also changed ${enCount(count, "row that is", "rows that are")} not shown.`);
+}
 // ⑨: by a removed column's name (its struck-through name alone is hard to see).
 const DATA_AREA_DROPPED_TAG = Lp("已去掉", "Removed");
 const DATA_ROW_DELETE = Lp("删除这一行", "Delete this row");
@@ -1341,7 +1268,7 @@ function formatDataBatchNote(note) {
       );
   }
   if (note.code === "ignored") {
-    return L(`设成“忽略”的 ${formatInteger(note.count)} 列不改。`, `${enCount(note.count, "column set to “Ignored” is", "columns set to “Ignored” are")} left as is.`);
+    return L(`设成“不检查”的 ${formatInteger(note.count)} 列不改。`, `${enCount(note.count, "column set to “Not checked” is", "columns set to “Not checked” are")} left as is.`);
   }
   if (note.code === "fillLeft") {
     return L(`最上面 ${formatInteger(note.count)} 格的上面没有内容，留空。`, `${enCount(note.count, "blank cell at the top has", "blank cells at the top have")} nothing above, so ${note.count === 1 ? "it stays" : "they stay"} blank.`);
@@ -1416,8 +1343,8 @@ function formatDataBatchTimeLeft(count) {
   return L(`还剩 ${formatInteger(count)} 处，带时间`, `${formatInteger(count)} left, with a time`);
 }
 const DATA_COLUMN_DROP_NOTE = Lp(
-  "导出时不要；分析里当作“忽略”；整行重复仍按所有列判断。",
-  "Left out of the export; the analysis treats it as “Ignored”; duplicate rows are still found by all columns."
+  "导出时不要；分析里当作“不检查”；整行重复仍按所有列判断。",
+  "Left out of the export; the analysis treats it as “Not checked”; duplicate rows are still found by all columns."
 );
 
 // v4.1.0 ⑥ (spec 5): the column menu's tools. count: the cells 统一写法 would change in the column, null when
@@ -1444,13 +1371,13 @@ function formatTableChangeParts({ cells, rows, columns }, separator) {
   ].filter(Boolean).join(separator);
 }
 
-// 已处理's first line: "在“数据”里改了 2 处 · 改了 1 格，删了 1 行"; with a step of several places (changes.steps)
-// "在“数据”里用 3 步改了 312 处 · …".
+// 已处理's first line: "在“数据表”里改了 2 处 · 改了 1 格，删了 1 行"; with a step of several places (changes.steps)
+// "在“数据表”里用 3 步改了 312 处 · …".
 function formatCheckupTableChanges(changes) {
   const steps = changes.steps || 0;
   return L(
-    `在“数据”里${steps ? `用 ${formatInteger(steps)} 步` : ""}改了 ${formatInteger(changes.count)} 处 · ${formatTableChangeParts(changes, "，")}`,
-    `${enCount(changes.count, "change", "changes")} in Data${steps ? `, in ${enCount(steps, "step", "steps")}` : ""} · ${formatTableChangeParts(changes, ", ")}`
+    `在“数据表”里${steps ? `用 ${formatInteger(steps)} 步` : ""}改了 ${formatInteger(changes.count)} 处 · ${formatTableChangeParts(changes, "，")}`,
+    `${enCount(changes.count, "change", "changes")} in Table${steps ? `, in ${enCount(steps, "step", "steps")}` : ""} · ${formatTableChangeParts(changes, ", ")}`
   );
 }
 const CHECKUP_SEE_CHANGES = Lp("查看改动", "See the changes");
@@ -1475,35 +1402,10 @@ const IMPORT_STATUS_AGAIN = Lp("读文件时：", "When the file was read: ");
 // ⑩ (spec 5.5): the dialog before another file replaces changes not exported. count: the changes in
 // the 数据 module (more than 0: the dialog is only asked with one).
 function formatLeaveWarning(count) {
-  return L(`改动还没导出：在“数据”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Data will be lost when another file is opened.`);
+  return L(`改动还没导出：在“数据表”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Table will be lost when another file is opened.`);
 }
-const LEAVE_EXPORT_STARTED = Lp("已开始下载", "The download has started.");
 const LEAVE_EXPORT_FAILED = Lp("没有导出，改动还在。可以选“不要了，继续”或“取消”。", "Nothing was exported; the changes are still here. Choose “Discard and continue” or “Cancel”.");
 const LEAVE_DIALOG_FIRST = Lp("先处理上面的对话框", "First answer the dialog above.");
-
-// The field table: a column removed in the 数据 module, by its type select.
-const SCHEMA_DROPPED_NOTE = Lp("在“数据”里去掉了", "Removed in Data");
-
-// The custom analysis's first sentence; nothing left out: the v3.0.1 sentences.
-function formatCustomAnalysisScope({ groupField, metricField, aggregateLabel, filtered, currentCount, includedCount, totalCount, excludedCount, deletedCount = 0 }) {
-  const tail = formatExcludedTail(excludedCount, deletedCount);
-  if (filtered) {
-    return L(
-      `已按 ${groupField} 对 ${metricField} 进行${aggregateLabel}，结果基于当前筛选数据 ${formatInteger(currentCount)} / ${formatInteger(includedCount)} 行${tail}。`,
-      `${metricField} by ${groupField} (${aggregateLabel}), based on the filtered rows, ${formatInteger(currentCount)} / ${enCount(includedCount, "row", "rows")}${tail}.`
-    );
-  }
-  if (excludedCount || deletedCount) {
-    return L(
-      `已按 ${groupField} 对 ${metricField} 进行${aggregateLabel}，结果基于 ${formatInteger(includedCount)} 行${tail}。`,
-      `${metricField} by ${groupField} (${aggregateLabel}), based on ${enCount(includedCount, "row", "rows")}${tail}.`
-    );
-  }
-  return L(
-    `已按 ${groupField} 对 ${metricField} 进行${aggregateLabel}，结果基于完整数据 ${formatInteger(totalCount)} 行。`,
-    `${metricField} by ${groupField} (${aggregateLabel}), based on all the data, ${enCount(totalCount, "row", "rows")}.`
-  );
-}
 
 // v3.4.1: on top of the quality page and the report's quality part while rows are left out: the
 // checks below leave them out (v3.1.0 to v3.4.0 said they covered the whole file). lines: their file
@@ -1536,8 +1438,8 @@ function formatQualityExcludedScope(excludedCount, lines = [], deletedCount = 0,
 // The totals subsection's note once they are left out (SUSPECTED_TOTAL_NOTE before).
 function formatSuspectedTotalExcludedNote(count) {
   return L(
-    `这 ${formatInteger(count)} 行已不计入分析：统计、图表、自定义分析和筛选不再包含${count > 1 ? "它们" : "它"}。`,
-    `${enCount(count, "row is", "rows are")} excluded from analysis: stats, charts, breakdowns and filters no longer include ${count > 1 ? "them" : "it"}.`
+    `这 ${formatInteger(count)} 行已不计入分析：统计不再包含${count > 1 ? "它们" : "它"}。`,
+    `${enCount(count, "row is", "rows are")} excluded from analysis: stats no longer include ${count > 1 ? "them" : "it"}.`
   );
 }
 
@@ -1571,7 +1473,7 @@ function formatSuspectedTotalExtras(extras, totalCount) {
   return [formatSingleRowTotals(extras.singleRow), formatUnmatchedTotalLabels(extras.labelRows, totalCount, extras.checked)].filter(Boolean);
 }
 
-// The report's "筛选条件" line: { suspectedTotal: { count, lines }, duplicateRows: { count, lines } }
+// The last line of the report's 数据规模: { suspectedTotal: { count, lines }, duplicateRows: { count, lines } }
 // (buildReportExclusions()). At most REPORT_EXCLUSION_LINE_LIMIT file rows, then 等; lines is
 // null when a row has no file row number, and the brackets are left out.
 const REPORT_EXCLUSION_LINE_LIMIT = 20;
@@ -1620,23 +1522,154 @@ function formatDuplicateExcludedNote(count) {
   return L(`多出来的 ${formatInteger(count)} 行已不计入分析。`, `${enCount(count, "extra copy is", "extra copies are")} excluded from analysis.`);
 }
 
-// The note on top of the statistics, charts and custom analysis: the rows of the current
-// analysis that are still suspected totals or extra repeated rows. Empty when there are none.
-const GO_TO_QUALITY_LABEL = Lp("去数据质量处理", "Go to Data quality");
+// The bar on top of the statistics: the rows in analysis that are still suspected totals or extra
+// repeated rows. Empty when there are none.
+const GO_TO_CHECKUP_LABEL = Lp("去体检结果处理", "Deal with them in Checkup");
 
 function formatAnalysisContainsNote(totalCount, duplicateCount) {
   if (!totalCount && !duplicateCount) return "";
   return L(
-    `这些结果包含 ${[totalCount ? `${formatInteger(totalCount)} 行疑似合计行` : "", duplicateCount ? `${formatInteger(duplicateCount)} 行重复的行` : ""].filter(Boolean).join("、")}。`,
-    `These results include ${[totalCount ? enCount(totalCount, "possible total row", "possible total rows") : "", duplicateCount ? enCount(duplicateCount, "duplicate row", "duplicate rows") : ""].filter(Boolean).join(" and ")}.`
+    `这些数里算进了 ${[totalCount ? `${formatInteger(totalCount)} 行像是合计的行` : "", duplicateCount ? `${formatInteger(duplicateCount)} 行重复的行` : ""].filter(Boolean).join("、")}。`,
+    `These figures count ${[totalCount ? enCount(totalCount, "possible total row", "possible total rows") : "", duplicateCount ? enCount(duplicateCount, "duplicate row", "duplicate rows") : ""].filter(Boolean).join(" and ")}.`
   );
 }
 
-function formatGoToQualityAriaLabel(totalCount, duplicateCount) {
-  return L(
-    `${GO_TO_QUALITY_LABEL[0]}${[totalCount ? "疑似合计行" : "", duplicateCount ? "重复的行" : ""].filter(Boolean).join("和")}`,
-    `${GO_TO_QUALITY_LABEL[1]} for ${[totalCount ? "possible total rows" : "", duplicateCount ? "duplicate rows" : ""].filter(Boolean).join(" and ")}`
-  );
+// ---- v4.2.0 ③: the statistics page, a card for each column ----
+const STATISTICS_TYPE_ALL = Lp("全部", "All");
+const STATISTICS_LABELS = Object.freeze({
+  sum: Lp("合计", "Total"),
+  mean: Lp("平均", "Average"),
+  median: Lp("中位数", "Median"),
+  min: Lp("最小", "Lowest"),
+  max: Lp("最大", "Highest"),
+  noSum: Lp("数太大，算不出合计", "Too large to add up"),
+  to: Lp("到", "to"),
+  noRepeats: Lp("没有重复", "No repeats"),
+  collapse: Lp("收起", "Show less"),
+  noRows: Lp("没有可以算的行。", "No rows to work with."),
+  noCards: Lp("没有可以统计的列。", "No columns to show."),
+  noFields: Lp("没有找到这样的列", "No columns found")
+});
+
+// “算进了第 44 行“合计”，去掉后是 ” and the number after it is drawn bold. totals: the suspected total rows with a
+// number in the column ([{ line, label }]).
+function formatStatisticsTotalsNote(totals) {
+  const [{ line, label }] = totals;
+  if (totals.length === 1 && line !== null && line !== undefined) {
+    return L(`算进了第 ${line} 行“${label}”，去掉后是 `, `Counts row ${line} “${label}”; without it: `);
+  }
+  return L(`算进了 ${formatInteger(totals.length)} 行像是合计的行，去掉后是 `, `Counts ${enCount(totals.length, "possible total row", "possible total rows")}; without ${totals.length === 1 ? "it" : "them"}: `);
+}
+
+function formatStatisticsOutside(kind, count) {
+  return kind === "high"
+    ? L(`偏大 ${formatInteger(count)} 格`, `${formatInteger(count)} high`)
+    : L(`偏小 ${formatInteger(count)} 格`, `${formatInteger(count)} low`);
+}
+
+// The last line of a card. kind: numeric, date or id. “41 格有数字，1 格认不出：N/A，1 格是空的”.
+function formatStatisticsCells(kind, { count, invalidCount = 0, blankCount, samples = [] }) {
+  const noun = { numeric: L("数字", "number"), date: L("日期", "date"), id: L("内容", "value") }[kind];
+  if (!count && !invalidCount) return blankCount ? formatStatisticsAllBlank(blankCount) : Lpick(STATISTICS_LABELS.noRows);
+  const examples = samples.length ? L(`：${samples.join("、")}`, `: ${samples.join(", ")}`) : "";
+  const blank = blankCount ? formatStatisticsBlank(blankCount) : "";
+  const parts = [];
+  if (count) {
+    parts.push(invalidCount || blankCount
+      ? L(`${formatInteger(count)} 格有${noun}`, `${enCount(count, "cell has", "cells have")} ${count === 1 ? `a ${noun}` : `${noun}s`}`)
+      : L(`${formatInteger(count)} 格都有${noun}`, count === 1 ? `The 1 cell has a ${noun}` : `All ${formatInteger(count)} cells have ${noun}s`));
+  }
+  if (invalidCount) {
+    parts.push((count ? L(`${formatInteger(invalidCount)} 格认不出`, `${formatInteger(invalidCount)} not recognized`) : formatFieldTypeFailures({ count: invalidCount, all: true })) + examples);
+  }
+  if (blank) parts.push(blank);
+  return parts.join(L("，", ", "));
+}
+
+function formatStatisticsBlank(count) {
+  return L(`${formatInteger(count)} 格是空的`, `${formatInteger(count)} blank`);
+}
+
+function formatStatisticsAllBlank(count) {
+  return L(`${formatInteger(count)} 格都是空的`, count === 1 ? "The 1 cell is blank" : `All ${formatInteger(count)} cells are blank`);
+}
+
+function formatStatisticsKinds(distinctCount, blankCount) {
+  return [L(`${formatInteger(distinctCount)} 种`, enCount(distinctCount, "value", "values")), blankCount ? formatStatisticsBlank(blankCount) : ""].filter(Boolean).join(L("，", ", "));
+}
+
+// 看前 10 种, or 看全部 6 种 when ten show them all.
+function formatStatisticsMore(distinctCount) {
+  return distinctCount > 10 ? L("看前 10 种", "Show the top 10") : L(`看全部 ${formatInteger(distinctCount)} 种`, `Show all ${formatInteger(distinctCount)}`);
+}
+
+function formatStatisticsIds(count) {
+  return L(`个不同的编号，一共 ${formatInteger(count)} 格`, `different IDs in ${enCount(count, "cell", "cells")}`);
+}
+
+function formatStatisticsRepeat(count) {
+  return L(`出现 ${formatInteger(count)} 次`, enCount(count, "time", "times"));
+}
+
+function formatStatisticsMoreRepeats(count) {
+  return L(`另有 ${formatInteger(count)} 个编号重复`, `${enCount(count, "more ID repeats", "more IDs repeat")}`);
+}
+
+// A day (counted from 1970-01-01) as written in the cards; of a column of years only, its year.
+function formatStatisticsDay(day, yearOnly = false) {
+  const text = new Date(day * 86400000).toISOString().slice(0, 10);
+  return yearOnly ? text.slice(0, 4) : text;
+}
+
+function formatStatisticsSpan({ first, last, days }, yearOnly) {
+  if (yearOnly) {
+    const years = Number(formatStatisticsDay(last, true)) - Number(formatStatisticsDay(first, true));
+    return years ? L(`最早到最晚，相差 ${formatInteger(years)} 年`, `First to last, ${enCount(years, "year", "years")} apart`) : L("都是同一年", "All in one year");
+  }
+  return days ? L(`最早到最晚，相差 ${formatInteger(days)} 天`, `First to last, ${enCount(days, "day", "days")} apart`) : L("都是同一天", "All on one day");
+}
+
+const ENGLISH_MONTHS = Object.freeze(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]);
+
+// The name of a period of readDateColumn(): a day, a month (years × 12 + month) or a year. short: under its bar.
+function formatStatisticsPeriod(unit, period, short = false) {
+  if (unit === "day") return formatStatisticsDay(period);
+  if (unit === "year") return short ? String(period) : L(`${period} 年`, String(period));
+  const year = Math.floor(period / 12);
+  const month = period - year * 12;
+  if (short) return L(`${month + 1} 月`, ENGLISH_MONTHS[month].slice(0, 3));
+  return L(`${year} 年 ${month + 1} 月`, `${ENGLISH_MONTHS[month]} ${year}`);
+}
+
+function formatStatisticsBusiestLabel(unit) {
+  return L(`最多的一${{ day: "天", month: "个月", year: "年" }[unit]}`, `Busiest ${unit}`);
+}
+
+// “2025 年 6 月，10 行”; two periods that tie are both named, more are counted.
+function formatStatisticsBusiest({ unit, busiest, busiestCount }) {
+  const rows = L(`${formatInteger(busiestCount)} 行`, enCount(busiestCount, "row", "rows"));
+  if (busiest.length > 2) {
+    return L(
+      `有 ${formatInteger(busiest.length)} ${{ day: "天", month: "个月", year: "年" }[unit]}并列，各 ${rows}`,
+      `${formatInteger(busiest.length)} ${unit}s tie, ${rows} each`
+    );
+  }
+  const names = busiest.map((period) => formatStatisticsPeriod(unit, period)).join(L("、", " and "));
+  return busiest.length === 2 ? L(`${names}，各 ${rows}`, `${names}, ${rows} each`) : L(`${names}，${rows}`, `${names}, ${rows}`);
+}
+
+function formatStatisticsShown(shown, total) {
+  return L(`显示了 ${formatInteger(shown)} / ${formatInteger(total)} 列`, `${formatInteger(shown)} of ${formatInteger(total)} columns shown`);
+}
+
+function formatStatisticsShowMore(count) {
+  return L(`再显示 ${formatInteger(count)} 列`, `Show ${formatInteger(count)} more`);
+}
+
+// Under the report's table of the number columns.
+function formatReportTotalsCounted(count, lines) {
+  const named = lines && lines.length ? L(`（第 ${lines.map((line) => formatInteger(line)).join("、")} 行${count > lines.length ? "等" : ""}）`, ` (${lines.length === 1 ? "row" : "rows"} ${lines.map((line) => formatInteger(line)).join(", ")}${count > lines.length ? " and more" : ""})`) : "";
+  return L(`这些数里算进了 ${formatInteger(count)} 行像是合计的行${named}。`, `These figures count ${enCount(count, "possible total row", "possible total rows")}${named}.`);
 }
 
 // The message of a click: { kind, on, rows, changed, before, after } (state.lastExclusion).
@@ -1903,7 +1936,7 @@ function formatCheckupExcludeTotals(count) {
 // these rows out does. count: the rows the button leaves out.
 function formatViewerExclusion(kind, count) {
   const one = count === 1;
-  const effect = L(`求和、平均值和图表都不再算${one ? "它" : "它们"}，原表不变。`, `sums, averages and charts stop counting ${one ? "it" : "them"}, and the file stays as it is.`);
+  const effect = L(`统计不再算${one ? "它" : "它们"}，原表不变。`, `the statistics stop counting ${one ? "it" : "them"}, and the file stays as it is.`);
   if (kind === "suspectedTotal") {
     return L(
       `这 ${formatInteger(count)} 行可以不计入分析：${effect}`,
@@ -2125,7 +2158,7 @@ function formatCheckupCheckedItems(data) {
     ? L(`「${dates[0].field}」全部是 ${dates[0].sample} 这种写法`, `“${dates[0].field}” is always like ${dates[0].sample}`)
     : L(`${formatInteger(dates.length)} 个日期列各自只有一种写法`, `each of the ${formatInteger(dates.length)} date columns uses one format`);
   if (data.numeric && dates.length) items.push([L("数字和日期都读得出，日期写法一致", "Numbers and dates all read, one date format per column"), dateNote]);
-  else if (data.numeric) items.push([L("数字都读得出", "Numbers all read"), L(`${formatInteger(data.numeric)} 个数值列`, enCount(data.numeric, "number column", "number columns"))]);
+  else if (data.numeric) items.push([L("数字都读得出", "Numbers all read"), L(`${formatInteger(data.numeric)} 个数字列`, enCount(data.numeric, "number column", "number columns"))]);
   else if (dates.length) items.push([L("日期都读得出，写法一致", "Dates all read, one format per column"), dateNote]);
   items.push([
     // R21 item 3, reworded by the user: the card name 像是空值的写法 instead of N/A, NULL (basic:2555).
@@ -2187,12 +2220,6 @@ function formatCheckupTreatToast(count, on) {
   return L(`这 ${formatInteger(count)} 处不再按空值处理。`, `The ${enCount(count, "cell is", "cells are")} no longer treated as blank.`);
 }
 
-// 导出体检报告 refused while drafts wait: the export module's sentence (report.js), on the first screen.
-const CHECKUP_REPORT_DRAFT_REFUSAL = Lp(
-  "字段配置有未应用的修改，请先应用配置后再导出。",
-  "Column settings have changes that are not applied; apply them before exporting."
-);
-
 // 已处理: [{ kind, title, note }] from app.js buildCheckupHandledData(): suspectedTotal and
 // duplicateRows are exclusion facts, placeholder is { count, keys: [{ key, lines, more }], moreKeys }.
 function formatCheckupHandledItems(data) {
@@ -2209,8 +2236,8 @@ function formatCheckupHandledItems(data) {
         ? L(`${name("suspectedTotal")}：第 ${lines.join("、")} 行不计入分析`, `${name("suspectedTotal")}: ${enRows} ${one ? "is" : "are"} left out of the analysis`)
         : L(`${name("suspectedTotal")}：${formatInteger(total.count)} 行不计入分析`, `${name("suspectedTotal")}: ${enRows} ${one ? "is" : "are"} left out of the analysis`),
       note: one
-        ? L("求和、平均值和图表都不再算它，原表不变", "sums, averages and charts no longer count it; the file is unchanged")
-        : L("求和、平均值和图表都不再算它们，原表不变", "sums, averages and charts no longer count them; the file is unchanged")
+        ? L("统计不再算它，原表不变", "the statistics no longer count it; the file is unchanged")
+        : L("统计不再算它们，原表不变", "the statistics no longer count them; the file is unchanged")
     });
   }
   const duplicates = data.duplicateRows;
@@ -2259,11 +2286,6 @@ function exclusionUndoLabel(kind) {
   return L(`撤销：让${label}重新计入分析`, `Undo: count the ${label} in the analysis again`);
 }
 
-// The field table's search box (v3.0.0 F2), shown for more than 20 fields.
-function formatSchemaSearchPlaceholder(fieldCount) {
-  return L(`搜索 ${formatInteger(fieldCount)} 个字段`, `Search ${enCount(fieldCount, "column", "columns")}`);
-}
-
 // The upload page's way back to the analysis still in memory (v3.0.0).
 function formatReturnToAnalysis(sourceName) {
   return L(`回到「${sourceName}」的分析`, `Back to the analysis of “${sourceName}”`);
@@ -2289,8 +2311,8 @@ function formatFormulaError({ field, count, byError, lines, fieldIgnored = false
   const numbered = lines.length && !lines.some((line) => line === null);
   const more = count > lines.length;
   return L(
-    `「${field}」${fieldIgnored ? "（字段已忽略）" : ""}：${formatInteger(count)} 个（${errors.map(([error, errorCount]) => `${error} ${formatInteger(errorCount)} 个`).join("、")}），${numbered ? `第 ${lines.join("、")} 行${more ? "等" : ""}` : "行号：—"}。`,
-    `“${field}”${fieldIgnored ? " (column ignored)" : ""}: ${formatInteger(count)} (${errors.map(([error, errorCount]) => `${error} ${formatInteger(errorCount)}`).join(", ")}), ${numbered ? formatEnglishRows(lines, more) : "row: —"}.`
+    `「${field}」${fieldIgnored ? "（这一列不检查）" : ""}：${formatInteger(count)} 个（${errors.map(([error, errorCount]) => `${error} ${formatInteger(errorCount)} 个`).join("、")}），${numbered ? `第 ${lines.join("、")} 行${more ? "等" : ""}` : "行号：—"}。`,
+    `“${field}”${fieldIgnored ? " (column not checked)" : ""}: ${formatInteger(count)} (${errors.map(([error, errorCount]) => `${error} ${formatInteger(errorCount)}`).join(", ")}), ${numbered ? formatEnglishRows(lines, more) : "row: —"}.`
   );
 }
 
@@ -2451,7 +2473,7 @@ function formatIdDuplicateOverflow(totalCount, listedCount) {
 // Names the ID fields without duplicates; afterOthers when other ID fields were reported first.
 function formatCleanIdFieldsNote(fields, afterOthers = false) {
   return L(
-    `${afterOthers ? "其余" : ""}类型为 ID 的字段没有编号重复（已检查：${fields.join("、")}）`,
+    `${afterOthers ? "其余" : ""}编号列没有编号重复（已检查：${fields.join("、")}）`,
     `${afterOthers ? "The other columns" : "Columns"} of type ID have no duplicate IDs (checked: ${fields.join(", ")})`
   );
 }
@@ -2459,8 +2481,8 @@ function formatCleanIdFieldsNote(fields, afterOthers = false) {
 // Shown instead of the value list for a mostly repeated ID field (plain text).
 function formatMostlyRepeatedIdHint({ field, distinctCount, nonMissingCount, uniqueRatio }) {
   return L(
-    `「${field}」的值大多重复出现（${formatInteger(distinctCount)} 个不同值，共 ${formatInteger(nonMissingCount)} 行，唯一率 ${formatPercent(uniqueRatio)}），像是同一对象的多条记录，不逐个列出。如果这一列应该每行唯一，请检查数据；不需要检查的话，可以在字段配置里改类型。`,
-    `Most values of “${field}” repeat (${enCount(distinctCount, "distinct value", "distinct values")} in ${enCount(nonMissingCount, "row", "rows")}, ${formatPercent(uniqueRatio)} unique); they look like several records of the same things, so they are not listed one by one. If each row should have its own value, check the data; if not, you can change the type in Column settings.`
+    `「${field}」的值大多重复出现（${formatInteger(distinctCount)} 个不同值，共 ${formatInteger(nonMissingCount)} 行，唯一率 ${formatPercent(uniqueRatio)}），像是同一对象的多条记录，不逐个列出。如果这一列应该每行唯一，请检查数据；不需要检查的话，可以把这一列改成按文字读。`,
+    `Most values of “${field}” repeat (${enCount(distinctCount, "distinct value", "distinct values")} in ${enCount(nonMissingCount, "row", "rows")}, ${formatPercent(uniqueRatio)} unique); they look like several records of the same things, so they are not listed one by one. If each row should have its own value, check the data; if not, set this column to be read as Text.`
   );
 }
 
@@ -2528,13 +2550,13 @@ function formatConfirmedPlaceholder(entry) {
   // v3.4.1: every cell of it is in a row left out of the analysis.
   if (!entry.count) {
     return L(
-      `「${entry.field}」${entry.fieldIgnored ? "（字段已忽略）" : ""}：${formatPlaceholderValue(entry)}已按空值处理，都在不计入分析的行里。`,
-      `“${entry.field}”${entry.fieldIgnored ? " (column ignored)" : ""}: ${formatPlaceholderValue(entry)} treated as blank; every cell of it is in a row excluded from analysis.`
+      `「${entry.field}」${entry.fieldIgnored ? "（这一列不检查）" : ""}：${formatPlaceholderValue(entry)}已按空值处理，都在不计入分析的行里。`,
+      `“${entry.field}”${entry.fieldIgnored ? " (column not checked)" : ""}: ${formatPlaceholderValue(entry)} treated as blank; every cell of it is in a row excluded from analysis.`
     );
   }
   return L(
-    `「${entry.field}」${entry.fieldIgnored ? "（字段已忽略）" : ""}：${formatPlaceholderValue(entry)}已按空值处理（${formatInteger(entry.count)} 个）。`,
-    `“${entry.field}”${entry.fieldIgnored ? " (column ignored)" : ""}: ${formatPlaceholderValue(entry)} treated as blank (${enCount(entry.count, "cell", "cells")}).`
+    `「${entry.field}」${entry.fieldIgnored ? "（这一列不检查）" : ""}：${formatPlaceholderValue(entry)}已按空值处理（${formatInteger(entry.count)} 个）。`,
+    `“${entry.field}”${entry.fieldIgnored ? " (column not checked)" : ""}: ${formatPlaceholderValue(entry)} treated as blank (${enCount(entry.count, "cell", "cells")}).`
   );
 }
 
@@ -2566,8 +2588,8 @@ function formatPlaceholderCounts(key, before, after, confirmed) {
   if (reads(before.typeKey) || reads(after.typeKey)) parts.push(L(`认不出 ${formatInteger(before.failures)} → ${formatInteger(after.failures)}`, `not recognized ${formatInteger(before.failures)} → ${formatInteger(after.failures)}`));
   if (before.typeKey === "category" && after.typeKey === "category") {
     parts.push(confirmed
-      ? L(`分类里不再有「${key}」这一类`, `the value counts no longer have “${key}”`)
-      : L(`分类里重新有「${key}」这一类`, `the value counts have “${key}” again`));
+      ? L(`文字统计里不再有「${key}」这一类`, `the value counts no longer have “${key}”`)
+      : L(`文字统计里重新有「${key}」这一类`, `the value counts have “${key}” again`));
   }
   if (confirmed && before.listed && !after.listed) parts.push(L(`编号重复里不再列出「${key}」`, `duplicate IDs no longer list “${key}”`));
   if (!confirmed && !before.listed && after.listed) parts.push(L(`编号重复里重新列出「${key}」`, `duplicate IDs list “${key}” again`));
@@ -2599,8 +2621,8 @@ function formatPlaceholderConfirmMessage({ field, key, count, before, after, row
   const rowCountText = formatPlaceholderRowCount(rowCount, rowsLeftOut);
   const typeText = typeChanged ? formatPlaceholderTypeChange(field, before.typeKey, after.typeKey) : "";
   return L(
-    `已把「${field}」的 ${cells} 个「${key}」按空值处理：${counts}。只是把这 ${cells} 格当作空，${count === 1 ? "这一行" : "这些行"}没有删，其他字段照常参与分析，所以${rowCountText}。${typeChanged ? `${typeText}。` : after.typeKey === "numeric" ? `平均值等统计不变，因为「${key}」本来就没有算进去。` : after.typeKey === "date" ? `按日期的趋势不变，因为「${key}」本来就没有算进去。` : ""}`,
-    `Treated ${cells} “${key}” in “${field}” as blank: ${counts}. ${count === 1 ? "Only this 1 cell is" : `Only these ${cells} cells are`} treated as blank; ${count === 1 ? "its row is" : "their rows are"} not deleted and the other columns still count, so ${rowCountText}.${typeChanged ? ` ${typeText}.` : after.typeKey === "numeric" ? ` Averages and other stats do not change, because “${key}” was never counted in them.` : after.typeKey === "date" ? ` Trends by date do not change, because “${key}” was never counted in them.` : ""}`
+    `已把「${field}」的 ${cells} 个「${key}」按空值处理：${counts}。只是把这 ${cells} 格当作空，${count === 1 ? "这一行" : "这些行"}没有删，其他字段照常参与分析，所以${rowCountText}。${typeChanged ? `${typeText}。` : after.typeKey === "numeric" ? `平均值等统计不变，因为「${key}」本来就没有算进去。` : after.typeKey === "date" ? `日期的统计不变，因为「${key}」本来就没有算进去。` : ""}`,
+    `Treated ${cells} “${key}” in “${field}” as blank: ${counts}. ${count === 1 ? "Only this 1 cell is" : `Only these ${cells} cells are`} treated as blank; ${count === 1 ? "its row is" : "their rows are"} not deleted and the other columns still count, so ${rowCountText}.${typeChanged ? ` ${typeText}.` : after.typeKey === "numeric" ? ` Averages and other stats do not change, because “${key}” was never counted in them.` : after.typeKey === "date" ? ` Date stats do not change, because “${key}” was never counted in them.` : ""}`
   );
 }
 
@@ -2615,8 +2637,8 @@ function formatPlaceholderUndoOnlyExcluded(field, key) {
 function formatPlaceholderUndoMessage({ field, key, count, before, after, rowCount, rowsLeftOut = false, ignored }) {
   if (ignored) {
     return L(
-      `已撤销「${field}」的「${key}」。「${field}」已忽略，撤销只影响以后改回其他类型时的结果。`,
-      `Undone “${key}” in “${field}”. “${field}” is ignored, so this only matters if its type is changed back later.`
+      `已撤销「${field}」的「${key}」。「${field}」这一列不检查，撤销只影响以后改回其他类型时的结果。`,
+      `Undone “${key}” in “${field}”. “${field}” is not checked, so this only matters if its type is changed back later.`
     );
   }
   const typeChanged = before.typeKey !== after.typeKey;
@@ -2651,8 +2673,8 @@ const CONSTANT_FIELD_NOTE = Lp(
   "All non-blank values in these columns are the same. That is not always an error: it may be a fixed column added on export, or values left out or filled in wrongly."
 );
 const LOOK_ALIKE_NOTE = Lp(
-  "首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，分类统计、筛选和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，分类统计和筛选里会多出一个看不见的值。",
-  "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts, filters and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts and filters show an extra value you cannot see."
+  "首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，统计和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，统计里会多出一个看不见的值。",
+  "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts show an extra value you cannot see."
 );
 // Names of the date styles, as a user would recognise them in Excel.
 const DATE_STYLE_NAMES = Object.freeze({

@@ -1,4 +1,4 @@
-// 应用状态与界面：state 和 dom 映射、导入 / 筛选 / 字段配置三条刷新路径，以及体检结果、数据区（整份文件，分页）、字段、质量（含问题行查看区）、统计、图表（含图表下的分类 / 趋势结论）和自定义分析的渲染。
+// 应用状态与界面：state 和 dom 映射、导入 / 不计入分析 / 改类型的刷新路径，以及体检结果、数据区（整份文件，分页）、按什么读、质量（含问题行查看区）、统计和图表（含图表下的分类 / 趋势结论）的渲染。
 
 const state = {
   rows: [],
@@ -12,9 +12,6 @@ const state = {
   // kept until the next import; repeatedRowSource is the state.rows it was made from.
   repeatedRowIndexes: null,
   repeatedRowSource: null,
-  // Suspected totals a rebuild brought back into the analysis in this import (indexes), so the
-  // next rebuild that flags one again can say so once.
-  restoredTotalRows: new Set(),
   // What the last setRowExclusion() did, for its message: { kind, on, rows, changed, before,
   // after }, or null.
   lastExclusion: null,
@@ -51,6 +48,16 @@ const state = {
   // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
   dataCell: null,
   dataCellEdit: null,
+  // v4.2.0 ⑤: the cell selected before the focus left the cells; the cell the column menu was opened from.
+  dataCellLast: null,
+  dataColumnMenuCell: null,
+  // 怎么操作: null as the window is wide, or what the user chose (until another file); on a phone the open
+  // sheet { inerted }.
+  dataHowTo: null,
+  dataHowToSheet: null,
+  // v4.2.0 ⑥: 只看有问题的行: the rows listed, { rows (indexes into state.rows, in order), positions (index →
+  // its place among them) }, or null: every row.
+  dataView: null,
   dataEditNotice: null,
   dataJumpStepTaken: false,
   // v4.1.0 ③: the open 一起改 panel, or null (see openDataBatch()).
@@ -64,8 +71,6 @@ const state = {
   // ⑥: the column (position in state.fields) whose menu is open, or null; taken as the row's.
   dataColumnMenu: null,
   dataColumnMenuTaken: false,
-  filteredRows: null,
-  filterSourceRows: null,
   fields: [],
   profiles: [],
   numericStats: [],
@@ -76,10 +81,10 @@ const state = {
   // of each group, the kept one too); only imports replace it.
   duplicateRowGroups: [],
   // v3.4.0: buildCheckupSummary(), made on commit, rebuild (field configuration, placeholder
-  // confirmations) and after rows are left out or brought back; filters do not change it.
+  // confirmations) and after rows are left out or brought back.
   checkupSummary: null,
   // v3.4.0 commit 4: buildCheckupCardData() of checkupSummary, made with it (figures, rows and values;
-  // the words are written when drawn, so filters and language switches read no row).
+  // the words are written when drawn, so a language switch reads no row).
   checkupCards: null,
   // v3.4.0 commit 5: buildCheckupOtherData() (其他发现) and buildCheckupCheckedData() (查过的项目), made
   // with the checkup counts; figures only.
@@ -90,7 +95,7 @@ const state = {
   checkupHandled: null,
   checkupToast: null,
   // buildIdDuplicateSummary() of the original rows; imports and field
-  // configuration rebuild it, filters do not.
+  // configuration rebuild it.
   idDuplicates: [],
   // v3.4.0: field -> every row of its duplicate values, ascending (buildIdDuplicateSummary()'s
   // sixth argument), replaced with state.idDuplicates; the checkup's 编号重复 reads it.
@@ -100,25 +105,22 @@ const state = {
   idDuplicateKeep: new Map(),
   qualityLayer: null,
   qualityLayerCache: null,
-  // v3.4.1 (A3): profile -> the sorted numbers of the whole-file statistics (buildNumericStats()'s
-  // keepSorted); every commit and rebuild replaces it.
-  qualitySortedNumbers: new WeakMap(),
   // v3.4.1: profile -> { confirmedKeys, results } of previewPlaceholderConfirmation(); every
   // commit replaces it, a rebuilt profile is a new object and starts empty.
   placeholderPreviews: new WeakMap(),
   // Field -> placeholder keys confirmed as missing. Every commit replaces it with
-  // an empty object; filters never change it.
+  // an empty object.
   placeholderConfirmations: Object.create(null),
   // buildPlaceholderSummary() of the original rows; imports and field
-  // configuration rebuild it, filters do not.
+  // configuration rebuild it.
   placeholders: [],
   // buildNumericLookingSummary() of the profiles; imports, field configuration
-  // and placeholder confirmations rebuild it, filters do not.
+  // and placeholder confirmations rebuild it.
   numericLooking: [],
   // findTotalLabelRows() of the original rows; only imports replace it.
   totalLabelRows: [],
   // buildSuspectedTotalSummary() of the original rows; imports, field configuration and
-  // placeholder confirmations rebuild it, filters do not.
+  // placeholder confirmations rebuild it.
   suspectedTotals: [],
   // v3.3.0: the labelled rows the totals check ended with (checkSuspectedTotals()), without
   // the label groups that mostly do not add up; written with suspectedTotals, for "另有 N 行".
@@ -135,7 +137,7 @@ const state = {
   // only by commitTabularData() from an Excel import.
   sourceDateCells: new WeakMap(),
   // buildDateStyleSummary(), buildConstantFieldSummary() and buildLookAlikeSummary(); imports,
-  // field configuration and placeholder confirmations rebuild them, filters do not.
+  // field configuration and placeholder confirmations rebuild them.
   dateStyles: [],
   constantFields: [],
   lookAlikes: [],
@@ -154,7 +156,7 @@ const state = {
   // set only by commitTabularData(); read it through getSourceRowNumber().
   sourceRowNumbers: new WeakMap(),
   // v3.5.0: the 数据 module's page (1-based); renderDataArea() clamps it. An import goes back to
-  // page 1; filters, field configuration and rows left out keep it (the rows stay the same).
+  // page 1; field configuration and rows left out keep it (the rows stay the same).
   dataPage: 1,
   // File row → index into the rows of the 数据 module, made when 跳到第 N 行 is first used (not on
   // import) and forgotten with the import.
@@ -170,7 +172,7 @@ const state = {
   problemCategories: [],
   // The open problem-row viewer, or null: { category: { kind, field, key }, page,
   // list } with list from listProblemRows(), kept while it is open. Imports close it;
-  // field configuration and placeholder confirmations list it again; filters never.
+  // field configuration and placeholder confirmations list it again.
   problemView: null,
   // The 查看 button that opened the viewer, for the focus when it closes.
   problemViewOpener: null,
@@ -179,39 +181,35 @@ const state = {
   // (problemViewKeepEmpty, that category; the view then has emptyKind).
   problemViewKeepPage: false,
   problemViewKeepEmpty: null,
-  fieldTypeDrafts: Object.create(null),
+  // v4.2.0 ②: the open menu of the five types: null, or { field, place, sheet, inerted }; the last change of a
+  // type, for its sentence: null, { kind: "changed", place, field, typeKey, from, restored, again }, { kind:
+  // "restored", place, count, restored, again } or { kind: "running", place, field, typeKey } (codes only,
+  // contract 26); the change a large table waits a frame for: null or { rows }.
+  fieldTypeMenu: null,
+  exportPanel: null,
+  fieldTypeNotice: null,
+  fieldTypeRun: null,
   pendingExcel: null,
   // v3.2.1: { bytes, fileName, sheetNames } of the Excel file with more than one worksheet under
   // analysis, for 换一个工作表; null for a CSV, a single-sheet file and after every reset.
   keptExcel: null,
   activeFileReader: null,
   activeImportId: 0,
-  charts: {},
-  // v3.5.1: true while the three charts of the charts module wait to be drawn (refreshCharts()).
-  chartsStale: false,
+  // v4.2.0 ③: the statistics page. stale: its cards wait until the page shows; view: the kind of column shown
+  // ("all" or a type), how many cards, the text columns opened to ten; reads: what each drawn card counted, kept
+  // until the next refresh.
+  statisticsStale: false,
+  statisticsView: { type: "all", shown: 30, opened: new Set() },
+  statisticsReads: new Map(),
   sourceFileName: "",
   sourceSheetName: "",
   sourceType: "",
   analysisCompletedAt: null,
-  chartInsights: { category: "", trend: "" },
-  // v3.2.0: the figures behind chartInsights.trend (computeTrendInsight()), or null.
-  trendInsightData: null,
-  customAnalysis: null,
   // v3.0.0: the import's message { message, tone, hasNote, summary }, set by every commit and
   // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
   importStatus: null,
   // v3.0.0: the module shown when 换一个文件 left the workspace, for returnToAnalysis().
-  returnModule: null,
-  // v3.0.0 F2: the field table's search and type filter (more than 20 fields). Applying the
-  // field configuration keeps them; imports and resets clear them. Nothing is stored.
-  schemaFilter: { query: "", kind: "all" },
-  filters: {
-    category: null,
-    numeric: null,
-    date: null
-  },
-  categoryFilterOptions: [],
-  categoryFilterDraftValues: new Set()
+  returnModule: null
 };
 
 const dom = {
@@ -241,7 +239,10 @@ const dom = {
   sidebarFieldsToggle: document.getElementById("sidebarFieldsToggle"),
   sidebarFieldCount: document.getElementById("sidebarFieldCount"),
   sidebarFieldList: document.getElementById("sidebarFieldList"),
-  sidebarFilterSummary: document.getElementById("sidebarFilterSummary"),
+  sidebarTypeNotice: document.getElementById("sidebarTypeNotice"),
+  sidebarTypesRow: document.getElementById("sidebarTypesRow"),
+  sidebarTypesValue: document.getElementById("sidebarTypesValue"),
+  sidebarTypesRestore: document.getElementById("sidebarTypesRestore"),
   sidebarHeaderRow: document.getElementById("sidebarHeaderRow"),
   sidebarHeaderValue: document.getElementById("sidebarHeaderValue"),
   sidebarPlaceholderRow: document.getElementById("sidebarPlaceholderRow"),
@@ -256,18 +257,14 @@ const dom = {
   leaveDialogCancel: document.getElementById("leaveDialogCancel"),
   globalFilterStatus: document.getElementById("globalFilterStatus"),
   globalFilterSummary: document.getElementById("globalFilterSummary"),
-  globalClearFilters: document.getElementById("globalClearFilters"),
-  overviewCards: document.getElementById("overviewCards"),
   checkupPanel: document.getElementById("checkupPanel"),
   checkupTotal: document.getElementById("checkupTotal"),
-  checkupExportReport: document.getElementById("checkupExportReport"),
   checkupBar: document.getElementById("checkupBar"),
   checkupLegend: document.getElementById("checkupLegend"),
   checkupNeeds: document.getElementById("checkupNeeds"),
   checkupOverlap: document.getElementById("checkupOverlap"),
   checkupCards: document.getElementById("checkupCards"),
   checkupOpenStats: document.getElementById("checkupOpenStats"),
-  checkupOpenCharts: document.getElementById("checkupOpenCharts"),
   checkupChecked: document.getElementById("checkupChecked"),
   checkupCheckedList: document.getElementById("checkupCheckedList"),
   checkupOthers: document.getElementById("checkupOthers"),
@@ -278,9 +275,23 @@ const dom = {
   checkupToastUndo: document.getElementById("checkupToastUndo"),
   checkupHandledSection: document.getElementById("checkupHandledSection"),
   checkupHandled: document.getElementById("checkupHandled"),
-  categoryChartInsight: document.getElementById("categoryChartInsight"),
-  dateChartInsight: document.getElementById("dateChartInsight"),
-  dataAreaNote: document.getElementById("dataAreaNote"),
+  // v4.2.0 ⑤: what is over the table, its one-off sentences, the table with 怎么操作 beside it, the pager.
+  dataBars: document.getElementById("dataBars"),
+  dataMessages: document.getElementById("dataMessages"),
+  dataTableArea: document.getElementById("dataTableArea"),
+  dataPager: document.getElementById("dataPager"),
+  dataOnlyProblems: document.getElementById("dataOnlyProblems"),
+  dataOnlyProblemsCount: document.getElementById("dataOnlyProblemsCount"),
+  dataViewLegend: document.getElementById("dataViewLegend"),
+  dataViewKinds: document.getElementById("dataViewKinds"),
+  dataViewFixed: document.getElementById("dataViewFixed"),
+  dataViewCollapse: document.getElementById("dataViewCollapse"),
+  dataViewMessage: document.getElementById("dataViewMessage"),
+  dataHowTo: document.getElementById("dataHowTo"),
+  dataHowToOpen: document.getElementById("dataHowToOpen"),
+  dataHowToClose: document.getElementById("dataHowToClose"),
+  dataHowToItems: document.getElementById("dataHowToItems"),
+  dataHowToBackdrop: document.getElementById("dataHowToBackdrop"),
   dataGoToBefore: document.getElementById("dataGoToBefore"),
   dataGoToRow: document.getElementById("dataGoToRow"),
   dataGoToAfter: document.getElementById("dataGoToAfter"),
@@ -294,7 +305,6 @@ const dom = {
   dataChangeList: document.getElementById("dataChangeList"),
   dataChangeItems: document.getElementById("dataChangeItems"),
   // ⑧: 导出整理好的表 on the bar, 导出改动清单 under the list.
-  dataExportCleaned: document.getElementById("dataExportCleaned"),
   dataChangeExport: document.getElementById("dataChangeExport"),
   // ⑤: a row's menu, its item and its note.
   dataRowMenu: document.getElementById("dataRowMenu"),
@@ -305,6 +315,8 @@ const dom = {
   // ⑥: a column name's menu, its item and its note; the bar's 去掉这一列.
   dataColumnMenu: document.getElementById("dataColumnMenu"),
   // v4.1.0 ⑥: its tools, and the line before 去掉这一列.
+  dataColumnMenuType: document.getElementById("dataColumnMenuType"),
+  dataColumnMenuTypeLine: document.getElementById("dataColumnMenuTypeLine"),
   dataColumnMenuReplace: document.getElementById("dataColumnMenuReplace"),
   dataColumnMenuStandardize: document.getElementById("dataColumnMenuStandardize"),
   dataColumnMenuFill: document.getElementById("dataColumnMenuFill"),
@@ -367,36 +379,11 @@ const dom = {
   dataPrevPage: document.getElementById("dataPrevPage"),
   dataNextPage: document.getElementById("dataNextPage"),
   dataLastPage: document.getElementById("dataLastPage"),
-  schemaTable: document.getElementById("schemaTable"),
-  schemaFilter: document.getElementById("schemaFilter"),
-  schemaSearch: document.getElementById("schemaSearch"),
-  schemaKinds: document.getElementById("schemaKinds"),
-  schemaFilterEmpty: document.getElementById("schemaFilterEmpty"),
-  fieldConfigMessage: document.getElementById("fieldConfigMessage"),
-  fieldConfigToolbar: document.getElementById("fieldConfigToolbar"),
-  applyFieldConfig: document.getElementById("applyFieldConfig"),
-  restoreAutoFieldTypes: document.getElementById("restoreAutoFieldTypes"),
-  categoryFilterField: document.getElementById("categoryFilterField"),
-  categoryFilterControls: document.getElementById("categoryFilterControls"),
-  categoryFilterSearch: document.getElementById("categoryFilterSearch"),
-  categoryFilterValues: document.getElementById("categoryFilterValues"),
-  categoryFilterEmpty: document.getElementById("categoryFilterEmpty"),
-  categoryFilterSelectionCount: document.getElementById("categoryFilterSelectionCount"),
-  selectAllCategoryValues: document.getElementById("selectAllCategoryValues"),
-  clearCategoryValues: document.getElementById("clearCategoryValues"),
-  numericFilterField: document.getElementById("numericFilterField"),
-  numericFilterMin: document.getElementById("numericFilterMin"),
-  numericFilterMax: document.getElementById("numericFilterMax"),
-  numericFilterRange: document.getElementById("numericFilterRange"),
-  dateFilterField: document.getElementById("dateFilterField"),
-  dateFilterStart: document.getElementById("dateFilterStart"),
-  dateFilterEnd: document.getElementById("dateFilterEnd"),
-  dateFilterRange: document.getElementById("dateFilterRange"),
-  filterOriginalCount: document.getElementById("filterOriginalCount"),
-  filterCurrentCount: document.getElementById("filterCurrentCount"),
-  filterExcludedCount: document.getElementById("filterExcludedCount"),
-  filterNotCountedItem: document.getElementById("filterNotCountedItem"),
-  filterNotCountedCount: document.getElementById("filterNotCountedCount"),
+  fieldTypeMenu: document.getElementById("fieldTypeMenu"),
+  fieldTypeBackdrop: document.getElementById("fieldTypeBackdrop"),
+  fieldTypeTitle: document.getElementById("fieldTypeTitle"),
+  fieldTypeClose: document.getElementById("fieldTypeClose"),
+  fieldTypeItems: document.getElementById("fieldTypeItems"),
   qualityScopeNote: document.getElementById("qualityScopeNote"),
   qualityAside: document.getElementById("qualityAside"),
   qualityAsideExcluded: document.getElementById("qualityAsideExcluded"),
@@ -409,12 +396,15 @@ const dom = {
   suspectedTotalExcludedNote: document.getElementById("suspectedTotalExcludedNote"),
   suspectedTotalMessage: document.getElementById("suspectedTotalMessage"),
   suspectedTotalTitle: document.getElementById("suspectedTotalTitle"),
+  statisticsSection: document.getElementById("statisticsSection"),
+  statisticsScope: document.getElementById("statisticsScope"),
   statisticsContainsNote: document.getElementById("statisticsContainsNote"),
-  chartsContainsNote: document.getElementById("chartsContainsNote"),
-  customContainsNote: document.getElementById("customContainsNote"),
-  filterMessage: document.getElementById("filterMessage"),
-  applyFilters: document.getElementById("applyFilters"),
-  clearAllFilters: document.getElementById("clearAllFilters"),
+  statisticsTypeNotice: document.getElementById("statisticsTypeNotice"),
+  statisticsTypes: document.getElementById("statisticsTypes"),
+  statisticsCards: document.getElementById("statisticsCards"),
+  statisticsMore: document.getElementById("statisticsMore"),
+  sidebarSearch: document.getElementById("sidebarSearch"),
+  sidebarSearchEmpty: document.getElementById("sidebarSearchEmpty"),
   qualitySection: document.getElementById("qualitySection"),
   qualitySummary: document.getElementById("qualitySummary"),
   parseWarningSummary: document.getElementById("parseWarningSummary"),
@@ -426,7 +416,6 @@ const dom = {
   problemRowsExportStatus: document.getElementById("problemRowsExportStatus"),
   problemRowsCategory: document.getElementById("problemRowsCategory"),
   problemRowsSummary: document.getElementById("problemRowsSummary"),
-  problemRowsDraftNote: document.getElementById("problemRowsDraftNote"),
   problemRowsExclusion: document.getElementById("problemRowsExclusion"),
   problemRowsExclusionText: document.getElementById("problemRowsExclusionText"),
   problemRowsExclusionAction: document.getElementById("problemRowsExclusionAction"),
@@ -456,61 +445,25 @@ const dom = {
   placeholderDetails: document.getElementById("placeholderDetails"),
   placeholderMessage: document.getElementById("placeholderMessage"),
   idDuplicateDetails: document.getElementById("idDuplicateDetails"),
-  numericStatsTable: document.getElementById("numericStatsTable"),
-  categoryStats: document.getElementById("categoryStats"),
-  numericChartField: document.getElementById("numericChartField"),
-  categoryChartField: document.getElementById("categoryChartField"),
-  dateChartField: document.getElementById("dateChartField"),
-  dateChartMetric: document.getElementById("dateChartMetric"),
-  dateChartAggregate: document.getElementById("dateChartAggregate"),
-  numericChartTitle: document.getElementById("numericChartTitle"),
-  categoryChartTitle: document.getElementById("categoryChartTitle"),
-  dateChartTitle: document.getElementById("dateChartTitle"),
-  v2MetricField: document.getElementById("v2MetricField"),
-  v2GroupField: document.getElementById("v2GroupField"),
-  v2AggregateMethod: document.getElementById("v2AggregateMethod"),
-  v2DateField: document.getElementById("v2DateField"),
-  v2AnalyzeButton: document.getElementById("v2AnalyzeButton"),
-  v2FieldPrompt: document.getElementById("v2FieldPrompt"),
-  v2AnalysisResults: document.getElementById("v2AnalysisResults"),
-  v2SummaryCards: document.getElementById("v2SummaryCards"),
-  v2ResultSummary: document.getElementById("v2ResultSummary"),
-  v2PrimaryTable: document.getElementById("v2PrimaryTable"),
-  v2PrimaryTableTitle: document.getElementById("v2PrimaryTableTitle"),
-  v2TopGroupTitle: document.getElementById("v2TopGroupTitle"),
-  v2TrendTitle: document.getElementById("v2TrendTitle"),
-  v2SumTable: document.getElementById("v2SumTable"),
-  v2AvgTable: document.getElementById("v2AvgTable"),
-  v2TrendCard: document.getElementById("v2TrendCard"),
-  dataExportFilteredCount: document.getElementById("dataExportFilteredCount"),
-  dataExportFilteredBefore: document.getElementById("dataExportFilteredBefore"),
-  dataExportFilteredAfter: document.getElementById("dataExportFilteredAfter"),
-  dataExportExcludedNote: document.getElementById("dataExportExcludedNote"),
-  exportFilteredCsv: document.getElementById("exportFilteredCsv"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
-  cleanedExportTitle: document.getElementById("cleanedExportTitle"),
   cleanedExportCount: document.getElementById("cleanedExportCount"),
-  cleanedExportAfter: document.getElementById("cleanedExportAfter"),
-  cleanedExportNote: document.getElementById("cleanedExportNote"),
+  cleanedExportTotals: document.getElementById("cleanedExportTotals"),
+  cleanedExportDataOnly: document.getElementById("cleanedExportDataOnly"),
   exportFormatCsv: document.getElementById("exportFormatCsv"),
   exportFormatXlsx: document.getElementById("exportFormatXlsx"),
-  cleanedExportFormatNote: document.getElementById("cleanedExportFormatNote"),
   cleanedExportFile: document.getElementById("cleanedExportFile"),
   exportCleaned: document.getElementById("exportCleaned"),
   changesExportCount: document.getElementById("changesExportCount"),
-  changesExportAfter: document.getElementById("changesExportAfter"),
+  changesExportNote: document.getElementById("changesExportNote"),
   changesExportFile: document.getElementById("changesExportFile"),
   exportEditChanges: document.getElementById("exportEditChanges"),
   reportExportFile: document.getElementById("reportExportFile"),
-  exportFiles: document.getElementById("exportFiles"),
-  exportConfirm: document.getElementById("exportConfirm"),
-  exportConfirmFile: document.getElementById("exportConfirmFile"),
-  exportConfirmNote: document.getElementById("exportConfirmNote"),
-  exportConfirmWarning: document.getElementById("exportConfirmWarning"),
-  exportConfirmCancel: document.getElementById("exportConfirmCancel"),
-  exportConfirmDownload: document.getElementById("exportConfirmDownload"),
-  filterExportStatus: document.getElementById("filterExportStatus"),
-  dataExportStatus: document.getElementById("dataExportStatus"),
+  exportOpen: document.getElementById("exportOpen"),
+  exportBackdrop: document.getElementById("exportBackdrop"),
+  exportPanel: document.getElementById("exportPanel"),
+  exportPanelClose: document.getElementById("exportPanelClose"),
+  cleanedExportStatus: document.getElementById("cleanedExportStatus"),
+  changesExportStatus: document.getElementById("changesExportStatus"),
   exportHtmlReport: document.getElementById("exportHtmlReport"),
   reportExportStatus: document.getElementById("reportExportStatus"),
   // v3.2.0: the language switch, in the top bar of the upload page and at the sidebar's foot.
@@ -527,20 +480,6 @@ const dom = {
   uploadSheetPanel: document.getElementById("uploadSheetPanel"),
   uploadSheetList: document.getElementById("uploadSheetList"),
   uploadSheetMessage: document.getElementById("uploadSheetMessage")
-};
-
-// A category field with more distinct values than this is too scattered for
-// the automatic category conclusion.
-const INSIGHT_CATEGORY_MAX_DISTINCT = 20;
-
-const CHART_THEME = {
-  primary: "#0068e0",
-  primaryFill: "rgba(0, 104, 224, 0.12)",
-  secondary: "#4792e9",
-  secondaryFill: "rgba(71, 146, 233, 0.14)",
-  warning: "#b54708",
-  text: "#636366",
-  grid: "rgba(28, 28, 30, 0.08)"
 };
 
 function setImportBusy(isBusy) {
@@ -631,7 +570,7 @@ function exportBeforeLeaving() {
     dom.leaveDialogMessage.textContent = Lpick(LEAVE_EXPORT_FAILED);
     return;
   }
-  dom.leaveDialogMessage.textContent = Lpick(LEAVE_EXPORT_STARTED);
+  dom.leaveDialogMessage.textContent = Lpick(EXPORT_STARTED);
   [dom.leaveDialogExport, dom.leaveDialogContinue, dom.leaveDialogCancel].forEach((button) => { button.disabled = true; });
   const open = leaveDialog;
   setTimeout(() => {
@@ -762,8 +701,7 @@ function applyStaticLanguage() {
         : chinese.text.replace(chinese.text.trim(), () => english);
     }
     readI18nAttributePairs(element).forEach(([name, attributeKey]) => {
-      // Only an attribute that still holds the page's own text (a chart's aria-label is the
-      // script's once it is drawn).
+      // Only an attribute that still holds the page's own text (a script may have written its own).
       const current = element.getAttribute(name);
       if (current !== chinese.attributes[name] && current !== I18N_EN[attributeKey]) return;
       const english = currentLanguage === "en" ? I18N_EN[attributeKey] : undefined;
@@ -789,10 +727,9 @@ function setInterfaceLanguage(language) {
 }
 
 // v3.2.0 commit 11: everything the scripts wrote, written again in the current language from the
-// state, nothing computed again (契约 5 of the plan): the filters, the rows left out, the module,
-// the selects of the charts and the custom analysis, its result, the problem-row viewer's category
-// and page, the preview page and unapplied column drafts all stay. Order
-// as the refresh paths. Charts are destroyed and drawn again (契约 11).
+// state, nothing computed again (契约 5 of the plan): the rows left out, the module, the statistics
+// page's choices, the problem-row viewer's category and page, the preview page and unapplied column drafts all stay. Order
+// as the refresh paths.
 function rerenderForLanguage() {
   // The messages on screen now: a render below may clear one (opening the problem rows again
   // clears its export status), so they are all written back at the end.
@@ -801,17 +738,15 @@ function rerenderForLanguage() {
   rewriteStatusMessage();
   rewriteLanguageTexts();
   if (!state.rows.length || !state.analysisCompletedAt) return;
-  const chosen = saveChartSelections();
   const problemPage = state.problemView ? state.problemView.page : null;
 
-  renderOverview();
-  renderFilterCounts();
+  renderCheckup();
+  renderAnalysisScope();
   // v4.1.0 ③: an open 一起改 panel in the new language (its ticks and boxes kept in state).
   renderDataBatch();
+  renderDataHowTo();
   renderDataArea();
-  renderSchema();
   renderSidebar();
-  rerenderFilterPanelForLanguage();
   renderQuality();
   // v3.5.0: the bar's words only (its categories were listed again just now); no place is taken again.
   if (state.dataJump) state.dataJump.notes = null;
@@ -822,38 +757,13 @@ function rerenderForLanguage() {
     state.problemView.page = problemPage;
     renderProblemView();
   }
-  renderNumericStats();
-  renderCategoryStats();
-  populateControls({ keepChartSelections: true, rowsWithData: getIncludedRows() });
-  restoreChartSelections(chosen);
-  refreshCharts();
-  renderCategoryInsight();
-  state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
-  setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
-  if (state.customAnalysis && !dom.v2AnalysisResults.classList.contains("hidden")) drawV2Analysis();
+  redrawStatistics();
   updateExportButtons();
   // The messages the render functions above cleared or wrote over, back in the new language.
   messages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
 }
 
-// The filter panel's own texts: the first options of the three selects, the values' labels (the
-// empty one is “（空值）” / “(Blank)”) and their list; the drafts and the chosen fields stay.
-function rerenderFilterPanelForLanguage() {
-  // The first option is written again in the select's HTML (setSelectOptions() wrote it first),
-  // and the chosen field is put back (a new innerHTML resets it).
-  [[dom.categoryFilterField, FILTER_NONE_LABELS.category], [dom.numericFilterField, FILTER_NONE_LABELS.numeric], [dom.dateFilterField, FILTER_NONE_LABELS.date]].forEach(([select, label]) => {
-    const value = select.value;
-    select.innerHTML = String(select.innerHTML).replace(/^<option value="">[^<]*<\/option>/, () => `<option value="">${escapeHtml(Lpick(label))}</option>`);
-    select.value = value;
-  });
-  state.categoryFilterOptions.forEach((option) => {
-    if (!option.value) option.label = Lpick(BLANK_GROUP_LABEL);
-  });
-  renderCategoryFilterValues();
-}
-
-// v3.2.0 commit 11: texts of fixed elements written from the state or a past action (the filter
-// ranges, the category filter's hint), kept as functions so a switch writes them again.
+// v3.2.0 commit 11: texts of fixed elements written from the state or a past action, kept as functions so a switch writes them again.
 const languageTexts = new Map();
 
 function writeLanguageText(element, text) {
@@ -866,8 +776,8 @@ function rewriteLanguageTexts() {
   languageTexts.forEach((build, element) => { element.textContent = build(); });
 }
 
-// v3.2.0 commit 9 (the review's 甲): when the eight module links do not fit beside the brand and
-// 换一个文件, the navigation takes a row of its own (body.nav-wrap, style.css) instead of hiding
+// v3.2.0 commit 9 (the review's 甲): when the module links do not fit beside the brand and
+// 导出, the navigation takes a row of its own (body.nav-wrap, style.css) instead of hiding
 // its last items. Measured on the real widths, so no breakpoint depends on the words: take the
 // class off, measure, put it back only if the links overflow. script.js calls this on every size
 // change of the top bar (ResizeObserver) and of the window.
@@ -946,8 +856,9 @@ function showResultsWorkspace() {
   window.requestAnimationFrame(() => showModule("overviewSection", { hash: false }));
 }
 
-// The sidebar (v3.0.0): the file, its fields and the current state, for display only.
-const SIDEBAR_TYPE_MARKS = Object.freeze({ id: Lp("#", "#"), date: Lp("日", "D"), category: Lp("Aa", "Aa"), numeric: Lp("12", "12"), ignore: Lp("—", "—") });
+// The sidebar (v3.0.0): the file, its fields (v4.2.0 ②: the square before a name changes how the column is read)
+// and the current state.
+const SIDEBAR_TYPE_MARKS = Object.freeze({ id: Lp("#", "#"), date: Lp("日", "D"), category: Lp("Aa", "Aa"), numeric: Lp("12", "12"), ignore: Lp("–", "–") });
 
 // v3.4.0 commit 7 (H): field -> the checkup kinds with rows in it, in the cards' order: a kind's
 // fields are those of its cells; 整行重复 is drawn on the first field (board new-01); 疑似合计 and
@@ -972,7 +883,8 @@ function renderSidebar() {
   dom.sidebarFileSize.textContent = L(`${formatInteger(state.rows.length)} 行 × ${formatInteger(state.fields.length)} 列`, `${enCount(state.rows.length, "row", "rows")} × ${enCount(state.fields.length, "column", "columns")}`);
   dom.sidebarFieldCount.textContent = formatInteger(state.fields.length);
   const kindsByField = getCheckupKindsByField();
-  dom.sidebarFieldList.innerHTML = state.profiles.map((profile) => {
+  dom.sidebarSearch.classList.toggle("hidden", state.fields.length <= STATISTICS_MANY_COLUMNS);
+  dom.sidebarFieldList.innerHTML = state.profiles.map((profile, column) => {
     const unit = profile.typeKey === "numeric" ? getFieldNumberUnit(profile.field) : "";
     // One coloured dot per kind (H); its aria-label is the kind's name. A field without any has none.
     const kinds = kindsByField.get(profile.field) || [];
@@ -982,8 +894,15 @@ function renderSidebar() {
         return `<span class="sidebar-dot" data-kind="${kind}" role="img" title="${name}" aria-label="${name}"></span>`;
       }).join("")}</span>`
       : "";
-    return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(profile.field)}"><span class="sidebar-type">${SIDEBAR_TYPE_MARKS[profile.typeKey] ? Lpick(SIDEBAR_TYPE_MARKS[profile.typeKey]) : ""}</span><span class="sidebar-field-name">${escapeHtml(profile.field)}</span>${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
+    // A removed column is 已去掉: its square changes nothing.
+    const dropped = isFieldDropped(profile.field);
+    const mark = escapeHtml(Lpick(SIDEBAR_TYPE_MARKS[profile.typeKey]));
+    const square = dropped
+      ? `<span class="sidebar-type">${mark}</span>`
+      : `<button type="button" class="sidebar-type" data-type-column="${column}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(formatFieldTypeSquare(profile.field, profile.typeKey))}">${mark}</button>`;
+    return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(profile.field)}">${square}<button type="button" class="sidebar-field-name" data-name-column="${column}">${escapeHtml(profile.field)}</button>${dropped ? `<span class="sidebar-unit">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>` : ""}${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
   }).join("");
+  filterSidebarFields();
   const headerRowNumber = state.headerDetection?.headerRowNumber;
   const showsHeader = Boolean(headerRowNumber) && headerRowNumber !== 1;
   dom.sidebarHeaderRow.classList.toggle("hidden", !showsHeader);
@@ -991,8 +910,11 @@ function renderSidebar() {
   const confirmedCount = Object.values(state.placeholderConfirmations).reduce((sum, keys) => sum + keys.length, 0);
   dom.sidebarPlaceholderRow.classList.toggle("hidden", confirmedCount === 0);
   dom.sidebarPlaceholderValue.textContent = confirmedCount ? L(`${formatInteger(confirmedCount)} 处`, formatInteger(confirmedCount)) : "";
+  renderSidebarTypes();
+  renderFieldTypeNotice();
   renderSidebarTableChanges();
   renderSheetSwitches();
+  refreshFieldTypeMenu();
 }
 
 // ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar. v4.1.0 ⑨: drawn with that bar too, so the
@@ -1163,7 +1085,7 @@ function handleSidebarKeydown(event) {
     return;
   }
   if (event.key !== "Tab") return;
-  const focusable = Array.from(dom.appSidebar.querySelectorAll("button, a[href]")).filter((element) => element.offsetParent !== null);
+  const focusable = Array.from(dom.appSidebar.querySelectorAll("button, a[href], input")).filter((element) => element.offsetParent !== null);
   if (!focusable.length) return;
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
@@ -1180,10 +1102,40 @@ function toggleSidebarFields() {
   const expanded = dom.sidebarFieldsToggle.getAttribute("aria-expanded") !== "false";
   dom.sidebarFieldsToggle.setAttribute("aria-expanded", String(!expanded));
   dom.sidebarFieldList.classList.toggle("hidden", expanded);
+  dom.sidebarSearch.classList.toggle("hidden", expanded || state.fields.length <= STATISTICS_MANY_COLUMNS);
+  if (expanded) dom.sidebarSearchEmpty.classList.add("hidden");
+  else filterSidebarFields();
+}
+
+// v4.2.0 ③: 找一列, over the list when there are more than STATISTICS_MANY_COLUMNS columns: the columns whose
+// name has the words, whatever the case and the width of the letters.
+function filterSidebarFields() {
+  const normalize = (text) => String(text).normalize("NFKC").trim().toLowerCase();
+  const words = state.fields.length > STATISTICS_MANY_COLUMNS ? normalize(dom.sidebarSearch.value) : "";
+  const found = state.fields.map((field) => !words || normalize(field).includes(words));
+  Array.from(dom.sidebarFieldList.children || []).forEach((item, column) => item.classList.toggle("hidden", !found[column]));
+  const none = state.fields.length > 0 && !found.some(Boolean);
+  dom.sidebarSearchEmpty.textContent = none ? Lpick(STATISTICS_LABELS.noFields) : "";
+  dom.sidebarSearchEmpty.classList.toggle("hidden", !none);
+}
+
+// v4.2.0 ③: a column name in the sidebar goes to the column: to its card on the statistics page, elsewhere (or
+// without a card: removed or not checked) to the column in the table.
+function handleSidebarNameClick(event) {
+  const button = event.target.closest?.("button[data-name-column]");
+  if (!button) return false;
+  const field = state.fields[Number(button.dataset.nameColumn)];
+  if (!isSidebarWide()) closeSidebar({ returnFocus: false });
+  if (document.body.dataset.module === "statisticsSection" && listStatisticsProfiles().some((profile) => profile.field === field)) return showStatisticsCard(field);
+  if (document.body.dataset.module !== "dataSection") showModule("dataSection");
+  const head = getDataHeadCell(state.fields.indexOf(field));
+  head?.scrollIntoView?.({ block: "nearest", inline: "center", behavior: "instant" });
+  head?.focus?.({ preventScroll: true });
+  return true;
 }
 
 // The format-consistency summaries: on import, field configuration and placeholder
-// confirmations, never on a filter.
+// confirmations.
 function refreshFormatConsistency() {
   state.dateStyles = buildDateStyleSummary(state.rows, state.profiles, (row) => state.sourceDateCells.get(row), getSourceRowNumber, state.formatScans);
   state.constantFields = buildConstantFieldSummary(state.profiles);
@@ -1231,12 +1183,9 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.includedRows = rows;
   state.repeatedRowIndexes = null;
   state.repeatedRowSource = null;
-  state.restoredTotalRows = new Set();
   state.lastExclusion = null;
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
-  state.filteredRows = rows.slice();
-  state.filterSourceRows = state.rows;
   state.fields = fields;
   state.parseWarnings = parseWarnings;
   state.pendingExcel = null;
@@ -1244,18 +1193,13 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.sourceSheetName = sheetName;
   state.sourceType = sheetName ? "excel" : "csv";
   state.analysisCompletedAt = new Date();
-  state.chartInsights = { category: "", trend: "" };
-  state.trendInsightData = null;
-  state.customAnalysis = null;
-  state.filters = createEmptyFilterConfig();
-  state.categoryFilterOptions = [];
-  state.categoryFilterDraftValues = new Set();
+  state.statisticsView = createStatisticsView();
+  dom.sidebarSearch.value = "";
   state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
   state.problemView = null;
   state.problemViewOpener = null;
-  state.schemaFilter = { query: "", kind: "all" };
   // Source-file hints are replaced on every commit; only Excel imports pass them.
   state.numberFormatHints = Object.assign(Object.create(null), numberFormatHints);
   state.headerDetection = buildHeaderDetectionState(headerDetection);
@@ -1280,10 +1224,9 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.placeholderConfirmations = Object.create(null);
   state.placeholderPreviews = new WeakMap();
   state.manualFieldTypes = Object.create(null);
+  state.fieldTypeNotice = null;
+  state.fieldTypeRun = null;
   state.profiles = fields.map((field) => buildColumnProfile(field, rows, state.numberFormatHints[field]));
-  state.fieldTypeDrafts = Object.fromEntries(
-    state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])
-  );
   // v4.0.0: the rows as imported, for the editing layer (edits.js).
   initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
   refreshRowScans();
@@ -1299,12 +1242,11 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
   refreshFormatConsistency();
   state.totalMissing = sumCountedMissing(state.profiles);
-  // No filter yet: the analysis rows are the original rows, so one calculation serves both.
+  // Nothing is left out yet: the counted rows are the original rows, so one calculation serves both.
   // The two share one array; nothing may modify it in place.
-  state.qualitySortedNumbers = new WeakMap();
-  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
+  state.qualityNumericStats = buildNumericStats(state.rows);
   state.numericStats = state.qualityNumericStats;
-  state.categoryStats = buildCategoryStats(state.filteredRows);
+  state.categoryStats = buildCategoryStats(state.rows);
   refreshCheckupSummary();
 
   const sourceDisplayName = sheetName ? `${sourceName} · ${sheetName}` : sourceName;
@@ -1331,20 +1273,14 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   showImportStatus(state.importStatus);
   state.returnModule = null;
 
-  renderOverview();
+  renderCheckup();
   // v4.1.0 ⑥: the table is a new one; a panel open on the old one goes (its state went with it).
   renderDataBatch();
   renderDataArea();
-  renderSchema();
   renderSidebar();
-  initializeFilterControls();
+  renderAnalysisScope();
   renderQuality();
-  renderNumericStats();
-  renderCategoryStats();
-  populateControls();
-  refreshCharts();
-  renderChartInsights();
-  resetV2AnalysisState();
+  refreshStatistics();
   updateExportButtons();
   showResultsWorkspace();
 }
@@ -1369,38 +1305,8 @@ function getSourceRowNumber(row) {
   return state.sourceRowNumbers.get(row) ?? null;
 }
 
-function renderOverview() {
-  const analysisRows = getAnalysisRows();
-  const activeProfiles = getActiveProfiles();
-  const numericCount = getProfilesByType("numeric").length;
-  const categoryCount = getProfilesByType("category").length;
-  const activeKeys = activeProfiles.map((profile) => getConfirmedPlaceholderKeys(profile.field));
-  const activeMissing = analysisRows.reduce((total, row) => (
-    total + activeProfiles.filter((profile, index) => isMissingOrConfirmed(row[profile.field], activeKeys[index])).length
-  ), 0);
-  // v3.1.0: rows left out narrow the analysis too.
-  const narrowed = analysisRows.length !== state.rows.length;
-  const rowValue = narrowed
-    ? `${formatInteger(state.rows.length)} → ${formatInteger(analysisRows.length)}`
-    : state.rows.length;
-  const cards = [
-    [narrowed ? L("总记录 → 当前分析", "All rows → In analysis") : L("总记录数", "Total rows"), rowValue],
-    [L("字段数", "Columns"), state.fields.length],
-    [L("数值字段数", "Number columns"), numericCount],
-    [L("分类字段数", "Text columns"), categoryCount],
-    [L("空值概览", "Blanks"), activeMissing]
-  ];
-
-  // v3.0.0: one line of text, same labels and numbers as the old cards. v3.4.0: hidden under the
-  // checkup (index.html), still written; the next version removes it.
-  dom.overviewCards.innerHTML = `<p class="metric-line">${cards.map(([label, value]) => (
-    `<span class="metric-item"><span class="metric-label">${escapeHtml(label)}</span> <strong class="metric-value">${typeof value === "number" ? formatInteger(value) : escapeHtml(value)}</strong></span>`
-  )).join("")}</p>`;
-  renderCheckup();
-}
-
 // v3.4.0: the checkup's big number, its bar and the legend, drawn from state.checkupSummary (made on
-// commit, rebuild and rows left out; a filter only draws it again). The bar has one segment per kind
+// commit, rebuild and rows left out). The bar has one segment per kind
 // of the rows of that kind alone, one for the rows of two or more kinds, then the rows with no
 // problem; each at least 6 px wide (style.css), so widths follow the rows only roughly.
 function renderCheckup() {
@@ -1560,7 +1466,7 @@ function checkupKeysInRowOrder(cells, runs) {
 
 // What each card shows, made with the checkup counts (refreshCheckupSummary(): commit, rebuild,
 // rows left out or brought back, placeholders treated as blank or not) and kept in
-// state.checkupCards: only figures, file rows and cell values, no sentence, so a filter or a language
+// state.checkupCards: only figures, file rows and cell values, no sentence, so a language
 // switch only writes the words again (buildCheckupCards()). samples: [{ line, value, form }], form
 // "text" (as is), "visible" (formatVisibleText() when written) or "columns" (value is a count).
 // v3.5.0: places, one per sample: { index, field } (field null for a whole row) where the sample's row
@@ -1743,6 +1649,7 @@ function refreshCheckupSummary() {
   state.checkupOthers = state.checkupSummary ? buildCheckupOtherData() : null;
   state.checkupChecked = buildCheckupCheckedData(state.checkupSummary);
   state.checkupHandled = state.checkupSummary ? buildCheckupHandledData() : null;
+  refreshDataView();
 }
 
 // The cards in the current language, from state.checkupCards: words only, no row is read.
@@ -1820,7 +1727,7 @@ const CHECKUP_FINDING_LINE_LIMIT = 5;
 
 // 其他发现: what the quality page found on every row that the checkup does not count, in the order
 // of F1; only figures, file rows and values (the words are written when drawn). Made with the
-// checkup counts (refreshCheckupSummary()), so a filter or a language switch reads no row. It scans
+// checkup counts (refreshCheckupSummary()), so a language switch reads no row. It scans
 // no column: the ID rows come with state.idDuplicates and the outlier rows are kept per profile
 // (checkupOutlierRows()). v3.4.1: the findings count the rows in analysis (the quality layer), so the
 // rows left out are in none of them and no finding says they are left out (v3.4.0's half sentence, C3).
@@ -1903,8 +1810,7 @@ function buildCheckupOtherData() {
     });
   }
   // 写着合计但对不上 (R7): the labelled rows of the last check that are not suspected totals.
-  const checked = state.profiles.some((profile) => profile.typeKey === "numeric");
-  const unmatched = checked ? (state.suspectedTotalLabelIndexes || []).filter((index) => !totalSet.has(index)).sort((a, b) => a - b) : [];
+  const unmatched = listUnmatchedTotalRows();
   if (unmatched.length) {
     findings.push({ kind: "labelMismatch", count: unmatched.length, indexes: unmatched, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT) });
   }
@@ -1955,7 +1861,6 @@ function renderCheckupChecked(summary) {
   const data = summary && !summary.rowCount ? state.checkupChecked : null;
   dom.checkupChecked.classList.toggle("hidden", !data);
   dom.checkupOpenStats.classList.toggle("hidden", !data);
-  dom.checkupOpenCharts.classList.toggle("hidden", !data);
   dom.checkupCheckedList.innerHTML = data ? formatCheckupCheckedItems(data).map(([title, note]) => (
     `<li class="checkup-checked-item"><span class="checkup-check" aria-hidden="true"></span><b>${escapeHtml(title)}</b><span class="checkup-checked-note">${escapeHtml(note)}</span></li>`
   )).join("") : "";
@@ -1991,7 +1896,7 @@ function getExcludedRowsOf(kind) {
 
 // 已处理: the rows left out (per kind) and the cells treated as blank (every confirmed spelling: their
 // cells come from the kept placeholder scans, one field and key after another), or null when nothing
-// is. Made with the checkup counts, so a filter or a language switch reads no row.
+// is. Made with the checkup counts, so a language switch reads no row.
 function buildCheckupHandledData() {
   const data = { suspectedTotal: null, duplicateRows: null, placeholder: null };
   ["suspectedTotal", "duplicateRows"].forEach((kind) => {
@@ -2094,16 +1999,6 @@ function setCheckupConfirmations(target, count, on) {
     keysByField[field] = target[field] ? [...target[field]] : [];
   });
   return updatePlaceholderConfirmations(keysByField, message, { setMessage, focus: false });
-}
-
-// 导出体检报告: refused while drafts wait, with the refusal on the first screen (report.js stays as
-// it is, so the check is made here before calling it).
-function exportCheckupReport() {
-  if (state.rows.length && hasFieldConfigDraftChanges()) {
-    writeCheckupToast(() => Lpick(CHECKUP_REPORT_DRAFT_REFUSAL), "warning");
-    return;
-  }
-  exportHtmlReport();
 }
 
 // 已处理's 撤销 (bound in script.js).
@@ -2210,60 +2105,6 @@ function showTruncatedCellTitle(event) {
   cell.title = cell.textContent;
 }
 
-// A category field's values are concentrated enough to summarise when there are at most
-// INSIGHT_CATEGORY_MAX_DISTINCT distinct values in the current rows and the top category
-// repeats. The category conclusion and the category chart's default field both use it.
-function isConcentratedCategory(item) {
-  return Boolean(item.top.length && item.distinctCount <= INSIGHT_CATEGORY_MAX_DISTINCT && item.top[0].count >= 2);
-}
-
-// The first category field, in field order, that isConcentratedCategory().
-function findConcentratedCategory(categoryStats) {
-  return categoryStats.find(isConcentratedCategory);
-}
-
-// The sentence under the category chart for the chart's selected field, "" when there is
-// nothing to say (no field, no rows). The field is looked up in state.categoryStats, which
-// is built from the current analysis rows.
-function buildCategoryInsight(field) {
-  if (!field || !getAnalysisRows().length) return "";
-  const item = state.categoryStats.find((entry) => entry.field === field);
-  if (!item) return "";
-  if (isConcentratedCategory(item)) {
-    const top = item.top[0];
-    return L(`分类字段「${field}」中占比最高的类别是「${top.name}」，出现 ${formatInteger(top.count)} 次，占比 ${formatPercent(top.ratio)}。`, `In “${field}”, the most common value is “${top.name}”: ${enCount(top.count, "time", "times")}, ${formatPercent(top.ratio)}.`);
-  }
-  if (!item.top.length) return L(`「${field}」当前没有可统计的取值，不做概括。`, `“${field}” has no values to count right now, so there is no summary.`);
-  return L(`「${field}」取值比较分散（超过 ${INSIGHT_CATEGORY_MAX_DISTINCT} 个不同值，或没有重复出现的值），不做概括。`, `“${field}” is too scattered to summarize (more than ${INSIGHT_CATEGORY_MAX_DISTINCT} distinct values, or no value appears twice).`);
-}
-
-function renderCategoryInsight() {
-  state.chartInsights.category = buildCategoryInsight(dom.categoryChartField.value);
-  setChartInsight(dom.categoryChartInsight, state.chartInsights.category);
-}
-
-function renderTrendInsight() {
-  const field = dom.dateChartField.value;
-  // v3.2.0: the figures are kept until the next refresh; a language switch only writes the
-  // sentence again (formatTrendInsight()).
-  state.trendInsightData = field && getAnalysisRows().length ? computeTrendInsight(field) : null;
-  state.chartInsights.trend = state.trendInsightData ? formatTrendInsight(state.trendInsightData) : "";
-  setChartInsight(dom.dateChartInsight, state.chartInsights.trend);
-}
-
-// Both conclusions follow the chart selects, so every path that rebuilds the selects or
-// the analysis rows calls this after populateControls() / refreshCharts(); a change of one
-// of the two selects only redoes its own sentence (script.js).
-function renderChartInsights() {
-  renderCategoryInsight();
-  renderTrendInsight();
-}
-
-function setChartInsight(element, text) {
-  element.textContent = text;
-  element.classList.toggle("hidden", !text);
-}
-
 const ROW_TABLE_PAGE_SIZE = 50;
 
 // One page of rowCount rows: page clamped to 1..pageCount (anything else reads as 1),
@@ -2317,8 +2158,8 @@ function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
 }
 
 // ---- v3.5.0: the 数据 module (口径 A, B1–B5) ----
-// The rows the 数据 module shows: every row of the file, in file order, the rows left out too; no
-// filter. The one place it reads rows from (v4.0.0 will return the edited table here).
+// The rows the 数据 module shows: every row of the file, in file order, the rows left out too. The one
+// place it reads rows from (v4.0.0 will return the edited table here).
 function getDataAreaRows() {
   return getCurrentTable().rows;
 }
@@ -2348,11 +2189,168 @@ function describeDataCellOriginal(index, field) {
   return { text: original === null || original === undefined ? "" : String(original), formulaError: false };
 }
 
+// ---- v4.2.0 ⑥ (spec 8): 只看有问题的行 ----
+// The rows listed are those of the checkup's 8 kinds (state.checkupSummary.kindsOfRow, the rows 体检结果 counts),
+// in table order. They only get more while it is on: a row repaired stays, marked 已改好, until 收起改好的 or the
+// next time it is turned on. Everything that goes by rows asks the next three functions; a cell's data-row is
+// still the index into state.rows.
+
+// The rows listed (indexes, in order), or null: every row.
+function listDataViewRows() {
+  return state.dataView ? state.dataView.rows : null;
+}
+
+// The page (1-based) a row is on, or null when it is not listed.
+function dataViewPageOf(index) {
+  const position = state.dataView ? state.dataView.positions.get(index) : index;
+  return position === undefined ? null : Math.floor(position / ROW_TABLE_PAGE_SIZE) + 1;
+}
+
+// The row steps rows after (or before) a row among those listed, or null past the ends; from a row not
+// listed, as from its place between them.
+function stepDataViewRow(index, steps) {
+  const rows = listDataViewRows();
+  if (!rows) {
+    const to = index + steps;
+    return to >= 0 && to < getDataAreaRows().length ? to : null;
+  }
+  let position = state.dataView.positions.get(index);
+  if (position === undefined) {
+    const after = rows.findIndex((row) => row > index);
+    position = (after < 0 ? rows.length : after) - (steps > 0 ? 1 : 0);
+  }
+  return rows[position + steps] ?? null;
+}
+
+// The first row of the page shown.
+function firstDataViewRow() {
+  const rows = listDataViewRows();
+  const { start } = getRowPage(rows ? rows.length : getDataAreaRows().length, state.dataPage);
+  return rows ? rows[start] : start;
+}
+
+function setDataView(rows) {
+  state.dataView = rows ? { rows, positions: new Map(rows.map((index, position) => [index, position])) } : null;
+}
+
+function listProblemDataRows() {
+  return state.checkupSummary ? [...state.checkupSummary.kindsOfRow.keys()].sort((a, b) => a - b) : [];
+}
+
+// After every check (refreshCheckupSummary()): the rows with a problem now and not listed yet come in.
+function refreshDataView() {
+  if (!state.dataView) return;
+  const more = listProblemDataRows().filter((index) => !state.dataView.positions.has(index));
+  if (more.length) setDataView([...state.dataView.rows, ...more].sort((a, b) => a - b));
+}
+
+// The rows listed that have no problem any more: not the deleted ones nor those left out, which have their
+// own mark.
+function listFixedDataRows() {
+  const rows = listDataViewRows();
+  if (!rows || !state.checkupSummary) return [];
+  const { kindsOfRow } = state.checkupSummary;
+  const excluded = getExcludedIndexSet();
+  const table = getCurrentTable();
+  return rows.filter((index) => !kindsOfRow.has(index) && !excluded.has(index) && !table.isDeleted(index));
+}
+
+// The kind of the problem of each cell of some rows, for its color: index → { row (a whole row's kind, or
+// null), cells (field → kind) }; of several kinds the first in the cards' order.
+function buildDataViewMarks(indexes) {
+  const marks = new Map(indexes.map((index) => [index, { row: null, cells: new Map() }]));
+  (state.checkupSummary?.kinds || []).forEach(({ kind, cells }) => cells.forEach(({ index, field }) => {
+    const mark = marks.get(index);
+    if (!mark) return;
+    if (field === null) mark.row ||= kind;
+    else if (!mark.row && !mark.cells.has(field)) mark.cells.set(field, kind);
+  }));
+  return marks;
+}
+
+// To a row, whatever is listed: its page; a row not listed brings the whole table back, and says so. Returns
+// whether the table has to be drawn again.
+function openDataViewRow(index) {
+  let page = dataViewPageOf(index);
+  const left = page === null;
+  if (left) {
+    setDataView(null);
+    state.dataRowPick = null;
+    setDataViewMessage(() => formatDataViewLeft(getSourceRowNumber(getDataAreaRows()[index]) ?? null));
+    page = dataViewPageOf(index);
+  }
+  const changed = left || page !== state.dataPage;
+  state.dataPage = page;
+  return changed;
+}
+
+// The button: on, the rows with a problem now (changes that wait are checked first); off, every row. The
+// selected cell stays when its row is listed.
+function toggleDataView() {
+  finishDataCellEdit();
+  if (!state.dataView && state.recheckPending) {
+    startRecheck(toggleDataView);
+    return;
+  }
+  const rows = state.dataView ? null : listProblemDataRows();
+  if (rows && !rows.length) return;
+  showDataView(rows);
+}
+
+function showDataView(rows, message = "") {
+  setDataView(rows);
+  setDataViewMessage(message);
+  closeDataRowMenu({ focus: false });
+  closeDataColumnMenu({ focus: false });
+  const at = state.dataCell;
+  if (at && dataViewPageOf(at.row) === null) state.dataCell = null;
+  if (state.dataCellLast && dataViewPageOf(state.dataCellLast.row) === null) state.dataCellLast = null;
+  state.dataPage = state.dataCell ? dataViewPageOf(state.dataCell.row) : 1;
+  dom.dataTableWrap.scrollTop = 0;
+  renderDataBatch();
+  renderDataArea();
+}
+
+// 收起改好的: the repaired rows go; with none left the whole table is back.
+function collapseFixedDataRows() {
+  if (!state.dataView) return;
+  finishDataCellEdit();
+  const fixed = new Set(listFixedDataRows());
+  const rows = state.dataView.rows.filter((index) => !fixed.has(index));
+  if (rows.length) showDataView(rows);
+  else showDataView(null, () => Lpick(DATA_VIEW_DONE));
+  (state.dataView ? dom.dataTableWrap : dom.dataOnlyProblems.disabled ? dom.dataTableWrap : dom.dataOnlyProblems).focus?.({ preventScroll: true });
+}
+
+function setDataViewMessage(message) {
+  writeOneOffMessage(dom.dataViewMessage, "data-view-message", message, "");
+}
+
+// The button with the rows 体检结果 counts (gray at 0), and the line over the table: each color's kind and its
+// places; not while the jump bar or the 一起改 panel is open, which have marks of their own.
+function renderDataView() {
+  const summary = state.checkupSummary;
+  const count = summary ? summary.rowCount : 0;
+  dom.dataOnlyProblemsCount.textContent = formatInteger(count);
+  dom.dataOnlyProblems.disabled = !state.dataView && !count;
+  dom.dataOnlyProblems.setAttribute("aria-pressed", String(Boolean(state.dataView)));
+  const shown = Boolean(state.dataView) && !state.dataJump && !state.dataBatch;
+  const fixed = shown ? listFixedDataRows().length : 0;
+  const kinds = shown && summary ? summary.kinds : [];
+  dom.dataViewLegend.classList.toggle("hidden", !kinds.length && !fixed);
+  dom.dataViewKinds.innerHTML = kinds.map(({ kind, cells }) => `<span><span class="sidebar-dot" data-kind="${kind}" aria-hidden="true"></span>${escapeHtml(Lpick(CHECKUP_KIND_NAMES[kind]))} ${formatInteger(cells.length)}</span>`).join("");
+  dom.dataViewFixed.textContent = fixed ? formatDataViewFixed(fixed) : "";
+  dom.dataViewCollapse.textContent = fixed ? Lpick(DATA_VIEW_COLLAPSE) : "";
+  dom.dataViewCollapse.classList.toggle("hidden", !fixed);
+}
+
 // One page of the file's rows, state.dataPage clamped. A row left out of the analysis stays in its
 // place, gray (is-excluded) with 不计入 in its row cell. The words are picked once per draw.
 function renderDataArea() {
   const rows = getDataAreaRows();
-  const { page, pageCount, start, end } = getRowPage(rows.length, state.dataPage);
+  const view = listDataViewRows();
+  const listed = view ? view.length : rows.length;
+  const { page, pageCount, start, end } = getRowPage(listed, state.dataPage);
   state.dataPage = page;
   const excluded = getExcludedIndexSet();
   // ⑤: a deleted row is said and drawn as deleted, never as left out (a row both deleted and left out is
@@ -2366,9 +2364,8 @@ function renderDataArea() {
   for (let index = 0; index < rows.length; index += 1) {
     if (table.isDeleted(index)) deletedCount += 1;
   }
-  dom.dataAreaNote.textContent = formatDataAreaNote(rows.length, excludedCount, deletedCount);
   [dom.dataGoToBefore.textContent, dom.dataGoToAfter.textContent] = Lpick(DATA_GO_TO_WORDS);
-  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length);
+  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length, deletedCount, excludedCount, view ? listed : null);
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
   const fields = state.fields;
   const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
@@ -2386,8 +2383,15 @@ function renderDataArea() {
   // The kind picks the color of the places (style.css), the dot's of the bar and the card.
   dom.dataTable.dataset.kind = jump ? dataJumpKind(jump) : "";
   const dropped = new Set(fields.filter((field) => table.isDropped(field)));
-  for (let index = start; index < Math.min(end, rows.length); index += 1) {
+  // v4.2.0 ⑥: the rows of the page; with 只看有问题的行 each problem in its kind's color, a repaired row 已改好.
+  const pageRows = view ? view.slice(start, end) : Array.from({ length: Math.min(end, rows.length) - start }, (_, offset) => start + offset);
+  renderDataView();
+  const marks = view && !batch && !jump ? buildDataViewMarks(pageRows) : null;
+  const fixed = view ? new Set(listFixedDataRows()) : null;
+  const fixedTag = `<span class="data-excluded-tag data-fixed-tag">${escapeHtml(Lpick(DATA_AREA_FIXED_TAG))}</span>`;
+  for (const index of pageRows) {
     const row = rows[index];
+    const mark = marks ? marks.get(index) : null;
     const line = getSourceRowNumber(row);
     const isDeleted = table.isDeleted(index);
     const isExcluded = !isDeleted && excluded.has(index);
@@ -2396,10 +2400,11 @@ function renderDataArea() {
     const isCurrent = Boolean(current) && current.index === index;
     // v4.1.0 ⑤: a row the open panel would delete.
     const isGoing = Boolean(batch) && batch.deleting.has(index);
-    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", isGoing ? "is-batch-deleting" : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", isGoing ? "is-batch-deleting" : "", mark && mark.row ? `is-view-row is-view-${mark.row}` : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
     const placeOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
     // ⑥: a removed column's cells are striped (is-dropped) and cannot be changed.
-    const markOf = (field) => [placeOf(field), dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
+    const viewKindOf = (field) => (mark ? mark.cells.get(field) : undefined);
+    const markOf = (field) => [placeOf(field), viewKindOf(field) ? `is-view-cell is-view-${viewKindOf(field)}` : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
     // v4.0.0 ③: a changed cell says what it was.
     const edited = state.cellEdits.get(index);
     const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
@@ -2413,7 +2418,7 @@ function renderDataArea() {
       const visible = batch.kind === "lookAlike" || isDataTool(batch.kind);
       return { now: error ? String(error) : visible && !isMissing(row[field]) ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: isDataTool(batch.kind) ? formatVisibleText(changes.get(field)) : changes.get(field) };
     };
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : fixed && fixed.has(index) ? fixedTag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
   }
   // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
@@ -2451,7 +2456,7 @@ function renderDataArea() {
 function goToDataPage(action) {
   // v4.0.0 ③: another page keeps an open editor's text.
   finishDataCellEdit();
-  const { page, pageCount } = getRowPage(getDataAreaRows().length, state.dataPage);
+  const { page, pageCount } = getRowPage((listDataViewRows() || getDataAreaRows()).length, state.dataPage);
   state.dataPage = movePage(action, page, pageCount);
   renderDataArea();
 }
@@ -2462,6 +2467,7 @@ function goToDataPage(action) {
 function goToDataRow() {
   const text = String(dom.dataGoToRow.value).trim();
   setDataGoToMessage("");
+  setDataViewMessage("");
   if (!text) return;
   const line = /^\d+$/.test(text) ? Number(text) : 0;
   if (line < 1) {
@@ -2480,7 +2486,7 @@ function goToDataRow() {
     setDataGoToMessage(() => formatDataRowNotFound(text));
     return;
   }
-  state.dataPage = Math.floor(index / ROW_TABLE_PAGE_SIZE) + 1;
+  openDataViewRow(index);
   renderDataArea();
   const row = dom.dataTable.querySelector?.(`td[data-row="${index}"]`)?.closest("tr");
   if (!row) return;
@@ -2554,11 +2560,7 @@ function selectDataCell(row, col, { focus = true } = {}) {
   if (!rows.length || !state.fields.length) return;
   const at = { row: Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(state.fields.length - 1, col)) };
   state.dataCell = at;
-  const page = Math.floor(at.row / ROW_TABLE_PAGE_SIZE) + 1;
-  if (page !== state.dataPage) {
-    state.dataPage = page;
-    renderDataArea();
-  }
+  if (openDataViewRow(at.row)) renderDataArea();
   paintDataCellSelection({ focus });
   const cell = getDataCellElement(at.row, at.col);
   if (!cell) return;
@@ -2570,10 +2572,67 @@ function selectDataCell(row, col, { focus = true } = {}) {
   cell.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
 }
 
-// Why a cell cannot be changed now, as a function of the language, or null: column drafts wait (the
-// words of ensureFieldConfigurationApplied(), here where the user is), the column was removed.
+// v4.2.0 ⑤ (spec 7.5): the cell Tab (1) or Shift+Tab (-1) goes to: the next one in the row, then in the next
+// row; null past the table's last cell and before its first.
+function nextDataCell(at, step) {
+  const columns = state.fields.length;
+  const col = at.col + step;
+  if (col >= 0 && col < columns) return { row: at.row, col };
+  const row = stepDataViewRow(at.row, step);
+  return row === null ? null : { row, col: step > 0 ? 0 : columns - 1 };
+}
+
+// Tab on the table's last cell, Shift+Tab on its first: the key is the browser's, so the focus goes to what
+// is after or before the table. Going back, the table's box (a tab stop before its cells) is passed over.
+function leaveDataTable(step) {
+  if (step > 0) return;
+  dom.dataTableWrap.tabIndex = -1;
+  setTimeout(() => { dom.dataTableWrap.tabIndex = 0; }, 0);
+}
+
+// No cell selected any more; Enter on the box selects it again.
+function dropDataCell() {
+  state.dataCellLast = state.dataCell || state.dataCellLast;
+  state.dataCell = null;
+  paintDataCellSelection();
+}
+
+// Esc on the selected cell (spec 7.6): an open question or menu first, else the cell is left and the table's
+// box takes the focus: the next Tab goes on after the table, Shift+Tab before it.
+function leaveDataCell() {
+  if (state.dataEditNotice && state.dataEditNotice.ask) {
+    answerDataPaste(false);
+  } else if (state.dataColumnMenu !== null) {
+    closeDataColumnMenu({ focus: false });
+  } else if (state.dataRowMenu !== null || state.dataRowPick) {
+    closeDataRowMenu({ focus: false });
+  } else {
+    setDataEditMessage("");
+    dropDataCell();
+    dom.dataTableWrap.focus?.({ preventScroll: true });
+  }
+}
+
+// Enter on the table's box: the cell selected before, else the first one of the page.
+function handleDataTableWrapKeydown(event) {
+  if (event.target !== dom.dataTableWrap || event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  event.preventDefault();
+  const at = state.dataCellLast || { row: firstDataViewRow(), col: 0 };
+  selectDataCell(at.row, at.col);
+  return true;
+}
+
+// ← from the first column (spec 7.6): the row's number, on its page and in view, has the focus; no cell is selected.
+function focusDataLine(row) {
+  selectDataCell(row, 0, { focus: false });
+  const at = state.dataCell;
+  if (!at) return;
+  dropDataCell();
+  getDataLineCell(at.row)?.focus?.({ preventScroll: true });
+}
+
+// Why a cell cannot be changed now, as a function of the language, or null: the column was removed.
 function getDataCellRefusal(field) {
-  if (hasFieldConfigDraftChanges()) return () => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT);
   if (state.droppedFields.has(field)) return () => formatDataCellDropped(field);
   return null;
 }
@@ -2635,11 +2694,11 @@ function commitDataCellEdit(how = "blur") {
   const value = String(dom.dataCellEditor.value);
   const same = value.replace(/\r\n?/g, "\n") === edit.start.replace(/\r\n?/g, "\n");
   const step = same ? null : applyTableStep({ kind: "cells", cells: [{ index: edit.row, field: edit.field, value }] });
-  if (!same && !step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
   renderDataArea();
   if (how === "blur") return step;
   if (how === "tab" || how === "shifttab") {
-    selectDataCell(edit.row, edit.col + (how === "tab" ? 1 : -1));
+    const to = nextDataCell(edit, how === "tab" ? 1 : -1) || edit;
+    selectDataCell(to.row, to.col);
     return step;
   }
   moveAfterDataCellEdit(edit.row, edit.col);
@@ -2661,7 +2720,7 @@ function moveAfterDataCellEdit(row, col) {
       return;
     }
   }
-  selectDataCell(row + 1, col);
+  selectDataCell(stepDataViewRow(row, 1) ?? row, col);
 }
 
 // Any way out of the editor that keeps its text (a page, a module, the language): one call each.
@@ -2695,11 +2754,38 @@ function isComposingKey(event) {
 // Keys on the selected cell's input. Returns true when the key was taken.
 function handleDataCellInputKeydown(event) {
   const at = state.dataCell;
-  if (!at || state.dataCellEdit || isComposingKey(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+  if (!at || state.dataCellEdit || isComposingKey(event) || event.ctrlKey || event.metaKey) return false;
+  // v4.2.0 ⑤: Alt+↓ opens the column's menu, as Excel does; closed, the focus is back on the cell.
+  if (event.altKey) {
+    if (event.key !== "ArrowDown") return false;
+    event.preventDefault();
+    return openDataColumnMenu(at.col, { cell: at });
+  }
+  if (event.key === "Tab") {
+    const step = event.shiftKey ? -1 : 1;
+    const to = nextDataCell(at, step);
+    if (!to) {
+      leaveDataTable(step);
+      return false;
+    }
+    event.preventDefault();
+    selectDataCell(to.row, to.col);
+    return true;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    leaveDataCell();
+    return true;
+  }
+  if (event.key === "ArrowLeft" && at.col === 0) {
+    event.preventDefault();
+    focusDataLine(at.row);
+    return true;
+  }
   const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
   if (move) {
     event.preventDefault();
-    selectDataCell(at.row + move[0], at.col + move[1]);
+    selectDataCell(move[0] ? stepDataViewRow(at.row, move[0]) ?? at.row : at.row, at.col + move[1]);
     return true;
   }
   if (event.key === "Enter" || event.key === "F2") {
@@ -2748,10 +2834,6 @@ function handleDataCellPaste(event) {
 // Fills the grid from a cell: says why not, asks over 200,000 cells, or makes the step.
 function pasteDataCells(row, col, grid) {
   setDataEditMessage("");
-  if (hasFieldConfigDraftChanges()) {
-    setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-    return null;
-  }
   const { cells, ...said } = buildPasteCells(row, state.fields[col], grid);
   const paste = { ...said, count: cells.length, one: grid.length === 1 && grid[0].length === 1 };
   if (!cells.length) {
@@ -2759,6 +2841,7 @@ function pasteDataCells(row, col, grid) {
     setDataEditMessage(() => (paste.one ? formatDataCellDropped(field) : formatDataPasteSkipped(paste.skipped)), "warning");
     return null;
   }
+  if (isDataPasteHidden(cells)) return null;
   const size = judgeStepSize(cells.length);
   if (size === "refuse") {
     setDataEditMessage(() => formatStepSizeRefused(cells.length), "warning");
@@ -2774,11 +2857,20 @@ function pasteDataCells(row, col, grid) {
   return applyDataPaste(ask);
 }
 
+// v4.2.0 ⑥ (spec 8.6): the rows pasted into are counted by their places in the table; one that is not shown
+// among them: nothing is pasted, and it says so.
+function isDataPasteHidden(cells) {
+  if (!state.dataView || cells.every((cell) => state.dataView.positions.has(cell.index))) return false;
+  setDataEditMessage(() => Lpick(DATA_VIEW_PASTE_REFUSED), "warning");
+  return true;
+}
+
 function applyDataPaste({ row, col, cells, paste }) {
+  if (isDataPasteHidden(cells)) return null;
   const step = applyTableStep({ kind: "cells", source: "paste", cells });
   selectDataCell(row, col);
   if (!step) {
-    setDataEditMessage(() => (hasFieldConfigDraftChanges() ? formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT) : formatDataPasteSame(paste)), "warning");
+    setDataEditMessage(() => formatDataPasteSame(paste), "warning");
     return null;
   }
   state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: cells.length, paste } };
@@ -2828,9 +2920,13 @@ function handleDataCellEditorKeydown(event) {
     return true;
   }
   if (event.key === "Tab") {
-    event.preventDefault();
+    // v4.2.0 ⑤: at the table's last (first) cell the change is done and the key is the browser's.
+    const step = event.shiftKey ? -1 : 1;
+    const inside = Boolean(nextDataCell(state.dataCellEdit, step));
+    if (inside) event.preventDefault();
     commitDataCellEdit(event.shiftKey ? "shifttab" : "tab");
-    return true;
+    if (!inside) leaveDataTable(step);
+    return inside;
   }
   if (event.key === "Escape") {
     event.preventDefault();
@@ -2899,7 +2995,8 @@ function handleDataJumpStepPointerDown() {
 // way now; rows left out again (D2) with 仍要计入; after 仍要计入, the rows counted again.
 function renderDataEditNotice() {
   const notice = state.dataEditNotice;
-  const parts = [];
+  // v4.2.0 ②: a type changed from this table.
+  const parts = [buildFieldTypeNoticeHtml("data")].filter(Boolean);
   // v4.1.0 ⑦: a paste over 200,000 cells asks here first.
   if (notice && notice.ask) {
     const [yes, no] = Lpick(DATA_PASTE_ASK_BUTTONS);
@@ -2910,12 +3007,13 @@ function renderDataEditNotice() {
   // v4.1.0 ③ (R17): after the 一起改 panel's step, what it did, with 撤销 while it is the last step.
   if (notice && notice.done) {
     const last = state.editSteps[state.editPosition - 1];
-    const undo = last && last.id === notice.done.step ? ` · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button>` : "";
+    const undo = last && last.id === notice.done.step ? `<span class="screen-only"> · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button></span>` : "";
     const left = notice.done.timeLeft ? ` · ${formatDataBatchTimeLeft(notice.done.timeLeft)}` : "";
     const words = notice.done.paste ? formatDataPasted(notice.done.paste) : notice.done.tool ? formatDataToolDone(notice.done.tool, notice.done.count) : notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
     parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
+  if (notice && notice.countedTotals?.length) parts.push(`<span>${escapeHtml(formatTotalsCountedAgain(notice.countedTotals.map((index) => getSourceRowNumber(state.rows[index]))))}</span>`);
   if (notice && notice.again) {
     ["suspectedTotal", "duplicateRows"].forEach((kind) => {
       const rows = state.excludedAgain && state.excludedAgain[kind];
@@ -2933,6 +3031,11 @@ function renderDataEditNotice() {
 function handleDataEditNoticeClick(event) {
   // v4.1.0 ③: 撤销 after the 一起改 panel's step.
   // The button's own mark, not only the selector: a button of the line is one or the other.
+  const back = event.target.closest?.("button[data-type-back]");
+  if (back && back.dataset && back.dataset.typeBack) {
+    handleFieldTypeBackClick(event);
+    return;
+  }
   const undo = event.target.closest?.("button[data-edit-undo]");
   if (undo && undo.dataset && undo.dataset.editUndo) {
     moveDataStep(-1);
@@ -2989,16 +3092,11 @@ function getOpenDataBatch() {
   return null;
 }
 
-// 一起改… on a card (opener: { module, kind }). Refused, on the first screen, while column drafts wait; while
-// changes wait they are checked first and the panel opens on the checked table (R16).
-// v4.1.0 ⑥: a tool's refusal is said in the 数据 module.
+// 一起改… on a card (opener: { module, kind }). While changes
+// wait they are checked first and the panel opens on the checked table (R16).
 function openDataBatch(kind, opener) {
   const tool = isDataTool(kind);
   if (!state.rows.length) return false;
-  if (hasFieldConfigDraftChanges()) {
-    (tool ? setDataEditMessage : writeCheckupToast)(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-    return false;
-  }
   if (state.recheckPending) {
     showModule("dataSection");
     if (document.body.dataset.module !== "dataSection") return false;
@@ -3016,9 +3114,8 @@ function openDataBatch(kind, opener) {
   if (kind === "replace") openDataReplaceBoxes();
   computeDataBatch();
   // The table opens at the page of the first cell to change, or of the first row to delete.
-  const input = state.dataBatch.input;
-  const first = input && input.cells ? input.cells[0]?.index : input && input.rows ? input.rows[0] : undefined;
-  if (first !== undefined) state.dataPage = Math.floor(first / ROW_TABLE_PAGE_SIZE) + 1;
+  // v4.2.0 ⑥ (spec 8.7): the first of those shown, else the page stays.
+  state.dataPage = findDataBatchPage(state.dataBatch) ?? state.dataPage;
   showModule("dataSection");
   if (document.body.dataset.module !== "dataSection") {
     state.dataBatch = null;
@@ -3030,6 +3127,14 @@ function openDataBatch(kind, opener) {
   dom.dataBatch.scrollIntoView?.({ block: "start", behavior: "instant" });
   (kind === "replace" ? dom.dataReplaceFind : dom.dataBatchTitle).focus?.({ preventScroll: true });
   return true;
+}
+
+// The page of the panel's first change among the rows shown, or null.
+function findDataBatchPage(batch) {
+  const input = batch.input;
+  const indexes = input && input.cells ? input.cells.map((cell) => cell.index) : input && input.rows ? input.rows : [];
+  const first = indexes.find((index) => dataViewPageOf(index) !== null);
+  return first === undefined ? null : dataViewPageOf(first);
 }
 
 // 查找替换 opens with empty boxes, on the column of its menu.
@@ -3070,8 +3175,7 @@ function lookDataReplace(batch, form) {
   batch.looking = false;
   computeDataBatch();
   const cells = batch.input ? batch.input.cells : [];
-  const start = (state.dataPage - 1) * ROW_TABLE_PAGE_SIZE;
-  if (cells.length && !cells.some((cell) => cell.index >= start && cell.index < start + ROW_TABLE_PAGE_SIZE)) state.dataPage = Math.floor(cells[0].index / ROW_TABLE_PAGE_SIZE) + 1;
+  if (!cells.some((cell) => dataViewPageOf(cell.index) === state.dataPage)) state.dataPage = findDataBatchPage(batch) ?? state.dataPage;
   renderDataBatchFoot();
   renderDataArea();
 }
@@ -3244,7 +3348,7 @@ function renderDataBatch() {
     dom.dataReplaceScope.value = form.all ? "all" : "one";
     dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
   }
-  dom.dataBatchNotes.innerHTML = [...batch.panel.notes.map(formatDataBatchNote), replacing ? Lpick(DATA_REPLACE_NOTE) : ""].filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
+  dom.dataBatchNotes.innerHTML = [...batch.panel.notes.map(formatDataBatchNote), replacing ? Lpick(DATA_REPLACE_NOTE) : "", state.dataView ? Lpick(DATA_VIEW_WHOLE_TABLE) : ""].filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
   const rows = batch.all ? batch.panel.rows : batch.panel.rows.slice(0, BATCH_PANEL_ROW_LIMIT);
   const deletes = batch.panel.rows.some(isBatchRowDeleting);
   const standardizing = batch.kind === "standardize";
@@ -3373,11 +3477,10 @@ function applyDataBatch({ confirmed = false } = {}) {
   state.dataBatch = null;
   const step = applyTableStep(input);
   if (!step) {
-    // Refused (column drafts wait): the panel stays as it was.
+    // Not made: the panel stays as it was.
     state.dataBatch = batch;
     batch.asking = false;
     renderDataBatch();
-    if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
     return null;
   }
   state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: batch.count, to, timeLeft, rows: step.kind === "deleteRows", ...(isDataTool(batch.kind) ? { tool: batch.kind } : {}) } };
@@ -3408,6 +3511,10 @@ function closeDataBatch({ focus = false } = {}) {
   if (!focus) return;
   if (isDataTool(batch.kind)) {
     // v4.1.0 ⑥: back to the column's name, or to 统一写法….
+    if (batch.opener.field !== null && state.dataColumnMenuCell) {
+      focusDataColumnOpener(state.fields.indexOf(batch.opener.field));
+      return;
+    }
     const head = batch.opener.field === null ? dom.dataStandardize : getDataHeadCell(state.fields.indexOf(batch.opener.field));
     (head || dom.dataTableWrap).focus?.({ preventScroll: true });
     return;
@@ -3550,7 +3657,7 @@ function showTableStep(step, { focus = true } = {}) {
     row = step.rows[0];
     col = at ? at.col : 0;
   } else {
-    row = at ? at.row : (Math.max(1, state.dataPage || 1) - 1) * ROW_TABLE_PAGE_SIZE;
+    row = at ? at.row : firstDataViewRow();
     col = state.fields.indexOf(step.field);
   }
   selectDataCell(row, Math.max(0, col), { focus });
@@ -3558,17 +3665,18 @@ function showTableStep(step, { focus = true } = {}) {
 
 // Undo (direction -1) or redo (1), from the bar (button: the one pressed) or a key. An open editor is
 // done first. Then the cell of the step is selected and in view (R41); from the bar the focus stays on
-// the button, unless it turned gray: then it goes to the cell. Refused while column drafts wait.
+// the button, unless it turned gray: then it goes to the cell.
 function moveDataStep(direction, button = null) {
   finishDataCellEdit();
   const step = direction < 0 ? state.editSteps[state.editPosition - 1] : state.editSteps[state.editPosition];
   if (!step) return false;
-  if (!(direction < 0 ? undoTableStep() : redoTableStep())) {
-    if (hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-    return false;
-  }
+  if (!(direction < 0 ? undoTableStep() : redoTableStep())) return false;
   setDataEditMessage("");
   showTableStep(step, { focus: !button || button.disabled });
+  // Review R2: the step's cell is shown, so 只看有问题的行 is still on; its other rows may not be listed.
+  const rows = new Set(step.cells ? step.cells.map((cell) => cell.index) : step.rows || []);
+  const unseen = state.dataView ? [...rows].filter((index) => !state.dataView.positions.has(index)).length : 0;
+  if (unseen) setDataViewMessage(() => formatDataViewUnseen(unseen));
   return true;
 }
 
@@ -3646,7 +3754,7 @@ function pressDataRow(index, { shiftKey = false, ctrlKey = false, metaKey = fals
   if (shiftKey && before) {
     const from = Math.min(before.anchor, index);
     const to = Math.max(before.anchor, index);
-    state.dataRowPick = { rows: new Set(Array.from({ length: to - from + 1 }, (_, offset) => from + offset)), anchor: before.anchor };
+    state.dataRowPick = { rows: new Set(Array.from({ length: to - from + 1 }, (_, offset) => from + offset).filter((row) => dataViewPageOf(row) !== null)), anchor: before.anchor };
   } else if ((ctrlKey || metaKey) && before) {
     const rows = new Set(before.rows);
     if (!rows.delete(index)) rows.add(index);
@@ -3663,11 +3771,11 @@ function pressDataRow(index, { shiftKey = false, ctrlKey = false, metaKey = fals
 }
 
 // The row cells take the focus and say they open a menu (set on the cells drawn: the table's HTML stays
-// as it was).
+// as it was). v4.2.0 ⑤: by ← from a cell, not by Tab: the whole table is one tab stop.
 function markDataLineCells() {
   const picked = listPickedDataRows();
   dom.dataTable.querySelectorAll?.("tbody td.data-line").forEach((cell) => {
-    cell.tabIndex = 0;
+    cell.tabIndex = -1;
     cell.setAttribute("aria-haspopup", "menu");
     cell.setAttribute("aria-expanded", String(state.dataRowMenu !== null && getDataLineRow(cell) === state.dataRowMenu));
     // v4.1.0 ⑤: the rows chosen, unless it is the menu's own row alone.
@@ -3768,7 +3876,6 @@ function applyDataRowMenu({ restore = false } = {}) {
   closeDataRowMenu({ focus: false });
   setDataEditMessage("");
   const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows });
-  if (!step && hasFieldConfigDraftChanges()) setDataEditMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
   renderDataArea();
   getDataLineCell(index)?.focus?.({ preventScroll: true });
   return step;
@@ -3794,14 +3901,27 @@ function handleDataLineClick(event) {
 
 // Enter or Space on a row cell opens its menu. v4.1.0 ⑤: with Shift, the rows from the last one chosen to
 // this one; with Ctrl or ⌘, one more or one less: the focus stays on the row cell, to go on choosing with
-// Tab; Enter or Space on one of the rows chosen goes into the menu; Esc drops them.
+// ↑ ↓ (v4.2.0 ⑤); Enter or Space on one of the rows chosen goes into the menu; Esc drops them.
 function handleDataLineKeydown(event) {
   const cell = event.target.closest?.("td.data-line");
   if (!cell || isComposingKey(event) || event.altKey) return false;
-  if (event.key === "Escape") return handleDataRowMenuKeydown(event);
-  if (event.key !== "Enter" && event.key !== " ") return false;
+  if (event.key === "Escape") {
+    if (handleDataRowMenuKeydown(event)) return true;
+    event.preventDefault();
+    dom.dataTableWrap.focus?.({ preventScroll: true });
+    return true;
+  }
   const index = getDataLineRow(cell);
   if (index === null) return false;
+  // v4.2.0 ⑤: ↑ ↓ the row numbers, → back to the row's cells.
+  const to = { ArrowUp: -1, ArrowDown: 1, ArrowRight: 0 }[event.key];
+  if (to !== undefined && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    if (to) focusDataLine(stepDataViewRow(index, to) ?? index);
+    else selectDataCell(index, 0);
+    return true;
+  }
+  if (event.key !== "Enter" && event.key !== " ") return false;
   event.preventDefault();
   if (event.shiftKey || event.ctrlKey || event.metaKey) {
     pressDataRow(index, event, { focus: false });
@@ -3853,19 +3973,20 @@ function getDataHeadCell(column) {
   return cells ? cells[column + 1] || null : null;
 }
 
-// The column names take the focus and say they open a menu (set on the cells drawn).
+// The column names take the focus and say they open a menu (set on the cells drawn; v4.2.0 ⑤: no tab stop,
+// Alt+↓ on a cell opens its column's menu).
 function markDataHeadCells() {
   dom.dataTable.querySelectorAll?.(DATA_HEAD_SELECTOR).forEach((head) => {
-    head.tabIndex = 0;
+    head.tabIndex = -1;
     head.setAttribute("aria-haspopup", "menu");
     head.setAttribute("aria-expanded", String(state.dataColumnMenu !== null && getDataHeadColumn(head) === state.dataColumnMenu));
   });
 }
 
-// v4.1.0 ⑥ (spec 5): the menu's items in order: 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
+// v4.1.0 ⑥ (spec 5): the menu's items in order: 按什么读 (v4.2.0 ②), 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
 // 填上…, 去掉这一列; a removed column has 恢复这一列 alone.
 function listDataColumnMenuItems() {
-  return [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
+  return [dom.dataColumnMenuType, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
 }
 
 // The menu's words for its column: 恢复这一列 on a removed column, else the tools, 去掉这一列 and its note.
@@ -3875,11 +3996,13 @@ function renderDataColumnMenu() {
   const dropped = getCurrentTable().isDropped(field);
   // How many cells 统一写法 would change here; not said while changes wait (the panel checks them first).
   const count = dropped || state.recheckPending ? null : buildStandardizeCheck([field], getConfirmedPlaceholderKeys)[0].cells.length;
+  const [reads, name] = formatDataColumnType(getFieldProfile(field).typeKey);
+  dom.dataColumnMenuType.innerHTML = dropped ? "" : `<span>${escapeHtml(reads)}<b>${escapeHtml(name)}</b></span><span aria-hidden="true">›</span>`;
   dom.dataColumnMenuReplace.textContent = dropped ? "" : Lpick(DATA_COLUMN_REPLACE);
   dom.dataColumnMenuStandardize.textContent = dropped ? "" : formatDataColumnStandardize(count);
   dom.dataColumnMenuStandardize.disabled = count === 0;
   dom.dataColumnMenuFill.textContent = dropped ? "" : Lpick(DATA_COLUMN_FILL);
-  [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuLine].forEach((item) => item.classList.toggle("hidden", dropped));
+  [dom.dataColumnMenuType, dom.dataColumnMenuTypeLine, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuLine].forEach((item) => item.classList.toggle("hidden", dropped));
   dom.dataColumnMenuAction.textContent = Lpick(dropped ? DATA_COLUMN_RESTORE : DATA_COLUMN_DROP);
   dom.dataColumnMenuNote.textContent = dropped ? "" : Lpick(DATA_COLUMN_DROP_NOTE);
   dom.dataColumnMenuNote.classList.toggle("hidden", dropped);
@@ -3897,13 +4020,17 @@ function placeDataColumnMenu() {
   const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
   menu.style.left = `${left}px`;
   menu.style.top = `${at.bottom - box.top + 2}px`;
+  // v4.2.0 ②: the menu of the types stays beside it.
+  placeFieldTypeMenu();
 }
 
-// Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item.
-function openDataColumnMenu(column, { focus = true } = {}) {
+// Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item. cell: the
+// cell it was opened from by Alt+↓, where the focus goes back (v4.2.0 ⑤).
+function openDataColumnMenu(column, { focus = true, cell = null } = {}) {
   if (state.fields[column] === undefined || !getDataHeadCell(column)) return false;
   if (state.dataRowMenu !== null) closeDataRowMenu({ focus: false });
   state.dataColumnMenu = column;
+  state.dataColumnMenuCell = cell;
   renderDataColumnMenu();
   dom.dataColumnMenu.classList.remove("hidden");
   placeDataColumnMenu();
@@ -3912,25 +4039,33 @@ function openDataColumnMenu(column, { focus = true } = {}) {
   return true;
 }
 
+// Back to what the column menu was opened from: the cell, or the column name.
+function focusDataColumnOpener(column) {
+  const cell = state.dataColumnMenuCell;
+  if (cell && cell.col === column) selectDataCell(cell.row, cell.col);
+  else getDataHeadCell(column)?.focus?.({ preventScroll: true });
+}
+
 // Closes the menu; focus: the focus goes back to its column name.
 function closeDataColumnMenu({ focus = true } = {}) {
+  // v4.2.0 ②: the menu of the types opened from it goes too.
+  if (state.fieldTypeMenu && state.fieldTypeMenu.place === "data") closeFieldTypeMenu({ focus: false });
   const column = state.dataColumnMenu;
   state.dataColumnMenu = null;
   dom.dataColumnMenu.classList.add("hidden");
+  dom.dataColumnMenuType.innerHTML = "";
   [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].forEach((item) => { item.textContent = ""; });
   dom.dataColumnMenuNote.textContent = "";
   markDataHeadCells();
-  if (focus && column !== null) getDataHeadCell(column)?.focus?.({ preventScroll: true });
+  if (focus && column !== null) focusDataColumnOpener(column);
 }
 
-// One step: the column removed, or restored. Refused while column drafts wait: say: where the refusal
-// is said (the 数据 module's line, or the bar's). Returns the step, or null.
+// One step: the column removed, or restored. say: the line it clears (the 数据 module's, or the bar's).
+// Returns the step, or null.
 function toggleDataColumn(field, say = setDataEditMessage) {
   const removing = !getCurrentTable().isDropped(field);
   say("");
-  const step = applyTableStep({ kind: removing ? "dropField" : "restoreField", field });
-  if (!step && hasFieldConfigDraftChanges()) say(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-  return step;
+  return applyTableStep({ kind: removing ? "dropField" : "restoreField", field });
 }
 
 // The menu's item: one step; the focus goes back to the column name.
@@ -3940,7 +4075,7 @@ function applyDataColumnMenu() {
   closeDataColumnMenu({ focus: false });
   const step = toggleDataColumn(state.fields[column]);
   renderDataArea();
-  getDataHeadCell(column)?.focus?.({ preventScroll: true });
+  focusDataColumnOpener(column);
   return step;
 }
 
@@ -3985,6 +4120,7 @@ function handleDataHeadKeydown(event) {
 }
 
 // Esc in the menu: it closes, the focus back on the column name. v4.1.0 ⑥: ↑ ↓ Home End go through its items.
+// v4.2.0 ②: → on 按什么读 opens the types.
 function handleDataColumnMenuKeydown(event) {
   if (state.dataColumnMenu === null) return false;
   if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
@@ -3993,6 +4129,11 @@ function handleDataColumnMenuKeydown(event) {
     const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1, Home: 0, End: items.length - 1 }[event.key];
     event.preventDefault();
     items[(to + items.length) % items.length].focus?.();
+    return true;
+  }
+  if (event.key === "ArrowRight" && event.target === dom.dataColumnMenuType) {
+    event.preventDefault();
+    if (!state.fieldTypeMenu) toggleDataColumnType();
     return true;
   }
   if (event.key !== "Escape") return false;
@@ -4004,7 +4145,7 @@ function handleDataColumnMenuKeydown(event) {
 // A press anywhere but the menu and the column names closes it.
 function handleDataColumnMenuOutside(event) {
   if (state.dataColumnMenu === null) return;
-  if (event.target.closest?.("#dataColumnMenu, #dataTable thead th")) return;
+  if (event.target.closest?.("#dataColumnMenu, #fieldTypeMenu, #dataTable thead th")) return;
   closeDataColumnMenu({ focus: false });
 }
 
@@ -4029,7 +4170,7 @@ function dropDataJumpColumn() {
 }
 
 // v4.1.0 ① (spec 1.3): the bar's 删除这一行, one step as the row menu's (source typed); the bar goes on
-// with the places left. Refused while column drafts wait, with the words of the refusal.
+// with the places left.
 function deleteDataJumpRow() {
   const jump = state.dataJump;
   const item = jump && jump.items[jump.position];
@@ -4037,10 +4178,7 @@ function deleteDataJumpRow() {
   finishDataCellEdit();
   setDataJumpMessage("");
   const step = applyTableStep({ kind: "deleteRows", rows: [item.index] });
-  if (!step) {
-    if (hasFieldConfigDraftChanges()) setDataJumpMessage(() => formatFieldConfigDraftRefusal(DRAFT_ACTION_EDIT), "warning");
-    return null;
-  }
+  if (!step) return null;
   // The step's own refresh draws the bar again (the row deleted: no button), as after the row menu.
   renderDataArea();
   return step;
@@ -4190,6 +4328,7 @@ function openDataJump({ cardKind = null, finding = null, category = null, index 
   }
   state.dataJump = jump;
   setDataJumpMessage("");
+  setDataViewMessage("");
   showModule("dataSection");
   locateDataJump();
   return true;
@@ -4279,7 +4418,7 @@ function locateDataJump() {
   }
   const item = jump && jump.items[jump.position];
   if (!item) return;
-  state.dataPage = Math.floor(item.index / ROW_TABLE_PAGE_SIZE) + 1;
+  openDataViewRow(item.index);
   // v4.0.0 ③: a place in a cell is the selected cell (drawn so), so typing there changes it.
   if (item.field !== null) state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
   renderDataArea();
@@ -4412,13 +4551,99 @@ function handleDataRecheckClick() {
   startRecheck(() => dom.dataTableWrap.focus({ preventScroll: true }));
 }
 
+// ---- v4.2.0 ⑤ (spec 7): the height of the table, and 怎么操作 beside it ----
+// The head is 42 px and a row too; a line of 怎么操作 is as high as two rows. The box is 42 + 84 × k high, k as
+// many as the window has room for over the pager (a phone's: without the pager), at least 3.
+const DATA_TABLE_HEAD = 42;
+const DATA_TABLE_STEP = 84;
+const DATA_TABLE_LEAST = 3;
+const DATA_TABLE_BELOW = 16;
+const DATA_HOW_TO_WIDE_QUERY = "(min-width: 1280px)";
+const TOUCH_QUERY = "(hover: none) and (pointer: coarse)";
+
+function isWindowMatching(query) {
+  return typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false;
+}
+
+function pickDataTableHeight(room) {
+  return DATA_TABLE_HEAD + DATA_TABLE_STEP * Math.max(DATA_TABLE_LEAST, Math.floor((room - DATA_TABLE_HEAD) / DATA_TABLE_STEP) || 0);
+}
+
+// The sentences over the table come and go: they move it, they do not change its height.
+function sizeDataTable() {
+  const area = dom.dataTableArea;
+  if (!area.getBoundingClientRect || !area.style) return;
+  const top = area.getBoundingClientRect().top + (window.scrollY || 0) - (dom.dataMessages.offsetHeight || 0);
+  const below = DATA_TABLE_BELOW + (isNarrowSheet() ? 0 : dom.dataPager.offsetHeight || 0);
+  const height = `${pickDataTableHeight(document.documentElement.clientHeight - top - below)}px`;
+  if (area.style.height !== height) area.style.height = height;
+}
+
+// Open by itself when the window is at least 1280 px wide, else a button of the toolbar; what the user opened
+// or closed stays so until another file. On a phone always closed, a sheet from the bottom when pressed.
+function isDataHowToOpen() {
+  if (isNarrowSheet()) return Boolean(state.dataHowToSheet);
+  return state.dataHowTo === null ? isWindowMatching(DATA_HOW_TO_WIDE_QUERY) : state.dataHowTo;
+}
+
+function renderDataHowTo() {
+  const sheet = isNarrowSheet();
+  const open = isDataHowToOpen();
+  const mac = /Mac|iPhone|iPad/.test(String(window.navigator?.platform || ""));
+  dom.dataHowTo.classList.toggle("hidden", !open);
+  dom.dataHowTo.classList.toggle("is-sheet", sheet);
+  dom.dataHowToBackdrop.hidden = !(open && sheet);
+  // Beside the table it has its own 收起.
+  dom.dataHowToOpen.classList.toggle("hidden", open && !sheet);
+  dom.dataHowToOpen.setAttribute("aria-expanded", String(open));
+  dom.dataHowToItems.innerHTML = listDataHowTo({ touch: isWindowMatching(TOUCH_QUERY), mac }).map(([press, does]) => `<div><dt>${escapeHtml(press)}</dt><dd>${escapeHtml(does)}</dd></div>`).join("");
+}
+
+// The toolbar's 怎么操作 and the panel's 收起; the focus goes to the other one.
+function toggleDataHowTo(open) {
+  if (isNarrowSheet()) {
+    if (!open) closeDataHowToSheet();
+    else if (!state.dataHowToSheet) state.dataHowToSheet = { inerted: makeOthersInert([dom.dataHowTo, dom.dataHowToBackdrop]) };
+  } else state.dataHowTo = open;
+  renderDataHowTo();
+  (open ? dom.dataHowToClose : dom.dataHowToOpen).focus?.({ preventScroll: true });
+}
+
+function closeDataHowToSheet() {
+  if (!state.dataHowToSheet) return;
+  state.dataHowToSheet.inerted.forEach((element) => { element.inert = false; });
+  state.dataHowToSheet = null;
+}
+
+// Esc closes it when it is over the table; beside it, Esc is not its own.
+function handleDataHowToKeydown(event) {
+  if (event.key !== "Escape" || isComposingKey(event) || (!state.dataHowToSheet && isWindowMatching(DATA_HOW_TO_WIDE_QUERY))) return false;
+  event.preventDefault();
+  toggleDataHowTo(false);
+  return true;
+}
+
+// The window's width changed: a sheet stays only on a phone.
+function handleDataHowToResize() {
+  if (!isNarrowSheet()) closeDataHowToSheet();
+  renderDataHowTo();
+  sizeDataTable();
+}
+
 // Empties the 数据 module (resetAnalysisState()).
 function clearDataArea() {
   state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
-  dom.dataAreaNote.textContent = "";
+  // v4.2.0 ⑥: another file shows every row.
+  setDataView(null);
+  setDataViewMessage("");
+  renderDataView();
   dom.dataTable.innerHTML = "";
+  // v4.2.0 ⑤: 怎么操作 as the window is, until the user says otherwise.
+  closeDataHowToSheet();
+  state.dataHowTo = null;
+  renderDataHowTo();
   // v4.0.0 ③: the input and the editor go back to their holder, the line over the table and the
   // editor's line go (resetEditState() has cleared their states).
   paintDataCellSelection();
@@ -4437,282 +4662,387 @@ function clearDataArea() {
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }
 
-// v3.0.0 F1: the numbers of the old 查看详情 are columns now. A select whose draft differs
-// from the applied type carries is-changed; 认不出 follows the draft (updateSchemaDraftRow()).
-function renderSchema() {
-  dom.schemaTable.innerHTML = `
-    <thead>
-      <tr>
-        <th>${L("字段名", "Column")}</th>
-        <th>${L("自动类型", "Detected type")}</th>
-        <th>${L("确认类型", "Type")}</th>
-        <th class="num">${L("非空值", "Non-blank")}</th>
-        <th class="num">${L("唯一值", "Distinct")}</th>
-        <th class="num">${L("认不出", "Unrecognized")}</th>
-        <th>${L("示例值", "Examples")}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${state.profiles.map((wholeProfile) => {
-        // v3.4.1: types and readings of the whole file, every count and example of the rows in analysis.
-        const profile = getQualityProfile(wholeProfile.field);
-        const draftTypeKey = getDraftTypeKey(profile);
-        const failureCount = countQualityConversionFailures(profile.field, draftTypeKey);
-        const requiresConversion = draftTypeKey === "numeric" || draftTypeKey === "date";
-        const exampleText = profile.sampleValues.join(Lpick(LIST_SEPARATOR)) || "—";
-        const failureLabel = formatSchemaFailureLabel(profile.field, failureCount, requiresConversion);
-        // v4.0.0 ⑥ (spec 5.4): a column removed in the 数据 module is 忽略, its select gray, a note by it.
-        const dropped = isFieldDropped(profile.field);
-        return `
-          <tr>
-            <td><span class="field-name" title="${escapeHtml(profile.field)}">${escapeHtml(profile.field)}</span></td>
-            <td><span class="type-badge ${profile.inferredTypeKey}">${escapeHtml(fieldTypeLabel(profile.inferredTypeKey))}</span></td>
-            <td>
-              <select class="schema-type-select${draftTypeKey !== profile.typeKey ? " is-changed" : ""}" data-field-type="${escapeHtml(profile.field)}" aria-label="${escapeHtml(L(`调整 ${profile.field} 的字段类型`, `Change the type of ${profile.field}`))}"${dropped ? " disabled" : ""}>
-                ${Object.entries(FIELD_TYPE_LABELS).map(([typeKey, label]) => `
-                  <option value="${typeKey}"${draftTypeKey === typeKey ? " selected" : ""}>${escapeHtml(Lpick(label))}</option>
-                `).join("")}
-              </select>${dropped ? `<span class="schema-dropped-note">${escapeHtml(Lpick(SCHEMA_DROPPED_NOTE))}</span>` : ""}
-            </td>
-            <td class="num">${formatInteger(profile.nonMissingCount)}</td>
-            <td class="num">${formatInteger(profile.uniqueCount)}</td>
-            <td class="num"><span class="conversion-failure-count${failureCount ? " warning" : ""}" title="${formatSchemaFailureTitle(requiresConversion)}" aria-label="${escapeHtml(failureLabel)}">${requiresConversion ? formatInteger(failureCount) : "—"}</span></td>
-            <td><span class="schema-example" title="${escapeHtml(exampleText)}">${escapeHtml(exampleText)}</span></td>
-          </tr>
-        `;
-      }).join("")}
-    </tbody>
-  `;
-  renderSchemaFilter();
-  updateFieldConfigActions();
-  if (!dom.fieldConfigMessage.textContent) {
-    setFieldConfigMessage(() => L("自动识别已完成。可修改类型后统一应用。", "Types detected. You can change them and apply them all at once."), "");
+// ---- v4.2.0 ②: how a column is read ----
+// changeFieldType() is the one way to read a column another way, at once and for the whole page; it is no
+// step of the table (no undo, no line of the changes). Opened from the square before a column in the
+// sidebar (place "sidebar"), from a column name's menu (place "data") and from the square on a card of the
+// statistics page (place "statistics"); the sentence of the change is written where it was pressed.
+
+// Over this many rows a change writes 正在…… first and gives the page a frame.
+const FIELD_TYPE_PAUSE_ROWS = 20000;
+
+// place: where it was pressed. focus: what has the focus after it ("opener", or "back", the 改回…… button).
+function changeFieldType(field, typeKey, { place = "sidebar", focus = "opener" } = {}) {
+  if (!Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, typeKey)) return false;
+  return requestFieldTypeChange({ field, typeKey, place, focus });
+}
+
+// 全部恢复: every column the user changed back to its detected type; a removed one keeps its type (review R5).
+function restoreAutomaticFieldTypes() {
+  return requestFieldTypeChange({ field: null, typeKey: null, place: "sidebar", focus: "notice" });
+}
+
+// The columns read by the user's choice (a removed one is not read at all).
+function listManualFieldTypes() {
+  return state.profiles.filter((profile) => !isFieldDropped(profile.field) && state.manualFieldTypes[profile.field]);
+}
+
+// The profiles a change is about now: none when the column is gone or removed, or is read that way already.
+function listFieldTypeChanges({ field, typeKey }) {
+  if (field === null) return listManualFieldTypes();
+  return state.profiles.filter((profile) => profile.field === field && !isFieldDropped(field) && profile.typeKey !== typeKey);
+}
+
+// The open editor is done first; changes waiting for a check are checked, then the change is judged again
+// from the start; an open panel closes. Returns whether the change was made (or started, on a large table).
+function requestFieldTypeChange(change) {
+  if (!state.rows.length) return false;
+  finishDataCellEdit();
+  if (state.recheckPending) {
+    startRecheck(() => requestFieldTypeChange(change));
+    return false;
   }
-}
-
-// v3.0.0 F2: with more than 20 fields, a search by name and filters by the selects' current
-// types. They only hide rows (tr.hidden): the selects stay in the page, so the one in use keeps
-// the focus, and applying, restoring and the draft check still cover every field.
-const SCHEMA_FILTER_MIN_FIELDS = 21;
-const SCHEMA_KINDS = Object.freeze([
-  ["all", Lp("全部", "All")], ["numeric", Lp("数值", "Number")], ["category", Lp("分类", "Text")], ["date", Lp("日期", "Date")], ["id", Lp("ID", "ID")], ["ignore", Lp("忽略", "Ignored")],
-  ["failing", Lp("有认不出的", "With unrecognized")], ["changed", Lp("改过的", "Changed")]
-]);
-
-function isSchemaFilterOn() {
-  return state.profiles.length >= SCHEMA_FILTER_MIN_FIELDS;
-}
-
-function isSchemaKind(profile, kind) {
-  const draftTypeKey = getDraftTypeKey(profile);
-  if (kind === "all") return true;
-  if (kind === "failing") return countQualityConversionFailures(profile.field, draftTypeKey) > 0;
-  if (kind === "changed") return draftTypeKey !== profile.typeKey;
-  return draftTypeKey === kind;
-}
-
-function countSchemaKinds() {
-  return Object.fromEntries(SCHEMA_KINDS.map(([kind]) => [kind, state.profiles.filter((profile) => isSchemaKind(profile, kind)).length]));
-}
-
-// Field names the table shows: name contains the search (edge spaces trimmed, case ignored)
-// and the field is of the chosen type.
-function listSchemaFieldsShown() {
-  const query = state.schemaFilter.query.trim().toLocaleLowerCase();
-  return state.profiles
-    .filter((profile) => (!query || profile.field.toLocaleLowerCase().includes(query)) && isSchemaKind(profile, state.schemaFilter.kind))
-    .map((profile) => profile.field);
-}
-
-// The type buttons with their counts. A count of 0 hides its button, except 全部 and the chosen
-// one: that stays until the user picks another type or searches again.
-function renderSchemaKinds() {
-  const counts = countSchemaKinds();
-  dom.schemaKinds.innerHTML = SCHEMA_KINDS
-    .filter(([kind]) => kind === "all" || counts[kind] > 0 || kind === state.schemaFilter.kind)
-    .map(([kind, label]) => `<button type="button" class="schema-kind" data-schema-kind="${kind}" aria-pressed="${kind === state.schemaFilter.kind}">${escapeHtml(Lpick(label))} <span class="schema-kind-count">${formatInteger(counts[kind])}</span></button>`)
-    .join("");
-}
-
-function applySchemaFilter() {
-  const on = isSchemaFilterOn();
-  const shown = new Set(on ? listSchemaFieldsShown() : state.profiles.map((profile) => profile.field));
-  dom.schemaTable.querySelectorAll("select[data-field-type]").forEach((select) => {
-    const row = select.closest("tr");
-    if (row) row.hidden = !shown.has(select.dataset.fieldType);
-  });
-  dom.schemaFilterEmpty.classList.toggle("hidden", !on || shown.size > 0);
-}
-
-// After each renderSchema(): show or hide the toolbar, fall back to 全部 when the chosen type has
-// no field left (after applying), and filter the new rows.
-function renderSchemaFilter() {
-  const on = isSchemaFilterOn();
-  dom.schemaFilter.classList.toggle("hidden", !on);
-  if (!on) {
-    dom.schemaKinds.innerHTML = "";
-    applySchemaFilter();
-    return;
-  }
-  if (state.schemaFilter.kind !== "all" && countSchemaKinds()[state.schemaFilter.kind] === 0) state.schemaFilter.kind = "all";
-  dom.schemaSearch.placeholder = formatSchemaSearchPlaceholder(state.profiles.length);
-  dom.schemaSearch.value = state.schemaFilter.query;
-  renderSchemaKinds();
-  applySchemaFilter();
-}
-
-function handleSchemaSearch() {
-  state.schemaFilter.query = dom.schemaSearch.value;
-  if (state.schemaFilter.kind !== "all" && countSchemaKinds()[state.schemaFilter.kind] === 0) state.schemaFilter.kind = "all";
-  renderSchemaKinds();
-  applySchemaFilter();
-}
-
-function selectSchemaKind(kind, { focus = false } = {}) {
-  if (!SCHEMA_KINDS.some(([key]) => key === kind)) return;
-  state.schemaFilter.kind = kind;
-  renderSchemaKinds();
-  applySchemaFilter();
-  // The buttons were drawn again: give the focus to the new one.
-  if (focus) dom.schemaKinds.querySelector?.(`[data-schema-kind="${kind}"]`)?.focus();
-}
-
-function handleSchemaKindClick(event) {
-  const button = event.target.closest("[data-schema-kind]");
-  if (button) selectSchemaKind(button.dataset.schemaKind, { focus: true });
-}
-
-function getDraftTypeKey(profile) {
-  return state.fieldTypeDrafts[profile.field] || profile.typeKey;
-}
-
-function stageFieldTypeChange(field, typeKey) {
-  if (!recheckBeforeAction()) return;
-  if (!Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, typeKey)) return;
-  const profile = state.profiles.find((item) => item.field === field);
-  // v4.0.0: a removed column takes no draft (it reads as "ignore" until it is restored).
-  if (!profile || isFieldDropped(field)) return;
-
-  state.fieldTypeDrafts[field] = typeKey;
-  updateSchemaDraftRow(field, typeKey);
-  // F2: the counts follow the selects, but the rows are not filtered again, so the select in
-  // use stays on screen with its focus.
-  if (isSchemaFilterOn()) renderSchemaKinds();
-  updateFieldConfigActions();
-  if (!hasFieldConfigDraftChanges()) {
-    setFieldConfigMessage(() => L("当前选择与已应用的字段配置一致。", "The selection matches the applied column settings."), "");
-    return;
-  }
-  const totalFailures = state.profiles.reduce((sum, item) => (
-    sum + countQualityConversionFailures(item.field, getDraftTypeKey(item))
-  ), 0);
-  setFieldConfigMessage(() => (totalFailures
-    ? L(
-      `字段配置有未应用的修改；当前配置预计有 ${formatInteger(totalFailures)} 个非空值认不出，应用后会从对应统计中跳过。`,
-      `Column settings have changes that are not applied; with these settings ${enCount(totalFailures, "non-blank value", "non-blank values")} will not be recognized and will be left out of the stats once applied.`
-    )
-    : L("字段配置有未应用的修改。", "Column settings have changes that are not applied.")), "warning");
-}
-
-// The 认不出 cell of the field table: its aria-label and its title (renderSchema(), updateSchemaDraftRow()).
-function formatSchemaFailureLabel(field, failureCount, requiresConversion) {
-  return requiresConversion
-    ? L(`${field} 认不出 ${formatInteger(failureCount)} 个`, `${field}: ${enCount(failureCount, "value", "values")} not recognized`)
-    : L(`${field} 当前类型无需转换`, `${field}: no conversion for this type`);
-}
-
-function formatSchemaFailureTitle(requiresConversion) {
-  return requiresConversion ? L("非空值中认不出的数量", "Non-blank values not recognized") : L("该类型不需要转换", "This type needs no conversion");
-}
-
-function updateSchemaDraftRow(field, typeKey) {
-  const select = Array.from(dom.schemaTable.querySelectorAll("select[data-field-type]"))
-    .find((item) => item.dataset.fieldType === field);
-  if (!select) return;
-  select.value = typeKey;
-  const profile = state.profiles.find((item) => item.field === field);
-  select.classList.toggle("is-changed", Boolean(profile) && typeKey !== profile.typeKey);
-
-  const failureElement = select.closest("tr")?.querySelector(".conversion-failure-count");
-  if (!failureElement) return;
-  const failureCount = countQualityConversionFailures(field, typeKey);
-  const requiresConversion = typeKey === "numeric" || typeKey === "date";
-  failureElement.textContent = requiresConversion ? formatInteger(failureCount) : "—";
-  failureElement.classList.toggle("warning", failureCount > 0);
-  failureElement.title = formatSchemaFailureTitle(requiresConversion);
-  failureElement.setAttribute("aria-label", formatSchemaFailureLabel(field, failureCount, requiresConversion));
-}
-
-function applyFieldConfiguration() {
-  if (!state.rows.length) return;
-  // Only fields whose type changes now are judged again; the others keep their
-  // record, which a placeholder confirmation may have made equal to the automatic type.
-  const manualFieldTypes = Object.assign(Object.create(null), state.manualFieldTypes);
-  state.profiles.forEach((profile) => {
-    const typeKey = getDraftTypeKey(profile);
-    if (typeKey !== profile.typeKey) {
-      if (typeKey !== profile.inferredTypeKey) manualFieldTypes[profile.field] = typeKey;
-      else delete manualFieldTypes[profile.field];
+  if (!listFieldTypeChanges(change).length) return false;
+  closeDataBatch();
+  if (state.rows.length <= FIELD_TYPE_PAUSE_ROWS) return applyFieldTypeChange(change);
+  const run = { rows: state.rows };
+  state.fieldTypeRun = run;
+  state.fieldTypeNotice = { kind: "running", ...change };
+  renderFieldTypeNotice();
+  window.requestAnimationFrame(() => setTimeout(() => {
+    // Another change was pressed, or another file came: this one is over.
+    if (state.fieldTypeRun !== run) return;
+    if (state.rows !== run.rows || state.recheckPending) {
+      state.fieldTypeRun = null;
+      state.fieldTypeNotice = null;
+      renderFieldTypeNotice();
+      return;
     }
+    applyFieldTypeChange(change);
+  }, 0));
+  return true;
+}
+
+// The profiles and the record of the user's types (contract 17), then the rebuild. Only the columns whose type
+// changes now are judged again; the others keep their record, which a placeholder confirmation may have made
+// equal to the automatic type.
+function applyFieldTypeChange(change) {
+  state.fieldTypeRun = null;
+  const profiles = listFieldTypeChanges(change);
+  if (!profiles.length) {
+    state.fieldTypeNotice = null;
+    renderFieldTypeNotice();
+    return false;
+  }
+  const from = profiles[0].typeKey;
+  const manualFieldTypes = Object.assign(Object.create(null), state.manualFieldTypes);
+  profiles.forEach((profile) => {
+    const typeKey = change.field === null ? profile.inferredTypeKey : change.typeKey;
+    if (typeKey !== profile.inferredTypeKey) manualFieldTypes[profile.field] = typeKey;
+    else delete manualFieldTypes[profile.field];
     profile.typeKey = typeKey;
     profile.type = FIELD_TYPE_LABELS[typeKey][0];
     profile.conversionFailureCount = countFieldConversionFailures(profile.field, typeKey);
     profile.conversionFailureSamples = getFieldConversionFailureSamples(profile.field, typeKey);
   });
   state.manualFieldTypes = manualFieldTypes;
-  state.fieldTypeDrafts = Object.fromEntries(
-    state.profiles.map((profile) => [profile.field, profile.typeKey])
-  );
-
-  // v3.4.1: the failures of the rows in analysis, counted once the rebuild has made the layer again.
-  const countFailures = () => getQualityProfiles().reduce((sum, profile) => sum + profile.conversionFailureCount, 0);
-  rebuildAnalysisFromProfiles(() => (countFailures()
-    ? L(
-      `字段配置已应用；${formatInteger(countFailures())} 个非空值认不出，已从对应统计和图表中跳过。`,
-      `Column settings applied; ${enCount(countFailures(), "non-blank value is", "non-blank values are")} not recognized and left out of the stats and charts.`
-    )
-    : L("字段配置已应用，统计、图表和分析结论已重新计算。", "Column settings applied; stats, charts and summaries are recalculated.")));
+  const { restored, again } = rebuildAnalysisFromProfiles();
+  state.fieldTypeNotice = change.field === null
+    ? { kind: "restored", place: change.place, count: profiles.length, restored, again: again.length > 0 }
+    : { kind: "changed", place: change.place, field: change.field, typeKey: change.typeKey, from, restored, again: again.length > 0 };
+  // The line over the 数据 table is about the last change only; the rows left out again have 仍要计入 there.
+  state.dataEditNotice = change.place === "data" && again.length ? { readings: [], again: true, counted: null, cause: null } : null;
+  renderDataEditNotice();
+  renderFieldTypeNotice();
+  // The pressed button was drawn again.
+  if (!document.activeElement || document.activeElement === document.body) focusAfterFieldTypeChange(change);
+  return true;
 }
 
-function restoreAutomaticFieldTypes() {
-  if (!recheckBeforeAction()) return;
-  if (!state.rows.length) return;
-  state.profiles.forEach((profile) => {
-    profile.typeKey = profile.inferredTypeKey;
-    profile.type = profile.inferredType;
-    profile.conversionFailureCount = countFieldConversionFailures(profile.field, profile.inferredTypeKey);
-    profile.conversionFailureSamples = getFieldConversionFailureSamples(profile.field, profile.inferredTypeKey);
+function getFieldTypeSquare(field, place = "sidebar") {
+  return (place === "statistics" ? dom.statisticsCards : dom.sidebarFieldList).querySelector?.(`button[data-type-column="${state.fields.indexOf(field)}"]`) || null;
+}
+
+function focusFieldTypeOpener(field, place) {
+  if (place === "data" && state.dataColumnMenuCell) {
+    focusDataColumnOpener(state.fields.indexOf(field));
+    return true;
+  }
+  const opener = place === "data" ? getDataHeadCell(state.fields.indexOf(field)) : getFieldTypeSquare(field, place);
+  opener?.focus?.({ preventScroll: true });
+  return Boolean(opener);
+}
+
+// Where a place writes the sentence of a change.
+function getFieldTypeNotice(place) {
+  return { data: dom.dataEditNotice, statistics: dom.statisticsTypeNotice }[place] || dom.sidebarTypeNotice;
+}
+
+function focusAfterFieldTypeChange({ field, place, focus }) {
+  const notice = getFieldTypeNotice(place);
+  // The card of a column read another way is at another place, and one no longer checked has none.
+  const card = place === "statistics" && field !== null ? getStatisticsCard(field) : null;
+  if (card) card.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+  const back = focus === "opener" && (place !== "statistics" || card) ? null : notice.querySelector?.("button[data-type-back]");
+  if (back) back.focus();
+  else if (field === null) notice.focus?.({ preventScroll: true });
+  else focusFieldTypeOpener(field, place);
+}
+
+// What the last change of a type said is over for the rows it brought back (another change of the table or of
+// the rows left out came after it).
+function forgetFieldTypeNoticeRows() {
+  if (state.fieldTypeNotice && state.fieldTypeNotice.restored) state.fieldTypeNotice = { ...state.fieldTypeNotice, restored: 0 };
+}
+
+// How many cells of a column a type cannot read, of the rows in analysis; all: none of them can be read.
+function readFieldTypeFailures(field, typeKey) {
+  const count = countQualityConversionFailures(field, typeKey);
+  return { count, all: count > 0 && count === (getQualityProfile(field)?.nonMissingCount || 0) };
+}
+
+// The sentence of the last change, with 改回……, when it was pressed at place; "" when there is none or the
+// column is read another way by now.
+function buildFieldTypeNoticeHtml(place) {
+  const notice = state.fieldTypeNotice;
+  if (!notice || notice.place !== place || !state.rows.length) return "";
+  if (notice.kind === "running") return `<span>${escapeHtml(formatFieldTypeRunning(notice.field, notice.typeKey))}</span>`;
+  const notes = [];
+  let back = "";
+  if (notice.kind === "restored") notes.push(formatFieldTypesRestored(notice.count));
+  else {
+    if (isFieldDropped(notice.field) || getFieldProfile(notice.field)?.typeKey !== notice.typeKey) return "";
+    notes.push(formatFieldTypeChanged(notice.field, notice.typeKey, readFieldTypeFailures(notice.field, notice.typeKey)));
+    back = ` <button type="button" class="text-button" data-type-back="true">${escapeHtml(formatFieldTypeBack(notice.from))}</button>`;
+  }
+  notes.push(formatExclusionRestored(notice.restored));
+  // Over the 数据 table the same sentence has 仍要计入 (renderDataEditNotice()).
+  const again = place !== "data" && notice.again && state.excludedAgain ? state.excludedAgain.suspectedTotal : null;
+  if (again && again.length) notes.push(formatExcludedAgain("suspectedTotal", again.map((index) => getSourceRowNumber(state.rows[index]))));
+  return `<span>${escapeHtml(notes.filter(Boolean).join(L("", " ")))}</span>${back}`;
+}
+
+function renderFieldTypeNotice() {
+  ["sidebar", "statistics"].forEach((place) => {
+    const html = buildFieldTypeNoticeHtml(place);
+    const element = getFieldTypeNotice(place);
+    element.innerHTML = html;
+    element.classList.toggle("hidden", !html);
   });
-  state.fieldTypeDrafts = Object.fromEntries(
-    state.profiles.map((profile) => [profile.field, profile.inferredTypeKey])
-  );
-  state.manualFieldTypes = Object.create(null);
-  // v4.0.0: a removed column stays "ignore".
-  state.profiles.forEach(applyDroppedFieldType);
-  rebuildAnalysisFromProfiles(() => L("已恢复自动识别，统计、图表和分析结论已重新计算。", "Detected types restored; stats, charts and summaries are recalculated."));
+  if (state.fieldTypeNotice && state.fieldTypeNotice.place === "data") renderDataEditNotice();
 }
 
-function hasFieldConfigDraftChanges() {
-  return state.profiles.some((profile) => getDraftTypeKey(profile) !== profile.typeKey);
+// 改回……: the type the column had when the change was made.
+function handleFieldTypeBackClick(event) {
+  const notice = state.fieldTypeNotice;
+  if (!event.target.closest?.("button[data-type-back]") || !notice || notice.kind !== "changed") return false;
+  return changeFieldType(notice.field, notice.from, { place: notice.place, focus: "back" });
 }
 
-// v4.0.0: a removed column never lights 恢复自动识别 up (its "ignore" is not the user's type).
-function hasAutomaticTypeDifferences() {
-  if (Object.keys(state.manualFieldTypes).some((field) => !isFieldDropped(field))) return true;
-  return state.profiles.some((profile) => !isFieldDropped(profile.field) && (
-    profile.typeKey !== profile.inferredTypeKey
-      || getDraftTypeKey(profile) !== profile.inferredTypeKey
-  ));
+// Pressed while a cell is being changed: the editor keeps the focus until the click (which finishes it), so
+// the button is still there when the click comes.
+function holdFieldTypePress(event) {
+  if (state.dataCellEdit && event.target.closest?.("button[data-type-column], button[data-type-back], #sidebarTypesRestore")) event.preventDefault();
 }
 
-function updateFieldConfigActions() {
-  dom.applyFieldConfig.disabled = !hasFieldConfigDraftChanges();
-  // v3.0.0: a light blue banner while drafts wait; otherwise a grey line under the table.
-  dom.fieldConfigToolbar.classList.toggle("has-draft", hasFieldConfigDraftChanges());
-  dom.restoreAutoFieldTypes.disabled = !hasAutomaticTypeDifferences();
-  // The problem rows follow the applied configuration; say so while drafts wait.
-  dom.problemRowsDraftNote.classList.toggle("hidden", !state.problemView || !hasFieldConfigDraftChanges());
-  updateExportButtons();
+// 改过类型 · 2 列 · 全部恢复, in the sidebar's 当前状态.
+function renderSidebarTypes() {
+  const count = listManualFieldTypes().length;
+  dom.sidebarTypesRow.classList.toggle("hidden", count === 0);
+  dom.sidebarTypesValue.textContent = count ? formatSidebarTypes(count) : "";
+}
+
+// ---- The menu of the five types (#fieldTypeMenu) ----
+// Below 700 px it comes up from the bottom, with a title and a close button, the page behind it inert.
+const NARROW_SHEET_QUERY = "(max-width: 699px)";
+const FIELD_TYPE_MENU_GAP = 8;
+
+function isNarrowSheet() {
+  return isWindowMatching(NARROW_SHEET_QUERY);
+}
+
+// Under a sheet everything else of the page is inert; returns what was made so. A sheet inside the page
+// (v4.2.0 ⑤) keeps what it is in.
+function makeOthersInert(kept) {
+  const parents = [document.body];
+  for (let parent = kept[0].parentElement; parent && parent !== document.body; parent = parent.parentElement) parents.push(parent);
+  const others = parents.flatMap((parent) => Array.from(parent.children || [])).filter((element) => !kept.includes(element) && !parents.includes(element) && element.tagName !== "SCRIPT" && !element.inert);
+  others.forEach((element) => { element.inert = true; });
+  return others;
+}
+
+function getFieldTypeMenuOpener() {
+  const menu = state.fieldTypeMenu;
+  return menu.place === "data" ? dom.dataColumnMenuType : getFieldTypeSquare(menu.field, menu.place);
+}
+
+function openFieldTypeMenu(field, place = "sidebar") {
+  finishDataCellEdit();
+  if (!getFieldProfile(field) || isFieldDropped(field)) return false;
+  closeFieldTypeMenu({ focus: false });
+  const sheet = isNarrowSheet();
+  // The sheet stands alone: closing it goes back to the column name.
+  if (sheet && state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
+  state.fieldTypeMenu = { field, place, sheet, inerted: [] };
+  renderFieldTypeMenu();
+  dom.fieldTypeMenu.classList.toggle("is-sheet", sheet);
+  dom.fieldTypeMenu.classList.remove("hidden");
+  dom.fieldTypeBackdrop.hidden = !sheet;
+  if (sheet) {
+    state.fieldTypeMenu.inerted = makeOthersInert([dom.fieldTypeMenu, dom.fieldTypeBackdrop]);
+  }
+  getFieldTypeMenuOpener()?.setAttribute?.("aria-expanded", "true");
+  placeFieldTypeMenu();
+  const items = listFieldTypeMenuItems();
+  (items.find((item) => item.getAttribute("aria-checked") === "true") || items[0])?.focus?.({ preventScroll: true });
+  return true;
+}
+
+// Review R8: the table was checked again, changed or the language switched while the menu is open: drawn again, the
+// focus on the same item; closed when its column is gone or removed.
+function refreshFieldTypeMenu() {
+  const menu = state.fieldTypeMenu;
+  if (!menu) return;
+  if (!getFieldProfile(menu.field) || isFieldDropped(menu.field) || state.droppedFields.has(menu.field)) {
+    closeFieldTypeMenu({ focus: menu.sheet });
+    return;
+  }
+  const focused = listFieldTypeMenuItems().find((item) => item === document.activeElement);
+  renderFieldTypeMenu();
+  // The square it was opened from is drawn again too.
+  getFieldTypeMenuOpener()?.setAttribute?.("aria-expanded", "true");
+  placeFieldTypeMenu();
+  if (focused) listFieldTypeMenuItems().find((item) => item.dataset.typeKey === focused.dataset.typeKey)?.focus?.({ preventScroll: true });
+}
+
+// While changes wait the cells a type cannot read are those of the last check: not said.
+function renderFieldTypeMenu() {
+  const { field } = state.fieldTypeMenu;
+  const profile = getFieldProfile(field);
+  dom.fieldTypeTitle.textContent = formatFieldTypeMenuTitle(field);
+  dom.fieldTypeItems.innerHTML = Object.keys(FIELD_TYPE_MENU).map((typeKey) => {
+    const failures = state.recheckPending ? { count: 0, all: false } : readFieldTypeFailures(field, typeKey);
+    const facts = [
+      typeKey === profile.inferredTypeKey ? escapeHtml(Lpick(FIELD_TYPE_DETECTED)) : "",
+      failures.count ? `<span${failures.all ? ` class="is-failing"` : ""}>${escapeHtml(formatFieldTypeFailures(failures))}</span>` : ""
+    ].filter(Boolean).join(" · ");
+    return `<button type="button" class="field-type-item" role="menuitemradio" tabindex="-1" aria-checked="${typeKey === profile.typeKey}" data-type-key="${typeKey}"><span class="sidebar-type" aria-hidden="true">${escapeHtml(Lpick(SIDEBAR_TYPE_MARKS[typeKey]))}</span><span class="field-type-words"><span class="field-type-name">${escapeHtml(Lpick(FIELD_TYPE_MENU[typeKey].name))}</span><span class="field-type-note">${escapeHtml(Lpick(FIELD_TYPE_MENU[typeKey].note))}</span>${facts ? `<span class="field-type-note">${facts}</span>` : ""}</span></button>`;
+  }).join("");
+}
+
+function listFieldTypeMenuItems() {
+  return Array.from(dom.fieldTypeItems.querySelectorAll?.("button[data-type-key]") || []);
+}
+
+// By the square, or beside the column menu (over it when neither side has room); always inside the window.
+function placeFieldTypeMenu() {
+  const menu = state.fieldTypeMenu;
+  const box = dom.fieldTypeMenu;
+  if (!menu || !box.style) return;
+  if (menu.sheet) {
+    box.style.left = "";
+    box.style.top = "";
+    return;
+  }
+  const anchor = menu.place === "data" ? dom.dataColumnMenu : getFieldTypeMenuOpener();
+  if (!anchor || !anchor.getBoundingClientRect) return;
+  const at = anchor.getBoundingClientRect();
+  const viewWidth = document.documentElement.clientWidth;
+  let left = at.right + 2;
+  let top = at.bottom - 6;
+  if (menu.place === "data") {
+    const beside = at.right + FIELD_TYPE_MENU_GAP;
+    const before = at.left - FIELD_TYPE_MENU_GAP - box.offsetWidth;
+    left = beside + box.offsetWidth <= viewWidth - FIELD_TYPE_MENU_GAP ? beside : before >= FIELD_TYPE_MENU_GAP ? before : at.left;
+    top = at.top;
+  }
+  box.style.left = `${Math.max(FIELD_TYPE_MENU_GAP, Math.min(left, viewWidth - FIELD_TYPE_MENU_GAP - box.offsetWidth))}px`;
+  box.style.top = `${Math.max(FIELD_TYPE_MENU_GAP, Math.min(top, window.innerHeight - FIELD_TYPE_MENU_GAP - box.offsetHeight))}px`;
+}
+
+// focus: back to what opened it (the square, the column menu's first item, or the column name under the sheet).
+function closeFieldTypeMenu({ focus = true } = {}) {
+  const menu = state.fieldTypeMenu;
+  if (!menu) return;
+  const opener = getFieldTypeMenuOpener();
+  state.fieldTypeMenu = null;
+  menu.inerted.forEach((element) => { element.inert = false; });
+  dom.fieldTypeMenu.classList.add("hidden");
+  dom.fieldTypeBackdrop.hidden = true;
+  dom.fieldTypeTitle.textContent = "";
+  dom.fieldTypeItems.innerHTML = "";
+  opener?.setAttribute?.("aria-expanded", "false");
+  if (!focus) return;
+  if (menu.place === "data" && state.dataColumnMenu !== null) opener?.focus?.({ preventScroll: true });
+  else focusFieldTypeOpener(menu.field, menu.place);
+}
+
+function handleFieldTypeMenuClick(event) {
+  const item = event.target.closest?.("button[data-type-key]");
+  const menu = state.fieldTypeMenu;
+  if (!item || !menu) return false;
+  closeFieldTypeMenu({ focus: false });
+  if (state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
+  focusFieldTypeOpener(menu.field, menu.place);
+  return changeFieldType(menu.field, item.dataset.typeKey, { place: menu.place });
+}
+
+// ↑ ↓ Home End go through the items (Enter and Space press them); Esc, Tab and, beside the column menu, ←
+// close it.
+function handleFieldTypeMenuKeydown(event) {
+  const menu = state.fieldTypeMenu;
+  if (!menu) return false;
+  if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    const items = listFieldTypeMenuItems();
+    const at = items.indexOf(event.target);
+    const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1, Home: 0, End: items.length - 1 }[event.key];
+    event.preventDefault();
+    items[(to + items.length) % items.length].focus?.();
+    return true;
+  }
+  // In the sheet Tab goes between the items and the close button.
+  if (event.key !== "Escape" && !(event.key === "Tab" && !menu.sheet) && !(event.key === "ArrowLeft" && menu.place === "data" && !menu.sheet)) return false;
+  event.preventDefault();
+  closeFieldTypeMenu();
+  return true;
+}
+
+function handleFieldTypeMenuOutside(event) {
+  if (!state.fieldTypeMenu) return;
+  if (event.target.closest?.("#fieldTypeMenu, #dataColumnMenuType, button[data-type-column]")) return;
+  closeFieldTypeMenu({ focus: state.fieldTypeMenu.sheet });
+}
+
+// The window changed: the menu follows its place, or closes when it would be the other kind.
+function handleFieldTypeMenuResize() {
+  if (!state.fieldTypeMenu) return;
+  if (state.fieldTypeMenu.sheet !== isNarrowSheet()) closeFieldTypeMenu({ focus: false });
+  else placeFieldTypeMenu();
+}
+
+// A click on a column's square: its menu opens, or closes when it is open.
+function handleSidebarTypeClick(event) {
+  const square = event.target.closest?.("button[data-type-column]");
+  if (!square) return false;
+  return toggleFieldTypeMenu(state.fields[Number(square.dataset.typeColumn)], "sidebar");
+}
+
+function toggleFieldTypeMenu(field, place) {
+  if (state.fieldTypeMenu && state.fieldTypeMenu.place === place && state.fieldTypeMenu.field === field) {
+    closeFieldTypeMenu();
+    return false;
+  }
+  return openFieldTypeMenu(field, place);
+}
+
+// The column menu's first item.
+function toggleDataColumnType() {
+  if (state.dataColumnMenu === null) return false;
+  if (state.fieldTypeMenu) {
+    closeFieldTypeMenu();
+    return false;
+  }
+  return openFieldTypeMenu(state.fields[state.dataColumnMenu], "data");
 }
 
 // v3.2.0: a one-off message (the outcome of a click) keeps the function that wrote it, so a
@@ -4731,22 +5061,6 @@ function writeOneOffMessage(element, className, message, tone = "") {
 function rewriteOneOffMessages() {
   oneOffMessages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
 }
-
-function setFieldConfigMessage(message, tone = "") {
-  writeOneOffMessage(dom.fieldConfigMessage, "field-config-message", message, tone);
-}
-
-// actionLabel: what was refused, [中文, English] (an Lp pair), or a text.
-function ensureFieldConfigurationApplied(actionLabel) {
-  if (!hasFieldConfigDraftChanges()) return true;
-  const action = Array.isArray(actionLabel) ? actionLabel : [actionLabel, actionLabel];
-  setFieldConfigMessage(() => formatFieldConfigDraftRefusal(action), "warning");
-  return false;
-}
-
-// What ensureFieldConfigurationApplied() refused, in both languages.
-const DRAFT_ACTION_PLACEHOLDERS = Lp("处理像是空值的写法", "handle values that may mean blank");
-const DRAFT_ACTION_FILTERS = Lp("应用筛选", "apply the filters");
 
 function setPlaceholderMessage(message, tone = "") {
   writeOneOffMessage(dom.placeholderMessage, "placeholder-message", message, tone);
@@ -4866,21 +5180,14 @@ function confirmAllCommonPlaceholders() {
 }
 
 // The fourth refresh path. keysByField replaces the confirmed keys of each listed
-// field; refused while the field configuration has unapplied drafts. message is a text, or
+// field. message is a text, or
 // a function that writes it once the analysis is rebuilt (v3.1.0: it compares the counts).
-// v3.4.0 R9: setMessage writes the refusal and the outcome (#placeholderMessage by default, the
+// v3.4.0 R9: setMessage writes the outcome (#placeholderMessage by default, the
 // first screen's toast when the checkup calls), and focus says whether #placeholderMessage takes the
 // focus (not from the first screen: it is in a hidden module).
 function updatePlaceholderConfirmations(keysByField, message, { setMessage = setPlaceholderMessage, focus = true } = {}) {
   if (!recheckBeforeAction()) return false;
   if (!state.rows.length) return false;
-  if (!ensureFieldConfigurationApplied(DRAFT_ACTION_PLACEHOLDERS)) {
-    setMessage(() => L(
-      "字段配置有未应用的修改。请先点击“应用字段配置”，再处理像是空值的写法。",
-      "Column settings have changes that are not applied. Click “Apply column settings” first, then handle values that may mean blank."
-    ), "warning");
-    return false;
-  }
   const fields = Object.keys(keysByField).filter((field) => getFieldProfile(field));
   if (!fields.length) return false;
   const confirmations = Object.assign(Object.create(null), state.placeholderConfirmations);
@@ -4897,7 +5204,7 @@ function updatePlaceholderConfirmations(keysByField, message, { setMessage = set
 }
 
 // Re-profiles a field with its confirmed keys. A manual type stays; any other field
-// takes the new automatic type. Its draft follows, so nothing is left unapplied.
+// takes the new automatic type.
 function rebuildConfirmedFieldProfile(field) {
   const index = state.profiles.findIndex((profile) => profile.field === field);
   // v4.0.0 (D4): a date column of the import keeps its order.
@@ -4911,20 +5218,11 @@ function rebuildConfirmedFieldProfile(field) {
   }
   applyDroppedFieldType(profile);
   state.profiles[index] = profile;
-  state.fieldTypeDrafts[field] = profile.typeKey;
 }
 
-function createEmptyFilterConfig() {
-  return {
-    category: null,
-    numeric: null,
-    date: null
-  };
-}
-
-// v3.1.0: three layers. state.rows (every row of the file) -> getIncludedRows() (the rows
-// counted in the analysis) -> getAnalysisRows() (the filtered rows). Filters start from the
-// counted rows. Rows left out of another data set never count (exclusionSourceRows).
+// The rows counted in the analysis (contract 2): state.baseRows (as imported) -> state.rows (the
+// checked table) -> getIncludedRows(). Rows left out of another data set never count
+// (exclusionSourceRows).
 function getIncludedRows() {
   return state.exclusionSourceRows === state.rows && Array.isArray(state.includedRows)
     ? state.includedRows
@@ -4954,422 +5252,121 @@ function rebuildIncludedRows() {
   state.includedRows = excluded.size ? state.rows.filter((row, index) => !excluded.has(index)) : state.rows;
 }
 
-// A filter result counts only while it was made from the current counted rows.
-function getAnalysisRows() {
-  const included = getIncludedRows();
-  return state.filterSourceRows === included && Array.isArray(state.filteredRows)
-    ? state.filteredRows
-    : included;
+// v4.2.0 (review R1): 写着合计或小计, the numbers not those of the rows above: the labelled rows of the last check that
+// are no suspected totals, when a number column was checked. Read by the checkup's finding and listCountedTotalRows().
+function listUnmatchedTotalRows() {
+  if (!getQualityProfiles().some((profile) => profile.typeKey === "numeric")) return [];
+  const suspected = new Set(state.suspectedTotals.map((item) => item.index));
+  return (state.suspectedTotalLabelIndexes || []).filter((index) => !suspected.has(index)).sort((a, b) => a - b);
 }
 
-function hasActiveFilters(filters = state.filters) {
-  return Boolean(filters?.category || filters?.numeric || filters?.date);
+// v4.2.0 (review R1): the total rows still counted in the figures, the one list the statistics page, its cards and the
+// report read: the suspected totals and the unmatched ones, without the rows left out and the deleted ones, in row
+// order: [{ index, label (as the row has it), suspected }].
+function listCountedTotalRows() {
+  const unmatched = listUnmatchedTotalRows();
+  if (!state.suspectedTotals.length && !unmatched.length) return [];
+  const excluded = getExcludedIndexSet();
+  const labels = new Map(state.totalLabelRows.map((item) => [item.index, item.label]));
+  return [
+    ...state.suspectedTotals.map(({ index, label }) => ({ index, label, suspected: true })),
+    ...unmatched.map((index) => ({ index, label: labels.get(index) || "", suspected: false }))
+  ].filter(({ index }) => !excluded.has(index) && !getAppliedDeletedRows().has(index)).sort((a, b) => a.index - b.index);
 }
 
-function resetFilterState() {
-  state.filteredRows = getIncludedRows().slice();
-  state.filterSourceRows = getIncludedRows();
-  state.filters = createEmptyFilterConfig();
-  state.categoryFilterOptions = [];
-  state.categoryFilterDraftValues = new Set();
+// v4.2.0 (review R1): the rows the user left out as totals that still say 合计, are not deleted and are counted now all
+// the same, as their numbers are no longer those of the rows above (contract 25). Indexes, in row order.
+function listTotalsCountedAgain() {
+  const asked = state.userExcluded.suspectedTotal;
+  if (!asked.size) return [];
+  const excluded = getExcludedIndexSet();
+  return state.totalLabelRows.map((item) => item.index).filter((index) => asked.has(index) && !excluded.has(index) && !getAppliedDeletedRows().has(index));
 }
 
-// The first option of the three filter selects (v3.2.0 commit 11: also written on a switch).
-const FILTER_NONE_LABELS = Object.freeze({
-  category: Lp("不筛选分类字段", "Don’t filter by text"),
-  numeric: Lp("不筛选数值字段", "Don’t filter by number"),
-  date: Lp("不筛选日期字段", "Don’t filter by date")
-});
-
-// The columns each filter select offers: the text columns, and the number and date columns with data in
-// the counted rows.
-function listFilterFieldChoices() {
-  return {
-    category: getProfilesByType("category").map((profile) => profile.field),
-    numeric: getProfilesByType("numeric")
-      .filter((profile) => fieldHasNumericData(profile.field, getIncludedRows()))
-      .map((profile) => profile.field),
-    date: getProfilesByType("date")
-      .filter((profile) => fieldHasDateData(profile.field, getIncludedRows()))
-      .map((profile) => profile.field)
-  };
-}
-
-// The three filter selects with these choices (their values are the callers').
-function writeFilterFieldSelects({ category: categoryFields, numeric: numericFields, date: dateFields }) {
-  setSelectOptions(dom.categoryFilterField, categoryFields, Lpick(FILTER_NONE_LABELS.category), true);
-  setSelectOptions(dom.numericFilterField, numericFields, Lpick(FILTER_NONE_LABELS.numeric), true);
-  setSelectOptions(dom.dateFilterField, dateFields, Lpick(FILTER_NONE_LABELS.date), true);
-  dom.categoryFilterField.disabled = categoryFields.length === 0;
-  dom.numericFilterField.disabled = numericFields.length === 0;
-  dom.dateFilterField.disabled = dateFields.length === 0;
-}
-
-function initializeFilterControls() {
-  writeFilterFieldSelects(listFilterFieldChoices());
-  dom.categoryFilterField.value = "";
-  dom.numericFilterField.value = "";
-  dom.dateFilterField.value = "";
-  updateCategoryFilterField();
-  updateNumericFilterField();
-  updateDateFilterField();
-  renderFilterCounts();
-  const included = getIncludedRows().length;
-  const excluded = countExcludedRows();
-  const deleted = countDeletedRows();
-  setFilterMessage(() => formatNoFilterMessage(included, excluded, deleted), "");
-}
-
-function getCategoryFilterOptions(field) {
-  if (!field) return [];
-  // Confirmed placeholders join the empty value, as in filterRowsByConfig().
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
-  const counts = new Map();
-  getIncludedRows().forEach((row) => {
-    const value = analysisValue(row[field], confirmedKeys);
-    counts.set(value, (counts.get(value) || 0) + 1);
-  });
-  return Array.from(counts.entries())
-    .map(([value, count]) => ({
-      value,
-      count,
-      label: value || Lpick(BLANK_GROUP_LABEL)
-    }))
-    // v3.2.0 (R3): the order is the Chinese one in both languages (the empty group sorts as
-    // BLANK_GROUP_KEY, （空值）); only the label shown follows the language.
-    .sort((a, b) => (a.value || BLANK_GROUP_KEY).localeCompare(b.value || BLANK_GROUP_KEY, "zh-CN", { numeric: true }));
-}
-
-function updateCategoryFilterField() {
-  const field = dom.categoryFilterField.value;
-  dom.categoryFilterSearch.value = "";
-  state.categoryFilterOptions = getCategoryFilterOptions(field);
-  state.categoryFilterDraftValues = new Set(
-    state.categoryFilterOptions.map((option) => option.value)
-  );
-  dom.categoryFilterControls.classList.toggle("hidden", !field);
-  dom.categoryFilterEmpty.classList.toggle("hidden", Boolean(field));
-  writeLanguageText(dom.categoryFilterEmpty, () => dom.categoryFilterField.disabled
-    ? L("没有可用的分类字段。", "No text columns available.")
-    : L("请选择分类字段。", "Choose a text column."));
-  renderCategoryFilterValues();
-}
-
-function renderCategoryFilterValues() {
-  const query = dom.categoryFilterSearch.value.trim().toLocaleLowerCase("zh-CN");
-  const visibleOptions = state.categoryFilterOptions.filter((option) => (
-    !query || option.label.toLocaleLowerCase("zh-CN").includes(query)
-  ));
-  const selectedCount = state.categoryFilterDraftValues.size;
-  dom.categoryFilterSelectionCount.textContent = dom.categoryFilterField.value
-    ? formatFilterSelectionCount(selectedCount)
-    : L("未选择字段", "No column chosen");
-
-  if (!visibleOptions.length) {
-    dom.categoryFilterValues.innerHTML = `<p class="filter-value-empty">${L("没有匹配的类别。", "No matching values.")}</p>`;
-    return;
-  }
-
-  dom.categoryFilterValues.innerHTML = visibleOptions.map((option) => {
-    const index = state.categoryFilterOptions.indexOf(option);
-    return `
-      <label class="filter-value-option">
-        <input type="checkbox" data-category-filter-index="${index}"${state.categoryFilterDraftValues.has(option.value) ? " checked" : ""}>
-        <span class="value-label" title="${escapeHtml(option.label)}">${escapeHtml(option.label)}</span>
-        <span class="value-count">${formatInteger(option.count)}</span>
-      </label>
-    `;
-  }).join("");
-}
-
-// "已选 3 / 6" under the category values.
-function formatFilterSelectionCount(selectedCount) {
-  const total = formatInteger(state.categoryFilterOptions.length);
-  return L(`已选 ${formatInteger(selectedCount)} / ${total}`, `${formatInteger(selectedCount)} / ${total} selected`);
-}
-
-// The range hint of a number or date filter, or what to do without one.
-function formatFilterRange(from, to) {
-  return L(`${from} 至 ${to}`, `${from} to ${to}`);
-}
-
-function formatFilterRangeEmpty(disabled) {
-  return disabled ? L("没有可用字段", "No columns available") : L("请选择字段", "Choose a column");
-}
-
-function updateCategoryFilterDraftSelection(event) {
-  const checkbox = event.target.closest("input[data-category-filter-index]");
-  if (!checkbox) return;
-  const option = state.categoryFilterOptions[Number(checkbox.dataset.categoryFilterIndex)];
-  if (!option) return;
-  if (checkbox.checked) state.categoryFilterDraftValues.add(option.value);
-  else state.categoryFilterDraftValues.delete(option.value);
-  dom.categoryFilterSelectionCount.textContent = formatFilterSelectionCount(state.categoryFilterDraftValues.size);
-}
-
-function setAllCategoryFilterValues(selected) {
-  state.categoryFilterDraftValues = selected
-    ? new Set(state.categoryFilterOptions.map((option) => option.value))
-    : new Set();
-  renderCategoryFilterValues();
-}
-
-function updateNumericFilterField() {
-  const field = dom.numericFilterField.value;
-  const values = field ? getNumericValues(field, getIncludedRows()) : [];
-  const enabled = values.length > 0;
-  dom.numericFilterMin.disabled = !enabled;
-  dom.numericFilterMax.disabled = !enabled;
-  if (!enabled) {
-    dom.numericFilterMin.value = "";
-    dom.numericFilterMax.value = "";
-    writeLanguageText(dom.numericFilterRange, () => formatFilterRangeEmpty(dom.numericFilterField.disabled));
-    return;
-  }
-  const { min, max } = numericExtents(values);
-  dom.numericFilterMin.value = String(min);
-  dom.numericFilterMax.value = String(max);
-  writeLanguageText(dom.numericFilterRange, () => formatFilterRange(formatFieldNumber(field, min), formatFieldNumber(field, max)));
-}
-
-function updateDateFilterField() {
-  const field = dom.dateFilterField.value;
-  const dates = field
-    ? getIncludedRows().map((row) => parseFieldDate(field, row[field])).filter(Boolean).sort((a, b) => a - b)
-    : [];
-  const enabled = dates.length > 0;
-  dom.dateFilterStart.disabled = !enabled;
-  dom.dateFilterEnd.disabled = !enabled;
-  if (!enabled) {
-    dom.dateFilterStart.value = "";
-    dom.dateFilterEnd.value = "";
-    writeLanguageText(dom.dateFilterRange, () => formatFilterRangeEmpty(dom.dateFilterField.disabled));
-    return;
-  }
-  const start = dates[0].toISOString().slice(0, 10);
-  const end = dates[dates.length - 1].toISOString().slice(0, 10);
-  dom.dateFilterStart.value = start;
-  dom.dateFilterEnd.value = end;
-  writeLanguageText(dom.dateFilterRange, () => formatFilterRange(start, end));
-}
-
-function readFilterConfig() {
-  const filters = createEmptyFilterConfig();
-  const categoryField = dom.categoryFilterField.value;
-  if (categoryField) {
-    filters.category = {
-      field: categoryField,
-      values: Array.from(state.categoryFilterDraftValues)
-    };
-  }
-
-  const numericField = dom.numericFilterField.value;
-  if (numericField) {
-    if (dom.numericFilterMin.value === "" || dom.numericFilterMax.value === "") {
-      return { error: Lp("请填写数值筛选的最小值和最大值。", "Fill in the minimum and maximum of the number filter."), filters };
-    }
-    const min = Number(dom.numericFilterMin.value);
-    const max = Number(dom.numericFilterMax.value);
-    if (!Number.isFinite(min) || !Number.isFinite(max)) {
-      return { error: Lp("数值筛选范围必须是有效数字。", "The number filter range must be valid numbers."), filters };
-    }
-    if (min > max) {
-      return { error: Lp("数值筛选的最小值不能大于最大值。", "The minimum of the number filter cannot be greater than the maximum."), filters };
-    }
-    filters.numeric = { field: numericField, min, max };
-  }
-
-  const dateField = dom.dateFilterField.value;
-  if (dateField) {
-    const start = dom.dateFilterStart.value;
-    const end = dom.dateFilterEnd.value;
-    if (!start || !end) {
-      return { error: Lp("请填写日期筛选的开始日期和结束日期。", "Fill in the start and end dates of the date filter."), filters };
-    }
-    if (start > end) {
-      return { error: Lp("日期筛选的开始日期不能晚于结束日期。", "The start date of the date filter cannot be after the end date."), filters };
-    }
-    filters.date = { field: dateField, start, end };
-  }
-
-  return { error: "", filters };
-}
-
-function filterRowsByConfig(rows, filters) {
-  const categoryValues = filters.category ? new Set(filters.category.values) : null;
-  const categoryKeys = filters.category ? getConfirmedPlaceholderKeys(filters.category.field) : [];
-  const startTime = filters.date ? Date.parse(`${filters.date.start}T00:00:00Z`) : null;
-  const endTime = filters.date ? Date.parse(`${filters.date.end}T23:59:59.999Z`) : null;
-  // The same parser as getNumericValues(), which sets the range in the filter panel.
-  const parseNumber = filters.numeric ? getFieldNumberParser(filters.numeric.field) : null;
-
-  return rows.filter((row) => {
-    if (filters.category) {
-      const value = analysisValue(row[filters.category.field], categoryKeys);
-      if (!categoryValues.has(value)) return false;
-    }
-    if (filters.numeric) {
-      const value = parseNumber(row[filters.numeric.field]);
-      if (value === null || value < filters.numeric.min || value > filters.numeric.max) return false;
-    }
-    if (filters.date) {
-      const value = parseFieldDate(filters.date.field, row[filters.date.field]);
-      if (!value || value.getTime() < startTime || value.getTime() > endTime) return false;
-    }
-    return true;
-  });
-}
-
-function applyFilters() {
-  if (!recheckBeforeAction()) return;
-  if (!state.rows.length) return;
-  if (!ensureFieldConfigurationApplied(DRAFT_ACTION_FILTERS)) {
-    setFilterMessage(() => L("字段配置有未应用的修改，请先应用字段配置。", "Column settings have changes that are not applied; apply them first."), "warning");
-    return;
-  }
-  const { error, filters } = readFilterConfig();
-  if (error) {
-    setFilterMessage(() => Lpick(error), "warning");
-    return;
-  }
-
-  state.filters = filters;
-  state.filteredRows = filterRowsByConfig(getIncludedRows(), filters);
-  state.filterSourceRows = getIncludedRows();
-  refreshFilteredAnalysis();
-
-  const activeCount = [filters.category, filters.numeric, filters.date].filter(Boolean).length;
-  const filteredOutCount = getIncludedRows().length - state.filteredRows.length;
-  if (!activeCount) {
-    const included = getIncludedRows().length;
-    const excluded = countExcludedRows();
-    const deleted = countDeletedRows();
-    setFilterMessage(() => L(`未选择筛选字段，当前分析继续使用${formatAllIncludedRows(included, excluded, deleted)}。`, `No filter column chosen; the analysis still uses ${formatAllIncludedRows(included, excluded, deleted)}.`), "");
-  } else {
-    const keptCount = state.filteredRows.length;
-    setFilterMessage(() => formatFiltersApplied(activeCount, keptCount, filteredOutCount), keptCount ? "success" : "warning");
-  }
-}
-
-function clearAllFilters() {
-  if (!state.rows.length) return;
-  resetFilterState();
-  initializeFilterControls();
-  refreshFilteredAnalysis();
-  const included = getIncludedRows().length;
-  const excluded = countExcludedRows();
-  const deleted = countDeletedRows();
-  setFilterMessage(() => L(`已清除全部筛选，当前分析恢复使用${formatAllIncludedRows(included, excluded, deleted)}。`, `All filters cleared; the analysis uses ${formatAllIncludedRows(included, excluded, deleted)} again.`), "success");
-}
-
-function renderFilterCounts() {
-  const currentCount = getAnalysisRows().length;
-  dom.filterOriginalCount.textContent = formatInteger(state.rows.length);
-  dom.filterCurrentCount.textContent = formatInteger(currentCount);
-  dom.filterExcludedCount.textContent = formatInteger(Math.max(0, getIncludedRows().length - currentCount));
-  const excludedCount = countExcludedRows();
-  dom.filterNotCountedItem.classList.toggle("hidden", excludedCount === 0);
-  dom.filterNotCountedCount.textContent = formatInteger(excludedCount);
-  updateGlobalFilterStatus();
+// The scope line of the checkup and the statistics, then the bar saying what the analysis contains.
+function renderAnalysisScope() {
+  updateAnalysisScope();
   renderAnalysisContainsNotes();
 }
 
-// v3.1.0: the rows of the current analysis (the filtered rows) that are still suspected totals,
-// and, with a clean ID column, still extra repeated rows. Without filters or left-out rows the
-// repeated rows are state.duplicateRows, so an import builds no list; otherwise the list is
-// made once and kept until the next import (listRepeatedRowIndexes()).
+// v3.1.0: the rows in analysis that are still total rows (v4.2.0, review R1: listCountedTotalRows(); suspected:
+// how many of them have the checkup's card) and, with a clean ID column, still extra repeated rows. Without
+// left-out rows the repeated rows are state.duplicateRows, so an import builds no list; otherwise the list is made
+// once and kept (listRepeatedRowIndexes()).
 function countAnalysisContains() {
   const excluded = getExcludedIndexSet();
-  const filtered = hasActiveFilters();
-  let analysisRows = null;
-  const stillCounted = (indexes) => {
-    if (!filtered) return indexes.filter((index) => !excluded.has(index)).length;
-    analysisRows = analysisRows || new Set(getAnalysisRows());
-    return indexes.filter((index) => analysisRows.has(state.rows[index])).length;
-  };
-  const totals = state.suspectedTotals.length ? stillCounted(state.suspectedTotals.map((item) => item.index)) : 0;
+  const stillCounted = (indexes) => indexes.filter((index) => !excluded.has(index)).length;
+  const totals = listCountedTotalRows();
   let duplicates = 0;
   if (state.duplicateRows && hasCleanIdField()) {
-    duplicates = !filtered && !excluded.size ? state.duplicateRows : stillCounted(listRepeatedRowIndexes());
+    duplicates = excluded.size ? stillCounted(listRepeatedRowIndexes()) : state.duplicateRows;
   }
-  return { totals, duplicates };
+  return { totals: totals.length, suspected: totals.filter((item) => item.suspected).length, duplicates };
 }
 
 function renderAnalysisContainsNotes() {
-  const { totals, duplicates } = state.rows.length ? countAnalysisContains() : { totals: 0, duplicates: 0 };
+  const { totals, suspected, duplicates } = state.rows.length ? countAnalysisContains() : { totals: 0, suspected: 0, duplicates: 0 };
+  const target = suspected ? "suspectedTotal" : totals ? "labelMismatch" : "duplicateRows";
   const text = formatAnalysisContainsNote(totals, duplicates);
-  const html = text
-    ? `${escapeHtml(text)} <button type="button" class="text-button" data-quality-target="${totals ? "suspectedTotal" : "duplicateRows"}" aria-label="${escapeHtml(formatGoToQualityAriaLabel(totals, duplicates))}">${Lpick(GO_TO_QUALITY_LABEL)}</button>`
+  dom.statisticsContainsNote.innerHTML = text
+    ? `${escapeHtml(text)} <button type="button" class="text-button" data-checkup-target="${target}">${escapeHtml(Lpick(GO_TO_CHECKUP_LABEL))}</button>`
     : "";
-  [dom.statisticsContainsNote, dom.chartsContainsNote, dom.customContainsNote].forEach((element) => {
-    element.innerHTML = html;
-    element.classList.toggle("hidden", !text);
-  });
+  dom.statisticsContainsNote.classList.toggle("hidden", !text);
 }
 
-// 去数据质量处理: the quality module, then its subsection at the top (as 查看 does) and the
-// focus on the subsection title; showModule() itself scrolls up and focuses the module title,
-// so this comes after it. The repeated rows have no title: their button takes the focus.
+// 去体检结果处理: the first screen, its card of the kind at the top, lit up as by the bar's segments, the focus on
+// the card's action; the total rows without a card are a line of 其他发现 (v4.2.0, review R1). showModule() itself
+// scrolls up and focuses the title, so this comes after it.
 function handleAnalysisNoteClick(event) {
-  const button = event.target.closest("button[data-quality-target]");
+  const button = event.target.closest("button[data-checkup-target]");
   if (!button) return;
-  showModule("qualitySection");
-  const totals = button.dataset.qualityTarget === "suspectedTotal";
-  (totals ? dom.suspectedTotalSection : dom.duplicateExclusion).scrollIntoView({ block: "start" });
-  const target = totals ? dom.suspectedTotalTitle : dom.duplicateExclusionAction.querySelector?.("button[data-exclusion-kind]");
-  target?.focus?.({ preventScroll: true });
+  showModule("overviewSection");
+  if (button.dataset.checkupTarget === "labelMismatch") {
+    const position = (state.checkupOthers || []).findIndex((finding) => finding.kind === "labelMismatch");
+    const line = position < 0 ? null : dom.checkupOthersList.querySelector?.(`[data-checkup-finding="${position}"]`);
+    if (!line) return;
+    line.scrollIntoView({ block: "start" });
+    flashCheckupCard(line);
+    line.focus?.({ preventScroll: true });
+    return;
+  }
+  const card = document.getElementById(`checkupCard-${button.dataset.checkupTarget}`);
+  if (!card) return;
+  card.scrollIntoView({ block: "start" });
+  flashCheckupCard(card);
+  card.querySelector?.("button[data-checkup-action]:not(.checkup-sample-line)")?.focus?.({ preventScroll: true });
 }
 
-function updateGlobalFilterStatus() {
+// 当前分析范围 on the checkup (only while rows are left out or deleted) and the statistics.
+function updateAnalysisScope() {
   if (!dom.globalFilterSummary) return;
-  const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
-  dom.globalFilterSummary.textContent = formatAnalysisScope(activeCount, getAnalysisRows().length, getIncludedRows().length, countExcludedRows(), countDeletedRows());
-  dom.globalFilterStatus.classList.toggle("active", activeCount > 0);
-  // v3.4.0: on the checkup only while a filter applies or rows are left out (⑨: or deleted).
-  dom.globalFilterStatus.classList.toggle("hidden", activeCount === 0 && countExcludedRows() === 0 && countDeletedRows() === 0);
-  dom.globalClearFilters.classList.toggle("hidden", activeCount === 0);
-  // v3.0.0: the same sentence by the statistics, chart and custom-analysis titles (their
-  // elements carry no id) and in the sidebar.
-  const summary = dom.globalFilterSummary.textContent;
-  document.querySelectorAll(".filter-scope").forEach((scope) => scope.classList.toggle("active", activeCount > 0));
-  document.querySelectorAll(".filter-scope-text").forEach((text) => { text.textContent = summary; });
-  document.querySelectorAll(".filter-scope-clear").forEach((button) => button.classList.toggle("hidden", activeCount === 0));
-  dom.sidebarFilterSummary.textContent = summary;
+  const excluded = countExcludedRows();
+  const deleted = countDeletedRows();
+  const summary = formatAnalysisScope(getIncludedRows().length, excluded, deleted);
+  dom.globalFilterSummary.textContent = summary;
+  dom.globalFilterStatus.classList.toggle("hidden", excluded === 0 && deleted === 0);
+  dom.statisticsScope.textContent = excluded || deleted || !state.rows.length ? summary : formatCheckupRows(state.rows.length);
 }
 
-function setFilterMessage(message, tone = "") {
-  writeOneOffMessage(dom.filterMessage, "filter-message", message, tone);
-}
-
-function refreshFilteredAnalysis() {
-  const rerunV2Analysis = Boolean(
-    state.customAnalysis && !dom.v2AnalysisResults.classList.contains("hidden")
-  );
-  clearDataExportStatus();
+// The statistics of the rows in analysis and what shows them: after rows are left out or brought back
+// (the fifth refresh path) and after a change of the data (the sixth).
+function refreshAnalysis() {
+  clearExportStatuses();
   state.analysisCompletedAt = null;
   updateExportButtons();
-  const analysisRows = getAnalysisRows();
-  // A filter only removes rows and keeps their order (filterRowsByConfig() is rows.filter()),
-  // so as many rows as the original means the same rows in the same order: the full
-  // statistics apply. They are then shared with state.qualityNumericStats; nothing may
-  // modify them in place.
-  // v3.4.1: no filter on the counted rows: the quality layer's statistics are these rows' (the
-  // same rows in the same order, as many as the layer counts).
+  const included = getIncludedRows();
+  // As many rows as the original means the same rows in the same order: the whole-file statistics
+  // apply, shared with state.qualityNumericStats; otherwise the quality layer's (the same rows).
+  // Nothing may modify them in place.
   const layer = getQualityLayer();
-  state.numericStats = analysisRows.length === state.rows.length
+  state.numericStats = included.length === state.rows.length
     ? state.qualityNumericStats
-    : layer && layer.numericStats && !layer.numericStatsPartial && analysisRows.length === layer.total ? layer.numericStats
-      : buildNumericStats(analysisRows);
-  state.categoryStats = buildCategoryStats(analysisRows);
-  // v3.5.0: the 数据 module shows the whole file, so a filter leaves it as it is.
-  renderOverview();
-  renderFilterCounts();
-  renderNumericStats();
-  renderCategoryStats();
-  refreshCharts();
-  renderChartInsights();
-  if (rerunV2Analysis) renderV2Analysis();
-  else resetV2AnalysisState();
+    : layer && layer.numericStats && included.length === layer.total ? layer.numericStats
+      : buildNumericStats(included);
+  state.categoryStats = buildCategoryStats(included);
+  renderCheckup();
+  renderAnalysisScope();
+  refreshStatistics();
   state.analysisCompletedAt = new Date();
   updateExportButtons();
 }
@@ -5377,7 +5374,7 @@ function refreshFilteredAnalysis() {
 // v4.0.0 ②a: the quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
 // duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the
 // rows left out (setExclusions, called once the totals are known; the rebuild passes
-// intersectExcludedTotals, the edited table its own) and the format consistency. Returns what setExclusions returned. Draws nothing and leaves the filters.
+// intersectExcludedTotals, the edited table its own) and the format consistency. Returns what setExclusions returned. Draws nothing.
 function rebuildQualityFromProfiles(setExclusions) {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
@@ -5393,60 +5390,56 @@ function rebuildQualityFromProfiles(setExclusions) {
   return exclusionChanges;
 }
 
-// setMessage shows the outcome: the field configuration area by default, the
-// placeholder subsection for placeholder confirmations. fieldConfigMessage is a text or a
-// function called once everything is rebuilt. "已清除现有筛选条件。" only when a filter was
-// applied before (v3.1.0).
-function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置已更新。", "Column settings updated."), setMessage = setFieldConfigMessage) {
-  const hadFilters = hasActiveFilters();
+// The third refresh path: a type changed (changeFieldType()) or blanks confirmed. setMessage shows message, a
+// text or a function called once everything is rebuilt (the placeholder subsection, the first screen's toast);
+// without it nothing is said here. Returns how many rows left out came back, and the totals left out again.
+function rebuildAnalysisFromProfiles(message = "", setMessage = null) {
   const exclusionChanges = rebuildQualityFromProfiles(intersectExcludedTotals);
-  // v4.0.0 (D2): a rebuild says its own sentences about the totals.
-  state.excludedAgain = null;
+  // v4.0.0 (D2), v4.2.0 ②: a total the user had left out and flagged again is left out again, said as after a
+  // change of the data (with 仍要计入).
+  state.excludedAgain = exclusionChanges.again.length ? { suspectedTotal: exclusionChanges.again } : null;
+  forgetFieldTypeNoticeRows();
   state.analysisCompletedAt = null;
   updateExportButtons();
-  resetFilterState();
-  clearDataExportStatus();
-  // The filter was just reset, so the analysis rows are the counted rows: while nothing is left
-  // out they are the original rows and one calculation serves both, shared as in
-  // commitTabularData(); otherwise the analysis gets its own (v3.1.0).
-  state.qualitySortedNumbers = new WeakMap();
-  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
+  clearExportStatuses();
+  // While nothing is left out the counted rows are the original rows and one calculation serves both,
+  // shared as in commitTabularData(); otherwise the analysis gets its own (v3.1.0).
+  state.qualityNumericStats = buildNumericStats(state.rows);
   state.numericStats = getIncludedRows() === state.rows ? state.qualityNumericStats : buildNumericStats(getIncludedRows());
-  state.categoryStats = buildCategoryStats(getAnalysisRows());
-  // v3.4.1: after intersectExcludedTotals() and both statistics; with the filter just reset,
-  // state.numericStats are the counted rows' statistics.
+  state.categoryStats = buildCategoryStats(getIncludedRows());
+  // v3.4.1: after intersectExcludedTotals() and both statistics; state.numericStats are the counted
+  // rows' statistics.
   refreshQualityLayer(state.numericStats);
   refreshCheckupSummary();
-  renderOverview();
+  renderCheckup();
   // v3.5.0: the same rows as before the rebuild, so the 数据 module keeps its page; the places of its
   // bar are taken again.
   refreshDataJump();
   renderDataArea();
-  renderSchema();
   renderSidebar();
-  initializeFilterControls();
+  renderAnalysisScope();
   renderQuality();
   renderDataJump();
-  renderNumericStats();
-  renderCategoryStats();
-  populateControls({ keepChartSelections: true });
-  refreshCharts();
-  renderChartInsights();
-  resetV2AnalysisState();
-  // The message is built now, in both languages, now that everything is rebuilt: it compares
-  // counts taken at this click, which later changes must not touch. A language switch only
-  // picks the other text.
-  const buildMessage = () => {
-    const message = typeof fieldConfigMessage === "function" ? fieldConfigMessage() : fieldConfigMessage;
-    const notes = [
-      hadFilters ? L("已清除现有筛选条件。", "The filters in use were cleared.") : "",
-      formatExclusionRestored(exclusionChanges.restored),
-      formatTotalsFlaggedAgain(exclusionChanges.flaggedAgain)
-    ].filter(Boolean);
-    return [message, ...notes].join(" ");
-  };
+  refreshStatistics();
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
+  showExcludedAgain();
+  if (setMessage) setMessage(buildRebuildMessage(message, exclusionChanges), "success");
+  state.analysisCompletedAt = new Date();
+  updateExportButtons();
+  return exclusionChanges;
+}
+
+// The message of a rebuild with what became of the totals left out, as a function of the language. It is
+// built now, in both languages, now that everything is rebuilt: it compares counts taken at this click, which
+// later changes must not touch. A language switch only picks the other text.
+function buildRebuildMessage(message, { restored, again }) {
+  const lines = again.map((index) => getSourceRowNumber(state.rows[index]));
+  const buildMessage = () => [
+    typeof message === "function" ? message() : message,
+    formatExclusionRestored(restored),
+    lines.length ? formatExcludedAgain("suspectedTotal", lines) : ""
+  ].filter(Boolean).join(" ");
   const built = {};
   const shown = currentLanguage;
   try {
@@ -5457,9 +5450,7 @@ function rebuildAnalysisFromProfiles(fieldConfigMessage = () => L("字段配置�
   } finally {
     currentLanguage = shown;
   }
-  setMessage(() => built[currentLanguage], "success");
-  state.analysisCompletedAt = new Date();
-  updateFieldConfigActions();
+  return () => built[currentLanguage];
 }
 
 // ---- v3.1.0: rows left out of the analysis ----
@@ -5485,26 +5476,20 @@ function listExclusionCandidates(kind) {
   return [];
 }
 
-// The fifth trigger ("不计入分析" / "撤销"): the filter path, never the rebuild. Records the rows
-// marked now; the filters and the custom analysis stay. Refused while drafts wait. Returns
+// The fifth trigger ("不计入分析" / "撤销"): refreshAnalysis(), never the rebuild. Records the rows
+// marked now. Returns
 // whether anything changed; state.lastExclusion says what for the messages. v3.4.0 R9: setMessage
 // (message, tone) writes the refusal; the quality page's section by default, the first screen's
 // toast when the checkup calls (as rebuildAnalysisFromProfiles() takes its setMessage).
 function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
   if (!recheckBeforeAction()) return false;
   if (!state.rows.length || !Object.prototype.hasOwnProperty.call(state.excludedRows, kind)) return false;
-  if (hasFieldConfigDraftChanges()) {
-    setMessage(() => Lpick(EXCLUSION_DRAFT_REFUSAL), "warning");
-    return false;
-  }
   const current = state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : [];
   const indexes = on ? listExclusionCandidates(kind) : current;
   if (!indexes.length) return false;
   const excludedBefore = getExcludedIndexSet();
   const countedBefore = getIncludedRows().length;
   state.excludedRows = { ...state.excludedRows, [kind]: on ? [...indexes] : [] };
-  // Left out again by the user: no longer a total the rebuild brought back.
-  if (kind === "suspectedTotal" && on) indexes.forEach((index) => state.restoredTotalRows.delete(index));
   rememberRowExclusion(kind, on);
   // v4.0.0 (D2): the sentence of the last change is over once the user decides on the kind.
   state.excludedAgain = null;
@@ -5523,32 +5508,13 @@ function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionM
   return true;
 }
 
-// v4.0.0 ②a: the applied filters again over the counted rows, out of refreshAfterExclusion(); the
-// edited table (②b) calls it too. Returns the counted rows.
-function refilterIncludedRows() {
-  const included = getIncludedRows();
-  state.filteredRows = hasActiveFilters() ? filterRowsByConfig(included, state.filters) : included.slice();
-  state.filterSourceRows = included;
-  return included;
-}
-
-// The applied filters again from the new counted rows, the filter panel, then the analysis.
+// After rows were left out or brought back: the quality layer, the checkup, then the analysis.
 function refreshAfterExclusion() {
+  forgetFieldTypeNoticeRows();
   refreshQualityLayer();
   refreshCheckupSummary();
-  const included = refilterIncludedRows();
-  refreshFilterPanelForIncludedRows();
-  refreshFilteredAnalysis();
-  const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
-  const keptCount = state.filteredRows.length;
-  const excludedCount = countExcludedRows();
-  const deletedCount = countDeletedRows();
-  setFilterMessage(() => (activeCount
-    ? formatFiltersApplied(activeCount, keptCount, included.length - keptCount)
-    : formatNoFilterMessage(included.length, excludedCount, deletedCount)), activeCount && !keptCount ? "warning" : "");
-  // v3.4.1: the field table and the whole quality page follow the rows in analysis (no field draft
-  // waits here: setRowExclusion() refuses then); an open viewer stays on its page.
-  renderSchema();
+  refreshAnalysis();
+  // v3.4.1: the whole quality page follows the rows in analysis; an open viewer stays on its page.
   // v3.5.0: the 数据 module shows the rows left out gray, on the same page, with the places taken again.
   refreshDataJump();
   renderDataArea();
@@ -5564,9 +5530,7 @@ function refreshAfterExclusion() {
 
 // v3.4.1: the quality layer of the counted rows, or null with nothing left out. numericStats: the
 // counted rows' statistics when the caller has them (the rebuild); otherwise built here once, and
-// refreshFilteredAnalysis() takes them over while no filter applies. With filters on (commit 3b,
-// A3) the analysis builds its own, so the quality page's come from the kept sorted numbers: only
-// the keys the quality page reads (numericStatsPartial), never taken over by the analysis.
+// refreshAnalysis() takes them over.
 function refreshQualityLayer(numericStats = null) {
   const excluded = getExcludedIndexSet();
   if (!excluded.size) {
@@ -5574,65 +5538,21 @@ function refreshQualityLayer(numericStats = null) {
     return;
   }
   const layer = buildQualityLayer(excluded);
-  const fromSorted = !numericStats && hasActiveFilters() ? buildQualityBoundsFromSorted(excluded) : null;
-  layer.numericStats = numericStats || fromSorted || buildNumericStats(getIncludedRows());
-  layer.numericStatsPartial = Boolean(fromSorted);
+  layer.numericStats = numericStats || buildNumericStats(getIncludedRows());
   state.qualityLayer = layer;
 }
 
-// The filter panel after the counted rows changed. The category options and the range hints
-// follow them. A field without an applied filter also takes the new range in its inputs; an
-// applied one keeps the user's numbers. Drafts of the category options stay where they still
-// exist (all of them when all were chosen).
-function refreshFilterPanelForIncludedRows() {
-  const field = dom.categoryFilterField.value;
-  if (field) {
-    const wasAll = state.categoryFilterDraftValues.size === state.categoryFilterOptions.length;
-    state.categoryFilterOptions = getCategoryFilterOptions(field);
-    const values = state.categoryFilterOptions.map((option) => option.value);
-    state.categoryFilterDraftValues = wasAll ? new Set(values) : new Set(values.filter((value) => state.categoryFilterDraftValues.has(value)));
-    renderCategoryFilterValues();
-  }
-  const numericField = dom.numericFilterField.value;
-  const numbers = numericField ? getNumericValues(numericField, getIncludedRows()) : [];
-  if (numbers.length) {
-    const { min, max } = numericExtents(numbers);
-    writeLanguageText(dom.numericFilterRange, () => formatFilterRange(formatFieldNumber(numericField, min), formatFieldNumber(numericField, max)));
-    if (state.filters.numeric?.field !== numericField) {
-      dom.numericFilterMin.value = String(min);
-      dom.numericFilterMax.value = String(max);
-    }
-  }
-  const dateField = dom.dateFilterField.value;
-  const dates = dateField ? getIncludedRows().map((row) => parseFieldDate(dateField, row[dateField])).filter(Boolean).sort((a, b) => a - b) : [];
-  if (dates.length) {
-    const start = dates[0].toISOString().slice(0, 10);
-    const end = dates[dates.length - 1].toISOString().slice(0, 10);
-    writeLanguageText(dom.dateFilterRange, () => formatFilterRange(start, end));
-    if (state.filters.date?.field !== dateField) {
-      dom.dateFilterStart.value = start;
-      dom.dateFilterEnd.value = end;
-    }
-  }
-}
-
-// Rebuild path (field configuration, placeholders): the left-out totals still suspected stay
-// out; the others come back (remembered in restoredTotalRows); a total that came back earlier
-// and is flagged again is named once. New suspected totals are not left out. Repeated rows
-// never change here: buildExactRowKey() reads every field and no rebuild changes a cell.
+// Rebuild path (a type changed, blanks confirmed): the totals left out are what the user asked for and still a
+// candidate (R1), as after a change of the data; state.userExcluded keeps the rest, so reading a column the old
+// way again leaves them out again (v4.2.0 ②: v4.0.0 forgot them here). Repeated rows never change here:
+// buildExactRowKey() reads every field and no rebuild changes a cell.
 function intersectExcludedTotals() {
-  if (state.exclusionSourceRows !== state.rows) return { restored: 0, flaggedAgain: [] };
-  const current = new Set(state.suspectedTotals.map((item) => item.index));
-  const kept = state.excludedRows.suspectedTotal.filter((index) => current.has(index));
-  const restored = state.excludedRows.suspectedTotal.filter((index) => !current.has(index));
-  const flaggedAgain = [...state.restoredTotalRows].filter((index) => current.has(index)).sort((a, b) => a - b);
-  flaggedAgain.forEach((index) => state.restoredTotalRows.delete(index));
-  restored.forEach((index) => state.restoredTotalRows.add(index));
-  // v4.0.0 (spec 3.1): a total the rebuild brings back is no longer asked to be left out.
-  restored.forEach((index) => state.userExcluded.suspectedTotal.delete(index));
+  if (state.exclusionSourceRows !== state.rows) return { restored: 0, again: [] };
+  const before = state.excludedRows.suspectedTotal;
+  const kept = listRememberedExclusions("suspectedTotal");
   state.excludedRows = { ...state.excludedRows, suspectedTotal: kept };
   rebuildIncludedRows();
-  return { restored: restored.length, flaggedAgain: flaggedAgain.map((index) => getSourceRowNumber(state.rows[index])) };
+  return { restored: before.filter((index) => !kept.includes(index)).length, again: kept.filter((index) => !before.includes(index)) };
 }
 
 function renderQuality() {
@@ -5701,7 +5621,7 @@ function renderQuality() {
 
   if (!qualityNumericStats.length) {
     dom.outlierTable.classList.add("is-empty-table");
-    dom.outlierTable.innerHTML = emptyTable(L("未识别到数值字段。", "No number columns found."));
+    dom.outlierTable.innerHTML = emptyTable(L("未识别到数字列。", "No number columns found."));
     return;
   }
 
@@ -6040,7 +5960,6 @@ function renderProblemView() {
   )).join("");
   dom.problemRowsCategory.value = String(index);
   dom.problemRowsSummary.textContent = formatProblemRowsSummary(category, view.list, page, pageCount);
-  dom.problemRowsDraftNote.classList.toggle("hidden", !hasFieldConfigDraftChanges());
   renderProblemViewExclusion(view.category.kind);
   const highlightField = HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
   // v3.4.1: the rows left out are not listed, so no note says （不计入分析）.
@@ -6071,7 +5990,6 @@ function renderEmptyProblemView(view) {
     + state.problemCategories.map((item, itemIndex) => `<option value="${itemIndex}">${escapeHtml(formatProblemCategoryLabel(item))}</option>`).join("");
   dom.problemRowsCategory.value = "";
   dom.problemRowsSummary.textContent = L("这一类已经没有问题行。", "This category has no problem rows any more.");
-  dom.problemRowsDraftNote.classList.toggle("hidden", !hasFieldConfigDraftChanges());
   dom.problemRowsTable.innerHTML = "";
   setProblemRowsTableShown(false);
   dom.problemRowsExport.disabled = true;
@@ -6143,7 +6061,6 @@ function hideProblemView() {
   dom.problemRowsSummary.textContent = "";
   dom.problemRowsTable.innerHTML = "";
   setProblemRowsTableShown(true);
-  dom.problemRowsDraftNote.classList.add("hidden");
   dom.problemRowsExport.disabled = false;
   setProblemRowsMessage("");
   setProblemRowsExportStatus("");
@@ -6207,7 +6124,7 @@ function renderIdDuplicateDetails() {
   const idDuplicates = qualityOf("idDuplicates");
   if (!idDuplicates.length) {
     dom.idDuplicateDetails.classList.add("is-empty");
-    dom.idDuplicateDetails.innerHTML = `<p class="id-duplicate-note">${L("未识别到 ID 字段。", "No ID columns found.")}</p>`;
+    dom.idDuplicateDetails.innerHTML = `<p class="id-duplicate-note">${L("未识别到编号列。", "No ID columns found.")}</p>`;
     return;
   }
   const reported = idDuplicates.filter((item) => item.mostlyRepeated || item.values.length);
@@ -6293,607 +6210,269 @@ function handlePlaceholderClick(event) {
   else confirmPlaceholder(entry.field, entry.key);
 }
 
-function renderNumericStats() {
-  if (!state.numericStats.length) {
-    dom.numericStatsTable.classList.add("is-empty-table");
-    dom.numericStatsTable.innerHTML = emptyTable(L("未识别到数值字段。", "No number columns found."));
-    return;
-  }
+// ---- v4.2.0 ③: the statistics page (口径 四) ----
+// One card for each column read as numbers, dates, text or IDs, in that order; not the removed columns and not
+// those not checked. The cards are counted and drawn only while the page shows: the refresh paths call
+// refreshStatistics(), which leaves them for drawStaleStatistics() otherwise (showModule(), beforeprint). The bars are HTML and CSS,
+// hidden from screen readers; every number is in words.
+const STATISTICS_TYPE_ORDER = Object.freeze(["numeric", "date", "category", "id"]);
+// More columns than this: 找一列 in the sidebar and the kinds over the cards.
+const STATISTICS_MANY_COLUMNS = 20;
+const STATISTICS_PAGE_SIZE = 30;
+const STATISTICS_SHORT_LIST = 5;
+// More bars than this: only the first and the last have their date below.
+const STATISTICS_LABELED_BARS = 7;
 
-  dom.numericStatsTable.classList.remove("is-empty-table");
-  dom.numericStatsTable.innerHTML = `
-    <thead>
-      <tr>
-        <th>${L("字段", "Column")}</th>
-        <th class="num">${L("有效数量", "Count")}</th>
-        <th class="num">${L("认不出", "Unrecognized")}</th>
-        <th class="num">${L("平均值", "Mean")}</th>
-        <th class="num">${L("中位数", "Median")}</th>
-        <th class="num">${L("最大值", "Max")}</th>
-        <th class="num">${L("最小值", "Min")}</th>
-        <th class="num">${L("标准差", "Std dev")}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${state.numericStats.map((stat) => `
-        <tr>
-          <td>${escapeHtml(formatFieldLabel(stat.field))}</td>
-          <td class="num">${formatInteger(stat.count)}</td>
-          <td class="num${stat.invalidCount ? " cell-warning" : ""}">${formatInteger(stat.invalidCount)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.mean)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.median)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.max)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.min)}</td>
-          <td class="num">${formatFieldNumber(stat.field, stat.std)}</td>
-        </tr>
-      `).join("")}
-    </tbody>
-  `;
+function createStatisticsView() {
+  return { type: "all", shown: STATISTICS_PAGE_SIZE, opened: new Set() };
 }
 
-function renderCategoryStats() {
-  if (!state.categoryStats.length) {
-    dom.categoryStats.innerHTML = `<div class="empty-note">${L("未识别到分类字段。", "No text columns found.")}</div>`;
-    return;
-  }
-
-  // v3.0.0: a bar as long as the share in each row; the card title carries a tooltip.
-  dom.categoryStats.innerHTML = state.categoryStats.map((category) => `
-    <div class="frequency-card">
-      <h3 title="${escapeHtml(category.field)}">${escapeHtml(category.field)}</h3>
-      ${category.top.length ? category.top.map((item) => `
-        <div class="frequency-row">
-          <span class="category-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
-          <span class="frequency-bar" aria-hidden="true"><span style="width: ${(absorbFloatNoise(item.ratio) * 100).toFixed(1)}%"></span></span>
-          <strong>${formatInteger(item.count)}</strong>
-          <span>${formatPercent(item.ratio)}</span>
-        </div>
-      `).join("") : `<div class="empty-note">${escapeHtml(Lpick(CATEGORY_STATS_EMPTY_NOTE))}</div>`}
-    </div>
-  `).join("");
+// The statistics page is the one left, and the results are on the page (not the upload page).
+function areStatisticsShown() {
+  return document.body.dataset.module === "statisticsSection" && !dom.results.classList.contains("hidden");
 }
 
-// A new import resets the trend chart to record counts and the category chart to the
-// first concentrated category field (or the first category field when none is
-// concentrated). A field-configuration rebuild keeps the chosen trend metric while it is
-// still a numeric field with data, and the chosen category field while it is still a
-// category field.
-// v4.0.0 ②a: the selects of the three charts and of the custom analysis, kept over a redraw
-// (rerenderForLanguage(); the edited table in ②c). Put back only a value that is not empty and is still
-// one of the select's options; anything else stays as populateControls() left it (R25).
-function listChartSelects() {
-  return [dom.numericChartField, dom.categoryChartField, dom.dateChartField, dom.dateChartMetric, dom.dateChartAggregate, dom.v2MetricField, dom.v2GroupField, dom.v2AggregateMethod, dom.v2DateField];
+// The rows, the types or what is left out changed: everything is counted again, now or when the page shows.
+function refreshStatistics() {
+  state.statisticsReads = new Map();
+  redrawStatistics();
 }
 
-function saveChartSelections() {
-  return listChartSelects().map((select) => select.value);
+function redrawStatistics() {
+  if (areStatisticsShown()) renderStatistics();
+  else clearStatisticsCards({ stale: true });
 }
 
-function restoreChartSelections(saved) {
-  listChartSelects().forEach((select, index) => {
-    const value = saved[index];
-    if (value && selectHasOption(select, value)) select.value = value;
-  });
+function drawStaleStatistics() {
+  if (state.statisticsStale) renderStatistics();
 }
 
-// A page's select lists its options; otherwise (the tests' elements) the options setSelectOptions() wrote.
-function selectHasOption(select, value) {
-  if (select.options && select.options.length) return Array.from(select.options).some((option) => option.value === value);
-  return String(select.innerHTML || "").includes(`<option value="${escapeHtml(value)}">`);
+// beforeprint: every module prints.
+function drawStatisticsForPrint() {
+  if (!dom.results.classList.contains("hidden")) drawStaleStatistics();
 }
 
-// rowsWithData: the rows that tell whether a number or date column has data to offer. v4.0.0 (D7 乙): a
-// change of the data and a change of language pass the counted rows, so a filter never takes a column
-// away; the import and the rebuilds have no filter and pass none (the analysis rows).
-function populateControls({ keepChartSelections = false, rowsWithData = getAnalysisRows() } = {}) {
-  const numericProfiles = getProfilesByType("numeric")
-    .filter((profile) => fieldHasNumericData(profile.field, rowsWithData));
-  const categoryProfiles = getProfilesByType("category");
-  const dateProfiles = getProfilesByType("date")
-    .filter((profile) => fieldHasDateData(profile.field, rowsWithData));
-  const numericFields = numericProfiles.map((profile) => profile.field);
-  const previousDateChartMetric = dom.dateChartMetric.value;
-  const previousDateChartAggregate = dom.dateChartAggregate.value;
-  const previousCategoryChartField = dom.categoryChartField.value;
-  const categoryFields = categoryProfiles.map((profile) => profile.field);
+function clearStatisticsCards({ stale = false } = {}) {
+  state.statisticsStale = stale;
+  dom.statisticsTypes.innerHTML = "";
+  dom.statisticsTypes.classList.add("hidden");
+  dom.statisticsCards.innerHTML = "";
+  dom.statisticsMore.innerHTML = "";
+  dom.statisticsMore.classList.add("hidden");
+}
 
-  setSelectOptions(dom.numericChartField, numericProfiles.map((profile) => profile.field));
-  setSelectOptions(dom.categoryChartField, categoryFields);
-  dom.categoryChartField.value = keepChartSelections && categoryFields.includes(previousCategoryChartField)
-    ? previousCategoryChartField
-    : findConcentratedCategory(state.categoryStats)?.field ?? categoryFields[0] ?? "";
-  setSelectOptions(dom.dateChartField, dateProfiles.map((profile) => profile.field));
-  dom.dateChartField.value = dateProfiles[0]?.field ?? "";
-  setSelectOptions(dom.dateChartMetric, numericFields, L("记录数", "Record count"), true);
-  dom.dateChartMetric.value = keepChartSelections && numericFields.includes(previousDateChartMetric)
-    ? previousDateChartMetric
+// The columns with a card, in the order of the cards.
+function listStatisticsProfiles() {
+  const profiles = state.profiles.filter((profile) => !isFieldDropped(profile.field));
+  return STATISTICS_TYPE_ORDER.flatMap((typeKey) => profiles.filter((profile) => profile.typeKey === typeKey));
+}
+
+function renderStatistics() {
+  state.statisticsStale = false;
+  const all = listStatisticsProfiles();
+  const view = state.statisticsView;
+  if (state.fields.length <= STATISTICS_MANY_COLUMNS || !all.some((profile) => profile.typeKey === view.type)) view.type = "all";
+  const listed = view.type === "all" ? all : all.filter((profile) => profile.typeKey === view.type);
+  const hasTypes = state.fields.length > STATISTICS_MANY_COLUMNS && all.length > 0;
+  dom.statisticsTypes.innerHTML = hasTypes
+    ? [["all", Lpick(STATISTICS_TYPE_ALL), all.length], ...STATISTICS_TYPE_ORDER.map((typeKey) => [typeKey, Lpick(FIELD_TYPE_MENU[typeKey].name), all.filter((profile) => profile.typeKey === typeKey).length])]
+      .filter(([, , count]) => count)
+      .map(([typeKey, name, count]) => `<button type="button" class="statistics-type" data-statistics-type="${typeKey}" aria-pressed="${typeKey === view.type}">${escapeHtml(name)} ${formatInteger(count)}</button>`).join("")
     : "";
-  dom.dateChartAggregate.value = keepChartSelections && previousDateChartAggregate === "sum" ? "sum" : "avg";
-  setSelectOptions(dom.v2MetricField, numericProfiles.map((profile) => profile.field), L("请选择数值字段", "Choose a number column"));
-  setSelectOptions(dom.v2GroupField, categoryProfiles.map((profile) => profile.field), L("请选择分类字段", "Choose a text column"));
-  setSelectOptions(dom.v2DateField, dateProfiles.map((profile) => profile.field), L("不选择时间字段", "No date column"), true);
+  dom.statisticsTypes.classList.toggle("hidden", !hasTypes);
+  const shown = listed.slice(0, view.shown);
+  dom.statisticsCards.innerHTML = shown.length
+    ? shown.map(buildStatisticsCard).join("")
+    : `<p class="empty-state">${escapeHtml(Lpick(STATISTICS_LABELS.noCards))}</p>`;
+  renderStatisticsMore(shown.length, listed.length);
+  if (state.fieldTypeMenu?.place === "statistics") refreshFieldTypeMenu();
 }
 
-// v3.5.1: the charts are only created while the charts module shows. The refresh paths call this: with
-// the module hidden the titles, the labels and the empty sentences are written as always, the old
-// charts go, and the new ones wait (state.chartsStale) for drawStaleCharts(): when the module opens
-// (showModule()), before a report takes their images, before printing.
-function refreshCharts() {
-  renderCharts({ draw: areChartsShown() });
-}
-
-// The charts module is the one left, and the results are on the page (not the upload page).
-function areChartsShown() {
-  return document.body.dataset.module === "chartsSection" && !dom.results.classList.contains("hidden");
-}
-
-function drawStaleCharts() {
-  if (state.chartsStale) renderCharts();
-}
-
-// beforeprint: every module prints. A chart just made would print its animation's first frame, so it
-// is finished at once, as the report does (captureCurrentChartImages()). Its pixels are then
-// written back: what a canvas only drew during beforeprint Chromium prints as vectors, where Chart.js's
-// clearing of the canvas takes the rest of the page with it; now it prints as a chart drawn before.
-function drawChartsForPrint() {
-  if (!state.chartsStale || dom.results.classList.contains("hidden")) return;
-  drawStaleCharts();
-  ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
-    const chart = state.charts[id];
-    if (!chart) return;
-    chart.stop();
-    chart.update("none");
-    const { canvas } = chart;
-    const context = canvas.getContext("2d");
-    if (canvas.width && canvas.height) context.putImageData(context.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
-  });
-}
-
-// draw: false writes the texts only. The chart selects call it with their event: the charts are drawn.
-function renderCharts({ draw = true } = {}) {
-  state.chartsStale = false;
-  if (!window.Chart) {
-    ["numericDistributionChart", "categoryTopChart", "dateTrendChart"].forEach((id) => {
-      drawEmptyChart(document.getElementById(id), Lpick(CHART_LIBRARY_MISSING));
-    });
-    return;
-  }
-  renderNumericDistributionChart({ draw });
-  renderCategoryTopChart({ draw });
-  renderDateTrendChart({ draw });
-  state.chartsStale = !draw;
-}
-
-function renderNumericDistributionChart({ draw = true } = {}) {
-  const field = dom.numericChartField.value;
-  const canvas = document.getElementById("numericDistributionChart");
-  destroyChart("numericDistributionChart");
-  dom.numericChartTitle.textContent = field ? L(`${formatFieldLabel(field)} 数值分布（记录频数）`, `${formatFieldLabel(field)} distribution (record count)`) : L("数值字段分布（记录频数）", "Number column distribution (record count)");
-  canvas.setAttribute("aria-label", dom.numericChartTitle.textContent);
-  dom.numericChartTitle.title = dom.numericChartTitle.textContent;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的数值字段", "No number columns available"));
-
-  if (!fieldHasNumericData(field)) return drawEmptyChart(canvas, L("该字段没有认得出的数字", "This column has no recognized numbers"));
-  if (!draw) return;
-  const values = getNumericValues(field);
-  const bins = buildDiscreteValueCounts(values, field) || buildHistogram(values, 10, field);
-  state.charts.numericDistributionChart = new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: bins.map((bin) => bin.label),
-      datasets: [{
-        label: L(`${formatFieldLabel(field)} 分布（记录频数）`, `${formatFieldLabel(field)} distribution (record count)`),
-        data: bins.map((bin) => bin.count),
-        backgroundColor: CHART_THEME.primary
-      }]
-    },
-    options: chartOptions(L("记录频数", "Record count"))
-  });
-}
-
-function renderCategoryTopChart({ draw = true } = {}) {
-  const field = dom.categoryChartField.value;
-  const canvas = document.getElementById("categoryTopChart");
-  destroyChart("categoryTopChart");
-  dom.categoryChartTitle.textContent = field ? L(`${field} Top 10（记录数）`, `${field} top 10 (record count)`) : L("分类字段 Top 10（记录数）", "Text column top 10 (record count)");
-  canvas.setAttribute("aria-label", dom.categoryChartTitle.textContent);
-  dom.categoryChartTitle.title = dom.categoryChartTitle.textContent;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的分类字段", "No text columns available"));
-
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
-  if (!getAnalysisRows().some((row) => !isMissingOrConfirmed(row[field], confirmedKeys))) return drawEmptyChart(canvas, Lpick(CATEGORY_CHART_EMPTY_NOTE));
-  if (!draw) return;
-  const counts = Array.from(countValues(field).entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
-  state.charts.categoryTopChart = new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: counts.map(([name]) => name),
-      datasets: [{
-        label: L(`${field} Top 10（记录数）`, `${field} top 10 (record count)`),
-        data: counts.map(([, count]) => count),
-        backgroundColor: CHART_THEME.secondary
-      }]
-    },
-    options: chartOptions(L("记录数", "Record count"))
-  });
-}
-
-function renderDateTrendChart({ draw = true } = {}) {
-  const field = dom.dateChartField.value;
-  const canvas = document.getElementById("dateTrendChart");
-  destroyChart("dateTrendChart");
-  dom.dateChartTitle.textContent = L("日期字段趋势（记录数）", "Date column trend (record count)");
-  canvas.setAttribute("aria-label", dom.dateChartTitle.textContent);
-  dom.dateChartTitle.title = dom.dateChartTitle.textContent;
-  const { metricField: numericField, aggregate } = getDateChartSelection();
-  dom.dateChartAggregate.disabled = !numericField;
-  if (!field) return drawEmptyChart(canvas, L("没有可用的日期字段", "No date columns available"));
-
-  const trend = buildDateChartTrend(field, numericField, aggregate);
-  if (!trend.labels.length) return drawEmptyChart(canvas, L("该字段没有认得出的日期", "This column has no recognized dates"));
-  const timeUnit = getDateGranularity(field) === "year"
-    ? L("年份", "year")
-    : trend.labels.some((label) => /^\d{4}-\d{2}$/.test(label)) ? L("月份", "month") : L("日期", "date");
-  const aggregationLabel = getDateChartAggregateLabel(aggregate);
-  const yearly = getDateGranularity(field) === "year";
-  dom.dateChartTitle.textContent = L(
-    `${numericField ? formatFieldLabel(numericField) : field} 按${timeUnit}趋势（${aggregationLabel}）`,
-    `${numericField ? formatFieldLabel(numericField) : field} by ${timeUnit} (${aggregationLabel})`
-  );
-  canvas.setAttribute("aria-label", dom.dateChartTitle.textContent);
-  dom.dateChartTitle.title = dom.dateChartTitle.textContent;
-  if (!draw) return;
-  state.charts.dateTrendChart = new Chart(canvas, {
-    type: "line",
-    data: {
-      labels: trend.labels,
-      datasets: [{
-        label: numericField
-          ? L(`${formatFieldLabel(numericField)}${yearly ? "年度" : " "}${aggregationLabel}趋势`, `${formatFieldLabel(numericField)} ${yearly ? "yearly " : ""}${aggregationLabel} trend`)
-          : L(`${yearly ? "年度" : ""}记录数趋势`, `${yearly ? "Yearly record count" : "Record count"} trend`),
-        data: trend.values,
-        ...trendLineStyle(CHART_THEME.primary)
-      }]
-    },
-    options: chartOptions(numericAxisLabel(numericField, getDateChartAxisLabel(aggregate)), numericField)
-  });
-}
-
-// Reads the trend chart's own metric and aggregate selects. An empty or no
-// longer numeric metric means record counts.
-function getDateChartSelection() {
-  const selected = dom.dateChartMetric.value;
-  const metricField = getProfilesByType("numeric").some((profile) => profile.field === selected) ? selected : "";
-  if (!metricField) return { metricField: "", aggregate: "count" };
-  return { metricField, aggregate: dom.dateChartAggregate.value === "sum" ? "sum" : "avg" };
-}
-
-function getDateChartAggregateLabel(aggregate) {
-  return L({ count: "记录数", avg: "平均值", sum: "求和" }[aggregate] || "记录数", { count: "record count", avg: "average", sum: "sum" }[aggregate] || "record count");
-}
-
-// The y-axis title: the same Chinese, the English with a capital (the words above are for sentences).
-function getDateChartAxisLabel(aggregate) {
-  return L({ count: "记录数", avg: "平均值", sum: "求和" }[aggregate] || "记录数", { count: "Record count", avg: "Average", sum: "Sum" }[aggregate] || "Record count");
-}
-
-function resetV2AnalysisState() {
-  destroyChart("v2TopGroupChart");
-  destroyChart("v2SelectedTrendChart");
-  state.customAnalysis = null;
-  dom.v2AnalysisResults.classList.add("hidden");
-  writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => L("请选择指标字段、分组维度和聚合方式，再点击“生成自定义分析”。时间字段为可选。", "Choose a metric column, a column to group by and an aggregation, then click “Create breakdown”. A date column is optional."));
-}
-
-function renderV2Analysis() {
-  const metricField = dom.v2MetricField.value;
-  const groupField = dom.v2GroupField.value;
-  const aggregateMethod = dom.v2AggregateMethod.value;
-  const dateField = dom.v2DateField.value;
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-
-  destroyChart("v2TopGroupChart");
-  destroyChart("v2SelectedTrendChart");
-
-  const validationMessage = getV2ValidationMessage(metricField, groupField, dateField);
-  if (validationMessage) {
-    state.customAnalysis = null;
-    dom.v2AnalysisResults.classList.add("hidden");
-    writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => getV2ValidationMessage(metricField, groupField, dateField), "warning");
-    return;
-  }
-
-  const grouped = buildV2GroupedStats(metricField, groupField);
-  if (!grouped.length) {
-    state.customAnalysis = null;
-    dom.v2AnalysisResults.classList.add("hidden");
-    writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => L("所选字段没有可计算的有效记录，请重新选择字段后再分析。", "The chosen columns have no valid rows to compute; choose other columns and try again."), "warning");
-    return;
-  }
-
-  const metricInvalidCount = countInvalidNumericValues(metricField, getAnalysisRows());
-  state.customAnalysis = {
-    metricField,
-    groupField,
-    aggregateMethod,
-    dateField,
-    metricInvalidCount,
-    grouped: grouped.map((item) => ({ ...item })),
-    trend: dateField ? buildMetricDateTrend(dateField, metricField, aggregateMethod) : null
-  };
-  drawV2Analysis(grouped);
-}
-
-// v3.2.0 commit 11: the drawing part of renderV2Analysis(), from state.customAnalysis; a language
-// switch calls it alone (the groups are not computed again). grouped: the groups to draw.
-function drawV2Analysis(grouped = state.customAnalysis.grouped) {
-  const { metricField, groupField, aggregateMethod, dateField, metricInvalidCount } = state.customAnalysis;
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-  destroyChart("v2TopGroupChart");
-  destroyChart("v2SelectedTrendChart");
-  writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", () => (dateField
-    ? L(`已生成分组${getAggregateMethodLabel(aggregateMethod)}汇总和时间趋势。`, `Created the ${getAggregateMethodLabel(aggregateMethod)} by group and its trend over time.`)
-    : L(`已生成分组${getAggregateMethodLabel(aggregateMethod)}汇总；未选择时间字段，因此不生成时间趋势图。`, `Created the ${getAggregateMethodLabel(aggregateMethod)} by group; no date column was chosen, so there is no trend chart.`)));
-  dom.v2AnalysisResults.classList.remove("hidden");
-
-  renderV2SummaryCards(metricField, groupField, aggregateMethod, dateField, grouped);
-  renderV2AggregationTables(metricField, groupField, grouped);
-  renderV2PrimaryTable(metricField, groupField, grouped, aggregateMethod);
-  renderV2TopGroupChart(metricField, groupField, grouped, aggregateMethod);
-  const invalidMetricText = metricInvalidCount
-    ? L(
-      `指标字段「${metricField}」有 ${formatInteger(metricInvalidCount)} 个值认不出是数字，已从计算中排除。`,
-      ` ${enCount(metricInvalidCount, "value", "values")} of the metric column “${metricField}” ${metricInvalidCount === 1 ? "is" : "are"} not recognized as numbers and left out of the calculation.`
-    )
+// 显示了 30 / 200 列 · 再显示 30 列.
+function renderStatisticsMore(shown, total) {
+  dom.statisticsMore.innerHTML = shown < total
+    ? `<span>${escapeHtml(formatStatisticsShown(shown, total))}</span> <button type="button" class="secondary-button" data-statistics-more="true">${escapeHtml(formatStatisticsShowMore(Math.min(STATISTICS_PAGE_SIZE, total - shown)))}</button>`
     : "";
-  dom.v2ResultSummary.textContent = formatCustomAnalysisScope({
-    groupField, metricField, aggregateLabel, filtered: hasActiveFilters(), currentCount: getAnalysisRows().length,
-    includedCount: getIncludedRows().length, totalCount: state.rows.length, excludedCount: countExcludedRows(), deletedCount: countDeletedRows()
-  }) + invalidMetricText;
+  dom.statisticsMore.classList.toggle("hidden", shown >= total);
+}
 
-  if (dateField) {
-    dom.v2TrendCard.classList.remove("hidden");
-    renderV2TrendChart(metricField, dateField, aggregateMethod);
-  } else {
-    dom.v2TrendCard.classList.add("hidden");
+// What a card counts, once for each column until the next refresh.
+function readStatisticsColumn(profile) {
+  const { field, typeKey } = profile;
+  if (!state.statisticsReads.has(field)) {
+    const read = { numeric: readNumberColumn, date: readDateColumn, id: readIdColumn }[typeKey];
+    state.statisticsReads.set(field, read ? read(field) : null);
   }
+  return state.statisticsReads.get(field);
 }
 
-function getV2ValidationMessage(metricField, groupField, dateField) {
-  if (!state.rows.length) return L("请先上传或加载 CSV 数据。", "Upload or load a CSV file first.");
-  if (!getAnalysisRows().length) return L("当前筛选条件下没有可分析的记录，请调整或清除筛选条件。", "No rows to analyze under the current filters; change or clear the filters.");
-  if (!metricField) return L("请选择一个数值字段作为分析指标。", "Choose a number column as the metric.");
-  if (!groupField) return L("请选择一个分类字段作为分组维度。", "Choose a text column to group by.");
-  if (!getProfilesByType("numeric").some((profile) => profile.field === metricField)) {
-    return L("分析指标必须是系统识别出的数值字段。", "The metric must be a column read as numbers.");
-  }
-  if (!getProfilesByType("category").some((profile) => profile.field === groupField)) {
-    return L("分组维度必须是系统识别出的分类字段。", "The column to group by must be a column read as text.");
-  }
-  if (dateField && !getProfilesByType("date").some((profile) => profile.field === dateField)) {
-    return L("时间字段必须是系统识别出的日期字段，或保持不选择。", "The date column must be a column read as dates, or none.");
-  }
-  return "";
+function buildStatisticsCard(profile) {
+  const { field, typeKey } = profile;
+  const column = state.fields.indexOf(field);
+  const unit = typeKey === "numeric" && formatFieldLabel(field) !== field ? getFieldNumberUnit(field) : "";
+  const build = { numeric: buildNumberCardHtml, date: buildDateCardHtml, category: buildTextCardHtml, id: buildIdCardHtml }[typeKey];
+  return `<article class="statistics-card" data-statistics-column="${column}" tabindex="-1" aria-labelledby="statisticsColumn${column}">
+    <div class="statistics-head"><button type="button" class="sidebar-type" data-type-column="${column}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(formatFieldTypeSquare(field, typeKey))}">${escapeHtml(Lpick(SIDEBAR_TYPE_MARKS[typeKey]))}</button><h3 id="statisticsColumn${column}" title="${escapeHtml(field)}">${escapeHtml(field)}</h3>${unit ? `<span class="statistics-unit">${escapeHtml(unit)}</span>` : ""}</div>
+    ${build(field, readStatisticsColumn(profile))}
+  </article>`;
 }
 
-function renderV2SummaryCards(metricField, groupField, aggregateMethod, dateField, grouped) {
-  const validRecordCount = grouped.reduce((total, item) => total + item.count, 0);
-  const trendPointCount = dateField ? buildMetricDateTrend(dateField, metricField, aggregateMethod).labels.length : 0;
-  const cards = [
-    [L("分析指标", "Metric"), formatFieldLabel(metricField)],
-    [L("分组维度", "Group by"), groupField],
-    [L("聚合方式", "Aggregation"), getAggregateMethodLabel(aggregateMethod)],
-    [dateField ? L("时间点数量", "Time points") : L("有效记录数", "Valid rows"), dateField ? formatInteger(trendPointCount) : formatInteger(validRecordCount)]
-  ];
-
-  dom.v2SummaryCards.innerHTML = cards.map(([label, value]) => `
-    <div class="analysis-summary-card">
-      <div class="analysis-summary-label">${escapeHtml(label)}</div>
-      <div class="analysis-summary-value" title="${escapeHtml(value)}">${escapeHtml(value)}</div>
-    </div>
-  `).join("");
+// Bars of counts: as high as their share of the highest; one that counts something is never invisible, one that counts
+// nothing is a line. outside: the bar of the values above or below the bounds.
+function buildStatisticsBars(bars) {
+  const highest = numericExtents(bars.map((bar) => bar.count)).max;
+  return `<div class="statistics-bars${bars.length > STATISTICS_LABELED_BARS * 2 ? " is-dense" : ""}" aria-hidden="true">${bars.map(({ count, outside = "", label = "" }) => {
+    const height = count ? `height: ${Math.max(4, count / highest * 100).toFixed(1)}%` : "";
+    const mark = [outside ? `is-${outside}` : "", count ? "" : "is-none"].filter(Boolean).join(" ");
+    return `<span class="statistics-bar${mark ? ` ${mark}` : ""}"${label ? ` title="${escapeHtml(label)}"` : ""}><span${height ? ` style="${height}"` : ""}></span></span>`;
+  }).join("")}</div>`;
 }
 
-function renderV2AggregationTables(metricField, groupField, grouped) {
-  const bySum = [...grouped].sort((a, b) => compareNumbersDescending(a.sum, b.sum));
-  const byAvg = [...grouped].sort((a, b) => compareNumbersDescending(a.avg, b.avg));
-  dom.v2SumTable.innerHTML = buildV2AggregationTableHtml(groupField, metricField, bySum, "sum");
-  dom.v2AvgTable.innerHTML = buildV2AggregationTableHtml(groupField, metricField, byAvg, "avg");
+function buildStatisticsFacts(facts) {
+  return `<dl class="statistics-facts">${facts.map(([name, value]) => `<div><dt>${escapeHtml(Lpick(STATISTICS_LABELS[name]))}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>`;
 }
 
-function renderV2PrimaryTable(metricField, groupField, grouped, aggregateMethod) {
-  const sorted = [...grouped].sort((a, b) => (
-    compareNumbersDescending(a[aggregateMethod], b[aggregateMethod])
-  ));
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-  dom.v2PrimaryTableTitle.textContent = L(`${formatFieldLabel(metricField)} 按 ${groupField} 分组（${aggregateLabel}）`, `${formatFieldLabel(metricField)} by ${groupField} (${aggregateLabel})`);
-  dom.v2PrimaryTableTitle.title = dom.v2PrimaryTableTitle.textContent;
-  dom.v2PrimaryTable.innerHTML = buildV2AggregationTableHtml(groupField, metricField, sorted, aggregateMethod);
+function buildStatisticsFoot(text, html = "") {
+  return `<p class="statistics-foot">${escapeHtml(text)}${html}</p>`;
 }
 
-function buildV2AggregationTableHtml(groupField, metricField, rows, valueKey) {
-  const valueLabel = L({ sum: "求和值", avg: "平均值", median: "中位数" }[valueKey] || "汇总值", { sum: "sum", avg: "average", median: "median" }[valueKey] || "total");
-  return `
-    <thead>
-      <tr>
-        <th>${escapeHtml(groupField)}</th>
-        <th>${L("记录数", "Records")}</th>
-        <th>${escapeHtml(formatFieldLabel(metricField))} ${valueLabel}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rows.map((row) => `
-        <tr>
-          <td>${escapeHtml(displayGroupName(row.name))}</td>
-          <td>${formatInteger(row.count)}</td>
-          <td>${formatFieldNumber(metricField, row[valueKey])}</td>
-        </tr>
-      `).join("")}
-    </tbody>
-  `;
+function buildNumberCardHtml(field, read) {
+  const foot = buildStatisticsFoot(formatStatisticsCells("numeric", { ...read, count: read.values.length }));
+  const stat = state.numericStats.find((item) => item.field === field);
+  if (!stat || !read.values.length) return foot;
+  const number = (value) => formatFieldNumber(field, value);
+  // Percentages are not added up.
+  const isPercent = getNumericFormat(field) === "percent";
+  const hasSum = !isPercent && stat.sum !== null;
+  const big = isPercent
+    ? `<p class="statistics-big"><span>${escapeHtml(Lpick(STATISTICS_LABELS.mean))}</span> <strong>${escapeHtml(number(stat.mean))}</strong></p>`
+    : hasSum
+      ? `<p class="statistics-big"><span>${escapeHtml(Lpick(STATISTICS_LABELS.sum))}</span> <strong>${escapeHtml(number(stat.sum))}</strong></p>`
+      : `<p class="statistics-no-sum">${escapeHtml(Lpick(STATISTICS_LABELS.noSum))}</p>`;
+  const totals = read.totals.map((item) => ({ line: getSourceRowNumber(state.rows[item.index]), label: item.label }));
+  const without = !isPercent && totals.length && read.sumWithoutTotals !== null
+    ? `<p class="statistics-totals">${escapeHtml(formatStatisticsTotalsNote(totals))}<strong>${escapeHtml(number(read.sumWithoutTotals))}</strong></p>`
+    : "";
+  const facts = [["mean", stat.mean], ["median", stat.median], ["min", stat.min], ["max", stat.max]].filter(([name]) => !isPercent || name !== "mean");
+  const bars = buildNumberBars(read.values, stat.lowerBound, stat.upperBound);
+  const outside = (kind, count) => (count ? `<span class="statistics-outside">${escapeHtml(formatStatisticsOutside(kind, count))}</span>` : "");
+  return `${big}${without}${buildStatisticsFacts(facts.map(([name, value]) => [name, number(value)]))}
+    ${buildStatisticsBars([
+    ...(bars.low ? [{ count: bars.low, outside: "low" }] : []),
+    ...bars.bars.map((count) => ({ count })),
+    ...(bars.high ? [{ count: bars.high, outside: "high" }] : [])
+  ])}
+    <p class="statistics-axis">${outside("low", bars.low)}<span>${escapeHtml(number(bars.min))}</span>${bars.min === bars.max ? "" : `<span class="statistics-axis-end">${escapeHtml(number(bars.max))}</span>`}${outside("high", bars.high)}</p>
+    ${foot}`;
 }
 
-function renderV2TopGroupChart(metricField, groupField, grouped, aggregateMethod = "sum") {
-  const canvas = document.getElementById("v2TopGroupChart");
-  if (!window.Chart) return drawEmptyChart(canvas, Lpick(CHART_LIBRARY_MISSING));
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-  const topGroups = [...grouped]
-    .sort((a, b) => compareNumbersDescending(a[aggregateMethod], b[aggregateMethod]))
-    .slice(0, 10);
-  dom.v2TopGroupTitle.textContent = L(`${formatFieldLabel(metricField)} 按 ${groupField} 分组 Top 10（${aggregateLabel}）`, `${formatFieldLabel(metricField)} by ${groupField}, top 10 (${aggregateLabel})`);
-  canvas.setAttribute("aria-label", dom.v2TopGroupTitle.textContent);
-  dom.v2TopGroupTitle.title = dom.v2TopGroupTitle.textContent;
-  state.charts.v2TopGroupChart = new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: topGroups.map((item) => displayGroupName(item.name)),
-      datasets: [{
-        label: L(`${formatFieldLabel(metricField)} 按 ${groupField} 分组（${aggregateLabel}）`, `${formatFieldLabel(metricField)} by ${groupField} (${aggregateLabel})`),
-        data: topGroups.map((item) => item[aggregateMethod]),
-        backgroundColor: CHART_THEME.primary
-      }]
-    },
-    options: chartOptions(numericAxisLabel(metricField, getAggregateMethodAxisLabel(aggregateMethod)), metricField)
-  });
+function buildDateCardHtml(field, read) {
+  const foot = buildStatisticsFoot(formatStatisticsCells("date", read));
+  if (!read.count) return foot;
+  const yearOnly = getDateGranularity(field) === "year";
+  const first = formatStatisticsDay(read.first, yearOnly);
+  const last = formatStatisticsDay(read.last, yearOnly);
+  const names = read.bars.map((count, index) => formatStatisticsPeriod(read.unit, read.from + index));
+  const labels = read.bars.length <= STATISTICS_LABELED_BARS
+    ? read.bars.map((count, index) => (read.unit === "day" ? names[index].slice(5) : formatStatisticsPeriod(read.unit, read.from + index, true)))
+    : [names[0], names[names.length - 1]];
+  const axis = read.bars.length
+    ? `<p class="statistics-axis${read.bars.length <= STATISTICS_LABELED_BARS ? " is-each" : ""}" aria-hidden="true">${labels.map((label) => `<span>${escapeHtml(label)}</span>`).join("")}</p>`
+    : "";
+  return `<p class="statistics-dates"><strong>${escapeHtml(first)}</strong>${first === last ? "" : ` <span>${escapeHtml(Lpick(STATISTICS_LABELS.to))}</span> <strong>${escapeHtml(last)}</strong>`}</p>
+    <p class="statistics-span">${escapeHtml(formatStatisticsSpan(read, yearOnly))}</p>
+    <dl class="statistics-facts is-one"><div><dt>${escapeHtml(formatStatisticsBusiestLabel(read.unit))}</dt><dd>${escapeHtml(formatStatisticsBusiest(read))}</dd></div></dl>
+    ${read.bars.length ? buildStatisticsBars(read.bars.map((count, index) => ({ count, label: names[index] }))) : ""}${axis}
+    ${foot}`;
 }
 
-function renderV2TrendChart(metricField, dateField, aggregateMethod = "sum") {
-  const canvas = document.getElementById("v2SelectedTrendChart");
-  if (!window.Chart) return drawEmptyChart(canvas, Lpick(CHART_LIBRARY_MISSING));
-  const trend = buildMetricDateTrend(dateField, metricField, aggregateMethod);
-  if (!trend.labels.length) {
-    return drawEmptyChart(canvas, L("所选时间字段没有可用的趋势数据", "The chosen date column has no trend data"));
-  }
-
-  const timeUnit = getDateGranularity(dateField) === "year"
-    ? L("年份", "year")
-    : trend.labels.some((label) => /^\d{4}-\d{2}$/.test(label)) ? L("月份", "month") : L("日期", "date");
-  const aggregateLabel = getAggregateMethodLabel(aggregateMethod);
-  dom.v2TrendTitle.textContent = L(`${formatFieldLabel(metricField)} 按${timeUnit}趋势（${aggregateLabel}）`, `${formatFieldLabel(metricField)} by ${timeUnit} (${aggregateLabel})`);
-  canvas.setAttribute("aria-label", dom.v2TrendTitle.textContent);
-  dom.v2TrendTitle.title = dom.v2TrendTitle.textContent;
-  state.charts.v2SelectedTrendChart = new Chart(canvas, {
-    type: "line",
-    data: {
-      labels: trend.labels,
-      datasets: [{
-        label: dom.v2TrendTitle.textContent,
-        data: trend.values,
-        ...trendLineStyle(CHART_THEME.secondary)
-      }]
-    },
-    options: chartOptions(numericAxisLabel(metricField, getAggregateMethodAxisLabel(aggregateMethod)), metricField)
-  });
+function buildTextCardHtml(field) {
+  const item = state.categoryStats.find((entry) => entry.field === field);
+  const blankCount = item ? getIncludedRows().length - item.total : 0;
+  if (!item || !item.top.length) return buildStatisticsFoot(blankCount ? formatStatisticsAllBlank(blankCount) : Lpick(STATISTICS_LABELS.noRows));
+  const opened = state.statisticsView.opened.has(field);
+  const rows = item.top.slice(0, opened ? item.top.length : STATISTICS_SHORT_LIST);
+  const more = item.top.length > STATISTICS_SHORT_LIST
+    ? `<span class="screen-only"> · <button type="button" class="text-button" data-statistics-open="${state.fields.indexOf(field)}" aria-expanded="${opened}">${escapeHtml(opened ? Lpick(STATISTICS_LABELS.collapse) : formatStatisticsMore(item.distinctCount))}</button></span>`
+    : "";
+  return `<ul class="statistics-values">${rows.map((value) => `<li><span class="statistics-value" title="${escapeHtml(value.name)}">${escapeHtml(value.name)}</span><span class="statistics-share" aria-hidden="true"><span style="width: ${(absorbFloatNoise(value.ratio) * 100).toFixed(1)}%"></span></span><strong>${formatInteger(value.count)}</strong><span>${formatPercent(value.ratio)}</span></li>`).join("")}</ul>
+    ${buildStatisticsFoot(formatStatisticsKinds(item.distinctCount, blankCount), more)}`;
 }
 
-function getAggregateMethodLabel(method) {
-  return L({ sum: "求和", avg: "平均值", median: "中位数" }[method] || "求和", { sum: "sum", avg: "average", median: "median" }[method] || "sum");
+function buildIdCardHtml(field, read) {
+  const foot = buildStatisticsFoot(formatStatisticsCells("id", read));
+  if (!read.count) return foot;
+  const others = read.repeatCount - read.repeats.length;
+  return `<p class="statistics-big is-ids"><strong>${formatInteger(read.distinctCount)}</strong> <span>${escapeHtml(formatStatisticsIds(read.count))}</span></p>
+    ${read.repeats.length
+    ? `<ul class="statistics-repeats">${read.repeats.map((item) => `<li><span class="statistics-value" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</span><strong>${escapeHtml(formatStatisticsRepeat(item.count))}</strong></li>`).join("")}</ul>${others ? `<p class="statistics-span">${escapeHtml(formatStatisticsMoreRepeats(others))}</p>` : ""}`
+    : `<p class="statistics-span">${escapeHtml(Lpick(STATISTICS_LABELS.noRepeats))}</p>`}
+    ${foot}`;
 }
 
-// The y-axis title: the same Chinese, the English with a capital (the words above are for sentences).
-function getAggregateMethodAxisLabel(method) {
-  return L({ sum: "求和", avg: "平均值", median: "中位数" }[method] || "求和", { sum: "Sum", avg: "Average", median: "Median" }[method] || "Sum");
+function getStatisticsCard(field) {
+  return dom.statisticsCards.querySelector?.(`[data-statistics-column="${state.fields.indexOf(field)}"]`) || null;
 }
 
-// v3.0.0: a trend is a straight line with white points outlined in the line's colour, no fill.
-function trendLineStyle(color) {
-  return {
-    borderColor: color,
-    borderWidth: 2.5,
-    tension: 0,
-    fill: false,
-    pointRadius: 4,
-    pointHoverRadius: 5,
-    pointBackgroundColor: "#ffffff",
-    pointBorderColor: color,
-    pointBorderWidth: 2
-  };
+// A column's card at the top, with the focus: all kinds again when the chosen one leaves it out, and as many cards as
+// it takes.
+function showStatisticsCard(field) {
+  const all = listStatisticsProfiles();
+  const profile = all.find((item) => item.field === field);
+  if (!profile) return false;
+  const view = state.statisticsView;
+  if (view.type !== "all" && view.type !== profile.typeKey) view.type = "all";
+  const at = (view.type === "all" ? all : all.filter((item) => item.typeKey === view.type)).indexOf(profile);
+  if (at >= view.shown) view.shown = Math.ceil((at + 1) / STATISTICS_PAGE_SIZE) * STATISTICS_PAGE_SIZE;
+  if (!getStatisticsCard(field)) renderStatistics();
+  const card = getStatisticsCard(field);
+  card?.scrollIntoView?.({ block: "start", behavior: "instant" });
+  card?.focus?.({ preventScroll: true });
+  return true;
 }
 
-function chartOptions(axisLabel, valueField = "") {
-  return {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        mode: "index",
-        intersect: false,
-        displayColors: false,
-        backgroundColor: "rgba(22, 24, 40, 0.94)",
-        titleColor: "#ffffff",
-        bodyColor: "#e5e7ef",
-        padding: 11,
-        cornerRadius: 8,
-        ...(valueField ? {
-          callbacks: {
-            label(context) {
-              const datasetLabel = context.dataset?.label ? `${context.dataset.label}: ` : "";
-              const value = typeof context.parsed?.y === "number" ? context.parsed.y : Number(context.raw);
-              return `${datasetLabel}${formatFieldNumber(valueField, value)}`;
-            }
-          }
-        } : {})
-      }
-    },
-    scales: {
-      x: {
-        ticks: { maxRotation: 0, minRotation: 0, color: CHART_THEME.text, autoSkip: true, autoSkipPadding: 16, maxTicksLimit: 9 },
-        grid: { display: false },
-        border: { display: false }
-      },
-      y: {
-        beginAtZero: true,
-        title: { display: true, text: axisLabel, color: CHART_THEME.text },
-        ticks: {
-          color: CHART_THEME.text,
-          maxTicksLimit: 5,
-          ...(valueField ? { callback: (value) => formatFieldNumber(valueField, Number(value)) } : {})
-        },
-        grid: { color: CHART_THEME.grid },
-        border: { display: false }
-      }
-    }
-  };
-}
-
-// v3.0.0 F3: the sentence is ordinary text in the static <p id="<canvas id>Empty"> over the
-// chart frame, no longer painted on the canvas; destroyChart() clears it before a chart is drawn.
-// Name and arguments stay: tests wrap this function to collect the sentences.
-function drawEmptyChart(canvas, text) {
-  const context = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
-  if (context) context.clearRect(0, 0, canvas.width, canvas.height);
-  const empty = document.getElementById(`${canvas.id}Empty`);
-  if (!empty) return;
-  empty.textContent = text;
-  empty.classList.remove("hidden");
-}
-
-function clearChartEmpty(id) {
-  const empty = document.getElementById(`${id}Empty`);
-  if (!empty) return;
-  empty.textContent = "";
-  empty.classList.add("hidden");
+// The clicks on the statistics page: a kind of column, 再显示 30 列, 看前 10 种 / 收起, a card's square, 改回……,
+// 去体检结果处理.
+function handleStatisticsClick(event) {
+  const button = event.target.closest?.("button");
+  if (!button || !button.dataset) return false;
+  const { statisticsType, statisticsMore, statisticsOpen, typeColumn, typeBack, checkupTarget } = button.dataset;
+  const view = state.statisticsView;
+  if (statisticsType) {
+    view.type = statisticsType;
+    view.shown = STATISTICS_PAGE_SIZE;
+    renderStatistics();
+    dom.statisticsTypes.querySelector?.(`button[data-statistics-type="${statisticsType}"]`)?.focus?.({ preventScroll: true });
+  } else if (statisticsMore) {
+    const from = view.shown;
+    view.shown += STATISTICS_PAGE_SIZE;
+    renderStatistics();
+    dom.statisticsCards.children?.[from]?.focus?.({ preventScroll: true });
+  } else if (statisticsOpen) {
+    const field = state.fields[Number(statisticsOpen)];
+    if (!view.opened.delete(field)) view.opened.add(field);
+    const card = getStatisticsCard(field);
+    if (card) card.outerHTML = buildStatisticsCard(getFieldProfile(field));
+    dom.statisticsCards.querySelector?.(`button[data-statistics-open="${statisticsOpen}"]`)?.focus?.({ preventScroll: true });
+  } else if (typeColumn) toggleFieldTypeMenu(state.fields[Number(typeColumn)], "statistics");
+  else if (typeBack) handleFieldTypeBackClick(event);
+  else if (checkupTarget) handleAnalysisNoteClick(event);
+  else return false;
+  return true;
 }
 
 function resetAnalysisState() {
-  Object.keys(state.charts).forEach((id) => destroyChart(id));
-  ["numericDistributionChart", "categoryTopChart", "dateTrendChart", "v2TopGroupChart", "v2SelectedTrendChart"].forEach(clearChartEmpty);
-  state.charts = {};
-  state.chartsStale = false;
+  state.statisticsView = createStatisticsView();
+  state.statisticsReads = new Map();
+  clearStatisticsCards();
   state.rows = [];
   state.excludedRows = { suspectedTotal: [], duplicateRows: [] };
   state.exclusionSourceRows = null;
   state.includedRows = null;
   state.repeatedRowIndexes = null;
   state.repeatedRowSource = null;
-  state.restoredTotalRows = new Set();
   state.lastExclusion = null;
   resetEditState();
-  state.filteredRows = null;
-  state.filterSourceRows = null;
   state.fields = [];
   state.profiles = [];
   state.numericStats = [];
@@ -6913,7 +6492,6 @@ function resetAnalysisState() {
   state.idDuplicateKeep = new Map();
   state.qualityLayer = null;
   state.qualityLayerCache = null;
-  state.qualitySortedNumbers = new WeakMap();
   state.placeholderPreviews = new WeakMap();
   state.placeholderConfirmations = Object.create(null);
   state.placeholders = [];
@@ -6936,7 +6514,9 @@ function resetAnalysisState() {
   state.headerDetection = null;
   state.sourceRowNumbers = new WeakMap();
   state.problemCategories = [];
-  state.fieldTypeDrafts = Object.create(null);
+  closeFieldTypeMenu({ focus: false });
+  state.fieldTypeNotice = null;
+  state.fieldTypeRun = null;
   state.pendingExcel = null;
   // v3.2.1: the kept bytes go with the analysis (another file, the sample, an import error);
   // switchExcelSheet() holds them across its own reset and gives them back.
@@ -6946,16 +6526,10 @@ function resetAnalysisState() {
   state.sourceSheetName = "";
   state.sourceType = "";
   state.analysisCompletedAt = null;
-  state.chartInsights = { category: "", trend: "" };
-  state.trendInsightData = null;
-  state.customAnalysis = null;
-  state.filters = createEmptyFilterConfig();
-  state.categoryFilterOptions = [];
-  state.categoryFilterDraftValues = new Set();
 
   document.body.classList.remove("has-results");
-  clearDataExportStatus();
-  setReportExportStatus("");
+  closeExportPanel({ focus: false });
+  clearExportStatuses();
 
   dom.sourceName.textContent = "";
   dom.sourceName.removeAttribute("title");
@@ -6965,11 +6539,19 @@ function resetAnalysisState() {
   dom.sidebarFieldCount.textContent = "";
   dom.sidebarFieldList.innerHTML = "";
   dom.sidebarFieldList.classList.remove("hidden");
+  dom.sidebarSearch.value = "";
+  dom.sidebarSearch.classList.add("hidden");
+  dom.sidebarSearchEmpty.textContent = "";
+  dom.sidebarSearchEmpty.classList.add("hidden");
   dom.sidebarFieldsToggle.setAttribute("aria-expanded", "true");
   dom.sidebarHeaderRow.classList.add("hidden");
   dom.sidebarHeaderValue.textContent = "";
   dom.sidebarPlaceholderRow.classList.add("hidden");
   dom.sidebarPlaceholderValue.textContent = "";
+  dom.sidebarTypeNotice.innerHTML = "";
+  dom.sidebarTypeNotice.classList.add("hidden");
+  dom.sidebarTypesRow.classList.add("hidden");
+  dom.sidebarTypesValue.textContent = "";
   dom.sidebarChangesRow.classList.add("hidden");
   dom.sidebarChangesValue.textContent = "";
   document.body.classList.remove("sidebar-open", "sidebar-closed");
@@ -6982,40 +6564,8 @@ function resetAnalysisState() {
   dom.returnToAnalysis.classList.add("hidden");
   writeLanguageText(dom.returnToAnalysis, "");
   writeLanguageText(dom.reportTitle, () => L("数据分析工作区", "Analysis workspace"));
-  dom.overviewCards.innerHTML = "";
   renderCheckup();
-  setChartInsight(dom.categoryChartInsight, "");
-  setChartInsight(dom.dateChartInsight, "");
   clearDataArea();
-  dom.schemaTable.innerHTML = "";
-  state.schemaFilter = { query: "", kind: "all" };
-  dom.schemaSearch.value = "";
-  dom.schemaKinds.innerHTML = "";
-  dom.schemaFilter.classList.add("hidden");
-  dom.schemaFilterEmpty.classList.add("hidden");
-  dom.fieldConfigMessage.textContent = "";
-  dom.fieldConfigMessage.className = "field-config-message";
-  dom.applyFieldConfig.disabled = true;
-  dom.restoreAutoFieldTypes.disabled = true;
-  dom.fieldConfigToolbar.classList.remove("has-draft");
-  dom.categoryFilterField.innerHTML = "";
-  dom.categoryFilterSearch.value = "";
-  dom.categoryFilterValues.innerHTML = "";
-  dom.categoryFilterControls.classList.add("hidden");
-  dom.categoryFilterEmpty.classList.remove("hidden");
-  dom.categoryFilterSelectionCount.textContent = L("未选择字段", "No column chosen");
-  dom.numericFilterField.innerHTML = "";
-  dom.numericFilterMin.value = "";
-  dom.numericFilterMax.value = "";
-  writeLanguageText(dom.numericFilterRange, () => formatFilterRangeEmpty(false));
-  dom.dateFilterField.innerHTML = "";
-  dom.dateFilterStart.value = "";
-  dom.dateFilterEnd.value = "";
-  writeLanguageText(dom.dateFilterRange, () => formatFilterRangeEmpty(false));
-  dom.filterOriginalCount.textContent = "0";
-  dom.filterCurrentCount.textContent = "0";
-  dom.filterExcludedCount.textContent = "0";
-  setFilterMessage(() => formatNoFilterMessage(0, 0), "");
   dom.qualitySummary.innerHTML = "";
   dom.parseWarningSummary.innerHTML = "";
   dom.parseWarningSummary.classList.add("hidden");
@@ -7034,12 +6584,10 @@ function resetAnalysisState() {
   dom.duplicateExclusionText.textContent = "";
   dom.duplicateExclusionAction.innerHTML = "";
   setExclusionMessage("duplicateRows", "");
-  dom.filterNotCountedItem.classList.add("hidden");
-  dom.filterNotCountedCount.textContent = "0";
-  [dom.statisticsContainsNote, dom.chartsContainsNote, dom.customContainsNote].forEach((element) => {
-    element.innerHTML = "";
-    element.classList.add("hidden");
-  });
+  dom.statisticsContainsNote.innerHTML = "";
+  dom.statisticsContainsNote.classList.add("hidden");
+  dom.statisticsTypeNotice.innerHTML = "";
+  dom.statisticsTypeNotice.classList.add("hidden");
   renderRowNoteSection(dom.formulaErrorSection, dom.formulaErrorDetails, []);
   renderRowNoteSection(dom.dateStyleSection, dom.dateStyleDetails, []);
   renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, []);
@@ -7054,48 +6602,14 @@ function resetAnalysisState() {
   dom.placeholderDetails.innerHTML = "";
   dom.placeholderDetails.classList.remove("is-empty");
   setPlaceholderMessage("");
-  dom.numericStatsTable.innerHTML = "";
-  dom.numericStatsTable.classList.remove("is-empty-table");
-  dom.categoryStats.innerHTML = "";
   dom.excelWorkbookName.textContent = "";
   dom.excelSheetSelect.innerHTML = "";
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
   dom.sheetSelectionPanel.classList.add("hidden");
-  writeOneOffMessage(dom.v2FieldPrompt, "analysis-prompt", "");
-  dom.v2SummaryCards.innerHTML = "";
-  dom.v2ResultSummary.textContent = "";
-  dom.v2PrimaryTable.innerHTML = "";
-  dom.v2SumTable.innerHTML = "";
-  dom.v2AvgTable.innerHTML = "";
-  dom.v2AnalysisResults.classList.add("hidden");
-  document.querySelectorAll("#customSection details").forEach((details) => {
-    details.open = false;
-  });
   showModule("overviewSection", { quiet: true });
   dom.results.classList.add("hidden");
-  updateGlobalFilterStatus();
+  updateAnalysisScope();
   updateExportButtons();
-}
-
-const CHART_LIBRARY_MISSING = Lp("图表组件加载失败，请刷新页面重试", "The chart library failed to load; refresh the page and try again");
-
-function destroyChart(id) {
-  clearChartEmpty(id);
-  if (state.charts[id]) {
-    state.charts[id].destroy();
-    state.charts[id] = null;
-  }
-}
-
-function setSelectOptions(select, values, placeholder = "", allowEmpty = false) {
-  const placeholderOption = placeholder
-    ? `<option value="">${escapeHtml(placeholder)}</option>`
-    : "";
-  const valueOptions = values.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
-  select.innerHTML = values.length || allowEmpty
-    ? `${placeholderOption}${valueOptions}`
-    : `<option value="">${L("无可用字段", "No columns available")}</option>`;
-  select.disabled = values.length === 0 && !allowEmpty;
 }
 
 function emptyTable(message) {
@@ -7112,8 +6626,8 @@ function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, head
   const headerNote = notes.join(L("", " "));
   const message = warningCount
     ? L(
-      `CSV 已载入，但读取时有 ${formatInteger(warningCount)} 处疑问${affectedRows ? `，涉及 ${formatInteger(affectedRows)} 行` : ""}。请在“数据”里核对这几行和列数。${headerNote}`,
-      `The CSV is loaded, but there ${warningCount === 1 ? "is 1 reading issue" : `are ${formatInteger(warningCount)} reading issues`}${affectedRows ? ` in ${enCount(affectedRows, "row", "rows")}` : ""}. Check those rows and the number of columns in Data.${headerNote ? ` ${headerNote}` : ""}`
+      `CSV 已载入，但读取时有 ${formatInteger(warningCount)} 处疑问${affectedRows ? `，涉及 ${formatInteger(affectedRows)} 行` : ""}。请在“数据表”里核对这几行和列数。${headerNote}`,
+      `The CSV is loaded, but there ${warningCount === 1 ? "is 1 reading issue" : `are ${formatInteger(warningCount)} reading issues`}${affectedRows ? ` in ${enCount(affectedRows, "row", "rows")}` : ""}. Check those rows and the number of columns in Table.${headerNote ? ` ${headerNote}` : ""}`
     )
     : L(`${sourceDisplayName} 已成功载入，分析结果已生成。${headerNote}`, `${sourceDisplayName} is loaded and the analysis is ready.${headerNote ? ` ${headerNote}` : ""}`);
   return {

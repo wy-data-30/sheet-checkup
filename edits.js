@@ -2,9 +2,6 @@
 // 是空白替身）。改动只经 applyTableStep() / undoTableStep() / redoTableStep()；数据区、导出、改动清单只经
 // getCurrentTable() 读，那里删掉的行是原来的内容（getDisplayRows()）。
 
-// What applyTableStep() and the undo / redo refuse while column drafts wait (ensureFieldConfigurationApplied()).
-const DRAFT_ACTION_EDIT = Lp("改数据", "change the data");
-
 // Every state of the editing layer, empty (resetAnalysisState(); initEditState() fills it on commit).
 function resetEditState() {
   state.baseRows = [];
@@ -23,17 +20,17 @@ function resetEditState() {
   state.recheckRunning = null;
   state.checkedSteps = "";
   state.exportedFingerprint = null;
-  // ⑧: the export page's count of the cleaned rows (once a version); v4.1.0 ⑧: the cleaned table's format
-  // chosen there, and the box under 下载… (openExportConfirm()).
+  // ⑧: the export panel's count of the cleaned rows (once a version), and the cleaned table's format chosen
+  // there.
   state.cleanedRowCount = null;
   state.exportFormat = "xlsx";
-  state.exportConfirm = null;
   state.sourceColumns = null;
   state.sourceHasFormulaErrors = false;
   state.dateCellFields = new Set();
   state.excludedAgain = null;
   state.dataCell = null;
   state.dataCellEdit = null;
+  state.dataCellLast = null;
   // v4.1.0 ⑦: the text of the cell copied last, and an IME composing on the selected cell.
   state.dataCellCopied = null;
   state.dataCellComposing = false;
@@ -46,6 +43,7 @@ function resetEditState() {
   // v4.1.0 ⑤: the rows chosen by their numbers.
   state.dataRowPick = null;
   state.dataColumnMenu = null;
+  state.dataColumnMenuCell = null;
   state.dataColumnMenuTaken = false;
   state.displayRowsCache = new WeakMap();
 }
@@ -172,14 +170,13 @@ function recordCleanedExport() {
 
 // The one way in. input: { kind: "cells", cells: [{ index, field, value }] } (value undefined: back to
 // the imported text), { kind: "deleteRows" | "restoreRows", rows: [index] }, { kind: "dropField" |
-// "restoreField", field }. Returns the step, or null when refused (column drafts wait, a cell of a
+// "restoreField", field }. Returns the step, or null when refused (a cell of a
 // removed column, a row or column that is not there) or when nothing would change.
 // v4.1.0 ②b (spec 6.1): input.source ("typed" when left out) and input.rule (null when left out) go into
 // the step; a source or rule validateStepRule() refuses returns false and changes nothing.
 function applyTableStep(input) {
   if (!state.rows.length || !input) return null;
   if (!validateStepRule(input)) return false;
-  if (!ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return null;
   const step = buildTableStep(input);
   if (!step) return null;
   state.editStepSerial += 1;
@@ -240,7 +237,7 @@ function buildTableStep(input) {
 }
 
 function undoTableStep() {
-  if (!state.editPosition || !ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return false;
+  if (!state.editPosition) return false;
   holdTableChanges();
   state.editPosition -= 1;
   const step = state.editSteps[state.editPosition];
@@ -249,7 +246,7 @@ function undoTableStep() {
 }
 
 function redoTableStep() {
-  if (state.editPosition >= state.editSteps.length || !ensureFieldConfigurationApplied(DRAFT_ACTION_EDIT)) return false;
+  if (state.editPosition >= state.editSteps.length) return false;
   holdTableChanges();
   state.editPosition += 1;
   const step = state.editSteps[state.editPosition - 1];
@@ -312,6 +309,7 @@ function finishTableStep(touched, cause = null) {
   touched.fields.forEach((field) => state.columnVersions.set(field, (state.columnVersions.get(field) || 0) + 1));
   // The sentence after a check is about the changes before this one.
   setDataRecheckMessage("");
+  setDataViewMessage("");
   const pending = state.recheckPending;
   if (!pending) {
     recheckEditedTable(touched.rows, touched.fields, cause);
@@ -324,8 +322,11 @@ function finishTableStep(touched, cause = null) {
     state.recheckPending = null;
     state.recheckRunning = null;
     // v4.1.0 ⑨: no check comes, but the steps are others, and a language switch while the changes waited
-    // drew the numbers of then: 已处理 and the export page say those of now (the sidebar's 改动 goes with the bar).
+    // drew the numbers of then: 已处理 and the export panel say those of now (the sidebar's 改动 goes with the bar).
     renderCheckupHandled(state.checkupSummary);
+    updateExportButtons();
+  } else if (state.exportPanel) {
+    // v4.2.0 ④: the export panel stays open while the focus is in the table.
     updateExportButtons();
   }
   // The line over the table was about the last change checked.
@@ -334,6 +335,7 @@ function finishTableStep(touched, cause = null) {
   renderDataArea();
   renderDataJump();
   renderDataRecheck();
+  refreshFieldTypeMenu();
 }
 
 // v4.0.0 ⑦ (spec 5.7): a table of more than this many cells (rows × columns) keeps its changes waiting.
@@ -427,8 +429,8 @@ function startRecheck(after) {
   }, 0));
 }
 
-// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, 按空值处理, a column
-// draft, 应用筛选, the exports) while changes wait checks them first by itself, and this press is not
+// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, 按空值处理, the
+// exports) while changes wait checks them first by itself, and this press is not
 // carried out: the page stays, its numbers new, and says so. Returns true when nothing waits.
 function recheckBeforeAction() {
   if (!state.recheckPending) return true;
@@ -455,12 +457,10 @@ function listEditedParseWarnings() {
 
 // v4.0.0 ②b: the sixth refresh path, after a step, an undo or a redo. Its order is the contract
 // (spec, section 4): the stamp comes before anything reads the counted rows; the whole-file statistics
-// are built once; the filters stay. rowsTouched: the rows whose cells changed; fieldsTouched: the
+// are built once. rowsTouched: the rows whose cells changed; fieldsTouched: the
 // columns changed, removed or restored.
 // cause: describeStepCause() of the step, undo or redo, or null (重新体检).
 function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
-  // ②c: the columns the filter selects offer before this change (they are made again when these change).
-  const filterChoicesBefore = listFilterFieldChoices();
   // ③: how each column touched was read before, for the line over the 数据 table.
   const typesBefore = new Map([...fieldsTouched].map((field) => [field, getFieldProfile(field)?.typeKey]));
   const droppedBefore = new Set(getAppliedDroppedFields());
@@ -508,42 +508,24 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   const readings = [...fieldsTouched]
     .filter((field) => !droppedBefore.has(field) && !state.droppedFields.has(field) && getFieldProfile(field)?.typeKey !== typesBefore.get(field))
     .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey }));
+  // Review R1: the totals the user had left out that this change counts again (a repeated row whose twin went is
+  // rightly counted: not said).
+  const countedTotals = listTotalsCountedAgain().filter((index) => excludedBefore.suspectedTotal.has(index));
   // ②a (spec 6.6): after deleting or restoring rows (or undoing or redoing that) the readings say so first.
   const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
-  state.dataEditNotice = readings.length || state.excludedAgain ? { readings, again: Boolean(state.excludedAgain), counted: null, cause: rowsCause } : null;
-  clearDataExportStatus();
-  // 6. The filters again over the counted rows; a condition whose column has another type now goes.
-  const droppedFilters = dropFiltersOfOtherTypes();
-  const included = refilterIncludedRows();
-  const valuesGone = listCategoryFilterValuesGone();
-  // 7. The whole file's statistics once, the quality layer, the checkup.
-  state.qualitySortedNumbers = new WeakMap();
-  state.qualityNumericStats = buildNumericStats(state.rows, state.qualitySortedNumbers);
+  state.dataEditNotice = readings.length || state.excludedAgain || countedTotals.length ? { readings, again: Boolean(state.excludedAgain), counted: null, countedTotals, cause: rowsCause } : null;
+  forgetFieldTypeNoticeRows();
+  clearExportStatuses();
+  // 6. The whole file's statistics once, the quality layer, the checkup.
+  state.qualityNumericStats = buildNumericStats(state.rows);
   refreshQualityLayer();
   refreshCheckupSummary();
-  // 8. The filter panel, the statistics and the charts; the chart selects kept (R25).
-  refreshFilterPanelAfterChange(filterChoicesBefore);
-  // populateControls() picks the default chart column from state.categoryStats, so they come first.
-  state.categoryStats = buildCategoryStats(getAnalysisRows());
-  const chosen = saveChartSelections();
-  populateControls({ keepChartSelections: true, rowsWithData: included });
-  restoreChartSelections(chosen);
-  refreshFilteredAnalysis();
-  const activeCount = [state.filters.category, state.filters.numeric, state.filters.date].filter(Boolean).length;
-  const keptCount = state.filteredRows.length;
-  const excludedCount = countExcludedRows();
-  // Spec 3.8: a condition that went, and the chosen values no row has now, are said after the filters' state.
-  const said = droppedFilters.length || valuesGone;
-  setFilterMessage(() => [
-    activeCount ? formatFiltersApplied(activeCount, keptCount, included.length - keptCount) : formatNoFilterMessage(included.length, excludedCount),
-    ...droppedFilters.map(formatFilterDropped),
-    ...(valuesGone ? [formatCategoryFilterValuesGone(valuesGone.field, valuesGone.values)] : [])
-  ].join(" "), (activeCount && !keptCount) || said ? "warning" : "");
-  // 9. Drawn again: the field table, the bar, the 数据 module, the quality page on its page, the sidebar.
+  // 7. The statistics.
+  refreshAnalysis();
+  // 8. Drawn again: the bar, the 数据 module, the quality page on its page, the sidebar.
   state.lastExclusion = null;
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
-  renderSchema();
   // ③ (R31): the bar stays at its cell, or the first place after it.
   refreshDataJump();
   renderDataArea();
@@ -556,7 +538,7 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   renderDataJump();
   renderDataRecheck();
   renderSidebar();
-  updateFieldConfigActions();
+  updateExportButtons();
   showExcludedAgain();
 }
 
@@ -564,85 +546,6 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
 function listRememberedExclusions(kind) {
   const candidates = new Set(listExclusionCandidates(kind));
   return [...state.userExcluded[kind]].filter((index) => candidates.has(index)).sort((a, b) => a - b);
-}
-
-// A filter condition stays while its column has the type it filters by (spec 3.8). Returns the conditions
-// that went: { field, typeKey (now), removed (the column was removed) }. One that went never comes back (R24).
-function dropFiltersOfOtherTypes() {
-  const filters = { ...state.filters };
-  const dropped = [];
-  ["category", "numeric", "date"].forEach((kind) => {
-    if (!filters[kind]) return;
-    const profile = state.profiles.find((item) => item.field === filters[kind].field);
-    if (profile && profile.typeKey === kind) return;
-    dropped.push({ field: filters[kind].field, typeKey: profile ? profile.typeKey : "", removed: isFieldDropped(filters[kind].field) });
-    filters[kind] = null;
-  });
-  if (dropped.length) state.filters = filters;
-  return dropped;
-}
-
-// “「金额」现在按数字读了，按它的筛选已去掉。”
-function formatFilterDropped({ field, typeKey, removed }) {
-  if (removed) return L(`「${field}」这一列已去掉，按它的筛选也去掉了。`, `“${field}” was removed, and its filter with it.`);
-  if (typeKey === "numeric") return L(`「${field}」现在按数字读了，按它的筛选已去掉。`, `“${field}” is now read as numbers; its filter is removed.`);
-  if (typeKey === "date") return L(`「${field}」现在按日期读了，按它的筛选已去掉。`, `“${field}” is now read as dates; its filter is removed.`);
-  if (typeKey === "category") return L(`「${field}」现在按文字读了，按它的筛选已去掉。`, `“${field}” is now read as text; its filter is removed.`);
-  if (typeKey === "id") return L(`「${field}」现在是 ID 列了，按它的筛选已去掉。`, `“${field}” is now an ID column; its filter is removed.`);
-  return L(`「${field}」现在不参与分析了，按它的筛选已去掉。`, `“${field}” is no longer analyzed; its filter is removed.`);
-}
-
-// The values of the category filter that no counted row has now (the condition stays), or null.
-function listCategoryFilterValuesGone() {
-  const filter = state.filters.category;
-  if (!filter) return null;
-  const present = new Set(getCategoryFilterOptions(filter.field).map((option) => option.value));
-  const values = filter.values.filter((value) => !present.has(value));
-  return values.length ? { field: filter.field, values } : null;
-}
-
-// “「城市」里已经没有「广州」。”
-function formatCategoryFilterValuesGone(field, values) {
-  const label = (value) => value || Lpick(BLANK_GROUP_LABEL);
-  return L(
-    `「${field}」里已经没有${values.map((value) => `「${label(value)}」`).join("")}。`,
-    `“${field}” no longer has ${values.map((value) => `“${label(value)}”`).join(", ")}.`
-  );
-}
-
-// The filter panel after a change (spec 3.8). When the columns the selects offer changed, the three are
-// made again and keep each chosen column that is still offered (its draft too); a column no longer
-// offered goes back to none. Then the options and ranges follow the counted rows (a number or date
-// column without an applied condition takes the new range in its inputs, as after leaving rows out),
-// and the draft of a column with an applied condition follows that condition.
-function refreshFilterPanelAfterChange(choicesBefore) {
-  const choices = listFilterFieldChoices();
-  if (JSON.stringify(choices) !== JSON.stringify(choicesBefore)) {
-    const chosen = { category: dom.categoryFilterField.value, numeric: dom.numericFilterField.value, date: dom.dateFilterField.value };
-    writeFilterFieldSelects(choices);
-    const kept = (kind) => Boolean(chosen[kind]) && choices[kind].includes(chosen[kind]);
-    dom.categoryFilterField.value = kept("category") ? chosen.category : "";
-    dom.numericFilterField.value = kept("numeric") ? chosen.numeric : "";
-    dom.dateFilterField.value = kept("date") ? chosen.date : "";
-    if (!kept("category")) updateCategoryFilterField();
-    if (!kept("numeric")) updateNumericFilterField();
-    if (!kept("date")) updateDateFilterField();
-  }
-  refreshFilterPanelForIncludedRows();
-  const { category, numeric, date } = state.filters;
-  if (category && dom.categoryFilterField.value === category.field) {
-    const applied = new Set(category.values);
-    state.categoryFilterDraftValues = new Set(state.categoryFilterOptions.map((option) => option.value).filter((value) => applied.has(value)));
-    renderCategoryFilterValues();
-  }
-  if (numeric && dom.numericFilterField.value === numeric.field) {
-    dom.numericFilterMin.value = String(numeric.min);
-    dom.numericFilterMax.value = String(numeric.max);
-  }
-  if (date && dom.dateFilterField.value === date.field) {
-    dom.dateFilterStart.value = date.start;
-    dom.dateFilterEnd.value = date.end;
-  }
 }
 
 // D2 / D5: the sentence of the rows left out again, in each kind's message of the quality page, with
@@ -658,15 +561,11 @@ function showExcludedAgain() {
 }
 
 // 仍要计入 (D5): the rows of a kind left out again are no longer asked for; the fifth refresh path,
-// not a step. Refused while column drafts wait, as 不计入分析 is.
+// not a step.
 function countExcludedAgainAnyway(kind, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
   const left = new Set(state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : []);
   const rows = ((state.excludedAgain && state.excludedAgain[kind]) || []).filter((index) => left.has(index));
   if (!rows.length) return false;
-  if (hasFieldConfigDraftChanges()) {
-    setMessage(() => Lpick(EXCLUSION_DRAFT_REFUSAL), "warning");
-    return false;
-  }
   rows.forEach((index) => state.userExcluded[kind].delete(index));
   const rest = { ...state.excludedAgain };
   delete rest[kind];
@@ -677,7 +576,7 @@ function countExcludedAgainAnyway(kind, setMessage = (message, tone) => setExclu
   const exclusion = { kind, on: false, rows: rows.length, changed: rows.length, before: countedBefore, after: getIncludedRows().length };
   state.lastExclusion = exclusion;
   // ③: the line over the 数据 table says so too (the rows of the other kind left out again stay on it).
-  state.dataEditNotice = { readings: state.dataEditNotice ? state.dataEditNotice.readings : [], again: Boolean(state.excludedAgain), counted: { kind, rows: rows.length, before: countedBefore, after: exclusion.after }, cause: state.dataEditNotice ? state.dataEditNotice.cause : null };
+  state.dataEditNotice = { readings: state.dataEditNotice ? state.dataEditNotice.readings : [], again: Boolean(state.excludedAgain), counted: { kind, rows: rows.length, before: countedBefore, after: exclusion.after }, countedTotals: state.dataEditNotice ? state.dataEditNotice.countedTotals : [], cause: state.dataEditNotice ? state.dataEditNotice.cause : null };
   refreshAfterExclusion();
   setMessage(() => formatExclusionMessage(exclusion), "success");
   return true;
@@ -714,15 +613,14 @@ function sumCountedMissing(profiles) {
   return profiles.reduce((sum, profile) => sum + (isFieldDropped(profile.field) ? 0 : profile.missingCount), 0);
 }
 
-// A removed column reads as "ignore" wherever its type is set (its profile, 恢复自动识别); no manual type
-// is written for it (contract 17), and its draft follows so nothing waits to be applied.
+// A removed column reads as "ignore" wherever its type is set (its profile); no manual type
+// is written for it (contract 17).
 function applyDroppedFieldType(profile) {
   if (!isFieldDropped(profile.field)) return;
   profile.typeKey = "ignore";
   profile.type = FIELD_TYPE_LABELS.ignore[0];
   profile.conversionFailureCount = 0;
   profile.conversionFailureSamples = [];
-  state.fieldTypeDrafts[profile.field] = "ignore";
 }
 
 function replaceEditedRows(rowsTouched) {
