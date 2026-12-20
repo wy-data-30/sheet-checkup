@@ -5358,6 +5358,44 @@ select:focus-visible,
     overflow: visible;
   }
 
+  #problemRowsTableWrap {
+    overflow: visible;
+  }
+
+  /* v4.2.0: smaller cells that wrap, so the last columns are on the paper (A4 upright: about 12 columns, more when the words are short). */
+  #problemRowsTable th,
+  #problemRowsTable td,
+  .data-table th,
+  .data-table td,
+  .data-table tbody td {
+    max-width: none;
+    height: auto;
+    padding: 4px;
+    overflow: visible;
+    font-size: 12px;
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+
+  #problemRowsTable td:nth-child(2) {
+    min-width: 96px;
+  }
+
+  .data-table .data-line,
+  .data-table .data-line-head {
+    position: static;
+    white-space: nowrap;
+  }
+
+  .data-table thead th:not(.data-line-head):not(.is-dropped)::after {
+    content: none;
+  }
+
+  /* v4.2.0: a button that is not printed, with the dot before it. */
+  .screen-only {
+    display: none !important;
+  }
+
   .statistics-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

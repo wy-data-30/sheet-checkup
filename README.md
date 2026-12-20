@@ -224,6 +224,7 @@ npm run test:regression
 - It checks and cleans up tables; it does not forecast, use machine learning, or answer questions with AI. The statistics only show roughly what the cleaned table looks like.
 - Analysis results are not persisted; refreshing the page clears the current analysis.
 - The third-party libraries are self-hosted in `vendor/`; upgrading them means replacing those files, their integrity values, and their license files.
+- In print, a table with many columns can be cut off on the right: on upright A4 about 12 columns fit, depending on the content. Print it sideways, or export it and print from Excel.
 
 ## License
 

@@ -22919,3 +22919,56 @@ test("v4.2.0 review R8: an open menu of the types is drawn again after every che
     assert.equal(menu.open(), false, `${place}: removed`);
   }
 });
+
+// v4.2.0, found by the release checklist: what the printed pages showed. The scripts had only looked for buttons.
+test("v4.2.0 print: the cells of both tables of rows wrap and have no width limit, so the last columns are on the paper; the arrows beside the column names are not printed", () => {
+  const print = repoFile("style.css").replace(/\r\n/g, "\n").match(/@media print \{([\s\S]*?)\n\}/)[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...print.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selectors: match[1].split(",").map((one) => one.trim()), body: match[2] }));
+  // The last declaration of a property in the rules that name this selector exactly.
+  const value = (selector, property) => rules.filter((rule) => rule.selectors.includes(selector)).flatMap((rule) => [...rule.body.matchAll(/([\w-]+):\s*([^;]+);/g)]).filter((match) => match[1] === property).map((match) => match[2]).pop();
+  for (const cell of ["#problemRowsTable th", "#problemRowsTable td", ".data-table th", ".data-table td", ".data-table tbody td"]) {
+    const said = ["max-width", "height", "padding", "font-size", "overflow", "overflow-wrap", "white-space"].map((property) => value(cell, property));
+    assert.deepEqual(said, ["none", "auto", "4px", "12px", "visible", "break-word", "normal"], cell);
+  }
+  for (const box of ["#problemRowsTableWrap", ".data-table-wrap"]) assert.equal(value(box, "overflow"), "visible", box);
+  // The row number stays on one line and does not stick to the side.
+  for (const line of [".data-table .data-line", ".data-table .data-line-head"]) assert.deepEqual([value(line, "white-space"), value(line, "position")], ["nowrap", "static"], line);
+  // The arrow on the screen is in this rule's ::after; in print the same selector has no content.
+  const arrow = ".data-table thead th:not(.data-line-head):not(.is-dropped)::after";
+  assert.equal(value(arrow, "content"), "none");
+  const screen = repoFile("style.css").replace(/\r\n/g, "\n").split("@media print {")[0];
+  const at = screen.indexOf(`${arrow} {`);
+  assert.ok(at >= 0, "the arrow's rule on the screen");
+  assert.match(screen.slice(at, screen.indexOf("}", at)), /content: "▾"/);
+});
+
+test("v4.2.0 print: the dot before a button goes with the button: 看前 10 种 on a text card and 撤销 over the table", async () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const print = css.match(/@media print \{([\s\S]*?)\n\}/)[1];
+  assert.match(print, /\n {2}\.screen-only \{\s*display: none !important;\s*\}/);
+  assert.equal((css.match(/\.screen-only/g) || []).length, 1, "on the screen the class does nothing");
+  // What is left on paper: without the screen-only part; no button and no dot at the end of a line.
+  const printed = (html) => html.replace(/<span class="screen-only">[\s\S]*?<\/button><\/span>/g, "");
+  const part = (html) => (html.match(/<span class="screen-only"> · <button [^>]*>[^<]*<\/button><\/span>/g) || []).length;
+  const texts = Array.from({ length: 12 }, (_, i) => Array(12 - i).fill(`写法${i}`)).flat();
+  const { scope } = v423Card(texts, "甲", "category");
+  for (const language of ["zh", "en"]) {
+    switchLanguage(scope, language);
+    for (const opened of [false, true]) {
+      scope.evaluate(`state.statisticsView.opened = new Set(${opened ? '["甲"]' : "[]"}); renderStatistics()`);
+      const foot = statisticsCard(scope, "甲").match(/<\/ul>([\s\S]*)$/)[1];
+      assert.equal(part(foot), 1, `${language} ${opened}`);
+      assert.match(foot, /data-statistics-open="0"/);
+      assert.doesNotMatch(printed(foot), /·|data-statistics-open/, `${language} ${opened}`);
+      assert.match(printed(foot), language === "zh" ? /12 种/ : /12 values/);
+    }
+  }
+  const page = await v410Page({ text: V41D_TABLE });
+  page.evaluate('openDataJump({ cardKind: "placeholder" })');
+  checkupClick(page, { checkupAction: "batch", checkupKind: "placeholder" });
+  page.fire("dataBatchApply", "click");
+  const notice = page.elements.get("dataEditNotice").innerHTML;
+  assert.equal(part(notice), 1);
+  assert.match(notice, /data-edit-undo="true"/);
+  assert.equal(printed(notice).replace(/<[^>]+>/g, ""), "一起改了 3 格，都改成了空值");
+});

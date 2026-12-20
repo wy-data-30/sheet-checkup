@@ -3007,7 +3007,7 @@ function renderDataEditNotice() {
   // v4.1.0 ③ (R17): after the 一起改 panel's step, what it did, with 撤销 while it is the last step.
   if (notice && notice.done) {
     const last = state.editSteps[state.editPosition - 1];
-    const undo = last && last.id === notice.done.step ? ` · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button>` : "";
+    const undo = last && last.id === notice.done.step ? `<span class="screen-only"> · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button></span>` : "";
     const left = notice.done.timeLeft ? ` · ${formatDataBatchTimeLeft(notice.done.timeLeft)}` : "";
     const words = notice.done.paste ? formatDataPasted(notice.done.paste) : notice.done.tool ? formatDataToolDone(notice.done.tool, notice.done.count) : notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
     parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
@@ -6393,7 +6393,7 @@ function buildTextCardHtml(field) {
   const opened = state.statisticsView.opened.has(field);
   const rows = item.top.slice(0, opened ? item.top.length : STATISTICS_SHORT_LIST);
   const more = item.top.length > STATISTICS_SHORT_LIST
-    ? ` · <button type="button" class="text-button" data-statistics-open="${state.fields.indexOf(field)}" aria-expanded="${opened}">${escapeHtml(opened ? Lpick(STATISTICS_LABELS.collapse) : formatStatisticsMore(item.distinctCount))}</button>`
+    ? `<span class="screen-only"> · <button type="button" class="text-button" data-statistics-open="${state.fields.indexOf(field)}" aria-expanded="${opened}">${escapeHtml(opened ? Lpick(STATISTICS_LABELS.collapse) : formatStatisticsMore(item.distinctCount))}</button></span>`
     : "";
   return `<ul class="statistics-values">${rows.map((value) => `<li><span class="statistics-value" title="${escapeHtml(value.name)}">${escapeHtml(value.name)}</span><span class="statistics-share" aria-hidden="true"><span style="width: ${(absorbFloatNoise(value.ratio) * 100).toFixed(1)}%"></span></span><strong>${formatInteger(value.count)}</strong><span>${formatPercent(value.ratio)}</span></li>`).join("")}</ul>
     ${buildStatisticsFoot(formatStatisticsKinds(item.distinctCount, blankCount), more)}`;
