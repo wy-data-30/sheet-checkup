@@ -159,7 +159,7 @@ SHEET_SWITCH_PLACES.forEach((place) => {
 [dom.languageSwitch, dom.sidebarLanguageSwitch].forEach((button) => button.addEventListener("click", switchInterfaceLanguage));
 
 
-// v3.2.0 commit 9: the navigation gets its own row when it does not fit (updateNavFit(), app.js).
+// v3.2.0 commit 9: the navigation gets its own row when it does not fit (updateNavFit(), app/shell.js).
 window.addEventListener("resize", updateNavFit);
 // The navigation too: it appears with an import (display: none → flex) without the top bar
 // changing its size, so watching the top bar alone misses a page opened narrow.

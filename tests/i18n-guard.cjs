@@ -2,7 +2,7 @@
 // L(中文, English) or Lp(中文, English), and every Chinese text in index.html has a data-i18n key.
 // Used by language.test.cjs and other test files; no dependencies.
 //
-// The tokenizer is enough for the nine application scripts: comments, '…' and "…" strings,
+// The tokenizer is enough for the application scripts: comments, '…' and "…" strings,
 // template literals with nested ${ … } (any depth), regex literals, identifiers, numbers and
 // punctuation. Every string-like token (str, tmpl = one piece of a template, regex) carries:
 //   line   – the line of its first character

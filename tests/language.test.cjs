@@ -59,7 +59,7 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // The 23 cache parameters (?v=x.y.z of style.css and the 22 scripts; v4.2.1 made app.js twelve files) are written as ?v=VERSION
   // before hashing, as the report hash blanks the version: a release changes them and nothing else,
   // and the version itself is pinned place by place by the version test (data-processing). So a
-  // release stays 18 places, and this hash still sees every other character of the page.
+  // release stays 30 places, and this hash still sees every other character of the page.
   const cacheParameters = withoutAdditions.match(/\?v=\d+\.\d+\.\d+"/g) || [];
   assert.equal(cacheParameters.length, 23);
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");

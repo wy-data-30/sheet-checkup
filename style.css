@@ -2065,7 +2065,7 @@ button.sidebar-type::after {
 }
 
 /* v3.4.1: the card a segment of the bar leads to flashes for a second (an outline: cards have no
-   shadow). app.js adds .is-flash and takes it off after a second. */
+   shadow). app/checkup.js adds .is-flash and takes it off after a second. */
 .checkup-card.is-flash {
   animation: checkup-card-flash 1s ease-out;
 }
@@ -3482,7 +3482,7 @@ tbody tr:last-child td {
   border-bottom: 0;
 }
 
-/* v3.0.0 look2: number columns of the quality and statistics tables (app.js adds the class). */
+/* v3.0.0 look2: number columns of the quality tables (app/quality-page.js adds the class). */
 th.num,
 td.num {
   text-align: right;
