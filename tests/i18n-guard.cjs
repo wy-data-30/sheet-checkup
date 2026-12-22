@@ -1,8 +1,8 @@
 // v3.2.0 static guard for the English interface: every Chinese text shown to the user goes through
 // L(中文, English) or Lp(中文, English), and every Chinese text in index.html has a data-i18n key.
-// Used by basic-data-processing.test.cjs; no dependencies.
+// Used by language.test.cjs and other test files; no dependencies.
 //
-// The tokenizer is enough for the nine application scripts: comments, '…' and "…" strings,
+// The tokenizer is enough for the application scripts: comments, '…' and "…" strings,
 // template literals with nested ${ … } (any depth), regex literals, identifiers, numbers and
 // punctuation. Every string-like token (str, tmpl = one piece of a template, regex) carries:
 //   line   – the line of its first character
@@ -198,7 +198,12 @@ const HAN_ALL = /\p{Script=Han}/gu;
 // English punctuation too, so they are allowed there.
 const CJK_PUNCT_STRICT = /[\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/u;
 
-const APP_SCRIPT_NAMES = ["parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js"];
+const APP_SCRIPT_NAMES = [
+  "parsing.js", "profiling.js", "format.js", "stats.js", "quality.js",
+  "app/state.js", "app/shell.js", "app/checkup.js", "app/data-table.js", "app/data-batch.js", "app/data-changes.js",
+  "app/data-jump.js", "app/field-types.js", "app/refresh.js", "app/quality-page.js", "app/statistics-page.js", "app/status.js",
+  "edits.js", "rules.js", "importer.js", "report.js", "script.js"
+];
 
 // Literals with Chinese that are data or detection rules, not interface text: file + top-level
 // declaration + how many such literals it holds (a new Chinese text inside one of them fails).

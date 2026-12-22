@@ -10,7 +10,7 @@ ensureDomElementsPresent();
 // instead of failing later on the first addEventListener.
 // The same notice covers app scripts that did not load: an old cached index.html
 // loads only script.js, and a file that failed to load leaves its names
-// undeclared. typeof is safe on undeclared names, and dom itself lives in app.js.
+// undeclared. typeof is safe on undeclared names, and dom itself lives in app/state.js.
 function ensureDomElementsPresent() {
   const missingScripts = [
     ["parsing.js", typeof toNumber],
@@ -18,7 +18,18 @@ function ensureDomElementsPresent() {
     ["format.js", typeof L],
     ["stats.js", typeof buildNumericStats],
     ["quality.js", typeof countDuplicateRows],
-    ["app.js", typeof commitTabularData],
+    ["app/state.js", typeof resetAnalysisState],
+    ["app/shell.js", typeof setImportBusy],
+    ["app/checkup.js", typeof renderCheckup],
+    ["app/data-table.js", typeof renderDataArea],
+    ["app/data-batch.js", typeof openDataBatch],
+    ["app/data-changes.js", typeof moveDataStep],
+    ["app/data-jump.js", typeof openDataJump],
+    ["app/field-types.js", typeof changeFieldType],
+    ["app/refresh.js", typeof commitTabularData],
+    ["app/quality-page.js", typeof renderQuality],
+    ["app/statistics-page.js", typeof renderStatistics],
+    ["app/status.js", typeof setStatus],
     ["edits.js", typeof applyTableStep],
     ["rules.js", typeof computeRuleStep],
     ["importer.js", typeof parseDataFile],
@@ -148,7 +159,7 @@ SHEET_SWITCH_PLACES.forEach((place) => {
 [dom.languageSwitch, dom.sidebarLanguageSwitch].forEach((button) => button.addEventListener("click", switchInterfaceLanguage));
 
 
-// v3.2.0 commit 9: the navigation gets its own row when it does not fit (updateNavFit(), app.js).
+// v3.2.0 commit 9: the navigation gets its own row when it does not fit (updateNavFit(), app/shell.js).
 window.addEventListener("resize", updateNavFit);
 // The navigation too: it appears with an import (display: none → flex) without the top bar
 // changing its size, so watching the top bar alone misses a page opened narrow.

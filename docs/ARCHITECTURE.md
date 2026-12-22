@@ -1,4 +1,4 @@
-# Unmess v4.2.0 架构说明
+# Unmess v4.2.1 架构说明
 
 本文描述当前发布版本的实际实现，而不是未来目标架构。它面向维护者，用于理解状态、导入、分析、渲染和导出之间的关系。
 
@@ -10,8 +10,8 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 
 - `index.html` 定义页面结构，并从仓库内的 `vendor/` 目录加载 PapaParse 和 SheetJS。
 - `style.css` 提供桌面端与移动端样式。
-- 浏览器端逻辑按职责分在 11 个普通 `<script>` 文件里（经典脚本，共享同一个全局作用域，没有打包器或模块系统），加载顺序和职责见下方“应用脚本”表。
-- 启动自检：`script.js` 一开始就调用 `ensureDomElementsPresent()`。它先用 `typeof` 检查前 10 个应用脚本各一个代表函数（如 `toNumber`、`commitTabularData`、`applyTableStep`），缺失说明缓存里的旧 `index.html` 只加载了 `script.js`，或某个文件没有加载成功；脚本齐全时再检查 `dom` 映射中的元素是否都存在，缺失说明缓存里的旧 `index.html` 缺少新元素。任一项缺失，就在页面顶部插入内联样式的“页面已更新，请刷新后再使用。”提示条和“刷新页面”按钮，并抛出列出缺失文件或键名的错误，阻止 `script.js` 后续代码执行，因此不会绑定任何业务事件；全部齐全时什么都不做。`index.html` 引用 `style.css?v=<版本>`，全部 11 个应用脚本也都带 `?v=<版本>`，发版时随版本号一起更新，以减少新旧文件混用。
+- 浏览器端逻辑按职责分在 22 个普通 `<script>` 文件里（经典脚本，共享同一个全局作用域，没有打包器或模块系统），加载顺序和职责见下方“应用脚本”表。
+- 启动自检：`script.js` 一开始就调用 `ensureDomElementsPresent()`。它先用 `typeof` 检查 `script.js` 以外的 21 个应用脚本各一个代表函数（如 `toNumber`、`commitTabularData`、`applyTableStep`），缺失说明缓存里的旧 `index.html` 只加载了 `script.js`，或某个文件没有加载成功；脚本齐全时再检查 `dom` 映射中的元素是否都存在，缺失说明缓存里的旧 `index.html` 缺少新元素。任一项缺失，就在页面顶部插入内联样式的“页面已更新，请刷新后再使用。”提示条和“刷新页面”按钮，并抛出列出缺失文件或键名的错误，阻止 `script.js` 后续代码执行，因此不会绑定任何业务事件；全部齐全时什么都不做。`index.html` 引用 `style.css?v=<版本>`，全部 22 个应用脚本也都带 `?v=<版本>`，发版时随版本号一起更新，以减少新旧文件混用。
 - CSV、Excel、检查、修改、统计和报告生成均在浏览器本地完成。
 - 当前导入上限由 `IMPORT_LIMITS` 统一控制：25 MB、100,000 行数据、200 列。
 
@@ -26,15 +26,26 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 | 3 | `format.js` | 显示格式化：数值、整数、百分比和字段格式的展示文本，带单位的字段标签，表头位置说明，编号重复的行号列表和说明文字，像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法、整列只有一个值和“同一个值，写法不一样”的说明文字，CSV 读取时有疑问的中文消息，问题行的按钮、类别和摘要文字，数据区各面板、统计卡片和导出面板的文字，以及 HTML 转义。 |
 | 4 | `stats.js` | 统计计算：描述统计、IQR 异常值、文字列每种有几个，以及统计页每种卡片的数（v4.2.0）：数字列的分布和去掉合计行以后的合计、日期列的起止和每月行数、编号列的重复。 |
 | 5 | `quality.js` | 数据质量：类型转换失败计数与样例、精确重复行判断和多出来的行（`findRepeatedRowIndexes()`）、编号重复、像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法混用、整列只有一个值、“同一个值，写法不一样”的汇总、缺失率等级、质量页使用的原始数据数值统计，以及每类质量计数背后的问题行列表。 |
-| 6 | `app.js` | 应用状态与界面：state 和 dom 映射、导入 / 不计入分析 / 改类型的刷新路径，以及体检结果、数据区（含逐处跳转条，v3.5.0；改格、删行、去列的界面，v4.0.0；批量处理的面板和表内预览、粘贴和复制、多选行，v4.1.0；怎么操作、只看有问题的行，v4.2.0）、类型菜单、质量（含问题行查看区）和统计卡片的渲染。 |
-| 7 | `edits.js` | 改数据（v4.0.0）：导入的原样 `state.baseRows` 和改过的表 `state.rows`、一步改动、撤销 / 重做（唯一的入口 `applyTableStep()` / `undoTableStep()` / `redoTableStep()`）、第 6 条刷新路径 `recheckEditedTable()`、大表攒着改、唯一的读入口 `getCurrentTable()`、不计入分析的记忆、去掉的列、内容指纹。见“改数据（v4.0.0）”。 |
-| 8 | `rules.js` | 批量处理（v4.1.0）：规则（纯 JSON）的校验和重算 `computeRuleStep()`、一起改 / 查找替换 / 统一写法 / 填充面板的数据、自洽检查、一步大小的判断、剪贴板的读写。只算，不改 `state`。见“批量处理（v4.1.0）”。 |
-| 9 | `importer.js` | 文件导入：CSV / Excel 的读取、编码识别、解析、表头保护、导入上限校验和导入并发保护，还原 Excel 日期格式下的文本和布尔单元格，读出 Excel 的公式错误单元格，记下日期单元格，最后交给 commitTabularData() 提交。 |
-| 10 | `report.js` | 报告与导出：报告快照、HTML 报告生成、处理后 CSV 导出、问题行 CSV 导出、整理好的表（CSV / xlsx）和改动清单（v4.0.0）、顶栏的导出面板（v4.2.0）、导出门禁、文件名和下载。 |
-| 11 | `script.js` | 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。 |
+| 6 | `app/state.js` | 应用状态：`state`（全部字段）、`dom`（页面元素）和换文件时的清空 `resetAnalysisState()`。新字段在这里定义，也在这里清空。 |
+| 7 | `app/shell.js` | 外壳：换文件前的提醒、拖文件、界面语言、侧栏、换工作表的列表。 |
+| 8 | `app/checkup.js` | 体检结果页：大数字和比例条、卡片、其他发现、查过的项目、已处理、提示条。 |
+| 9 | `app/data-table.js` | 数据表：表格和分页、只看有问题的行、选格、改格、复制粘贴。 |
+| 10 | `app/data-batch.js` | 数据表：一起改、查找替换、统一写法、填充的面板。 |
+| 11 | `app/data-changes.js` | 数据表：撤销和重做、改动列表、行菜单、列菜单。 |
+| 12 | `app/data-jump.js` | 数据表：逐处跳转条、等待重新体检的提示、表格高度、怎么操作。 |
+| 13 | `app/field-types.js` | 改类型：`changeFieldType()` 和类型菜单（侧栏、列名菜单、统计卡片共用）。 |
+| 14 | `app/refresh.js` | 刷新路径：导入提交 `commitTabularData()`、按空值处理、不计入分析、改类型后的重建。改数据那条在 `edits.js`。 |
+| 15 | `app/quality-page.js` | 数据质量页和问题行查看区。 |
+| 16 | `app/statistics-page.js` | 统计页：一列一张卡片，拼 HTML；读数在 `stats.js`。 |
+| 17 | `app/status.js` | 一次性的提示和状态栏。 |
+| 18 | `edits.js` | 改数据（v4.0.0）：导入的原样 `state.baseRows` 和改过的表 `state.rows`、一步改动、撤销 / 重做（唯一的入口 `applyTableStep()` / `undoTableStep()` / `redoTableStep()`）、第 6 条刷新路径 `recheckEditedTable()`、大表攒着改、唯一的读入口 `getCurrentTable()`、不计入分析的记忆、去掉的列、内容指纹。见“改数据（v4.0.0）”。 |
+| 19 | `rules.js` | 批量处理（v4.1.0）：规则（纯 JSON）的校验和重算 `computeRuleStep()`、一起改 / 查找替换 / 统一写法 / 填充面板的数据、自洽检查、一步大小的判断、剪贴板的读写。只算，不改 `state`。见“批量处理（v4.1.0）”。 |
+| 20 | `importer.js` | 文件导入：CSV / Excel 的读取、编码识别、解析、表头保护、导入上限校验和导入并发保护，还原 Excel 日期格式下的文本和布尔单元格，读出 Excel 的公式错误单元格，记下日期单元格，最后交给 commitTabularData() 提交。 |
+| 21 | `report.js` | 报告与导出：报告快照、HTML 报告生成、处理后 CSV 导出、问题行 CSV 导出、整理好的表（CSV / xlsx）和改动清单（v4.0.0）、顶栏的导出面板（v4.2.0）、导出门禁、文件名和下载。 |
+| 22 | `script.js` | 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。 |
 
-- 所有加载时立即执行的代码（启动自检、导航设置和全部事件绑定）只放在最后的 `script.js`。唯一的例外是 v3.2.0 `index.html` `<head>` 里定语言的内联脚本，边界见“界面语言（v3.2.0）”。前 10 个文件只声明函数和常量，加载时唯一的 DOM 操作是 `app.js` 构造 `dom` 映射时调用 `getElementById()`。
-- `parsing.js`、`profiling.js`、`format.js`、`stats.js`、`quality.js` 是纯逻辑层，不直接访问 DOM 或第三方全局对象；但其中部分函数会在调用时读取 `state`（例如经由 `getFieldProfile()`）和 `getIncludedRows()`（定义在 `app.js`），所以还不是纯函数。
+- 所有加载时立即执行的代码（启动自检、导航设置和全部事件绑定）只放在最后的 `script.js`。唯一的例外是 v3.2.0 `index.html` `<head>` 里定语言的内联脚本，边界见“界面语言（v3.2.0）”。其余 21 个文件只声明函数和常量，加载时唯一的 DOM 操作是 `app/state.js` 构造 `dom` 映射时调用 `getElementById()`。
+- `parsing.js`、`profiling.js`、`format.js`、`stats.js`、`quality.js` 是纯逻辑层，不直接访问 DOM 或第三方全局对象；但其中部分函数会在调用时读取 `state`（例如经由 `getFieldProfile()`）和 `getIncludedRows()`（定义在 `app/refresh.js`），所以还不是纯函数，见“代码分层（v4.2.1）”。
 - 经典脚本共享全局作用域：重复的顶层 `const` / `let` 会让后加载的整个文件无法执行，重复的函数声明会静默覆盖前一个。`tests/core.test.cjs` 会检查全部应用脚本的顶层名字不重复。
 
 | 外部依赖 | 当前职责 | 代码访问方式 |
@@ -53,7 +64,7 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 ├── format.js                   # 界面语言（L()、Lp()、I18N_EN）、显示格式化、表头位置 / 编号重复 / 像是空值的写法 / 读取时有疑问 / 问题行 / 格式一致性 / 写法统一的表文字、HTML 转义
 ├── stats.js                    # 描述统计、IQR、统计页每种卡片的数
 ├── quality.js                  # 转换失败、重复行、编号重复、像是空值的写法、格式一致性、缺失率等级、问题行列表
-├── app.js                      # state / dom、刷新路径、页面渲染（含数据区、类型菜单、统计卡片、问题行查看区、批量处理的面板）
+├── app/                        # 界面和刷新路径（v4.2.1 从 app.js 拆出来的 12 个文件，职责见上面“应用脚本”表）
 ├── edits.js                    # 改数据（v4.0.0）：改过的表、步骤和撤销 / 重做、第 6 条刷新路径、攒着改、getCurrentTable()
 ├── rules.js                    # 批量处理（v4.1.0）：规则的校验和重算、面板的数据、剪贴板
 ├── importer.js                 # CSV / Excel 导入和导入并发保护
@@ -71,10 +82,12 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 ├── tests/
 │   ├── test-context.cjs        # VM + 轻量假 DOM 测试环境
 │   ├── data-processing.test.cjs
-│   ├── basic-data-processing.test.cjs
+│   ├── import / checks / checkup / quality-page / exclusion / data-table / editing / batch / statistics / export-report / shell / language（.test.cjs，按功能分，v4.2.1）
+│   ├── helpers.cjs             # 上面这些测试文件共用的造表、导入、读页面
+│   ├── structure.test.cjs      # 脚本的分层护栏（v4.2.1），分层表在 layer-guard.cjs
 │   ├── destructive-qa.test.cjs
 │   ├── core.test.cjs
-│   ├── i18n-guard.cjs          # v3.2.0 静态护栏的分词器和规则（由 basic-data-processing.test.cjs 读取）
+│   ├── i18n-guard.cjs          # v3.2.0 静态护栏的分词器和规则（由 language.test.cjs 等读取）
 │   └── fixtures/               # 测试夹具；stage3/ 是表头检测的验收夹具，examples/ 放其余 6 个示例 CSV（只给测试用，含 v2.11.0 前的按钮示例 sample-data.csv）
 ├── docs/                       # 开发者维护文档
 └── .github/workflows/ci.yml    # push / PR 自动回归测试
@@ -177,7 +190,7 @@ flowchart LR
 
 **与其他模块的关系**
 
-- 所有模块都直接或间接读取 `state`（定义在 `app.js`），它是当前代码中耦合度最高的中心。
+- 所有模块都直接或间接读取 `state`（定义在 `app/state.js`），它是当前代码中耦合度最高的中心。
 - File Input & Parsing 最终调用 `commitTabularData()`。
 - Profiling、Data Quality 和 Statistics 生成派生状态。
 - UI Rendering 和 Export 消费这些状态。
@@ -418,7 +431,7 @@ XLSX.utils.sheet_to_json(worksheet, {
   - 单表 Excel 和 CSV 的报告、当前分析的行仍走原来的 `sanitizeFileName()`，五种名字都和 v3.2.0 逐字节相同（测试用 21 个刁钻原名钉住）。
 - **工作表的种类（R7）**：隐藏和深度隐藏的工作表和选表下拉框一样照常列出，不标注；图表页、宏表选了会报“为空”，已接受。SheetJS 读 `.xls` 时不理会 `sheets` 选项，换表仍读整个文件（结果相同，只是慢）。`.xls` 里有两张同名的表时（Excel 不允许，只有第三方工具会写出），已知不处理。
 - **已知问题**：
-  - **半个代理对（R15）**：报告和当前分析的行的文件名里可能有半个代理对。条件是原文件名超过 80 个 UTF-16 单位、第 80 位正好落在 emoji 中间，因为 `sanitizeFileName()` 用的是 `slice(0, 80)`。这是 v3.2.0 已有的问题，这一版为了让单表和 CSV 的文件名逐字节不变没有修，测试照原样钉住。多表文件走 `buildLabeledFileName()`（按码点截），没有这个问题。
+  - **半个代理对（R15）**：报告和当前分析的行的文件名里可能有半个代理对。条件是原文件名超过 80 个 UTF-16 单位、第 80 位正好落在 emoji 中间，因为 `sanitizeFileName()` 用的是 `slice(0, 80)`。这是 v3.2.0 已有的问题，这一版为了让单表和 CSV 的文件名逐字节不变没有修，测试照原样钉住。多表文件走 `buildLabeledFileName()`（按码点截），没有这个问题。v4.1.0 起全部文件名都走 `buildLabeledFileName()`，`sanitizeFileName()` 去掉了，这个问题也没有了。
   - **让出那一帧里点“换一个文件”**：在侧栏换表时，如果在读表前让出的那一帧里点了“换一个文件”，上传页上不会有“回到「…」的分析”（那时还在加载中）。如果这次换表又失败，就回不到原来的分析，只能重新上传。读表本身是同步的，读的时候的点击会排到读完以后，那时“回到”会正常显示，所以只有那一帧（约 16 ms）碰得到。已知，不修。
 
 ## 5. Field Profiling & Type Detection（字段画像与类型识别）
@@ -759,7 +772,7 @@ Excel 公式算出错误的格，`sheet_to_json` 读成 `null` 或 `""`，导入
 | 数字卡片 | `readNumberColumn()`（每个读得出的数、空的和认不出的格、算在里面的合计行和去掉它们重新求的和）, `buildNumberBars()`, `buildHistogram()` |
 | 日期卡片 | `readDateColumn()`（起止、按天 / 月 / 年的行数、最多的那一期） |
 | 编号卡片 | `readIdColumn()`（不同的编号数、重复的前 5 个） |
-| 统计页（`app.js`） | `refreshStatistics()`, `renderStatistics()`, `readStatisticsColumn()`, `buildStatisticsCard()`, `drawStaleStatistics()`, `drawStatisticsForPrint()` |
+| 统计页（`app/statistics-page.js`） | `refreshStatistics()`, `renderStatistics()`, `readStatisticsColumn()`, `buildStatisticsCard()`, `drawStaleStatistics()`, `drawStatisticsForPrint()` |
 
 `buildNumericStats()` 对每个数值字段输出：
 
@@ -935,7 +948,7 @@ exportProblemRows()
 
 - 门禁用 `canExportProcessedData()`，并要求查看区开着；导出的就是屏幕上那一份列表。没打开时在 `#problemRowsExportStatus` 写“请先打开一类问题行。”。
 - 导出整类全部条目，不是当前页。列为“文件行号”“说明”，再加全部原始字段（原顺序）；没有对应行的读取疑问，原始列为空。额外两列和原字段同名时加“（2）”，再冲突就递增，原字段名不变。
-- 文件名 `<原文件名>_问题行_<类别>[_<字段>][_<写法>]_<yyyymmdd>.csv`，类别用中文短名（`PROBLEM_KIND_FILE_NAMES`：空值、认不出、偏大或偏小、整行重复、编号重复、像是空值的写法、读取有疑问、疑似合计、公式错误、日期写法、写法不一样）。只对日期之前的部分做 `sanitizeFileName()`（含截到 80 个字符），日期总在末尾；写法 N/A 变成 N-A。
+- 文件名 `<原文件名>_问题行_<类别>[_<字段>][_<写法>]_<yyyymmdd>.csv`，类别用中文短名（`PROBLEM_KIND_FILE_NAMES`：空值、认不出、偏大或偏小、整行重复、编号重复、像是空值的写法、读取有疑问、疑似合计、公式错误、日期写法、写法不一样）。只对日期之前的部分做 `buildLabeledFileName()`（清理用 `cleanFileNamePart()`，最多 80 个字符），日期总在末尾；写法 N/A 变成 N-A。
 - 结果写到查看区的状态行：“已导出 N 条：文件名”或“导出失败：…”。打开、切换类别和关闭查看区时清空。
 
 ### 标准化导出（v2.10.0；v4.1.0 起变成“统一写法”这一步）
@@ -996,7 +1009,7 @@ v3.2.0 删去了 Markdown 报告（`buildMarkdownReport()`、`buildMarkdownTable
 - `buildReportDateColumns()`（v4.2.0）：日期列一节的数。v4.1.1 及以前的 `buildReportDateTrends()`、`buildReportCustomAnalysis()`、快照里的 `filters` 和 `insights` 都没有了；`normalizeReportSnapshot()` 读旧快照时不理会它们。
 - `normalizeReportSnapshot()`：为缺少可选部分的快照提供默认结构。
 - `buildHtmlReport()`：生成最终文本。
-- `escapeHtml()` 和 `sanitizeFileName()`：处理输出边界。
+- `escapeHtml()` 和 `cleanFileNamePart()`：处理输出边界。
 - `downloadUtf8TextFile()`：通过 Blob、Object URL 和临时 `<a>` 触发本地下载。
 
 **输入 / 输出**
@@ -1124,7 +1137,7 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 - 写法统一的表的检查表列头用短称“清空空值写法”；`index.html` 的说明和改动清单的处理标签用全称“已按空值处理的写法，清空”。
 - 问题行 CSV 的“说明”列和改动清单的“处理”列就是这些文字本身，所以随说法变化；当前分析的行和写法统一的表两种数据 CSV（v3.1.0 前还有去重后的）只有原值或改写值，不受影响。
 - 没有改名的：疑似合计 / 小计行、整行重复 / 重复行、公式错误（单元格）、日期写法混用、按单位读取的数字；字段类型名“ID”和“未识别到 ID 字段。”；“下界 / 上界”；启动自检的“脚本文件缺失 / 页面元素缺失”；`importer.js` 的“格式异常”“CSV 行结构异常”。代码注释和本文的节标题仍用旧名字（如“疑似缺失值（v2.4.0）”）。
-- 旧说法不再出现由 `basic-data-processing.test.cjs` 末尾的 v2.12.0 护栏固定，见 `docs/TESTING.md` 第 12 节。v3.4.0 起“数据概览”也在旧词清单里（R18，导航旧名）；本文和 `docs/` 里讲历史的句子（“v3.4.0 前叫数据概览”）照旧写它。
+- 旧说法不再出现由 `shell.test.cjs` 里的 v2.12.0 护栏固定，见 `docs/TESTING.md` 第 12 节。v3.4.0 起“数据概览”也在旧词清单里（R18，导航旧名）；本文和 `docs/` 里讲历史的句子（“v3.4.0 前叫数据概览”）照旧写它。
 
 ## 界面语言（v3.2.0）
 
@@ -1143,10 +1156,10 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
   - 状态栏：`setStatus()` / `showError()` 收字符串或生成函数，记下生成函数，切换时 `rewriteStatusMessage()` 重写，`clearStatusMessage()` 清掉。报错用 `languageError(Lp(…) 或函数)`（`format.js`）抛出，错误带着生成函数，`errorMessageBuilder(error)` 交给 `showError()`，`errorText(error)` 给拼进别的句子的地方；PapaParse、SheetJS 和浏览器自己的报错原样不动。CSV 表头检测重试的“第一次的报错”按语言各缓存一份。
   - 一次性消息（字段配置、按空值处理、筛选、两类不计入分析、导出区和报告的状态行、问题行、写法统一的状态行、`#sheetSelectionMessage`、`#v2FieldPrompt` 等）经 `writeOneOffMessage(element, className, build, tone)` 写，存生成函数，切换时 `rewriteOneOffMessages()` 重调；取决于之前操作的文字（筛选范围句、分类筛选提示、`#reportTitle`）经 `writeLanguageText()` / `rewriteLanguageTexts()`。重建消息（按空值处理、应用字段配置等）在点击那一刻就把两种语言都生成好，之后切换显示的是点击时的数字。
   - 报告快照在导出那一刻按当前语言建；旧快照里的句子原样输出，缺的兜底句按当前语言写。
-- **就地切换 `rerenderForLanguage()`（`app.js`）**：只重画、不重算（不经过三条刷新路径）。先记下屏幕上所有一次性消息，重写状态栏和语言文字，再按顺序重画：概览、范围句、预览（页码不动）、字段配置（草稿保留）、侧栏、筛选面板（`rerenderFilterPanelForLanguage()`：三个下拉框的第一项 `FILTER_NONE_LABELS`、“（空值）/ (Blank)”、类别列表，草稿和选中字段保留）、数据质量（打开着的问题行按新语言重列，页码写回）、数值和分类统计、`populateControls({ keepChartSelections: true })` 后把 9 个图表和自定义分析下拉框的值写回（浏览器的 `<select>` 改写选项后会丢掉选择）、`renderCharts()`（照契约 11 销毁重建）、两句结论、自定义分析（`drawV2Analysis()` 只用 `state.customAnalysis` 重画，不重新分组）、写法统一检查结果、导出区；最后把被重画清掉的一次性消息按新语言全部写回。筛选、不计入分析、当前模块、问题行类别和页码、预览页码、字段草稿、写法统一检查结果都保留。耗时：示例约 0.1 s；10 万行 × 20 列约 0.9 s，大半是图表重建时按行取数（v3.2.0 接受，契约 11 不开例外）。
+- **就地切换 `rerenderForLanguage()`（`app/shell.js`）**：只重画、不重算（不经过三条刷新路径）。先记下屏幕上所有一次性消息，重写状态栏和语言文字，再按顺序重画：概览、范围句、预览（页码不动）、字段配置（草稿保留）、侧栏、筛选面板（`rerenderFilterPanelForLanguage()`：三个下拉框的第一项 `FILTER_NONE_LABELS`、“（空值）/ (Blank)”、类别列表，草稿和选中字段保留）、数据质量（打开着的问题行按新语言重列，页码写回）、数值和分类统计、`populateControls({ keepChartSelections: true })` 后把 9 个图表和自定义分析下拉框的值写回（浏览器的 `<select>` 改写选项后会丢掉选择）、`renderCharts()`（照契约 11 销毁重建）、两句结论、自定义分析（`drawV2Analysis()` 只用 `state.customAnalysis` 重画，不重新分组）、写法统一检查结果、导出区；最后把被重画清掉的一次性消息按新语言全部写回。筛选、不计入分析、当前模块、问题行类别和页码、预览页码、字段草稿、写法统一检查结果都保留。耗时：示例约 0.1 s；10 万行 × 20 列约 0.9 s，大半是图表重建时按行取数（v3.2.0 接受，契约 11 不开例外）。
 - **导航**：`updateNavFit()` 先去掉 `nav-wrap` 量导航的 `scrollWidth > clientWidth`，放不下时给 `<body>` 加 `nav-wrap`，导航单独占顶栏第二排，轨道只有链接那么宽（`flex: 0 1 auto; max-width: 100%`）。`script.js` 用 `ResizeObserver` 看 `.app-header` 和 `#moduleNav`，窗口大小变化和切换语言后都重新判断；`.module-nav` 的 `overflow-x: auto` 留作兜底。
 - **文件名和 CSV 列**：跟导出那一刻的语言。英文片段 `_in-analysis_`、`_problem-rows_<类别>`、`_standardized_`、`_standardized-changes`、`_first-N`；11 个类别词在 `PROBLEM_KIND_FILE_NAMES`（blank、unrecognized、high-or-low、duplicate-rows、duplicate-ids、blank-like、reading-issues、possible-totals、formula-errors、mixed-date-formats、variants）。问题行 CSV 工具加的列 `File row`、`Note`，和原表字段同名时加 “ (2)”；改动清单的列 `File row, Column, Original, Exported, Action`。报告的 `<html lang>` 跟着语言。
-- **长文件名（R1）**：日期和扩展名之前最多 `FILE_NAME_LIMIT`（80）个字符。不超过 80 的名字和以前逐字节相同（`sanitizeFileName()` 处理整个名字）；更长时 `buildLabeledFileName()` 只截原文件名、用户的字段名和写法这几段（每次从最长的那段截一个字符），`问题行` / `problem-rows`、类别词、`写法统一改动清单`、`前N条` / `first-N` 和日期都不截，所以同一个文件的各个导出不会同名。报告和当前分析的行这两个文件名本来就只有原文件名和一个词，仍是截原文件名。
+- **长文件名（R1）**：日期和扩展名之前最多 `FILE_NAME_LIMIT`（80）个字符。不超过 80 的名字和以前逐字节相同（`cleanFileNamePart()` 清理整个名字）；更长时 `buildLabeledFileName()` 只截原文件名、用户的字段名和写法这几段（每次从最长的那段截一个字符），`问题行` / `problem-rows`、类别词、`写法统一改动清单`、`前N条` / `first-N` 和日期都不截，所以同一个文件的各个导出不会同名。报告的文件名 v4.1.0 起也走 `buildLabeledFileName()`。
 - **英文示例**：`examples/sample-orders-en.csv` 是中文示例逐行对应的英文版（同样的数量、金额、日期和问题位置，标题行 “H1 2025 sales orders” 正好 20 个字符，状态栏的标题预览不截断），英文界面的 “Use sample data” 加载它。v3.2.0 时金额写成 `$5,400.00`，按现有规则是普通数字（`$` 和千分位不算单位），七类问题里只有六类有提示；v3.3.0 起三格改成 `5,400 USD`、`900 USD`、`1,050 USD`（字节数仍是 3306），和中文示例的 `5400元` 一样按单位读取，七类都有提示。两个英文夹具 `en-issues.csv`、`en-formula-errors.xlsx` 见 `docs/TESTING.md` 第 16 节。
 - **图表**：句子里的聚合词是小写（“record count”“sum”），纵轴标题另有一份首字母大写（`getDateChartAxisLabel()`、`getAggregateMethodAxisLabel()`）；中文两份相同。
 - **英文术语**（新写英文时按这张表）：
@@ -1236,7 +1249,7 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 
 ## 改数据（v4.0.0）
 
-数据区里任意一格都能改，改完自动重新体检，导出整理好的表。代码在 `edits.js`（第 7 个脚本，`app.js` 之后、`importer.js` 之前）；界面在 `app.js`（数据区、跳转条、体检结果的“已处理”、侧栏、换文件前的对话框），导出在 `report.js`。设计口径是 `v4.0.0-editing-spec.md`（第 4 稿），这里写实际实现。
+数据区里任意一格都能改，改完自动重新体检，导出整理好的表。代码在 `edits.js`（`app/` 之后、`importer.js` 之前）；界面在 `app/`（数据区、跳转条、体检结果的“已处理”、侧栏、换文件前的对话框），导出在 `report.js`。设计口径是 `v4.0.0-editing-spec.md`（第 4 稿），这里写实际实现。
 
 ### 数据层（v4.2.0 起三层）
 
@@ -1340,7 +1353,7 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 
 ## 批量处理（v4.1.0）
 
-一类问题一次改好。规则和面板的数据在 `rules.js`（第 8 个脚本，`edits.js` 之后、`importer.js` 之前）：它只算，不改 `state`；改数据仍只经 `applyTableStep()`。界面在 `app.js`。设计口径是 `v4.1.0-batch-spec.md`（第 3 稿，附录 D 是实施时定下的），这里写实际实现。
+一类问题一次改好。规则和面板的数据在 `rules.js`（`edits.js` 之后、`importer.js` 之前）：它只算，不改 `state`；改数据仍只经 `applyTableStep()`。界面在 `app/data-batch.js`。设计口径是 `v4.1.0-batch-spec.md`（第 3 稿，附录 D 是实施时定下的），这里写实际实现。
 
 ### 入口
 
@@ -1457,7 +1470,7 @@ v4.1.1 把产品名改成 Unmess（两种语言一样；仓库名和网址仍是
 
 ### 拖放
 
-- 一个函数 `handlePageFileDrag()`（`app.js`），`script.js` 在 `window` 上绑 `dragenter`、`dragover`、`dragleave`、`drop` 四个事件；拖放框自己不再有监听（v4.1.0 只有框收文件，落在标题、示例表、顶栏、空白处都不导入）。
+- 一个函数 `handlePageFileDrag()`（`app/shell.js`），`script.js` 在 `window` 上绑 `dragenter`、`dragover`、`dragleave`、`drop` 四个事件；拖放框自己不再有监听（v4.1.0 只有框收文件，落在标题、示例表、顶栏、空白处都不导入）。
 - **只认文件**（`isFileDrag()`：`dataTransfer.types` 里有 `Files`，或 `files` 不空）。拖文字、拖链接照浏览器原来的，不 `preventDefault()`。
 - **首页**：拖着文件进窗口时只有框变（加 `.dragging`：底色 `--primary-soft` `#eaf3ff`、边变蓝、标题换成“松手就打开”），大小和其余文字不变。松在页面任何地方都导入，走 `importFileWhenAllowed()`，和“选择数据文件”一样（有未导出的改动时先弹对话框）。
 - **拖出窗口或按 Esc**：浏览器发 `dragleave`，`relatedTarget` 是 `null`，框变回来；在页面里从一个元素移到另一个元素时 `relatedTarget` 不是 `null`，不变。自动化工具发不出这个事件（CDP 的 `dragCancel` 不发 `dragleave`），这一项在真机上看过。
@@ -1527,7 +1540,7 @@ v4.2.0 把 9 页砍成 4 页，去掉不帮用户发现、定位、处理问题�
 
 ### 还算在数里的合计行：只有一份名单
 
-`listCountedTotalRows()`（`app.js`）返回 `[{ index, label, suspected }]`：疑似合计行（`state.suspectedTotals`），加上写着合计或小计、但和上面的行对不上的行（`listUnmatchedTotalRows()`），去掉不计入分析的和删掉的，按行的先后。**凡是要说“这些数里还算着合计行”的地方都读它，不另写判断**：
+`listCountedTotalRows()`（`app/refresh.js`）返回 `[{ index, label, suspected }]`：疑似合计行（`state.suspectedTotals`），加上写着合计或小计、但和上面的行对不上的行（`listUnmatchedTotalRows()`），去掉不计入分析的和删掉的，按行的先后。**凡是要说“这些数里还算着合计行”的地方都读它，不另写判断**：
 
 | 地方 | 怎么用 |
 | --- | --- |
@@ -1542,7 +1555,7 @@ v4.2.0 把 9 页砍成 4 页，去掉不帮用户发现、定位、处理问题�
 
 ### 统计页
 
-- 一列一张卡片，先数字、日期、文字、编号，同类按表里的先后；去掉的列和不检查的列不出现。读数在 `stats.js`，拼 HTML 在 `app.js`。
+- 一列一张卡片，先数字、日期、文字、编号，同类按表里的先后；去掉的列和不检查的列不出现。读数在 `stats.js`，拼 HTML 在 `app/statistics-page.js`。
 - **数字**：大字是合计；百分比列没有合计，大字换成平均；数太大算不出就说算不出。平均、中位数、最小、最大。分布在上下界以内分 10 段（不超过 10 个不同的值时每个值一根），界外的另放一根柱，写偏大、偏小几格。
 - **日期**：起止、相差几天、最多的那一期和行数。31 天以内按天，36 个月以内按月，再长按年；没有数据的一期也占一格；按年也超过 36 根就不画柱。
 - **文字**：前 5 种，点了在原处展开到 10 种。**编号**：不同的编号几个、重复的前 5 个。
@@ -1586,6 +1599,26 @@ v4.2.0 把 9 页砍成 4 页，去掉不帮用户发现、定位、处理问题�
 ### 动到的契约
 
 2、4、6、11、12、14、17、20、21、24、25、28、29、30，见“改数据（v4.0.0）”的契约对照表。
+
+## 代码分层（v4.2.1）
+
+`app.js`（6,734 行）拆成 `app/` 下 12 个文件，只挪位置：按原来的段接回去，和 v4.2.0 的 `app.js` 逐行相同；不同的只有说明和空行：`app.js` 的第一行说明换成了各文件自己的第一行，除 `app/state.js` 外说明后面多一个空行，各文件末尾的空行去掉了。以前的章节里写 `app.js` 的地方，指的就是这 12 个文件。
+
+脚本分六层，后面的可以用前面的，前面的不该用后面的：
+
+| 层 | 文件 |
+| --- | --- |
+| 规则 | `parsing.js`、`profiling.js`、`stats.js`、`quality.js`、`rules.js` |
+| 文字 | `format.js` |
+| 数据 | `app/state.js`、`edits.js`、`app/refresh.js` |
+| 导入导出 | `importer.js`、`report.js` |
+| 页面 | `app/` 的其余 10 个 |
+| 启动 | `script.js` |
+
+- 分层和加载顺序是两回事：函数在调用时才找，加载顺序仍是上面“应用脚本”表。加载时执行的代码不能用到后面文件里的名字。
+- 现在还有 116 处反着用（一个文件用到后面某层的一个名字算一处），其中 53 处是数据层用到页面的名字。清单在 `tests/structure.test.cjs` 的 `UPWARD_USES`，由测试固定：新加一处会失败，去掉一处要同时从清单里删，所以只会变少。分层表在 `tests/layer-guard.cjs`。
+- 碰到这条测试失败：把代码放到合适的文件，或者把要用的值当参数传进去；不要往清单里加。
+- 新加应用脚本时，也要把它放进分层表。
 
 ## 当前脚本的技术债
 

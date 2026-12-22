@@ -6,18 +6,18 @@
 
 - [ ] 发布内容与项目定位一致：无需注册、浏览器本地处理、支持中文 CSV/Excel。
 - [ ] 没有加入后端、数据库、账号、云存储或其他范围外依赖。
-- [ ] `package.json`、README 当前版本、`report.js` 中的两处报告版本，以及 `index.html` 中 `style.css?v=` 和全部 11 个应用脚本 `?v=` 的版本参数保持一致。v4.1.0 起发版同步 19 处 / 24 行（`package.json`、两份 README、`report.js` 两处、`docs/ARCHITECTURE.md` 标题、`tests/data-processing.test.cjs` 的版本测试、`index.html` 12 处 `?v=`），逐处编辑，描述历史版本的句子不动。
+- [ ] `package.json`、README 当前版本、`report.js` 中的两处报告版本，以及 `index.html` 中 `style.css?v=` 和全部 22 个应用脚本 `?v=` 的版本参数保持一致。v4.2.1 起发版同步 30 处 / 35 行（`package.json`、两份 README、`report.js` 两处、`docs/ARCHITECTURE.md` 标题、`tests/data-processing.test.cjs` 的版本测试、`index.html` 23 处 `?v=`），逐处编辑，描述历史版本的句子不动。
 - [ ] README、中文 README 和 `docs/` 与实际行为一致。
 - [ ] 新增或修改的用户文件、测试夹具和截图不含真实个人数据。
 
 ## 2. 静态结构与依赖（核心）
 
-- [ ] 根目录存在 `index.html`、`style.css` 和 11 个应用脚本：`parsing.js`、`profiling.js`、`format.js`、`stats.js`、`quality.js`、`app.js`、`edits.js`、`rules.js`、`importer.js`、`report.js`、`script.js`。
+- [ ] 根目录存在 `index.html`、`style.css` 和 10 个应用脚本，`app/` 里有另外 12 个（清单见 `docs/ARCHITECTURE.md` 的“应用脚本”表）：`parsing.js`、`profiling.js`、`format.js`、`stats.js`、`quality.js`、`edits.js`、`rules.js`、`importer.js`、`report.js`、`script.js`。
 - [ ] HTML 中本地资源使用相对路径，且文件实际存在。
 - [ ] PapaParse、SheetJS 使用 `vendor/` 中的固定版本文件，页面没有 http(s) 外部脚本。
 - [ ] 两个 vendor 文件的 SRI 哈希与实际文件一致，`vendor/licenses/` 中有对应许可证，根目录存在 `.nojekyll`。
 - [ ] 页面不依赖构建步骤、后端接口或本地绝对路径。
-- [ ] 11 个应用脚本逐个运行 `node --check` 都通过（`node --check a.js b.js` 只检查第一个文件，需要循环逐个检查）。
+- [ ] 22 个应用脚本逐个运行 `node --check` 都通过（`node --check a.js b.js` 只检查第一个文件，需要循环逐个检查）。
 
 ## 3. 自动化测试（核心）
 
@@ -177,7 +177,7 @@
 
 - [ ] GitHub Pages 来源分支和目录配置正确。
 - [ ] CI workflow 没有部署步骤，不会覆盖 Pages 发布设置。
-- [ ] 在线首页、`style.css`、11 个应用脚本、`vendor/papaparse-5.4.1.min.js`、`vendor/xlsx-0.20.3.full.min.js`、示例 CSV、截图资源和 `assets/icons/` 的三个图标（`favicon.svg`、`favicon-32.png`、`apple-touch-icon.png`）返回 200。
+- [ ] 在线首页、`style.css`、22 个应用脚本、`vendor/papaparse-5.4.1.min.js`、`vendor/xlsx-0.20.3.full.min.js`、示例 CSV、截图资源和 `assets/icons/` 的三个图标（`favicon.svg`、`favicon-32.png`、`apple-touch-icon.png`）返回 200。
 - [ ] 在线演示可以加载 `examples/sample-orders.csv`，状态栏可见；“下载示例 CSV”下载的也是它（LF，3206 字节）。`?lang=en` 下 “Use sample data” 加载、“Download sample CSV” 下载的是 `examples/sample-orders-en.csv`（LF，3306 字节）。
 - [ ] 在线演示可以上传一份中文 CSV 和一份多工作表 Excel。
 - [ ] README Live Demo 指向当前仓库的 Pages 地址。

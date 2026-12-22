@@ -2,7 +2,7 @@
 // v3.2.0 起还有界面语言：currentLanguage、L()、Lp() / Lpick()、enCount()、pickInterfaceLanguage()、readNavigatorLanguages()、languageSwitchLabel() 和 index.html 的英文表 I18N_EN。
 
 // ---- Interface language (v3.2.0) ----
-// Only setInterfaceLanguage() (app.js) changes it. Every text shown to the user reads it through
+// Only setInterfaceLanguage() (app/shell.js) changes it. Every text shown to the user reads it through
 // L() or Lpick(); the data, the field names and the detection rules never depend on it.
 let currentLanguage = "zh";
 
@@ -1766,7 +1766,7 @@ function formatCheckupLegend(summary) {
 }
 
 // v3.4.0 commit 4: the cards. Each card's words come from these functions; the figures and the
-// samples come from app.js (buildCheckupCards()).
+// samples come from app/checkup.js (buildCheckupCards()).
 function formatCheckupOverlap(rowCount) {
   return L(`同一行可能有几类问题，卡片上的行数相加会多于 ${formatInteger(rowCount)}`, `Some rows are in more than one card, so the cards add up to more than ${formatInteger(rowCount)}`);
 }
@@ -1997,7 +1997,7 @@ function formatEnglishFields(fields) {
 // 偏大 / 偏小 / 偏大或偏小 (R15: no 明显).
 const CHECKUP_OUTLIER_WORDS = Lp({ high: "偏大的值", low: "偏小的值", both: "偏大或偏小的值" }, { high: "high", low: "low", both: "high or low" });
 
-// Each finding: { title, note } in the current language from its figures (app.js).
+// Each finding: { title, note } in the current language from its figures (app/checkup.js).
 const CHECKUP_FINDING_WORDS = Object.freeze({
   idDuplicate(item) {
     const lines = formatCheckupLines(item.lines.map(formatInteger), item.more);
@@ -2169,7 +2169,7 @@ function formatCheckupCheckedItems(data) {
 }
 
 // ---- v3.4.0 commit 6: the toast and 已处理 (G) ----
-// Facts of rows left out (app.js checkupExclusionFacts()): { count, lines, more, groups, kept }; lines
+// Facts of rows left out (app/checkup.js checkupExclusionFacts()): { count, lines, more, groups, kept }; lines
 // are file rows (numbers, the first five), empty without row numbers; groups and kept (the kept
 // row's file row or null) for duplicate rows only. Rows are named when there are at most five.
 const checkupNamesRows = (facts) => facts.lines.length > 0 && !facts.more;
@@ -2220,7 +2220,7 @@ function formatCheckupTreatToast(count, on) {
   return L(`这 ${formatInteger(count)} 处不再按空值处理。`, `The ${enCount(count, "cell is", "cells are")} no longer treated as blank.`);
 }
 
-// 已处理: [{ kind, title, note }] from app.js buildCheckupHandledData(): suspectedTotal and
+// 已处理: [{ kind, title, note }] from app/checkup.js buildCheckupHandledData(): suspectedTotal and
 // duplicateRows are exclusion facts, placeholder is { count, keys: [{ key, lines, more }], moreKeys }.
 function formatCheckupHandledItems(data) {
   const items = [];

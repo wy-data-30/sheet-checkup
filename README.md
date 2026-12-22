@@ -4,7 +4,7 @@
 
 Formerly Sheet Checkup (表格体检), and Smart Tabular Analyzer before that. The repository and the address of the site are still called sheet-checkup.
 
-**Current release:** v4.2.0
+**Current release:** v4.2.1
 
 ## Language
 
@@ -159,7 +159,7 @@ npm run test:regression
 ├── format.js                    # Display formatting, HTML escaping, interface language (L(), I18N_EN)
 ├── stats.js                     # Descriptive stats, IQR, numbers of the statistics cards
 ├── quality.js                   # Conversion failures, duplicates, ID duplicates, suspected totals, formula errors, missing rates, problem rows
-├── app.js                       # State, DOM map, refresh paths, rendering
+├── app/                         # State, DOM map, refresh paths, and one file per page
 ├── edits.js                     # Changing the data: the changed table, undo / redo, checking again after a change
 ├── rules.js                     # The rules of batch steps: fix all, find and replace, standardize, fill, paste
 ├── importer.js                  # CSV / Excel import
