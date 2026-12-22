@@ -4,20 +4,21 @@
 
 1. 先确定功能读哪一层：质量检查使用 `state.rows`，普通分析使用 `getIncludedRows()`（计入分析的行；v4.2.0 起没有筛选），显示和导出使用 `getCurrentTable()`。
 2. 优先把计算写成接收参数并返回结果的纯函数，再由事件处理函数更新 `state` 和 DOM。
-3. 新增控件时同步修改 `index.html`、`app.js` 顶部的 `dom` 映射、`script.js` 中的事件监听和对应渲染函数。
+3. 新增控件时同步修改 `index.html`、`app/state.js` 里的 `dom` 映射、`script.js` 中的事件监听和对应渲染函数。
 4. 新增状态时明确其创建、重置、连续上传和字段类型修正时的生命周期。
-5. 统计页新增内容时，读数放 `stats.js`，拼 HTML 放 `app.js` 的 `buildStatisticsCard()` 一族；图形用 HTML 和 CSS 画、对读屏隐藏、数字另有文字（v4.2.0 起没有图表库）。只在统计页看得见时画，其余时候靠 `state.statisticsStale` 标过期。
+5. 统计页新增内容时，读数放 `stats.js`，拼 HTML 放 `app/statistics-page.js` 的 `buildStatisticsCard()` 一族；图形用 HTML 和 CSS 画、对读屏隐藏、数字另有文字（v4.2.0 起没有图表库）。只在统计页看得见时画，其余时候靠 `state.statisticsStale` 标过期。
 6. 新增用户内容到 `innerHTML` 或导出报告时必须经过对应转义函数。
 7. 为纯逻辑和主要边界增加测试，并运行 `npm run test:regression`。Windows 工作区是 CRLF（`core.autocrlf=true`），按 `"\n}"` 切 CSS 的测试在 CRLF 下可能取到别处而通过、在 CI（Linux，LF）上失败（v3.4.0 ④ 遇到过）：改了样式或测试时，再用 `git -c core.autocrlf=false archive <提交>` 做一份副本、换上转成 LF 的改动文件跑一次（普通的 `git archive` 在这里写 CRLF，复现不了），push 后看 GitHub Actions 的结果。见 `docs/TESTING.md` 第 20 节。
 8. 更新 README 或 `docs/` 中受影响的行为说明（两份 README 一起改）。
 9. 新增或修改显示给用户的文字时中英文一起写（v3.2.0）：脚本里写 `L(中文, 英文)`，常量写 `Lp(中文, 英文)`、用 `Lpick()` 读，带数量的英文用 `enCount()`；`index.html` 的中文加 `data-i18n` / `data-i18n-attr`，英文写进 `format.js` 的 `I18N_EN`。英文按 `docs/ARCHITECTURE.md`“界面语言（v3.2.0）”的术语表和句子规则写，保留中文里的每个数字。不要把会随语言变的文字存进 `state` 或拿来当键：存数据或生成函数，显示时现拼。检测规则里必须保留的中文（如合计标签、单位、空值写法清单）写进静态护栏白名单（`tests/i18n-guard.cjs` 的 `I18N_WHITELIST`，登记“文件 + 声明名 + 字面量个数”），改了个数要同步。改完在英文界面走一遍（`docs/RELEASE_CHECKLIST.md` 第 7 节），无汉字护栏会扫英文示例和英文夹具的全部输出。
 
-浏览器逻辑按职责分在 11 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
+浏览器逻辑按职责分在 22 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
 
 - 新代码放进职责对应的文件；小改动应遵循现有函数边界，不要仅为代码风格进行大范围搬动。
+- 前面的层不用后面的层（见 `docs/ARCHITECTURE.md`“代码分层（v4.2.1）”），`tests/structure.test.cjs` 会拦新加的。
 - 加载时立即执行的代码（事件绑定、全局设置等）只放在最后加载的 `script.js`，其他文件只声明函数和常量。
 - 顶层名字在全部应用脚本中必须唯一：重复的 `const` / `let` 会让整个文件无法执行，重复的函数声明会静默覆盖前一个。
-- 新增应用脚本时，要同时更新 `index.html`（放在 `script.js` 之前，并带 `?v=<版本>`）、`tests/core.test.cjs` 中的固定文件列表，以及 `script.js` 启动自检 `ensureDomElementsPresent()` 中的代表函数列表。
+- 新增应用脚本时，要同时更新 `index.html`（放在 `script.js` 之前，并带 `?v=<版本>`）、`tests/core.test.cjs` 中的固定文件列表，`tests/i18n-guard.cjs` 的 `APP_SCRIPT_NAMES`、`tests/layer-guard.cjs` 的分层表，以及 `script.js` 启动自检 `ensureDomElementsPresent()` 中的代表函数列表。
 
 ## 2. 不要随便修改的核心逻辑
 
@@ -100,14 +101,14 @@
 
 不要只替换文件而保留旧 SRI，否则浏览器会拒绝执行脚本。
 
-`package.json` 当前只有测试脚本，没有生产依赖或开发依赖。测试使用 Node 内置模块。`tests/create-excel-fixture.mjs` 引用的外部工具不是标准项目依赖，也不由 CI 执行。
+`package.json` 当前只有测试脚本，没有生产依赖或开发依赖。测试使用 Node 内置模块。
 
 ## 4. GitHub Pages 部署
 
 项目不需要构建产物，发布目录就是仓库根目录。必须保持：
 
 - 入口为根目录 `index.html`。
-- `style.css`、11 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
+- `style.css`、22 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
 - 不添加本地绝对路径、开发服务器代理或后端 API 依赖。
 - `vendor/` 下两个库文件随仓库发布、线上返回 200，且 SRI 与内容一致；根目录保留 `.nojekyll`，`.gitattributes` 保持 `vendor/** -text` 和 `tests/fixtures/stage3/** -text`，避免换行转换改变文件字节。
 
@@ -137,11 +138,11 @@ https://wy-data-30.github.io/sheet-checkup/
 
 1. 查看浏览器控制台是否有语法错误或 DOM ID 为 `null`。
 2. 在 Network 面板检查 `vendor/` 下两个库文件是否为 200，以及控制台是否出现 SRI（integrity）拒绝；若本地出现 SRI 拒绝，检查文件是否被换行转换改成了 CRLF。
-3. 确认 11 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
+3. 确认 22 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
 4. 逐个文件运行 `node --check`，再运行 `npm run test:regression`。`node --check a.js b.js` 只检查第一个文件，因此要用循环：
 
    ```bash
-   for f in parsing.js profiling.js format.js stats.js quality.js app.js edits.js rules.js importer.js report.js script.js; do node --check "$f"; done
+   for f in parsing.js profiling.js format.js stats.js quality.js app/*.js edits.js rules.js importer.js report.js script.js; do node --check "$f"; done
    ```
 
 ### CSV 中文乱码
