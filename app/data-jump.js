@@ -512,4 +512,3 @@ function clearDataArea() {
   dom.dataPageInfo.textContent = "";
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], 1, 1);
 }
-

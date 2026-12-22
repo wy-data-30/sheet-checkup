@@ -250,4 +250,3 @@ function handleStatisticsClick(event) {
   else return false;
   return true;
 }
-

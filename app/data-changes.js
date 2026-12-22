@@ -615,4 +615,3 @@ function handleDataColumnMenuOutside(event) {
   if (event.target.closest?.("#dataColumnMenu, #fieldTypeMenu, #dataTable thead th")) return;
   closeDataColumnMenu({ focus: false });
 }
-

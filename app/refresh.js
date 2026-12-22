@@ -664,4 +664,3 @@ function intersectExcludedTotals() {
   rebuildIncludedRows();
   return { restored: before.filter((index) => !kept.includes(index)).length, again: kept.filter((index) => !before.includes(index)) };
 }
-

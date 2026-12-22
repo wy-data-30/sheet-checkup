@@ -654,4 +654,3 @@ function handlePlaceholderClick(event) {
   if (entry.confirmed) undoPlaceholderConfirmation(entry.field, entry.key);
   else confirmPlaceholder(entry.field, entry.key);
 }
-

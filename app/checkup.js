@@ -799,4 +799,3 @@ function showTruncatedCellTitle(event) {
   if (!cell || cell.title || cell.scrollWidth <= cell.clientWidth) return;
   cell.title = cell.textContent;
 }
-

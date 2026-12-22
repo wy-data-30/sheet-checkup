@@ -952,4 +952,3 @@ function handleDataEditNoticeClick(event) {
   renderDataEditNotice();
   dom.dataTableWrap.focus?.();
 }
-

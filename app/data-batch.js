@@ -474,4 +474,3 @@ function handleDataBatchKeydown(event) {
   if (state.dataBatch && state.dataBatch.asking) cancelDataBatchAsk();
   else closeDataBatch({ focus: true });
 }
-

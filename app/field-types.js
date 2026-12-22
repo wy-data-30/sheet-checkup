@@ -382,4 +382,3 @@ function toggleDataColumnType() {
   }
   return openFieldTypeMenu(state.fields[state.dataColumnMenu], "data");
 }
-
