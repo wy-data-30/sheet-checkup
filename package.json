@@ -4,6 +4,6 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/data-processing.test.cjs",
-    "test:regression": "node --test tests/data-processing.test.cjs tests/destructive-qa.test.cjs tests/core.test.cjs tests/import.test.cjs tests/checks.test.cjs tests/checkup.test.cjs tests/quality-page.test.cjs tests/exclusion.test.cjs tests/data-table.test.cjs tests/editing.test.cjs tests/batch.test.cjs tests/statistics.test.cjs tests/export-report.test.cjs tests/shell.test.cjs tests/language.test.cjs"
+    "test:regression": "node --test tests/data-processing.test.cjs tests/destructive-qa.test.cjs tests/core.test.cjs tests/import.test.cjs tests/checks.test.cjs tests/checkup.test.cjs tests/quality-page.test.cjs tests/exclusion.test.cjs tests/data-table.test.cjs tests/editing.test.cjs tests/batch.test.cjs tests/statistics.test.cjs tests/export-report.test.cjs tests/shell.test.cjs tests/language.test.cjs tests/structure.test.cjs"
   }
 }
