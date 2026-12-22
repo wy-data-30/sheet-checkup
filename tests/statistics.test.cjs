@@ -1,5 +1,6 @@
 // 统计页和改类型。
 const {
+  APP_SCRIPT_FILES, APP_PAGE_FILES,
   test, assert, path, createScriptContext, fs, indexHtmlSource, put, openStatistics, statisticsCard, statisticsText,
   readExampleCsv, commitRows, reportOf, importStage3Fixture, importCsvFile, commitColumns, repoFile, typeNotice,
   textOf, htmlText, isHidden, i18nGuard, switchLanguage, importRepoFile, v403Open, v403, v404Change, v407Open,
@@ -352,7 +353,7 @@ test("v4.2.0 ② (spec 3.4) style: the menu over everything and never taller tha
 
 test("v4.2.0 ② (spec 3.10): the old names of the types are in no text of the page, no label and no report", async () => {
   const OLD = /数值字段|分类字段|日期字段|ID 字段|忽略字段|字段已忽略|字段配置|ID 列|[“「]忽略[”」]|\bIgnored\b|\bcolumn ignored\b|[Cc]olumn settings/;
-  const files = ["parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js"];
+  const files = APP_SCRIPT_FILES;
   const shown = (source) => i18nGuard.lex(source).filter((token) => ["str", "tmpl"].includes(token.type) && OLD.test(token.value)).map((token) => token.value);
   for (const file of files) assert.deepEqual(shown(repoFile(file)), [], file);
   assert.doesNotMatch(indexHtmlSource(), OLD);
@@ -732,7 +733,7 @@ const V423_GONE_IDS = ["numericStatsTable", "categoryStats", "chartsSection", "c
 
 test("v4.2.0 ③ (spec 4.10, 4.11): no Chart.js, no canvas and none of the charts' elements, functions and state", () => {
   const html = indexHtmlSource();
-  const code = ["app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
+  const code = [...APP_PAGE_FILES, "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
   assert.doesNotMatch(html, /<canvas|chart/i);
   assert.doesNotMatch(code, /\bChart\b|CHART_THEME|state\.charts\b|chartInsights|trendInsightData/);
   for (const id of V423_GONE_IDS) {
@@ -750,7 +751,7 @@ test("v4.2.0 ③ (decision): 筛选, 自定义分析, 字段配置, 图表 and �
   // The one exception, whole, in both languages.
   const allowed = [/在 Excel 里文本日期不能按日期排序、筛选/g, /Excel cannot sort or filter dates stored as text/g];
   const clean = (text) => allowed.reduce((rest, pattern) => rest.replace(pattern, ""), String(text));
-  const files = ["parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js"];
+  const files = APP_SCRIPT_FILES;
   // Text: a string with a space or a Chinese character (a key, a class or an id has neither).
   const shown = (source) => i18nGuard.lex(source).filter((token) => ["str", "tmpl"].includes(token.type) && /[\s\u4e00-\u9fff]/.test(token.value) && OLD.test(clean(token.value).replace(/filter-scope[\w-]*/g, ""))).map((token) => token.value);
   for (const file of files) assert.deepEqual(shown(repoFile(file)), [], file);

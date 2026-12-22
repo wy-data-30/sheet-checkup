@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { createScriptContext } = require("./test-context.cjs");
+const { createScriptContext, APP_SCRIPT_FILES, APP_PAGE_FILES, readAppPages } = require("./test-context.cjs");
 
 // The real vendored SheetJS builds and reads workbooks at test time, so no
 // binary fixture is committed and the production read options are exercised.
@@ -1157,6 +1157,7 @@ async function v42rSample(language = "zh") {
 const V42R_DELETE_6 = 'applyTableStep({ kind: "deleteRows", rows: [3] })';
 
 module.exports = {
+  APP_SCRIPT_FILES, APP_PAGE_FILES, readAppPages,
   test, assert, path, createScriptContext, XLSX, Papa, fs, crypto, DATA_I18N_ATTRIBUTE, stripI18nAttributes,
   indexHtmlSource, put, buildXlsxBuffer, createExcelContext, importXlsxSheet, openStatistics, statisticsCard,
   statisticsText, statisticsFacts, EXAMPLE_DIRS, listExampleCsvFiles, readExampleCsv, BAD_AMOUNT_ROWS, commitRows,

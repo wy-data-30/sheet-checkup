@@ -1,5 +1,6 @@
 // 数据表：表格、跳转条、只看有问题的行、怎么操作。
 const {
+  APP_PAGE_FILES, readAppPages,
   test, assert, path, createScriptContext, XLSX, fs, indexHtmlSource, put, createExcelContext, readExampleCsv,
   assertInOrder, importCsvFile, PREVIEW_CITIES, previewCsv, repoFile, clickSampleButton, sampleOrdersFetchedText,
   HAN_SPACE_HAN, findOldInterfaceWords, cssRule, exclusionClick, textOf, isHidden, csvOfRows, sampleOrdersEn,
@@ -1070,7 +1071,7 @@ test("v3.5.1 columns: each kind of finding about whole columns opens the data mo
     assert.equal(isHidden(scope, "dataJumpNext"), columns.length === 1, kind);
     assert.deepEqual([isHidden(scope, "dataJumpBack"), isHidden(scope, "dataJumpClose")], [false, false]);
   }
-  assert.equal(/CHECKUP_FINDING_TARGETS|scrollIntoView\?\.\(\{ block: "start" \}\)/.test(repoFile("app.js")), false, "no finding goes to the quality page");
+  assert.equal(/CHECKUP_FINDING_TARGETS|scrollIntoView\?\.\(\{ block: "start" \}\)/.test(readAppPages()), false, "no finding goes to the quality page");
 });
 
 test("v3.5.1 columns: the bar says the title and note the column it is on has alone, with several columns its ordinal; in both languages", () => {
@@ -1558,7 +1559,7 @@ test("v4.2.0 ⑤ (spec 7.6): the whole table is one tab stop: row numbers, colum
   const html = indexHtmlSource();
   for (const id of ["dataCellInput", "dataCellEditor"]) assert.match(html, new RegExp(`<textarea id="${id}"[^>]* tabindex="-1"`), id);
   assert.match(html, /<div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0"/);
-  const code = repoFile("app.js").replace(/\r\n/g, "\n");
+  const code = readAppPages().replace(/\r\n/g, "\n");
   const body = (name) => { const at = code.indexOf(`function ${name}(`); assert.ok(at >= 0, name); return code.slice(at, code.indexOf("\n}\n", at)); };
   for (const name of ["prepareDataLines", "prepareDataHeads"].filter((item) => code.includes(`function ${item}(`))) assert.doesNotMatch(body(name), /tabIndex = 0/);
   assert.deepEqual([...code.matchAll(/(\w+)\.tabIndex = (-?\d)/g)].map((match) => `${match[1]} ${match[2]}`).filter((line) => /^(cell|head) /.test(line) && !/-1$/.test(line)), []);
@@ -1571,7 +1572,7 @@ test("v4.2.0 ⑤ (spec 7.7): the toolbar, then what opens over the table, then t
   const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"'));
   assertInOrder(data, ['<div id="dataBars">', '<div class="data-toolbar">', '<h2 id="dataSectionTitle" tabindex="-1">数据表</h2>', '<button id="dataHowToOpen" class="secondary-button" type="button" aria-expanded="false" aria-controls="dataHowTo">怎么操作</button>', 'id="dataUndo"', 'id="dataRedo"', 'id="dataChanges"', 'id="dataStandardize"', 'id="dataRecheck"', 'id="dataJumpBar"', 'id="dataBatch"', 'id="dataJumpExclusion"', '<div id="dataMessages" class="data-messages">', 'id="dataEditNotice"',
     '<div id="dataTableArea" class="data-table-area">', 'id="dataTableWrap"', '<section id="dataHowTo" class="data-how-to hidden" aria-labelledby="dataHowToTitle">', '<button id="dataHowToClose" class="text-button" type="button">收起</button>', '<div id="dataPager" class="row-pager">', 'id="dataPageInfo"', 'id="dataGoToRow"', 'id="dataFirstPage"']);
-  const code = ["app.js", "format.js", "script.js", "edits.js"].map(repoFile).join("\n");
+  const code = [...APP_PAGE_FILES, "format.js", "script.js", "edits.js"].map(repoFile).join("\n");
   assert.doesNotMatch(html + code, /dataAreaNote|formatDataAreaNote|data-area-note/);
   // The page is 数据表 wherever it is named.
   assert.doesNotMatch(html + code.replace(/^\s*\/\/.*$/gm, ""), /“数据”里|在数据里看|\bin Data\b(?! quality)/);
@@ -1708,7 +1709,7 @@ test("v4.2.0 ⑥ (spec 8.3): another file or worksheet shows every row again", a
 });
 
 test("v4.2.0 ⑥ (spec 8.4): one place knows which rows are shown: the page size is read by two functions only", () => {
-  const code = repoFile("app.js").replace(/\r\n/g, "\n");
+  const code = readAppPages().replace(/\r\n/g, "\n");
   const inside = [];
   let name = "";
   for (const line of code.split("\n")) {

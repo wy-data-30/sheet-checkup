@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createScriptContext, APP_SCRIPT_FILES } = require("./test-context.cjs");
+const { createScriptContext, APP_SCRIPT_FILES, readAppPages } = require("./test-context.cjs");
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -1846,7 +1846,8 @@ test("v3.3.0 accounting: CSV export does not quote $- or $(1,200.00), and keeps 
 // v4.1.0 ②a (spec 6.4, D3 乙): two guards over the page and export scripts. state.rows is the table the
 // checks read (a deleted row is a blank stand-in there); what the page shows and exports reads
 // getCurrentTable() or getDisplayRows(), and the quality figures the getters (contract 25).
-const V410_GUARD_FILES = ["app.js", "edits.js", "report.js", "format.js", "script.js"];
+// "app/": the files of app/ as one text (app.js until v4.2.1).
+const V410_GUARD_FILES = ["app/", "edits.js", "report.js", "format.js", "script.js"];
 
 // Each top-level function or const of a script, by name, with its text.
 function splitTopLevel(source) {
@@ -1868,12 +1869,12 @@ function listTopLevelMatches(sources, pattern) {
   ]));
 }
 
-const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) => [file, fs.readFileSync(path.join(__dirname, "..", file), "utf8")]));
+const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) => [file, file === "app/" ? readAppPages() : fs.readFileSync(path.join(__dirname, "..", file), "utf8")]));
 
 // Guard 1: `state.rows[` only where the file row of a row is read (the stand-ins keep it) or where the
 // checks are counted (an index of the checked table, a row's identity in the counted rows).
 const V410_ROW_READS = {
-  "app.js": [
+  "app/": [
     // The file row of a row.
     "buildFieldTypeNoticeHtml", "buildNumberCardHtml", "buildRebuildMessage", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
     // Counting the checks: formula errors of the rows left out (no layer).
@@ -1890,9 +1891,9 @@ test("v4.1.0 ②a (spec 6.4, guard 1): the page and the exports read state.rows[
   const expected = Object.fromEntries(Object.entries(V410_ROW_READS).map(([file, names]) => [file, names.slice().sort()]));
   assert.deepEqual(listTopLevelMatches(sources, /state\.rows\[/), expected);
   // Written wrong on purpose: the 数据 table reading the checked table is caught.
-  const broken = { ...sources, "app.js": sources["app.js"].replace("function renderDataArea() {", "function renderDataArea() {\n  void state.rows[0];") };
-  assert.notEqual(broken["app.js"], sources["app.js"]);
-  assert.deepEqual(listTopLevelMatches(broken, /state\.rows\[/)["app.js"], [...expected["app.js"], "renderDataArea"].sort());
+  const broken = { ...sources, "app/": sources["app/"].replace("function renderDataArea() {", "function renderDataArea() {\n  void state.rows[0];") };
+  assert.notEqual(broken["app/"], sources["app/"]);
+  assert.deepEqual(listTopLevelMatches(broken, /state\.rows\[/)["app/"], [...expected["app/"], "renderDataArea"].sort());
 });
 
 // Guard 2: the whole file's results (state.profiles, state.constantFields, state.totalMissing) count a
@@ -1900,7 +1901,7 @@ test("v4.1.0 ②a (spec 6.4, guard 1): the page and the exports read state.rows[
 // getQualityProfiles(), getQualityProfile(). Only these functions name them, for a column's type, order,
 // reading or draft, or to work them out (the refresh paths); none of them reads a figure of a column.
 const V410_PROFILE_READS = {
-  "app.js": [
+  "app/": [
     // Types, order, number readings, column counts and the user's types.
     "buildCheckupCheckedData", "buildCheckupOtherData", "getSuspectedTotalExtras", "listFieldTypeChanges", "listManualFieldTypes", "listStatisticsProfiles", "renderSidebar", "renderSuspectedTotalDetails",
     // Working them out.
@@ -1921,12 +1922,12 @@ test("v4.1.0 ②a (spec 6.4, guard 2): the page and the report read the quality 
   assert.deepEqual(listTopLevelMatches(sources, pattern), expected);
   Object.entries(sources).forEach(([file, source]) => assert.doesNotMatch(source, PROFILE_FIGURES, file));
   // buildCheckupCheckedData() takes its date sample from the counted rows.
-  assert.match(splitTopLevel(sources["app.js"]).get("buildCheckupCheckedData"), /getQualityProfile\(profile\.field\)\?\.sampleValues\?\.\[0\]/);
-  assert.doesNotMatch(splitTopLevel(sources["app.js"]).get("buildCheckupCheckedData"), /[^.]profile\.sampleValues/);
+  assert.match(splitTopLevel(sources["app/"]).get("buildCheckupCheckedData"), /getQualityProfile\(profile\.field\)\?\.sampleValues\?\.\[0\]/);
+  assert.doesNotMatch(splitTopLevel(sources["app/"]).get("buildCheckupCheckedData"), /[^.]profile\.sampleValues/);
   // Written wrong on purpose: the quality page counting the columns with one value itself is caught, and
   // a figure read from getFieldProfile().
-  const broken = { ...sources, "app.js": sources["app.js"].replace("function renderQuality() {", "function renderQuality() {\n  void state.constantFields.length;") };
-  assert.notEqual(broken["app.js"], sources["app.js"]);
-  assert.deepEqual(listTopLevelMatches(broken, pattern)["app.js"], [...expected["app.js"], "renderQuality"].sort());
+  const broken = { ...sources, "app/": sources["app/"].replace("function renderQuality() {", "function renderQuality() {\n  void state.constantFields.length;") };
+  assert.notEqual(broken["app/"], sources["app/"]);
+  assert.deepEqual(listTopLevelMatches(broken, pattern)["app/"], [...expected["app/"], "renderQuality"].sort());
   assert.match("const n = getFieldProfile(field).missingCount;", PROFILE_FIGURES);
 });

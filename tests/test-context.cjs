@@ -44,6 +44,9 @@ const APP_SCRIPT_FILES = [...fs.readFileSync(path.join(__dirname, "..", "index.h
   .matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/g)]
   .map((match) => match[1].split("?")[0])
   .filter((src) => !src.startsWith("vendor/"));
+// The files app.js was split into (v4.2.1), in load order; readAppPages() is their text as one.
+const APP_PAGE_FILES = APP_SCRIPT_FILES.filter((file) => file.startsWith("app/"));
+const readAppPages = () => APP_PAGE_FILES.map((file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8")).join("");
 
 // v3.2.0: { language: "en" } puts a browser whose first language is English (or zh-CN) in place
 // before the scripts load, and { search: "?lang=en" } an address, so script.js picks the language
@@ -102,4 +105,4 @@ function createScriptContext({ language, search } = {}) {
   };
 }
 
-module.exports = { createScriptContext, APP_SCRIPT_FILES };
+module.exports = { createScriptContext, APP_SCRIPT_FILES, APP_PAGE_FILES, readAppPages };

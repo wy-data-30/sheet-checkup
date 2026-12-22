@@ -1,5 +1,6 @@
 // 导出、报告、文件名。
 const {
+  APP_PAGE_FILES,
   test, assert, path, createScriptContext, XLSX, Papa, fs, crypto, indexHtmlSource, put, createExcelContext,
   importXlsxSheet, readExampleCsv, BAD_AMOUNT_ROWS, commitRows, regExpText, assertInOrder, reportOf,
   importStage3Fixture, importWorkbookFile, STORE_HEADER_NOTE, importCsvFile, idDuplicates, behaviorCsv, commitColumns,
@@ -615,7 +616,7 @@ test("v2.9.0 reports: old snapshots leave the sections out, and the snapshot sha
 
 test("v3.1.0 export: the deduplicated export stays gone, and so does the export of the filtered rows", async () => {
   assert.doesNotMatch(indexHtmlSource(), /筛选后的行|dataExportFiltered|filter-export/);
-  for (const source of ["app.js", "report.js", "script.js"]) assert.doesNotMatch(repoFile(source), /deduplicated|Deduplicated|exportProcessedCsv|getProcessedExportRows/, source);
+  for (const source of [...APP_PAGE_FILES, "report.js", "script.js"]) assert.doesNotMatch(repoFile(source), /deduplicated|Deduplicated|exportProcessedCsv|getProcessedExportRows/, source);
 });
 
 test("v3.1.0 export: the page never says 去重后 or 导出筛选后 CSV again", async () => {
@@ -1562,7 +1563,7 @@ test("v4.2.0 ④ (spec 6): the panel's markup: three files, each with its name, 
 
 test("v4.2.0 ④ (spec 6.3, 6.6): the export page, the box under 下载…, the checkup's and the table's export buttons are gone; the three exports elsewhere stay", () => {
   const html = indexHtmlSource();
-  const code = ["app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
+  const code = [...APP_PAGE_FILES, "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
   for (const id of V424_GONE_IDS) {
     assert.ok(!html.includes(`"${id}"`), id);
     assert.doesNotMatch(code, new RegExp(`["'#]${id}["']|\\bdom\\.${id}\\b`), id);

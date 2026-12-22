@@ -1,5 +1,6 @@
 // 外壳：首页、导航、侧栏、状态栏、外观、打印、去掉的功能。
 const {
+  APP_SCRIPT_FILES, APP_PAGE_FILES, readAppPages,
   test, assert, path, createScriptContext, fs, crypto, indexHtmlSource, put, openStatistics, statisticsCard,
   statisticsText, readExampleCsv, commitRows, assertInOrder, reportOf, importStage3Fixture, importCsvFile,
   idDuplicates, placeholderEntries, STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, problemRowCheck, REPO_ROOT, repoFile,
@@ -69,9 +70,7 @@ test("v2.7.0 templates: templates.js, its markup, styles, startup check and repo
   assert.deepEqual(typesOf(scope, ["runTemplateAnalysis", "renderTemplateMappingForm", "resetTemplateResults", "buildTemplateFieldOptions"]), ["undefined", "undefined", "undefined", "undefined"]);
   assert.deepEqual(domKeys(scope).filter((key) => /template/i.test(key)), []);
   // The startup check names one representative function per remaining app script.
-  assert.deepEqual([...repoFile("script.js").matchAll(/\["([a-z]+\.js)", typeof /g)].map((match) => match[1]), [
-    "parsing.js", "profiling.js", "format.js", "stats.js", "quality.js", "app.js", "edits.js", "rules.js", "importer.js", "report.js"
-  ]);
+  assert.deepEqual([...repoFile("script.js").matchAll(/\["([a-z/-]+\.js)", typeof /g)].map((match) => match[1]), APP_SCRIPT_FILES.filter((file) => file !== "script.js"));
 });
 
 const conclusions = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.chartInsights)"));
@@ -1501,7 +1500,7 @@ test("v4.1.0 ⑪c: print hides every button but the row numbers (data table, pro
     }
   }
   // The kept classes are drawn by the app, on buttons; no button of the page itself has one.
-  const app = repoFile("app.js");
+  const app = readAppPages();
   for (const name of kept) assert.match(app, new RegExp(`<button[^>]*class="(?:[^"]* )?${name}[" ]`), name);
   const still = [...indexHtmlSource().matchAll(/<button[^>]*class="([^"]*)"/g)].filter((match) => kept.some((name) => match[1].split(" ").includes(name)));
   assert.equal(still.length, 0);
@@ -1529,7 +1528,7 @@ test("v4.2.0 ①: the filter and custom analysis pages are gone: none of their i
   const html = indexHtmlSource();
   assert.deepEqual([...html.matchAll(/<section id="(\w+)" class="section-block/g)].map((match) => match[1]),
     ["overviewSection", "qualitySection", "dataSection", "statisticsSection"]);
-  const code = ["app.js", "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
+  const code = [...APP_PAGE_FILES, "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
   for (const id of V420_GONE_IDS) {
     assert.ok(!html.includes(`"${id}"`), id);
     assert.doesNotMatch(code, new RegExp(`["']${id}["']|\\bdom\\.${id}\\b`), id);

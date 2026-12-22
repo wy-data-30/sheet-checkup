@@ -1,5 +1,6 @@
 // 界面语言和英文表格。
 const {
+  readAppPages,
   test, assert, path, createScriptContext, Papa, fs, crypto, DATA_I18N_ATTRIBUTE, stripI18nAttributes,
   indexHtmlSource, put, openStatistics, readExampleCsv, commitRows, assertInOrder, reportOf, STAGE3_FIXTURES,
   importStage3Fixture, importedSummary, importWorkbookFile, idDuplicates, placeholderEntries,
@@ -55,12 +56,12 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const withoutAdditions = stripI18nAttributes(raw)
     .replace(/ {2}<!-- v3\.2\.0: the one script[\s\S]*?<\/script>\n/, "")
     .replace(/\n\s*<button id="(?:languageSwitch|sidebarLanguageSwitch)"[^>]*>English<\/button>/g, "");
-  // The twelve cache parameters (?v=x.y.z of style.css and the eleven scripts; v4.1.0 ②b added rules.js) are written as ?v=VERSION
+  // The 23 cache parameters (?v=x.y.z of style.css and the 22 scripts; v4.2.1 made app.js twelve files) are written as ?v=VERSION
   // before hashing, as the report hash blanks the version: a release changes them and nothing else,
   // and the version itself is pinned place by place by the version test (data-processing). So a
   // release stays 18 places, and this hash still sees every other character of the page.
   const cacheParameters = withoutAdditions.match(/\?v=\d+\.\d+\.\d+"/g) || [];
-  assert.equal(cacheParameters.length, 12);
+  assert.equal(cacheParameters.length, 23);
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // sha256 of index.html at 1001bb9 with LF line endings was 75fc338d…46851. Commit 10 changed the
   // Chinese page on purpose: the note above statistics / charts / custom analysis moved out of the
@@ -152,7 +153,8 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // v4.2.0 ⑥ put #dataOnlyProblems (with #dataOnlyProblemsCount) after the title of 数据表, #dataViewLegend (with #dataViewKinds,
   // #dataViewFixed and #dataViewCollapse) before #dataMessages and #dataViewMessage first in it; nothing else. That page was ac050a1d…1a95;
   // the review's R1 and R4 put #cleanedExportTotals and #cleanedExportDataOnly after #cleanedExportCount; nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "3de8470b0b907338248d12e2f6aa31c1fad1c68f5b26088597af575abeabd1c0");
+  // That page was 3de8470b…d1c0; v4.2.1 only put the twelve scripts of app/ where app.js was.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "359e92d4364b4263acc2768e1ed82223e2c65339b9f5e200a34121e3bc2aff34");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -184,8 +186,8 @@ test("v3.2.0 static guard: rules 1 and 2 in every script (no Chinese outside L()
   const whitelist = i18nWhitelist();
   // Commit 9: the list of finished files (commits 5–8 added them one by one) is gone.
   assert.equal("I18N_DONE_FILES" in i18nGuard, false);
-  // v4.1.0 ②b: rules.js makes eleven.
-  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 11);
+  // v4.2.1: app.js became the twelve files of app/.
+  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 22);
   for (const file of i18nGuard.APP_SCRIPT_NAMES) {
     const { problems } = i18nGuard.checkScriptTokens(file, i18nGuard.lex(repoFile(file)), whitelist);
     assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.decl} ${problem.kind}: ${problem.text}`), [], file);
@@ -1348,7 +1350,7 @@ test("v3.2.0 commit 11: a switch says so in a role=status element made at the fi
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.equal(element().text, "界面已切换为中文。");
   assert.equal(scope.evaluate("LANGUAGE_ANNOUNCE_CLEAR_MS"), 5000);
-  const app = repoFile("app.js");
+  const app = readAppPages();
   assert.match(app, /languageAnnouncer\.setAttribute\("role", "status"\);/);
   assert.match(app, /document\.getElementById\("mainContent"\)\?\.appendChild\(languageAnnouncer\);/);
   assert.doesNotMatch(repoFile("script.js"), /languageAnnouncer/);

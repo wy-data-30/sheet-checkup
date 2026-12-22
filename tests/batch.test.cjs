@@ -1,5 +1,6 @@
 // 批量处理：规则、一起改、查找替换、统一写法、填充、粘贴。
 const {
+  APP_PAGE_FILES, readAppPages,
   test, assert, createScriptContext, XLSX, Papa, indexHtmlSource, put, readExampleCsv, assertInOrder,
   importStage3Fixture, importWorkbookFile, importCsvFile, STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, captureDownloads,
   repoFile, standardizeCheckOf, standardizedCounts, standardizedCellCount, afterStandardize, standardizedCsv,
@@ -352,7 +353,7 @@ test("v2.10.0 the panel follows the check: everything that drops it hides and em
 
 test("v2.10.0 the page: 统一写法… on the 数据 module's first line, bound once; the old export of it, its check and its files are gone (v4.1.0 ⑥)", () => {
   const html = indexHtmlSource();
-  const everything = [html, ...["app.js", "report.js", "format.js", "script.js", "rules.js", "parsing.js", "importer.js", "edits.js", "style.css"].map((file) => repoFile(file))].join("\n");
+  const everything = [html, ...[...APP_PAGE_FILES, "report.js", "format.js", "script.js", "rules.js", "parsing.js", "importer.js", "edits.js", "style.css"].map((file) => repoFile(file))].join("\n");
   assert.doesNotMatch(everything, /写法统一的表|写法统一改动清单|检查会改哪些格|standardizedExport|StandardizedExport|StandardizedChanges|standardized-changes|standardized table/);
   assert.match(html, /<button id="dataStandardize" class="secondary-button" type="button">统一写法…<\/button>\s*<\/span>/);
   const script = repoFile("script.js");
@@ -1503,7 +1504,7 @@ test("v4.1.0 ④ (spec 2.2, 2.5): 日期写法混用 and 写法不一样 have �
     }
     assert.doesNotMatch(cards, /data-checkup-action="standardize"|写法统一的表|standardized table/);
   }
-  assert.doesNotMatch(repoFile("app.js"), /openStandardizedExportFromCheckup|CHECKUP_STANDARDIZE_ACTION/);
+  assert.doesNotMatch(readAppPages(), /openStandardizedExportFromCheckup|CHECKUP_STANDARDIZE_ACTION/);
 });
 
 test("v4.1.0 ④ (12-13): in a narrow panel 在哪些行 goes under 原来的写法: the tick, the writing, the cells and 改成 share the first line", () => {
