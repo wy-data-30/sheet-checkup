@@ -689,9 +689,10 @@ function handleExportPanelResize() {
   if (state.exportPanel && state.exportPanel.sheet !== isNarrowSheet()) closeExportPanel();
 }
 
-// Whether a text is written into a CSV with a ' in front, so that Excel does not read it as a formula.
+// Whether a text is written into a CSV with a ' in front, so that Excel does not read it as a formula. A lone - or --, a
+// usual way to write "none", is no formula to Excel.
 function needsCsvQuote(text) {
-  if (!/^[\s=+\-@]/.test(text)) return false;
+  if (!/^[\s=+\-@]/.test(text) || text === "-" || text === "--") return false;
   if (/^[\t\r]/.test(text)) return true;
   const candidate = text.replace(/^[ \t\r]+/, "");
   if (!/^[=+\-@]/.test(candidate)) return false;

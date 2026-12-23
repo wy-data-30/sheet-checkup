@@ -1844,7 +1844,7 @@ test("v4.3.0 (口径四) CSV chosen in the open panel: how many cells get a ' in
   assert.equal(quotesOf(scope), "", "Excel");
   scope.evaluate('setExportFormat("csv")');
   const count = writtenQuotes(scope);
-  assert.equal(count, 8);
+  assert.equal(count, 7);
   assert.equal(quotesOf(scope), `有 ${count} 格以 = + - @ 开头，前面会加一个 '，免得 Excel 当成公式。`);
   switchLanguage(scope, "en");
   assert.equal(quotesOf(scope), `${count} cells start with = + - @. Each gets a ' in front, so Excel does not read it as a formula.`);
@@ -1923,8 +1923,18 @@ test("v4.3.0 (口径四) the count goes with the columns written, also when one 
 test("v4.3.0 (口径四) which texts get a ' in front of them: a formula's start, spaces, tabs and returns before it too, any tab or return at the start; not a number", async () => {
   const scope = await v42rSample();
   const quoted = (texts) => v403(scope, `${JSON.stringify(texts)}.filter((text) => needsCsvQuote(text))`);
-  const yes = ["=1+1", "+x", "-x", "@a", " =1", "  @a", "\t=1", "\r-x", "\tabc", "\r1", " \t=1", "---", "-abc", " -", "+", "-2200元"];
-  const no = ["", "a", " a", "1", "-5", "+3.5", "-1,200", "-5%", " -5", "a=1", "'=1", "\n=1", "\u3000=1"];
+  const yes = ["=1+1", "+x", "-x", "@a", " =1", "  @a", "\t=1", "\r-x", "\tabc", "\r1", " \t=1", "---", "-abc", " -", "- ", " --", "-- ", "+", "++", "=", "@", "-2200元", "\t-"];
+  const no = ["", "-", "--", "a", " a", "1", "-5", "+3.5", "-1,200", "-5%", " -5", "a=1", "'=1", "\n=1", "\u3000=1"];
+  // A cell that is just - or -- is written as it is, so what was kept leaves as it is (tried in Excel by the user).
   assert.deepEqual(quoted([...yes, ...no]), yes);
   assert.deepEqual(v403(scope, `${JSON.stringify([...yes, ...no])}.map(sanitizeCsvExportValue)`), [...yes.map((text) => `'${text}`), ...no]);
+});
+
+test("v4.3.0 (口径四) a lone - or -- is in every CSV as it is in the table: the cleaned table, the change list, the problem rows", async () => {
+  const scope = await importCsvFile("编号,-,备注\n1,--,N/A\n2,-,N/A\n3,---,x\n4,7,x\n", "a.csv");
+  assert.deepEqual(Papa.parse(scope.evaluate("buildCleanedCsvContent(buildCleanedTable())")).data, [["编号", "-", "备注"], ["1", "--", "N/A"], ["2", "-", "N/A"], ["3", "'---", "x"], ["4", "7", "x"]]);
+  scope.evaluate(v404Change([{ index: 1, field: "-", value: "--" }]));
+  assert.deepEqual(Papa.parse(scope.evaluate("buildEditChangesCsvContent()")).data[1].slice(0, 4), ["3", "-", "-", "--"]);
+  const rows = scope.evaluate('buildProblemRowsCsvContent(listProblemRows(state.problemCategories.find((item) => item.kind === "placeholder" && item.key === "N/A")), state.fields)');
+  assert.ok(rows.includes(",--,N/A") && !rows.includes("'--"), rows);
 });

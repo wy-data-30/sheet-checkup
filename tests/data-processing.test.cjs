@@ -1840,7 +1840,8 @@ test("v3.3.0 two-digit years: a style of their own (R1); the standardized table 
 
 test("v3.3.0 accounting: CSV export does not quote $- or $(1,200.00), and keeps a negative as it was", () => {
   const { evaluate } = createScriptContext();
-  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(["$-", "$(1,200.00)", "-$1,200.00", "-5", "-", "=1+1"].map(sanitizeCsvExportValue))')), ["$-", "$(1,200.00)", "-$1,200.00", "-5", "'-", "'=1+1"]);
+  // v4.3.0 (口径四): a lone - is written as it is.
+  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(["$-", "$(1,200.00)", "-$1,200.00", "-5", "-", "=1+1"].map(sanitizeCsvExportValue))')), ["$-", "$(1,200.00)", "-$1,200.00", "-5", "-", "'=1+1"]);
 });
 
 // v4.1.0 ②a (spec 6.4, D3 乙): two guards over the page and export scripts. state.rows is the table the
