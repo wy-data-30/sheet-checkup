@@ -2480,9 +2480,10 @@ test("v4.1.0 ②a (spec 6.4): a deleted row is a blank stand-in with its file ro
   const tr = html.split("<tr").find((part) => part.includes(`data-row="${index}" `));
   assert.ok(tr && tr.startsWith(' class="is-deleted"'), "the deleted row is drawn");
   fields.forEach((field, column) => {
-    const cell = new RegExp(`<td data-row="${index}" data-col="${column}"(?: class="[^"]*")?>([^<]*)</td>`).exec(tr);
+    const cell = new RegExp(`<td data-row="${index}" data-col="${column}"(?: class="[^"]*")?>(.*?)</td>`).exec(tr);
     assert.ok(cell, field);
-    assert.equal(cell[1], app.evaluate(`escapeHtml(displayValue(${JSON.stringify(original[field] ?? "")}))`), field);
+    const error = app.evaluate(`(state.sourceFormulaErrors.get(state.baseRows[${index}]) || {})[${JSON.stringify(field)}] || ""`);
+    assert.equal(cell[1], error ? `<span class="data-formula-error">${error}</span>` : app.evaluate(`escapeHtml(displayValue(${JSON.stringify(original[field] ?? "")}))`), field);
   });
   // The cleaned table: without the row, no blank row for it.
   assert.equal(app.evaluate(`buildCleanedTable().rows.includes(state.rows[${index}]) || buildCleanedTable().rows.length !== getIncludedRows().length - buildCleanedTable().blankRows`), false);

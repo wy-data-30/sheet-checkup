@@ -2853,6 +2853,11 @@ button.sidebar-type::after {
   background-repeat: no-repeat;
 }
 
+/* A formula error is no value of the table: gray, whatever the color of its cell. */
+.data-table .data-formula-error {
+  color: var(--text-secondary);
+}
+
 .data-cell-input {
   position: absolute;
   top: 0;

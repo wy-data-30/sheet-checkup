@@ -60,19 +60,25 @@ function getDataAreaRows() {
 }
 
 // One cell of the 数据 table: data-row is the index into state.rows, data-col the field's position in
-// state.fields (never the field's name, which may hold quotes). The value as displayed everywhere.
+// state.fields (never the field's name, which may hold quotes). The value as displayed everywhere; error: the
+// formula error of a cell that still has one, shown in gray (state.rows has it blank, the export writes it).
 // mark: the classes of a place of the open bar, or "". was: the text the cell had at import
 // when it was changed (a formula error's with its note), else undefined: a small blue triangle and
 // “原来是：…” (a blank one “（空值）”) on hover.
 // Preview, while the 一起改 panel is open: { now (what it shows now), after } for a cell it changes:
 // the text now struck through in gray, then the text after in blue (a blank “（空值）”).
-function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "", was = undefined, preview = undefined) {
+function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "", was = undefined, preview = undefined, error = "") {
   const classes = [mark, was === undefined ? "" : "is-edited", preview === undefined ? "" : "is-batch-preview"].filter(Boolean).join(" ");
   const title = was === undefined ? "" : ` title="${escapeHtml(formatDataCellWas(was))}"`;
   const content = preview === undefined
-    ? escapeHtml(displayValue(value))
+    ? error ? `<span class="data-formula-error">${escapeHtml(error)}</span>` : escapeHtml(displayValue(value))
     : `<s class="data-batch-was">${escapeHtml(preview.now)}</s><span class="data-batch-to">${escapeHtml(preview.after === "" ? Lpick(DATA_BATCH_BLANK) : preview.after)}</span>`;
   return `<td data-row="${rowIndex}" data-col="${colIndex}"${classes ? ` class="${classes}"` : ""}${title}>${content}</td>`;
+}
+
+// The text a cell of the 数据 table shows: its formula error, or its value.
+function getDataCellText(row, field) {
+  return ruleFormulaErrorOf(row, field) || displayValue(row[field]);
 }
 
 // What a changed cell had at import, for its title: the text, “（空值）” for a blank, the error of a
@@ -310,7 +316,7 @@ function renderDataArea() {
     // A changed cell says what it was.
     const edited = state.cellEdits.get(index);
     const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
-    // A formula error cell shows blank; its preview strikes through its error.
+    // The preview of a formula error cell strikes through its error.
     const changes = batch ? batch.preview.get(index) : undefined;
     const previewOf = (field) => {
       if (!changes || !changes.has(field)) return undefined;
@@ -320,7 +326,7 @@ function renderDataArea() {
       const visible = batch.kind === "lookAlike" || isDataTool(batch.kind);
       return { now: error ? String(error) : visible && !isMissing(row[field]) ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: isDataTool(batch.kind) ? formatVisibleText(changes.get(field)) : changes.get(field) };
     };
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isNotCounted ? notCountedTag : fixed && fixed.has(index) ? (isKeptDataRow(index) ? keptTag : fixedTag) : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isNotCounted ? notCountedTag : fixed && fixed.has(index) ? (isKeptDataRow(index) ? keptTag : fixedTag) : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field), ruleFormulaErrorOf(row, field))).join("")}</tr>`);
   }
   // The selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
@@ -452,7 +458,7 @@ function paintDataCellSelection({ focus = false } = {}) {
   dom.dataCellHolder.append?.(dom.dataCellEditor);
   cell.append?.(dom.dataCellInput);
   const row = getDataAreaRows()[at.row];
-  dom.dataCellInput.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(row), state.fields[at.col], displayValue(row[state.fields[at.col]])));
+  dom.dataCellInput.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(row), state.fields[at.col], getDataCellText(row, state.fields[at.col])));
   if (focus) dom.dataCellInput.focus?.({ preventScroll: true });
 }
 

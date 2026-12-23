@@ -6,8 +6,10 @@ const {
   HAN_SPACE_HAN, findOldInterfaceWords, cssRule, textOf, isHidden, csvOfRows, sampleOrdersEn,
   withoutQuoted, importRepoFile, withFakeDataCells, jumpState, openCard, jumpBar, JUMP_FILES, cardHtml, clickFinding,
   COLUMN_FIELDS, wholeColumnRows, commitWholeColumns, columnJump, markedColumn, v400Json, V403_TABLE, v403Key,
-  v403Open, v403, v403Steps, v405Line, v406Heads, v410File, v41iPage, v426Table, v426Rows, v426On, v426Open, V426_TEXT
+  v403Open, v403, v403Steps, v405Line, v406Heads, v410File, v41iPage, v426Table, v426Rows, v426On, v426Open, V426_TEXT,
+  buildErrorWorkbook, importWorkbookFile
 } = require("./helpers.cjs");
+const Papa = require("../vendor/papaparse-5.4.1.min.js");
 
 // [file row, 编号] of each preview row, and the pager.
 const previewState = (scope) => ({
@@ -1876,4 +1878,78 @@ test("v4.2.0 ⑥ markup and style: the button after the title, pressed in blue; 
   scope.evaluate('setInterfaceLanguage("en")');
   assert.deepEqual([english["data.onlyProblems"], ...["DATA_AREA_FIXED_TAG", "DATA_VIEW_COLLAPSE", "DATA_VIEW_WHOLE_TABLE"].map((name) => scope.evaluate(`Lpick(${name})`)), scope.evaluate("formatDataViewFixed(1)"), scope.evaluate("formatDataViewFixed(1200)"), scope.evaluate("formatDataViewLeft(null)")],
     ["Problem rows", "Fixed", "Hide fixed rows", "This changes the whole table, including rows not shown now.", "1 row just fixed, left in place for now", "1,200 rows just fixed, left in place for now", "This row is not one of the problem rows. The whole table is shown again."]);
+});
+
+// ---- A formula error shows in the table as it is exported ----
+
+// 名, 单价, 数量: row 1's 单价 is #DIV/0!, row 3's 数量 is #N/A (row indexes from 0).
+async function formulaErrorPage() {
+  const scope = await importWorkbookFile(buildErrorWorkbook([["名", "单价", "数量"], ["甲", 10, 1], ["乙", { e: 7 }, 2], ["丙", 30, 3], ["丁", 40, { e: 42 }]]));
+  put(scope.context, "Papa", Papa);
+  scope.context.window.Papa = Papa;
+  withFakeDataCells(scope);
+  put(scope.context, "__key", v403Key);
+  scope.evaluate('showModule("dataSection")');
+  return scope;
+}
+const formulaErrorCell = (scope, row, col) => new RegExp(`<td data-row="${row}" data-col="${col}"[^>]*>(.*?)</td>`).exec(scope.elements.get("dataTable").innerHTML)[1];
+const GRAY_DIV = '<span class="data-formula-error">#DIV/0!</span>';
+const GRAY_NA = '<span class="data-formula-error">#N/A</span>';
+// The cell as shown, in state.rows and in the two exported tables.
+const formulaErrorPlaces = (scope, row, col) => {
+  const field = scope.evaluate(`state.fields[${col}]`);
+  const csv = scope.evaluate("buildCleanedCsvContent(buildCleanedTable())").split("\r\n").map((line) => line.split(","));
+  const sheet = XLSX.read(Buffer.from(scope.evaluate("writeCleanedXlsx(buildCleanedTable())")), { type: "buffer" }).Sheets.Sheet1;
+  const cell = sheet[XLSX.utils.encode_cell({ r: row + 1, c: col })];
+  return [formulaErrorCell(scope, row, col), scope.evaluate(`state.rows[${row}][${JSON.stringify(field)}]`), csv[row + 1][col], cell ? cell.w : ""];
+};
+
+test("a formula error shows in the table as the export writes it, in gray; the rows hold a blank as before, and the page's words and a copy give the text shown", async () => {
+  const scope = await formulaErrorPage();
+  assert.deepEqual(formulaErrorPlaces(scope, 1, 1), [GRAY_DIV, "", "#DIV/0!", "#DIV/0!"]);
+  assert.deepEqual(formulaErrorPlaces(scope, 3, 2), [GRAY_NA, "", "#N/A", "#N/A"]);
+  assert.equal((scope.elements.get("dataTable").innerHTML.match(/data-formula-error/g) || []).length, 2, "no other cell is gray");
+  assert.deepEqual([formulaErrorCell(scope, 0, 1), scope.evaluate("state.totalMissing")], ["10", 2]);
+  assert.match(cssRule(repoFile("style.css").replace(/\r\n/g, "\n"), ".data-table .data-formula-error"), /color: var\(--text-secondary\);/);
+  // The selected cell's label, and the text copied.
+  put(scope.context, "__set", []);
+  scope.evaluate('selectDataCell(1, 1); handleDataCellCopy({ clipboardData: { setData: (type, text) => __set.push(text) }, preventDefault() {} })');
+  assert.deepEqual(v403(scope, "[__cells.label, __set]"), [scope.evaluate('formatDataCellLabel(3, "单价", "#DIV/0!")'), ["#DIV/0!"]]);
+  // The bar over places reads it out.
+  assert.equal(openCard(scope, "formulaError"), true);
+  assert.equal(textOf(scope, "dataJumpLive"), scope.evaluate('formatDataJumpLive(3, "单价", "#DIV/0!", 1, 2)'));
+});
+
+test("a formula error cell opens with an empty editor and left without typing is not changed; typing takes its place, Delete makes it blank in the table and the exports, undone the error is back", async () => {
+  const scope = await formulaErrorPage();
+  const shown = [GRAY_DIV, "", "#DIV/0!", "#DIV/0!"];
+  const ways = { F2: 'handleDataCellInputKeydown(__key("F2"))', Enter: 'handleDataCellInputKeydown(__key("Enter"))', "a double click": "startDataCellEdit(1, 1)" };
+  for (const [way, open] of Object.entries(ways)) {
+    for (const leave of ['handleDataCellEditorKeydown(__key("Enter"))', 'handleDataCellEditorKeydown(__key("Tab"))', 'handleDataCellEditorKeydown(__key("Escape"))', "finishDataCellEdit()"]) {
+      scope.evaluate(`selectDataCell(1, 1); ${open}`);
+      assert.deepEqual(v403(scope, "[Boolean(state.dataCellEdit), dom.dataCellEditor.value]"), [true, ""], way);
+      scope.evaluate(leave);
+      assert.deepEqual([v403Steps(scope), scope.evaluate("hasUnexportedChanges()"), ...formulaErrorPlaces(scope, 1, 1)], [0, false, ...shown], `${way}, ${leave}`);
+    }
+  }
+  scope.evaluate('startDataCellEdit(1, 1); dom.dataCellEditor.value = "20"; handleDataCellEditorKeydown(__key("Enter"))');
+  assert.deepEqual([v403Steps(scope), ...formulaErrorPlaces(scope, 1, 1)], [1, "20", "20", "20", "20"]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(formulaErrorPlaces(scope, 1, 1), shown);
+  scope.evaluate('selectDataCell(1, 1); handleDataCellInputKeydown(__key("Delete"))');
+  assert.deepEqual([v403Steps(scope), ...formulaErrorPlaces(scope, 1, 1)], [1, "", "", "", ""]);
+  // The other cells of a changed row keep theirs.
+  scope.evaluate('undoTableStep(); applyTableStep({ kind: "cells", cells: [{ index: 1, field: "名", value: "戊" }] })');
+  assert.deepEqual(formulaErrorPlaces(scope, 1, 1), shown);
+});
+
+test("a formula error kept as is still shows; the preview of 一起改 and the words on a changed cell are as before", async () => {
+  const scope = await formulaErrorPage();
+  scope.evaluate('keepPlaces("formulaError", [{ index: 3, field: "数量" }])');
+  assert.deepEqual([scope.evaluate('countKeptPlaces("formulaError")'), ...formulaErrorPlaces(scope, 3, 2)], [1, GRAY_NA, "", "#N/A", "#N/A"]);
+  assert.equal(scope.evaluate('openDataBatch("formulaError", { module: "overviewSection", kind: "formulaError" })'), true);
+  assert.equal(formulaErrorCell(scope, 1, 1), '<s class="data-batch-was">#DIV/0!</s><span class="data-batch-to">（空值）</span>');
+  assert.equal(formulaErrorCell(scope, 3, 2), GRAY_NA, "the panel leaves the kept one");
+  scope.evaluate("applyDataBatch()");
+  assert.match(scope.elements.get("dataTable").innerHTML, /<td data-row="1" data-col="1" class="is-edited" title="原来是：#DIV\/0!（公式错误）"><\/td>/);
 });

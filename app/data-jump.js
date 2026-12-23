@@ -380,7 +380,7 @@ function locateDataJump() {
   renderDataArea();
   renderDataJump();
   const row = getDataAreaRows()[item.index];
-  dom.dataJumpLive.textContent = formatDataJumpLive(getSourceRowNumber(row), item.field, item.field === null ? "" : displayValue(row[item.field]), jump.position + 1, jump.items.length);
+  dom.dataJumpLive.textContent = formatDataJumpLive(getSourceRowNumber(row), item.field, item.field === null ? "" : getDataCellText(row, item.field), jump.position + 1, jump.items.length);
   const column = item.field === null ? 0 : state.fields.indexOf(item.field);
   const found = dom.dataTable.querySelector?.(`td[data-row="${item.index}"][data-col="${column}"]`);
   if (!found) return;
