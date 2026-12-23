@@ -30,9 +30,8 @@ function displayValue(value) {
   return isMissing(value) ? "" : String(value).trim();
 }
 
-// Cell texts often used for "no data". They stay ordinary values until the user
-// confirms them per field and key. "common" keys can be confirmed together;
-// "maybe" keys are also real answers in some columns (有/无, 北美 NA; v3.3.0: None as an
+// Cell texts often used for "no data". They are ordinary values, read as written; the checkup
+// asks about the "common" keys. "maybe" keys are also real answers in some columns (有/无, 北美 NA; v3.3.0: None as an
 // answer such as "damage: None", Unknown as a category, TBD as a status, ? as "not sure",
 // n.a. as "not applicable").
 const PLACEHOLDER_VALUES = Object.freeze({
@@ -67,15 +66,9 @@ function placeholderTier(key) {
   return PLACEHOLDER_TIER_BY_KEY.get(key) || "";
 }
 
-// Missing for analysis and quality: isMissing(), or a placeholder key confirmed
-// for the value's field (confirmedKeys, empty when none).
-function isMissingOrConfirmed(value, confirmedKeys) {
-  return isMissing(value) || (confirmedKeys.length > 0 && confirmedKeys.includes(placeholderKey(value)));
-}
-
-// normalizeValue() / displayValue() for analysis: "" also for a confirmed placeholder.
-function analysisValue(value, confirmedKeys) {
-  return isMissingOrConfirmed(value, confirmedKeys) ? "" : String(value).trim();
+// Whether a value is blank, or would be with the cells of these placeholder keys blank (buildColumnProfile()).
+function isMissingOrBlanked(value, blankKeys) {
+  return isMissing(value) || (blankKeys.length > 0 && blankKeys.includes(placeholderKey(value)));
 }
 
 // Whole-cell labels of a total or subtotal row, simplified and traditional. A Chinese
@@ -530,12 +523,11 @@ function unchangedCell(value) {
   return { value, action: "" };
 }
 
-// What every non-ignored field does first: a blank cell becomes "" (trim), a confirmed
-// placeholder becomes "" (placeholder). null leaves the cell to the field's own rule.
-function standardizeCommonCell(value, confirmedKeys) {
+// What every non-ignored field does first: a blank cell becomes "" (trim). null leaves the cell to the
+// field's own rule.
+function standardizeCommonCell(value) {
   if (value === null || value === undefined || value === "") return unchangedCell(value);
   if (isMissing(value)) return { value: "", action: "trim" };
-  if (confirmedKeys.length && confirmedKeys.includes(placeholderKey(value))) return { value: "", action: "placeholder" };
   return null;
 }
 
@@ -550,8 +542,8 @@ function isUnorderedDayMonthDate(raw, strategy) {
 }
 
 // A date cell as YYYY-MM-DD when toDate() reads it without a time.
-function standardizeDateCell(value, strategy = {}, confirmedKeys = []) {
-  const common = standardizeCommonCell(value, confirmedKeys);
+function standardizeDateCell(value, strategy = {}) {
+  const common = standardizeCommonCell(value);
   if (common) return common;
   if (typeof value !== "string") {
     const date = toDate(value, strategy);
@@ -612,8 +604,8 @@ function shiftDecimalText(numberText, places) {
 
 // A number cell as a plain number, by text only. currencyMode "mixed": the field holds two or
 // more currency signs, so a cell with one is kept. A rewrite that reads as zero drops its "-".
-function standardizeNumberCell(value, strategy, confirmedKeys = [], currencyMode = "") {
-  const common = standardizeCommonCell(value, confirmedKeys);
+function standardizeNumberCell(value, strategy, currencyMode = "") {
+  const common = standardizeCommonCell(value);
   if (common) return common;
   if (typeof value !== "string") return unchangedCell(value);
   if (placeholderKey(value)) return { value, action: "keptPendingPlaceholder" };
@@ -643,8 +635,8 @@ function standardizeNumberCell(value, strategy, confirmedKeys = [], currencyMode
 }
 
 // A category or ID cell (and a year field's cell): edge whitespace goes.
-function standardizeTextCell(value, confirmedKeys = []) {
-  const common = standardizeCommonCell(value, confirmedKeys);
+function standardizeTextCell(value) {
+  const common = standardizeCommonCell(value);
   if (common) return common;
   if (typeof value !== "string" || !hasEdgeWhitespace(value)) return unchangedCell(value);
   return { value: value.trim(), action: "trim" };

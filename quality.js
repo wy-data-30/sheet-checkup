@@ -14,12 +14,7 @@ function countFieldConversionFailures(field, typeKey) {
   if (profile?.conversionFailuresByType) {
     return profile.conversionFailuresByType[typeKey] || 0;
   }
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
-  return countConversionFailuresForValues(
-    state.rows.map((row) => row[field]).filter((value) => !isMissingOrConfirmed(value, confirmedKeys)),
-    typeKey,
-    field
-  );
+  return countConversionFailuresForValues(state.rows.map((row) => row[field]), typeKey, field);
 }
 
 // v3.4.1: countFieldConversionFailures() on the rows in analysis, for what the menu of the types and its
@@ -38,10 +33,9 @@ function getFieldConversionFailureSamples(field, typeKey) {
     return [...(profile.conversionFailureSamplesByType[typeKey] || [])];
   }
   const convert = typeKey === "numeric" ? getFieldNumberParser(field) : toDate;
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
   const samples = [];
   state.rows.forEach((row) => {
-    if (!isMissingOrConfirmed(row[field], confirmedKeys) && convert(row[field]) === null) addConversionFailureSample(samples, row[field]);
+    if (!isMissing(row[field]) && convert(row[field]) === null) addConversionFailureSample(samples, row[field]);
   });
   return samples;
 }
@@ -119,8 +113,7 @@ const ID_DUPLICATE_VALUE_LIMIT = 10;
 const ID_DUPLICATE_ROW_NUMBER_LIMIT = 10;
 
 // Duplicate values of every ID field (typeKey "id"), in field order. Values compare
-// after normalizeValue() (trimmed, case kept); missing values and placeholder keys
-// confirmed in confirmations are skipped. Listed values run from most to least
+// after normalizeValue() (trimmed, case kept); missing values are skipped. Listed values run from most to least
 // frequent, ties by first appearance; the identical-row counts (buildExactRowKey
 // over all fields) cover listed values only. getRowNumber(row) gives a row's file
 // row or null.
@@ -130,12 +123,12 @@ const ID_DUPLICATE_ROW_NUMBER_LIMIT = 10;
 // v3.4.1: keep (a Map, optional) receives per ID field what the quality layer needs to count the
 // rows in analysis without grouping the column again: the duplicates (sorted, every row), the
 // non-missing and the distinct counts.
-function buildIdDuplicateSummary(rows, fields, profiles, getRowNumber, confirmations = {}, rowIndexes = null, keep = null) {
+function buildIdDuplicateSummary(rows, fields, profiles, getRowNumber, rowIndexes = null, keep = null) {
   const rowKeys = new Array(rows.length);
   const rowKeyAt = (index) => (rowKeys[index] ??= buildExactRowKey(rows[index], fields));
   const idFields = fields.filter((field) => profiles.some((profile) => profile.field === field && profile.typeKey === "id"));
   return idFields.map((field) => {
-    const { indexesByValue, nonMissingCount } = groupIdValueIndexes(rows, field, getConfirmedPlaceholderKeys(field, confirmations));
+    const { indexesByValue, nonMissingCount } = groupIdValueIndexes(rows, field);
     const duplicates = sortIdDuplicates(indexesByValue);
     if (keep) keep.set(field, { duplicates, nonMissingCount, distinctCount: indexesByValue.size });
     const uniqueRatio = nonMissingCount ? indexesByValue.size / nonMissingCount : 0;
@@ -165,14 +158,13 @@ function buildIdDuplicateSummary(rows, fields, profiles, getRowNumber, confirmat
   });
 }
 
-// Row indexes of each non-missing value of an ID field, compared after
-// analysisValue() (so confirmed placeholder keys are missing), values in order of
+// Row indexes of each non-missing value of an ID field, compared after normalizeValue(), values in order of
 // first appearance; nonMissingCount counts the values grouped.
-function groupIdValueIndexes(rows, field, confirmedKeys) {
+function groupIdValueIndexes(rows, field) {
   const indexesByValue = new Map();
   let nonMissingCount = 0;
   rows.forEach((row, index) => {
-    const value = analysisValue(row[field], confirmedKeys);
+    const value = normalizeValue(row[field]);
     if (value === "") return;
     nonMissingCount += 1;
     const indexes = indexesByValue.get(value);
@@ -197,33 +189,23 @@ function countListedIdDuplicateFields(idDuplicates) {
 // Fields with a writing that may mean blank; ignored fields do not count. Report snapshots list entries without
 // the flags.
 function countPendingPlaceholderFields(entries) {
-  return new Set(entries.filter((entry) => !entry.confirmed && !entry.fieldIgnored).map((entry) => entry.field)).size;
-}
-
-// Placeholder keys that count as blank for a field: none in the page (no writing is treated as blank).
-function getConfirmedPlaceholderKeys(field, confirmations = {}) {
-  return Object.prototype.hasOwnProperty.call(confirmations, field) ? confirmations[field] : [];
+  return new Set(entries.filter((entry) => !entry.fieldIgnored).map((entry) => entry.field)).size;
 }
 
 // Placeholder candidates of the original rows: one entry per field and
-// placeholderKey(), in field order, keys by first appearance. Ignored fields add no
-// new candidates but keep the keys confirmed before. confirmations maps a field to
-// its confirmed keys; getRowNumber(row) gives a row's file row or null.
-function buildPlaceholderSummary(rows, fields, profiles, confirmations, getRowNumber) {
+// placeholderKey(), in field order, keys by first appearance; none for an ignored or a removed column.
+// getRowNumber(row) gives a row's file row or null.
+function buildPlaceholderSummary(rows, fields, profiles, getRowNumber) {
   return fields.flatMap((field) => {
     const profile = profiles.find((item) => item.field === field);
-    // v4.0.0 (spec 3.3): a removed column lists no writing, confirmed or not.
-    if (!profile || isFieldDropped(field)) return [];
-    const fieldIgnored = profile.typeKey === "ignore";
-    const confirmedKeys = getConfirmedPlaceholderKeys(field, confirmations);
-    if (fieldIgnored && !confirmedKeys.length) return [];
+    if (!profile || profile.typeKey === "ignore" || isFieldDropped(field)) return [];
     const entries = new Map();
     rows.forEach((row) => {
       const key = placeholderKey(row[field]);
-      if (!key || (fieldIgnored && !confirmedKeys.includes(key))) return;
+      if (!key) return;
       let entry = entries.get(key);
       if (!entry) {
-        entry = { field, key, tier: placeholderTier(key), count: 0, rawValues: [], rowNumbers: [], confirmed: confirmedKeys.includes(key), fieldIgnored };
+        entry = { field, key, tier: placeholderTier(key), count: 0, rawValues: [], rowNumbers: [], fieldIgnored: false };
         entries.set(key, entry);
       }
       entry.count += 1;
@@ -235,14 +217,14 @@ function buildPlaceholderSummary(rows, fields, profiles, confirmations, getRowNu
   });
 }
 
-// A field's profile figures if its cells written as nextKeys (currentKeys plus more) were blank.
+// A field's profile figures if its cells written as blankKeys (placeholder keys) were blank.
 // Placeholders never convert to numbers or dates, so the numeric and date counts
 // stay and only the non-missing and unique counts drop. Placeholders give no date
 // order evidence, and only a year-named field can allow bare years, whose share
 // depends on the non-missing count: such a field is re-profiled when its date
 // strategy changes.
 // v4.0.0 (D4): fixedDateOrder as buildColumnProfile() takes it.
-function estimateProfileWithBlanks(profile, rows, currentKeys, nextKeys, numberFormatHint = "", manualTypeKey = "", fixedDateOrder = "") {
+function estimateProfileWithBlanks(profile, rows, blankKeys, numberFormatHint = "", manualTypeKey = "", fixedDateOrder = "") {
   const field = profile.field;
   const yearField = isYearFieldName(field);
   const remainingValues = [];
@@ -250,8 +232,8 @@ function estimateProfileWithBlanks(profile, rows, currentKeys, nextKeys, numberF
   let removedCount = 0;
   rows.forEach((row) => {
     const value = row[field];
-    if (isMissingOrConfirmed(value, currentKeys)) return;
-    if (isMissingOrConfirmed(value, nextKeys)) {
+    if (isMissing(value)) return;
+    if (isMissingOrBlanked(value, blankKeys)) {
       removedCount += 1;
       removedValues.add(normalizeValue(value));
     } else if (yearField) {
@@ -268,7 +250,7 @@ function estimateProfileWithBlanks(profile, rows, currentKeys, nextKeys, numberF
       estimated: true
     };
   } else {
-    const full = buildColumnProfile(field, rows, numberFormatHint, nextKeys, fixedDateOrder);
+    const full = buildColumnProfile(field, rows, numberFormatHint, blankKeys, fixedDateOrder);
     counts = { nonMissingCount: full.nonMissingCount, uniqueCount: full.uniqueCount, numericCount: full.numericCount, dateCount: full.dateCount, estimated: false };
   }
   const inferredTypeKey = inferFieldTypeKey(field, counts);
@@ -432,7 +414,7 @@ function checkTotalRows(columns, rowCount, labelled, boundaries, targets) {
 
 // Suspected total rows of the original rows, in row order: { index, line, field, label,
 // matches: [{ scope, fields, firstLine, lastLine, rowCount, contiguous }] }. Numeric
-// fields read as their profiles do (number strategy, confirmed placeholders are empty).
+// fields read as their profiles do (number strategy).
 // Rows that fail go back among the details for one more check of the rows that failed:
 // a row that merely says "合计" in a note must not hide the real total below it. The
 // rows that passed stay. getRowNumber(row) gives a row's file row or null. labelRows comes
@@ -486,7 +468,7 @@ function checkSuspectedTotals(rows, fields, profiles, getRowNumber, labelRows = 
   const columns = profiles.filter((profile) => profile.typeKey === "numeric").map((profile) => {
     const parseNumber = getNumberParser(profile.numberStrategy);
     const field = profile.field;
-    return { field, numbers: rows.map((row) => (isMissingOrConfirmed(row[field], profile.confirmedKeys) ? null : parseNumber(row[field]))) };
+    return { field, numbers: rows.map((row) => (isMissing(row[field]) ? null : parseNumber(row[field]))) };
   });
   if (!columns.length) return { totals: [], labelRowCount: labelRows.length, labelIndexes: labelRows.map((item) => item.index) };
   let active = labelRows;
@@ -557,14 +539,14 @@ function buildFormulaErrorSummary(rows, fields, getErrors, getRowNumber) {
 // ---- Format consistency: date styles, constant columns, look-alike values ----
 
 // Scans of the imported rows that a rebuild can reuse, like state.totalLabelRows: a field's
-// writings depend only on its cells (placeholder spellings are left out, confirmed or not), and
+// writings depend only on its cells (placeholder spellings are left out), and
 // its date styles only on its cells, its date cells and its date strategy, which stays the same
 // for a field not read by year (placeholders give no order evidence, contract 17).
 // v3.4.0: the checkup's per-row results live here too, so it reads no row twice per import:
 // dateStyleRows (per field, every row with a date style and its style, filled by the same scan as
 // dateStyles), lookAlikeRows (per field, the rows isCountedWriting() counts), placeholderCells (per
 // field, every cell with a placeholder spelling and its key) and conversionRows (per profile, the
-// rows failing its applied type, kept with the typeKey and confirmedKeys they were made for) and
+// rows failing its applied type, kept with the typeKey they were made for) and
 // outlierRows (per profile, its rows beyond the quality statistics' bounds, kept with what they
 // were made for, so a rebuild scans only the columns whose profile or bounds changed).
 function createFormatScans() {
@@ -633,8 +615,7 @@ function buildDateStyleSummary(rows, profiles, getDateCells, getRowNumber, scans
 const CONSTANT_FIELD_MIN_VALUES = 5;
 
 // Constant columns from the profile figures, so no rows are read: not ignored, at least the
-// minimum of non-missing values, one distinct value. Confirmed placeholders are missing there
-// already; a value that is a placeholder spelling is left to the placeholder section.
+// minimum of non-missing values, one distinct value; a value that is a placeholder spelling is left to the placeholder section.
 function buildConstantFieldSummary(profiles) {
   return profiles.flatMap((profile) => {
     if (profile.typeKey === "ignore" || profile.uniqueCount !== 1 || profile.nonMissingCount < CONSTANT_FIELD_MIN_VALUES) return [];
@@ -804,8 +785,7 @@ const PROBLEM_ROW_NOTES = Lp({
   notImported: " (this row has no data to analyze and was not imported)"
 });
 
-// Missing values of a field, counted as its profile counts missingCount (with the
-// placeholder keys the profile was built with). Ignored fields keep theirs.
+// Missing values of a field, counted as its profile counts missingCount. Ignored fields keep theirs.
 // v3.4.1: every list below leaves out the rows not counted in the analysis, with the quality
 // layer's counts (the whole file's while no row is left out).
 function listMissingRows(field) {
@@ -814,9 +794,9 @@ function listMissingRows(field) {
   const notes = Lpick(PROBLEM_ROW_NOTES);
   const items = [];
   state.rows.forEach((row, index) => {
-    if (isQualityExcluded(index) || !isMissingOrConfirmed(row[field], profile.confirmedKeys)) return;
+    if (isQualityExcluded(index) || !isMissing(row[field])) return;
     const error = state.sourceFormulaErrors.get(row)?.[field];
-    items.push(problemRowItem(index, error ? notes.formulaError(error) : isMissing(row[field]) ? notes.missing : notes.confirmed));
+    items.push(problemRowItem(index, error ? notes.formulaError(error) : notes.missing));
   });
   return { items, count: profile.missingCount };
 }
@@ -831,7 +811,7 @@ function listConversionFailureRows(field) {
   const items = [];
   state.rows.forEach((row, index) => {
     const value = row[field];
-    if (!isQualityExcluded(index) && !isMissingOrConfirmed(value, profile.confirmedKeys) && fails(value)) items.push(problemRowItem(index, note));
+    if (!isQualityExcluded(index) && !isMissing(value) && fails(value)) items.push(problemRowItem(index, note));
   });
   return { items, count: profile.conversionFailureCount };
 }
@@ -848,7 +828,7 @@ function listOutlierRows(field) {
   const below = notes.below(formatFieldNumber(field, stat.lowerBound));
   const items = [];
   state.rows.forEach((row, index) => {
-    if (isQualityExcluded(index) || isMissingOrConfirmed(row[field], profile.confirmedKeys)) return;
+    if (isQualityExcluded(index) || isMissing(row[field])) return;
     const number = parseNumber(row[field]);
     if (number === null) return;
     if (number > stat.upperBound) items.push(problemRowItem(index, above));
@@ -900,7 +880,7 @@ function listIdDuplicateRows(field) {
   const profile = getFieldProfile(field);
   if (!summary || !profile || summary.mostlyRepeated || !summary.duplicateValueCount) return null;
   const layer = getQualityLayer();
-  const sorted = layer ? layer.idGroups.get(field) : sortIdDuplicates(groupIdValueIndexes(state.rows, field, profile.confirmedKeys).indexesByValue);
+  const sorted = layer ? layer.idGroups.get(field) : sortIdDuplicates(groupIdValueIndexes(state.rows, field).indexesByValue);
   const notes = Lpick(PROBLEM_ROW_NOTES);
   const items = [];
   sorted.forEach(([value, indexes], position) => {
@@ -1018,7 +998,7 @@ function listProblemFirstRows(category, limit) {
       if (!profile) return null;
       listed = [];
       for (let index = 0; index < state.rows.length && listed.length <= limit; index += 1) {
-        if (!isQualityExcluded(index) && isMissingOrConfirmed(state.rows[index][field], profile.confirmedKeys)) listed.push(index);
+        if (!isQualityExcluded(index) && isMissing(state.rows[index][field])) listed.push(index);
       }
       break;
     }
@@ -1079,8 +1059,7 @@ function listProblemCategories() {
     ...qualityOf("idDuplicates").filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0)
       .map((item) => ({ kind: "idDuplicate", field: item.field, count: item.duplicateValueCount, unit: "duplicateValue" })),
     ...qualityOf("lookAlikes").map((item) => ({ kind: "lookAlike", field: item.field, count: item.rowCount, unit: "row" })),
-    // A confirmed spelling only the left-out rows hold stays listed with 0 and has nothing to view.
-    ...qualityOf("placeholders").filter((entry) => entry.count > 0).map((entry) => ({ kind: "placeholder", field: entry.field, key: entry.key, count: entry.count, unit: "row" })),
+    ...qualityOf("placeholders").map((entry) => ({ kind: "placeholder", field: entry.field, key: entry.key, count: entry.count, unit: "row" })),
     ...(parseWarnings.length ? [{ kind: "parseWarnings", count: parseWarnings.length, unit: "warning" }] : [])
   ];
 }
@@ -1110,34 +1089,34 @@ const CHECKUP_KINDS = Object.freeze(["suspectedTotal", "duplicateRows", "formula
 const CHECKUP_AFFECTS_STATISTICS = new Set(["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder"]);
 
 // The rows of a field failing its applied type: listConversionFailureRows()'s check, made once per
-// profile, type and confirmed keys (a field type change keeps the profile object). { indexes, keys }:
+// profile and type (a field type change keeps the profile object). { indexes, keys }:
 // keys[i] is placeholderKey() of that row's value (null for most), read in the same pass, so the
 // summary and the cards never read these cells again.
 function checkupConversionRows(profile, scans) {
   const cached = scans.conversionRows.get(profile);
-  if (cached && cached.typeKey === profile.typeKey && cached.confirmedKeys === profile.confirmedKeys) return cached.result;
+  if (cached && cached.typeKey === profile.typeKey) return cached.result;
   const fails = getProfileConversionCheck(profile, profile.typeKey);
   const result = { indexes: [], keys: [] };
   if (fails) {
     const field = profile.field;
     state.rows.forEach((row, index) => {
       const value = row[field];
-      if (!isMissingOrConfirmed(value, profile.confirmedKeys) && fails(value)) {
+      if (!isMissing(value) && fails(value)) {
         result.indexes.push(index);
         result.keys.push(placeholderKey(value));
       }
     });
   }
-  scans.conversionRows.set(profile, { typeKey: profile.typeKey, confirmedKeys: profile.confirmedKeys, result });
+  scans.conversionRows.set(profile, { typeKey: profile.typeKey, result });
   return result;
 }
 
 // The rows of a numeric field beyond its quality statistics' bounds (listOutlierRows()'s check):
-// { indexes, high, low }, made once per profile, type, confirmed keys, number strategy and bounds.
+// { indexes, high, low }, made once per profile, type, number strategy and bounds.
 // v3.4.1: two entries per profile, the whole file's bounds and the latest other ones (the rows in
 // analysis), so leaving rows out and bringing them back does not scan the column each time.
 function checkupOutlierRows(profile, stat, scans) {
-  const fits = (entry) => entry && entry.typeKey === profile.typeKey && entry.confirmedKeys === profile.confirmedKeys && entry.numberStrategy === profile.numberStrategy
+  const fits = (entry) => entry && entry.typeKey === profile.typeKey && entry.numberStrategy === profile.numberStrategy
     && Object.is(entry.lowerBound, stat.lowerBound) && Object.is(entry.upperBound, stat.upperBound);
   let slots = scans.outlierRows.get(profile);
   if (!slots) {
@@ -1147,7 +1126,7 @@ function checkupOutlierRows(profile, stat, scans) {
   if (fits(slots.whole)) return slots.whole.result;
   if (fits(slots.other)) return slots.other.result;
   const result = scanCheckupOutlierRows(profile, stat);
-  const entry = { typeKey: profile.typeKey, confirmedKeys: profile.confirmedKeys, numberStrategy: profile.numberStrategy, lowerBound: stat.lowerBound, upperBound: stat.upperBound, result };
+  const entry = { typeKey: profile.typeKey, numberStrategy: profile.numberStrategy, lowerBound: stat.lowerBound, upperBound: stat.upperBound, result };
   // The whole file's bounds are those of state.qualityNumericStats.
   const whole = (state.qualityNumericStats || []).find((item) => item.field === profile.field);
   if (whole && Object.is(whole.lowerBound, stat.lowerBound) && Object.is(whole.upperBound, stat.upperBound)) slots.whole = entry;
@@ -1163,7 +1142,7 @@ function scanCheckupOutlierRows(profile, stat) {
   let high = 0;
   let low = 0;
   state.rows.forEach((row, index) => {
-    if (isMissingOrConfirmed(row[field], profile.confirmedKeys)) return;
+    if (isMissing(row[field])) return;
     const number = parseNumber(row[field]);
     if (number === null) return;
     if (number > stat.upperBound) { high += 1; indexes.push(index); } else if (number < stat.lowerBound) { low += 1; indexes.push(index); }
@@ -1237,7 +1216,7 @@ function buildCheckupSummary({ isKept = () => false, isGroupKept = () => false }
   // style and the main writing of each column may change with the rows left out.
   const pendingCommon = new Map();
   qualityOf("placeholders").forEach((entry) => {
-    if (entry.confirmed || entry.fieldIgnored || entry.tier !== "common") return;
+    if (entry.fieldIgnored || entry.tier !== "common") return;
     if (!pendingCommon.has(entry.field)) pendingCommon.set(entry.field, new Set());
     pendingCommon.get(entry.field).add(entry.key);
   });
@@ -1386,11 +1365,10 @@ function splitExcludedRows(excluded, cache) {
 
 // A profile's figures on the counted rows: the whole-file profile minus the left-out cells, each
 // read as buildColumnProfile() reads it. Distinct values and samples change only through an
-// unshadowed cell; then only the part it touches is made again. Type, strategies, confirmed keys and
+// unshadowed cell; then only the part it touches is made again. Type, strategies and
 // the samples of the type not applied stay the whole file's.
 function buildQualityProfile(profile, split, excluded, total) {
   const field = profile.field;
-  const keys = profile.confirmedKeys;
   const parseNumber = getNumberParser(profile.numberStrategy);
   const readingsOut = { unitCount: 0, unitSamples: [], magnitudeCount: 0, fullwidthCount: 0 };
   let nonMissingOut = 0;
@@ -1399,7 +1377,7 @@ function buildQualityProfile(profile, split, excluded, total) {
   let placeholderFailureOut = 0;
   split.all.forEach((index) => {
     const value = state.rows[index][field];
-    if (isMissingOrConfirmed(value, keys)) return;
+    if (isMissing(value)) return;
     nonMissingOut += 1;
     const number = parseNumber(value);
     if (number === null) {
@@ -1420,7 +1398,7 @@ function buildQualityProfile(profile, split, excluded, total) {
   let failureSamples = [...(profile.conversionFailureSamplesByType[profile.typeKey] || [])];
   let lookingSamples = [...profile.numericLooking.samples];
   let unitSamples = [...readings.unitSamples];
-  const loose = split.unshadowed.filter((index) => !isMissingOrConfirmed(state.rows[index][field], keys));
+  const loose = split.unshadowed.filter((index) => !isMissing(state.rows[index][field]));
   if (loose.length) {
     const looseKeys = new Map();
     loose.forEach((index) => looseKeys.set(normalizeValue(state.rows[index][field]), 0));
@@ -1440,7 +1418,7 @@ function buildQualityProfile(profile, split, excluded, total) {
       const sampleKeys = new Set();
       for (let index = 0; index < state.rows.length && sampleValues.length < 3; index += 1) {
         const value = state.rows[index][field];
-        if (excluded.has(index) || isMissingOrConfirmed(value, keys)) continue;
+        if (excluded.has(index) || isMissing(value)) continue;
         const key = normalizeValue(value);
         if (sampleKeys.has(key)) continue;
         sampleKeys.add(key);
@@ -1458,7 +1436,7 @@ function buildQualityProfile(profile, split, excluded, total) {
       lookingSamples = [];
       for (let index = 0; index < state.rows.length && lookingSamples.length < 3; index += 1) {
         const value = state.rows[index][field];
-        if (excluded.has(index) || isMissingOrConfirmed(value, keys) || parseNumber(value) !== null || placeholderKey(value)) continue;
+        if (excluded.has(index) || isMissing(value) || parseNumber(value) !== null || placeholderKey(value)) continue;
         addConversionFailureSample(lookingSamples, value);
       }
     }
@@ -1466,7 +1444,7 @@ function buildQualityProfile(profile, split, excluded, total) {
       const fresh = { unitCount: 0, unitSamples: [], magnitudeCount: 0, fullwidthCount: 0 };
       state.rows.forEach((row, index) => {
         const value = row[field];
-        if (excluded.has(index) || fresh.unitSamples.length >= 3 || isMissingOrConfirmed(value, keys)) return;
+        if (excluded.has(index) || fresh.unitSamples.length >= 3 || isMissing(value)) return;
         if (parseNumber(value) !== null && parseNumber !== toPlainNumber && toPlainNumber(value) === null) addNumberReading(fresh, value, profile.numberStrategy);
       });
       unitSamples = fresh.unitSamples;
@@ -1501,7 +1479,6 @@ function buildQualityProfile(profile, split, excluded, total) {
 function buildQualityIdDuplicates(split, excluded, cache, rowIndexes, groupsByField) {
   return state.idDuplicates.map((whole) => {
     const field = whole.field;
-    const profile = getFieldProfile(field);
     const kept = state.idDuplicateKeep.get(field);
     let nonMissingCount = kept.nonMissingCount;
     let distinctCount = kept.distinctCount;
@@ -1512,7 +1489,7 @@ function buildQualityIdDuplicates(split, excluded, cache, rowIndexes, groupsByFi
     }
     const touched = new Set();
     split.all.forEach((index) => {
-      const value = analysisValue(state.rows[index][field], profile.confirmedKeys);
+      const value = normalizeValue(state.rows[index][field]);
       if (value === "") return;
       nonMissingCount -= 1;
       if (repeated.has(value)) touched.add(value);
@@ -1555,8 +1532,8 @@ function buildQualityIdDuplicates(split, excluded, cache, rowIndexes, groupsByFi
 }
 
 // state.placeholders on the counted rows, in the whole file's order: an entry no left-out cell holds
-// stays as it is; the others count again from the field's placeholder cells. A confirmed key that
-// only left-out rows hold stays with count 0 (it can still be undone); a pending one goes.
+// stays as it is; the others count again from the field's placeholder cells. An entry only
+// left-out rows hold goes.
 function buildQualityPlaceholders(split, excluded) {
   const outByEntry = new Map();
   const keysByField = new Map();
@@ -1572,7 +1549,7 @@ function buildQualityPlaceholders(split, excluded) {
     const out = outByEntry.get(`${entry.field}\u0000${entry.key}`) || 0;
     if (!out) return [entry];
     const count = entry.count - out;
-    if (!count) return entry.confirmed ? [{ ...entry, count: 0, rawValues: [], rowNumbers: [] }] : [];
+    if (!count) return [];
     const cells = checkupPlaceholderCells(entry.field, state.formatScans);
     const rawValues = [];
     const rowNumbers = [];

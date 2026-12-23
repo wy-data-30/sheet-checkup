@@ -164,7 +164,8 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #dataJumpRemind) first in #dataMessages; nothing else.
   // That page was 33a3f52e…ae59; v4.3.0 ④ put #cleanedExportQuotes before #cleanedExportFile, and says “也可以点‘不用改’” in the note of the
   // writings that may mean blank; nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "83039976142d7a97e655991eadb1264c57d863bbdc20811430f5a05ace2c44e6");
+  // That page was 83039976…44e6; v4.3.0 ⑤ took out the id #problemRowsPager, which nothing used any more; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "d044af6b36871fc0de1f8eb07b8f99917193dd8118301de6a6902bd8e0282fff");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -536,9 +537,9 @@ test("v3.2.0 format.js: the 20 constants are frozen [中文, English] pairs, and
     }
   }
   // 11 single sentences, DATE_STYLE_NAMES 11 (v3.3.0: twoDigitYear), VISIBLE_TEXT_NAMES 13, LOOK_ALIKE_REASON_NAMES 4;
-  // v4.1.0 ⑥: four more single sentences, DATA_STANDARDIZE_PARTS 4 and DATA_STANDARDIZE_KEPT 9 (STANDARDIZE_ACTION_LABELS had the same 13).
+  // v4.1.0 ⑥: four more single sentences, DATA_STANDARDIZE_PARTS 4 (v4.3.0: 3, 清空 went) and DATA_STANDARDIZE_KEPT 9.
   // v4.2.0 ③: two sentences of the charts and 去数据质量处理 went; 去体检结果处理 and 全部 came, and the words of the cards.
-  assert.equal(pairs, 10 + scope.evaluate("Object.keys(STATISTICS_LABELS).length") + 11 + 13 + 4 + 4 + 4 + 9);
+  assert.equal(pairs, 10 + scope.evaluate("Object.keys(STATISTICS_LABELS).length") + 11 + 13 + 4 + 4 + 3 + 9);
   // The page notes, as index.html will have them in English (commit 9 checks I18N_EN against these).
   assert.equal(scope.evaluate("SUSPECTED_TOTAL_NOTE[1]"), "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.");
   assert.equal(scope.evaluate("LOOK_ALIKE_NOTE[1]").split(": ")[0], "Leading or trailing spaces");

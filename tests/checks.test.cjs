@@ -772,7 +772,7 @@ test("numeric-looking hints are cleared on reset and replaced on every import", 
 // [field, type, failures counted by the shared check, profile count] per field and type.
 const conversionCheckCounts = (scope) => JSON.parse(scope.evaluate(`JSON.stringify(state.profiles.flatMap((profile) => ["numeric", "date"].map((typeKey) => {
   const fails = getProfileConversionCheck(profile, typeKey);
-  const count = state.rows.filter((row) => !isMissingOrConfirmed(row[profile.field], profile.confirmedKeys) && fails(row[profile.field])).length;
+  const count = state.rows.filter((row) => !isMissing(row[profile.field]) && fails(row[profile.field])).length;
   return [profile.field, typeKey, count, profile.conversionFailuresByType[typeKey]];
 })))`));
 
@@ -791,35 +791,22 @@ test("guard: the shared conversion check counts every field's failures as its pr
   assert.equal(orders.evaluate("getProfileConversionCheck(state.profiles[0], \"category\")"), null);
 });
 
-test("guard: no writing counts as blank in a profile, whatever is changed", async () => {
-  const orders = await importStage3Fixture("订单表.csv");
-  const keys = () => JSON.parse(orders.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.confirmedKeys, getConfirmedPlaceholderKeys(profile.field)]))"));
-  const none = () => assert.ok(keys().every(([, kept, current]) => kept.length === 0 && current.length === 0));
-  none();
-  orders.evaluate("__clearCommonWritings()");
-  none();
-  orders.evaluate('undoTableStep(); changeFieldType("备注", "ignore")');
-  none();
-});
-
 test("guard: ID grouping lists each value's rows in first-appearance order", () => {
   const { evaluate } = createScriptContext();
   const groups = JSON.parse(evaluate(`JSON.stringify((() => {
     const rows = ["B", " A", "", "B", "N/A", "A ", "C", "N/A", "B"].map((value) => ({ 编号: value }));
-    const plain = groupIdValueIndexes(rows, "编号", []);
-    const confirmed = groupIdValueIndexes(rows, "编号", ["N/A"]);
-    return { plain: [...plain.indexesByValue], plainCount: plain.nonMissingCount, confirmed: [...confirmed.indexesByValue], sorted: sortIdDuplicates(plain.indexesByValue) };
+    const plain = groupIdValueIndexes(rows, "编号");
+    return { plain: [...plain.indexesByValue], plainCount: plain.nonMissingCount, sorted: sortIdDuplicates(plain.indexesByValue) };
   })())`));
   assert.deepEqual(groups.plain, [["B", [0, 3, 8]], ["A", [1, 5]], ["N/A", [4, 7]], ["C", [6]]]);
   assert.equal(groups.plainCount, 8);
-  assert.deepEqual(groups.confirmed, [["B", [0, 3, 8]], ["A", [1, 5]], ["C", [6]]]);
   assert.deepEqual(groups.sorted, [["B", [0, 3, 8]], ["A", [1, 5]], ["N/A", [4, 7]]]);
 
   // The most frequent value is not the first one here, so the order tells the rule apart:
   // B (3 times) first, then A and C (2 times each) by first appearance.
   const ordered = JSON.parse(evaluate(`JSON.stringify((() => {
     const rows = ["A", "B", "A", "B", "C", "B", "C"].map((value) => ({ 编号: value }));
-    const { indexesByValue } = groupIdValueIndexes(rows, "编号", []);
+    const { indexesByValue } = groupIdValueIndexes(rows, "编号");
     const summary = buildIdDuplicateSummary(rows, ["编号"], [{ field: "编号", typeKey: "id" }], () => null);
     return { sorted: sortIdDuplicates(indexesByValue).map(([value]) => value), summary: summary[0].values.map((item) => item.value), mostlyRepeated: summary[0].mostlyRepeated };
   })())`));
@@ -909,7 +896,7 @@ test("v2.8.0 performance: a text file without labels never normalizes a plain ce
     let normalized = 0;
     String.prototype.normalize = function (...args) { normalized += 1; return original.apply(this, args); };
     const rows = Array.from({ length: 200 }, (_, index) => ({ 名: "门店" + index, 额: String(index) }));
-    const result = buildSuspectedTotalSummary(rows, ["名", "额"], [{ field: "额", typeKey: "numeric", get numberStrategy() { throw new Error("read the number strategy"); }, confirmedKeys: [] }], () => null);
+    const result = buildSuspectedTotalSummary(rows, ["名", "额"], [{ field: "额", typeKey: "numeric", get numberStrategy() { throw new Error("read the number strategy"); } }], () => null);
     String.prototype.normalize = original;
     return { normalized, result };
   })())`));
@@ -1116,12 +1103,14 @@ test("v2.9.0 fixture: 写法不一致.csv has the bytes, types and totals of kno
 // Regenerate tests/fixtures/v2.8.1-guard.json (see docs/TESTING.md) or remove this guard in the
 // version that changes these results on purpose, and say so in its PR.
 const V281_GUARD_KINDS = ["missing", "formulaError", "conversion", "outlier", "duplicateRows", "suspectedTotal", "idDuplicate", "placeholder", "parseWarnings"];
+// v4.3.0 ⑤: a profile has no confirmedKeys and a writing no confirmed any more (always [] and false here): both are put back where
+// they stood, so the digests are the same.
 const v281GuardDigest = (scope) => crypto.createHash("sha256").update(scope.evaluate(`JSON.stringify({
-  rows: state.rows, profiles: state.profiles, numericStats: state.numericStats, qualityNumericStats: state.qualityNumericStats, categoryStats: state.categoryStats,
-  duplicateRows: state.duplicateRows, totalMissing: state.totalMissing, idDuplicates: state.idDuplicates, placeholders: state.placeholders, numericLooking: state.numericLooking,
+  rows: state.rows, profiles: state.profiles.map((profile) => __putBack(profile, "conversionFailuresByType", "confirmedKeys", [])), numericStats: state.numericStats, qualityNumericStats: state.qualityNumericStats, categoryStats: state.categoryStats,
+  duplicateRows: state.duplicateRows, totalMissing: state.totalMissing, idDuplicates: state.idDuplicates, placeholders: state.placeholders.map((entry) => __putBack(entry, "fieldIgnored", "confirmed", false)), numericLooking: state.numericLooking,
   suspectedTotals: state.suspectedTotals, formulaErrors: state.formulaErrors, dedup: state.rows.length - state.duplicateRows,
   problems: listProblemCategories().filter((category) => ${JSON.stringify(V281_GUARD_KINDS)}.includes(category.kind)).map((category) => [category, listProblemRows(category).items])
-})`)).digest("hex").slice(0, 32);
+})`.replaceAll("__putBack", "((item, before, key, value) => Object.fromEntries(Object.entries(item).flatMap((entry) => (entry[0] === before ? [[key, value], entry] : [entry]))))"))).digest("hex").slice(0, 32);
 
 test("v2.9.0 guard: everything v2.8.1 computed stays the same on the stage3 fixtures and examples", async () => {
   // The fixture also has each file with every common writing treated as blank, which the page no longer does.
@@ -2066,8 +2055,6 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // v4.3.0 ②: the toast's second line and two buttons and the note of the kept totals, empty here (nothing kept).
   const KEPT_IDS = ["checkupToastNote", "checkupToastRead", "checkupToastRemind", "suspectedTotalKeptNote"];
   const ASIDE_IDS = ["qualityAside", "qualityAsideKept"];
-  // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
-  const FRAME_IDS = ["problemRowsTableWrap", "problemRowsPager"];
   // v3.5.0: the data module took the place of the preview. The page hashes are 93dfc2a's with the seven
   // preview elements left out (the same six states, every other element byte for byte the same).
   const DATA_IDS = ["dataSection", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage",
@@ -2128,7 +2115,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // v4.1.0 ①: the five elements with 在哪些行 or 去处理 count without them (each has some after the import),
       // its two asides for a changed table and the bar's 删除这一行 are left out (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...ASIDE_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
@@ -2147,7 +2134,6 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(TOOL_IDS.map((id) => hashes.skipped[id]), TOOL_IDS.map((id) => ["", "", "", id === "dataBatchSamples" ? "hidden" : "", null]), `${file} ${name}`);
       assert.deepEqual(KEPT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ...Array(3).fill(["", "", "", "hidden", null])], `${file} ${name}`);
       assert.deepEqual(ASIDE_IDS.map((id) => hashes.skipped[id][3]), ["", "hidden"], `${file} ${name}`);
-      assert.deepEqual(FRAME_IDS.map((id) => hashes.skipped[id][3]), ["", ""], `${file} ${name}`);
       assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
       assert.deepEqual(KEEP_BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);

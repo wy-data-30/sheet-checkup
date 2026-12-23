@@ -2677,11 +2677,11 @@ test("v4.1.0 ⑨ (spec 5): one writing in 一起改 is named for every kind of r
   assert.equal(step({ v: 1, kind: "dates", field: "日期", from: ["ymdSlash"], to: "ymdDash", pad: true, dropTime: false }), "一起改：日期写法混用，「日期」1 格");
   assert.equal(step({ v: 1, kind: "replace", fields: null, find: "9", with: "9.0", whole: true, matchCase: true }, "replace"), "查找替换：9 → 9.0，2 列 2 格");
   assert.equal(step({ v: 1, kind: "replace", fields: ["数"], find: "9", with: "", whole: true, matchCase: true }, "replace"), "查找替换：「数」9 → 空值，1 格");
-  assert.equal(step({ v: 1, kind: "standardize", fields: ["日期"], cleared: [] }, "standardize"), "统一写法：「日期」，1 格");
+  assert.equal(step({ v: 1, kind: "standardize", fields: ["日期"] }, "standardize"), "统一写法：「日期」，1 格");
   switchLanguage(page, "en");
   assert.equal(step({ v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "" }] }), "Fix all: “金额” N/A → blank, 2 cells");
   assert.equal(step({ v: 1, kind: "dates", field: "日期", from: ["ymdSlash"], to: "ymdDash", pad: true, dropTime: false }), "Fix all: Mixed date formats, “日期”, 1 cell");
-  assert.equal(step({ v: 1, kind: "standardize", fields: ["日期"], cleared: [] }, "standardize"), "Standardize: “日期”, 1 cell");
+  assert.equal(step({ v: 1, kind: "standardize", fields: ["日期"] }, "standardize"), "Standardize: “日期”, 1 cell");
   // A long text is cut in the line, whole in its title.
   const long = "长".repeat(61);
   page.evaluate(`applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "mapValues", field: "数", pairs: [["约300", ${JSON.stringify(long)}]] }))`);
@@ -2714,7 +2714,7 @@ test("v4.1.0 ⑨ (spec 5): the change list says where the last change of each ce
   const tool = (rule, source) => page.evaluate(`applyTableStep(buildRuleStepInput(${JSON.stringify(source)}, ${JSON.stringify(rule)}))`);
   tool({ v: 1, kind: "placeholder", field: "金额", keys: [{ key: "N/A", to: "" }] }, "batch");
   tool({ v: 1, kind: "replace", fields: ["门店"], find: "南城店", with: "南店", whole: true, matchCase: true }, "replace");
-  tool({ v: 1, kind: "standardize", fields: ["门店"], cleared: [] }, "standardize");
+  tool({ v: 1, kind: "standardize", fields: ["门店"] }, "standardize");
   tool({ v: 1, kind: "fillDown", field: "备注" }, "fill");
   page.evaluate('applyTableStep({ kind: "cells", source: "paste", cells: [{ index: 6, field: "门店", value: "贴" }, { index: 7, field: "门店", value: "贴" }] })');
   page.evaluate(v404Change([{ index: 7, field: "门店", value: "手" }, { index: 1, field: "金额", value: "20" }]));

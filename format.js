@@ -1029,8 +1029,7 @@ const DATA_STANDARDIZE_HEADS = Lp(["勾选", "列", "会改哪些格", "处数",
 const DATA_STANDARDIZE_PARTS = Object.freeze({
   date: Lp("日期", "dates"),
   number: Lp("数字", "numbers"),
-  trim: Lp("首尾空格", "leading or trailing spaces"),
-  placeholder: Lp("清空", "cleared")
+  trim: Lp("首尾空格", "leading or trailing spaces")
 });
 // Why a cell is kept as written (STANDARDIZE_KEPT_ACTIONS).
 const DATA_STANDARDIZE_KEPT = Object.freeze({

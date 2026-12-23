@@ -385,10 +385,10 @@ const lookAlikesOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.
 // v4.1.0 ⑥: the check of the old 写法统一的表 is the panel of 统一写法 and its step. What it finds for every column
 // (the old counts, field by field); the cells it lists (changed and kept); the table after the step, through
 // the panel's own button, then undone.
-const standardizeCheckOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(buildStandardizeCheck(state.fields, getConfirmedPlaceholderKeys))"));
+const standardizeCheckOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(buildStandardizeCheck(state.fields))"));
 
 function standardizedCounts(scope) {
-  return Object.fromEntries(standardizeCheckOf(scope).map((count) => [count.field, [count.kind, count.date, count.number, count.placeholder, count.trim, count.kept]]));
+  return Object.fromEntries(standardizeCheckOf(scope).map((count) => [count.field, [count.kind, count.date, count.number, count.trim, count.kept]]));
 }
 
 const standardizedCellCount = (scope) => standardizeCheckOf(scope).reduce((sum, count) => sum + count.cells.length + count.kept, 0);

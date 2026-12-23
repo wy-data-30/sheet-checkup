@@ -26,8 +26,8 @@ test("v2.10.0 guard: the one-cell rules never need the safety net on the fixture
           state.rows.forEach((row) => {
             const value = row[profile.field];
             const cell = profile.typeKey === "numeric"
-              ? standardizeNumberCell(value, profile.numberStrategy, profile.confirmedKeys, "")
-              : standardizeDateCell(value, profile.dateStrategy, profile.confirmedKeys);
+              ? standardizeNumberCell(value, profile.numberStrategy, "")
+              : standardizeDateCell(value, profile.dateStrategy);
             checked += 1;
             if (cell.action === "keptUnsafe") bad.push([profile.field, value]);
             if (cell.action === "number") {
@@ -84,15 +84,15 @@ test("v2.10.0 the constructed table: types, counts per field and kinds, a year f
   ]);
   assert.equal(scope.evaluate("state.dataBatch"), null);
   assert.deepEqual(standardizedCounts(scope), {
-    编号: ["text", 0, 0, 0, 0, 0],
-    日期: ["date", 8, 0, 0, 0, 2],
-    金额: ["number", 0, 5, 0, 1, 1],
-    区域: ["text", 0, 0, 0, 2, 0],
-    年份: ["year", 0, 0, 0, 1, 0],
-    备注: ["text", 0, 0, 0, 1, 0]
+    编号: ["text", 0, 0, 0, 0],
+    日期: ["date", 8, 0, 0, 2],
+    金额: ["number", 0, 5, 1, 1],
+    区域: ["text", 0, 0, 2, 0],
+    年份: ["year", 0, 0, 1, 0],
+    备注: ["text", 0, 0, 1, 0]
   });
   const check = standardizeCheckOf(scope);
-  assert.deepEqual(["date", "number", "placeholder", "trim", "kept"].map((key) => check.reduce((sum, count) => sum + count[key], 0)), [8, 5, 0, 5, 3]);
+  assert.deepEqual(["date", "number", "trim", "kept"].map((key) => check.reduce((sum, count) => sum + count[key], 0)), [8, 5, 5, 3]);
   assert.deepEqual(check.map((count) => count.cells.length), [0, 8, 6, 2, 1, 1]);
   // A year field: the year texts are not rewritten as dates, only trimmed.
   const rows = standardizedCellRows(scope);
@@ -223,7 +223,7 @@ test("v2.10.0 all fixtures and examples: rows and exports unchanged, counts = li
     assert.equal(scope.evaluate("JSON.stringify(state.rows)"), before, name);
     assert.equal(exports(), existing, name);
     const check = standardizeCheckOf(scope);
-    assert.ok(check.every((count) => count.date + count.number + count.placeholder + count.trim === count.cells.length && count.kept === Object.values(count.keptByAction).reduce((sum, n) => sum + n, 0)), name);
+    assert.ok(check.every((count) => count.date + count.number + count.trim === count.cells.length && count.kept === Object.values(count.keptByAction).reduce((sum, n) => sum + n, 0)), name);
     assert.equal(check.some((count) => count.orderHint), false, name);
     totals[name] = standardizedCellCount(scope);
     const types = (target) => target.evaluate("JSON.stringify(state.profiles.map((p) => [p.field, p.typeKey]))");
@@ -237,7 +237,7 @@ test("v2.10.0 all fixtures and examples: rows and exports unchanged, counts = li
     assert.equal(types(again), own, name);
     // v4.1.0 ⑥: every line of the file ends in CRLF, and after the step there is nothing more to change.
     assert.ok(!/[^\r]\n/.test(text), `${name} CRLF`);
-    assert.equal(afterStandardize(scope, "buildStandardizeCheck(state.fields, getConfirmedPlaceholderKeys).reduce((sum, count) => sum + count.cells.length, 0)"), 0, `${name} twice`);
+    assert.equal(afterStandardize(scope, "buildStandardizeCheck(state.fields).reduce((sum, count) => sum + count.cells.length, 0)"), 0, `${name} twice`);
   }
   assert.deepEqual(totals, {
     "en-formula-errors.xlsx": 0, "en-issues.csv": 20, "en-subtotal.csv": 0, "公式错误.xlsx": 0, "写法不一致.csv": 13, "分区小计表.csv": 14, "成绩表-标题无逗号.csv": 3, "成绩表.csv": 3, "花名册.xlsx": 8, "订单表.csv": 36, "门店报表.xlsx": 0,
@@ -617,19 +617,22 @@ test("v4.1.0 ②b (spec 5, R19): 空格用上面一格填上 skips the deleted r
   assert.deepEqual(v41bRule(scope, { v: 1, kind: "fillDown", field: "x" }).cells, []);
 });
 
-test("v4.1.0 ②b (spec 2.5, R18): 统一写法 is buildStandardizeRule()'s one-cell rule over the rows not deleted, clearing the spellings the rule says were treated as blank", async () => {
+test("v4.1.0 ②b (spec 2.5, R18): 统一写法 is buildStandardizeRule()'s one-cell rule over the rows not deleted", async () => {
   const text = "日期,金额,门店\n2025/03/05,\"1,200\",东城 \n2025-03-06,300元,N/A\n2025/3/7 10:30,40,西城\n2025-03-08,50,N/A\n";
   const scope = await importCsvFile(text, "s.csv");
-  const fields = (rule) => v41bRule(scope, { v: 1, kind: "standardize", fields: null, cleared: [], ...rule }).cells.map((cell) => [cell.index, cell.field, cell.value]);
+  const fields = (rule) => v41bRule(scope, { v: 1, kind: "standardize", fields: null, ...rule }).cells.map((cell) => [cell.index, cell.field, cell.value]);
   const plain = fields({});
   assert.deepEqual(plain.filter((cell) => cell[1] === "门店"), [[0, "门店", "东城"]]);
   assert.ok(plain.some((cell) => cell[1] === "日期" && cell[2] === "2025-03-05"));
   assert.ok(!plain.some((cell) => cell[0] === 2 && cell[1] === "日期"), "a time is kept");
-  assert.deepEqual(fields({ fields: ["门店"], cleared: [["门店", ["N/A"]]] }), [[0, "门店", "东城"], [1, "门店", ""], [3, "门店", ""]]);
-  // The cells the old export's check (v2.10.0, taken out in ⑥) wrote into its file, one by one, worked out on bc42d49 (⑤).
-  const exported = [[0, "日期", "2025-03-05"], [0, "金额", "1200"], [0, "门店", "东城"], [1, "金额", "300"], [1, "门店", ""], [3, "门店", ""]];
-  const mine = fields({ cleared: [["门店", ["N/A"]]] }).sort((a, b) => a[0] - b[0] || ["日期", "金额", "门店"].indexOf(a[1]) - ["日期", "金额", "门店"].indexOf(b[1]));
+  assert.deepEqual(fields({ fields: ["门店"] }), [[0, "门店", "东城"]]);
+  // The cells the old export's check (v2.10.0, taken out in ⑥) wrote into its file, one by one, worked out on bc42d49 (⑤),
+  // without the two N/A it cleared for being treated as blank (v4.3.0: no writing is).
+  const exported = [[0, "日期", "2025-03-05"], [0, "金额", "1200"], [0, "门店", "东城"], [1, "金额", "300"]];
+  const mine = fields({}).sort((a, b) => a[0] - b[0] || ["日期", "金额", "门店"].indexOf(a[1]) - ["日期", "金额", "门店"].indexOf(b[1]));
   assert.deepEqual(mine, exported);
+  // A rule of before v4.3.0 (cleared: the writings then treated as blank) is no rule.
+  assert.deepEqual(v400Json(scope, '[{}, { cleared: [] }, { cleared: [["门店", ["N/A"]]] }].map((more) => isValidSingleRule({ v: 1, kind: "standardize", fields: null, ...more }))'), [true, false, false]);
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
   assert.ok(!fields({}).some((cell) => cell[0] === 0), "a deleted row is left");
 });
@@ -831,10 +834,10 @@ test("v4.1.0 ②b (spec 2.2, R12): a style whose cells all have a time keeps its
 test("v4.1.0 ②b: the cells of a rule step are in table order (row, then column), whatever the rule's own order; undo selects the first", async () => {
   const scope = await importCsvFile(v41bCsv([["日期", "门店"], ["2025/03/05", "东城 "], ["2025-03-06", " 西城"], ["2025/3/7", "南城"]]), "order.csv");
   const order = (rule) => v400Json(scope, `computeRuleStep(${JSON.stringify(rule)}).cells.map((cell) => [cell.index, cell.field])`);
-  assert.deepEqual(order({ v: 1, kind: "standardize", fields: null, cleared: [] }), [[0, "日期"], [0, "门店"], [1, "门店"], [2, "日期"]]);
+  assert.deepEqual(order({ v: 1, kind: "standardize", fields: null }), [[0, "日期"], [0, "门店"], [1, "门店"], [2, "日期"]]);
   assert.deepEqual(order({ v: 1, kind: "list", rules: [{ v: 1, kind: "replace", fields: ["门店"], find: "城", with: "x", whole: false, matchCase: true }, { v: 1, kind: "replace", fields: ["日期"], find: "2025", with: "y", whole: false, matchCase: true }] }),
     [[0, "日期"], [0, "门店"], [1, "日期"], [1, "门店"], [2, "日期"], [2, "门店"]]);
-  const step = v400Json(scope, 'applyTableStep(buildRuleStepInput("standardize", { v: 1, kind: "standardize", fields: null, cleared: [] }))');
+  const step = v400Json(scope, 'applyTableStep(buildRuleStepInput("standardize", { v: 1, kind: "standardize", fields: null }))');
   assert.deepEqual(step.cells.map((cell) => [cell.index, cell.field]), [[0, "日期"], [0, "门店"], [1, "门店"], [2, "日期"]]);
 });
 
@@ -1888,12 +1891,12 @@ test("v4.1.0 ⑥ (spec 2.5): 统一写法 makes one step of the columns ticked: 
   assert.deepEqual([v41dPanel(page).summary, v41dPreview(page).length], ["将改 2 格，算一步，可以撤销。", 2]);
   page.fire("dataBatchApply", "click");
   const step = v400Json(page, "state.editSteps[0]");
-  assert.deepEqual([step.source, step.rule], ["standardize", { v: 1, kind: "standardize", fields: ["金额", "店"], cleared: [] }]);
+  assert.deepEqual([step.source, step.rule], ["standardize", { v: 1, kind: "standardize", fields: ["金额", "店"] }]);
   assert.deepEqual(step.cells.map((cell) => [cell.index, cell.field, cell.after]), [[0, "金额", "1000"], [0, "店", "东"]]);
   v41gTool(page, "日期", "Standardize");
   assert.deepEqual(standardizeRowsShown(page).map((row) => row[1]), ["日期"]);
   page.fire("dataBatchApply", "click");
-  assert.deepEqual(v400Json(page, "state.editSteps[1].rule"), { v: 1, kind: "standardize", fields: ["日期"], cleared: [] });
+  assert.deepEqual(v400Json(page, "state.editSteps[1].rule"), { v: 1, kind: "standardize", fields: ["日期"] });
   assert.equal(htmlText(page, "dataEditNotice"), "统一写法改了 1 格 · 撤销");
 });
 

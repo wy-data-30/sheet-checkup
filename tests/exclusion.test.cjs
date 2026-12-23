@@ -580,7 +580,7 @@ test("v3.1.0 wording: the new sentences use no old interface word and no space b
 
 // The reference (the kit's g-layer.js gLayerFull() and gCanon(), claude.ai): the counted rows as a
 // table of their own, run through the existing whole-file builders, reading kept from the whole file
-// (types, number and date strategies, confirmed keys); indexes mapped back to state.rows. Evaluated
+// (types, number and date strategies); indexes mapped back to state.rows. Evaluated
 // into a test context only, never part of the application.
 const V341_REFERENCE = String.raw`
 function gIncluded(excluded) {
@@ -590,10 +590,9 @@ function gIncluded(excluded) {
 }
 function gQualityProfileFull(profile, rows) {
   const field = profile.field;
-  const keys = profile.confirmedKeys;
   const parseNumber = getNumberParser(profile.numberStrategy);
   const nonMissing = [];
-  rows.forEach((row) => { if (!isMissingOrConfirmed(row[field], keys)) nonMissing.push(row[field]); });
+  rows.forEach((row) => { if (!isMissing(row[field])) nonMissing.push(row[field]); });
   const unique = new Set(nonMissing.map((value) => normalizeValue(value)));
   const samples = { numeric: [], date: [] };
   const numericLookingSamples = [];
@@ -645,8 +644,8 @@ function gLayerFull(excluded) {
   const rows = map.map((index) => state.rows[index]);
   const profiles = state.profiles.map((profile) => gQualityProfileFull(profile, rows));
   const idRowIndexes = new Map();
-  const idDuplicates = buildIdDuplicateSummary(rows, state.fields, state.profiles, getSourceRowNumber, {}, idRowIndexes);
-  const counted = new Map(buildPlaceholderSummary(rows, state.fields, state.profiles, {}, getSourceRowNumber)
+  const idDuplicates = buildIdDuplicateSummary(rows, state.fields, state.profiles, getSourceRowNumber, idRowIndexes);
+  const counted = new Map(buildPlaceholderSummary(rows, state.fields, state.profiles, getSourceRowNumber)
     .map((entry) => [JSON.stringify([entry.field, entry.key]), entry]));
   const placeholders = state.placeholders.flatMap((entry) => {
     const kept = counted.get(JSON.stringify([entry.field, entry.key]));

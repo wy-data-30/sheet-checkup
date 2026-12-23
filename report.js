@@ -298,10 +298,9 @@ function buildCleanedColumnWriters(fields) {
     const typeKey = profile ? profile.typeKey : "ignore";
     if (typeKey === "numeric") {
       const parse = getNumberParser(profile.numberStrategy);
-      const keys = getConfirmedPlaceholderKeys(field);
       const percentColumn = state.numberFormatHints[field] === "percent";
       return (text) => {
-        if (isMissingOrConfirmed(text, keys)) return null;
+        if (isMissing(text)) return null;
         const value = parse(text);
         if (value === null || (mayHaveManyDigits(text) && countExcelSignificantDigits(text, profile.numberStrategy) > EXCEL_SIGNIFICANT_DIGITS)) return null;
         const format = excelNumberFormatOf(text, profile.numberStrategy, percentColumn);

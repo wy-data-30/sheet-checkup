@@ -93,9 +93,9 @@ const state = {
   // configuration rebuild it.
   idDuplicates: [],
   // v3.4.0: field -> every row of its duplicate values, ascending (buildIdDuplicateSummary()'s
-  // sixth argument), replaced with state.idDuplicates; the checkup's 编号重复 reads it.
+  // fifth argument), replaced with state.idDuplicates; the checkup's 编号重复 reads it.
   idDuplicateRowIndexes: new Map(),
-  // v3.4.1: what buildIdDuplicateSummary() keeps for the quality layer (its seventh argument); the
+  // v3.4.1: what buildIdDuplicateSummary() keeps for the quality layer (its sixth argument); the
   // quality layer of the rows in analysis (null while no row is left out) and its per-import cache.
   idDuplicateKeep: new Map(),
   qualityLayer: null,
@@ -399,8 +399,6 @@ const dom = {
   problemRowsCategory: document.getElementById("problemRowsCategory"),
   problemRowsSummary: document.getElementById("problemRowsSummary"),
   problemRowsTable: document.getElementById("problemRowsTable"),
-  problemRowsTableWrap: document.getElementById("problemRowsTableWrap"),
-  problemRowsPager: document.getElementById("problemRowsPager"),
   problemRowsFirstPage: document.getElementById("problemRowsFirstPage"),
   problemRowsPrevPage: document.getElementById("problemRowsPrevPage"),
   problemRowsNextPage: document.getElementById("problemRowsNextPage"),

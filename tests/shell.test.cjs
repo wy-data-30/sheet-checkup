@@ -156,13 +156,13 @@ test("v2.11.0 sample: the standardized check counts 11 cells, 10 once the common
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
   const changed = (counts) => Object.fromEntries(Object.entries(counts).filter(([, [, ...numbers]]) => numbers.some(Boolean)));
   assert.deepEqual(changed(standardizedCounts(scope)), {
-    下单日期: ["date", 5, 0, 0, 0, 0], 地区: ["text", 0, 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 0, 1]
+    下单日期: ["date", 5, 0, 0, 0], 地区: ["text", 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 1]
   });
   assert.equal(standardizedCellCount(scope), 11);
   assert.equal(standardizeCheckOf(scope).some((count) => count.orderHint), false);
   scope.evaluate("__clearCommonWritings()");
   assert.deepEqual(changed(standardizedCounts(scope)), {
-    下单日期: ["date", 5, 0, 0, 0, 0], 地区: ["text", 0, 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 0, 0]
+    下单日期: ["date", 5, 0, 0, 0], 地区: ["text", 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 0]
   });
   assert.equal(standardizedCellCount(scope), 10);
 });

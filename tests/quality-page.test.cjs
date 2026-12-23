@@ -2,7 +2,7 @@
 const {
   test, assert, path, createScriptContext, fs, indexHtmlSource, put, statisticsCard, statisticsText, readExampleCsv,
   commitRows, qualityPill, qualityRow, assertInOrder, importStage3Fixture, importWorkbookFile, importCsvFile,
-  idDuplicates, behaviorCsv, commitColumns, AMOUNT_WITH_NA,
+  idDuplicates, behaviorCsv, commitColumns,
   YEARS_WITH_DASHES, PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT,
   FLOOR_HINT_TEXT, ORDER_AMOUNT_CONVERSION_TEXT, importEveryQualityFile, problemRowCheck, PREVIEW_CITIES, repoFile,
   knownIssues, buildErrorWorkbook, totalsCsv, subtotalsCsv, setFieldType, lookAlikesOf, clickSampleButton,
@@ -1184,8 +1184,6 @@ test("v3.0.0 quality: 展开 / 收起 opens the note before it and says so", () 
 // ---- v3.1.0 commit 1: what treating a value as empty changed ----
 // The messages say the counts before and after, that no row went, and why the statistics
 // stay.
-
-const ID_WITH_NA = ["N/A", "N/A", "N/A", ...Array.from({ length: 11 }, (_, index) => `D${100 + index}`)];
 
 test("v3.1.0 a type changed says what it did", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());

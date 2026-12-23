@@ -5,13 +5,12 @@
 // modify them in place.
 function buildNumericStats(rows = getIncludedRows()) {
   return getProfilesByType("numeric").flatMap((profile) => {
-    const confirmedKeys = getConfirmedPlaceholderKeys(profile.field);
     const parseNumber = getNumberParser(profile.numberStrategy);
     const values = [];
     let invalidCount = 0;
     rows.forEach((row) => {
       const value = row[profile.field];
-      if (isMissingOrConfirmed(value, confirmedKeys)) return;
+      if (isMissing(value)) return;
       const number = parseNumber(value);
       if (number === null) invalidCount += 1;
       else values.push(number);
@@ -48,8 +47,7 @@ function buildNumericStats(rows = getIncludedRows()) {
 function buildCategoryStats(rows = getIncludedRows()) {
   return getProfilesByType("category").map((profile) => {
     const counts = countValues(profile.field, rows);
-    const confirmedKeys = getConfirmedPlaceholderKeys(profile.field);
-    const nonMissingCount = rows.filter((row) => !isMissingOrConfirmed(row[profile.field], confirmedKeys)).length;
+    const nonMissingCount = rows.filter((row) => !isMissing(row[profile.field])).length;
     const top = Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10)
@@ -80,7 +78,6 @@ function displayGroupName(name) {
 // three texts not read as numbers, and the total rows still counted (listCountedTotalRows()) that have a number here,
 // with the sum without them (added up again, never subtracted).
 function readNumberColumn(field) {
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
   const parseNumber = getFieldNumberParser(field);
   const rows = getIncludedRows();
   const totalItems = new Map(listCountedTotalRows().map((item) => [state.rows[item.index], item]));
@@ -90,7 +87,7 @@ function readNumberColumn(field) {
   const samples = [];
   let blankCount = 0;
   rows.forEach((row) => {
-    if (isMissingOrConfirmed(row[field], confirmedKeys)) {
+    if (isMissing(row[field])) {
       blankCount += 1;
       return;
     }
@@ -174,7 +171,6 @@ const DATE_BAR_DAYS = 31;
 const DATE_BAR_LIMIT = 36;
 
 function readDateColumn(field) {
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
   const rows = getIncludedRows();
   const strategy = getFieldProfile(field)?.dateStrategy || {};
   const counts = new Map();
@@ -184,7 +180,7 @@ function readDateColumn(field) {
   let first = Infinity;
   let last = -Infinity;
   rows.forEach((row) => {
-    if (isMissingOrConfirmed(row[field], confirmedKeys)) {
+    if (isMissing(row[field])) {
       blankCount += 1;
       return;
     }
@@ -231,7 +227,7 @@ function readDateColumn(field) {
 // v4.2.0 ③: an ID column of the rows in analysis, compared as the 编号重复 check does.
 function readIdColumn(field) {
   const rows = getIncludedRows();
-  const { indexesByValue, nonMissingCount } = groupIdValueIndexes(rows, field, getConfirmedPlaceholderKeys(field));
+  const { indexesByValue, nonMissingCount } = groupIdValueIndexes(rows, field);
   const repeats = sortIdDuplicates(indexesByValue);
   return {
     count: nonMissingCount,
@@ -243,10 +239,9 @@ function readIdColumn(field) {
 }
 
 function countValues(field, rows = getIncludedRows()) {
-  const confirmedKeys = getConfirmedPlaceholderKeys(field);
   const counts = new Map();
   rows.forEach((row) => {
-    if (isMissingOrConfirmed(row[field], confirmedKeys)) return;
+    if (isMissing(row[field])) return;
     const value = displayValue(row[field]);
     counts.set(value, (counts.get(value) || 0) + 1);
   });

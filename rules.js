@@ -16,7 +16,7 @@ const RULE_KIND_KEYS = Object.freeze({
   deleteRepeated: [],
   deleteTotals: [],
   replace: ["fields", "find", "with", "whole", "matchCase"],
-  standardize: ["fields", "cleared"],
+  standardize: ["fields"],
   fillDown: ["field"],
   list: ["rules"]
 });
@@ -85,8 +85,7 @@ function isValidSingleRule(rule) {
       return (rule.fields === null || (Array.isArray(rule.fields) && rule.fields.length > 0 && rule.fields.every(isLiveRuleField) && new Set(rule.fields).size === rule.fields.length))
         && isRuleText(rule.find) && rule.find !== "" && isRuleText(rule.with) && typeof rule.whole === "boolean" && typeof rule.matchCase === "boolean";
     case "standardize":
-      return (rule.fields === null || (Array.isArray(rule.fields) && rule.fields.length > 0 && rule.fields.every(isLiveRuleField) && new Set(rule.fields).size === rule.fields.length))
-        && Array.isArray(rule.cleared) && rule.cleared.every((item) => Array.isArray(item) && item.length === 2 && state.fields.includes(item[0]) && Array.isArray(item[1]) && item[1].every((key) => placeholderTier(key) !== ""));
+      return (rule.fields === null || (Array.isArray(rule.fields) && rule.fields.length > 0 && rule.fields.every(isLiveRuleField) && new Set(rule.fields).size === rule.fields.length));
     case "fillDown":
       return isLiveRuleField(rule.field);
     default:
@@ -262,9 +261,7 @@ function computeSingleRule(rule) {
       break;
     }
     case "standardize": {
-      // The spellings the rule says were treated as blank, not the settings now.
-      const cleared = new Map(rule.cleared);
-      buildStandardizeCheck(listRuleFields(rule.fields), (field) => cleared.get(field) || []).forEach((count) => count.cells.forEach((cell) => cells.push(cell)));
+      buildStandardizeCheck(listRuleFields(rule.fields)).forEach((count) => count.cells.forEach((cell) => cells.push(cell)));
       break;
     }
     case "fillDown": {
@@ -319,7 +316,7 @@ const STANDARDIZE_SAMPLE_LIMIT = 3;
 
 // "mixed" when the cells the field reads as numbers (percent and scientific ones too) carry
 // two or more currency signs, "single" for one, "" for none. Each distinct text is read once.
-function findCurrencyMode(rows, profile, confirmedKeys) {
+function findCurrencyMode(rows, profile) {
   const parse = getNumberParser(profile.numberStrategy);
   const fullwidth = Boolean(profile.numberStrategy && profile.numberStrategy.fullwidth);
   const currencies = new Set();
@@ -328,7 +325,7 @@ function findCurrencyMode(rows, profile, confirmedKeys) {
     const value = rows[index][profile.field];
     if (typeof value !== "string" || seen.has(value)) continue;
     seen.add(value);
-    if (!CURRENCY_SYMBOL_PATTERN.test(value) || isMissingOrConfirmed(value, confirmedKeys) || parse(value) === null) continue;
+    if (!CURRENCY_SYMBOL_PATTERN.test(value) || isMissing(value) || parse(value) === null) continue;
     const text = value.trim();
     currencies.add(currencyOfNumberText(fullwidth ? toHalfwidthNumberText(text) : text));
     if (currencies.size > 1) return "mixed";
@@ -338,39 +335,38 @@ function findCurrencyMode(rows, profile, confirmedKeys) {
 
 // The one-cell rule of a field, taken once outside the row loop: { kind, currencyMode, standardize }.
 // A field read by year is not rewritten as dates; its cells follow the text rule.
-function buildStandardizeRule(profile, rows, confirmedKeys) {
+function buildStandardizeRule(profile, rows) {
   const typeKey = profile ? profile.typeKey : "ignore";
   if (typeKey === "ignore") return { kind: "ignored", currencyMode: "", standardize: null };
   if (typeKey === "date") {
     if (profile.dateStrategy.granularity === "year") {
-      return { kind: "year", currencyMode: "", standardize: (value) => standardizeTextCell(value, confirmedKeys) };
+      return { kind: "year", currencyMode: "", standardize: standardizeTextCell };
     }
-    return { kind: "date", currencyMode: "", standardize: (value) => standardizeDateCell(value, profile.dateStrategy, confirmedKeys) };
+    return { kind: "date", currencyMode: "", standardize: (value) => standardizeDateCell(value, profile.dateStrategy) };
   }
   if (typeKey === "numeric") {
-    const currencyMode = findCurrencyMode(rows, profile, confirmedKeys);
-    return { kind: "number", currencyMode, standardize: (value) => standardizeNumberCell(value, profile.numberStrategy, confirmedKeys, currencyMode) };
+    const currencyMode = findCurrencyMode(rows, profile);
+    return { kind: "number", currencyMode, standardize: (value) => standardizeNumberCell(value, profile.numberStrategy, currencyMode) };
   }
-  return { kind: "text", currencyMode: "", standardize: (value) => standardizeTextCell(value, confirmedKeys) };
+  return { kind: "text", currencyMode: "", standardize: standardizeTextCell };
 }
 
-// What 统一写法 does to each of fields on the table as shown, its deleted rows aside (U2). keysOf(field): the
-// spellings treated as blank, cleared. One entry per field, in the order given: { field, kind, currencyMode,
-// unit, date, number, placeholder, trim (the cells changed, by what is done to them), kept (those left as
+// What 统一写法 does to each of fields on the table as shown, its deleted rows aside (U2). One entry per field, in the order given: { field, kind, currencyMode,
+// unit, date, number, trim (the cells changed, by what is done to them), kept (those left as
 // written), keptByAction, keptSamples, orderHint, cells: [{ index, field, value }] }. The panel's figures and
 // the step's cells are both read from here. orderHint: a date field read in dmy / mdy order whose texts after
 // it no longer give that order to buildDateStrategy(), and some of which a second import would then not read.
-function buildStandardizeCheck(fields, keysOf) {
+function buildStandardizeCheck(fields) {
   const rows = getCurrentTable().rows;
   const live = [];
   forEachRuleRow(rows, (index, row) => live.push(row));
   return fields.map((field) => {
     const profile = getFieldProfile(field);
-    const one = buildStandardizeRule(profile, live, keysOf(field));
+    const one = buildStandardizeRule(profile, live);
     const count = {
       field, kind: one.kind, currencyMode: one.currencyMode,
       unit: one.kind === "number" ? profile.numberStrategy.unit || "" : "",
-      date: 0, number: 0, placeholder: 0, trim: 0, kept: 0, keptByAction: {}, keptSamples: [], orderHint: false, cells: []
+      date: 0, number: 0, trim: 0, kept: 0, keptByAction: {}, keptSamples: [], orderHint: false, cells: []
     };
     if (!one.standardize) return count;
     const ordered = one.kind === "date" && ["dmy", "mdy"].includes(profile.dateStrategy.order) ? [] : null;
@@ -523,7 +519,7 @@ function buildBatchConversionRows(notes, isKept) {
     const byText = new Map();
     forEachRuleRow(rows, (index, row) => {
       const value = row[field];
-      if (isMissingOrConfirmed(value, profile.confirmedKeys) || !fails(value) || (isKept && isKept(index, field))) return;
+      if (isMissing(value) || !fails(value) || (isKept && isKept(index, field))) return;
       const text = ruleCellText(value);
       if (!byText.has(text)) byText.set(text, []);
       byText.get(text).push({ index, field });
@@ -590,7 +586,7 @@ function listBatchGroupCells(field, texts, to, isKept) {
 // v4.1.0 ⑥: 统一写法, a row per column with something to change, kept as written or worth a note (count 0: it
 // cannot be ticked). field: that column alone. notes: the columns read as ignored, left as they are.
 function buildBatchStandardizeRows(field, notes) {
-  const counts = buildStandardizeCheck(listRuleFields(field === null ? null : [field]), getConfirmedPlaceholderKeys);
+  const counts = buildStandardizeCheck(listRuleFields(field === null ? null : [field]));
   const ignored = counts.filter((count) => count.kind === "ignored").length;
   if (ignored) notes.push({ code: "ignored", count: ignored });
   return counts.filter((count) => count.kind !== "ignored" && (count.kind === "year" || count.orderHint || count.kept || count.cells.length))
@@ -753,11 +749,11 @@ function buildBatchRule(panel, choices = {}) {
   if (!ticked.length) return null;
   if (panel.kind === "fillDown") return { v: RULE_VERSION, kind: "fillDown", field: panel.field };
   if (panel.kind === "standardize") {
-    // One rule for the columns ticked, in the table's order, with what each has treated as blank now.
+    // One rule for the columns ticked, in the table's order.
     const names = new Set(ticked.filter((item) => item.row.count).map((item) => item.row.field));
     const fields = state.fields.filter((field) => names.has(field));
     if (!fields.length) return null;
-    return { v: RULE_VERSION, kind: "standardize", fields, cleared: fields.map((field) => [field, [...getConfirmedPlaceholderKeys(field)]]).filter(([, keys]) => keys.length) };
+    return { v: RULE_VERSION, kind: "standardize", fields };
   }
   const byField = new Map();
   ticked.forEach((item) => {

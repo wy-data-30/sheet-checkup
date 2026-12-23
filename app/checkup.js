@@ -503,7 +503,7 @@ function buildCheckupOtherData() {
       let cells = 0;
       const withBlanks = [];
       indexes.forEach((index) => {
-        const count = blankProfiles.filter((profile) => isMissingOrConfirmed(rows[index][profile.field], profile.confirmedKeys)).length;
+        const count = blankProfiles.filter((profile) => isMissing(rows[index][profile.field])).length;
         cells += count;
         if (count) withBlanks.push(index);
       });
@@ -520,7 +520,7 @@ function buildCheckupOtherData() {
     });
   }
   // “无 / -” (the second tier of placeholder spellings, columns not ignored).
-  const maybe = qualityOf("placeholders").filter((entry) => entry.count > 0 && entry.tier !== "common" && !entry.fieldIgnored);
+  const maybe = qualityOf("placeholders").filter((entry) => entry.tier !== "common" && !entry.fieldIgnored);
   if (maybe.length) {
     findings.push({
       kind: "maybe",

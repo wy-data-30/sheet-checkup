@@ -461,7 +461,7 @@ function renderDataColumnMenu() {
   if (field === undefined) return;
   const dropped = getCurrentTable().isDropped(field);
   // How many cells 统一写法 would change here; not said while changes wait (the panel checks them first).
-  const count = dropped || state.recheckPending ? null : buildStandardizeCheck([field], getConfirmedPlaceholderKeys)[0].cells.length;
+  const count = dropped || state.recheckPending ? null : buildStandardizeCheck([field])[0].cells.length;
   const [reads, name] = formatDataColumnType(getFieldProfile(field).typeKey);
   dom.dataColumnMenuType.innerHTML = dropped ? "" : `<span>${escapeHtml(reads)}<b>${escapeHtml(name)}</b></span><span aria-hidden="true">›</span>`;
   dom.dataColumnMenuReplace.textContent = dropped ? "" : Lpick(DATA_COLUMN_REPLACE);

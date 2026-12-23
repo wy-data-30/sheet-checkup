@@ -11,13 +11,14 @@ const FIELD_TYPE_LABELS = Object.freeze({
   get ignore() { return Lp("不检查", "Not checked"); }
 });
 
-// confirmedKeys: placeholder keys of this field that count as missing.
+// blankKeys: placeholder keys whose cells are read as blank, for what the column would be with them blank
+// (estimateProfileWithBlanks()); none for a column's own profile.
 // v4.0.0 (D4): fixedDateOrder, the order a date column had at import ("dmy", "mdy", "none", "conflict"),
 // is kept instead of the evidence of the rows now; "" (the import, a column that was no date column)
 // infers it as before.
-function buildColumnProfile(field, rows, numberFormatHint = "", confirmedKeys = [], fixedDateOrder = "") {
+function buildColumnProfile(field, rows, numberFormatHint = "", blankKeys = [], fixedDateOrder = "") {
   const values = rows.map((row) => row[field]);
-  const nonMissingValues = values.filter((value) => !isMissingOrConfirmed(value, confirmedKeys));
+  const nonMissingValues = values.filter((value) => !isMissingOrBlanked(value, blankKeys));
   const total = rows.length;
   const nonMissingCount = nonMissingValues.length;
   const uniqueValues = new Set(nonMissingValues.map((value) => normalizeValue(value)));
@@ -103,8 +104,6 @@ function buildColumnProfile(field, rows, numberFormatHint = "", confirmedKeys = 
     },
     numericFormat,
     sampleValues,
-    // The placeholder keys this profile counted as missing.
-    confirmedKeys: [...confirmedKeys],
     conversionFailuresByType,
     conversionFailureSamplesByType,
     conversionFailureCount: conversionFailuresByType[typeKey] || 0,
@@ -128,7 +127,7 @@ function inferFieldTypeKey(field, { nonMissingCount, uniqueCount, numericCount, 
 // The check behind conversionFailuresByType[typeKey] of a profile: (value) => true
 // when the value fails, read with the profile's number strategy (numeric) or date
 // strategy (date), as buildColumnProfile() reads them. It applies to the values the
-// profile counts as non-missing (see profile.confirmedKeys). null for other types.
+// profile counts as non-missing. null for other types.
 function getProfileConversionCheck(profile, typeKey) {
   if (typeKey === "numeric") {
     const parseNumber = getNumberParser(profile.numberStrategy);

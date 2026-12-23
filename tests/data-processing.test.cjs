@@ -1121,13 +1121,12 @@ test("placeholder summaries list each field and key with tier, raw texts and fir
     const profiles = fields.map((field) => buildColumnProfile(field, rows));
     profiles[1].typeKey = "ignore";
     const rowNumber = new Map(rows.map((row, index) => [row, index === 4 ? null : index + 2]));
-    return buildPlaceholderSummary(rows, fields, profiles, { 金额: ["—"], 备注: ["无"] }, (row) => rowNumber.get(row) ?? null);
+    return buildPlaceholderSummary(rows, fields, profiles, (row) => rowNumber.get(row) ?? null);
   })())`));
   assert.deepEqual(summary, [
-    { field: "金额", key: "N/A", tier: "common", count: 13, rawValues: ["N/A", "Ｎ／Ａ"], rowNumbers: [3, 4, 5, 8, 9, 10, 11, 12, 13, 14], confirmed: false, fieldIgnored: false },
-    { field: "金额", key: "—", tier: "common", count: 1, rawValues: ["—"], rowNumbers: [null], confirmed: true, fieldIgnored: false },
-    // An ignored field shows only the keys confirmed before it was ignored.
-    { field: "备注", key: "无", tier: "maybe", count: 1, rawValues: ["无"], rowNumbers: [3], confirmed: true, fieldIgnored: true }
+    { field: "金额", key: "N/A", tier: "common", count: 13, rawValues: ["N/A", "Ｎ／Ａ"], rowNumbers: [3, 4, 5, 8, 9, 10, 11, 12, 13, 14], fieldIgnored: false },
+    { field: "金额", key: "—", tier: "common", count: 1, rawValues: ["—"], rowNumbers: [null], fieldIgnored: false }
+    // 备注 is not checked: nothing of it is listed.
   ]);
 });
 
@@ -1269,45 +1268,44 @@ test("v2.10.0 standardizeDateCell: the boundary table", () => {
   const dmy = { ...STANDARDIZE_NONE, order: "dmy" };
   const mdy = { ...STANDARDIZE_NONE, order: "mdy" };
   const cases = [
-    ["2024-05-06", STANDARDIZE_NONE, [], "2024-05-06", ""],
-    ["2024-5-6", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024/05/06", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024.5.6", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024年5月6日", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024年5月6", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024 年 5 月 6 日", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024-05-06 10:30", STANDARDIZE_NONE, [], "2024-05-06 10:30", "keptTime"],
-    ["2024-05-06T10:30:00Z", STANDARDIZE_NONE, [], "2024-05-06T10:30:00Z", "keptTime"],
-    ["2024年5月6日 10:30", STANDARDIZE_NONE, [], "2024年5月6日 10:30", "keptTime"],
-    ["06/05/2024", dmy, [], "2024-05-06", "date"],
-    ["06/05/2024", mdy, [], "2024-06-05", "date"],
-    ["06/05/2024", STANDARDIZE_NONE, [], "06/05/2024", "keptDateOrder"],
-    ["06/05/2024", { ...STANDARDIZE_NONE, order: "conflict" }, [], "06/05/2024", "keptDateOrder"],
-    ["06/06/2024", STANDARDIZE_NONE, [], "2024-06-06", "date"],
-    ["13/05/2024", STANDARDIZE_NONE, [], "2024-05-13", "date"],
-    ["Mon, 6 May 2024", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["Tue, 6 May 2024", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["May 6, 2024 10:30 AM", STANDARDIZE_NONE, [], "May 6, 2024 10:30 AM", "keptTime"],
-    ["May 6, 2024 GMT", STANDARDIZE_NONE, [], "May 6, 2024 GMT", "keptTime"],
+    ["2024-05-06", STANDARDIZE_NONE, "2024-05-06", ""],
+    ["2024-5-6", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024/05/06", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024.5.6", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024年5月6日", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024年5月6", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024 年 5 月 6 日", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024-05-06 10:30", STANDARDIZE_NONE, "2024-05-06 10:30", "keptTime"],
+    ["2024-05-06T10:30:00Z", STANDARDIZE_NONE, "2024-05-06T10:30:00Z", "keptTime"],
+    ["2024年5月6日 10:30", STANDARDIZE_NONE, "2024年5月6日 10:30", "keptTime"],
+    ["06/05/2024", dmy, "2024-05-06", "date"],
+    ["06/05/2024", mdy, "2024-06-05", "date"],
+    ["06/05/2024", STANDARDIZE_NONE, "06/05/2024", "keptDateOrder"],
+    ["06/05/2024", { ...STANDARDIZE_NONE, order: "conflict" }, "06/05/2024", "keptDateOrder"],
+    ["06/06/2024", STANDARDIZE_NONE, "2024-06-06", "date"],
+    ["13/05/2024", STANDARDIZE_NONE, "2024-05-13", "date"],
+    ["Mon, 6 May 2024", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["Tue, 6 May 2024", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["May 6, 2024 10:30 AM", STANDARDIZE_NONE, "May 6, 2024 10:30 AM", "keptTime"],
+    ["May 6, 2024 GMT", STANDARDIZE_NONE, "May 6, 2024 GMT", "keptTime"],
     // D3: already YYYY-MM-DD, only the edge whitespace goes.
-    [" 2024-05-06 ", STANDARDIZE_NONE, [], "2024-05-06", "trim"],
-    ["\u30002024/5/6\u00A0", STANDARDIZE_NONE, [], "2024-05-06", "date"],
+    [" 2024-05-06 ", STANDARDIZE_NONE, "2024-05-06", "trim"],
+    ["\u30002024/5/6\u00A0", STANDARDIZE_NONE, "2024-05-06", "date"],
     // D4: every kept cell stays exactly as written, edge whitespace included.
-    [" 2024-05-06 10:30 ", STANDARDIZE_NONE, [], " 2024-05-06 10:30 ", "keptTime"],
-    [" 06/05/2024 ", STANDARDIZE_NONE, [], " 06/05/2024 ", "keptDateOrder"],
-    [" 2024-02-30 ", STANDARDIZE_NONE, [], " 2024-02-30 ", "keptDateUnreadable"],
-    ["31/02/2024", STANDARDIZE_NONE, [], "31/02/2024", "keptDateUnreadable"],
-    ["待定", STANDARDIZE_NONE, [], "待定", "keptDateUnreadable"],
-    ["N/A", STANDARDIZE_NONE, [], "N/A", "keptPendingPlaceholder"],
-    [" N/A ", STANDARDIZE_NONE, [], " N/A ", "keptPendingPlaceholder"],
-    [" N/A ", STANDARDIZE_NONE, ["N/A"], "", "placeholder"],
+    [" 2024-05-06 10:30 ", STANDARDIZE_NONE, " 2024-05-06 10:30 ", "keptTime"],
+    [" 06/05/2024 ", STANDARDIZE_NONE, " 06/05/2024 ", "keptDateOrder"],
+    [" 2024-02-30 ", STANDARDIZE_NONE, " 2024-02-30 ", "keptDateUnreadable"],
+    ["31/02/2024", STANDARDIZE_NONE, "31/02/2024", "keptDateUnreadable"],
+    ["待定", STANDARDIZE_NONE, "待定", "keptDateUnreadable"],
+    ["N/A", STANDARDIZE_NONE, "N/A", "keptPendingPlaceholder"],
+    [" N/A ", STANDARDIZE_NONE, " N/A ", "keptPendingPlaceholder"],
     // D2: a blank cell becomes empty.
-    ["   ", STANDARDIZE_NONE, [], "", "trim"],
-    ["", STANDARDIZE_NONE, [], "", ""]
+    ["   ", STANDARDIZE_NONE, "", "trim"],
+    ["", STANDARDIZE_NONE, "", ""]
   ];
-  const results = standardizeCases("standardizeDateCell(args[0], args[1], args[2])", cases);
+  const results = standardizeCases("standardizeDateCell(args[0], args[1])", cases);
   results.forEach((result, index) => {
-    const [value, , , exported, action] = cases[index];
+    const [value, , exported, action] = cases[index];
     assert.deepEqual(result, { value: exported, action }, JSON.stringify(value));
   });
 });
@@ -1342,40 +1340,39 @@ test("v2.10.0 standardizeNumberCell: the boundary table, as text and never throu
     // D2: a blank cell becomes empty.
     ["\u3000", plain, "", "trim"], ["", plain, "", ""]
   ];
-  const results = standardizeCases("(() => { const r = standardizeNumberCell(args[0], args[1], [], ''); const a = toPlainNumber(r.value); const b = toNumber(args[0], args[1]); return { ...r, same: Object.is(a, b) || (a === 0 && b === 0) }; })()", cases);
+  const results = standardizeCases("(() => { const r = standardizeNumberCell(args[0], args[1], ''); const a = toPlainNumber(r.value); const b = toNumber(args[0], args[1]); return { ...r, same: Object.is(a, b) || (a === 0 && b === 0) }; })()", cases);
   results.forEach((result, index) => {
     const [value, , exported, action] = cases[index];
     assert.equal(result.value, exported, JSON.stringify(value));
     assert.equal(result.action, action, JSON.stringify(value));
     if (action === "number" || action === "trim") assert.equal(result.same, true, JSON.stringify(value));
   });
-  const mixed = standardizeCases("standardizeNumberCell(args[0], {}, [], 'mixed')", [["$12"], ["￥12"], [" $12 "], ["12"], ["1,200"]]);
+  const mixed = standardizeCases("standardizeNumberCell(args[0], {}, 'mixed')", [["$12"], ["￥12"], [" $12 "], ["12"], ["1,200"]]);
   assert.deepEqual(mixed, [
     { value: "$12", action: "keptCurrencyMix" }, { value: "￥12", action: "keptCurrencyMix" }, { value: " $12 ", action: "keptCurrencyMix" },
     { value: "12", action: "" }, { value: "1200", action: "number" }
   ]);
-  assert.deepEqual(standardizeCases("standardizeNumberCell(args[0], {}, ['N/A'], '')", [["N/A"], [" N/A "]]), [{ value: "", action: "placeholder" }, { value: "", action: "placeholder" }]);
 });
 
 test("v2.10.0 standardizeNumberCell: the safety net keeps a rewrite that would read as another number", () => {
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, [], ""))'), JSON.stringify({ value: "2200", action: "number" }));
+  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, ""))'), JSON.stringify({ value: "2200", action: "number" }));
   // The parser now reads 2,200 as 2201: the plain text 2200 would not read back the same.
   evaluate('var __realToNumber = toNumber; toNumber = (value, strategy) => (value === "2,200" ? 2201 : __realToNumber(value, strategy))');
-  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, [], ""))'), JSON.stringify({ value: "2,200", action: "keptUnsafe" }));
-  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("1,500", {}, [], ""))'), JSON.stringify({ value: "1500", action: "number" }));
+  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, ""))'), JSON.stringify({ value: "2,200", action: "keptUnsafe" }));
+  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("1,500", {}, ""))'), JSON.stringify({ value: "1500", action: "number" }));
   assert.equal(evaluate("formatDataStandardizeKept({ kept: 1, keptByAction: { keptUnsafe: 1 } })"), "1 格（不能安全改写 1）");
 });
 
 test("v2.10.0 standardizeTextCell: edge whitespace goes, invisible characters and look-alikes stay", () => {
   const cases = [
-    [" 华东 ", [], "华东", "trim"], ["\u3000华东", [], "华东", "trim"], ["华东\u00A0", [], "华东", "trim"], ["\uFEFF华东", [], "华东", "trim"],
-    ["   ", [], "", "trim"], ["\u3000", [], "", "trim"], ["\u200B华东", [], "\u200B华东", ""], ["\u200B", [], "\u200B", ""],
-    ["ＨＤ", [], "ＨＤ", ""], ["N/A", [], "N/A", ""], [" N/A ", [], "N/A", "trim"], [" N/A ", ["N/A"], "", "placeholder"], ["", [], "", ""]
+    [" 华东 ", "华东", "trim"], ["\u3000华东", "华东", "trim"], ["华东\u00A0", "华东", "trim"], ["\uFEFF华东", "华东", "trim"],
+    ["   ", "", "trim"], ["\u3000", "", "trim"], ["\u200B华东", "\u200B华东", ""], ["\u200B", "\u200B", ""],
+    ["ＨＤ", "ＨＤ", ""], ["N/A", "N/A", ""], [" N/A ", "N/A", "trim"], ["", "", ""]
   ];
-  const results = standardizeCases("standardizeTextCell(args[0], args[1])", cases);
+  const results = standardizeCases("standardizeTextCell(args[0])", cases);
   results.forEach((result, index) => {
-    const [value, , exported, action] = cases[index];
+    const [value, exported, action] = cases[index];
     assert.deepEqual(result, { value: exported, action }, JSON.stringify(value));
   });
 });
@@ -1383,11 +1380,11 @@ test("v2.10.0 standardizeTextCell: edge whitespace goes, invisible characters an
 test("v2.10.0 the action texts", () => {
   // v4.1.0 ⑥: the words of the panel of 统一写法: what is done to the cells changed, why the others are kept.
   const { context, evaluate } = createScriptContext();
-  context.__actions = ["date", "number", "placeholder", "trim", "keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"];
+  context.__actions = ["date", "number", "trim", "keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"];
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(__actions.map((action) => Lpick(DATA_STANDARDIZE_PARTS[action] || DATA_STANDARDIZE_KEPT[action])))")), [
-    "日期", "数字", "清空", "首尾空格", "带时间", "百分号", "科学计数法", "货币符号不一致", "像是空值", "读不成日期", "日月顺序不确定", "读不成数字", "不能安全改写"
+    "日期", "数字", "首尾空格", "带时间", "百分号", "科学计数法", "货币符号不一致", "像是空值", "读不成日期", "日月顺序不确定", "读不成数字", "不能安全改写"
   ]);
-  assert.deepEqual(JSON.parse(evaluate("JSON.stringify([Object.keys(DATA_STANDARDIZE_PARTS), Object.keys(DATA_STANDARDIZE_KEPT)])")), [["date", "number", "trim", "placeholder"], context.__actions.slice(4)]);
+  assert.deepEqual(JSON.parse(evaluate("JSON.stringify([Object.keys(DATA_STANDARDIZE_PARTS), Object.keys(DATA_STANDARDIZE_KEPT)])")), [["date", "number", "trim"], context.__actions.slice(3)]);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(STANDARDIZE_KEPT_ACTIONS)")), context.__actions.filter((action) => action.startsWith("kept")));
 });
 
@@ -1401,7 +1398,7 @@ test("v2.10.0 guard: a rewritten date reads as the same day, an unread one stays
   const bad = JSON.parse(evaluate(`JSON.stringify(["none", "dmy", "mdy", "conflict"].flatMap((order) => __values.flatMap((value) => {
     const strategy = { order, allowYearOnly: false, granularity: "day" };
     const before = toDate(value, strategy);
-    const result = standardizeDateCell(value, strategy, []);
+    const result = standardizeDateCell(value, strategy);
     if (!before) return result.value === value ? [] : [["unread changed", value, order]];
     const clock = /\\d:\\d\\d|\\dT\\d|GMT$/.test(value.trim());
     if (clock !== (result.action === "keptTime")) return [["time", value, order, result.action]];
@@ -1422,7 +1419,7 @@ test("v2.10.0 guard: every rewritten number reads back as the field parser's num
   const { context, evaluate } = createScriptContext();
   context.__values = values;
   const bad = JSON.parse(evaluate(`JSON.stringify([{}, { unit: "元" }, { allowMagnitude: true }, { fullwidth: true }].flatMap((strategy) => __values.flatMap((value) => {
-    const result = standardizeNumberCell(value, strategy, [], "");
+    const result = standardizeNumberCell(value, strategy, "");
     if (result.action === "keptUnsafe") return [["safety net", value]];
     if (result.action === "number") {
       const after = toPlainNumber(result.value);
@@ -1684,7 +1681,7 @@ test("v3.3.0 units: two units in a column read none; a currency sign beside its 
 
 test("v3.3.0 units: the standardized table writes English units as plain numbers; only the number decides scientific notation", () => {
   const { evaluate } = createScriptContext();
-  const cell = (value, column = [value, value]) => JSON.parse(evaluate(`JSON.stringify((() => { const s = buildNumberStrategy(${JSON.stringify(column)}); const r = standardizeNumberCell(${JSON.stringify(value)}, s, [], ""); return [r.value, r.action]; })())`));
+  const cell = (value, column = [value, value]) => JSON.parse(evaluate(`JSON.stringify((() => { const s = buildNumberStrategy(${JSON.stringify(column)}); const r = standardizeNumberCell(${JSON.stringify(value)}, s, ""); return [r.value, r.action]; })())`));
   for (const [value, expected] of [["200 EUR", "200"], ["2 years", "2"], ["10 miles", "10"], ["5 pieces", "5"], ["6 feet", "6"], ["3 weeks", "3"], ["1 minute", "1"], ["USD 1,050.50", "1050.50"], ["US$200", "200"], ["5 lbs.", "5"], ["1.2万 USD", "12000"]]) {
     assert.deepEqual(cell(value), [expected, "number"], value);
   }
@@ -1734,7 +1731,7 @@ test("v3.3.0 accounting: the standardized table writes $- as 0 and $(1,200.00) a
   const values = [" $-   ", "$ -", "\u20ac-", "$(1,200.00)", "$( 5 )", "$(0)", "$(0.50)", "\u20ac(12.5)", "($1,200.00)", "$900"];
   context.__values = values;
   const cells = JSON.parse(evaluate(`JSON.stringify(__values.map((value) => {
-    const result = standardizeNumberCell(value, buildNumberStrategy(__values), [], "");
+    const result = standardizeNumberCell(value, buildNumberStrategy(__values), "");
     return [result.value, result.action, toPlainNumber(result.value) === toPlainNumber(value) || (toPlainNumber(result.value) === 0 && toPlainNumber(value) === 0)];
   }))`));
   assert.deepEqual(cells, [
@@ -1743,7 +1740,7 @@ test("v3.3.0 accounting: the standardized table writes $- as 0 and $(1,200.00) a
     ["-1200.00", "number", true], ["900", "number", true]
   ]);
   // A lone dash stays as written (a placeholder that is not confirmed).
-  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(standardizeNumberCell("-", buildNumberStrategy(["-", "5"]), [], ""))')), { value: "-", action: "keptPendingPlaceholder" });
+  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(standardizeNumberCell("-", buildNumberStrategy(["-", "5"]), ""))')), { value: "-", action: "keptPendingPlaceholder" });
 });
 
 // ---- v3.3.0 ⑦: 12-hour clock and ordinal days ----

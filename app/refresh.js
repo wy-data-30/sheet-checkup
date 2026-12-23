@@ -94,8 +94,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
   state.qualityLayer = null;
-  state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, {}, state.idDuplicateRowIndexes, state.idDuplicateKeep);
-  state.placeholders = buildPlaceholderSummary(rows, fields, state.profiles, {}, getSourceRowNumber);
+  state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep);
+  state.placeholders = buildPlaceholderSummary(rows, fields, state.profiles, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
   const totalCheck = checkSuspectedTotals(rows, fields, state.profiles, getSourceRowNumber, state.totalLabelRows);
   state.suspectedTotals = totalCheck.totals;
@@ -169,7 +169,7 @@ function getSourceRowNumber(row) {
 // A field's figures if its cells written as keys (placeholder keys) were blank: { typeKey, inferredTypeKey, … }.
 // The original rows are read, nothing changes.
 function readFieldWithBlanks(field, keys) {
-  return estimateProfileWithBlanks(getFieldProfile(field), state.rows, [], keys, state.numberFormatHints[field], state.manualFieldTypes[field], state.baseDateOrders[field] || "");
+  return estimateProfileWithBlanks(getFieldProfile(field), state.rows, keys, state.numberFormatHints[field], state.manualFieldTypes[field], state.baseDateOrders[field] || "");
 }
 
 // A field profiled again after its cells changed. A manual type stays; any other field takes the new automatic
@@ -328,8 +328,8 @@ function refreshAnalysis() {
 function rebuildQualityFromProfiles() {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
-  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, {}, state.idDuplicateRowIndexes, state.idDuplicateKeep);
-  state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, {}, getSourceRowNumber);
+  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep);
+  state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
   const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
   state.suspectedTotals = totalCheck.totals;
