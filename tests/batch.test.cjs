@@ -1223,14 +1223,14 @@ test("v4.1.0 ③ (spec 6.3, appendix D 1): one judgment of a step's size: more t
   assert.deepEqual([textOf(page, "dataBatchSummary"), v41dPanel(page).disabled], ["将改 2 格，算一步，可以撤销。", false]);
 });
 
-test("v4.1.0 ③ (spec 2.1, U2): cells in kept total rows are changed too, and the sentence says how many", async () => {
+test("v4.3.0 (口径二 6) 一起改 leaves the cells of a kept total row alone, in the panel, its sentence and the step", async () => {
   const text = ["订单,金额,备注", "A1,10,NULL", "A2,20,好", "A3,30,x", "A4,N/A,x", "A5,40,好", "A6,50,好", "合计,150,NULL"].join("\n") + "\n";
   const page = await v410Page({ text });
   assert.ok(page.evaluate('__keepTotals()'));
   checkupClick(page, { checkupAction: "batch", checkupKind: "placeholder" });
-  assert.equal(v41dPanel(page).summary, "将改 3 格（其中 1 格在不进统计的合计行里），算一步，可以撤销。");
+  assert.equal(v41dPanel(page).summary, "将改 2 格，算一步，可以撤销。");
   page.fire("dataBatchApply", "click");
-  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => [cell.index, cell.field])"), [[0, "备注"], [3, "金额"], [6, "备注"]]);
+  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => [cell.index, cell.field])"), [[0, "备注"], [3, "金额"]]);
 });
 
 test("v4.1.0 ③ (spec 2.2): texts not read that vary a lot: a sentence over the panel; the first 20 rows, then 另有 N 种，点开全部", async () => {
@@ -1544,7 +1544,7 @@ test("v4.1.0 ⑤ (spec 2.4): 一起改 of the duplicates: one row (每组留第�
   assert.deepEqual([isHidden(page, "dataBatch"), v41fGoing(page), v41fCard(page, "duplicateRows")], [true, [], []]);
   page.fire("dataEditNotice", "click", { target: { closest: (selector) => (selector === "button[data-edit-undo]" ? { dataset: { editUndo: "true" } } : null) } });
   assert.equal(page.evaluate("state.rows.every((row, index) => row === state.baseRows[index]) && state.deletedRows.size === 0"), true);
-  assert.equal(page.evaluate("formatDataBatchDeleteSummary(12, 2)"), "将删除 12 行（其中 2 行合计本来就不进统计），算一步，可以撤销。");
+  assert.equal(page.evaluate("formatDataBatchDeleteSummary(12)"), "将删除 12 行，算一步，可以撤销。");
 });
 
 test("v4.1.0 ⑤ (spec 2.4): 一起改 of the totals names the rows; English", async () => {
@@ -1564,16 +1564,16 @@ test("v4.1.0 ⑤ (spec 2.4): 一起改 of the totals names the rows; English", a
   assert.deepEqual([page.evaluate("formatDataBatchDeleteTotals(1, [44])"), page.evaluate("formatDataBatchDeleteTotals(1, [null])"), page.evaluate("formatDataBatchDeleteTotals(12, Array.from({ length: 12 }, (_, i) => i + 1))")], ["删除这 1 行（第 44 行）", "删除这 1 行", "删除这 12 行（第 1、2、3、4、5、6、7、8、9、10 行等）"]);
 });
 
-test("v4.1.0 ⑤: rows to delete that are left out of the analysis already are said in the panel's sentence", async () => {
+test("v4.3.0 (口径二 6) 一起改 of the duplicates deletes no kept total row, though two of them are alike", async () => {
   const page = await v410Page({ text: "店,额\n甲,10\n甲,10\n乙,20\n丙,30\n合计,70\n合计,70" });
   page.evaluate('__keepTotals()');
   const left = v400Json(page, "[...getExcludedIndexSet()].sort((a, b) => a - b)");
   v41eOpen(page, "duplicateRows");
   const going = v400Json(page, "[...state.dataBatch.deleting].sort((a, b) => a - b)");
-  assert.deepEqual([going, going.filter((index) => left.includes(index))], [[1, 5], [5]]);
-  assert.equal(v41dPanel(page).summary, "将删除 2 行（其中 1 行合计本来就不进统计），算一步，可以撤销。");
+  assert.deepEqual([going, going.filter((index) => left.includes(index))], [[1], []]);
+  assert.equal(v41dPanel(page).summary, "将删除 1 行，算一步，可以撤销。");
   page.evaluate('setInterfaceLanguage("en")');
-  assert.equal(v41dPanel(page).summary, "Will delete 2 rows (1 of them already not in stats) in one step. You can undo it.");
+  assert.equal(v41dPanel(page).summary, "Will delete 1 row in one step. You can undo it.");
 });
 
 test("v4.1.0 ⑤: the table opens at the page of the first row to delete", async () => {

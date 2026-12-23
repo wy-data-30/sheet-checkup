@@ -2624,7 +2624,7 @@ test("v4.1.0 ①: printing leaves out the buttons of the data area, the cards an
   const hidden = print.match(/\n  (\.data-go-to,\n[^{]*)\{\n    display: none !important;/);
   assert.ok(hidden, "one rule for the buttons of v4.1.0 ①");
   const selectors = hidden[1].split(",").map((part) => part.trim()).filter(Boolean);
-  assert.deepEqual(selectors, [".data-go-to", ".data-recheck", ".data-jump", ".data-batch", ".data-row-menu", ".row-pager-buttons", ".checkup-card-foot", ".checkup-action", ".checkup-finding-go", ".problem-view-button"]);
+  assert.deepEqual(selectors, [".data-go-to", ".data-recheck", ".data-jump-kept", ".data-jump", ".data-batch", ".data-row-menu", ".row-pager-buttons", ".checkup-card-foot", ".checkup-action", ".checkup-finding-go", ".problem-view-button"]);
   // ⑪c: but as the buttons the rule for every button leaves out.
   const named = print.replace(/:not\(\.[\w-]+\)/g, "");
   ["td.data-line", ".checkup-sample-line", ".problem-line-button", ".data-row-button"].forEach((selector) => assert.ok(!named.includes(selector), selector));

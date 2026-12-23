@@ -174,6 +174,8 @@ const I18N_EN = Object.freeze({
   "data.goTo": "Go",
   "data.jump": "One place at a time",
   "data.jumpCategory": "Kind of problem",
+  "data.jumpKeep": "Keep as is",
+  "data.jumpRemind": "Remind me again",
   "data.jumpPrev": "‹ Previous",
   "data.jumpNext": "Next ›",
   "data.jumpBack": "Back to Checkup",
@@ -608,6 +610,10 @@ function formatDataJumpColumnLive(title, position, count) {
   return L(`${title}，第 ${formatInteger(position)} / ${formatInteger(count)} 列`, `${title}, column ${formatInteger(position)} of ${formatInteger(count)}`);
 }
 
+// Every place of the kind chosen on a card's bar is kept.
+const DATA_JUMP_ALL_KEPT = Lp("这一类剩下的你都说过不用改。", "You chose to keep the rest of these as is.");
+// At a place kept before, on a bar that still lists it.
+const DATA_JUMP_KEPT_BEFORE = Lp("你说过不用改", "You chose to keep this as is");
 const DATA_JUMP_HANDLED = Lp("这一类都处理了。", "All of these are handled.");
 // The quality page's kinds without a card.
 const DATA_JUMP_KIND_NAMES = Object.freeze({
@@ -997,14 +1003,8 @@ function formatDataBatchDeleteTotals(count, lines) {
   );
 }
 
-function formatDataBatchDeleteSummary(count, excluded) {
+function formatDataBatchDeleteSummary(count) {
   if (!count) return L("没有要删除的行。", "No rows to delete.");
-  if (excluded) {
-    return L(
-      `将删除 ${formatInteger(count)} 行（其中 ${formatInteger(excluded)} 行合计本来就不进统计），算一步，可以撤销。`,
-      `Will delete ${enCount(count, "row", "rows")} (${formatInteger(excluded)} of them already not in stats) in one step. You can undo it.`
-    );
-  }
   return L(`将删除 ${formatInteger(count)} 行，算一步，可以撤销。`, `Will delete ${enCount(count, "row", "rows")} in one step. You can undo it.`);
 }
 
@@ -2084,6 +2084,22 @@ function formatKeptToast(kind, count, { keys = [], total = null } = {}) {
   const name = keys.length ? formatKeptSpellings(keys) : Lpick(CHECKUP_KIND_NAMES[kind]);
   // A name of Latin letters needs no space: a quote or a Chinese word comes before the number.
   return { title: L(`${name}${keys.length ? "" : " "}${formatKeptCount(kind, count)}不再提醒，表里还是原样`, `${name}: ${formatKeptCount(kind, count)} kept as ${count === 1 ? "it is" : "they are"}. No more reminders`), note: "" };
+}
+
+// Under the bar of the table, the place just kept: 第 16 行「销售代表」不再提醒，表里还是原样. lines: its file rows (a
+// group of repeated rows has several), null for a row without one.
+function formatDataJumpKept({ kind, field, label }, lines) {
+  if (kind === "suspectedTotal") {
+    const { title, note } = formatKeptToast(kind, 1, { total: { line: lines[0], label } });
+    return L(`${title}。${note}。`, `${title}. ${note}.`);
+  }
+  const known = lines.filter((line) => line !== null).map(formatInteger);
+  const more = known.length > DATA_BATCH_LINE_LIMIT;
+  const rows = known.length ? capitalizeFirst(formatCheckupLines(known.slice(0, DATA_BATCH_LINE_LIMIT), more)) : L("这一处", "This place");
+  return L(
+    `${rows}${field === null ? "" : `「${field}」`}不再提醒，表里还是原样。`,
+    `${rows}${field === null ? "" : `, “${field}”`} kept as ${known.length > 1 ? "they are" : "it is"}. No more reminders.`
+  );
 }
 
 // The gray words for a column that reads as text because of the spellings kept in it: 「win_odds」里 -- 太多，这一列现在按

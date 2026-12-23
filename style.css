@@ -2590,6 +2590,26 @@ button.sidebar-type::after {
   font-size: 13px;
 }
 
+/* The place just kept as it is, with 重新提醒. */
+.data-jump-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.data-jump-kept.hidden {
+  display: none;
+}
+
+.data-jump-kept p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .data-jump-message {
   margin: 0 0 12px;
   font-size: 13px;
@@ -5173,6 +5193,7 @@ select:focus-visible,
   .data-how-to,
   .data-go-to,
   .data-recheck,
+  .data-jump-kept,
   .data-jump,
   .data-batch,
   .data-row-menu,

@@ -1,5 +1,5 @@
 // 不用改（v4.3.0）：用户说过“不用改”的地方。只记是哪一处和它当时的内容，不改表、不改类型、不进撤销。
-// 留着的合计行在表里、导出里都有，统计和检查不算它。界面在 app/checkup.js。
+// 留着的合计行在表里、导出里都有，统计和检查不算它。界面在 app/checkup.js 和 app/data-jump.js。
 
 // The kinds whose place is a cell. The other kinds' place is a whole row.
 const KEPT_CELL_KINDS = new Set(["formulaError", "conversion", "placeholder", "dateStyle", "lookAlike"]);
@@ -36,6 +36,14 @@ function getKeptRecords(kind, field = null) {
   return state.keptPlaces.get(kind)?.get(field) || null;
 }
 
+// Whether one place is kept now (field null: a whole row), as the last checkup has it.
+function isPlaceKept(kind, index, field = null) {
+  if (kind === "suspectedTotal") return state.keptTotals.includes(index);
+  if (kind === "duplicateRows") return Boolean(state.keptFound?.groupRows.has(index));
+  const kept = getKeptRecords(kind, field)?.get(index);
+  return kept !== undefined && hasKeptContent(kept, readKeptContent(kind, index, field));
+}
+
 function addKeptRecord(kind, index, field, content) {
   if (!state.keptPlaces.has(kind)) state.keptPlaces.set(kind, new Map());
   const byField = state.keptPlaces.get(kind);
@@ -69,8 +77,7 @@ function createKeptReader() {
   state.keptTotals.forEach((index) => note("suspectedTotal", index));
   const isKept = (kind, index, field) => {
     if (!KEPT_CELL_KINDS.has(kind) && kind !== "parseWarnings") return false;
-    const kept = getKeptRecords(kind, field)?.get(index);
-    if (kept === undefined || !hasKeptContent(kept, readKeptContent(kind, index, field))) return false;
+    if (!isPlaceKept(kind, index, field)) return false;
     note(kind, index);
     if (kind === "placeholder") found.blankFields.add(field);
     return true;
@@ -129,6 +136,31 @@ function listPlacesToKeep(kind, places) {
   }
   const asked = places ? new Set(places.map(({ index, field = null }) => JSON.stringify([index, field]))) : null;
   return asked ? cells.filter(({ index, field }) => asked.has(JSON.stringify([index, field]))) : cells;
+}
+
+// The places on a kind's card now: field (null for whole rows) → the row indexes.
+function mapReportedPlaces(kind) {
+  const places = new Map();
+  (state.checkupSummary?.kinds.find((item) => item.kind === kind)?.cells || []).forEach(({ index, field }) => {
+    if (!places.has(field)) places.set(field, new Set());
+    places.get(field).add(index);
+  });
+  return places;
+}
+
+// What 一起改 on a card of this kind leaves alone: (index, field) → whether that cell, or with field null the whole
+// row, is kept. null while nothing is. No cell of a kept total row is changed, whatever the kind; a cell kept on
+// another card stays as well, unless the card of this kind reports it.
+function createKeptCheck(kind) {
+  if (!state.keptPlaces.size) return null;
+  const totals = new Set(state.keptTotals);
+  const reported = mapReportedPlaces(kind);
+  const kinds = [...KEPT_CELL_KINDS];
+  return (index, field) => {
+    if (totals.has(index)) return true;
+    if (field === null) return isPlaceKept("duplicateRows", index);
+    return !reported.get(field)?.has(index) && kinds.some((other) => isPlaceKept(other, index, field));
+  };
 }
 
 // Every row of the groups some rows are in.

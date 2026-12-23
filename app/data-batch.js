@@ -6,7 +6,7 @@
 // check and the import it was made on: another one closes it), opener ({ module, kind }: what opened it, for
 // the focus when it closes), input (the step the ticks make, buildRuleStepInput(), or null), preview (index →
 // field → the text after), deleting (v4.1.0 ⑤: the rows a panel of duplicates or totals deletes, a Set), count
-// (cells, or rows), excludedCount (those in kept total rows), size
+// (cells, or rows), excludedCount (the cells in kept total rows, which only the tools change), size
 // (judgeStepSize()), asking }. The panel's numbers, the preview and the step pressed are one computation
 // (computeDataBatch()); the rows and the rule come from rules.js, the page writes no judgment of its own.
 const BATCH_PANEL_ROW_LIMIT = 20;
@@ -47,7 +47,7 @@ function openDataBatch(kind, opener) {
   }
   finishDataCellEdit();
   setDataEditMessage("");
-  const panel = buildBatchPanel(kind, tool ? opener.field : null);
+  const panel = buildBatchPanel(kind, tool ? opener.field : null, tool ? null : createKeptCheck(kind));
   if (!panel || (!tool && !panel.rows.length)) {
     writeCheckupToast(() => Lpick(DATA_BATCH_NOTHING), "warning");
     return false;
@@ -127,7 +127,7 @@ function lookDataReplace(batch, form) {
 function computeDataBatch() {
   const batch = state.dataBatch;
   const rule = buildBatchRule(batch.panel, batch.choices);
-  batch.input = rule ? buildRuleStepInput(isDataTool(batch.kind) ? DATA_TOOL_SOURCES[batch.kind] : "batch", rule) : null;
+  batch.input = rule ? buildRuleStepInput(isDataTool(batch.kind) ? DATA_TOOL_SOURCES[batch.kind] : "batch", rule, batch.panel.isKept) : null;
   const cells = batch.input && batch.input.cells ? batch.input.cells : [];
   const excluded = getExcludedIndexSet();
   batch.preview = new Map();
@@ -142,9 +142,6 @@ function computeDataBatch() {
     if (excluded.has(index)) batch.excludedCount += 1;
   });
   batch.deleting = new Set(batch.input && batch.input.rows ? batch.input.rows : []);
-  batch.deleting.forEach((index) => {
-    if (excluded.has(index)) batch.excludedCount += 1;
-  });
   batch.count = cells.length || batch.deleting.size;
   batch.size = judgeStepSize(batch.count);
   batch.asking = false;
@@ -164,7 +161,9 @@ function describeDataBatchWriting(batch, row, shown) {
     case "invisible": return Lpick(DATA_BATCH_INVISIBLE);
     case "group": {
       const to = getBatchGroupTo(row, batch.choices);
-      return row.texts.filter((text) => text !== to).map(formatVisibleText).join(Lpick(LIST_SEPARATOR));
+      // A writing whose cells are all kept is not one this row changes.
+      const left = batch.panel.isKept && new Set(listBatchRowCells(batch.panel, row, batch.choices).map((cell) => shown[cell.index][row.field].trim()));
+      return row.texts.filter((text) => text !== to && (!left || left.has(text))).map(formatVisibleText).join(Lpick(LIST_SEPARATOR));
     }
     default: break;
   }
@@ -310,7 +309,7 @@ function renderDataBatch() {
 // The sentence under the panel.
 function describeDataBatchSummary(batch, deletes) {
   if (batch.looking) return Lpick(DATA_REPLACE_LOOKING);
-  if (deletes) return formatDataBatchDeleteSummary(batch.count, batch.excludedCount);
+  if (deletes) return formatDataBatchDeleteSummary(batch.count);
   if (batch.asking) return formatStepSizeAsk(batch.count);
   if (batch.size === "refuse") return formatStepSizeRefused(batch.count);
   if (batch.kind === "replace") {
@@ -413,9 +412,8 @@ function applyDataBatch({ confirmed = false } = {}) {
   const input = batch.input;
   const values = new Set((input.cells || []).map((cell) => cell.value));
   const to = values.size === 1 ? [...values][0] : null;
-  // v4.1.0 ④ (R12): the dates with a time it leaves, of the counted rows (as the card counts them).
-  const excluded = getExcludedIndexSet();
-  const timeLeft = batch.panel.rows.filter((row) => row.type === "time").reduce((sum, row) => sum + row.cells.filter((cell) => !excluded.has(cell.index) && !batch.preview.get(cell.index)?.has(cell.field)).length, 0);
+  // v4.1.0 ④ (R12): the dates with a time it leaves (as the card counts them: the panel has no kept one).
+  const timeLeft = batch.panel.rows.filter((row) => row.type === "time").reduce((sum, row) => sum + row.cells.filter((cell) => !batch.preview.get(cell.index)?.has(cell.field)).length, 0);
   state.dataBatch = null;
   const step = applyTableStep(input);
   if (!step) {

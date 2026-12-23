@@ -885,12 +885,13 @@ function handleDataCellEditorBlur() {
   if (state.dataCellEdit && dom.dataCellEditor.isConnected !== false) commitDataCellEdit("blur");
 }
 
-// R31: 上一处 / 下一处 pressed while the editor is open: the change is done and the bar stays at the
-// place it is at after it; the click that follows takes no further step (stepDataJump()).
-function handleDataJumpStepPointerDown() {
+// R31: 上一处 / 下一处 or 不用改 pressed while the editor is open: the change is done and the bar stays at the
+// place it is at after it; the click that follows takes no further step (stepDataJump()), and keeps nothing when
+// the cell did change (keepDataJumpPlace()).
+function handleDataJumpStepPointerDown(event) {
   if (!state.dataCellEdit) return;
-  commitDataCellEdit("blur");
-  state.dataJumpStepTaken = true;
+  const step = commitDataCellEdit("blur");
+  state.dataJumpStepTaken = event?.currentTarget !== dom.dataJumpKeep || Boolean(step);
 }
 
 // v4.0.0 ③ (spec 5.3): the line over the table says what the last change did: a column read another

@@ -420,11 +420,19 @@ function listRuleTotalRows() {
 // changes on the table as shown now. A list works each rule on the same table, in order; a cell a rule
 // before it changed is left to that one (the panels give each column and kind one rule). The cells are in
 // table order (row, then column), so a step's first cell (where undo and redo go) is its top-left one.
-function computeRuleStep(rule) {
+// isKept: (index, field) → whether the user kept that cell (field null: that row) as it is, null for a step that
+// changes those too; the rule is worked as ever, then what is kept is taken out.
+function computeRuleStep(rule, isKept = null) {
   const result = computeRuleStepCells(rule);
+  result.cells = leaveKept(result.cells, isKept);
+  if (isKept) result.rows = result.rows.filter((index) => !isKept(index, null));
   const position = new Map(state.fields.map((field, index) => [field, index]));
   result.cells.sort((a, b) => a.index - b.index || position.get(a.field) - position.get(b.field));
   return result;
+}
+
+function leaveKept(cells, isKept) {
+  return isKept ? cells.filter(({ index, field }) => !isKept(index, field)) : cells;
 }
 
 function computeRuleStepCells(rule) {
@@ -446,10 +454,10 @@ function computeRuleStepCells(rule) {
 }
 
 // The applyTableStep() input of a rule: the cells or rows computeRuleStep() gives, with the source and the
-// rule itself (a copy).
-function buildRuleStepInput(source, rule) {
+// rule itself (a copy). isKept: as in computeRuleStep(); the rule does not say what was left out.
+function buildRuleStepInput(source, rule, isKept = null) {
   const copy = JSON.parse(JSON.stringify(rule));
-  const result = computeRuleStep(copy);
+  const result = computeRuleStep(copy, isKept);
   const deletes = (copy.kind === "list" ? copy.rules : [copy]).some((item) => RULE_ROW_KINDS.has(item.kind));
   return deletes ? { kind: "deleteRows", source, rule: copy, rows: result.rows } : { kind: "cells", source, rule: copy, cells: result.cells };
 }
@@ -461,7 +469,7 @@ function listRuleStepCells(step) {
 }
 
 // Spec 6.2: the rule of a step, worked again on the table before it (call it before the step), gives
-// exactly its cells or rows. computed: computeRuleStep(step.rule) before the step.
+// exactly its cells or rows, without those kept then. computed: computeRuleStep(step.rule, isKept) before the step.
 function isRuleStepConsistent(step, computed) {
   const key = (cell) => `${cell.index}\u0000${cell.field}\u0000${cell.value}`;
   const want = computed.cells.map(key).sort();
@@ -475,26 +483,27 @@ function isRuleStepConsistent(step, computed) {
 // changes ticked, by the rule alone), to (the suggestion), checked (the default), note (a code or ""), …
 // per type }; notes are codes with their figures (contract 26: no sentence kept). explained: the cells the
 // panel says it leaves with the defaults (kept: { index, field, reason }). Call it on a checked table
-// (recheckBeforeAction() first, R16).
+// (recheckBeforeAction() first, R16). isKept: as in computeRuleStep(): what is kept is in no row, and a row with
+// nothing else is not there.
 
-function batchRuleCells(rule) {
-  return computeSingleRule({ v: RULE_VERSION, ...rule }).cells.map(({ index, field }) => ({ index, field }));
+function batchRuleCells(rule, isKept = null) {
+  return leaveKept(computeSingleRule({ v: RULE_VERSION, ...rule }).cells, isKept).map(({ index, field }) => ({ index, field }));
 }
 
-function buildBatchPlaceholderRows() {
+function buildBatchPlaceholderRows(isKept) {
   return state.placeholders.filter((entry) => !entry.fieldIgnored && !state.droppedFields.has(entry.field)).map((entry) => {
-    const cells = batchRuleCells({ kind: "placeholder", field: entry.field, keys: [{ key: entry.key, to: "" }] });
+    const cells = batchRuleCells({ kind: "placeholder", field: entry.field, keys: [{ key: entry.key, to: "" }] }, isKept);
     const note = entry.tier === "maybe" ? "maybe" : "";
     return { id: `placeholder|${entry.field}|${entry.key}`, type: "placeholder", field: entry.field, key: entry.key, tier: entry.tier, count: cells.length, cells, to: "", checked: note === "", note };
   }).filter((row) => row.count > 0);
 }
 
-function buildBatchFormulaErrorRows() {
+function buildBatchFormulaErrorRows(isKept) {
   const rows = getCurrentTable().rows;
   const found = new Map();
   listRuleFields(null).forEach((field) => forEachRuleRow(rows, (index, row) => {
     const error = ruleFormulaErrorOf(row, field);
-    if (!error) return;
+    if (!error || (isKept && isKept(index, field))) return;
     const id = `formulaError|${field}|${error}`;
     if (!found.has(id)) found.set(id, { id, type: "formulaError", field, error, count: 0, cells: [], to: "", checked: true, note: "" });
     const item = found.get(id);
@@ -506,7 +515,7 @@ function buildBatchFormulaErrorRows() {
 
 // 认不出的数字或日期: every text of a number or date column its reading fails, by count; never ticked.
 // A placeholder spelling suggests blank; a text with one number in a number column suggests that number.
-function buildBatchConversionRows(notes) {
+function buildBatchConversionRows(notes, isKept) {
   const rows = getCurrentTable().rows;
   return state.profiles.filter((profile) => (profile.typeKey === "numeric" || profile.typeKey === "date") && !state.droppedFields.has(profile.field)).flatMap((profile) => {
     const fails = getProfileConversionCheck(profile, profile.typeKey);
@@ -514,7 +523,7 @@ function buildBatchConversionRows(notes) {
     const byText = new Map();
     forEachRuleRow(rows, (index, row) => {
       const value = row[field];
-      if (isMissingOrConfirmed(value, profile.confirmedKeys) || !fails(value)) return;
+      if (isMissingOrConfirmed(value, profile.confirmedKeys) || !fails(value) || (isKept && isKept(index, field))) return;
       const text = ruleCellText(value);
       if (!byText.has(text)) byText.set(text, []);
       byText.get(text).push({ index, field });
@@ -537,13 +546,13 @@ const BATCH_SCATTERED_TEXTS = 20;
 // characters, one per group of the counted rows' writings (to its main writing; its options are the group's
 // own writings, the suggested one first; a tie suggests the tied one that appears first, R14, tied: those).
 // A trim row keeps every cell trimming changes (ends); listBatchRowCells() leaves the other ticked rows theirs.
-function buildBatchWritingRows() {
+function buildBatchWritingRows(isKept) {
   const rows = getCurrentTable().rows;
   return state.profiles.filter((profile) => isLookAlikeField(profile) && !state.droppedFields.has(profile.field)).flatMap((profile) => {
     const field = profile.field;
     const out = [];
-    const trim = batchRuleCells({ kind: "writings", field, trim: true, invisible: false, pairs: [] });
-    const invisible = batchRuleCells({ kind: "writings", field, trim: false, invisible: true, pairs: [] });
+    const trim = batchRuleCells({ kind: "writings", field, trim: true, invisible: false, pairs: [] }, isKept);
+    const invisible = batchRuleCells({ kind: "writings", field, trim: false, invisible: true, pairs: [] }, isKept);
     const invisibleKeys = new Set(invisible.map((cell) => cell.index));
     const trimOnly = trim.filter((cell) => !invisibleKeys.has(cell.index));
     const writings = getQualityWritings(field);
@@ -559,7 +568,7 @@ function buildBatchWritingRows() {
       const to = tied[0];
       const texts = group.variants.map((variant) => variant.text);
       const options = [...tied, ...texts.filter((text) => !tied.includes(text))];
-      const cells = listBatchGroupCells(field, texts, to);
+      const cells = listBatchGroupCells(field, texts, to, isKept);
       return { id: `writings|${field}|${texts.join("\u0000")}`, type: "group", field, texts, options, tied, count: cells.length, cells, to, checked: true, note: main === null ? "tie" : "" };
     }).filter((row) => row.count > 0);
     const groupKeys = new Set(groupRows.flatMap((row) => row.cells.map((cell) => cell.index)));
@@ -572,10 +581,10 @@ function buildBatchWritingRows() {
 
 // The cells a group of writings changes with to as its one writing (a cell of nothing but invisible
 // characters has a row of its own).
-function listBatchGroupCells(field, texts, to) {
+function listBatchGroupCells(field, texts, to, isKept) {
   const rows = getCurrentTable().rows;
   const pairs = texts.filter((text) => text !== to).map((text) => [text, to]);
-  return batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }).filter((cell) => rows[cell.index][field].replace(RULE_INVISIBLE, "").trim() !== "");
+  return batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }, isKept).filter((cell) => rows[cell.index][field].replace(RULE_INVISIBLE, "").trim() !== "");
 }
 
 // v4.1.0 ⑥: 统一写法, a row per column with something to change, kept as written or worth a note (count 0: it
@@ -630,7 +639,7 @@ function isRulePaddedMain(rows, field, mainKey, strategy) {
 // dropTime of the rule, so it changes the timed cells of the styles ticked (styles: the style of each of its
 // cells). A row whose cells all have a time stays (0 cells, timedOnly), so ticking the time row reaches them.
 // from: the styles a row stands for; sample: a text of it now and after.
-function buildBatchDateRows(notes, kept) {
+function buildBatchDateRows(notes, kept, isKept) {
   const rows = getCurrentTable().rows;
   return qualityOf("dateStyles").filter((entry) => !state.droppedFields.has(entry.field)).flatMap((entry) => {
     const field = entry.field;
@@ -649,9 +658,10 @@ function buildBatchDateRows(notes, kept) {
     if (!writable) notes.push({ code: "allIso", field, mainKey: entry.mainKey, sample: mainSample, after: isoSample });
     const makeRow = (type, styleKeys) => {
       const result = computeRuleDates({ field, from: styleKeys, to, pad, dropTime: false }, rows);
+      const changed = leaveKept(result.changed, isKept);
       result.kept.filter((cell) => cell.reason !== "time").forEach((cell) => kept.push(cell));
-      const cells = result.changed.map(({ index }) => ({ index, field }));
-      const sample = type === "allDates" ? { before: mainSample, after: isoSample } : cells.length ? { before: ruleCellText(rows[cells[0].index][field]), after: result.changed[0].value } : null;
+      const cells = changed.map(({ index }) => ({ index, field }));
+      const sample = type === "allDates" ? { before: mainSample, after: isoSample } : cells.length ? { before: ruleCellText(rows[cells[0].index][field]), after: changed[0].value } : null;
       return { id: `dates|${field}|${type === "allDates" ? "all" : styleKeys[0]}`, type, field, from: styleKeys, count: cells.length, cells, sample, to, pad, checked: true, note: "" };
     };
     const out = writable ? from.map((style) => ({ ...makeRow("style", [style]), style })) : [makeRow("allDates", from)];
@@ -661,7 +671,7 @@ function buildBatchDateRows(notes, kept) {
     const withTimes = computeRuleDates({ field, from, to, pad, dropTime: true }, rows);
     // A timed cell that would not read back (or is written so already) is kept for that reason.
     withTimes.kept.forEach((cell) => kept.push(cell));
-    withTimes.changed.forEach((cell) => {
+    leaveKept(withTimes.changed, isKept).forEach((cell) => {
       const style = ruleDateStyleOf(rows[cell.index], field, rows[cell.index][field], strategy);
       if (style === DATE_STYLE_EXCEL_CELL || !dateTextHasTime(ruleCellText(rows[cell.index][field]).trim())) return;
       timed.push({ index: cell.index, field });
@@ -686,29 +696,29 @@ function buildBatchDateRows(notes, kept) {
 // buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). v4.1.0 ⑥: or
 // a tool of the 数据 module: standardize (field: that column, null all), fillDown and replace (field: the column
 // of its menu). The panel of replace has no rows: its boxes make the rule (choices.replace: { find, with, all,
-// whole, matchCase }).
-function buildBatchPanel(kind, field = null) {
+// whole, matchCase }). isKept: what 一起改 leaves alone (createKeptCheck()), null for the tools.
+function buildBatchPanel(kind, field = null, isKept = null) {
   const notes = [];
   const kept = [];
   let rows;
   switch (kind) {
-    case "placeholder": rows = buildBatchPlaceholderRows(); break;
-    case "formulaError": rows = buildBatchFormulaErrorRows(); break;
-    case "conversion": rows = buildBatchConversionRows(notes); break;
-    case "lookAlike": rows = buildBatchWritingRows(); break;
-    case "dateStyle": rows = buildBatchDateRows(notes, kept); break;
+    case "placeholder": rows = buildBatchPlaceholderRows(isKept); break;
+    case "formulaError": rows = buildBatchFormulaErrorRows(isKept); break;
+    case "conversion": rows = buildBatchConversionRows(notes, isKept); break;
+    case "lookAlike": rows = buildBatchWritingRows(isKept); break;
+    case "dateStyle": rows = buildBatchDateRows(notes, kept, isKept); break;
     case "standardize": rows = buildBatchStandardizeRows(field, notes); break;
     case "fillDown": rows = buildBatchFillRows(field, notes); break;
     case "replace": rows = []; break;
     case "duplicateRows": {
-      const deleted = computeSingleRule({ v: RULE_VERSION, kind: "deleteRepeated" }).rows;
+      const deleted = computeRuleStep({ v: RULE_VERSION, kind: "deleteRepeated" }, isKept).rows;
       const gone = new Set(deleted);
       (state.duplicateRowGroups || []).forEach((group) => group.forEach((index) => { if (!gone.has(index)) kept.push({ index, field: null, reason: "kept" }); }));
       rows = deleted.length ? [{ id: "deleteRepeated", type: "deleteRepeated", field: null, count: deleted.length, cells: deleted.map((index) => ({ index, field: null })), to: "", checked: true, note: "" }] : [];
       break;
     }
     case "suspectedTotal": {
-      const deleted = listRuleTotalRows();
+      const deleted = computeRuleStep({ v: RULE_VERSION, kind: "deleteTotals" }, isKept).rows;
       rows = deleted.length ? [{ id: "deleteTotals", type: "deleteTotals", field: null, count: deleted.length, cells: deleted.map((index) => ({ index, field: null })), to: "", checked: true, note: "" }] : [];
       break;
     }
@@ -716,7 +726,7 @@ function buildBatchPanel(kind, field = null) {
       return null;
   }
   // v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column, so none is left to explain here.
-  return { kind, field, rows: sortBatchRows(rows), notes, kept };
+  return { kind, field, rows: sortBatchRows(rows), notes, kept, isKept };
 }
 
 // v4.1.0 ④: the order of every panel's rows, whatever the column: ticked by default first, then by cells,
@@ -826,7 +836,7 @@ function getBatchGroupTo(row, choices = {}) {
 function listBatchRowCells(panel, row, choices = {}) {
   if (row.type === "group") {
     const to = getBatchGroupTo(row, choices);
-    return to === row.to ? row.cells : listBatchGroupCells(row.field, row.texts, to);
+    return to === row.to ? row.cells : listBatchGroupCells(row.field, row.texts, to, panel.isKept);
   }
   if (row.type !== "trim") return row.cells;
   const taken = new Set();

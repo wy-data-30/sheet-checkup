@@ -1,7 +1,7 @@
-// 不用改（v4.3.0）：记哪一处、什么时候算数、合计行、已处理、提示条和“按数字读”。
+// 不用改（v4.3.0）：记哪一处、什么时候算数、合计行、已处理、提示条和“按数字读”、一起改、逐处跳转条。
 const {
   test, assert, XLSX, put, importCsvFile, importWorkbookFile, importRepoFile, importCheckupFixture, textOf, htmlText, isHidden,
-  switchLanguage, checkupClick, statisticsText, openStatistics, v403, v404Change, v408Downloads, v410Wait, Papa, findingsOf, repoFile
+  JUMP_FILES, v410Page, withFakeDataCells, switchLanguage, checkupClick, statisticsText, openStatistics, v403, v404Change, v408Downloads, v410Wait, Papa, findingsOf, repoFile
 } = require("./helpers.cjs");
 
 const ROWS = "编号,日期,城市,金额\n1,2025-01-03,上海,10\n2,2025-01-04,北京,N/A\n3,2025/1/5,上海,30\n4,2025-01-06,上海 ,40\n5,2025-01-07,北京,约50\n5,2025-01-07,北京,60\n7,2025-01-08,广州,70\n7,2025-01-08,广州,70\n8,2025-01-09,上海,80\n9,2025-01-10,北京,90\n10,2025-01-11,上海,100\n";
@@ -457,4 +457,377 @@ test("v4.3.0 messy.csv: each card kept in turn takes its places out of the check
   }
   scope.evaluate("CHECKUP_KINDS.forEach((kind) => remindPlaces(kind))");
   assert.equal(scope.evaluate("state.checkupSummary.rowCount"), 73);
+});
+
+// ---- 口径二 6: 一起改… leaves what is kept alone ----
+
+const BATCH_ROWS = "编号,日期,城市,金额\n1,2025-01-03,上海,10\n2,2025-01-04,北京,N/A\n3,2025/1/5,上海,N/A\n4,2025/1/6,上海 ,N/A\n5,2025/1/7,上海 ,约50\n6,2025-01-08,上海 ,约60\n7,2025-01-09,上海,约70\n8,2025-01-10,北京,80\n9,2025-01-11,上海,90\n10,2025-01-12,北京,100\n11,2025-01-13,北京,110\n12,2025-01-14,上海,120\n13,2025-01-15,北京,130\n14,2025-01-16,上海,140\n15,2025-01-17,北京,150\n"
+  + Array.from({ length: 27 }, (_, i) => `${i + 16},2025-02-${String(i + 1).padStart(2, "0")},${i % 2 ? "上海" : "北京"},${i + 90}\n`).join("");
+const press = (page, id, event) => page.fire(id, "click", event);
+const jump = (page) => ({ at: v403(page, "state.dataJump && state.dataJump.items.length ? [checkupLineOf(state.dataJump.items[state.dataJump.position].index), state.dataJump.items[state.dataJump.position].field] : null"), count: page.evaluate("state.dataJump ? state.dataJump.items.length : -1") });
+const line = (page) => (isHidden(page, "dataJumpKept") ? "" : textOf(page, "dataJumpKeptText"));
+const tableRows = (page) => v403(page, "getCurrentTable().rows.map((row, index) => (getCurrentTable().isDeleted(index) ? null : state.fields.map((field) => row[field])))");
+// The open panel with every row ticked: { count (the cells its rows say), said (its sentence), rows }.
+const tickAll = (page) => v403(page, `(() => {
+  const batch = state.dataBatch;
+  batch.panel.rows.forEach((row) => { batch.choices[row.id] = { ...batch.choices[row.id], checked: true }; });
+  computeDataBatch();
+  renderDataBatch();
+  return { count: countBatchChoice(batch.panel, batch.choices), said: dom.dataBatchSummary.textContent, preview: batch.kind === "duplicateRows" || batch.kind === "suspectedTotal" ? batch.deleting.size : [...batch.preview.values()].reduce((sum, fields) => sum + fields.size, 0) };
+})()`);
+const stepPlaces = (page) => v403(page, "(({ cells, rows }) => (cells ? cells.map(({ index, field }) => [checkupLineOf(index), field]) : rows.map((index) => [index + 2, null])))(state.editSteps[state.editPosition - 1])");
+
+function buildErrorBook() {
+  const worksheet = XLSX.utils.aoa_to_sheet([["名称", "金额", "数量"], ["甲", 1, 1], ["乙", 2, 2], ["丙", 3, 3], ["丁", 4, 4]]);
+  worksheet.B3 = { t: "e", v: 7 };
+  worksheet.C4 = { t: "e", v: 42 };
+  worksheet.B5 = { t: "e", v: 7 };
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "S");
+  return workbook;
+}
+
+test("v4.3.0 (口径二 6) the five kinds of cells: one place kept from the bar, then 一起改…: it stays, the others change, as many as the panel says; undo and redo give the same tables", async () => {
+  for (const kind of ["placeholder", "conversion", "dateStyle", "lookAlike", "formulaError"]) {
+    // The panel of what is not a number has the N/A cells too, unticked: none of them here.
+    const page = await v410Page({ text: kind === "conversion" ? BATCH_ROWS.replaceAll("N/A", "15") : BATCH_ROWS });
+    if (kind === "formulaError") {
+      const bytes = Buffer.from(XLSX.write(buildErrorBook(), { type: "buffer", bookType: "xlsx" }));
+      put(page.context, "__book", { name: "f.xlsx", size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) });
+      await page.evaluate("parseDataFile(__book)");
+    }
+    const all = placesOf(page, kind);
+    assert.ok(all.length >= 3, `${kind}: ${all.length}`);
+    page.evaluate(`openDataJump({ cardKind: "${kind}" })`);
+    press(page, "dataJumpKeep");
+    const left = placesOf(page, kind);
+    assert.deepEqual(left, all.slice(1), kind);
+    const before = tableRows(page);
+    checkupClick(page, { checkupAction: "batch", checkupKind: kind });
+    const panel = tickAll(page);
+    assert.deepEqual([panel.count, panel.preview, panel.said], [left.length, left.length, `将改 ${left.length} 格，算一步，可以撤销。`], kind);
+    assert.equal(v403(page, "state.dataBatch.panel.rows.every((row) => row.count > 0 && row.count === row.cells.length)"), true, kind);
+    press(page, "dataBatchApply");
+    const inOrder = (places) => places.map(String).sort();
+    assert.deepEqual(inOrder(stepPlaces(page)), inOrder(left), kind);
+    const after = tableRows(page);
+    const [keptLine, keptField] = all[0];
+    const column = v403(page, `state.fields.indexOf(${JSON.stringify(keptField)})`);
+    assert.equal(after[keptLine - 2][column], before[keptLine - 2][column], kind);
+    assert.deepEqual(placesOf(page, kind), [], kind);
+    page.evaluate("undoTableStep()");
+    assert.deepEqual([tableRows(page), placesOf(page, kind)], [before, left], kind);
+    page.evaluate("redoTableStep()");
+    assert.deepEqual([tableRows(page), placesOf(page, kind)], [after, []], kind);
+  }
+});
+
+test("v4.3.0 (口径二 6) the two kinds of rows: the kept group and the kept total stay, the others are deleted; undo and redo give the same tables", async () => {
+  for (const [kind, text, going] of [
+    ["duplicateRows", "a,b\n1,x\n1,x\n2,y\n2,y\n2,y\n3,z\n3,z\n4,w\n", [5, 6, 8]],
+    ["suspectedTotal", "名称,金额\na,1\nb,2\n小计,3\nc,4\nd,5\n小计,9\n合计,12\n", [7, 8]]
+  ]) {
+    const page = await v410Page({ text });
+    const before = tableRows(page);
+    page.evaluate(`openDataJump({ cardKind: "${kind}" })`);
+    press(page, "dataJumpKeep");
+    checkupClick(page, { checkupAction: "batch", checkupKind: kind });
+    const panel = tickAll(page);
+    assert.deepEqual([panel.count, panel.preview, panel.said], [going.length, going.length, `将删除 ${going.length} 行，算一步，可以撤销。`], kind);
+    press(page, "dataBatchApply");
+    assert.deepEqual(stepPlaces(page), going.map((row) => [row, null]), kind);
+    const after = tableRows(page);
+    assert.deepEqual(after, before.map((row, index) => (going.includes(index + 2) ? null : row)), kind);
+    page.evaluate("undoTableStep()");
+    assert.deepEqual(tableRows(page), before, kind);
+    page.evaluate("redoTableStep()");
+    assert.deepEqual(tableRows(page), after, kind);
+    assert.deepEqual(placesOf(page, kind), [], kind);
+  }
+});
+
+test("v4.3.0 (口径二 6) no cell of a kept total row is changed, whatever the panel; its rule says nothing about it", async () => {
+  const text = `店,日期,金额,备注\n东城,2025-01-01,10,N/A\n东城 ,2025-01-02,20,好\n东城,2025/1/3,N/A,好\n西城,2025-01-04,30,NULL\n西城,2025-01-05,abc,好\n${Array.from({ length: 14 }, (_, i) => `西城,2025-01-${i + 10},10,好\n`).join("")}合计 ,2025/1/28,200,N/A\n`;
+  const page = await v410Page({ text });
+  assert.deepEqual(placesOf(page, "suspectedTotal"), [[21, null]]);
+  assert.ok(placesOf(page, "placeholder").some(([row]) => row === 21));
+  keep(page, "suspectedTotal");
+  for (const kind of ["placeholder", "dateStyle", "lookAlike", "conversion"]) {
+    checkupClick(page, { checkupAction: "batch", checkupKind: kind });
+    const panel = tickAll(page);
+    assert.ok(panel.count > 0, kind);
+    assert.doesNotMatch(panel.said, /合计行/, kind);
+    press(page, "dataBatchApply");
+    assert.equal(stepPlaces(page).length, panel.count, kind);
+    assert.ok(stepPlaces(page).every(([row]) => row !== 21), kind);
+    assert.deepEqual(tableRows(page)[19], ["合计 ", "2025/1/28", "200", "N/A"], kind);
+    page.evaluate("undoTableStep()");
+  }
+  assert.deepEqual(v403(page, 'buildRuleStepInput("batch", { v: 1, kind: "placeholder", field: "备注", keys: [{ key: "N/A", to: "" }] }, createKeptCheck("placeholder"))'),
+    { kind: "cells", source: "batch", rule: { v: 1, kind: "placeholder", field: "备注", keys: [{ key: "N/A", to: "" }] }, cells: [{ index: 0, field: "备注", value: "" }] });
+});
+
+test("v4.3.0 (口径二 6) 查找替换, 统一写法, 填充 and a paste change what is kept as well, and the first three say how many of the cells are in kept total rows", async () => {
+  const text = "店,金额,备注\n东城 ,\"1,000\",N/A\n东城,20,\n东城,30,好\n合计 ,\"1,050\",N/A\n";
+  const page = await v410Page({ text });
+  assert.deepEqual(kindsOf(page), ["suspectedTotal", "placeholder", "lookAlike"]);
+  ["suspectedTotal", "placeholder", "lookAlike"].forEach((kind) => keep(page, kind));
+  assert.deepEqual(kindsOf(page), []);
+  page.evaluate('openDataBatch("replace", { module: "dataSection", field: "备注" })');
+  page.evaluate('state.dataBatch.choices.replace = { find: "N/A", with: "无", all: false, whole: true, matchCase: false }; computeDataBatch(); renderDataBatchFoot()');
+  assert.equal(textOf(page, "dataBatchSummary"), "找到 2 格（其中 1 格在不进统计的合计行里），替换算一步，可以撤销。");
+  press(page, "dataBatchApply");
+  assert.deepEqual(stepPlaces(page), [[2, "备注"], [5, "备注"]]);
+  page.evaluate("undoTableStep()");
+  page.evaluate('openDataBatch("standardize", { module: "dataSection", field: null })');
+  assert.equal(textOf(page, "dataBatchSummary"), "将改 4 格（其中 2 格在不进统计的合计行里），算一步，可以撤销。");
+  press(page, "dataBatchApply");
+  assert.deepEqual(stepPlaces(page), [[2, "店"], [2, "金额"], [5, "店"], [5, "金额"]]);
+  page.evaluate("undoTableStep()");
+  page.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 3, field: "备注", value: "" }] })');
+  page.evaluate('openDataBatch("fillDown", { module: "dataSection", field: "备注" })');
+  assert.equal(textOf(page, "dataBatchSummary"), "将填 2 格（其中 1 格在不进统计的合计行里），算一步，可以撤销。");
+  page.evaluate("closeDataBatch()");
+  assert.equal(page.evaluate('applyTableStep({ kind: "cells", source: "paste", cells: [{ index: 0, field: "店", value: "x" }] }).cells.length'), 1);
+});
+
+test("v4.3.0 (口径二 6) a cell kept on one card is not in another card's panel, unless that card reports it", async () => {
+  const text = `编号,金额\n${Array.from({ length: 20 }, (_, i) => `${i + 1},${i + 10}`).join("\n")}\n21,N/A\n22,N/A\n23,x\n`;
+  const page = await v410Page({ text });
+  assert.deepEqual([placesOf(page, "placeholder"), placesOf(page, "conversion")], [[[22, "金额"], [23, "金额"]], [[24, "金额"]]]);
+  page.evaluate('openDataJump({ cardKind: "placeholder" })');
+  press(page, "dataJumpKeep");
+  checkupClick(page, { checkupAction: "batch", checkupKind: "conversion" });
+  assert.deepEqual(v403(page, "state.dataBatch.panel.rows.map((row) => [row.text, row.cells.map((cell) => cell.index + 2)])"), [["N/A", [23]], ["x", [24]]]);
+  page.evaluate("closeDataBatch()");
+  // Kept as not a number, then the column is read as text, where the spaces make another writing: that card has it.
+  const stores = await v410Page({ text: `编号,店\n${Array.from({ length: 6 }, (_, i) => `${i + 1},东城`).join("\n")}\n7,东城 \n` });
+  stores.evaluate('changeFieldType("店", "numeric")');
+  keep(stores, "conversion");
+  stores.evaluate('changeFieldType("店", "category")');
+  assert.deepEqual(placesOf(stores, "lookAlike"), [[8, "店"]]);
+  checkupClick(stores, { checkupAction: "batch", checkupKind: "lookAlike" });
+  press(stores, "dataBatchApply");
+  assert.deepEqual(stepPlaces(stores), [[8, "店"]]);
+});
+
+test("v4.3.0 (口径二 6) a row of the panel of writings names only the writings it changes, whichever is chosen; a style of dates all kept has no row", async () => {
+  const text = "编号,店,日期\n1,Abc,2025-01-01\n2,Abc,2025-01-02\n3,Abc,2025-01-03\n4,ABC,2025/1/4\n5,ABC,2025-01-05\n6,abc,2025年1月6日\n7,Xyz,2025-01-07\n8,Xyz,2025-01-08\n";
+  const page = await v410Page({ text });
+  page.evaluate('keepPlaces("lookAlike", [{ index: 5, field: "店" }])');
+  checkupClick(page, { checkupAction: "batch", checkupKind: "lookAlike" });
+  const row = () => v403(page, "[describeDataBatchWriting(state.dataBatch, state.dataBatch.panel.rows[0], getDataAreaRows()), listBatchRowCells(state.dataBatch.panel, state.dataBatch.panel.rows[0], state.dataBatch.choices).map((cell) => cell.index + 2)]");
+  assert.deepEqual(row(), ["ABC", [5, 6]]);
+  page.evaluate('state.dataBatch.choices[state.dataBatch.panel.rows[0].id] = { to: "abc" }; computeDataBatch()');
+  assert.deepEqual(row(), ["Abc、ABC", [2, 3, 4, 5, 6]]);
+  assert.deepEqual(v403(page, "state.dataBatch.input.cells.map((cell) => cell.index + 2)"), [2, 3, 4, 5, 6]);
+  page.evaluate("closeDataBatch()");
+  page.evaluate('remindPlaces("lookAlike"); keepPlaces("lookAlike", [{ index: 3, field: "店" }])');
+  checkupClick(page, { checkupAction: "batch", checkupKind: "lookAlike" });
+  assert.deepEqual(row(), ["ABC、abc", [6, 7]]);
+  page.evaluate('state.dataBatch.choices[state.dataBatch.panel.rows[0].id] = { to: "abc" }; computeDataBatch()');
+  assert.deepEqual(row(), ["Abc、ABC", [2, 3, 4, 6]]);
+  page.evaluate("closeDataBatch()");
+  const styles = () => { checkupClick(page, { checkupAction: "batch", checkupKind: "dateStyle" }); const rows = v403(page, "state.dataBatch.panel.rows.map((item) => [item.sample.before, item.count])"); page.evaluate("closeDataBatch()"); return rows; };
+  assert.equal(styles().length, 2);
+  page.evaluate('keepPlaces("dateStyle", [{ index: 3, field: "日期" }])');
+  assert.deepEqual(styles(), [["2025年1月6日", 1]]);
+});
+
+test("v4.3.0 (口径二 6, contract 30) with half of the places of every kind kept, a step of 一起改 is its rule worked on the table before without the places kept then", async () => {
+  let steps = 0;
+  for (const file of [...JUMP_FILES, "tests/fixtures/stage3/分区小计表.csv"]) {
+    const scope = await importRepoFile(file);
+    scope.evaluate("state.checkupSummary.kinds.map(({ kind, cells }) => [kind, cells.filter((_, at) => at % 2 === 0)]).forEach(([kind, places]) => keepPlaces(kind, places))");
+    for (const kind of kindsOf(scope)) {
+      const result = v403(scope, `(() => {
+        const key = ({ index, field }) => index + "|" + field;
+        const card = state.checkupSummary.kinds.find((item) => item.kind === "${kind}").cells.map(key);
+        const isKept = createKeptCheck("${kind}");
+        const panel = buildBatchPanel("${kind}", null, isKept);
+        if (!panel) return null;
+        const choices = {};
+        panel.rows.forEach((row) => { choices[row.id] = { checked: true }; });
+        const rule = buildBatchRule(panel, choices);
+        if (!rule) return null;
+        const said = countBatchChoice(panel, choices);
+        const listed = new Set(panel.rows.flatMap((row) => listBatchRowCells(panel, row, choices)).map(key));
+        const everything = buildBatchPanel("${kind}");
+        const full = countBatchChoice(everything, Object.fromEntries(everything.rows.map((row) => [row.id, { checked: true }])));
+        const computed = computeRuleStep(rule, isKept);
+        const kept = Object.fromEntries(CHECKUP_KINDS.map((item) => [item, countKeptPlaces(item)]));
+        const step = applyTableStep(buildRuleStepInput("batch", rule, isKept));
+        const changed = (step.cells || step.rows.map((index) => ({ index, field: null }))).map(key);
+        const result = {
+          consistent: isRuleStepConsistent(step, computed), count: changed.length === said && said === listed.size && changed.every((item) => listed.has(item)),
+          fewer: changed.length < full, quiet: changed.every((item) => { const [index, field] = item.split("|"); return !isKept(Number(index), field === "null" ? null : field); }),
+          keptOf: [kept["${kind}"], countKeptPlaces("${kind}")], missed: card.filter((item) => !changed.includes(item) && !panel.kept.some((cell) => key(cell) === item)).length
+        };
+        undoTableStep();
+        return result;
+      })()`);
+      if (!result) continue;
+      steps += 1;
+      assert.deepEqual([result.consistent, result.count, result.quiet, result.missed], [true, true, true, 0], `${file} ${kind}`);
+      if (!["duplicateRows", "suspectedTotal"].includes(kind)) assert.ok(result.fewer, `${file} ${kind}: some are left`);
+      assert.equal(result.keptOf[0] > 0 && result.keptOf[1] <= result.keptOf[0], true, `${file} ${kind}`);
+    }
+  }
+  assert.ok(steps >= 15, `${steps}`);
+});
+
+// ---- 口径三 4: 不用改 on the bar of the table ----
+
+test("v4.3.0 (口径三 4) a card's bar: 不用改 keeps the place and goes to the next; after the last one all are handled; the line under the bar says which and takes it back, to that place", async () => {
+  const page = await v410Page({ text: BATCH_ROWS });
+  withFakeDataCells(page);
+  page.evaluate('openDataJump({ cardKind: "placeholder" })');
+  assert.deepEqual([isHidden(page, "dataJumpKeep"), line(page), jump(page)], [false, "", { at: [3, "金额"], count: 3 }]);
+  press(page, "dataJumpKeep");
+  assert.deepEqual([line(page), jump(page), textOf(page, "dataJumpPosition")], ["第 3 行「金额」不再提醒，表里还是原样。", { at: [4, "金额"], count: 2 }, "第 1 / 2 处"]);
+  page.evaluate("stepDataJump(1)");
+  assert.equal(line(page), "第 3 行「金额」不再提醒，表里还是原样。", "still about the place just kept");
+  press(page, "dataJumpRemind");
+  assert.deepEqual([line(page), jump(page), isHidden(page, "dataJumpKeep")], ["", { at: [3, "金额"], count: 3 }, false]);
+  assert.deepEqual(placesOf(page, "placeholder"), [[3, "金额"], [4, "金额"], [5, "金额"]]);
+  for (let i = 0; i < 3; i += 1) press(page, "dataJumpKeep");
+  assert.deepEqual([jump(page).count, textOf(page, "dataJumpPosition"), isHidden(page, "dataJumpKeep"), isHidden(page, "dataJumpPrev"), isHidden(page, "dataJumpNext"), isHidden(page, "dataJumpBack")], [0, "这一类都处理了。", true, true, true, false]);
+  assert.equal(line(page), "第 5 行「金额」不再提醒，表里还是原样。");
+  assert.equal(textOf(page, "dataJumpLive"), "这一类都处理了。");
+  switchLanguage(page, "en");
+  assert.equal(line(page), "Row 5, “金额” kept as it is. No more reminders.");
+  press(page, "dataJumpRemind");
+  assert.deepEqual([line(page), jump(page), isHidden(page, "dataJumpKeep")], ["", { at: [5, "金额"], count: 1 }, false]);
+  assert.equal(page.evaluate("countKeptPlaces('placeholder')"), 2);
+});
+
+test("v4.3.0 (口径三 4) rows on the bar: a whole group of repeated rows, a total, a reading issue; each with its own words", async () => {
+  const page = await v410Page({ text: "a,b\n1,x\n1,x\n2,y\n2,y\n2,y\n3,z\n4,w\n" });
+  page.evaluate('openDataJump({ cardKind: "duplicateRows" })');
+  press(page, "dataJumpKeep");
+  assert.deepEqual([line(page), jump(page)], ["第 2、3 行不再提醒，表里还是原样。", { at: [4, null], count: 3 }]);
+  press(page, "dataJumpRemind");
+  assert.deepEqual([jump(page), placesOf(page, "duplicateRows").length], [{ at: [2, null], count: 5 }, 5]);
+  const totals = await v410Page({ text: "名称,金额\na,1\nb,2\n小计,3\nc,4\nd,5\n小计,9\n合计,12\n" });
+  totals.evaluate('openDataJump({ cardKind: "suspectedTotal", index: 6 })');
+  press(totals, "dataJumpKeep");
+  assert.deepEqual([line(totals), v403(totals, "state.keptTotals")], ["第 8 行“合计”留在表里，导出也有。统计不算它，免得同一笔钱算两遍。", [6]]);
+  assert.deepEqual(jump(totals), { at: [7, null], count: 2 }, "none after it: the last one left");
+  switchLanguage(totals, "en");
+  assert.equal(line(totals), "Row 8 “合计” stays in the table and in the export. Statistics leave it out, so the same amounts are not counted twice.");
+  press(totals, "dataJumpRemind");
+  assert.deepEqual([jump(totals), v403(totals, "state.keptTotals")], [{ at: [8, null], count: 3 }, []]);
+  const issue = await v410Page({ text: "名,额,备注\nA,1,x\nB\nC\nD,4,x\nE,5,y\n" });
+  issue.evaluate('openDataJump({ cardKind: "parseWarnings" })');
+  press(issue, "dataJumpKeep");
+  assert.deepEqual([line(issue), placesOf(issue, "parseWarnings")], ["第 3 行不再提醒，表里还是原样。", [[4, null]]]);
+});
+
+test("v4.3.0 (口径三 4) on a card's bar the list of kinds leaves out the places kept; a kind with every place kept says so and the bar stays", async () => {
+  const page = await v410Page({ text: BATCH_ROWS });
+  keep(page, "dateStyle");
+  page.evaluate('keepPlaces("conversion", [{ index: 4, field: "金额" }])');
+  page.evaluate('openDataJump({ cardKind: "placeholder" })');
+  const choose = (kind) => page.evaluate(`selectDataJumpCategory(String(state.problemCategories.findIndex((entry) => entry.kind === "${kind}")))`);
+  choose("dateStyle");
+  assert.deepEqual([textOf(page, "dataJumpMessage"), jump(page).at, page.evaluate("state.dataJump.category")], ["这一类剩下的你都说过不用改。", [3, "金额"], null]);
+  assert.equal(page.elements.get("dataJumpCategory").value, "");
+  // The quality page's list of what is not a number has the three N/A too; those are on the other card.
+  choose("conversion");
+  assert.deepEqual(v403(page, "state.dataJump.items.map((item) => item.index + 2)"), [3, 4, 5, 7, 8]);
+  assert.equal(textOf(page, "dataJumpMessage"), "");
+  press(page, "dataJumpKeep");
+  assert.deepEqual([v403(page, "state.dataJump.items.map((item) => item.index + 2)"), page.evaluate("countKeptPlaces('placeholder')"), jump(page).at], [[4, 5, 7, 8], 1, [4, "金额"]]);
+});
+
+test("v4.3.0 (口径三 4) the quality page's bar lists every place: at a kept one no button but 你说过不用改; the bar goes past what is kept", async () => {
+  const page = await v410Page({ text: BATCH_ROWS });
+  page.evaluate('openDataJump({ category: state.problemCategories.find((entry) => entry.kind === "placeholder"), index: 2 })');
+  assert.deepEqual([isHidden(page, "dataJumpKeep"), textOf(page, "dataJumpNote")], [false, "待确认"]);
+  press(page, "dataJumpKeep");
+  assert.deepEqual([jump(page), isHidden(page, "dataJumpKeep"), line(page)], [{ at: [5, "金额"], count: 3 }, false, "第 4 行「金额」不再提醒，表里还是原样。"]);
+  page.evaluate("stepDataJump(-1)");
+  assert.deepEqual([jump(page).at, isHidden(page, "dataJumpKeep"), textOf(page, "dataJumpNote")], [[4, "金额"], true, "你说过不用改"]);
+  switchLanguage(page, "en");
+  assert.equal(textOf(page, "dataJumpNote"), "You chose to keep this as is");
+  switchLanguage(page, "zh");
+  press(page, "dataJumpRemind");
+  assert.deepEqual([jump(page).at, isHidden(page, "dataJumpKeep"), textOf(page, "dataJumpNote")], [[4, "金额"], false, "待确认"]);
+  // A group: past its other rows; its rows keep their own note.
+  const rows = await v410Page({ text: "a,b\n1,x\n2,y\n1,x\n2,y\n3,z\n" });
+  rows.evaluate('openDataJump({ category: { kind: "duplicateRows" } })');
+  press(rows, "dataJumpKeep");
+  assert.deepEqual([jump(rows), isHidden(rows, "dataJumpKeep")], [{ at: [3, null], count: 4 }, false]);
+  rows.evaluate("stepDataJump(1)");
+  assert.deepEqual([jump(rows).at, isHidden(rows, "dataJumpKeep")], [[4, null], true]);
+  assert.match(textOf(rows, "dataJumpNote"), /^.+ · 你说过不用改$/);
+  const next = await v410Page({ text: "a,b\n1,x\n1,x\n2,y\n2,y\n3,z\n" });
+  next.evaluate('openDataJump({ category: { kind: "duplicateRows" } })');
+  press(next, "dataJumpKeep");
+  assert.deepEqual([jump(next), isHidden(next, "dataJumpKeep")], [{ at: [4, null], count: 4 }, false]);
+  // Blanks have no card.
+  const blanks = await v410Page({ text: "a,b\n1,\n2,y\n" });
+  blanks.evaluate('openDataJump({ category: state.problemCategories.find((entry) => entry.kind === "missing") })');
+  assert.deepEqual([jump(blanks).count, isHidden(blanks, "dataJumpKeep"), textOf(blanks, "dataJumpNote")], [1, true, "空值"]);
+});
+
+test("v4.3.0 (口径三 4) a bar opened from 其他发现 has no 不用改, also with a kind of a card chosen on it", async () => {
+  const page = await v410Page({ text: "编号,金额,备注\n1,10,y\n2,20,\n3,N/A,x\n4,40,x\n5,50,x\n6,60,x\n7,70,x\n" });
+  assert.equal(page.evaluate('openDataJump({ finding: state.checkupOthers.find((item) => item.kind === "blanks") })'), true);
+  assert.equal(isHidden(page, "dataJumpKeep"), true);
+  page.evaluate('selectDataJumpCategory(String(state.problemCategories.findIndex((entry) => entry.kind === "placeholder" && entry.key === "N/A")))');
+  assert.deepEqual([jump(page).at, isHidden(page, "dataJumpKeep")], [[4, "金额"], true]);
+  press(page, "dataJumpKeep");
+  assert.equal(page.evaluate("countKeptPlaces('placeholder')"), 0);
+});
+
+test("v4.3.0 (口径三 4) while changes wait, 不用改 and 重新提醒 on the bar check them first and are not carried out", async () => {
+  const page = await v410Page({ text: BATCH_ROWS });
+  page.evaluate('openDataJump({ cardKind: "placeholder" })');
+  press(page, "dataJumpKeep");
+  page.evaluate("shouldBatchEdits = () => true; window.requestAnimationFrame = (run) => { __later.push(run); }; setTimeout = (run) => { run(); }; var __later = []");
+  const state = () => v403(page, "[Boolean(state.recheckPending), countKeptPlaces('placeholder')]");
+  for (const [id, value] of [["dataJumpKeep", "101"], ["dataJumpRemind", "102"]]) {
+    change(page, 9, "金额", value);
+    assert.deepEqual(state(), [true, 1], id);
+    press(page, id);
+    page.evaluate("__later.splice(0).forEach((run) => run())");
+    assert.deepEqual(state(), [false, 1], id);
+  }
+  press(page, "dataJumpRemind");
+  assert.equal(page.evaluate("countKeptPlaces('placeholder')"), 0);
+});
+
+test("v4.3.0 (口径三 4) 不用改 pressed while a cell is being changed keeps nothing when that changed the cell, and keeps the place when it did not", async () => {
+  for (const [typed, keptCount] of [["12", 0], ["N/A", 1]]) {
+    const page = await v410Page({ text: BATCH_ROWS });
+    withFakeDataCells(page);
+    page.evaluate('openDataJump({ cardKind: "placeholder" })');
+    page.evaluate("startDataCellEdit(1, 3)");
+    page.evaluate(`dom.dataCellEditor.value = ${JSON.stringify(typed)}`);
+    page.fire("dataJumpKeep", "pointerdown", { currentTarget: page.elements.get("dataJumpKeep") });
+    press(page, "dataJumpKeep");
+    assert.deepEqual([page.evaluate("countKeptPlaces('placeholder')"), page.evaluate("state.dataJumpStepTaken"), jump(page).at], [keptCount, false, [4, "金额"]], typed);
+  }
+});
+
+test("v4.3.0 (口径三 4) the line under the bar goes when its place is changed or reported again, comes back when that is undone, and is folded away with the bar", async () => {
+  const page = await v410Page({ text: BATCH_ROWS });
+  page.evaluate('openDataJump({ cardKind: "placeholder" })');
+  press(page, "dataJumpKeep");
+  const words = line(page);
+  change(page, 1, "金额", "20");
+  assert.equal(line(page), "");
+  page.evaluate("undoTableStep()");
+  assert.equal(line(page), words);
+  checkupClick(page, { checkupAction: "batch", checkupKind: "placeholder" });
+  assert.equal(line(page), "");
+  page.evaluate("closeDataBatch()");
+  assert.equal(line(page), words);
+  page.evaluate('remindCheckupPlaces("placeholder")');
+  assert.equal(line(page), "");
+  press(page, "dataJumpKeep");
+  assert.notEqual(line(page), "");
+  press(page, "dataJumpClose");
+  assert.equal(line(page), "");
 });

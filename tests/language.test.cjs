@@ -160,7 +160,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #dataJumpExclusion with their two elements each and #cleanedExportTotals; put #checkupToastNote, #checkupToastRead and #checkupToastRemind (for
   // #checkupToastUndo) in the toast and the <script> of kept.js after edits.js; made #qualityAsideExcluded, #qualityAsideEditedExcluded and
   // #suspectedTotalExcludedNote …Kept, the first two with other words; and says 改动 and “不用改” in the two worksheet notes; nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "0b21f58d6f0e63fe1e44270e574add856106ce43d37ef1fe82997cedab5b2e72");
+  // That page was 0b21f58d…2e72; v4.3.0 ③ put #dataJumpKeep before #dataJumpPrev and #dataJumpKept (with #dataJumpKeptText and
+  // #dataJumpRemind) first in #dataMessages; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "33a3f52e4eccde1af3e214c07a68a0c56b8deea24df8b7191f4840d21a09ae59");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 

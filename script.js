@@ -196,7 +196,11 @@ dom.dataLastPage.addEventListener("click", () => goToDataPage("last"));
 dom.dataGoToButton.addEventListener("click", goToDataRow);
 
 // v4.0.0 ③ (R31): pressed while a cell is being changed, the change is done and no further step taken.
-[dom.dataJumpPrev, dom.dataJumpNext].forEach((button) => button.addEventListener("pointerdown", handleDataJumpStepPointerDown));
+[dom.dataJumpPrev, dom.dataJumpNext, dom.dataJumpKeep].forEach((button) => button.addEventListener("pointerdown", handleDataJumpStepPointerDown));
+
+dom.dataJumpKeep.addEventListener("click", keepDataJumpPlace);
+
+dom.dataJumpRemind.addEventListener("click", remindDataJumpPlace);
 
 dom.dataJumpPrev.addEventListener("click", () => stepDataJump(-1));
 

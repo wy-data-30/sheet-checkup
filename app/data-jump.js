@@ -1,4 +1,4 @@
-// 数据表（四）：逐处跳转条、等待重新体检的提示、表格高度、怎么操作。
+// 数据表（四）：逐处跳转条（带“不用改”）、等待重新体检的提示、表格高度、怎么操作。
 
 // The bar's 去掉这一列 (整列为空, 整列只有一个值): the column it is on removed, one step. The finding
 // then has one column less; with none left the bar says 这一条已经没有了。, read out too.
@@ -97,12 +97,16 @@ function listDataJumpCategoryItems(category) {
 
 // The places of a bar, in row order, then in the order of the columns: everything on a card is the
 // cells the checkup counted (state.checkupSummary, contract 28; a whole-row kind's cells have no
-// field); a category is listDataJumpCategoryItems(); v3.5.1: a finding is all of its categories', each
-// cell once, or its rows.
+// field); a category is listDataJumpCategoryItems(), on a card's bar without the places kept; v3.5.1: a
+// finding is all of its categories', each cell once, or its rows.
 function buildDataJumpItems(cardKind, category, finding = null) {
   let items;
   if (category) {
     items = listDataJumpCategoryItems(category);
+    if (cardKind) {
+      const reported = mapDataJumpReported(category.kind);
+      items = items.filter((item) => !isDataJumpPlaceKept(category.kind, item, reported));
+    }
   } else if (finding) {
     const seen = new Set();
     items = finding.kind === "labelMismatch"
@@ -152,6 +156,98 @@ function takeDataJumpItems(jump) {
   setDataJumpAnchor(jump);
   jump.notes = null;
   jump.keptRows = null;
+  jump.reported = null;
+}
+
+// ---- 不用改 on the bar ----
+// The cards a place of a kind may be on: a spelling of a blank in a number column is on one of two.
+function listDataJumpCardKinds(kind) {
+  if (kind === "conversion") return ["conversion", "placeholder"];
+  if (kind === "placeholder") return ["placeholder", "conversion"];
+  return CHECKUP_KINDS.includes(kind) ? [kind] : [];
+}
+
+// [[card kind, its places now]] for the places of a kind.
+function mapDataJumpReported(kind) {
+  return listDataJumpCardKinds(kind).map((cardKind) => [cardKind, mapReportedPlaces(cardKind)]);
+}
+
+// The card a place is on now, or null.
+function findDataJumpCard({ index, field }, reported) {
+  const found = reported.find(([, places]) => places.get(field)?.has(index));
+  return found ? found[0] : null;
+}
+
+// Whether the user kept the place and no card has it.
+function isDataJumpPlaceKept(kind, item, reported) {
+  return !findDataJumpCard(item, reported) && listDataJumpCardKinds(kind).some((cardKind) => isPlaceKept(cardKind, item.index, item.field));
+}
+
+// The card kind 不用改 keeps the place the bar is at under, or null: a bar opened from 其他发现, or a place no card has.
+function getDataJumpKeepKind(jump) {
+  const item = jump.items[jump.position];
+  if (!item || jump.finding) return null;
+  if (!jump.reported) jump.reported = mapDataJumpReported(dataJumpKind(jump));
+  return findDataJumpCard(item, jump.reported);
+}
+
+// 不用改: the place the bar is at (every row of a group of repeated rows), then on to the next one. On a card's bar
+// the places kept are gone; on another they stay in the list, and the bar goes past them.
+function keepDataJumpPlace() {
+  // The press finished a change of a cell: this click only shows where the bar is now, as a step's does.
+  if (state.dataJumpStepTaken) {
+    state.dataJumpStepTaken = false;
+    locateDataJump();
+    return false;
+  }
+  const jump = state.dataJump;
+  const kind = jump && getDataJumpKeepKind(jump);
+  if (!kind) return false;
+  const { index, field } = jump.items[jump.position];
+  const label = kind === "suspectedTotal" ? state.totalLabelRows.find((item) => item.index === index)?.label || "" : "";
+  setDataJumpMessage("");
+  const places = keepPlaces(kind, [{ index, field }]);
+  if (!places) return false;
+  jump.kept = { kind, places, index, field, label };
+  if (jump.items.some((item) => item.index === index && item.field === field)) {
+    const kept = new Set(places.map((place) => place.index));
+    const next = jump.items.findIndex((item, at) => at > jump.position && !(item.field === field && kept.has(item.index)));
+    if (next >= 0) moveDataJump(jump, next);
+  }
+  if (jump.items.length) {
+    locateDataJump();
+    return true;
+  }
+  renderDataJump();
+  dom.dataJumpLive.textContent = Lpick(DATA_JUMP_HANDLED);
+  dom.dataJumpBack.focus?.({ preventScroll: true });
+  return true;
+}
+
+// 重新提醒 under the bar: the place just kept is listed again, and the bar goes back to it.
+function remindDataJumpPlace() {
+  const jump = state.dataJump;
+  const kept = jump && jump.kept;
+  if (!kept || !remindPlaces(kept.kind, kept.places)) return false;
+  jump.kept = null;
+  const at = jump.items.findIndex((item) => item.index === kept.index && item.field === kept.field);
+  if (at >= 0) moveDataJump(jump, at);
+  renderDataJump();
+  locateDataJump();
+  return true;
+}
+
+function moveDataJump(jump, position) {
+  jump.position = position;
+  jump.wanted = position;
+  setDataJumpAnchor(jump);
+}
+
+// The line under the bar: the place just kept, while it still is, and 重新提醒.
+function renderDataJumpKept(jump) {
+  const kept = jump && jump.kept && isPlaceKept(jump.kept.kind, jump.kept.index, jump.kept.field) ? jump.kept : null;
+  dom.dataJumpKept.classList.toggle("hidden", !kept);
+  dom.dataJumpKeptText.textContent = kept ? formatDataJumpKept(kept, kept.places.map(({ index }) => checkupLineOf(index))) : "";
 }
 
 // The cell of the place a bar over places is at (R31), or null.
@@ -179,9 +275,7 @@ function openDataJump({ cardKind = null, finding = null, category = null, index 
   if (!(jump.columns || jump.items).length) return false;
   if (index !== null) {
     const at = jump.items.findIndex((item) => item.index === index && (field === undefined || item.field === field || item.field === null));
-    jump.wanted = Math.max(0, at);
-    jump.position = jump.wanted;
-    setDataJumpAnchor(jump);
+    moveDataJump(jump, Math.max(0, at));
   }
   state.dataJump = jump;
   setDataJumpMessage("");
@@ -243,6 +337,9 @@ function renderDataJump() {
   const offersDelete = Boolean(item) && DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump)) && !getCurrentTable().isDeleted(item.index) && !isDataJumpKeptRow(jump, item);
   dom.dataJumpDeleteRow.classList.toggle("hidden", !offersDelete);
   dom.dataJumpDeleteRow.textContent = offersDelete ? Lpick(DATA_JUMP_DELETE_ROW) : "";
+  const offersKeep = Boolean(item) && getDataJumpKeepKind(jump) !== null;
+  dom.dataJumpKeep.classList.toggle("hidden", !offersKeep);
+  renderDataJumpKept(folded ? null : jump);
   if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;
   const whole = jump && jump.finding ? DATA_JUMP_WHOLE_FINDING : DATA_JUMP_WHOLE_CARD;
@@ -258,7 +355,10 @@ function renderDataJump() {
   if (jump && state.recheckPending) dom.dataJumpPosition.textContent += Lpick(DATA_JUMP_NOT_RECHECKED);
   // Over columns the title has the column's name: what has no words takes no room in the bar either.
   [dom.dataJumpField, dom.dataJumpPosition].forEach((element) => element.classList.toggle("hidden", Boolean(jump && jump.columns) && !element.textContent));
-  dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : columnWords ? `· ${columnWords.note}` : "";
+  // 你说过不用改 takes the place of a cell's note (待确认) and follows a row's (its group, why it was asked about).
+  const keptBefore = Boolean(item) && !offersKeep && isDataJumpPlaceKept(kind, item, jump.reported || mapDataJumpReported(kind));
+  const notes = item ? [keptBefore && item.field !== null ? "" : dataJumpNote(jump, item), keptBefore ? Lpick(DATA_JUMP_KEPT_BEFORE) : ""] : [];
+  dom.dataJumpNote.textContent = item ? notes.filter(Boolean).join(" · ") : columnWords ? `· ${columnWords.note}` : "";
   dom.dataJumpPrev.disabled = !(item || columnCount) || jump.position === 0;
   dom.dataJumpNext.disabled = !(item || columnCount) || jump.position === (jump.columns || jump.items).length - 1;
   if (!jump) dom.dataJumpLive.textContent = "";
@@ -324,9 +424,7 @@ function stepDataJump(step) {
   }
   const jump = state.dataJump;
   if (!jump || (jump.columns || jump.items)[jump.position + step] === undefined) return;
-  jump.position += step;
-  jump.wanted = jump.position;
-  setDataJumpAnchor(jump);
+  moveDataJump(jump, jump.position + step);
   locateDataJump();
 }
 
@@ -336,7 +434,10 @@ function selectDataJumpCategory(value) {
   if (!jump) return;
   const category = value === "" ? null : state.problemCategories[Number(value)];
   if (value === "" ? !jump.cardKind && !jump.finding : !category) return;
-  openDataJump({ cardKind: jump.cardKind, finding: jump.finding, category });
+  if (openDataJump({ cardKind: jump.cardKind, finding: jump.finding, category }) || !category) return;
+  // Every place of it is kept: the bar stays where it was.
+  renderDataJump();
+  if (listDataJumpCategoryItems(category).length) setDataJumpMessage(() => Lpick(DATA_JUMP_ALL_KEPT));
 }
 
 // 回到体检结果: the first screen, at the kind's card or the finding, flashing; at its top when that is
