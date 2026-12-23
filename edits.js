@@ -142,21 +142,19 @@ function listEffectiveStepIds() {
 }
 
 // ⑩ (R35): what the cleaned table holds besides the file: the steps in effect, the rows of the two
-// kinds left out, the spellings treated as blank and the removed columns. Equal strings, the same table.
+// kinds left out and the removed columns. Equal strings, the same table.
 function buildContentFingerprint() {
   const excluded = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
   const sorted = (indexes) => [...indexes].sort((a, b) => a - b);
-  const confirmations = state.placeholderConfirmations;
-  const confirmed = Object.keys(confirmations).filter((field) => confirmations[field].length).sort().map((field) => [field, [...confirmations[field]].sort()]);
-  return JSON.stringify([listEffectiveStepIds(), sorted(excluded.suspectedTotal), sorted(excluded.duplicateRows), confirmed, [...getAppliedDroppedFields()].sort()]);
+  return JSON.stringify([listEffectiveStepIds(), sorted(excluded.suspectedTotal), sorted(excluded.duplicateRows), [...getAppliedDroppedFields()].sort()]);
 }
 
 // The fingerprint of a table as imported (no export yet: the file itself is what is kept).
-const IMPORTED_CONTENT_FINGERPRINT = JSON.stringify(["", [], [], [], []]);
+const IMPORTED_CONTENT_FINGERPRINT = JSON.stringify(["", [], [], []]);
 
 // Whether another file or leaving the page loses changes: the 数据 module has some (改了 N 处), and the
 // table now is not the last cleaned table exported (nor, without an export, the file as imported). Rows
-// left out or spellings treated as blank alone ask nothing, as before v4.0.0; after an export with a
+// left out alone ask nothing, as before v4.0.0; after an export with a
 // change, they do (R35: export, then 不计入分析, asks).
 function hasUnexportedChanges() {
   if (!state.rows.length || countTableChanges() === 0) return false;
@@ -429,7 +427,7 @@ function startRecheck(after) {
   }, 0));
 }
 
-// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, 按空值处理, the
+// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, the
 // exports) while changes wait checks them first by itself, and this press is not
 // carried out: the page stays, its numbers new, and says so. Returns true when nothing waits.
 function recheckBeforeAction() {
@@ -476,11 +474,11 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   state.parseWarnings = listEditedParseWarnings();
   // 2. Stamped at once: the left-out rows are those of this array from here on.
   state.exclusionSourceRows = state.rows;
-  // 3. The columns touched: their scans, their profiles (a manual type and the blanks confirmed stay; a
+  // 3. The columns touched: their scans, their profiles (a manual type stays; a
   // removed column is "ignore"; a date column keeps the order it had at import, D4), the blanks.
   fieldsTouched.forEach((field) => {
     ["dateStyles", "writings", "dateStyleRows", "lookAlikeRows", "placeholderCells"].forEach((name) => state.formatScans[name].delete(field));
-    rebuildConfirmedFieldProfile(field);
+    rebuildFieldProfile(field);
   });
   state.totalMissing = sumCountedMissing(state.profiles);
   // 4. Whole rows: the repeated rows (without the deleted ones), the total labels, the formula errors.

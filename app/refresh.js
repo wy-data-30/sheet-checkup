@@ -1,8 +1,7 @@
-// 刷新路径：导入提交 commitTabularData()、按空值处理、不计入分析、改类型后的重建。改数据那条在 edits.js。
+// 刷新路径：导入提交 commitTabularData()、不计入分析、改类型后的重建。改数据那条在 edits.js。
 
 
-// The format-consistency summaries: on import, field configuration and placeholder
-// confirmations.
+// The format-consistency summaries: on import and when a type changes.
 function refreshFormatConsistency() {
   state.dateStyles = buildDateStyleSummary(state.rows, state.profiles, (row) => state.sourceDateCells.get(row), getSourceRowNumber, state.formatScans);
   state.constantFields = buildConstantFieldSummary(state.profiles);
@@ -88,8 +87,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
       if (dateCells[index]) state.sourceDateCells.set(row, dateCells[index]);
     });
   }
-  state.placeholderConfirmations = Object.create(null);
-  state.placeholderPreviews = new WeakMap();
   state.manualFieldTypes = Object.create(null);
   state.fieldTypeNotice = null;
   state.fieldTypeRun = null;
@@ -100,8 +97,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
   state.qualityLayer = null;
-  state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
-  state.placeholders = buildPlaceholderSummary(rows, fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
+  state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, {}, state.idDuplicateRowIndexes, state.idDuplicateKeep);
+  state.placeholders = buildPlaceholderSummary(rows, fields, state.profiles, {}, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
   const totalCheck = checkSuspectedTotals(rows, fields, state.profiles, getSourceRowNumber, state.totalLabelRows);
   state.suspectedTotals = totalCheck.totals;
@@ -172,153 +169,17 @@ function getSourceRowNumber(row) {
   return state.sourceRowNumbers.get(row) ?? null;
 }
 
-function setPlaceholderMessage(message, tone = "") {
-  writeOneOffMessage(dom.placeholderMessage, "placeholder-message", message, tone);
+// A field's figures if its cells written as keys (placeholder keys) were blank: { typeKey, inferredTypeKey, … }.
+// The original rows are read, nothing changes.
+function readFieldWithBlanks(field, keys) {
+  return estimateProfileWithBlanks(getFieldProfile(field), state.rows, [], keys, state.numberFormatHints[field], state.manualFieldTypes[field], state.baseDateOrders[field] || "");
 }
 
-// Pending common keys of fields that are not ignored: what "全部确认常见写法" covers.
-// v3.4.1: the entries the quality page shows (a spelling only the left-out rows hold is not one).
-function getPendingCommonPlaceholders() {
-  return qualityOf("placeholders").filter((entry) => entry.tier === "common" && !entry.confirmed && !entry.fieldIgnored);
-}
-
-// Profile figures if keys were confirmed for field on top of its confirmed keys.
-function previewPlaceholderConfirmation(field, keys) {
-  const currentKeys = getConfirmedPlaceholderKeys(field);
-  const nextKeys = [...currentKeys, ...keys.filter((key) => !currentKeys.includes(key))];
-  const profile = getFieldProfile(field);
-  // v3.4.1: worked out once per profile, type, confirmed keys, keys and manual type; renderQuality()
-  // and the report ask again on every rebuild. The rows and the number format hint only change with
-  // an import, which replaces state.placeholderPreviews. Callers only read what comes back.
-  const manual = state.manualFieldTypes[field];
-  const memoKey = JSON.stringify([profile.typeKey, nextKeys, manual || ""]);
-  let memo = state.placeholderPreviews.get(profile);
-  if (!memo || memo.confirmedKeys !== profile.confirmedKeys) {
-    memo = { confirmedKeys: profile.confirmedKeys, results: new Map() };
-    state.placeholderPreviews.set(profile, memo);
-  }
-  if (!memo.results.has(memoKey)) {
-    memo.results.set(memoKey, estimateConfirmedProfile(profile, state.rows, currentKeys, nextKeys, state.numberFormatHints[field], manual, state.baseDateOrders[field] || ""));
-  }
-  const whole = memo.results.get(memoKey);
-  const layer = getQualityLayer();
-  if (!layer) return whole;
-  // v3.4.1: the type from the whole file, the counts from the rows in analysis. Spellings never
-  // convert, so the counted rows lose exactly their cells of these keys from the non-blank values.
-  const counted = layer.profileByField.get(field);
-  const removed = qualityOf("placeholders").filter((entry) => entry.field === field && !entry.confirmed && keys.includes(entry.key)).reduce((sum, entry) => sum + entry.count, 0);
-  const nonMissing = counted.nonMissingCount - removed;
-  const converted = { numeric: counted.numericCount, date: counted.dateCount }[whole.typeKey];
-  return {
-    ...whole,
-    missingCount: layer.total - nonMissing,
-    conversionFailureCount: converted === undefined ? 0 : nonMissing - converted
-  };
-}
-
-// Fields whose type would change if every pending common key were confirmed.
-function previewAllCommonPlaceholders() {
-  const keysByField = new Map();
-  getPendingCommonPlaceholders().forEach((entry) => keysByField.set(entry.field, [...(keysByField.get(entry.field) || []), entry.key]));
-  return [...keysByField].flatMap(([field, keys]) => {
-    const previousTypeKey = getFieldProfile(field).typeKey;
-    const { typeKey } = previewPlaceholderConfirmation(field, keys);
-    return typeKey === previousTypeKey ? [] : [{ field, typeKey, previousTypeKey }];
-  });
-}
-
-// v3.1.0: the figures a placeholder message compares, before and after a confirmation or an
-// undo: the field's missing count, values it cannot read, type, and whether its ID duplicates
-// list the key.
-function getPlaceholderFieldFigures(field, key) {
-  const profile = getQualityProfile(field);
-  return {
-    missing: profile.missingCount,
-    failures: profile.conversionFailureCount || 0,
-    typeKey: profile.typeKey,
-    listed: qualityOf("idDuplicates").some((item) => item.field === field && item.values.some((value) => placeholderKey(value.value) === key))
-  };
-}
-
-function confirmPlaceholder(field, key) {
-  const entry = qualityOf("placeholders").find((item) => item.field === field && item.key === key && !item.confirmed && !item.fieldIgnored);
-  const keysByField = Object.create(null);
-  if (!entry) return updatePlaceholderConfirmations(keysByField, "");
-  keysByField[field] = [...getConfirmedPlaceholderKeys(field), key];
-  const before = getPlaceholderFieldFigures(field, key);
-  return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderConfirmMessage({
-    field, key, count: entry.count, before, after: getPlaceholderFieldFigures(field, key),
-    rowCount: getIncludedRows().length, rowsLeftOut: getIncludedRows().length < state.rows.length
-  }));
-}
-
-function undoPlaceholderConfirmation(field, key) {
-  const keys = getConfirmedPlaceholderKeys(field);
-  const keysByField = Object.create(null);
-  if (!keys.includes(key)) return updatePlaceholderConfirmations(keysByField, "");
-  keysByField[field] = keys.filter((item) => item !== key);
-  const entry = qualityOf("placeholders").find((item) => item.field === field && item.key === key);
-  // v3.4.1: a spelling only the left-out rows hold: the figures of the rows in analysis stay.
-  if (entry && entry.confirmed && !entry.count && getQualityLayer()) {
-    return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderUndoOnlyExcluded(field, key));
-  }
-  const before = getPlaceholderFieldFigures(field, key);
-  return updatePlaceholderConfirmations(keysByField, () => formatPlaceholderUndoMessage({
-    field, key, count: entry ? entry.count : 0, before, after: getPlaceholderFieldFigures(field, key),
-    rowCount: getIncludedRows().length, rowsLeftOut: getIncludedRows().length < state.rows.length,
-    ignored: before.typeKey === "ignore"
-  }));
-}
-
-// v4.1.0 ③ (V3): only the quality page confirms them all (the card's 按空值处理 that passed options went).
-function confirmAllCommonPlaceholders() {
-  const entries = getPendingCommonPlaceholders();
-  const keysByField = Object.create(null);
-  entries.forEach((entry) => {
-    keysByField[entry.field] ??= [...getConfirmedPlaceholderKeys(entry.field)];
-    keysByField[entry.field].push(entry.key);
-  });
-  const typesBefore = Object.fromEntries(entries.map((entry) => [entry.field, getFieldProfile(entry.field).typeKey]));
-  return updatePlaceholderConfirmations(keysByField, () => {
-    // Fields whose type changed first, as the confirm-all note names them first.
-    const changed = (entry) => getFieldProfile(entry.field).typeKey !== typesBefore[entry.field];
-    const ordered = [...entries.filter(changed), ...entries.filter((entry) => !changed(entry))];
-    const typeChanges = [...new Set(ordered.filter(changed).map((entry) => entry.field))]
-      .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey, previousTypeKey: typesBefore[field] }));
-    return formatAllPlaceholdersMessage(ordered, typeChanges, getIncludedRows().length, getIncludedRows().length < state.rows.length);
-  });
-}
-
-// The fourth refresh path. keysByField replaces the confirmed keys of each listed
-// field. message is a text, or
-// a function that writes it once the analysis is rebuilt (v3.1.0: it compares the counts).
-// v3.4.0 R9: setMessage writes the outcome (#placeholderMessage by default, the
-// first screen's toast when the checkup calls), and focus says whether #placeholderMessage takes the
-// focus (not from the first screen: it is in a hidden module).
-function updatePlaceholderConfirmations(keysByField, message, { setMessage = setPlaceholderMessage, focus = true } = {}) {
-  if (!recheckBeforeAction()) return false;
-  if (!state.rows.length) return false;
-  const fields = Object.keys(keysByField).filter((field) => getFieldProfile(field));
-  if (!fields.length) return false;
-  const confirmations = Object.assign(Object.create(null), state.placeholderConfirmations);
-  fields.forEach((field) => {
-    if (keysByField[field].length) confirmations[field] = keysByField[field];
-    else delete confirmations[field];
-  });
-  state.placeholderConfirmations = confirmations;
-  fields.forEach(rebuildConfirmedFieldProfile);
-  state.totalMissing = sumCountedMissing(state.profiles);
-  rebuildAnalysisFromProfiles(message, setMessage);
-  if (focus) dom.placeholderMessage.focus();
-  return true;
-}
-
-// Re-profiles a field with its confirmed keys. A manual type stays; any other field
-// takes the new automatic type.
-function rebuildConfirmedFieldProfile(field) {
+// A field profiled again after its cells changed. A manual type stays; any other field takes the new automatic
+// type; a date column of the import keeps its order.
+function rebuildFieldProfile(field) {
   const index = state.profiles.findIndex((profile) => profile.field === field);
-  // v4.0.0 (D4): a date column of the import keeps its order.
-  const profile = buildColumnProfile(field, state.rows, state.numberFormatHints[field], getConfirmedPlaceholderKeys(field), state.baseDateOrders[field] || "");
+  const profile = buildColumnProfile(field, state.rows, state.numberFormatHints[field], [], state.baseDateOrders[field] || "");
   const manualTypeKey = state.manualFieldTypes[field];
   if (manualTypeKey) {
     profile.typeKey = manualTypeKey;
@@ -488,8 +349,8 @@ function refreshAnalysis() {
 function rebuildQualityFromProfiles(setExclusions) {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
-  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes, state.idDuplicateKeep);
-  state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber);
+  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, {}, state.idDuplicateRowIndexes, state.idDuplicateKeep);
+  state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, {}, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
   const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
   state.suspectedTotals = totalCheck.totals;
@@ -500,10 +361,9 @@ function rebuildQualityFromProfiles(setExclusions) {
   return exclusionChanges;
 }
 
-// The third refresh path: a type changed (changeFieldType()) or blanks confirmed. setMessage shows message, a
-// text or a function called once everything is rebuilt (the placeholder subsection, the first screen's toast);
-// without it nothing is said here. Returns how many rows left out came back, and the totals left out again.
-function rebuildAnalysisFromProfiles(message = "", setMessage = null) {
+// The third refresh path: a type changed (changeFieldType()). Nothing is said here. Returns how many rows left out
+// came back, and the totals left out again.
+function rebuildAnalysisFromProfiles() {
   const exclusionChanges = rebuildQualityFromProfiles(intersectExcludedTotals);
   // v4.0.0 (D2), v4.2.0 ②: a total the user had left out and flagged again is left out again, said as after a
   // change of the data (with 仍要计入).
@@ -534,33 +394,9 @@ function rebuildAnalysisFromProfiles(message = "", setMessage = null) {
   setExclusionMessage("suspectedTotal", "");
   setExclusionMessage("duplicateRows", "");
   showExcludedAgain();
-  if (setMessage) setMessage(buildRebuildMessage(message, exclusionChanges), "success");
   state.analysisCompletedAt = new Date();
   updateExportButtons();
   return exclusionChanges;
-}
-
-// The message of a rebuild with what became of the totals left out, as a function of the language. It is
-// built now, in both languages, now that everything is rebuilt: it compares counts taken at this click, which
-// later changes must not touch. A language switch only picks the other text.
-function buildRebuildMessage(message, { restored, again }) {
-  const lines = again.map((index) => getSourceRowNumber(state.rows[index]));
-  const buildMessage = () => [
-    typeof message === "function" ? message() : message,
-    formatExclusionRestored(restored),
-    lines.length ? formatExcludedAgain("suspectedTotal", lines) : ""
-  ].filter(Boolean).join(" ");
-  const built = {};
-  const shown = currentLanguage;
-  try {
-    for (const language of ["zh", "en"]) {
-      currentLanguage = language;
-      built[language] = buildMessage();
-    }
-  } finally {
-    currentLanguage = shown;
-  }
-  return () => built[currentLanguage];
 }
 
 // ---- v3.1.0: rows left out of the analysis ----
@@ -590,7 +426,7 @@ function listExclusionCandidates(kind) {
 // marked now. Returns
 // whether anything changed; state.lastExclusion says what for the messages. v3.4.0 R9: setMessage
 // (message, tone) writes the refusal; the quality page's section by default, the first screen's
-// toast when the checkup calls (as rebuildAnalysisFromProfiles() takes its setMessage).
+// toast when the checkup calls.
 function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
   if (!recheckBeforeAction()) return false;
   if (!state.rows.length || !Object.prototype.hasOwnProperty.call(state.excludedRows, kind)) return false;
@@ -652,7 +488,7 @@ function refreshQualityLayer(numericStats = null) {
   state.qualityLayer = layer;
 }
 
-// Rebuild path (a type changed, blanks confirmed): the totals left out are what the user asked for and still a
+// Rebuild path (a type changed): the totals left out are what the user asked for and still a
 // candidate (R1), as after a change of the data; state.userExcluded keeps the rest, so reading a column the old
 // way again leaves them out again (v4.2.0 ②: v4.0.0 forgot them here). Repeated rows never change here:
 // buildExactRowKey() reads every field and no rebuild changes a cell.

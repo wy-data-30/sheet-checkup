@@ -62,7 +62,7 @@ function requestFieldTypeChange(change) {
 }
 
 // The profiles and the record of the user's types (contract 17), then the rebuild. Only the columns whose type
-// changes now are judged again; the others keep their record, which a placeholder confirmation may have made
+// changes now are judged again; the others keep their record, which a change of the data may have made
 // equal to the automatic type.
 function applyFieldTypeChange(change) {
   state.fieldTypeRun = null;

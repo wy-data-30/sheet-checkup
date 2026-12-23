@@ -898,30 +898,17 @@ function buildReportExclusions() {
   };
 }
 
-// Confirmed keys, and pending keys with the effect text of the quality page.
+// The writings that may mean blank, as the quality page lists them.
 function buildReportPlaceholders() {
-  const entries = qualityOf("placeholders");
   return {
-    confirmed: entries.filter((entry) => entry.confirmed).map((entry) => ({
+    pending: qualityOf("placeholders").map((entry) => ({
       field: entry.field,
       key: entry.key,
+      tier: entry.tier,
       rawValues: [...entry.rawValues],
       count: entry.count,
-      fieldIgnored: entry.fieldIgnored
-    })),
-    pending: entries.filter((entry) => !entry.confirmed).map((entry) => {
-      const profile = getQualityProfile(entry.field);
-      const preview = previewPlaceholderConfirmation(entry.field, [entry.key]);
-      return {
-        field: entry.field,
-        key: entry.key,
-        tier: entry.tier,
-        rawValues: [...entry.rawValues],
-        count: entry.count,
-        rowNumbers: [...entry.rowNumbers],
-        effect: L(`按空值处理后，${formatPlaceholderChange(entry.field, profile.missingCount, profile.typeKey, preview)}`, `If treated as blank: ${formatPlaceholderChange(entry.field, profile.missingCount, profile.typeKey, preview)}`)
-      };
-    })
+      rowNumbers: [...entry.rowNumbers]
+    }))
   };
 }
 
@@ -1007,7 +994,7 @@ function normalizeReportSnapshot(reportData = {}) {
       // Snapshots from before v2.3.0 have no ID duplicate check: null leaves it out.
       idDuplicates: Array.isArray(quality.idDuplicates) ? quality.idDuplicates : null,
       // Snapshots from before v2.4.0 have no placeholder check: null leaves it out.
-      placeholders: Array.isArray(quality.placeholders?.confirmed) && Array.isArray(quality.placeholders?.pending)
+      placeholders: Array.isArray(quality.placeholders?.pending)
         ? quality.placeholders
         : null,
       // Snapshots from before v2.5.0 have no number sections: null leaves them out.
@@ -1069,29 +1056,21 @@ function buildReportIdDuplicateSection(idDuplicates) {
   return { rows, notes };
 }
 
-const REPORT_PLACEHOLDER_CONFIRMED_HEADERS = Lp(["字段", "写法", "出现次数", "状态"], ["Column", "Value", "Count", "Status"]);
-const REPORT_PLACEHOLDER_PENDING_HEADERS = Lp(["字段", "写法", "档位", "出现次数", "文件行号", "按空值处理后的影响"], ["Column", "Value", "Kind", "Count", "File rows", "If treated as blank"]);
+const REPORT_PLACEHOLDER_PENDING_HEADERS = Lp(["字段", "写法", "档位", "出现次数", "文件行号"], ["Column", "Value", "Kind", "Count", "File rows"]);
 const REPORT_PLACEHOLDER_TIER_LABELS = { common: Lp("常见", "Common"), maybe: Lp("可能是有效值", "May be a real value") };
 
 // Plain-text tables and notes of the report's placeholder section. Every note
 // starts with fixed text, never with a field name or value.
-function buildReportPlaceholderSection({ confirmed, pending }) {
-  if (!confirmed.length && !pending.length) return { confirmedRows: [], pendingRows: [], notes: [L("没有发现像是空值的写法。", "No values that may mean blank were found.")] };
+function buildReportPlaceholderSection({ pending }) {
+  if (!pending.length) return { pendingRows: [], notes: [L("没有发现像是空值的写法。", "No values that may mean blank were found.")] };
   const notes = formatPlaceholderNotes(pending.map((entry) => entry.key));
   return {
-    confirmedRows: confirmed.map((entry) => [
-      entry.field,
-      formatPlaceholderValue(entry),
-      entry.count,
-      entry.fieldIgnored ? L("已按空值处理（这一列不检查）", "Treated as blank (column not checked)") : L("已按空值处理", "Treated as blank")
-    ]),
     pendingRows: pending.map((entry) => [
       entry.field,
       formatPlaceholderValue(entry),
       REPORT_PLACEHOLDER_TIER_LABELS[entry.tier] ? Lpick(REPORT_PLACEHOLDER_TIER_LABELS[entry.tier]) : "—",
       entry.count,
-      formatRowNumberList(entry.rowNumbers, entry.count),
-      entry.effect
+      formatRowNumberList(entry.rowNumbers, entry.count)
     ]),
     notes: notes ? [L(`说明：${notes}`, `Note: ${notes}`)] : []
   };
@@ -1206,14 +1185,13 @@ function buildHtmlReport(reportData) {
     : "";
   const idSection = idDuplicates ? buildReportIdDuplicateSection(idDuplicates) : null;
   const placeholders = reportData.quality.placeholders;
-  const placeholderSummary = placeholders && (placeholders.confirmed.length || placeholders.pending.length)
+  const placeholderSummary = placeholders && placeholders.pending.length
     ? L(`；像是空值的写法：<strong>${escapeHtml(countPendingPlaceholderFields(placeholders.pending))}</strong> 个字段`, `; values that may mean blank: <strong>${escapeHtml(countPendingPlaceholderFields(placeholders.pending))}</strong> ${reportCountUnit(countPendingPlaceholderFields(placeholders.pending), "column", "columns")}`)
     : "";
   const placeholderSection = placeholders ? buildReportPlaceholderSection(placeholders) : null;
   const placeholderSectionHtml = placeholderSection
     ? `<h3>${L("像是空值的写法", "Values that may mean blank")}</h3>
-    ${placeholderSection.confirmedRows.length ? `<p>${L("已按空值处理的写法：", "Treated as blank:")}</p>${buildHtmlReportTable(Lpick(REPORT_PLACEHOLDER_CONFIRMED_HEADERS), placeholderSection.confirmedRows, "")}` : ""}
-    ${placeholderSection.pendingRows.length ? `<p>${L("还没确认的写法：", "Not treated as blank yet:")}</p>${buildHtmlReportTable(Lpick(REPORT_PLACEHOLDER_PENDING_HEADERS), placeholderSection.pendingRows, "")}` : ""}
+    ${placeholderSection.pendingRows.length ? buildHtmlReportTable(Lpick(REPORT_PLACEHOLDER_PENDING_HEADERS), placeholderSection.pendingRows, "") : ""}
     ${placeholderSection.notes.map((note) => `<p>${escapeHtml(note)}</p>`).join("")}`
     : "";
   const idSectionHtml = idSection

@@ -160,7 +160,7 @@ function checkupKeysInRowOrder(cells, runs) {
 }
 
 // What each card shows, made with the checkup counts (refreshCheckupSummary(): commit, rebuild,
-// rows left out or brought back, placeholders treated as blank or not) and kept in
+// rows left out or brought back) and kept in
 // state.checkupCards: only figures, file rows and cell values, no sentence, so a language
 // switch only writes the words again (buildCheckupCards()). samples: [{ line, value, form }], form
 // "text" (as is), "visible" (formatVisibleText() when written) or "columns" (value is a count).
@@ -276,7 +276,7 @@ function buildCheckupCardData(summary) {
           };
         }
         card.detail = { keys: checkupKeysInRowOrder(cells, runs), failing };
-        // v4.1.0 ③ (V3): 一起改… really blanks them; 按空值处理 stays on the quality page only.
+        // 一起改… really blanks them.
         card.action = { type: "batch" };
         break;
       }
@@ -471,8 +471,8 @@ function buildCheckupOtherData() {
       top
     });
   }
-  // “无 / -” (the second tier of placeholder spellings, not treated as blank, columns not ignored).
-  const maybe = qualityOf("placeholders").filter((entry) => entry.count > 0 && entry.tier !== "common" && !entry.confirmed && !entry.fieldIgnored);
+  // “无 / -” (the second tier of placeholder spellings, columns not ignored).
+  const maybe = qualityOf("placeholders").filter((entry) => entry.count > 0 && entry.tier !== "common" && !entry.fieldIgnored);
   if (maybe.length) {
     findings.push({
       kind: "maybe",
@@ -589,36 +589,15 @@ function getExcludedRowsOf(kind) {
   return state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : [];
 }
 
-// 已处理: the rows left out (per kind) and the cells treated as blank (every confirmed spelling: their
-// cells come from the kept placeholder scans, one field and key after another), or null when nothing
-// is. Made with the checkup counts, so a language switch reads no row.
+// 已处理: the rows left out (per kind), or null when none is. Made with the checkup counts, so a language switch
+// reads no row.
 function buildCheckupHandledData() {
-  const data = { suspectedTotal: null, duplicateRows: null, placeholder: null };
+  const data = { suspectedTotal: null, duplicateRows: null };
   ["suspectedTotal", "duplicateRows"].forEach((kind) => {
     const indexes = getExcludedRowsOf(kind);
     if (indexes.length) data[kind] = checkupExclusionFacts(kind, indexes);
   });
-  // v3.4.1: the cells of the rows in analysis (a spelling only the left-out rows hold has count 0).
-  const confirmed = qualityOf("placeholders").filter((entry) => entry.confirmed && entry.count);
-  if (confirmed.length) {
-    // Each spelling once, by its first row (ties: the order of the quality page's list).
-    const firsts = new Map();
-    confirmed.forEach((entry) => {
-      const cells = checkupPlaceholderCells(entry.field, state.formatScans);
-      const indexes = cells.indexes.filter((index, position) => cells.keys[position] === entry.key);
-      const known = firsts.get(entry.key);
-      if (known) known.indexes.push(...indexes);
-      else firsts.set(entry.key, { key: entry.key, indexes });
-    });
-    const keys = [...firsts.values()].map((item) => ({ key: item.key, indexes: item.indexes.sort((a, b) => a - b) }))
-      .sort((a, b) => (a.indexes[0] ?? Infinity) - (b.indexes[0] ?? Infinity));
-    data.placeholder = {
-      count: confirmed.reduce((sum, entry) => sum + entry.count, 0),
-      keys: keys.slice(0, 3).map((item) => ({ key: item.key, ...checkupLines(item.indexes, 3) })),
-      moreKeys: keys.length > 3
-    };
-  }
-  return data.suspectedTotal || data.duplicateRows || data.placeholder ? data : null;
+  return data.suspectedTotal || data.duplicateRows ? data : null;
 }
 
 function renderCheckupHandled(summary) {
@@ -631,7 +610,7 @@ function renderCheckupHandled(summary) {
       + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-changes="open">${escapeHtml(Lpick(CHECKUP_SEE_CHANGES))}</button></li>`
     : "";
   dom.checkupHandled.innerHTML = changesItem + items.map((item) => {
-    const label = item.kind === "placeholder" ? formatCheckupTreatUndoLabel(state.checkupHandled.placeholder.count) : exclusionUndoLabel(item.kind);
+    const label = exclusionUndoLabel(item.kind);
     return `<li class="checkup-handled-item"><span class="checkup-check" aria-hidden="true"></span><span class="checkup-handled-text"><b>${escapeHtml(item.title)}</b><span class="checkup-handled-note">${escapeHtml(item.note)}</span></span>`
       + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-undo="${item.kind}" aria-label="${escapeHtml(label)}">${escapeHtml(L("撤销", "Undo"))}</button></li>`;
   }).join("");
@@ -671,31 +650,6 @@ function setCheckupExclusion(kind, on) {
   return true;
 }
 
-// Confirmed placeholder keys per field, copied.
-function copyPlaceholderConfirmations() {
-  return Object.fromEntries(Object.entries(state.placeholderConfirmations).map(([field, keys]) => [field, [...keys]]));
-}
-
-// The cells treated as blank now (every confirmed spelling).
-function countTreatedCells() {
-  return qualityOf("placeholders").filter((entry) => entry.confirmed).reduce((sum, entry) => sum + entry.count, 0);
-}
-
-// The confirmations become target (field -> keys) from the first screen: updatePlaceholderConfirmations()
-// with the toast, no focus moved. on: cells were treated as blank (count of them), or no longer.
-// The toast's 撤销 sets the confirmations back. The quality page's message stays as it was.
-function setCheckupConfirmations(target, count, on) {
-  const before = state.checkupSummary ? state.checkupSummary.rowCount : 0;
-  const previous = copyPlaceholderConfirmations();
-  const message = () => `${formatCheckupTreatToast(count, on)}${L("", " ")}${formatCheckupRowsChange(before, state.checkupSummary ? state.checkupSummary.rowCount : 0)}`;
-  const setMessage = (text, tone) => writeCheckupToast(text, tone, tone === "success" ? () => setCheckupConfirmations(previous, count, !on) : null);
-  const keysByField = Object.create(null);
-  new Set([...Object.keys(previous), ...Object.keys(target)]).forEach((field) => {
-    keysByField[field] = target[field] ? [...target[field]] : [];
-  });
-  return updatePlaceholderConfirmations(keysByField, message, { setMessage, focus: false });
-}
-
 // 已处理's 撤销 (bound in script.js).
 function handleCheckupHandledClick(event) {
   const button = event.target.closest("button[data-checkup-undo], button[data-checkup-changes]");
@@ -705,9 +659,7 @@ function handleCheckupHandledClick(event) {
     openDataChangesFromCheckup();
     return;
   }
-  const kind = button.dataset.checkupUndo;
-  if (kind === "placeholder") setCheckupConfirmations({}, countTreatedCells(), false);
-  else setCheckupExclusion(kind, false);
+  setCheckupExclusion(button.dataset.checkupUndo, false);
 }
 
 // ⑨: 查看改动 opens the 数据 module with the list of the changes open.

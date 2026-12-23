@@ -89,7 +89,6 @@ const I18N_EN = Object.freeze({
   "sidebar.fields": "Columns",
   "sidebar.status": "Current status",
   "sidebar.header": "Header",
-  "sidebar.placeholders": "Treated as blank",
   "sidebar.types": "Types changed",
   "sidebar.typesRestore": "Restore all",
   "sidebar.changes": "Changes",
@@ -119,7 +118,7 @@ const I18N_EN = Object.freeze({
   // v3.2.1 换一个工作表 (the sidebar's list; the upload page uses the same words).
   "sheetSwitch.toggle": "Change worksheet",
   "sheetSwitch.list": "Worksheets in this file",
-  "sheetSwitch.note": "Switching analyzes that worksheet from scratch: excluded rows, cells treated as blank and column types you changed here are not kept.",
+  "sheetSwitch.note": "Switching analyzes that worksheet from scratch: excluded rows and column types you changed here are not kept.",
   "sample.title": "What it finds and helps you fix",
   "sample.note": "A few rows of the sample data",
   "sample.tableWrap": "A few rows of the sample data, scrolls sideways",
@@ -205,10 +204,10 @@ const I18N_EN = Object.freeze({
   "quality.asideEditedExcluded": "Based on the table as changed in Table, rows in analysis only",
   "quality.totals": "Possible total or subtotal rows",
   "quality.totalsNote": "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.",
-  "quality.formulaNote": "The formulas in these cells returned an error; they are treated as blank (and counted as blanks). Rows that are all errors are not imported and are not listed here.",
+  "quality.formulaNote": "The formulas in these cells returned an error; they count as blank. Rows that are all errors are not imported and are not listed here.",
   "quality.dateStyleNote": "This tool reads all of these as the same date, but Excel cannot sort or filter dates stored as text, and other systems may read them wrongly.",
   "quality.constantNote": "All non-blank values in these columns are the same. That is not always an error: it may be a fixed column added on export, or values left out or filled in wrongly.",
-  "quality.lookAlikeNote": "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts show an extra value you cannot see.",
+  "quality.lookAlikeNote": "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not count it as blank, so value counts show an extra value you cannot see.",
   "quality.formula": "Cells with formula errors",
   "note.expand": "Expand",
   "quality.missing": "Blanks",
@@ -227,7 +226,7 @@ const I18N_EN = Object.freeze({
   "quality.constant": "Single-value columns",
   "quality.lookAlike": "Same value, written differently",
   "quality.placeholders": "Values that may mean blank",
-  "quality.placeholdersNote": "These values are often used to mean “no data”. Once they are treated as blank, they no longer count as numbers or dates not recognized, and they are left out of the statistics, the top 10 and the duplicate ID check. The original data, the values shown in Table and the exported CSV do not change.",
+  "quality.placeholdersNote": "These values are often used to mean “no data”. They are read as written, not as blanks. The common ones can all be cleared together on Checkup.",
   "quality.idDuplicates": "Duplicate IDs",
   "statistics.title": "Statistics",
   "statistics.scope": "Worked out from the table as it is now: ",
@@ -367,8 +366,8 @@ const SUSPECTED_TOTAL_NOTE = Lp(
   "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values."
 );
 const FORMULA_ERROR_NOTE = Lp(
-  "这些单元格的公式算出了错误，按空值处理（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。",
-  "The formulas in these cells returned an error; they are treated as blank (and counted as blanks). Rows that are all errors are not imported and are not listed here."
+  "这些单元格的公式算出了错误，当作空的（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。",
+  "The formulas in these cells returned an error; they count as blank. Rows that are all errors are not imported and are not listed here."
 );
 
 // English rows and their numbers: "row 44", "rows 5, 8, 10", "rows 1, 2, 3, 4, 5 and more".
@@ -1074,7 +1073,7 @@ const DATA_STANDARDIZE_KEPT = Object.freeze({
   keptPercent: Lp("百分号", "percentages"),
   keptScientific: Lp("科学计数法", "scientific notation"),
   keptCurrencyMix: Lp("货币符号不一致", "mixed currency symbols"),
-  keptPendingPlaceholder: Lp("像是空值，没确认", "may mean blank, not confirmed"),
+  keptPendingPlaceholder: Lp("像是空值", "may mean blank"),
   keptDateUnreadable: Lp("读不成日期", "not read as dates"),
   keptDateOrder: Lp("日月顺序不确定", "day and month order unclear"),
   keptNumberUnreadable: Lp("读不成数字", "not read as numbers"),
@@ -1250,7 +1249,6 @@ function formatDataBatchRowNote(note) {
   if (note === "inGroups") return L("这些格已经算在同一列的其他行里", "These cells are already in the other rows of this column");
   if (note === "timedOnly") return L("都带时间，要连“带时间”那一行一起勾", "All have a time; tick the row for dates with a time as well");
   if (note === "maybe") return L("可能就是 0，默认不改", "May mean 0; not changed by default");
-  if (note === "confirmed") return L("已按空值处理（保留原文）", "Already treated as blank (text kept)");
   return "";
 }
 
@@ -1716,8 +1714,8 @@ function formatFormulaErrorStatus(items) {
   if (!items.length) return "";
   const count = formatFormulaErrorCount(items);
   return L(
-    `发现 ${formatInteger(count)} 个公式错误单元格，已按空值处理，详情见“数据质量”。`,
-    `Found ${enCount(count, "formula error cell", "formula error cells")}, treated as blank; see Data quality.`
+    `发现 ${formatInteger(count)} 个公式错误单元格，已当作空的，详情见“数据质量”。`,
+    `Found ${enCount(count, "formula error cell", "formula error cells")}, counted as blank; see Data quality.`
   );
 }
 
@@ -1838,8 +1836,8 @@ function formatCheckupPlaceholderDetail(keys, failing) {
   // A spelling of Latin letters needs a space before the Chinese that follows it (N/A 常用).
   const zhSpace = /[A-Za-z0-9]$/.test(keys[keys.length - 1]) ? " " : "";
   return L(
-    `${keys.map((key) => (/[A-Za-z]/.test(key) ? key : `「${key}」`)).join("、")}${zhSpace}常用来表示这一格是空的。${failing ? `${formatCheckupLines(failing.lines, failing.more)}的 ${failing.key} 现在认不出是${failing.date ? "日期" : "数字"}，确认后按空值算` : "确认后按空值算"}`,
-    `${enKeys} usually ${keys.length === 1 ? "means" : "mean"} the cell is blank. ${failing ? `${failing.key} in ${formatCheckupLines(failing.lines, failing.more)} cannot be read as a ${failing.date ? "date" : "number"} yet; once confirmed it counts as blank` : "Once confirmed, they count as blank"}`
+    `${keys.map((key) => (/[A-Za-z]/.test(key) ? key : `「${key}」`)).join("、")}${zhSpace}常用来表示这一格是空的。${failing ? `${formatCheckupLines(failing.lines, failing.more)}的 ${failing.key} 现在认不出是${failing.date ? "日期" : "数字"}，改成空以后按空值算` : "改成空以后按空值算"}`,
+    `${enKeys} usually ${keys.length === 1 ? "means" : "mean"} the cell is blank. ${failing ? `${failing.key} in ${formatCheckupLines(failing.lines, failing.more)} cannot be read as a ${failing.date ? "date" : "number"} yet; once cleared it counts as blank` : "Once cleared, they count as blank"}`
   );
 }
 
@@ -1891,8 +1889,8 @@ function formatCheckupReadingDetail(rowCount, headerCount) {
     return L(`这 ${formatInteger(rowCount)} 行读取时有疑问，查看时每一行都有说明`, `${enCount(rowCount, "row has", "rows have")} reading issues; each has its note when you view it`);
   }
   return rowCount === 1
-    ? L(`这一行的列数少于表头（表头有 ${formatInteger(headerCount)} 列），缺少的格按空值处理`, `This row has fewer columns than the header (${formatInteger(headerCount)}); the missing cells count as blank`)
-    : L(`这 ${formatInteger(rowCount)} 行的列数少于表头（表头有 ${formatInteger(headerCount)} 列），缺少的格按空值处理`, `These ${formatInteger(rowCount)} rows have fewer columns than the header (${formatInteger(headerCount)}); the missing cells count as blank`);
+    ? L(`这一行的列数少于表头（表头有 ${formatInteger(headerCount)} 列），缺少的格当作空的`, `This row has fewer columns than the header (${formatInteger(headerCount)}); the missing cells count as blank`)
+    : L(`这 ${formatInteger(rowCount)} 行的列数少于表头（表头有 ${formatInteger(headerCount)} 列），缺少的格当作空的`, `These ${formatInteger(rowCount)} rows have fewer columns than the header (${formatInteger(headerCount)}); the missing cells count as blank`);
 }
 
 function formatCheckupColumns(count) {
@@ -2214,14 +2212,8 @@ function formatCheckupExclusionToast(kind, facts, on) {
     : L(`多出来的 ${count} 行重复行重新计入分析。`, `${rows} ${one ? "counts" : "count"} in the analysis again.`);
 }
 
-// The toast after cells were treated as blank (on) or no longer.
-function formatCheckupTreatToast(count, on) {
-  if (on) return L(`已把 ${formatInteger(count)} 处按空值处理。`, `${enCount(count, "cell is", "cells are")} now treated as blank.`);
-  return L(`这 ${formatInteger(count)} 处不再按空值处理。`, `The ${enCount(count, "cell is", "cells are")} no longer treated as blank.`);
-}
-
 // 已处理: [{ kind, title, note }] from app/checkup.js buildCheckupHandledData(): suspectedTotal and
-// duplicateRows are exclusion facts, placeholder is { count, keys: [{ key, lines, more }], moreKeys }.
+// duplicateRows are exclusion facts.
 function formatCheckupHandledItems(data) {
   const items = [];
   const name = (kind) => Lpick(CHECKUP_KIND_NAMES[kind]);
@@ -2255,29 +2247,7 @@ function formatCheckupHandledItems(data) {
         : L("每组保留第一行", "the first row of each group stays")
     });
   }
-  const treated = data.placeholder;
-  if (treated) {
-    const parts = treated.keys.map((entry) => {
-      const lines = entry.lines.map(formatInteger);
-      if (!lines.length) return L(`「${entry.key}」`, `“${entry.key}”`);
-      return L(`${formatCheckupLines(lines, entry.more)}「${entry.key}」`, `“${entry.key}” in ${formatCheckupLines(lines, entry.more)}`);
-    });
-    const one = treated.count === 1;
-    items.push({
-      kind: "placeholder",
-      title: L(`${name("placeholder")}：${formatInteger(treated.count)} 处已按空值处理`, `${name("placeholder")}: ${enCount(treated.count, "cell", "cells")} treated as blank`),
-      note: L(
-        `${parts.join("、")}${treated.moreKeys ? "等" : ""}。不再参与统计，原表不变`,
-        `${parts.join(", ")}${treated.moreKeys ? " and more" : ""}; statistics leave ${one ? "it" : "them"} out; the file is unchanged`
-      )
-    });
-  }
   return items;
-}
-
-// What an 已处理 撤销 undoes, for its aria-label (the exclusions reuse exclusionUndoLabel()).
-function formatCheckupTreatUndoLabel(count) {
-  return L(`撤销：让这 ${formatInteger(count)} 处不再按空值处理`, `Undo: stop treating the ${enCount(count, "cell", "cells")} as blank`);
 }
 
 // The aria-label of an exclusion's 撤销, on the quality page and in 已处理.
@@ -2345,19 +2315,19 @@ function formatHeaderDetectionNote(headerDetection) {
 // The texts of the kept CSV parse warnings, both languages; one is picked per call, so a file
 // with many warnings builds each message once.
 const CSV_WARNING_TEXTS = Lp({
-  tooFewWithCells: (line, cellCount, headerCount) => `第 ${line} 行只有 ${cellCount} 列（表头有 ${headerCount} 列），缺少的单元格按空值处理。`,
-  tooFewLine: (line) => `第 ${line} 行的列数少于表头，缺少的单元格按空值处理。`,
-  tooFewCells: (cellCount, headerCount) => `有一条记录的列数少于表头（只有 ${cellCount} 列，表头有 ${headerCount} 列），缺少的单元格按空值处理。`,
-  tooFew: () => "有一条记录的列数少于表头，缺少的单元格按空值处理。",
+  tooFewWithCells: (line, cellCount, headerCount) => `第 ${line} 行只有 ${cellCount} 列（表头有 ${headerCount} 列），缺少的单元格当作空的。`,
+  tooFewLine: (line) => `第 ${line} 行的列数少于表头，缺少的单元格当作空的。`,
+  tooFewCells: (cellCount, headerCount) => `有一条记录的列数少于表头（只有 ${cellCount} 列，表头有 ${headerCount} 列），缺少的单元格当作空的。`,
+  tooFew: () => "有一条记录的列数少于表头，缺少的单元格当作空的。",
   quotesLine: (line) => `第 ${line} 行有不规范的引号（引号后面紧跟了其他字符），这一行可能被读错。`,
   quotes: () => "有一处不规范的引号（引号后面紧跟了其他字符），所在的记录可能被读错。",
   separators: { ";": ["分号（；）", "分号"], "\t": ["制表符", "制表符"], "|": ["竖线（|）", "竖线"] },
   oneColumn: (shown, name) => `整份文件只读出 1 列，但表头里有${shown}。如果原文件是用${name}分隔的，请另存为逗号分隔的 CSV 后重新上传。`
 }, {
-  tooFewWithCells: (line, cellCount, headerCount) => `Row ${line} has only ${cellCount} ${cellCount === 1 ? "column" : "columns"} (the header has ${headerCount}); the missing cells are treated as blank.`,
-  tooFewLine: (line) => `Row ${line} has fewer columns than the header; the missing cells are treated as blank.`,
-  tooFewCells: (cellCount, headerCount) => `A record has fewer columns than the header (only ${cellCount}, the header has ${headerCount}); the missing cells are treated as blank.`,
-  tooFew: () => "A record has fewer columns than the header; the missing cells are treated as blank.",
+  tooFewWithCells: (line, cellCount, headerCount) => `Row ${line} has only ${cellCount} ${cellCount === 1 ? "column" : "columns"} (the header has ${headerCount}); the missing cells count as blank.`,
+  tooFewLine: (line) => `Row ${line} has fewer columns than the header; the missing cells count as blank.`,
+  tooFewCells: (cellCount, headerCount) => `A record has fewer columns than the header (only ${cellCount}, the header has ${headerCount}); the missing cells count as blank.`,
+  tooFew: () => "A record has fewer columns than the header; the missing cells count as blank.",
   quotesLine: (line) => `Row ${line} has a quote mark followed by other characters, so this row may be read wrongly.`,
   quotes: () => "A quote mark is followed by other characters, so its record may be read wrongly.",
   separators: { ";": ["semicolons (;)", "semicolons"], "\t": ["tabs", "tabs"], "|": ["vertical bars (|)", "vertical bars"] },
@@ -2530,33 +2500,10 @@ function formatPlaceholderRows(rowNumbers, count) {
   return L(`（第 ${list} 行${more ? "等" : ""}）`, ` (${formatEnglishRows(rowNumbers, more)})`);
 }
 
-// "缺失值 0 → 1，类型仍为数值", or the new type when the confirmation changes it.
-function formatPlaceholderChange(field, missingBefore, typeKeyBefore, preview) {
-  const same = preview.typeKey === typeKeyBefore;
+function formatPendingPlaceholder(entry) {
   return L(
-    `空值 ${formatInteger(missingBefore)} → ${formatInteger(preview.missingCount)}，${same ? `类型仍为${fieldTypeLabel(typeKeyBefore)}` : `「${field}」会识别为${fieldTypeLabel(preview.typeKey)}（现在是${fieldTypeLabel(typeKeyBefore)}）`}`,
-    `blanks ${formatInteger(missingBefore)} → ${formatInteger(preview.missingCount)}, ${same ? `type still ${fieldTypeLabel(typeKeyBefore)}` : `“${field}” will be read as ${fieldTypeLabel(preview.typeKey)} (now ${fieldTypeLabel(typeKeyBefore)})`}`
-  );
-}
-
-function formatPendingPlaceholder(entry, change) {
-  return L(
-    `「${entry.field}」：${formatPlaceholderValue(entry)}${formatInteger(entry.count)} 个${formatPlaceholderRows(entry.rowNumbers, entry.count)}。按空值处理后，${change}。`,
-    `“${entry.field}”: ${formatPlaceholderValue(entry)}, ${enCount(entry.count, "cell", "cells")}${formatPlaceholderRows(entry.rowNumbers, entry.count)}. Treated as blank: ${change}.`
-  );
-}
-
-function formatConfirmedPlaceholder(entry) {
-  // v3.4.1: every cell of it is in a row left out of the analysis.
-  if (!entry.count) {
-    return L(
-      `「${entry.field}」${entry.fieldIgnored ? "（这一列不检查）" : ""}：${formatPlaceholderValue(entry)}已按空值处理，都在不计入分析的行里。`,
-      `“${entry.field}”${entry.fieldIgnored ? " (column not checked)" : ""}: ${formatPlaceholderValue(entry)} treated as blank; every cell of it is in a row excluded from analysis.`
-    );
-  }
-  return L(
-    `「${entry.field}」${entry.fieldIgnored ? "（这一列不检查）" : ""}：${formatPlaceholderValue(entry)}已按空值处理（${formatInteger(entry.count)} 个）。`,
-    `“${entry.field}”${entry.fieldIgnored ? " (column not checked)" : ""}: ${formatPlaceholderValue(entry)} treated as blank (${enCount(entry.count, "cell", "cells")}).`
+    `「${entry.field}」：${formatPlaceholderValue(entry)}${formatInteger(entry.count)} 个${formatPlaceholderRows(entry.rowNumbers, entry.count)}。`,
+    `“${entry.field}”: ${formatPlaceholderValue(entry)}, ${enCount(entry.count, "cell", "cells")}${formatPlaceholderRows(entry.rowNumbers, entry.count)}.`
   );
 }
 
@@ -2579,89 +2526,6 @@ function formatPlaceholderNotes(keys) {
   );
 }
 
-// v3.1.0: what treating a spelling as empty (or undoing it) changed. before / after are
-// { missing, failures, typeKey, listed } of the field: its missing count, values it cannot
-// read, applied type and whether the ID duplicates list the key.
-function formatPlaceholderCounts(key, before, after, confirmed) {
-  const reads = (typeKey) => typeKey === "numeric" || typeKey === "date";
-  const parts = [L(`空值 ${formatInteger(before.missing)} → ${formatInteger(after.missing)}`, `blanks ${formatInteger(before.missing)} → ${formatInteger(after.missing)}`)];
-  if (reads(before.typeKey) || reads(after.typeKey)) parts.push(L(`认不出 ${formatInteger(before.failures)} → ${formatInteger(after.failures)}`, `not recognized ${formatInteger(before.failures)} → ${formatInteger(after.failures)}`));
-  if (before.typeKey === "category" && after.typeKey === "category") {
-    parts.push(confirmed
-      ? L(`文字统计里不再有「${key}」这一类`, `the value counts no longer have “${key}”`)
-      : L(`文字统计里重新有「${key}」这一类`, `the value counts have “${key}” again`));
-  }
-  if (confirmed && before.listed && !after.listed) parts.push(L(`编号重复里不再列出「${key}」`, `duplicate IDs no longer list “${key}”`));
-  if (!confirmed && !before.listed && after.listed) parts.push(L(`编号重复里重新列出「${key}」`, `duplicate IDs list “${key}” again`));
-  return parts.join(L("，", ", "));
-}
-
-// "「金额」现在识别为数值（原来是分类）", without the full stop.
-function formatPlaceholderTypeChange(field, typeKeyBefore, typeKeyAfter) {
-  return L(
-    `「${field}」现在识别为${fieldTypeLabel(typeKeyAfter)}（原来是${fieldTypeLabel(typeKeyBefore)}）`,
-    `“${field}” is now read as ${fieldTypeLabel(typeKeyAfter)} (was ${fieldTypeLabel(typeKeyBefore)})`
-  );
-}
-
-// "行数还是 42", or "参与分析的行还是 40" when rows are left out of the analysis (v3.1.0):
-// rowCount is the rows counted in the analysis.
-function formatPlaceholderRowCount(rowCount, rowsLeftOut) {
-  return L(
-    `${rowsLeftOut ? "参与分析的行" : "行数"}还是 ${formatInteger(rowCount)}`,
-    rowsLeftOut ? `the rows in analysis are still ${formatInteger(rowCount)}` : `there are still ${enCount(rowCount, "row", "rows")}`
-  );
-}
-
-// count: the cells the key covers; rowCount: the rows of the analysis, which do not change.
-function formatPlaceholderConfirmMessage({ field, key, count, before, after, rowCount, rowsLeftOut = false }) {
-  const cells = formatInteger(count);
-  const typeChanged = before.typeKey !== after.typeKey;
-  const counts = formatPlaceholderCounts(key, before, after, true);
-  const rowCountText = formatPlaceholderRowCount(rowCount, rowsLeftOut);
-  const typeText = typeChanged ? formatPlaceholderTypeChange(field, before.typeKey, after.typeKey) : "";
-  return L(
-    `已把「${field}」的 ${cells} 个「${key}」按空值处理：${counts}。只是把这 ${cells} 格当作空，${count === 1 ? "这一行" : "这些行"}没有删，其他字段照常参与分析，所以${rowCountText}。${typeChanged ? `${typeText}。` : after.typeKey === "numeric" ? `平均值等统计不变，因为「${key}」本来就没有算进去。` : after.typeKey === "date" ? `日期的统计不变，因为「${key}」本来就没有算进去。` : ""}`,
-    `Treated ${cells} “${key}” in “${field}” as blank: ${counts}. ${count === 1 ? "Only this 1 cell is" : `Only these ${cells} cells are`} treated as blank; ${count === 1 ? "its row is" : "their rows are"} not deleted and the other columns still count, so ${rowCountText}.${typeChanged ? ` ${typeText}.` : after.typeKey === "numeric" ? ` Averages and other stats do not change, because “${key}” was never counted in them.` : after.typeKey === "date" ? ` Date stats do not change, because “${key}” was never counted in them.` : ""}`
-  );
-}
-
-// v3.4.1: undoing a spelling that only the left-out rows hold.
-function formatPlaceholderUndoOnlyExcluded(field, key) {
-  return L(
-    `已撤销「${field}」的「${key}」。它只出现在不计入分析的行里，计入分析的数不变。`,
-    `Undone “${key}” in “${field}”. It is only in rows excluded from analysis, so the counts of the rows in analysis stay the same.`
-  );
-}
-
-function formatPlaceholderUndoMessage({ field, key, count, before, after, rowCount, rowsLeftOut = false, ignored }) {
-  if (ignored) {
-    return L(
-      `已撤销「${field}」的「${key}」。「${field}」这一列不检查，撤销只影响以后改回其他类型时的结果。`,
-      `Undone “${key}” in “${field}”. “${field}” is not checked, so this only matters if its type is changed back later.`
-    );
-  }
-  const typeChanged = before.typeKey !== after.typeKey;
-  const counts = formatPlaceholderCounts(key, before, after, false);
-  const rowCountText = formatPlaceholderRowCount(rowCount, rowsLeftOut);
-  const typeText = typeChanged ? formatPlaceholderTypeChange(field, before.typeKey, after.typeKey) : "";
-  return L(
-    `已撤销「${field}」的「${key}」：${counts}。这 ${formatInteger(count)} 格重新按原来的文字处理，${rowCountText}。${typeChanged ? `${typeText}。` : ""}`,
-    `Undone “${key}” in “${field}”: ${counts}. ${count === 1 ? "This 1 cell is" : `These ${formatInteger(count)} cells are`} read as their original text again, and ${rowCountText}.${typeChanged ? ` ${typeText}.` : ""}`
-  );
-}
-
-// entries: [{ field, key }] with the fields whose type changed first; typeChanges: [{ field,
-// typeKey, previousTypeKey }] in the same order.
-function formatAllPlaceholdersMessage(entries, typeChanges, rowCount, rowsLeftOut = false) {
-  const types = typeChanges.map((change) => formatPlaceholderTypeChange(change.field, change.previousTypeKey, change.typeKey));
-  const rowCountText = formatPlaceholderRowCount(rowCount, rowsLeftOut);
-  return L(
-    `已把 ${formatInteger(entries.length)} 处常见写法按空值处理（${entries.map((entry) => `「${entry.field}」的「${entry.key}」`).join("、")}）。${types.length ? `${types.join("；")}。` : ""}只是把这些格当作空，行都没有删，所以${rowCountText}。`,
-    `Treated ${enCount(entries.length, "common one", "common ones")} as blank (${entries.map((entry) => `“${entry.key}” in “${entry.field}”`).join(", ")}). ${types.length ? `${types.join("; ")}. ` : ""}Only these cells are treated as blank and no rows are deleted, so ${rowCountText}.`
-  );
-}
-
 // The notes of "日期写法混用", "常量列" and "写法细节不同的值" in reports; index.html has the same
 // sentences.
 const DATE_STYLE_NOTE = Lp(
@@ -2673,8 +2537,8 @@ const CONSTANT_FIELD_NOTE = Lp(
   "All non-blank values in these columns are the same. That is not always an error: it may be a fixed column added on export, or values left out or filled in wrongly."
 );
 const LOOK_ALIKE_NOTE = Lp(
-  "首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，统计和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，统计里会多出一个看不见的值。",
-  "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not treat it as blank, so value counts show an extra value you cannot see."
+  "首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，统计和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不当作空的，统计里会多出一个看不见的值。",
+  "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not count it as blank, so value counts show an extra value you cannot see."
 );
 // Names of the date styles, as a user would recognise them in Excel.
 const DATE_STYLE_NAMES = Object.freeze({

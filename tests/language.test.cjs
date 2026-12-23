@@ -154,7 +154,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #dataViewFixed and #dataViewCollapse) before #dataMessages and #dataViewMessage first in it; nothing else. That page was ac050a1d…1a95;
   // the review's R1 and R4 put #cleanedExportTotals and #cleanedExportDataOnly after #cleanedExportCount; nothing else.
   // That page was 3de8470b…d1c0; v4.2.1 only put the twelve scripts of app/ where app.js was.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "359e92d4364b4263acc2768e1ed82223e2c65339b9f5e200a34121e3bc2aff34");
+  // That page was 359e92d4…ff34; v4.3.0 ① took out #sidebarPlaceholderRow and #placeholderMessage, and the words about 按空值处理 in the
+  // two worksheet notes and the notes of formula errors, writings and placeholders; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "8c7f0b54cfc800741f975e9cec603da15b3521b9899ee1828a0312e546849361");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -605,21 +607,8 @@ const FORMAT_TEXT_CALLS = [
   "formatIdDuplicateOverflow(12, 10)", 'formatCleanIdFieldsNote(["ID", "Name"])', 'formatCleanIdFieldsNote(["ID"], true)',
   'formatMostlyRepeatedIdHint({ field: "User", distinctCount: 5, nonMissingCount: 120, uniqueRatio: 0.0417 })',
   'formatPlaceholderValue({ key: "N/A", rawValues: ["N/A", "n/a"] })', "formatPlaceholderRows([15], 1)", "formatPlaceholderRows([2, 3], 5)", "formatPlaceholderRows([null], 1)",
-  'formatPlaceholderChange("Amount", 0, "numeric", { typeKey: "numeric", missingCount: 1 })', 'formatPlaceholderChange("Amount", 2, "category", { typeKey: "numeric", missingCount: 5 })',
-  'formatPendingPlaceholder({ field: "Amount", key: "N/A", rawValues: ["N/A"], count: 1, rowNumbers: [15] }, formatPlaceholderChange("Amount", 0, "numeric", { typeKey: "numeric", missingCount: 1 }))',
-  'formatConfirmedPlaceholder({ field: "Note", key: "N/A", rawValues: ["N/A"], count: 2, fieldIgnored: true })',
+  'formatPendingPlaceholder({ field: "Amount", key: "N/A", rawValues: ["N/A"], count: 1, rowNumbers: [15] })',
   'formatPlaceholderNotes(["-", "N/A"])', 'formatPlaceholderNotes(["NA", "/"])',
-  'formatPlaceholderCounts("N/A", { missing: 0, failures: 1, typeKey: "numeric", listed: true }, { missing: 1, failures: 0, typeKey: "numeric", listed: false }, true)',
-  'formatPlaceholderCounts("-", { missing: 1, failures: 0, typeKey: "category", listed: false }, { missing: 0, failures: 0, typeKey: "category", listed: true }, false)',
-  'formatPlaceholderTypeChange("Amount", "category", "numeric")', "formatPlaceholderRowCount(42, false)", "formatPlaceholderRowCount(40, true)",
-  'formatPlaceholderConfirmMessage({ field: "Amount", key: "N/A", count: 1, before: { missing: 0, failures: 1, typeKey: "numeric", listed: false }, after: { missing: 1, failures: 0, typeKey: "numeric", listed: false }, rowCount: 42 })',
-  'formatPlaceholderConfirmMessage({ field: "Date", key: "-", count: 3, before: { missing: 0, failures: 3, typeKey: "date", listed: false }, after: { missing: 3, failures: 0, typeKey: "date", listed: false }, rowCount: 40, rowsLeftOut: true })',
-  'formatPlaceholderConfirmMessage({ field: "Size", key: "none", count: 4, before: { missing: 0, failures: 0, typeKey: "category", listed: false }, after: { missing: 4, failures: 0, typeKey: "numeric", listed: false }, rowCount: 42 })',
-  'formatPlaceholderUndoMessage({ field: "Amount", key: "N/A", count: 1, before: { missing: 1, failures: 0, typeKey: "numeric", listed: false }, after: { missing: 0, failures: 1, typeKey: "numeric", listed: false }, rowCount: 42 })',
-  'formatPlaceholderUndoMessage({ field: "Size", key: "none", count: 4, before: { missing: 4, failures: 0, typeKey: "numeric", listed: false }, after: { missing: 0, failures: 0, typeKey: "category", listed: false }, rowCount: 40, rowsLeftOut: true })',
-  'formatPlaceholderUndoMessage({ field: "Note", key: "N/A", count: 2, ignored: true })',
-  'formatAllPlaceholdersMessage([{ field: "Amount", key: "N/A" }, { field: "Rep", key: "--" }], [{ field: "Amount", typeKey: "numeric", previousTypeKey: "category" }], 42, false)',
-  'formatAllPlaceholdersMessage([{ field: "Amount", key: "N/A" }], [], 40, true)',
   'formatDateStyleLine({ field: "Hired", styles: [{ key: "excelCell", count: 24, sample: "2016-04-01" }, { key: "ymdSlash", count: 2, sample: "2021/3/5" }, { key: "english", count: 4, sample: "Mar 5, 2021" }], otherCount: 6 })',
   'formatDateStyleLine({ field: "Hired", styles: [{ key: "ymdDash", count: 9, sample: "2021-03-05" }, { key: "dayMonthSame", count: 1, sample: "05/05/2021" }], otherCount: 1 })',
   'formatConstantField({ field: "Note", value: "OK", count: 6, missingCount: 3 })', 'formatConstantField({ field: "Note", value: " OK", count: 1, missingCount: 0 })',
@@ -690,7 +679,7 @@ test("v3.2.0 format.js: the English sentences read as written", () => {
   assert.equal(en('formatFormulaError({ field: "Margin", count: 3, byError: { "#DIV/0!": 2, "#REF!": 1 }, lines: [3, 5, 9] })'), "“Margin”: 3 (#DIV/0! 2, #REF! 1), rows 3, 5, 9.");
   assert.equal(en('formatHeaderDetectionNote({ headerRowNumber: 2, skippedRows: [{ preview: "Sales 2025" }] })'), "The header is on row 2; 1 row above it was skipped: “Sales 2025”.");
   assert.equal(en('formatProblemCategoryLabel({ kind: "missing", field: "Region", count: 1 })'), "Blanks · Region (1 row)");
-  assert.equal(en('formatCsvWarningMessage("TooFewFields", { line: 12, cellCount: 2, headerCount: 4 })'), "Row 12 has only 2 columns (the header has 4); the missing cells are treated as blank.");
+  assert.equal(en('formatCsvWarningMessage("TooFewFields", { line: 12, cellCount: 2, headerCount: 4 })'), "Row 12 has only 2 columns (the header has 4); the missing cells count as blank.");
   // v4.1.0 ⑥: one cell and many, in the words of the tools.
   assert.equal(en('formatDataReplaceSummary(1, 0, "")'), "Found 1 cell. Replacing is one step; you can undo it.");
   assert.equal(en('formatDataReplaceSummary(15, 2, "")'), "Found 15 cells (2 of them in rows excluded from analysis). Replacing is one step; you can undo it.");
@@ -736,7 +725,8 @@ async function runLanguageScenario(language) {
   const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", language);
   const steps = [["import", elementTexts(scope)]];
   const step = (name, expression) => { scope.evaluate(expression); steps.push([name, elementTexts(scope)]); };
-  step("blanks", "confirmAllCommonPlaceholders()");
+  step("blanks", "__clearCommonWritings()");
+  step("blanks undone", "undoTableStep()");
   step("exclude", `["suspectedTotal", "duplicateRows"].forEach((kind) => handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: kind, exclusionOn: "true" } }) } }))`);
   step("field type", 'changeFieldType("Rep", "ignore")');
   step("standardize", "openDataStandardize()");
@@ -825,10 +815,9 @@ test("v3.2.0 app.js: the import message is kept as figures and written in the la
 
 test("v3.2.0 app.js: one-off messages are written again in the other language, and back byte for byte", async () => {
   const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
-  scope.evaluate('confirmPlaceholder("Amount", "N/A")');
-  scope.evaluate(`handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "true" } }) } })`);
+  scope.evaluate(`["suspectedTotal", "duplicateRows"].forEach((kind) => handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: kind, exclusionOn: "true" } }) } }))`);
   scope.evaluate('state.problemView = { category: { kind: "missing", field: "Nope" }, page: 1, list: { items: [] } }; refreshProblemView()');
-  const ids = ["placeholderMessage", "duplicateExclusionMessage", "problemRowsMessage"];
+  const ids = ["suspectedTotalMessage", "duplicateExclusionMessage", "problemRowsMessage"];
   const chinese = ids.map((id) => textOf(scope, id));
   chinese.forEach((text, index) => assert.match(text, /\p{Script=Han}/u, ids[index]));
   scope.evaluate('setInterfaceLanguage("en"); rewriteOneOffMessages()');
@@ -843,38 +832,16 @@ test("v3.2.0 app.js: one-off messages are written again in the other language, a
   assert.equal(scope.evaluate("oneOffMessages.has(dom.problemRowsMessage)"), false);
 });
 
-test("v3.2.0 app.js: the rebuild message is built at the click in both languages; a later switch shows the counts of the click", async () => {
-  const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
-  scope.evaluate('confirmPlaceholder("Amount", "N/A")');
-  const chinese = textOf(scope, "placeholderMessage");
-  // The short row has no Amount: one blank before. 19 rows: 16, the repeated one, the short one and the total.
-  assert.match(chinese, /^已把「Amount」的 1 个「N\/A」按空值处理：空值 1 → 2，认不出 1 → 0。.*行数还是 19。/);
-  // Afterwards a row is left out (the analysis has 18 rows), and only then the language switches:
-  // the English still has the counts of the click.
-  scope.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.equal(scope.evaluate("getIncludedRows().length"), 18);
-  scope.evaluate('setInterfaceLanguage("en"); rewriteOneOffMessages()');
-  assert.match(textOf(scope, "placeholderMessage"), /^Treated 1 “N\/A” in “Amount” as blank: blanks 1 → 2, not recognized 1 → 0\..*there are still 19 rows\./);
-  scope.evaluate('setInterfaceLanguage("zh"); rewriteOneOffMessages()');
-  assert.equal(textOf(scope, "placeholderMessage"), chinese);
-  // The language is the one shown before the message was built.
-  assert.equal(scope.evaluate("currentLanguage"), "zh");
-});
-
-test("v3.2.0 format.js English wording: values (not categories), treated as blank, counts with their unit, date formats as written", () => {
+test("v3.2.0 format.js English wording: values (not categories), counts with their unit, date formats as written", () => {
   const scope = createScriptContext();
   scope.evaluate('setInterfaceLanguage("en")');
   const en = (expression) => scope.evaluate(expression);
-  assert.equal(en('formatPlaceholderCounts("-", { missing: 0, failures: 0, typeKey: "category", listed: false }, { missing: 1, failures: 0, typeKey: "category", listed: false }, true)'), "blanks 0 → 1, the value counts no longer have “-”");
-  assert.equal(en('formatPlaceholderCounts("-", { missing: 1, failures: 0, typeKey: "category", listed: false }, { missing: 0, failures: 0, typeKey: "category", listed: false }, false)'), "blanks 1 → 0, the value counts have “-” again");
   assert.match(en("Lpick(LOOK_ALIKE_NOTE)"), /so value counts and duplicate IDs count them separately\..*so value counts show an extra value you cannot see\.$/);
-  // No English sentence of format.js says category or categories any more, nor treated as empty.
+  // No English sentence of format.js says category or categories any more, nor treated as empty or as blank.
   const english = [...repoFile("format.js").matchAll(/Lp?\(\s*(?:"[^"]*"|`[^`]*`)\s*,\s*("[^"]*"|`[^`]*`)/g)].map((match) => match[1]).join("\n");
   assert.ok(english.length > 5000);
   // (category.key and category.count are the variable, not a word.)
-  assert.doesNotMatch(english, /categor(?!y\.)|treated as empty|white space/i);
-  assert.match(en('formatPlaceholderConfirmMessage({ field: "Amount", key: "N/A", count: 2, before: { missing: 0, failures: 2, typeKey: "numeric", listed: false }, after: { missing: 2, failures: 0, typeKey: "numeric", listed: false }, rowCount: 42 })'), /Only these 2 cells are treated as blank;/);
-  assert.match(en('formatAllPlaceholdersMessage([{ field: "Amount", key: "N/A" }], [], 42, false)'), /Only these cells are treated as blank and no rows are deleted/);
+  assert.doesNotMatch(english, /categor(?!y\.)|treated as (?:empty|blank)|white space/i);
   // Every category label counts in its unit.
   assert.deepEqual(["missing", "conversion", "idDuplicate", "parseWarnings"].map((kind) => en(`formatProblemCategoryLabel({ kind: "${kind}", field: "Amount", count: 3 })`)),
     ["Blanks · Amount (3 rows)", "Numbers or dates not recognized · Amount (3 values)", "Duplicate IDs · Amount (3 duplicate values)", "Reading issues (3 issues)"]);
@@ -936,10 +903,10 @@ test("v3.2.0 importer.js: reading issues are kept as code and figures and writte
   ]);
   const chinese = JSON.parse(scope.evaluate("JSON.stringify(state.parseWarnings.map(formatParseWarning))"));
   // The text of v3.1.0, from the figures.
-  assert.deepEqual(chinese, ["第 3 行只有 2 列（表头有 3 列），缺少的单元格按空值处理。", "第 5 行只有 1 列（表头有 3 列），缺少的单元格按空值处理。"]);
+  assert.deepEqual(chinese, ["第 3 行只有 2 列（表头有 3 列），缺少的单元格当作空的。", "第 5 行只有 1 列（表头有 3 列），缺少的单元格当作空的。"]);
   scope.evaluate('setInterfaceLanguage("en")');
   const english = JSON.parse(scope.evaluate("JSON.stringify(state.parseWarnings.map(formatParseWarning))"));
-  assert.deepEqual(english, ["Row 3 has only 2 columns (the header has 3); the missing cells are treated as blank.", "Row 5 has only 1 column (the header has 3); the missing cells are treated as blank."]);
+  assert.deepEqual(english, ["Row 3 has only 2 columns (the header has 3); the missing cells count as blank.", "Row 5 has only 1 column (the header has 3); the missing cells count as blank."]);
   english.forEach((message, index) => {
     assert.ok(!ENGLISH_BAD.test(message), message);
     assert.deepEqual(numbersOf(message), numbersOf(chinese[index]), `${message} / ${chinese[index]}`);
@@ -999,16 +966,12 @@ test("v3.2.0 script.js: the self-check notice and the sample messages have Engli
   assert.ok(source.indexOf('hasAttribute?.("data-lang-pending")') < source.indexOf('removeAttribute("data-lang-pending")'));
 });
 
-test("v3.2.0 quality.js English wording: a writing like a blank that is not treated as blank yet, and one that is", async () => {
+test("v3.2.0 quality.js English wording: the note of a writing that may mean blank", async () => {
   const notesOf = (scope) => JSON.parse(scope.evaluate('JSON.stringify([...new Set(listPlaceholderRows("Amount", "N/A").items.map((item) => item.note))])'));
   const en = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "en");
   const zh = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
-  assert.deepEqual(notesOf(en), ["Not treated as blank yet"]);
+  assert.deepEqual(notesOf(en), ["Needs checking"]);
   assert.deepEqual(notesOf(zh), ["待确认"]);
-  en.evaluate('confirmPlaceholder("Amount", "N/A")');
-  zh.evaluate('confirmPlaceholder("Amount", "N/A")');
-  assert.deepEqual(notesOf(en), ["Treated as blank"]);
-  assert.deepEqual(notesOf(zh), ["已按空值处理"]);
 });
 
 // The report's text a reader sees: no style block, no tags, entities as characters.
@@ -1749,10 +1712,10 @@ function walkEnglishOutputs(scope, name, take) {
   scope.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
   snapshot("exclude");
   problemRows("problem rows after excluding");
-  // Treat as blank: all, then one undone.
-  scope.evaluate("confirmAllCommonPlaceholders()");
-  snapshot("treat as blank");
-  scope.evaluate("(() => { const entry = state.placeholders.find((item) => item.confirmed); if (entry) undoPlaceholderConfirmation(entry.field, entry.key); })()");
+  // The common writings cleared, then undone.
+  scope.evaluate("__clearCommonWritings()");
+  snapshot("blanks cleared");
+  scope.evaluate("undoTableStep()");
   snapshot("undo blank");
   problemRows("problem rows after blanks");
   // A column's type changed (a placeholder of a column not checked), then all restored.
@@ -1851,7 +1814,7 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
   assert.deepEqual(problems.slice(0, 15), [], `${problems.length} outputs with Chinese`);
   assert.ok(outputs > 5000, `${outputs} outputs`);
   // The steps that redo the analysis each had cards to look at.
-  for (const step of ["exclude", "treat as blank", "undo blank", "column type changed", "columns restored"]) {
+  for (const step of ["exclude", "blanks cleared", "undo blank", "column type changed", "columns restored"]) {
     assert.ok(cardCounts[step] > 0, `${step}: ${JSON.stringify(cardCounts)}`);
   }
   // Every kind of problem rows was opened (its label, notes, viewer and exported file looked at).
@@ -1903,7 +1866,7 @@ test("v3.2.0 commit 13: the same file in Chinese and in English gives the same n
   await withRecordedAttributes(async () => {
   for (const [name, open] of files) {
     const [zh, en] = [await open("zh"), await open("en")];
-    const steps = [["import", ""], ["blanks and standardized", "confirmAllCommonPlaceholders(); openDataStandardize()"]];
+    const steps = [["import", ""], ["blanks and standardized", "__clearCommonWritings(); openDataStandardize()"]];
     for (const [step, expression] of steps) {
       for (const scope of [zh, en]) if (expression) scope.evaluate(expression);
       if (zh.evaluate(SAME_IN_BOTH_STATE) !== en.evaluate(SAME_IN_BOTH_STATE)) {

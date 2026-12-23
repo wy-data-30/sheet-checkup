@@ -144,15 +144,15 @@ test("v2.11.0 sample: the status line, the six pills and every hint with its row
   ]);
 });
 
-test("v2.11.0 sample: confirming every common placeholder moves the two values to missing and keeps the total", async () => {
+test("v2.11.0 sample: clearing every common placeholder moves the two values to missing and keeps the total", async () => {
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
-  scope.evaluate("confirmAllCommonPlaceholders()");
+  scope.evaluate("__clearCommonWritings()");
   assert.deepEqual(sampleOrdersPills(scope), ["空值总数：8", "重复行：1", "认不出的数字或日期：0 个值", "偏大或偏小的值：2 个字段", "编号重复：1 个字段", "像是空值的写法：0 个字段"]);
   assert.equal(scope.evaluate("state.suspectedTotals.length"), 1);
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(["金额", "销售代表"].map((field) => getFieldProfile(field).missingCount))')), [1, 2]);
 });
 
-test("v2.11.0 sample: the standardized check counts 11 cells, 12 after confirming", async () => {
+test("v2.11.0 sample: the standardized check counts 11 cells, 10 once the common writings are cleared", async () => {
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
   const changed = (counts) => Object.fromEntries(Object.entries(counts).filter(([, [, ...numbers]]) => numbers.some(Boolean)));
   assert.deepEqual(changed(standardizedCounts(scope)), {
@@ -160,11 +160,11 @@ test("v2.11.0 sample: the standardized check counts 11 cells, 12 after confirmin
   });
   assert.equal(standardizedCellCount(scope), 11);
   assert.equal(standardizeCheckOf(scope).some((count) => count.orderHint), false);
-  scope.evaluate("confirmAllCommonPlaceholders()");
+  scope.evaluate("__clearCommonWritings()");
   assert.deepEqual(changed(standardizedCounts(scope)), {
-    下单日期: ["date", 5, 0, 0, 0, 0], 地区: ["text", 0, 0, 0, 2, 0], 金额: ["number", 0, 3, 1, 0, 0], 销售代表: ["text", 0, 0, 1, 0, 0]
+    下单日期: ["date", 5, 0, 0, 0, 0], 地区: ["text", 0, 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 0, 0]
   });
-  assert.equal(standardizedCellCount(scope), 12);
+  assert.equal(standardizedCellCount(scope), 10);
 });
 
 // The sample without its problems, built here (no clean file is committed): the hints only show
@@ -233,7 +233,7 @@ function findOldWordsInElements(scope, where, hits, prefix = "") {
 }
 
 // Import → report → every problem-row category (name, aria label, file name, notes, viewer) →
-// 统一写法 → confirm all → 统一写法 again, its step and the change list → the statistics' cards.
+// 统一写法 → the common writings cleared → 统一写法 again, its step and the change list → the statistics' cards.
 function findOldWordsInImport(scope, name, hits) {
   findOldWordsInElements(scope, `${name} import`, hits);
   const first = reportOf(scope);
@@ -251,21 +251,21 @@ function findOldWordsInImport(scope, name, hits) {
   scope.evaluate("openDataStandardize()");
   findOldWordsInElements(scope, `${name} standardize`, hits, "data");
   findOldInterfaceWords(`${name} file names`, scope.evaluate('buildCleanedFileName("csv", new Date(2026, 10, 12)) + buildCleanedFileName("changes", new Date(2026, 10, 12))'), hits);
-  scope.evaluate("confirmAllCommonPlaceholders()");
-  // Opened again: the cells of a confirmed placeholder are cleared only after a confirmation; then the step, its
+  scope.evaluate("__clearCommonWritings()");
+  // Opened again; then the step, its
   // line over the table, the list of changes and the change list's words.
   scope.evaluate("openDataStandardize()");
-  findOldWordsInElements(scope, `${name} confirmed`, hits);
+  findOldWordsInElements(scope, `${name} cleared`, hits);
   if (scope.evaluate("Boolean(applyDataBatch())")) {
     scope.evaluate("toggleDataChangeList(true)");
     findOldWordsInElements(scope, `${name} standardized`, hits, "data");
     findOldInterfaceWords(`${name} change list`, scope.evaluate("JSON.stringify(listEditChanges())"), hits);
     scope.evaluate("undoTableStep()");
   }
-  const confirmed = reportOf(scope);
-  findOldInterfaceWords(`${name} confirmed html report`, confirmed.html, hits);
+  const cleared = reportOf(scope);
+  findOldInterfaceWords(`${name} cleared html report`, cleared.html, hits);
 
-  // The statistics' cards (v4.2.0 ③), with the placeholders confirmed.
+  // The statistics' cards (v4.2.0 ③), with the common writings cleared.
   const cards = openStatistics(scope);
   findOldInterfaceWords(`${name} statistics`, cards, hits);
   return cards.split("<article ").length - 1;
@@ -339,7 +339,9 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // that named the column settings page (528 reports, 22 tables × 12 states × 2 languages, byte for byte with those replaced). The two states here are now as imported and with both kinds of rows left out.
 // v4.2.0 ③ took out 日期趋势摘要, 当前图表, 自动分析结论 and the column 标准差, put in the column 合计, the sentence of the
 // total rows under it and the section 日期列, and named the section 数字列统计: the same 528 reports, byte for byte without those.
-const GUARD_REPORT_SHA256 = "86cbc07fa0bcb6dc5b414f995aca455bfa68dda7f9fa16d30c2786fa29afefc0";
+// v4.3.0 ① took out the column 按空值处理后的影响 and the line above that table, and says 不当作空的 for 不按空值处理 under 写法不一样: 13ae1f4's
+// text with just that, byte for byte.
+const GUARD_REPORT_SHA256 = "8037c3d9dbb81afce81b6dfd646dd0d704f8172d24fe2f711c5c5a5bc8bc257f";
 test("v3.0.1 guard: the sample's report text is pinned, as imported and with rows left out", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
@@ -470,15 +472,15 @@ test("v3.0.0 modules: an import shows the overview, scrolls up and focuses its t
   assert.deepEqual([record.urls, record.scrolls, record.focused], [[], [], []]);
 });
 
-test("v3.0.0 modules: field configuration and placeholder confirmations stay in the current module", async () => {
+test("v3.0.0 modules: a type changed and cells cleared stay in the current module", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const record = withModuleNavigation(orders);
   orders.evaluate('showModule("qualitySection")');
   record.clear();
   orders.evaluate('changeFieldType("客户类型", "id")');
   assert.equal(orders.evaluate('getFieldProfile("客户类型").typeKey'), "id");
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  assert.ok(orders.evaluate("Object.keys(state.placeholderConfirmations).length") > 0);
+  orders.evaluate("__clearCommonWritings()");
+  assert.ok(orders.evaluate("state.editSteps.length") > 0);
   assert.deepEqual(record.shown(), ["qualitySection"]);
   assert.deepEqual(record.current(), ["#qualitySection"]);
   assert.deepEqual([record.urls, record.scrolls], [[], []]);
@@ -523,7 +525,6 @@ test("v3.0.0 shell: the sidebar's static parts, and the one 换一个文件 insi
     '<ul id="sidebarFieldList"',
     "当前状态",
     '<div id="sidebarHeaderRow" class="hidden"><dt>表头</dt>',
-    '<div id="sidebarPlaceholderRow" class="hidden"><dt>已按空值处理</dt>',
     "表格只在这台电脑的浏览器里处理，不会上传。"
   ]);
   assert.match(html, /<div id="sidebarBackdrop" class="sidebar-backdrop" hidden><\/div>/);
@@ -577,21 +578,15 @@ test("v3.0.0 shell: the sidebar lists the file, its size and every field with it
   ]);
   assert.equal(hidden("sidebarHeaderRow"), false);
   assert.equal(text("sidebarHeaderValue"), "第 2 行");
-  assert.equal(hidden("sidebarPlaceholderRow"), true);
 
-  // Confirmations count entries; an ignored field greys out with a dash for its mark.
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(hidden("sidebarPlaceholderRow"), false);
-  assert.equal(text("sidebarPlaceholderValue"), "2 处");
+  // An ignored field greys out with a dash for its mark.
   orders.evaluate('changeFieldType("销售代表", "ignore")');
   assert.deepEqual(sidebarItems(orders).at(-1), ["sidebar-field is-ignored", "销售代表", "–", "销售代表", "", []]);
-  assert.equal(text("sidebarPlaceholderValue"), "2 处");
 
   orders.evaluate("resetAnalysisState()");
-  ["sourceName", "topbarFileName", "sidebarFileSize", "sidebarFieldCount", "sidebarHeaderValue", "sidebarPlaceholderValue"].forEach((id) => assert.equal(text(id), "", id));
+  ["sourceName", "topbarFileName", "sidebarFileSize", "sidebarFieldCount", "sidebarHeaderValue"].forEach((id) => assert.equal(text(id), "", id));
   assert.equal(orders.elements.get("sidebarFieldList").innerHTML, "");
   assert.equal(hidden("sidebarHeaderRow"), true);
-  assert.equal(hidden("sidebarPlaceholderRow"), true);
 });
 
 test("v3.0.0 shell: an Excel sheet joins the file name; a header in row 1 shows no header row; field names are escaped", () => {
@@ -1080,7 +1075,7 @@ test("v3.0.0 look: buttons 34 high (small 28), 44 on phones; the navigation is a
   assert.match(css, /\.module-nav a\[aria-current="page"\] \{[^}]*background: #fff;[^}]*font-weight: 600;/);
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 390px)"));
   assert.match(phone, /\s+button,\s+\.file-button,\s+\.secondary-button,\s+select,\s+input:not\(\[type="checkbox"\], \[type="radio"\], \[type="file"\]\) \{\s*min-height: 44px;/);
-  assert.match(phone, /\.problem-view-button,[^{]*\.placeholder-button,[^{]*\{\s*min-height: 44px;/);
+  assert.match(phone, /\.problem-view-button,[^{]*\{\s*min-height: 44px;/);
   assert.doesNotMatch(css, /tbody tr:hover/);
   const th = cssRule(css, "th");
   assert.match(th, /background: #fafafb;/);
@@ -1118,12 +1113,6 @@ test("v3.0.0 look: quality tags are neutral (white, grey line, grey at 0), no am
   assert.match(css, /:is\(#suspectedTotalSection, #formulaErrorSection, #dateStyleSection, #lookAlikeSection, #placeholderSection\) > \.subsection-title::before \{[^}]*background: var\(--dot\);/);
   // The sections without a category colour have no dot.
   ["numberConversionSection", "numericLookingSection", "constantFieldSection", "problemRowsSection"].forEach((id) => assert.doesNotMatch(css, new RegExp(`#${id} \\{ --dot`), id));
-});
-
-test("v3.0.0 look: one blue button per group, by id only; the class names stay", () => {
-  const css = repoFile("style.css");
-  // 按空值处理 on each line looks secondary; 常见写法全部按空值处理 stays blue.
-  assert.match(css, /#placeholderDetails \.placeholder-item > \.placeholder-button:not\(\.secondary-button, :disabled\) \{[^}]*background: #fff;[^}]*color: var\(--text\);/);
 });
 
 test("v3.0.0 look: the 空值检查 box shows about ten fields without scrolling; print lifts every height limit", () => {
@@ -1616,7 +1605,7 @@ test("v4.2.0 ⑥b: 当前状态 shows only with a line under it", async () => {
   const html = indexHtmlSource();
   const section = html.match(/<div class="sidebar-section">\s*<h3 class="sidebar-subtitle">当前状态<\/h3>\s*<dl class="sidebar-status">([\s\S]*?)<\/dl>\s*<\/div>/);
   const lines = [...section[1].matchAll(/<div id="(\w+)" class="hidden">/g)].map((match) => match[1]);
-  assert.deepEqual([lines, section[1].match(/<div\b/g).length], [["sidebarHeaderRow", "sidebarPlaceholderRow", "sidebarTypesRow", "sidebarChangesRow"], 4]);
+  assert.deepEqual([lines, section[1].match(/<div\b/g).length], [["sidebarHeaderRow", "sidebarTypesRow", "sidebarChangesRow"], 3]);
   const shown = (scope) => lines.filter((id) => !isHidden(scope, id));
   const csv = fs.readFileSync(path.join(__dirname, "fixtures", "stage3", "分区小计表.csv"), "utf8");
   const scope = await importCsvFile(csv, "分区小计表.csv");

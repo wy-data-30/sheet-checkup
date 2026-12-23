@@ -48,6 +48,21 @@ const APP_SCRIPT_FILES = [...fs.readFileSync(path.join(__dirname, "..", "index.h
 const APP_PAGE_FILES = APP_SCRIPT_FILES.filter((file) => file.startsWith("app/"));
 const readAppPages = () => APP_PAGE_FILES.map((file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8")).join("");
 
+// The cells of one column written one way (a placeholder key) cleared as one step, and the cells of every common
+// writing: what 一起改… of the card 像是空值的写法 does.
+const TEST_ACTIONS = `
+  function __clearWritings(entries) {
+    const cells = entries.flatMap(({ field, key }) => state.rows.flatMap((row, index) => (placeholderKey(row[field]) === key ? [{ index, field, value: "" }] : [])));
+    return Boolean(applyTableStep({ kind: "cells", cells }));
+  }
+  function __clearWriting(field, key) {
+    return __clearWritings([{ field, key }]);
+  }
+  function __clearCommonWritings() {
+    return __clearWritings(state.placeholders.filter((entry) => entry.tier === "common" && !entry.fieldIgnored));
+  }
+`;
+
 // v3.2.0: { language: "en" } puts a browser whose first language is English (or zh-CN) in place
 // before the scripts load, and { search: "?lang=en" } an address, so script.js picks the language
 // the way the page does. Without them there is no navigator and no location: Chinese.
@@ -94,6 +109,7 @@ function createScriptContext({ language, search } = {}) {
   }));
   scripts.forEach(({ file, text }) => vm.runInContext(text, context, { filename: file }));
   const source = scripts.map(({ text }) => text).join("\n");
+  vm.runInContext(TEST_ACTIONS, context, { filename: "test-actions" });
 
   return {
     context,

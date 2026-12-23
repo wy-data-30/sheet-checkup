@@ -512,7 +512,7 @@ function hideProblemView() {
   setPagerButtons([dom.problemRowsFirstPage, dom.problemRowsPrevPage, dom.problemRowsNextPage, dom.problemRowsLastPage], 1, 1);
 }
 
-// After field configuration or placeholder confirmations (renderQuality()): lists the
+// After a type changed or the data did (renderQuality()): lists the
 // open category again from page 1, or closes the viewer when it has no rows now. v3.4.1: after
 // 不计入分析 / 撤销 it stays on its page (the last one when fewer are left); a category emptied from
 // the viewer's own strip, or already kept open, stays open with no row (emptyKind).
@@ -598,11 +598,7 @@ function renderIdDuplicateDetails() {
   ].join("");
 }
 
-// One item per field and key (state.placeholders order): pending keys with their
-// effect and a confirm button, confirmed keys with an undo button, a whole-field
-// line for fields with two or more pending keys, and the confirm-all button.
-// Buttons carry indexes into state.placeholders for handlePlaceholderClick(); v3.4.1: into the list
-// shown (qualityOf("placeholders"): a pending spelling only the left-out rows hold is not in it).
+// One item per field and writing, in the order of qualityOf("placeholders"): where it is and how many cells.
 function renderPlaceholderDetails() {
   const entries = qualityOf("placeholders");
   if (!entries.length) {
@@ -610,47 +606,9 @@ function renderPlaceholderDetails() {
     dom.placeholderDetails.innerHTML = `<p class="placeholder-note">${L("没有发现像是空值的写法。", "No values that may mean blank were found.")}</p>`;
     return;
   }
-  const commonCount = getPendingCommonPlaceholders().length;
-  const typeChanges = commonCount ? previewAllCommonPlaceholders() : [];
-  const items = entries.map((entry, index) => {
-    const textId = `placeholderText${index}`;
-    const profile = getQualityProfile(entry.field);
-    // Its own data-problem-index: handlePlaceholderClick() only reads data-placeholder-*.
-    const viewButton = problemViewButton({ kind: "placeholder", field: entry.field, key: entry.key }, Lpick(VIEW_LABEL));
-    let item;
-    if (entry.confirmed) {
-      item = `<li class="placeholder-item confirmed"><p id="${textId}" class="placeholder-text">${escapeHtml(formatConfirmedPlaceholder(entry))}</p><button type="button" class="secondary-button placeholder-button" data-placeholder-index="${index}" aria-describedby="${textId}">${L("撤销", "Undo")}</button>${viewButton}</li>`;
-    } else {
-      const change = formatPlaceholderChange(entry.field, profile.missingCount, profile.typeKey, previewPlaceholderConfirmation(entry.field, [entry.key]));
-      const notes = formatPlaceholderNotes([entry.key]);
-      item = `<li class="placeholder-item"><p id="${textId}" class="placeholder-text">${escapeHtml(formatPendingPlaceholder(entry, change))}</p>${notes ? `<p class="placeholder-note warning">${escapeHtml(notes)}</p>` : ""}<button type="button" class="placeholder-button" data-placeholder-index="${index}" aria-describedby="${textId}">${L("按空值处理", "Treat as blank")}</button>${viewButton}</li>`;
-    }
-    if (entries[index + 1]?.field === entry.field) return item;
-    const pendingKeys = entries.filter((other) => other.field === entry.field && !other.confirmed).map((other) => other.key);
-    if (pendingKeys.length < 2) return item;
-    const change = formatPlaceholderChange(entry.field, profile.missingCount, profile.typeKey, previewPlaceholderConfirmation(entry.field, pendingKeys));
-    return `${item}<li class="placeholder-field-summary">${escapeHtml(L(`「${entry.field}」全部按空值处理后：${change}。`, `After treating all of them in “${entry.field}” as blank: ${change}.`))}</li>`;
-  });
-  const typeChangeNote = typeChanges.length
-    ? `<span class="placeholder-note">${escapeHtml(L(`按空值处理后类型会变：${typeChanges.map((change) => `「${change.field}」`).join("")}`, `Treating them as blank changes the type of ${typeChanges.map((change) => `“${change.field}”`).join(", ")}`))}</span>`
-    : "";
   dom.placeholderDetails.classList.remove("is-empty");
-  dom.placeholderDetails.innerHTML = `
-    ${commonCount ? `<div class="placeholder-actions"><button type="button" class="placeholder-button" data-placeholder-all>${L(`常见写法全部按空值处理（${formatInteger(commonCount)} 处）`, `Treat all common ones as blank (${formatInteger(commonCount)})`)}</button>${typeChangeNote}</div>` : ""}
-    <ul class="placeholder-list">${items.join("")}</ul>
-  `;
-}
-
-// Delegated click handler of #placeholderDetails, bound in script.js.
-function handlePlaceholderClick(event) {
-  const button = event.target.closest("button[data-placeholder-index], button[data-placeholder-all]");
-  if (!button) return;
-  if (button.dataset.placeholderAll !== undefined) {
-    confirmAllCommonPlaceholders();
-    return;
-  }
-  const entry = qualityOf("placeholders")[Number(button.dataset.placeholderIndex)];
-  if (!entry) return;
-  if (entry.confirmed) undoPlaceholderConfirmation(entry.field, entry.key);
-  else confirmPlaceholder(entry.field, entry.key);
+  dom.placeholderDetails.innerHTML = `<ul class="placeholder-list">${entries.map((entry) => {
+    const notes = formatPlaceholderNotes([entry.key]);
+    return `<li class="placeholder-item"><p class="placeholder-text">${escapeHtml(formatPendingPlaceholder(entry))}</p>${notes ? `<p class="placeholder-note warning">${escapeHtml(notes)}</p>` : ""}${problemViewButton({ kind: "placeholder", field: entry.field, key: entry.key }, Lpick(VIEW_LABEL))}</li>`;
+  }).join("")}</ul>`;
 }

@@ -226,41 +226,38 @@ test("legacy report snapshots without ID duplicates leave the section out", () =
   assert.ok(html.includes("<td>金额</td><td>1</td><td>1</td><td>9</td>"));
 });
 
-test("reports list confirmed and pending placeholders after the missing values and count pending fields", async () => {
+test("reports list the placeholders after the missing values and count their fields", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const before = reportOf(orders);
-  assert.deepEqual(before.report.quality.placeholders.confirmed, []);
-  assert.deepEqual(before.report.quality.placeholders.pending[2], { field: "金额", key: "N/A", tier: "common", rawValues: ["N/A"], count: 1, rowNumbers: [15], effect: "按空值处理后，空值 0 → 1，类型仍为数字" });
+  assert.deepEqual(before.report.quality.placeholders.pending[2], { field: "金额", key: "N/A", tier: "common", rawValues: ["N/A"], count: 1, rowNumbers: [15] });
   assert.equal(before.report.quality.placeholders.pending.length, 5);
   assert.ok(before.html.includes("；编号重复：<strong>1</strong> 个字段；像是空值的写法：<strong>4</strong> 个字段。</p>"));
   const htmlSection = before.html.slice(before.html.indexOf("<h3>像是空值的写法</h3>"), before.html.indexOf("<h3>偏大或偏小的值</h3>"));
   assertInOrder(before.html, ["<h3>各字段空值情况</h3>", "<h3>像是空值的写法</h3>"]);
-  assert.match(htmlSection, /<th>字段<\/th><th>写法<\/th><th>档位<\/th><th>出现次数<\/th><th>文件行号<\/th><th>按空值处理后的影响<\/th>/);
-  assert.ok(htmlSection.includes("<td>金额</td><td>「N/A」</td><td>常见</td><td>1</td><td>15</td><td>按空值处理后，空值 0 → 1，类型仍为数字</td>"));
+  assert.match(htmlSection, /<th>字段<\/th><th>写法<\/th><th>档位<\/th><th>出现次数<\/th><th>文件行号<\/th><\/tr>/);
+  assert.ok(htmlSection.includes("<td>金额</td><td>「N/A」</td><td>常见</td><td>1</td><td>15</td></tr>"));
   assertInOrder(before.html, ["<h3>像是空值的写法</h3>", "<h3>偏大或偏小的值</h3>"]);
 
-  orders.evaluate('confirmPlaceholder("金额", "N/A"); confirmPlaceholder("备注", "N/A")');
+  orders.evaluate('__clearWriting("金额", "N/A"); __clearWriting("备注", "N/A")');
   orders.evaluate('changeFieldType("备注", "ignore")');
   const after = reportOf(orders);
-  assert.deepEqual(after.report.quality.placeholders.confirmed, [
-    { field: "金额", key: "N/A", rawValues: ["N/A"], count: 1, fieldIgnored: false },
-    { field: "备注", key: "N/A", rawValues: ["N/A"], count: 1, fieldIgnored: true }
-  ]);
   assert.ok(after.html.includes("；像是空值的写法：<strong>2</strong> 个字段。</p>"));
-  assert.ok(after.html.includes("<td>金额</td><td>「N/A」</td><td>1</td><td>已按空值处理</td>"));
-  assert.ok(after.html.includes("<td>备注</td><td>「N/A」</td><td>1</td><td>已按空值处理（这一列不检查）</td>"));
+  // Cleared cells are blanks, and a column not checked lists none.
+  assert.deepEqual(after.report.quality.placeholders, { pending: after.report.quality.placeholders.pending });
+  assert.deepEqual(after.report.quality.placeholders.pending.map((entry) => entry.field), ["下单日期", "数量"]);
+  assert.doesNotMatch(before.html + after.html, /按空值处理/);
 });
 
 test("report placeholder summaries appear only with candidates, and legacy snapshots leave the section out", async () => {
   for (const scope of [await importStage3Fixture("花名册.xlsx"), await importStage3Fixture("成绩表.csv"), await importCsvFile(behaviorCsv(), "sample-user-behavior.csv")]) {
     const { report, html } = reportOf(scope);
-    assert.deepEqual(report.quality.placeholders, { confirmed: [], pending: [] });
+    assert.deepEqual(report.quality.placeholders, { pending: [] });
     assert.doesNotMatch(html, /像是空值的写法：/);
     assert.ok(html.includes("<p>没有发现像是空值的写法。</p>"));
   }
   const scope = createScriptContext();
   assert.equal(scope.evaluate("normalizeReportSnapshot({}).quality.placeholders"), null);
-  assert.equal(scope.evaluate("normalizeReportSnapshot({ quality: { placeholders: { confirmed: [] } } }).quality.placeholders"), null);
+  assert.equal(scope.evaluate("normalizeReportSnapshot({ quality: { placeholders: {} } }).quality.placeholders"), null);
   put(scope.context, "__legacyPlaceholders", { quality: { totalMissing: 1, duplicateRows: 0, parseWarningCount: 0 } });
   assert.doesNotMatch(scope.evaluate("buildHtmlReport(__legacyPlaceholders)"), /<h3>像是空值的写法<\/h3>|；像是空值的写法：/);
 });
@@ -386,8 +383,8 @@ test("parse warnings without an imported row export with empty fields", async ()
   const [download] = await downloads();
   assert.deepEqual(download.text.split("\r\n"), [
     "文件行号,说明,a,b",
-    "4,第 4 行只有 1 列（表头有 2 列），缺少的单元格按空值处理。（这一行没有可分析的数据，未导入）,,",
-    "5,第 5 行只有 1 列（表头有 2 列），缺少的单元格按空值处理。,3,"
+    "4,第 4 行只有 1 列（表头有 2 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）,,",
+    "5,第 5 行只有 1 列（表头有 2 列），缺少的单元格当作空的。,3,"
   ]);
   assert.equal(download.fileName, `warnings_问题行_读取有疑问_${scope.evaluate("formatReportFileDate(new Date())")}.csv`);
 });
@@ -527,7 +524,7 @@ test("v2.8.0 report: the formula error note matches the page and comes before th
   const pageHtml = indexHtmlSource();
   const errors = await importStage3Fixture("公式错误.xlsx");
   const note = errors.evaluate("FORMULA_ERROR_NOTE[0]");
-  assert.equal(note, "这些单元格的公式算出了错误，按空值处理（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。");
+  assert.equal(note, "这些单元格的公式算出了错误，当作空的（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。");
   assert.ok(pageHtml.includes(`<p class="section-note">${note}</p>`));
   const { html } = reportOf(errors);
   assert.ok(html.includes(`<h3>公式错误单元格</h3>\n    <p>${note}</p>\n    <ul class="summary-list"><li>「数量」`));
@@ -1026,7 +1023,6 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
     "A11,-0.5,1kg,2025-07-08,r",
     "A12,12,1kg,2025-07-09,q"
   ].join("\n"), "数.csv");
-  scope.evaluate('confirmPlaceholder("金额", placeholderKey("N/A"))');
   assert.deepEqual(v403(scope, '["金额", "重量", "日期", "说明"].map((f) => getFieldProfile(f).typeKey)'), ["numeric", "numeric", "date", "category"]);
   const downloads = v408Downloads(scope);
   scope.evaluate('exportCleanedTable("xlsx")');
@@ -1048,7 +1044,7 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
   assert.deepEqual(at(5), [["B", "n", 0.1, "0.00"], ["C", "n", 3, '0"kg"'], ["D", "s", "2025/7/1", null], ["E", "s", "y", null]]);
   assert.deepEqual(at(6), [["B", "n", 1200, '"$"#,##0'], ["C", "n", 4, '0"kg"'], ["D", "n", 45840, "yyyy-mm-dd"], ["E", "s", "z", null]]);
   assert.deepEqual(at(7), [["B", "n", -1200, "0;(0)"], ["C", "n", 5, '0"kg"'], ["D", "n", 45841, "yyyy-mm-dd"], ["E", "s", "w", null]]);
-  // 万 and an exponent: the number, General; N/A treated as blank and 约300: text.
+  // 万 and an exponent: the number, General; N/A and 约300: text.
   assert.deepEqual(at(8).slice(0, 1), [["B", "n", 15000, null]]);
   assert.deepEqual(at(9).slice(0, 1), [["B", "s", "N/A", null]]);
   assert.deepEqual(at(10).slice(0, 1), [["B", "n", 1500, null]]);

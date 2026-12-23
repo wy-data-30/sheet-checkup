@@ -194,14 +194,14 @@ function countListedIdDuplicateFields(idDuplicates) {
   return idDuplicates.filter((item) => item.values.length).length;
 }
 
-// Fields with a placeholder key still to confirm; ignored fields do not count.
-// Report snapshots list pending entries only, which have neither flag.
+// Fields with a writing that may mean blank; ignored fields do not count. Report snapshots list entries without
+// the flags.
 function countPendingPlaceholderFields(entries) {
   return new Set(entries.filter((entry) => !entry.confirmed && !entry.fieldIgnored).map((entry) => entry.field)).size;
 }
 
-// Placeholder keys confirmed as missing for a field (an empty array when none).
-function getConfirmedPlaceholderKeys(field, confirmations = state.placeholderConfirmations) {
+// Placeholder keys that count as blank for a field: none in the page (no writing is treated as blank).
+function getConfirmedPlaceholderKeys(field, confirmations = {}) {
   return Object.prototype.hasOwnProperty.call(confirmations, field) ? confirmations[field] : [];
 }
 
@@ -235,14 +235,14 @@ function buildPlaceholderSummary(rows, fields, profiles, confirmations, getRowNu
   });
 }
 
-// A field's profile figures if nextKeys (currentKeys plus more) were confirmed.
+// A field's profile figures if its cells written as nextKeys (currentKeys plus more) were blank.
 // Placeholders never convert to numbers or dates, so the numeric and date counts
 // stay and only the non-missing and unique counts drop. Placeholders give no date
 // order evidence, and only a year-named field can allow bare years, whose share
 // depends on the non-missing count: such a field is re-profiled when its date
 // strategy changes.
 // v4.0.0 (D4): fixedDateOrder as buildColumnProfile() takes it.
-function estimateConfirmedProfile(profile, rows, currentKeys, nextKeys, numberFormatHint = "", manualTypeKey = "", fixedDateOrder = "") {
+function estimateProfileWithBlanks(profile, rows, currentKeys, nextKeys, numberFormatHint = "", manualTypeKey = "", fixedDateOrder = "") {
   const field = profile.field;
   const yearField = isYearFieldName(field);
   const remainingValues = [];
@@ -781,7 +781,6 @@ function problemRowItem(index, note, extra = {}) {
 const PROBLEM_ROW_NOTES = Lp({
   formulaError: (error) => `公式错误 ${error}`,
   missing: "空值",
-  confirmed: "已按空值处理",
   pending: "待确认",
   notDate: "认不出是日期",
   notNumber: "认不出是数字",
@@ -794,8 +793,7 @@ const PROBLEM_ROW_NOTES = Lp({
 }, {
   formulaError: (error) => `Formula error ${error}`,
   missing: "Blank",
-  confirmed: "Treated as blank",
-  pending: "Not treated as blank yet",
+  pending: "Needs checking",
   notDate: "Not recognized as a date",
   notNumber: "Not recognized as a number",
   above: (bound) => `Above the upper bound ${bound}`,
@@ -912,11 +910,11 @@ function listIdDuplicateRows(field) {
   return { items, count: items.length, valueCount: summary.duplicateValueCount };
 }
 
-// Rows holding one placeholder key of a field, confirmed or not.
+// Rows holding one placeholder key of a field.
 function listPlaceholderRows(field, key) {
   const entry = qualityOf("placeholders").find((item) => item.field === field && item.key === key);
   if (!entry || !entry.count) return null;
-  const note = entry.confirmed ? Lpick(PROBLEM_ROW_NOTES).confirmed : Lpick(PROBLEM_ROW_NOTES).pending;
+  const note = Lpick(PROBLEM_ROW_NOTES).pending;
   const items = [];
   state.rows.forEach((row, index) => {
     if (!isQualityExcluded(index) && placeholderKey(row[field]) === key) items.push(problemRowItem(index, note));

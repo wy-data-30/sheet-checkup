@@ -562,19 +562,6 @@ button:hover,
   color: var(--text);
 }
 
-/* One blue button per group (二·7), by id only: the markup and its classes stay. 按空值处理 on
-   each line looks secondary (常见写法全部按空值处理 stays blue). */
-#placeholderDetails .placeholder-item > .placeholder-button:not(.secondary-button, :disabled) {
-  border-color: rgba(28, 28, 30, 0.14);
-  background: #fff;
-  color: var(--text);
-}
-
-#placeholderDetails .placeholder-item > .placeholder-button:not(.secondary-button, :disabled):hover {
-  border-color: rgba(28, 28, 30, 0.24);
-  background: #f6f6f9;
-}
-
 button:disabled,
 select:disabled {
   border-color: transparent;
@@ -3824,14 +3811,6 @@ td.cell-problem {
   margin-top: 6px;
 }
 
-.placeholder-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
 .placeholder-list {
   margin: 0;
   padding: 0;
@@ -3860,12 +3839,7 @@ td.cell-problem {
   line-height: 1.7;
 }
 
-.placeholder-item.confirmed .placeholder-text {
-  color: var(--text-secondary);
-}
-
-.placeholder-note,
-.placeholder-field-summary {
+.placeholder-note {
   margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
@@ -3883,37 +3857,6 @@ td.cell-problem {
   border-radius: var(--radius-sm);
   background: var(--warning-soft);
   color: var(--warning);
-}
-
-.placeholder-field-summary {
-  padding-bottom: 10px;
-}
-
-.placeholder-button {
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.placeholder-message {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.placeholder-message:empty {
-  display: none;
-}
-
-.placeholder-message.warning {
-  color: var(--warning);
-  font-weight: 600;
-}
-
-.placeholder-message.success {
-  color: var(--success);
-  font-weight: 600;
 }
 
 .text-button {
@@ -5022,7 +4965,6 @@ select:focus-visible,
   .row-exclusion-button,
   .analysis-contains-note .text-button,
   .quality-summary .problem-view-button,
-  .placeholder-button,
   .row-pager-buttons button,
   .problem-rows-heading button,
   .sidebar-section-toggle,

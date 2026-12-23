@@ -3,7 +3,7 @@ const {
   test, assert, path, createScriptContext, fs, crypto, put, buildXlsxBuffer, openStatistics, statisticsText,
   statisticsFacts, listExampleCsvFiles, readExampleCsv, BAD_AMOUNT_ROWS, commitRows, qualityPill, qualityRow,
   reportOf, STAGE3_FIXTURES, importStage3Fixture, importedSummary, importWorkbookFile, importCsvFile, idDuplicates,
-  placeholderEntries, placeholderConfirmations, placeholderMessage, commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
+  placeholderEntries, commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
   STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, importEveryQualityFile, knownIssues, formulaErrors, suspectedTotals,
   totalsCsv, setFieldType, constantsOf, lookAlikesOf, standardizeCheckOf, standardizeRowsShown, typeNotice, htmlText,
   isHidden, taskTableCsv, importCsvInLanguage, seededPick, csvOfRows, NORMAL_TOTAL_TABLES, importRepoFile
@@ -302,7 +302,6 @@ test("the order fixture lists its five placeholder cells with tiers and file row
     ["备注", "N/A", "common", 1, [29]],
     ["备注", "—", "common", 1, [30]]
   ]);
-  assert.equal(orders.evaluate("JSON.stringify(state.placeholderConfirmations)"), "{}");
 });
 
 test("the grade fixtures and the bundled examples have no placeholder candidates, except the two the sample button's file holds", async () => {
@@ -330,194 +329,167 @@ test("ignored fields are not checked for placeholders", async () => {
   assert.equal(placeholderEntries(orders.evaluate).length, 5);
 });
 
-test("placeholder candidates and confirmations are cleared on reset and replaced on every import", async () => {
+test("placeholder candidates are cleared on reset and replaced on every import", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('state.placeholderConfirmations = { 金额: ["N/A"] }');
   commitRows(orders, ["城市"], [{ 城市: "上海" }, { 城市: "N/A" }], "cities.csv");
-  assert.equal(orders.evaluate("JSON.stringify(state.placeholderConfirmations)"), "{}");
   assert.deepEqual(placeholderEntries(orders.evaluate), [["城市", "N/A", "common", 1, [null]]]);
 
   orders.evaluate("resetAnalysisState()");
-  assert.equal(orders.evaluate("JSON.stringify(state.placeholderConfirmations)"), "{}");
   assert.deepEqual(placeholderEntries(orders.evaluate), []);
 });
 const manualFieldTypes = (evaluate) => JSON.parse(evaluate("JSON.stringify(state.manualFieldTypes)"));
 const fieldFigures = (evaluate, field) => JSON.parse(evaluate(`JSON.stringify((({ typeKey, inferredTypeKey, missingCount, uniqueCount, conversionFailureCount }) => ({ typeKey, inferredTypeKey, missingCount, uniqueCount, conversionFailureCount }))(getFieldProfile(${JSON.stringify(field)})))`));
 
-test("confirming a placeholder re-profiles its field: 4 of 5 amounts make it numeric", () => {
+test("clearing a writing re-profiles its field: 4 of 5 amounts make it numeric", () => {
   const scope = commitColumns({ 金额: AMOUNT_WITH_NA });
   assert.deepEqual(fieldFigures(scope.evaluate, "金额"), { typeKey: "category", inferredTypeKey: "category", missingCount: 0, uniqueCount: 6, conversionFailureCount: 0 });
-  assert.equal(scope.evaluate('confirmPlaceholder("金额", "N/A")'), true);
+  assert.equal(scope.evaluate('__clearWriting("金额", "N/A")'), true);
   assert.deepEqual(fieldFigures(scope.evaluate, "金额"), { typeKey: "numeric", inferredTypeKey: "numeric", missingCount: 1, uniqueCount: 5, conversionFailureCount: 1 });
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(getFieldProfile("金额").conversionFailureSamples)')), ["约500"]);
-  assert.deepEqual(placeholderConfirmations(scope.evaluate), { 金额: ["N/A"] });
   assert.equal(scope.evaluate("state.totalMissing"), 1);
-  assert.equal(scope.evaluate("state.placeholders[0].confirmed"), true);
-  assert.equal(placeholderMessage(scope), "已把「金额」的 1 个「N/A」按空值处理：空值 0 → 1，认不出 0 → 1。只是把这 1 格当作空，这一行没有删，其他字段照常参与分析，所以行数还是 6。「金额」现在识别为数字（原来是文字）。");
+  assert.equal(scope.evaluate("state.placeholders.length"), 0);
 });
 
-test("the order fixture goes from 26 to 27 missing values with one confirmation and to 31 with all five", async () => {
+test("the order fixture goes from 26 to 27 missing values with one writing cleared and to 31 with all five", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const missingByField = () => JSON.parse(orders.evaluate("JSON.stringify(Object.fromEntries(state.profiles.map((profile) => [profile.field, profile.missingCount])))"));
   const types = () => JSON.parse(orders.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))"));
   const orderTypes = ["id", "date", "category", "category", "category", "numeric", "numeric", "category"];
   assert.deepEqual(missingByField(), { 订单号: 0, 下单日期: 0, 客户名称: 0, 大区: 0, 产品: 0, 数量: 0, 金额: 0, 备注: 26 });
 
-  orders.evaluate('confirmPlaceholder("金额", "N/A")');
+  orders.evaluate('__clearWriting("金额", "N/A")');
   assert.equal(orders.evaluate("state.totalMissing"), 27);
   assert.deepEqual(fieldFigures(orders.evaluate, "金额"), { typeKey: "numeric", inferredTypeKey: "numeric", missingCount: 1, uniqueCount: 29, conversionFailureCount: 0 });
 
-  orders.evaluate("confirmAllCommonPlaceholders()");
+  orders.evaluate("__clearCommonWritings()");
   assert.equal(orders.evaluate("state.totalMissing"), 31);
   assert.deepEqual(missingByField(), { 订单号: 0, 下单日期: 1, 客户名称: 0, 大区: 0, 产品: 0, 数量: 1, 金额: 1, 备注: 28 });
   assert.deepEqual(types(), orderTypes);
   assert.equal(orders.evaluate('getFieldProfile("下单日期").conversionFailureCount'), 0);
   assert.equal(orders.evaluate('getFieldProfile("数量").conversionFailureCount'), 0);
-  assert.equal(orders.evaluate("state.placeholders.every((entry) => entry.confirmed)"), true);
-  assert.deepEqual(placeholderConfirmations(orders.evaluate), { 下单日期: ["—"], 数量: ["—"], 金额: ["N/A"], 备注: ["N/A", "—"] });
+  assert.equal(orders.evaluate("state.placeholders.length"), 0);
 });
 
-test("confirming all common placeholders skips maybe-valid keys and ignored fields and names type changes first", () => {
-  const scope = commitColumns({
-    金额: ["100", "200", "N/A", "约500", "300", "400", "500"],
-    年份: YEARS_WITH_DASHES,
-    是否会员: ["有", "无", "有", "无", "有", "有", "有"],
-    说明: ["N/A", "甲", "乙", "丙", "丁", "戊", "己"]
-  });
-  scope.evaluate('changeFieldType("说明", "ignore")');
-  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(previewAllCommonPlaceholders())")), [
-    { field: "金额", typeKey: "numeric", previousTypeKey: "category" },
-    { field: "年份", typeKey: "date", previousTypeKey: "category" }
-  ]);
-  scope.evaluate("confirmAllCommonPlaceholders()");
-  assert.deepEqual(placeholderConfirmations(scope.evaluate), { 金额: ["N/A"], 年份: ["—"] });
-  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["numeric", "date", "category", "ignore"]);
-  assert.equal(placeholderMessage(scope), "已把 2 处常见写法按空值处理（「金额」的「N/A」、「年份」的「—」）。「金额」现在识别为数字（原来是文字）；「年份」现在识别为日期（原来是文字）。只是把这些格当作空，行都没有删，所以行数还是 7。");
-});
-
-test("confirmed placeholders leave Top 10 and the value counts", () => {
+test("cleared placeholders leave Top 10 and the value counts", () => {
   const scope = commitColumns({ 城市: ["上海", "N/A", "北京", "N/A", "上海", ""], 金额: ["10", "20", "30", "40", "50", "60"] });
   const { evaluate } = scope;
   const cityStats = () => JSON.parse(evaluate('JSON.stringify(buildCategoryStats().find((item) => item.field === "城市"))'));
   assert.deepEqual(cityStats().top.map((item) => item.name), ["上海", "N/A", "北京"]);
 
-  evaluate('confirmPlaceholder("城市", "N/A")');
+  evaluate('__clearWriting("城市", "N/A")');
   const stats = cityStats();
   assert.deepEqual(stats.top.map((item) => [item.name, item.count]), [["上海", 2], ["北京", 1]]);
   assert.equal(stats.total, 3);
   assert.deepEqual(JSON.parse(evaluate('JSON.stringify([...countValues("城市")])')), [["上海", 2], ["北京", 1]]);
 });
 
-test("a confirmed placeholder is no longer an ID duplicate, and undoing lists it again", () => {
+test("a cleared placeholder is no longer an ID duplicate, and undoing lists it again", () => {
   const scope = commitColumns({ 工号: ["E1", "E2", "N/A", "E3", "N/A"] });
   const listed = () => JSON.parse(scope.evaluate("JSON.stringify(state.idDuplicates[0].values.map((value) => [value.value, value.count]))"));
   assert.deepEqual(listed(), [["N/A", 2]]);
-  scope.evaluate('confirmPlaceholder("工号", "N/A")');
+  scope.evaluate('__clearWriting("工号", "N/A")');
   assert.deepEqual(listed(), []);
   assert.equal(scope.evaluate('getFieldProfile("工号").typeKey'), "id");
-  scope.evaluate('undoPlaceholderConfirmation("工号", "N/A")');
+  scope.evaluate('undoTableStep()');
   assert.deepEqual(listed(), [["N/A", 2]]);
 });
 
-test("confirming dashes in a year column changes its date strategy and type", () => {
+test("clearing dashes in a year column changes its date strategy and type", () => {
   const scope = commitColumns({ 年份: YEARS_WITH_DASHES });
   assert.equal(scope.evaluate('getFieldProfile("年份").typeKey'), "category");
-  const preview = JSON.parse(scope.evaluate('JSON.stringify(previewPlaceholderConfirmation("年份", ["—"]))'));
+  const preview = JSON.parse(scope.evaluate('JSON.stringify(readFieldWithBlanks("年份", ["—"]))'));
   assert.equal(preview.typeKey, "date");
   assert.equal(preview.estimated, false);
-  scope.evaluate('confirmPlaceholder("年份", "—")');
+  scope.evaluate('__clearWriting("年份", "—")');
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(getFieldProfile("年份").dateStrategy)')), { order: "none", allowYearOnly: true, granularity: "year", dmyEvidence: 0, mdyEvidence: 0 });
   assert.deepEqual(fieldFigures(scope.evaluate, "年份"), { typeKey: "date", inferredTypeKey: "date", missingCount: 3, uniqueCount: 4, conversionFailureCount: 0 });
 });
 
-test("undoing confirmations restores profiles, missing totals, ID duplicates and candidates exactly", async () => {
+test("undoing the clearing of writings restores profiles, missing totals, ID duplicates and candidates exactly", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  const snapshot = () => orders.evaluate("JSON.stringify({ profiles: state.profiles, totalMissing: state.totalMissing, idDuplicates: state.idDuplicates, placeholders: state.placeholders, types: state.manualFieldTypes, confirmations: state.placeholderConfirmations })");
+  const snapshot = () => orders.evaluate("JSON.stringify({ profiles: state.profiles, totalMissing: state.totalMissing, idDuplicates: state.idDuplicates, placeholders: state.placeholders, types: state.manualFieldTypes })");
   const before = snapshot();
-  orders.evaluate('confirmPlaceholder("金额", "N/A"); confirmPlaceholder("备注", "—"); confirmPlaceholder("备注", "N/A")');
+  orders.evaluate('__clearWriting("金额", "N/A"); __clearWriting("备注", "—"); __clearWriting("备注", "N/A")');
   assert.notEqual(snapshot(), before);
-  orders.evaluate('undoPlaceholderConfirmation("备注", "N/A"); undoPlaceholderConfirmation("金额", "N/A"); undoPlaceholderConfirmation("备注", "—")');
+  orders.evaluate('undoTableStep(); undoTableStep(); undoTableStep()');
   assert.equal(snapshot(), before);
-  assert.equal(placeholderMessage(orders), "已撤销「备注」的「—」：空值 27 → 26，文字统计里重新有「—」这一类。这 1 格重新按原来的文字处理，行数还是 30。");
 });
 
-test("manual field types survive confirmations; a type equal to the automatic one is not manual", () => {
+test("manual field types survive cells cleared; a type equal to the automatic one is not manual", () => {
   // 9a: inferred numeric, manually category.
   const counts = commitColumns({ 数量: ["1", "2", "N/A", "3", "4", "5"] });
   counts.evaluate('changeFieldType("数量", "category")');
   assert.deepEqual(manualFieldTypes(counts.evaluate), { 数量: "category" });
-  counts.evaluate('confirmPlaceholder("数量", "N/A")');
+  counts.evaluate('__clearWriting("数量", "N/A")');
   assert.deepEqual(fieldFigures(counts.evaluate, "数量"), { typeKey: "category", inferredTypeKey: "numeric", missingCount: 1, uniqueCount: 5, conversionFailureCount: 0 });
 
   // 9b: choosing the automatic type is not a manual type, so the field follows the new inference.
   const same = commitColumns({ 金额: AMOUNT_WITH_NA });
   same.evaluate('changeFieldType("金额", "category")');
   assert.deepEqual(manualFieldTypes(same.evaluate), {});
-  same.evaluate('confirmPlaceholder("金额", "N/A")');
+  same.evaluate('__clearWriting("金额", "N/A")');
   assert.equal(same.evaluate('getFieldProfile("金额").typeKey'), "numeric");
 
-  // 9c: a manual type that the confirmation makes automatic stays manual through the undo.
+  // 9c: a manual type that the cleared cells make automatic stays manual through the undo.
   const manual = commitColumns({ 金额: AMOUNT_WITH_NA });
   manual.evaluate('changeFieldType("金额", "numeric")');
   assert.deepEqual(manualFieldTypes(manual.evaluate), { 金额: "numeric" });
-  manual.evaluate('confirmPlaceholder("金额", "N/A")');
+  manual.evaluate('__clearWriting("金额", "N/A")');
   assert.deepEqual([manual.evaluate('getFieldProfile("金额").typeKey'), manual.evaluate('getFieldProfile("金额").inferredTypeKey')], ["numeric", "numeric"]);
   assert.equal(manual.evaluate("listManualFieldTypes().length > 0"), true);
-  manual.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
+  manual.evaluate('undoTableStep()');
   assert.deepEqual([manual.evaluate('getFieldProfile("金额").typeKey'), manual.evaluate('getFieldProfile("金额").inferredTypeKey')], ["numeric", "category"]);
   manual.evaluate("restoreAutomaticFieldTypes()");
   assert.deepEqual(manualFieldTypes(manual.evaluate), {});
   assert.equal(manual.evaluate('getFieldProfile("金额").typeKey'), "category");
 });
 
-test("restoring automatic types keeps confirmations; ignored fields keep and can undo theirs", async () => {
+test("restoring automatic types keeps the cells cleared; those of an ignored field can be undone", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('confirmPlaceholder("金额", "N/A"); confirmPlaceholder("备注", "N/A")');
+  orders.evaluate('__clearWriting("金额", "N/A"); __clearWriting("备注", "N/A")');
   orders.evaluate('changeFieldType("数量", "category"); changeFieldType("备注", "ignore")');
   assert.deepEqual(manualFieldTypes(orders.evaluate), { 数量: "category", 备注: "ignore" });
-  // The ignored field lists its confirmed key only; its other placeholder is not checked.
-  assert.deepEqual(placeholderEntries(orders.evaluate).filter(([field]) => field === "备注"), [["备注", "N/A", "common", 1, [29]]]);
-  assert.equal(orders.evaluate('state.placeholders.find((entry) => entry.field === "备注").fieldIgnored'), true);
+  // The writings of a field not checked are not listed.
+  assert.deepEqual(placeholderEntries(orders.evaluate).filter(([field]) => field === "备注"), []);
   assert.equal(orders.evaluate('getFieldProfile("备注").missingCount'), 27);
 
-  orders.evaluate('undoPlaceholderConfirmation("备注", "N/A")');
+  orders.evaluate('undoTableStep()');
   assert.deepEqual(placeholderEntries(orders.evaluate).filter(([field]) => field === "备注"), []);
   assert.equal(orders.evaluate('getFieldProfile("备注").typeKey'), "ignore");
   assert.equal(orders.evaluate('getFieldProfile("备注").missingCount'), 26);
 
   orders.evaluate("restoreAutomaticFieldTypes()");
-  assert.deepEqual(placeholderConfirmations(orders.evaluate), { 金额: ["N/A"] });
   assert.equal(orders.evaluate("state.totalMissing"), 27);
   assert.equal(fieldFigures(orders.evaluate, "金额").missingCount, 1);
   assert.equal(orders.evaluate('getFieldProfile("数量").typeKey'), "numeric");
 });
 
-test("confirmations stay through another one, and a new import clears both records", async () => {
+test("one writing cleared after another keeps both; a new import clears the changes and the types", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('confirmPlaceholder("金额", "N/A")');
-  assert.deepEqual(placeholderConfirmations(orders.evaluate), { 金额: ["N/A"] });
+  orders.evaluate('__clearWriting("金额", "N/A")');
   assert.equal(orders.evaluate("state.totalMissing"), 27);
 
-  orders.evaluate('confirmPlaceholder("备注", "N/A")');
+  orders.evaluate('__clearWriting("备注", "N/A")');
+  assert.equal(orders.evaluate("state.totalMissing"), 28);
 
   orders.evaluate('changeFieldType("数量", "category")');
   commitRows(orders, ["城市"], [{ 城市: "上海" }, { 城市: "N/A" }], "cities.csv");
-  assert.deepEqual(placeholderConfirmations(orders.evaluate), {});
+  assert.equal(orders.evaluate("state.editSteps.length"), 0);
   assert.deepEqual(manualFieldTypes(orders.evaluate), {});
   assert.equal(orders.evaluate("listManualFieldTypes().length > 0"), false);
 });
 
-// Previews are arithmetic on the current profile; they must equal a full re-profile.
-function comparePlaceholderPreviews(scope) {
+// The figures of a field with some writings read as blank are arithmetic on the current profile; they must equal a full re-profile.
+function compareReadWithBlanks(scope) {
   return JSON.parse(scope.evaluate(`JSON.stringify((() => {
     const result = { checked: 0, estimated: 0, mismatches: [] };
-    const fields = [...new Set(state.placeholders.filter((entry) => !entry.confirmed && !entry.fieldIgnored).map((entry) => entry.field))];
+    const fields = [...new Set(state.placeholders.filter((entry) => !entry.fieldIgnored).map((entry) => entry.field))];
     fields.forEach((field) => {
-      const pending = state.placeholders.filter((entry) => entry.field === field && !entry.confirmed).map((entry) => entry.key);
+      const pending = state.placeholders.filter((entry) => entry.field === field).map((entry) => entry.key);
       const keySets = pending.length > 1 ? [...pending.map((key) => [key]), pending] : [pending];
       keySets.forEach((keys) => {
-        const preview = previewPlaceholderConfirmation(field, keys);
-        const full = buildColumnProfile(field, state.rows, state.numberFormatHints[field], [...getConfirmedPlaceholderKeys(field), ...keys]);
+        const preview = readFieldWithBlanks(field, keys);
+        const full = buildColumnProfile(field, state.rows, state.numberFormatHints[field], keys);
         const typeKey = state.manualFieldTypes[field] || full.inferredTypeKey;
         const expected = { typeKey, missingCount: full.missingCount, uniqueCount: full.uniqueCount, conversionFailureCount: full.conversionFailuresByType[typeKey] || 0 };
         const actual = { typeKey: preview.typeKey, missingCount: preview.missingCount, uniqueCount: preview.uniqueCount, conversionFailureCount: preview.conversionFailureCount };
@@ -530,7 +502,7 @@ function comparePlaceholderPreviews(scope) {
   })())`));
 }
 
-test("placeholder previews equal a full re-profile for single keys and whole fields", async () => {
+test("a field read with writings as blanks equals a full re-profile for single keys and whole fields", async () => {
   const cases = [
     { 金额: AMOUNT_WITH_NA },
     { 是否会员: ["有", "无", "有", "无", "有", "有"] },
@@ -548,7 +520,7 @@ test("placeholder previews equal a full re-profile for single keys and whole fie
   let checked = 0;
   let estimated = 0;
   for (const columns of cases) {
-    const result = comparePlaceholderPreviews(commitColumns(columns));
+    const result = compareReadWithBlanks(commitColumns(columns));
     assert.deepEqual(result.mismatches, [], JSON.stringify(columns));
     checked += result.checked;
     estimated += result.estimated;
@@ -556,16 +528,15 @@ test("placeholder previews equal a full re-profile for single keys and whole fie
   // 9a: a manual type wins over the inferred one in the preview too.
   const manual = commitColumns({ 数量: ["1", "2", "N/A", "3", "4", "5"] });
   manual.evaluate('changeFieldType("数量", "category")');
-  assert.deepEqual(comparePlaceholderPreviews(manual).mismatches, []);
-  // Previews start from what is already confirmed: one of two keys tips the amounts to numeric.
+  assert.deepEqual(compareReadWithBlanks(manual).mismatches, []);
+  // One writing is not enough, both tip the amounts to numeric.
   const combined = commitColumns({ 金额: ["100", "200", "300", "400", "500", "600", "700", "N/A", "—", "约500"] });
-  assert.equal(combined.evaluate('previewPlaceholderConfirmation("金额", ["—"]).typeKey'), "category");
-  combined.evaluate('confirmPlaceholder("金额", "N/A")');
-  assert.equal(combined.evaluate('previewPlaceholderConfirmation("金额", ["—"]).typeKey'), "numeric");
-  assert.deepEqual(comparePlaceholderPreviews(combined).mismatches, []);
+  assert.equal(combined.evaluate('readFieldWithBlanks("金额", ["—"]).typeKey'), "category");
+  assert.equal(combined.evaluate('readFieldWithBlanks("金额", ["N/A", "—"]).typeKey'), "numeric");
+  assert.deepEqual(compareReadWithBlanks(combined).mismatches, []);
 
   const orders = await importStage3Fixture("订单表.csv");
-  const orderResult = comparePlaceholderPreviews(orders);
+  const orderResult = compareReadWithBlanks(orders);
   assert.deepEqual(orderResult.mismatches, []);
   // Four fields: 备注 has two keys, so its whole-field preview is checked as well.
   assert.equal(orderResult.checked, 6);
@@ -574,34 +545,12 @@ test("placeholder previews equal a full re-profile for single keys and whole fie
   assert.equal(checked - estimated, 1);
 });
 
-test("confirmations never change the original rows, the data area, CSV exports or duplicate rows", async () => {
-  const orders = await importStage3Fixture("订单表.csv");
-  const { evaluate } = orders;
-  evaluate("globalThis.__rowsBefore = state.rows");
-  const snapshot = () => evaluate(`JSON.stringify({
-    rows: state.rows,
-    duplicateRows: state.duplicateRows,
-    csv: buildCsvTableContent(state.fields, state.rows.map((row) => state.fields.map((field) => row[field]))),
-    cleaned: buildCleanedTable().rows
-  })`);
-  const before = snapshot();
-  evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(evaluate("state.placeholders.every((entry) => entry.confirmed)"), true);
-  assert.equal(snapshot(), before);
-  assert.equal(evaluate("state.rows === __rowsBefore"), true);
-  // The data area shows the whole file's own values, the 备注 placeholders too.
-  evaluate("renderDataArea()");
-  const shown = orders.elements.get("dataTable").innerHTML;
-  assert.match(shown, /<td data-row="\d+" data-col="\d+">N\/A<\/td>/);
-  assert.match(shown, /<td data-row="\d+" data-col="\d+">—<\/td>/);
-});
-
-test("after confirming every order placeholder, no analysis output shows N/A or a placeholder dash", async () => {
+test("after clearing every order placeholder, no analysis output shows N/A or a placeholder dash", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const renderEverything = () => {
     openStatistics(orders);
-    // v3.4.0 commit 6: 已处理 (#checkupHandled) names the spellings treated as blank; asserted below.
-    const skipped = new Set(["dataTable", "placeholderDetails", "placeholderMessage", "checkupHandled"]);
+    // The change list and the undo hint name what the cells held.
+    const skipped = new Set(["dataTable", "placeholderDetails"]);
     // The only dash the app writes itself here: the conversion column of types without conversion.
     return [...orders.elements].filter(([id]) => !skipped.has(id))
       .map(([id, element]) => `${id}:${element.innerHTML}${element.textContent}`).join("\n")
@@ -609,24 +558,20 @@ test("after confirming every order placeholder, no analysis output shows N/A or 
   };
   const before = renderEverything();
   assert.ok(before.includes("N/A") && before.includes("—"));
-  orders.evaluate("confirmAllCommonPlaceholders()");
+  orders.evaluate("__clearCommonWritings()");
   const after = renderEverything();
   assert.equal(after.includes("N/A"), false, after.split("\n").filter((line) => line.includes("N/A")).join("\n").slice(0, 600));
   assert.equal(after.includes("—"), false, after.split("\n").filter((line) => line.includes("—")).join("\n").slice(0, 600));
-  // 已处理 lists each spelling once, whatever the fields holding it.
-  const handled = orders.elements.get("checkupHandled").innerHTML;
-  assert.equal(handled.split("「N/A」").length - 1, 1, handled);
-  assert.equal(handled.split("「—」").length - 1, 1, handled);
 });
 
-test("applying the configuration for another field keeps a manual type set before a confirmation", () => {
+test("changing another field's type keeps a manual type set before cells were cleared", () => {
   const scope = commitColumns({ 金额: AMOUNT_WITH_NA, 备注: ["好", "差", "好", "差", "好", "中"] });
   scope.evaluate('changeFieldType("金额", "numeric")');
-  scope.evaluate('confirmPlaceholder("金额", "N/A")');
-  // The confirmation makes numeric automatic for 金额; applying 备注 must not drop its manual record.
+  scope.evaluate('__clearWriting("金额", "N/A")');
+  // The cleared cell makes numeric automatic for 金额; applying 备注 must not drop its manual record.
   scope.evaluate('changeFieldType("备注", "ignore")');
   assert.deepEqual(manualFieldTypes(scope.evaluate), { 金额: "numeric", 备注: "ignore" });
-  scope.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
+  scope.evaluate('undoTableStep()');
   assert.deepEqual([scope.evaluate('getFieldProfile("金额").typeKey'), scope.evaluate('getFieldProfile("金额").inferredTypeKey')], ["numeric", "category"]);
   assert.deepEqual(manualFieldTypes(scope.evaluate), { 金额: "numeric", 备注: "ignore" });
 });
@@ -688,7 +633,7 @@ test("万 amounts are exact integers, so a column of few values gets one bar per
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(__magnitudes.map((value) => toNumber(value, buildNumberStrategy(__magnitudes))))")), [700, 3000, 10000, 20000, 5000, 115000000]);
 });
 
-test("placeholder previews equal a full re-profile on unit columns and confirmations keep each number strategy", () => {
+test("a field read with writings as blanks equals a full re-profile on unit columns, and clearing them keeps each number strategy", () => {
   const scope = commitColumns({
     金额: ["2200元", "N/A", "1.2万元", "—", "３５００元", "-", "800元", "n/a", "NULL", "约500"],
     重量: ["5kg", "500千克", "N/A", "2kg", "—", "1kg", "-", "3kg", "无", "4kg"],
@@ -701,16 +646,16 @@ test("placeholder previews equal a full re-profile on unit columns and confirmat
     { unit: "", unitConflict: true, units: { kg: 5, 千克: 1 }, allowMagnitude: false, fullwidth: false },
     { unit: "", unitConflict: false, units: {}, allowMagnitude: false, fullwidth: true }
   ]);
-  const result = comparePlaceholderPreviews(scope);
+  const result = compareReadWithBlanks(scope);
   assert.ok(result.checked >= 10);
   assert.deepEqual(result.mismatches, []);
-  scope.evaluate("confirmAllCommonPlaceholders()");
+  scope.evaluate("__clearCommonWritings()");
   assert.deepEqual(strategies(), before);
-  scope.evaluate('confirmPlaceholder("金额", "-"); confirmPlaceholder("重量", "无")');
+  scope.evaluate('__clearWriting("金额", "-"); __clearWriting("重量", "无")');
   assert.deepEqual(strategies(), before);
-  scope.evaluate('undoPlaceholderConfirmation("金额", "N/A"); undoPlaceholderConfirmation("数量", "—")');
+  scope.evaluate('undoTableStep(); undoTableStep()');
   assert.deepEqual(strategies(), before);
-  assert.deepEqual(comparePlaceholderPreviews(scope).mismatches, []);
+  assert.deepEqual(compareReadWithBlanks(scope).mismatches, []);
 });
 
 test("manual type changes on a unit column use its strategy only while numeric", () => {
@@ -722,9 +667,9 @@ test("manual type changes on a unit column use its strategy only while numeric",
   assert.deepEqual(snapshot(), ["category", 0, [], []]);
   scope.evaluate('changeFieldType("金额", "numeric")');
   assert.deepEqual(snapshot(), ["numeric", 3, ["约500", "N/A", "待定"], [[4, 3, 1650]]]);
-  scope.evaluate('confirmPlaceholder("金额", "N/A")');
+  scope.evaluate('__clearWriting("金额", "N/A")');
   assert.deepEqual(snapshot(), ["numeric", 2, ["约500", "待定"], [[4, 2, 1650]]]);
-  scope.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
+  scope.evaluate('undoTableStep()');
   assert.deepEqual(snapshot(), ["numeric", 3, ["约500", "N/A", "待定"], [[4, 3, 1650]]]);
   scope.evaluate('changeFieldType("金额", "id")');
   assert.deepEqual(snapshot(), ["id", 0, [], []]);
@@ -744,7 +689,7 @@ test("header detection keeps reading 5kg as text while the analysis reads it as 
   assert.equal(titled.evaluate('getFieldProfile("重量").typeKey'), "numeric");
 });
 
-// Numeric-looking category fields: placeholder spellings (confirmed or not) and
+// Numeric-looking category fields: placeholder spellings and
 // missing values are left out of the count, the share and the samples.
 const numericLooking = (evaluate) => JSON.parse(evaluate("JSON.stringify(state.numericLooking)"));
 
@@ -789,7 +734,7 @@ test("a field with only four values is not numeric-looking", () => {
   assert.deepEqual(numericLooking(scope.evaluate), []);
 });
 
-test("numeric-looking hints follow applied types and confirmations", () => {
+test("numeric-looking hints follow applied types and cells cleared", () => {
   const scope = commitColumns({
     楼层: ["1", "2", "3", "B1", "B2", "1", "2", "3", "4", "B1", "1", "2"],
     房号: ["101", "102", "103", "104", "105", "106", "107", "A1", "B2", "C3", "D4", "N/A"]
@@ -806,11 +751,11 @@ test("numeric-looking hints follow applied types and confirmations", () => {
   scope.evaluate("restoreAutomaticFieldTypes()");
   assert.deepEqual(fields(), ["楼层"]);
 
-  // Confirming N/A leaves 11 values, so 房号 is no longer an ID but a category.
-  scope.evaluate('confirmPlaceholder("房号", "N/A")');
+  // N/A cleared leaves 11 values, so 房号 is no longer an ID but a category.
+  scope.evaluate('__clearWriting("房号", "N/A")');
   assert.equal(fieldFigures(scope.evaluate, "房号").typeKey, "category");
   assert.deepEqual(numericLooking(scope.evaluate)[1], { field: "房号", valueCount: 11, numericCount: 7, ratio: 7 / 11, samples: ["A1", "B2", "C3"] });
-  scope.evaluate('undoPlaceholderConfirmation("房号", "N/A")');
+  scope.evaluate('undoTableStep()');
   assert.deepEqual(fields(), ["楼层"]);
 });
 
@@ -836,8 +781,8 @@ test("guard: the shared conversion check counts every field's failures as its pr
   // v3.3.0: 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
   assert.equal(scopes.length, 19);
   const orders = scopes.find(([fileName]) => fileName === "订单表.csv")[1];
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  scopes.push(["订单表.csv（全部确认后）", orders]);
+  orders.evaluate("__clearCommonWritings()");
+  scopes.push(["订单表.csv（常见写法清空后）", orders]);
   for (const [fileName, scope] of scopes) {
     const counts = conversionCheckCounts(scope);
     assert.ok(counts.length >= 2, fileName);
@@ -846,18 +791,15 @@ test("guard: the shared conversion check counts every field's failures as its pr
   assert.equal(orders.evaluate("getProfileConversionCheck(state.profiles[0], \"category\")"), null);
 });
 
-test("guard: profiles keep the placeholder keys they counted as missing", async () => {
+test("guard: no writing counts as blank in a profile, whatever is changed", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const keys = () => JSON.parse(orders.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.confirmedKeys, getConfirmedPlaceholderKeys(profile.field)]))"));
-  assert.ok(keys().every(([, kept, current]) => kept.length === 0 && current.length === 0));
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  for (const [field, kept, current] of keys()) assert.deepEqual(kept, current, field);
-  assert.deepEqual(keys().find(([field]) => field === "备注")[1], ["N/A", "—"]);
-  orders.evaluate('undoPlaceholderConfirmation("备注", "N/A")');
-  assert.deepEqual(keys().find(([field]) => field === "备注")[1], ["—"]);
-  // A copy: changing the confirmations later never changes a built profile.
-  orders.evaluate('state.placeholderConfirmations["备注"].push("x")');
-  assert.deepEqual(keys().find(([field]) => field === "备注")[1], ["—"]);
+  const none = () => assert.ok(keys().every(([, kept, current]) => kept.length === 0 && current.length === 0));
+  none();
+  orders.evaluate("__clearCommonWritings()");
+  none();
+  orders.evaluate('undoTableStep(); changeFieldType("备注", "ignore")');
+  none();
 });
 
 test("guard: ID grouping lists each value's rows in first-appearance order", () => {
@@ -1096,7 +1038,7 @@ test("v2.8.0 totals: numbers read with the field's strategy, labels in any field
   assert.equal(suspectedTotals(store)[0].field, "门店编号");
 });
 
-test("v2.8.0 refresh: field configuration and confirmations rebuild the totals", async () => {
+test("v2.8.0 refresh: a type changed and cells cleared rebuild the totals", async () => {
   const store = await importStage3Fixture("门店报表.xlsx");
   const status = store.elements.get("statusPanel").textContent;
   store.evaluate('changeFieldType("销售额", "category")');
@@ -1110,9 +1052,9 @@ test("v2.8.0 refresh: field configuration and confirmations rebuild the totals",
   const placeholder = await importCsvFile(totalsCsv([["名", "额"], ["A", 10], ["B", "N/A"], ["C", "N/A"], ["D", 20], ["合计", 30]]));
   assert.equal(placeholder.evaluate('getFieldProfile("额").typeKey'), "category");
   assert.deepEqual(totalLines(placeholder), []);
-  placeholder.evaluate('confirmPlaceholder("额", "N/A")');
+  placeholder.evaluate('__clearWriting("额", "N/A")');
   assert.deepEqual(totalLines(placeholder), [6]);
-  placeholder.evaluate('undoPlaceholderConfirmation("额", "N/A")');
+  placeholder.evaluate('undoTableStep()');
   assert.deepEqual(totalLines(placeholder), []);
 });
 
@@ -1182,22 +1124,21 @@ const v281GuardDigest = (scope) => crypto.createHash("sha256").update(scope.eval
 })`)).digest("hex").slice(0, 32);
 
 test("v2.9.0 guard: everything v2.8.1 computed stays the same on the stage3 fixtures and examples", async () => {
-  const expected = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "v2.8.1-guard.json"), "utf8"));
+  // The fixture also has each file with every common writing treated as blank, which the page no longer does.
+  const pinned = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "v2.8.1-guard.json"), "utf8"));
+  const expected = Object.fromEntries(Object.entries(pinned).filter(([name]) => !name.endsWith("（全部确认后）")));
+  assert.equal(Object.keys(expected).length, Object.keys(pinned).length / 2);
   const actual = {};
   for (const fileName of STAGE3_IMPORT_FILES) {
     if (["写法不一致.csv", "en-issues.csv", "en-formula-errors.xlsx", "en-subtotal.csv"].includes(fileName)) continue;
     const scope = await importStage3Fixture(fileName);
     actual[fileName] = v281GuardDigest(scope);
-    scope.evaluate("confirmAllCommonPlaceholders()");
-    actual[`${fileName}（全部确认后）`] = v281GuardDigest(scope);
   }
   for (const fileName of EXAMPLE_CSV_FILES) {
     // v2.11.0: the new sample is newer than the guard, like 写法不一致.csv above.
     if (["sample-orders.csv", "sample-orders-en.csv"].includes(fileName)) continue;
     const scope = await importCsvFile(readExampleCsv(fileName), fileName);
     actual[fileName] = v281GuardDigest(scope);
-    scope.evaluate("confirmAllCommonPlaceholders()");
-    actual[`${fileName}（全部确认后）`] = v281GuardDigest(scope);
   }
   assert.deepEqual(actual, expected);
 });
@@ -1311,14 +1252,14 @@ test("v2.9.0 a field read by year has no date styles", async () => {
   assert.deepEqual(dateStylesOf(scope), []);
 });
 
-test("v2.9.0 date styles follow the field configuration and confirmations", async () => {
+test("v2.9.0 date styles follow the types and the cells changed", async () => {
   const writing = await importStage3Fixture("写法不一致.csv");
   setFieldType(writing, "下单日期", "category");
   assert.deepEqual(dateStylesOf(writing), []);
   writing.evaluate("restoreAutomaticFieldTypes()");
   assert.equal(dateStylesOf(writing)[0].otherCount, 6);
-  // A confirmation rebuilds them too, with the same result.
-  writing.evaluate('__styles = state.dateStyles; confirmPlaceholder("客户", "N/A")');
+  // Cells of another column cleared rebuild them too, with the same result.
+  writing.evaluate('__styles = state.dateStyles; __clearWriting("客户", "N/A")');
   assert.equal(writing.evaluate("__styles === state.dateStyles"), false);
   assert.equal(dateStylesOf(writing)[0].otherCount, 6);
 
@@ -1347,7 +1288,7 @@ test("v2.9.0 a rebuild reads the date cells only for a field it has not scanned 
     return calls;
   })()`);
   assert.equal(count("rebuildAnalysisFromProfiles()"), 0);
-  assert.equal(count('confirmPlaceholder("客户", "N/A")'), 0);
+  assert.equal(count('__clearWriting("客户", "N/A")'), 0);
   assert.equal(count('changeFieldType("状态", "date")'), 1);
   assert.equal(count('changeFieldType("状态", "category")'), 0);
   // Each distinct text is classified once: 3000 rows, 3 texts.
@@ -1426,15 +1367,15 @@ test("v2.9.0 constant columns: a column of one placeholder spelling is left to t
   assert.deepEqual(await single("无"), []);
   assert.deepEqual(await single("Ｎ/\uFF21"), []);
   assert.equal((await single("正常")).length, 1);
-  // Still listed as a placeholder, confirmed or not, and no constant column either way.
+  // Listed as a placeholder, cleared or not no constant column.
   const listed = await importCsvFile("状态,序\r\nN/A,1\r\nN/A,2\r\nN/A,3\r\nN/A,4\r\nN/A,5\r\n", "l.csv");
   assert.equal(listed.evaluate("state.placeholders.length"), 1);
   assert.deepEqual(constantsOf(listed), []);
-  listed.evaluate('confirmPlaceholder("状态", "N/A")');
+  listed.evaluate('__clearWriting("状态", "N/A")');
   assert.deepEqual(constantsOf(listed), []);
 });
 
-test("v2.9.0 constant columns follow the field configuration and confirmations", async () => {
+test("v2.9.0 constant columns follow the types and the cells changed", async () => {
   const writing = await importStage3Fixture("写法不一致.csv");
   setFieldType(writing, "状态", "ignore");
   assert.deepEqual(constantsOf(writing), []);
@@ -1444,18 +1385,18 @@ test("v2.9.0 constant columns follow the field configuration and confirmations",
   writing.evaluate("restoreAutomaticFieldTypes()");
   assert.deepEqual(constantsOf(writing).map((item) => item.field), ["状态"]);
 
-  // Confirming the other value leaves one, and the confirmed rows count as missing.
-  const confirmed = await importCsvFile("状态,序\r\n正常,1\r\n正常,2\r\n正常,3\r\n正常,4\r\n无,5\r\n正常,6\r\n", "c.csv");
-  assert.deepEqual(constantsOf(confirmed), []);
-  confirmed.evaluate('confirmPlaceholder("状态", "无")');
-  assert.deepEqual(constantsOf(confirmed), [{ field: "状态", value: "正常", count: 5, missingCount: 1 }]);
-  assert.equal(confirmed.evaluate("formatConstantField(state.constantFields[0])"), "「状态」：只有一种取值「正常」（5 行），另有 1 行是空值。");
-  confirmed.evaluate('undoPlaceholderConfirmation("状态", "无")');
-  assert.deepEqual(constantsOf(confirmed), []);
+  // The other value cleared leaves one, and the cleared rows count as missing.
+  const states = await importCsvFile("状态,序\r\n正常,1\r\n正常,2\r\n正常,3\r\n正常,4\r\n无,5\r\n正常,6\r\n", "c.csv");
+  assert.deepEqual(constantsOf(states), []);
+  states.evaluate('__clearWriting("状态", "无")');
+  assert.deepEqual(constantsOf(states), [{ field: "状态", value: "正常", count: 5, missingCount: 1 }]);
+  assert.equal(states.evaluate("formatConstantField(state.constantFields[0])"), "「状态」：只有一种取值「正常」（5 行），另有 1 行是空值。");
+  states.evaluate('undoTableStep()');
+  assert.deepEqual(constantsOf(states), []);
 
-  // Confirming below the minimum ends it.
+  // Clearing below the minimum ends it.
   const below = await importCsvFile("状态,序\r\n正常,1\r\n正常,2\r\n正常,3\r\n正常,4\r\n无,5\r\n", "b.csv");
-  below.evaluate('confirmPlaceholder("状态", "无")');
+  below.evaluate('__clearWriting("状态", "无")');
   assert.deepEqual(constantsOf(below), []);
 });
 
@@ -1631,13 +1572,14 @@ test("v2.9.0 look-alike work runs once per distinct text, and a rebuild reuses i
     return calls;
   })()`);
   assert.equal(count("rebuildAnalysisFromProfiles()"), 0);
-  assert.equal(count('confirmPlaceholder("客户", "N/A")'), 0);
+  // Cells of a column changed: that column alone.
+  assert.equal(count('__clearWriting("客户", "N/A")'), 1);
   // 金额 was numeric on import, so this is its first scan.
   assert.equal(count('changeFieldType("金额", "category")'), 1);
   assert.equal(count('changeFieldType("金额", "numeric")'), 0);
 });
 
-test("v2.9.0 look-alike values follow the field configuration, not the confirmations", async () => {
+test("v2.9.0 look-alike values follow the types, not the blanks", async () => {
   const writing = await importStage3Fixture("写法不一致.csv");
   const fields = () => lookAlikesOf(writing).map((item) => item.field);
   setFieldType(writing, "区域", "ignore");
@@ -1646,11 +1588,11 @@ test("v2.9.0 look-alike values follow the field configuration, not the confirmat
   assert.deepEqual(fields(), ["商品编号", "客户"]);
   writing.evaluate("restoreAutomaticFieldTypes()");
   assert.deepEqual(fields(), ["商品编号", "区域", "客户"]);
-  // Placeholder spellings are left out, confirmed or not: confirming moves nothing.
+  // Placeholder spellings are left out: clearing them moves nothing.
   const before = JSON.stringify(lookAlikesOf(writing));
-  writing.evaluate('confirmPlaceholder("客户", "N/A"); confirmPlaceholder("客户", "n/a")');
+  writing.evaluate('__clearWriting("客户", "N/A"); __clearWriting("客户", "n/a")');
   assert.equal(JSON.stringify(lookAlikesOf(writing)), before);
-  writing.evaluate('undoPlaceholderConfirmation("客户", "N/A")');
+  writing.evaluate('undoTableStep()');
   assert.equal(JSON.stringify(lookAlikesOf(writing)), before);
   // The roster's date column as a category holds nothing to report.
   const roster = await importStage3Fixture("花名册.xlsx");
@@ -1930,7 +1872,7 @@ test("v3.3.0 totals: the Chinese sentence puts a space between an English field 
 });
 
 // ---- v3.3.0 ③: None and new spellings that may mean blank ----
-test("v3.3.0 placeholders: None and Unknown are listed one by one, never confirmed with the common writings, and stay as written", async () => {
+test("v3.3.0 placeholders: None and Unknown are listed one by one, never with the common writings, and stay as written", async () => {
   // 金额: 16 numbers, None twice, Unknown twice (numeric); 损坏程度: an answer column with None.
   const lines = ["编号,金额,损坏程度"];
   for (let i = 0; i < 20; i += 1) {
@@ -1941,19 +1883,18 @@ test("v3.3.0 placeholders: None and Unknown are listed one by one, never confirm
   const placeholders = () => JSON.parse(scope.evaluate("JSON.stringify(state.placeholders.map((item) => [item.field, item.key, item.tier, item.count]))"));
   assert.deepEqual(placeholders(), [["金额", "None", "maybe", 2], ["金额", "Unknown", "maybe", 2], ["损坏程度", "None", "maybe", 5]]);
   assert.equal(scope.evaluate('getFieldProfile("金额").typeKey'), "numeric");
-  // Not confirmed, so still values that are not numbers: as before for None, and now listed for Unknown too.
+  // Still values that are not numbers: as before for None, and now listed for Unknown too.
   assert.equal(scope.evaluate('getFieldProfile("金额").conversionFailureCount'), 4);
   assert.equal(qualityPill(scope.elements, "像是空值的写法").text, "像是空值的写法：2 个字段");
-  // Nothing of the common tier is here, so "常见写法全部按空值处理" has nothing to confirm.
-  scope.evaluate("confirmAllCommonPlaceholders()");
-  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.placeholderConfirmations)")), {});
-  assert.doesNotMatch(scope.elements.get("placeholderDetails").innerHTML, /常见写法全部按空值处理/);
+  // Nothing of the common tier is here: no card, and nothing for 一起改… to clear.
+  assert.equal(scope.evaluate('state.checkupSummary.kinds.some((item) => item.kind === "placeholder")'), false);
+  assert.equal(scope.evaluate("__clearCommonWritings()"), false);
   // The standardized table keeps them as written and says why.
   scope.evaluate("openDataStandardize()");
-  assert.deepEqual(standardizeRowsShown(scope), [[null, "金额", "没有要改的格", "0", "4 格（像是空值，没确认 4）|如「None」、「Unknown」", "—"]]);
+  assert.deepEqual(standardizeRowsShown(scope), [[null, "金额", "没有要改的格", "0", "4 格（像是空值 4）|如「None」、「Unknown」", "—"]]);
   assert.deepEqual(standardizeCheckOf(scope).map((count) => count.cells), [[], [], []]);
-  // Confirming one writing of one field is the user's call, writing by writing.
-  scope.evaluate('updatePlaceholderConfirmations({ ...state.placeholderConfirmations, "金额": ["Unknown"] })');
+  // One writing cleared leaves the other.
+  scope.evaluate('__clearWriting("金额", "Unknown")');
   assert.equal(scope.evaluate('getFieldProfile("金额").conversionFailureCount'), 2);
   assert.equal(scope.evaluate('getFieldProfile("金额").missingCount'), 2);
 });
@@ -1994,68 +1935,18 @@ test("v3.3.0 two-digit years: mixed with four-digit years in a column, the quali
   assert.equal(isHidden(only, "dateStyleSection"), true);
 });
 
-test("v3.4.1 previews: a blank-spelling preview is worked out once per profile, type, keys and manual type", async () => {
-  const orders = await importRepoFile("examples/sample-orders.csv", { count: ["estimateConfirmedProfile"] });
-  const imported = orders.calls().estimateConfirmedProfile;
-  assert.ok(imported > 0);
-  const fresh = (field, keys) => orders.evaluate(`(() => { const current = getConfirmedPlaceholderKeys(${JSON.stringify(field)}); const next = [...current, ...${JSON.stringify(keys)}.filter((key) => !current.includes(key))]; return JSON.stringify(estimateConfirmedProfile(getFieldProfile(${JSON.stringify(field)}), state.rows, current, next, state.numberFormatHints[${JSON.stringify(field)}], state.manualFieldTypes[${JSON.stringify(field)}])); })()`);
-  const preview = (field, keys) => orders.evaluate(`JSON.stringify(previewPlaceholderConfirmation(${JSON.stringify(field)}, ${JSON.stringify(keys)}))`);
-  const pending = JSON.parse(orders.evaluate("JSON.stringify(state.placeholders.filter((entry) => !entry.confirmed).map((entry) => [entry.field, entry.key]))"));
-  assert.ok(pending.length >= 2);
-  orders.calls();
-  // Drawing the quality page again, and the report's list, work nothing out again.
-  orders.evaluate("renderQuality()");
-  orders.evaluate("buildReportData(new Date(2026, 10, 15, 9, 0, 0))");
-  pending.forEach(([field, key]) => preview(field, [key]));
-  assert.equal(orders.calls().estimateConfirmedProfile, 0);
-  // What it gives back is what working it out gives.
-  pending.forEach(([field, key]) => assert.equal(preview(field, [key]), fresh(field, [key])));
-  // A type applied by hand (the type and the manual type are in the key): that field again, only it.
-  const [field, key] = pending[0];
-  const target = orders.evaluate(`getFieldProfile(${JSON.stringify(field)}).typeKey === "category" ? "numeric" : "category"`);
-  orders.calls();
-  orders.evaluate(`changeFieldType(${JSON.stringify(field)}, ${JSON.stringify(target)})`);
-  // The rebuild draws the quality page: only the retyped field (one spelling, one key) again.
-  assert.equal(orders.calls().estimateConfirmedProfile, 1);
-  pending.forEach(([other, otherKey]) => preview(other, [otherKey]));
-  assert.equal(orders.calls().estimateConfirmedProfile, 0);
-  assert.equal(preview(field, [key]), fresh(field, [key]));
-  assert.equal(JSON.parse(preview(field, [key])).typeKey, target);
-  const others = pending.filter(([other]) => other !== field);
-  assert.ok(others.length > 0);
-  // Treating a spelling as blank rebuilds that profile: a new object, worked out again.
-  orders.evaluate(`confirmPlaceholder(${JSON.stringify(others[0][0])}, ${JSON.stringify(others[0][1])})`);
-  orders.calls();
-  const left = JSON.parse(orders.evaluate("JSON.stringify(state.placeholders.filter((entry) => !entry.confirmed).map((entry) => [entry.field, entry.key]))"));
-  left.forEach(([other, otherKey]) => assert.equal(preview(other, [otherKey]), fresh(other, [otherKey])));
-  // A new import starts with nothing kept.
-  // The keys are in the key: messy.csv's 金额 has two pending spellings, each one and both together
-  // are three previews (the quality page asks for all three).
-  const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { count: ["estimateConfirmedProfile"] });
-  assert.equal(messy.calls().estimateConfirmedProfile, 3);
-  const messyPreview = (keys) => messy.evaluate(`JSON.stringify(previewPlaceholderConfirmation("金额", ${JSON.stringify(keys)}))`);
-  const messyFresh = (keys) => messy.evaluate(`JSON.stringify(estimateConfirmedProfile(getFieldProfile("金额"), state.rows, [], ${JSON.stringify(keys)}, state.numberFormatHints["金额"], state.manualFieldTypes["金额"]))`);
-  const answers = [["-"], ["N/A"], ["-", "N/A"]].map((keys) => messyPreview(keys));
-  assert.equal(messy.calls().estimateConfirmedProfile, 0);
-  assert.deepEqual(answers, [["-"], ["N/A"], ["-", "N/A"]].map((keys) => messyFresh(keys)));
-  assert.equal(new Set(answers.map((answer) => JSON.parse(answer).missingCount)).size, 3);
-  assert.equal(orders.evaluate("globalThis.__kept = state.profiles.find((profile) => state.placeholderPreviews.has(profile)); Boolean(__kept)"), true);
-  orders.evaluate("resetAnalysisState()");
-  assert.equal(orders.evaluate("state.placeholderPreviews.has(__kept)"), false);
-});
-
-const V341_IMPORT_COUNTED = ["buildColumnProfile", "collectFieldWritings", "groupIdValueIndexes", "buildExactRowKey", "placeholderKey", "lookAlikeKey", "dateStyleOf", "estimateConfirmedProfile"];
+const V341_IMPORT_COUNTED = ["buildColumnProfile", "collectFieldWritings", "groupIdValueIndexes", "buildExactRowKey", "placeholderKey", "lookAlikeKey", "dateStyleOf", "estimateProfileWithBlanks"];
 
 test("v3.4.1 import: the import calls every check as often as v3.4.0", async () => {
-  // v3.4.0 (16f39a3) counts; placeholderKey and estimateConfirmedProfile may only go down (the
-  // previews are kept from commit 1 on: the per-spelling and per-column previews share a key).
+  // v3.4.0 (16f39a3) counts; placeholderKey may only go down; an
+  // import works out no field with its writings as blanks.
   const V340 = {
-    "examples/sample-orders.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 991, lookAlikeKey: 70, dateStyleOf: 41, estimateConfirmedProfile: 4 },
-    "examples/sample-orders-en.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 993, lookAlikeKey: 71, dateStyleOf: 41, estimateConfirmedProfile: 4 },
-    "tests/fixtures/checkup/messy.csv": { buildColumnProfile: 7, collectFieldWritings: 4, groupIdValueIndexes: 1, buildExactRowKey: 318, placeholderKey: 5101, lookAlikeKey: 294, dateStyleOf: 190, estimateConfirmedProfile: 4 },
-    "tests/fixtures/stage3/en-formula-errors.xlsx": { buildColumnProfile: 4, collectFieldWritings: 1, groupIdValueIndexes: 0, buildExactRowKey: 11, placeholderKey: 66, lookAlikeKey: 11, dateStyleOf: 0, estimateConfirmedProfile: 0 }
+    "examples/sample-orders.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 991, lookAlikeKey: 70, dateStyleOf: 41, estimateProfileWithBlanks: 0 },
+    "examples/sample-orders-en.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 993, lookAlikeKey: 71, dateStyleOf: 41, estimateProfileWithBlanks: 0 },
+    "tests/fixtures/checkup/messy.csv": { buildColumnProfile: 7, collectFieldWritings: 4, groupIdValueIndexes: 1, buildExactRowKey: 318, placeholderKey: 5101, lookAlikeKey: 294, dateStyleOf: 190, estimateProfileWithBlanks: 0 },
+    "tests/fixtures/stage3/en-formula-errors.xlsx": { buildColumnProfile: 4, collectFieldWritings: 1, groupIdValueIndexes: 0, buildExactRowKey: 11, placeholderKey: 66, lookAlikeKey: 11, dateStyleOf: 0, estimateProfileWithBlanks: 0 }
   };
-  const AT_MOST = new Set(["placeholderKey", "estimateConfirmedProfile"]);
+  const AT_MOST = new Set(["placeholderKey"]);
   for (const [file, expected] of Object.entries(V340)) {
     const scope = await importRepoFile(file, { count: V341_IMPORT_COUNTED });
     assert.ok(scope.evaluate("state.rows.length") > 0, file);
@@ -2125,14 +2016,13 @@ const withoutCardEntries = (html) => html
 
 const V341_STEPS = [
   ["import", ""],
-  ["treated", "if (getPendingCommonPlaceholders().length) confirmAllCommonPlaceholders()"],
   ["retyped", `(() => { const n = state.profiles.find((p) => p.typeKey === "numeric"); const c = state.profiles.find((p) => p.typeKey === "category"); const t = n || c; if (t) { changeFieldType(t.field, n ? "category" : "numeric"); } })()`]
 ];
 
 test("v3.4.1 layer: nothing left out keeps every element and both reports byte for byte", async () => {
   // Pinned on v3.4.0 (16f39a3, again in commit 3 once the class hidden was read, see v341PageHashes()):
   // with nothing left out, every element and both reports, after the
-  // import, after treating every common spelling as blank and after one type change, in Chinese and
+  // import and after one type change, in Chinese and
   // English. Two parts are not v3.4.0's on purpose:
   // - #checkupCards (last column) is pinned on commit 0b (746747f): 0b changed the suspected-total
   //   card's action from 查看这一行 to 这一行不计入分析, and nothing else in it (checked against
@@ -2159,6 +2049,9 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // sidebar (buttons now) and the types' names changed, byte for byte with those put back; TYPE_IDS are new.
   // v4.2.0 ③: without the 21 elements of the charts and the two tables of the statistics; of the others only the column names
   // of the sidebar (buttons now) and the strip over the statistics changed, byte for byte with those put back; STATISTICS_IDS are new.
+  // v4.3.0 ①: the state with every common writing treated as blank went, so the type changes on the table as imported; without
+  // #sidebarPlaceholderRow, #sidebarPlaceholderValue and #placeholderMessage. All eight reports and pages are 13ae1f4's with only
+  // the sentences and buttons of 按空值处理 taken out or replaced, byte for byte (15 files × 5 states × 2 languages).
   const STATISTICS_IDS = ["statisticsScope", "statisticsTypeNotice", "statisticsTypes", "statisticsCards", "statisticsMore", "sidebarSearch", "sidebarSearchEmpty"];
   const TYPE_IDS = ["sidebarTypeNotice", "sidebarTypesRow", "sidebarTypesValue", "sidebarTypesRestore", "dataColumnMenuType", "dataColumnMenuTypeLine", "fieldTypeBackdrop", "fieldTypeMenu", "fieldTypeTitle", "fieldTypeClose", "fieldTypeItems"];
   const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
@@ -2207,12 +2100,10 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "还没有改动", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "No changes yet", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "5b9bae4c94220956844ef5ba5c3f75d3db480634b29e1f3d7a704ba05cfc960e", "b8c646a6288aab0aabc0dd5ce966e235a0974bb1ce84dd7545c756fb0bf9c550", "9ea08d395807ca7da7468d6b8aa65afc89725c38d36bf390416a20b25ac66f67", "59d59128749be521adb8815ee01e9ef871c00944f57ce1a72057f9c13cfc071e"],
-    ["examples/sample-orders.csv", "treated", "28e4131970afed819aed8c044575bb65a98ca12f0ea484281a89fd1ab81ee9e5", "526129443e780e89280eac6a480276ea288fa015569bcba3311ae716410ef47a", "76cbc9b2327d698ed1a6b336834555a547a37c7c2d8e139e5f6266d9e5fca242", "7242738e3abe31a6f3d422c34cf90790fc47547b15bc6e8b0adeb0d7d30d757b"],
-    ["examples/sample-orders.csv", "retyped", "2f254244f304579caf5200c03c38b0f6e419e1ac2a608786b3f5456b9edb2e9b", "bc43f6420425322dc71d5a64647bebf20cac441ef87d5bd7a18dc06d9d9769b7", "1a7e259c3bc04e4c3ce83cc52dec4f52c1fb5bc493233fbeaf7ddf066ace835d", "4e18a9e32665e9a9c032e47a6a3a6299988f81a3227cffddeafede51b7868304"],
-    ["examples/sample-orders-en.csv", "import", "10236af42e0d2c036983240f42ab9f943bbc5f981483c93a922bb4f0df59b2f4", "0c767f635705718ac35e021ea07ee48874f9f1b7007a7bf96a4d300f100c2a82", "d6e119a4c996f62f27722738eb076dae1c220bd44dac0ce60244c044acc9ed8b", "77d5d2bcaaaeb9e8d853f67fa1c7c42f1de81d03468788c8119143cd821db79a"],
-    ["examples/sample-orders-en.csv", "treated", "2d8bfae4783eadf1cd44ad5f0ea2502fde5454c4f68b056d9f7b01796079ba7b", "e748524ae25dbaa30748e59361711a66142fd30fa8c10382a8c87f0f30c569a8", "14e4998705ca3ef2e2a5af174dc4edb5ebdb26e0e2185aca0fee4dfff1599470", "3caa586a7ca68f8d66609f458f637b69da44e787ede450e117ffcd2e5161ec8b"],
-    ["examples/sample-orders-en.csv", "retyped", "4489afd50ac253fc77b57f599cce8126be12e48be03b1213ca5e439cc68ad197", "aba51eaa44dde1dd822fa796f6dd7658506248ac930644e4abec217dd3e23b95", "a5fa9422bba22a9adffe611add18ecb6750f9b5bdd45e2060c0725be759ad1d1", "b6852f0fe541283a96b054cc74f90b6594af1186fb411bc95d7c5f7f5a341c31"]
+    ["examples/sample-orders.csv", "import", "b8c6966531dc7588fe56eacedb36b5f8fffb5d91ebf9b005b3ec32fa5d4a3d75", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "0e46099e596f1ad8dd30aad0bfc4bdbb78e6cdfc84b6b6ab67774f43c83a938a"],
+    ["examples/sample-orders.csv", "retyped", "7ea8eae113f859684f13d713cb28c3bacf14dafc37e6b2ce98882f05fe9633c1", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "f0f01eaefe044eee0c9d1dc53633be72e1c67178c047889017a389b130b72a57"],
+    ["examples/sample-orders-en.csv", "import", "2937683180404bb33206e1412968bec918bc7118aa870fd226e3d1dc3d34dd93", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "a19a0c5743d36e72cb8d23c192f641f3cd43bee238df0f5bb2ee65f9ed9dde9b"],
+    ["examples/sample-orders-en.csv", "retyped", "b7b312d2def4d7d511e0e97e33e4aa3069484e1ea086f301429880e3f1be7ef0", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "3e9132bc61206042dc3c4291c492e6bdb749f71dfadbd202e8e2c546bfa36c7e"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;

@@ -257,7 +257,7 @@ test("v3.5.0 data area: the new sentences in both languages, no old words, no sp
   assert.deepEqual(hits, []);
 });
 test("v3.5.0 data area: a type change, blanks, rows left out and a language keep the page; an import and a worksheet switch go back to page 1", async () => {
-  // 120 rows with a spelling to treat as blank and five repeated rows; page 3 of 3.
+  // 120 rows with a writing to clear and five repeated rows; page 3 of 3.
   const lines = Array.from({ length: 115 }, (_, index) => `R${index + 1},${PREVIEW_CITIES[index % 3]},${index % 10 ? index : "N/A"}`);
   const csv = `编号,城市,数量\r\n${[...lines, ...lines.slice(0, 5)].join("\r\n")}\r\n`;
   const scope = await importCsvFile(csv, "pages.csv");
@@ -268,10 +268,10 @@ test("v3.5.0 data area: a type change, blanks, rows left out and a language keep
     assert.match(scope.elements.get("dataTable").innerHTML, /<tbody><tr><td class="data-line">102<\/td>/, step);
   };
   onLast("last page");
-  assert.ok(scope.evaluate("getPendingCommonPlaceholders().length") > 0);
-  scope.evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(scope.evaluate("state.placeholders.every((entry) => entry.confirmed)"), true);
-  onLast("treated as blank");
+  assert.ok(scope.evaluate("state.placeholders.length") > 0);
+  scope.evaluate("__clearCommonWritings()");
+  assert.equal(scope.evaluate("state.placeholders.length"), 0);
+  onLast("cleared");
   scope.evaluate('changeFieldType("城市", "ignore")');
   assert.equal(scope.evaluate('getFieldProfile("城市").typeKey'), "ignore");
   onLast("type change");
@@ -540,7 +540,7 @@ test("v3.5.0 jump: the select changes the category, everything on the card comes
   assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(__back)")), scope.evaluate("document.body.dataset.module")], [['{"block":"start"}', "checkupCard-conversion"], "overviewSection"]);
   // The card is in 已处理: the top of the first screen, no card.
   openCard(scope, "placeholder");
-  scope.evaluate("__back.length = 0; confirmAllCommonPlaceholders(); backFromDataJump()");
+  scope.evaluate("__back.length = 0; __clearCommonWritings(); backFromDataJump()");
   assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(__back)")), scope.evaluate("document.body.dataset.module")], [[], "overviewSection"]);
 });
 
@@ -622,7 +622,7 @@ test("v3.5.0 jump: a rebuild takes the places again and stays at the place it wa
   assert.deepEqual([jumpState(scope).items.length, jumpState(scope).position, jumpState(scope).items[20]], [22, 20, { index: 263, field: "日期" }]);
   // Treated as blank: the placeholder card has none left.
   openCard(scope, "placeholder");
-  scope.evaluate("confirmAllCommonPlaceholders()");
+  scope.evaluate("__clearCommonWritings()");
   assert.deepEqual([jumpState(scope).items.length, jumpBar(scope).position], [0, "这一类都处理了。"]);
   // A new import, and a commit of its own, close the bar and clear its message.
   openCard(scope, "conversion");
@@ -685,12 +685,12 @@ test("v3.5.0 entries: every card opens the data area with its own places: 查看
       const words = places === 1 ? (["suspectedTotal", "duplicateRows", "parseWarnings"].includes(kind) ? "去看这一行" : "去改这一格") : (kind === "parseWarnings" ? "逐个看" : "逐个改");
       assert.deepEqual(buttons, type === "view" ? [main] : [["checkup-open-data", "open", kind, words], main], `${file} ${kind}`);
       assert.equal(html.includes('<div class="checkup-card-foot">'), type !== "view");
-      const before = scope.evaluate("JSON.stringify([countExcludedRows(), state.placeholderConfirmations, state.problemView])");
+      const before = scope.evaluate("JSON.stringify([countExcludedRows(), state.editSteps.length, state.problemView])");
       cardEntry(scope, { checkupAction: type === "view" ? "view" : "open", checkupKind: kind });
       const jump = jumpState(scope);
       assert.deepEqual([jump.cardKind, jump.category, jump.position, scope.evaluate("document.body.dataset.module")], [kind, null, 0, "dataSection"], `${file} ${kind}`);
       assert.equal(jump.items.length, scope.evaluate(`state.checkupSummary.kinds.find((item) => item.kind === "${kind}").cells.length`));
-      assert.equal(scope.evaluate("JSON.stringify([countExcludedRows(), state.placeholderConfirmations, state.problemView])"), before, "nothing else done");
+      assert.equal(scope.evaluate("JSON.stringify([countExcludedRows(), state.editSteps.length, state.problemView])"), before, "nothing else done");
       scope.evaluate("closeDataJump(); showModule('overviewSection')");
     }
   }
@@ -985,13 +985,13 @@ test("v3.5.1 findings: a rebuild and rows left out take the places again at the 
   scope.evaluate('setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
   assert.equal(scope.calls().buildDataJumpItems, 0);
   assert.deepEqual(jumpState(scope), original);
-  // Treated as blank: 9 more of them, all before row 297, so the same place is now the 30th (v4.0.0, R31; before, the 21st by the ordinal, row 266 订单号); undone: as before.
-  scope.evaluate("confirmAllCommonPlaceholders()");
+  // The common writings cleared: 9 more blanks, all before row 297, so the same place is now the 30th (v4.0.0, R31; before, the 21st by the ordinal, row 266 订单号); undone: as before.
+  scope.evaluate("__clearCommonWritings()");
   assert.equal(scope.calls().buildDataJumpItems, 1);
   const finding = () => JSON.parse(scope.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks"))'));
   assert.ok(finding().count > 23);
   assert.deepEqual([jumpState(scope).items.length, finding().count, jumpState(scope).position, jumpState(scope).items[29]], [32, 32, 29, { index: 297, field: "品类" }]);
-  scope.evaluate("restoreAutomaticFieldTypes(); state.placeholders.filter((item) => item.confirmed).forEach((item) => undoPlaceholderConfirmation(item.field, item.key))");
+  scope.evaluate("undoTableStep()");
   assert.deepEqual(jumpState(scope), original);
   // Rows left out: fewer; brought back: the same.
   scope.calls();
@@ -1696,7 +1696,7 @@ test("v4.2.0 ⑥ (spec 8.3): rows only come in: a repaired row stays with 已改
   const listed = v426Rows(orders);
   orders.evaluate('setRowExclusion("suspectedTotal", true)');
   assert.deepEqual([v426Rows(orders), v426Table(orders).filter(([, , tag]) => tag), textOf(orders, "dataViewFixed")], [listed, [[41, "44", "不计入"]], ""]);
-  orders.evaluate("confirmAllCommonPlaceholders()");
+  orders.evaluate("__clearCommonWritings()");
   assert.deepEqual(v426Table(orders).filter(([, , tag]) => tag === "已改好").map(([, line]) => line), ["16", "29"]);
 });
 

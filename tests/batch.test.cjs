@@ -16,8 +16,8 @@ test("v2.10.0 guard: the one-cell rules never need the safety net on the fixture
   let total = 0;
   for (const [kind, name] of files) {
     const scope = kind === "stage3" ? await importStage3Fixture(name) : await importCsvFile(readExampleCsv(name), name);
-    for (const step of ["import", "confirmed"]) {
-      if (step === "confirmed") scope.evaluate("confirmAllCommonPlaceholders()");
+    for (const step of ["import", "cleared"]) {
+      if (step === "cleared") scope.evaluate("__clearCommonWritings()");
       const result = JSON.parse(scope.evaluate(`JSON.stringify((() => {
         let checked = 0;
         const bad = [];
@@ -103,25 +103,6 @@ test("v2.10.0 the constructed table: types, counts per field and kinds, a year f
   });
 });
 
-test("v2.10.0 confirmed placeholders become empty in every field but an ignored one", async () => {
-  const scope = await importCsvFile(STANDARDIZE_CSV, "标准化.csv");
-  scope.evaluate('updatePlaceholderConfirmations({ 金额: ["N/A"], 区域: ["N/A"], 年份: ["—"], 备注: ["N/A"] }, "x")');
-  scope.evaluate('changeFieldType("备注", "ignore")');
-  assert.deepEqual(standardizedCounts(scope), {
-    编号: ["text", 0, 0, 0, 0, 0],
-    日期: ["date", 8, 0, 0, 0, 2],
-    金额: ["number", 0, 5, 1, 1, 0],
-    区域: ["text", 0, 0, 1, 2, 0],
-    年份: ["year", 0, 0, 1, 1, 0],
-    备注: ["ignored", 0, 0, 0, 0, 0]
-  });
-  const rows = standardizedCellRows(scope);
-  assert.deepEqual(rows[0], ["E01", "2024-05-06", "100", "华东", "2019", " a "]);
-  assert.deepEqual(rows[3], ["E04", "待定", "", "华东", "2022", "N/A"]);
-  assert.deepEqual(rows[5], ["E06", "2024-05-10", "400", "", "", "f"]);
-  assert.deepEqual(rows[7], ["E08", "2024-05-11", "12", "华南", "2020", "=1+1"]);
-});
-
 test("v2.10.0 currency: one sign is dropped, two or more keep every cell with a sign", async () => {
   const column = (values) => ["价格,门店", ...values.map((value, index) => `"${value}",S${index}`)].join("\r\n");
   const single = await importCsvFile(column(["$12", "13", "$1,400", "15", "16"]), "single.csv");
@@ -143,14 +124,13 @@ test("v2.10.0 currency: one sign is dropped, two or more keep every cell with a 
   assert.deepEqual(standardizeCheckOf(mixed).map((count) => count.currencyMode), ["mixed", ""]);
 });
 
-test("v2.10.0 guard: the check never runs on import, field configuration or confirmations", async () => {
+test("v2.10.0 guard: the check never runs on import or when a type or the table changes", async () => {
   const scope = await importCsvFile(STANDARDIZE_CSV, "标准化.csv");
   scope.evaluate("var __standardizeCalls = 0; const __buildStandardizeCheck = buildStandardizeCheck; buildStandardizeCheck = (...args) => { __standardizeCalls += 1; return __buildStandardizeCheck(...args); }");
   const calls = () => scope.evaluate("__standardizeCalls");
   put(scope.context, "__csvAgain", csvFileFor(STANDARDIZE_CSV, "again.csv"));
   await scope.evaluate("parseDataFile(__csvAgain)");
   scope.evaluate('changeFieldType("备注", "ignore")');
-  scope.evaluate('updatePlaceholderConfirmations({ 金额: ["N/A"] }, "x")');
   scope.evaluate("restoreAutomaticFieldTypes()");
   // v4.1.0 ⑥: nor when the table is changed, the 数据 module opened or a tool of a column's menu other than it.
   scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "区域", value: "x" }] }); showModule("dataSection")');
@@ -160,7 +140,7 @@ test("v2.10.0 guard: the check never runs on import, field configuration or conf
   assert.ok(calls() > 0);
 });
 
-test("v2.10.0 import, commit, field configuration, confirmations, a change and reset drop the check", async () => {
+test("v2.10.0 import, commit, a type changed, a change, an undo and reset drop the check", async () => {
   // v4.1.0 ⑥: the check is the panel of 统一写法; the same events, and a change of the table, close it.
   const scope = await importCsvFile(STANDARDIZE_CSV, "标准化.csv");
   const check = () => {
@@ -177,10 +157,10 @@ test("v2.10.0 import, commit, field configuration, confirmations, a change and r
   scope.evaluate("restoreAutomaticFieldTypes()");
   dropped("restore");
   check();
-  scope.evaluate('confirmPlaceholder("金额", "N/A")');
-  dropped("confirm");
+  scope.evaluate('__clearWriting("金额", "N/A")');
+  dropped("cells cleared");
   check();
-  scope.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
+  scope.evaluate('undoTableStep()');
   dropped("undo");
   check();
   scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "区域", value: "x" }] })');
@@ -287,7 +267,7 @@ test("v2.10.0 the check table: changed fields, kept samples, notes and the total
   assert.deepEqual(standardizeHeads(scope), ["勾选", "列", "会改哪些格", "处数", "保持原样", "在哪些行"]);
   assert.deepEqual(standardizeRowsShown(scope), [
     [true, "日期", "日期 8 格", "8", "2 格（带时间 1、读不成日期 1）|如「2024-05-08 10:30」、「待定」", "第 2、6、8 行等"],
-    [true, "金额", "数字 5 格、首尾空格 1 格|单位「元」不再写在格子里，列名还是「金额」", "6", "1 格（像是空值，没确认 1）|如「N/A」", "第 2、3、4 行等"],
+    [true, "金额", "数字 5 格、首尾空格 1 格|单位「元」不再写在格子里，列名还是「金额」", "6", "1 格（像是空值 1）|如「N/A」", "第 2、3、4 行等"],
     [true, "区域", "首尾空格 2 格", "2", "—", "第 3、4 行"],
     [true, "备注", "首尾空格 1 格", "1", "—", "第 2 行"],
     [true, "年份", "首尾空格 1 格|按年份读取，不改写日期", "1", "—", "第 5 行"]
@@ -341,8 +321,8 @@ test("v2.10.0 the panel follows the check: everything that drops it hides and em
   scope.evaluate('changeFieldType("备注", "ignore")');
   hidden("field configuration");
   shown("again");
-  scope.evaluate('confirmPlaceholder("金额", "N/A")');
-  hidden("confirm");
+  scope.evaluate('__clearWriting("金额", "N/A")');
+  hidden("cells cleared");
   shown("again");
   scope.evaluate('commitTabularData(state.fields, state.rows.map((row) => ({ ...row })), "again.csv", state.activeImportId)');
   hidden("commit");
@@ -1080,7 +1060,7 @@ test("v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column: en-f
   assert.deepEqual(card().length, 4);
 });
 
-test("v4.1.0 ③ (spec 2.1, U1, V3): the cards of placeholders, formula errors and texts not read say 逐个改 and 一起改… (no number); 按空值处理 is on the quality page only; both languages", async () => {
+test("v4.1.0 ③ (spec 2.1, U1): the cards of placeholders, formula errors and texts not read say 逐个改 and 一起改… (no number); no 按空值处理 on any page; both languages", async () => {
   for (const language of ["zh", "en"]) {
     const page = await v410Page({ text: V41D_TABLE, language });
     const formula = await importStage3Fixture("en-formula-errors.xlsx", language);
@@ -1096,8 +1076,10 @@ test("v4.1.0 ③ (spec 2.1, U1, V3): the cards of placeholders, formula errors a
       }
       assert.doesNotMatch(cards, /按空值处理|Treat as blank|data-checkup-action="treat"/);
     }
-    // The quality page keeps its own 按空值处理 for the common spellings.
-    assert.match(page.elements.get("placeholderDetails").innerHTML, language === "en" ? /Treat/ : /按空值处理/);
+    // Nor does the quality page: its line of a writing has only 查看.
+    const lines = page.elements.get("placeholderDetails").innerHTML;
+    assert.match(lines, /data-problem-index/);
+    assert.doesNotMatch(lines, /按空值处理|Treat|data-placeholder/i);
   }
 });
 
@@ -1899,18 +1881,17 @@ test("v4.1.0 ⑥ (contract 26): a switch of the language writes the tools' panel
   assert.deepEqual([standardizeRowsShown(page).map((row) => [row[0], row[1]]), v41dPanel(page).title], [[[false, "金额"], [true, "门店"], [true, "日期"]], "统一写法"]);
 });
 
-test("v4.1.0 ⑥ (spec 2.5): 统一写法 makes one step of the columns ticked: the rule names them in the table's order, with what each treats as blank; a column alone from its menu", async () => {
-  const page = await v41gPage({ text: "金额,店,日期,记\n10,东 ,2025/3/1,a\n20,N/A,2025-03-02,b\nN/A,西,2025-03-03,c\n30,西,2025-03-04,d\n40,西,2025-03-05,e\n50,西,2025-03-06,f\n" });
-  page.evaluate("confirmAllCommonPlaceholders()");
+test("v4.1.0 ⑥ (spec 2.5): 统一写法 makes one step of the columns ticked: the rule names them in the table's order; a column alone from its menu", async () => {
+  const page = await v41gPage({ text: "金额,店,日期,记\n\"1,000\",东 ,2025/3/1,a\n20,N/A,2025-03-02,b\nN/A,西,2025-03-03,c\n30,西,2025-03-04,d\n40,西,2025-03-05,e\n50,西,2025-03-06,f\n" });
   page.evaluate('showModule("dataSection")');
   page.fire("dataStandardize", "click");
-  assert.deepEqual(standardizeRowsShown(page).map((row) => [row[0], row[1], row[2], row[5]]), [[true, "店", "首尾空格 1 格、清空 1 格", "第 2、3 行"], [true, "日期", "日期 1 格", "第 2 行"], [true, "金额", "清空 1 格", "第 4 行"]]);
-  v41dTick(page, 1, false);
-  assert.deepEqual([v41dPanel(page).summary, v41dPreview(page).length], ["将改 3 格，算一步，可以撤销。", 3]);
+  assert.deepEqual(standardizeRowsShown(page).map((row) => [row[0], row[1], row[2], row[5]]), [[true, "金额", "数字 1 格", "第 2 行"], [true, "店", "首尾空格 1 格", "第 2 行"], [true, "日期", "日期 1 格", "第 2 行"]]);
+  v41dTick(page, 2, false);
+  assert.deepEqual([v41dPanel(page).summary, v41dPreview(page).length], ["将改 2 格，算一步，可以撤销。", 2]);
   page.fire("dataBatchApply", "click");
   const step = v400Json(page, "state.editSteps[0]");
-  assert.deepEqual([step.source, step.rule], ["standardize", { v: 1, kind: "standardize", fields: ["金额", "店"], cleared: [["金额", ["N/A"]], ["店", ["N/A"]]] }]);
-  assert.deepEqual(step.cells.map((cell) => [cell.index, cell.field, cell.after]), [[0, "店", "东"], [1, "店", ""], [2, "金额", ""]]);
+  assert.deepEqual([step.source, step.rule], ["standardize", { v: 1, kind: "standardize", fields: ["金额", "店"], cleared: [] }]);
+  assert.deepEqual(step.cells.map((cell) => [cell.index, cell.field, cell.after]), [[0, "金额", "1000"], [0, "店", "东"]]);
   v41gTool(page, "日期", "Standardize");
   assert.deepEqual(standardizeRowsShown(page).map((row) => row[1]), ["日期"]);
   page.fire("dataBatchApply", "click");

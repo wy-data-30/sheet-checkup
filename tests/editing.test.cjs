@@ -589,7 +589,7 @@ test("v4.0.0 ②c: a column given a type by hand and then removed lights no 恢�
   assert.equal(evaluate("listManualFieldTypes().length > 0"), true);
 });
 
-test("v4.0.0 ②c: in a year-named date column whose order the change would turn, the 按空值处理 preview is what confirming gives (B11)", async () => {
+test("v4.0.0 ②c: in a year-named date column whose order the change would turn, the column read with N/A as blank is what clearing it gives (B11)", async () => {
   const text = "年份,金额\n" + ["13/01/2025", "05/02/2025", "06/03/2025", "07/04/2025", "08/05/2025", "09/06/2025", "N/A"].map((d, i) => `${d},${i + 1}`).join("\n");
   const { evaluate } = await importCsvFile(text, "t.csv");
   assert.equal(evaluate("getFieldProfile('年份').typeKey"), "date");
@@ -598,8 +598,8 @@ test("v4.0.0 ②c: in a year-named date column whose order the change would turn
   assert.equal(evaluate("getFieldProfile('年份').dateStrategy.keptOrder"), true, "the values now would read month first");
   assert.equal(evaluate("getFieldProfile('年份').typeKey"), "category", "5 dates of 7 values");
   assert.deepEqual(v400Json({ evaluate }, "state.placeholders.map((entry) => [entry.field, entry.key])"), [["年份", "N/A"]]);
-  const preview = v400Json({ evaluate }, "(() => { const p = previewPlaceholderConfirmation('年份', ['N/A']); return [p.typeKey, p.missingCount, p.conversionFailureCount]; })()");
-  evaluate("confirmAllCommonPlaceholders()");
+  const preview = v400Json({ evaluate }, "(() => { const p = readFieldWithBlanks('年份', ['N/A']); return [p.typeKey, p.missingCount, p.conversionFailureCount]; })()");
+  evaluate("__clearCommonWritings()");
   const actual = v400Json({ evaluate }, "(() => { const p = getFieldProfile('年份'); return [p.typeKey, p.missingCount, p.conversionFailureCount]; })()");
   assert.deepEqual(actual, ["date", 1, 1], "the month-first cell is no date under the kept order");
   assert.deepEqual(preview, actual);
@@ -1797,7 +1797,7 @@ test("v4.0.0 ⑦ (R33 ③ ④): leaving the 数据 module while changes wait che
   assert.equal(scope.evaluate("dom.dataRecheckMessage.textContent"), "");
 });
 
-test("v4.0.0 ⑦ (R33 ② ④ ⑧): 不计入分析, 按空值处理, every export and printing check waiting changes first; the press is not carried out", async () => {
+test("v4.0.0 ⑦ (R33 ② ④ ⑧): 不计入分析, every export and printing check waiting changes first; the press is not carried out", async () => {
   const scope = await v407Open();
   const downloads = [];
   put(scope.context, "__downloads", downloads);
@@ -1806,8 +1806,6 @@ test("v4.0.0 ⑦ (R33 ② ④ ⑧): 不计入分析, 按空值处理, every expo
   const wait = () => scope.evaluate(v404Change([{ index: 2, field: "b", value: `w${value += 1}` }]));
   const actions = [
     ["setRowExclusion", 'setRowExclusion("duplicateRows", true)', "state.excludedRows.duplicateRows.length"],
-    ["confirmAllCommonPlaceholders", "confirmAllCommonPlaceholders()", "getConfirmedPlaceholderKeys(\"c\").length"],
-    ["undoPlaceholderConfirmation", 'undoPlaceholderConfirmation("c", getConfirmedPlaceholderKeys("c")[0])', "getConfirmedPlaceholderKeys(\"c\").length"],
     ["exportCleanedTable", 'exportCleanedTable("csv")', "__downloads.length"],
     ["exportEditChanges", "exportEditChanges()", "__downloads.length"],
     ["exportHtmlReport", "exportHtmlReport()", "__downloads.length"]
@@ -1982,8 +1980,6 @@ test("v4.0.0 ⑨ (spec 5.3, R40): the quality page's scope names the deleted row
     "The checks below leave out the 1 deleted row (row 7).",
     "every row compared with the others, except the 2 deleted rows"
   ]);
-  // A placeholder's message says “the rows in analysis” with deleted rows too.
-  assert.equal(say("formatPlaceholderRowCount(4, true)"), "the rows in analysis are still 4");
 });
 
 test("v4.0.0 ⑨ (spec 5.3): the sidebar's 改动 row and 已处理's first line count the 数据 module's changes; 查看改动 opens the list of the changes; none without a change; English", async () => {
@@ -2137,15 +2133,12 @@ test("v4.0.0 ⑩ (R35): the fingerprint: a change not exported asks, an export t
   assert.equal(asks(), true);
   page.evaluate("undoTableStep()");
   assert.equal(asks(), false);
-  // Rows left out or spellings treated as blank alone (no change in 数据): nothing asked, as before
+  // Rows left out alone (no change in 数据): nothing asked, as before
   // v4.0.0; the fingerprint moves all the same.
   const imported = page.evaluate("buildContentFingerprint()");
   page.evaluate('setRowExclusion("duplicateRows", true)');
   assert.deepEqual([asks(), page.evaluate("buildContentFingerprint()") === imported], [false, false]);
   page.evaluate('setRowExclusion("duplicateRows", false)');
-  page.evaluate("confirmAllCommonPlaceholders()");
-  assert.deepEqual([asks(), JSON.parse(page.evaluate("buildContentFingerprint()"))[3].map(([field]) => field)], [false, ["金额"]]);
-  page.evaluate("setCheckupConfirmations({}, countTreatedCells(), false)");
   assert.equal(page.evaluate("buildContentFingerprint()"), imported);
   // A change and rows left out: asked; the change undone, the rows still out: not.
   page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
@@ -2171,7 +2164,7 @@ test("v4.0.0 ⑩ (R35): the fingerprint: a change not exported asks, an export t
   assert.equal(asks(), false);
   // A removed column and its undo; the fingerprint names the column.
   page.evaluate('applyTableStep({ kind: "dropField", field: "城市" })');
-  assert.deepEqual([asks(), JSON.parse(page.evaluate("buildContentFingerprint()"))[4]], [true, ["城市"]]);
+  assert.deepEqual([asks(), JSON.parse(page.evaluate("buildContentFingerprint()"))[3]], [true, ["城市"]]);
   page.evaluate("undoTableStep()");
   assert.equal(asks(), false);
   // A new import: nothing to ask about.
@@ -2513,7 +2506,7 @@ function v410Recommit(app) {
   const ref = createExcelContext({ language: app.evaluate("currentLanguage") });
   put(ref.context, "__ref", data);
   ref.evaluate("commitTabularData(__ref.fields, __ref.rows, 'ref', beginImport(), __ref.warnings, __ref.sheet, __ref.hints, null, __ref.lines, __ref.formula, __ref.dates)");
-  ref.evaluate(`(() => { state.baseDateOrders = Object.assign(Object.create(null), __ref.orders); Object.keys(__ref.orders).forEach((f) => { if (!getFieldProfile(f)) return; ["dateStyles", "writings", "dateStyleRows", "lookAlikeRows", "placeholderCells"].forEach((n) => state.formatScans[n].delete(f)); rebuildConfirmedFieldProfile(f); }); state.qualityLayerCache = null; rebuildAnalysisFromProfiles(() => ""); })()`);
+  ref.evaluate(`(() => { state.baseDateOrders = Object.assign(Object.create(null), __ref.orders); Object.keys(__ref.orders).forEach((f) => { if (!getFieldProfile(f)) return; ["dateStyles", "writings", "dateStyleRows", "lookAlikeRows", "placeholderCells"].forEach((n) => state.formatScans[n].delete(f)); rebuildFieldProfile(f); }); state.qualityLayerCache = null; rebuildAnalysisFromProfiles(); })()`);
   return ref;
 }
 

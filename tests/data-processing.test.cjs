@@ -932,10 +932,10 @@ test("the header note lists at most two skipped rows and adds 等 for more", () 
 test("CSV parse warnings read in Chinese by code, with and without a line", () => {
   const { evaluate } = createScriptContext();
   const message = (code, details) => evaluate(`formatCsvWarningMessage(${JSON.stringify(code)}, ${JSON.stringify(details)})`);
-  assert.equal(message("TooFewFields", { line: 3, cellCount: 1, headerCount: 3 }), "第 3 行只有 1 列（表头有 3 列），缺少的单元格按空值处理。");
-  assert.equal(message("TooFewFields", { line: 3, cellCount: null, headerCount: 3 }), "第 3 行的列数少于表头，缺少的单元格按空值处理。");
-  assert.equal(message("TooFewFields", { line: null, cellCount: 1, headerCount: 3 }), "有一条记录的列数少于表头（只有 1 列，表头有 3 列），缺少的单元格按空值处理。");
-  assert.equal(message("TooFewFields", { line: null, cellCount: null, headerCount: 3 }), "有一条记录的列数少于表头，缺少的单元格按空值处理。");
+  assert.equal(message("TooFewFields", { line: 3, cellCount: 1, headerCount: 3 }), "第 3 行只有 1 列（表头有 3 列），缺少的单元格当作空的。");
+  assert.equal(message("TooFewFields", { line: 3, cellCount: null, headerCount: 3 }), "第 3 行的列数少于表头，缺少的单元格当作空的。");
+  assert.equal(message("TooFewFields", { line: null, cellCount: 1, headerCount: 3 }), "有一条记录的列数少于表头（只有 1 列，表头有 3 列），缺少的单元格当作空的。");
+  assert.equal(message("TooFewFields", { line: null, cellCount: null, headerCount: 3 }), "有一条记录的列数少于表头，缺少的单元格当作空的。");
   assert.equal(message("InvalidQuotes", { line: 7 }), "第 7 行有不规范的引号（引号后面紧跟了其他字符），这一行可能被读错。");
   assert.equal(message("InvalidQuotes", { line: null }), "有一处不规范的引号（引号后面紧跟了其他字符），所在的记录可能被读错。");
   assert.equal(message("UndetectableDelimiter", { separator: ";" }), "整份文件只读出 1 列，但表头里有分号（；）。如果原文件是用分号分隔的，请另存为逗号分隔的 CSV 后重新上传。");
@@ -1385,7 +1385,7 @@ test("v2.10.0 the action texts", () => {
   const { context, evaluate } = createScriptContext();
   context.__actions = ["date", "number", "placeholder", "trim", "keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"];
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(__actions.map((action) => Lpick(DATA_STANDARDIZE_PARTS[action] || DATA_STANDARDIZE_KEPT[action])))")), [
-    "日期", "数字", "清空", "首尾空格", "带时间", "百分号", "科学计数法", "货币符号不一致", "像是空值，没确认", "读不成日期", "日月顺序不确定", "读不成数字", "不能安全改写"
+    "日期", "数字", "清空", "首尾空格", "带时间", "百分号", "科学计数法", "货币符号不一致", "像是空值", "读不成日期", "日月顺序不确定", "读不成数字", "不能安全改写"
   ]);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify([Object.keys(DATA_STANDARDIZE_PARTS), Object.keys(DATA_STANDARDIZE_KEPT)])")), [["date", "number", "trim", "placeholder"], context.__actions.slice(4)]);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(STANDARDIZE_KEPT_ACTIONS)")), context.__actions.filter((action) => action.startsWith("kept")));
@@ -1496,7 +1496,7 @@ test("v3.3.0 placeholders: the new maybe-tier writings, full-width forms include
   for (const value of ["na", "NONE.", "Nones", "(blank)", "Missing", "nil", "??", "TBD?", "n/a.", "N.A", "Unknown value"]) {
     assert.equal(key(value), "", value);
   }
-  // "常见写法全部按空值处理" covers the common tier only, which no longer holds any None.
+  // 一起改… clears the common tier only, which no longer holds any None.
   assert.equal(evaluate("PLACEHOLDER_VALUES.common.some((key) => key.toLowerCase() === 'none')"), false);
 });
 
@@ -1876,7 +1876,7 @@ const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) =>
 const V410_ROW_READS = {
   "app/": [
     // The file row of a row.
-    "buildFieldTypeNoticeHtml", "buildNumberCardHtml", "buildRebuildMessage", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
+    "buildFieldTypeNoticeHtml", "buildNumberCardHtml", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
     // Counting the checks: formula errors of the rows left out (no layer).
     "checkupViewedRowCount"
   ],
@@ -1905,7 +1905,7 @@ const V410_PROFILE_READS = {
     // Types, order, number readings, column counts and the user's types.
     "buildCheckupCheckedData", "buildCheckupOtherData", "getSuspectedTotalExtras", "listFieldTypeChanges", "listManualFieldTypes", "listStatisticsProfiles", "renderSidebar", "renderSuspectedTotalDetails",
     // Working them out.
-    "commitTabularData", "rebuildConfirmedFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState", "updatePlaceholderConfirmations"
+    "commitTabularData", "rebuildFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState"
   ],
   "edits.js": ["initEditState", "recheckEditedTable"],
   // The date columns; whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).

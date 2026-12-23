@@ -212,11 +212,6 @@ const behaviorCsv = () => readExampleCsv("sample-user-behavior.csv");
 // Placeholder missing values (stage 3 item 3): candidates from the original rows.
 const placeholderEntries = (evaluate) => JSON.parse(evaluate("JSON.stringify(state.placeholders.map(({ field, key, tier, count, rowNumbers }) => [field, key, tier, count, rowNumbers]))"));
 
-// Confirming placeholders (stage 3 item 3): the field's profile, analysis and
-// quality treat the confirmed key as missing; the original rows never change.
-const placeholderConfirmations = (evaluate) => JSON.parse(evaluate("JSON.stringify(state.placeholderConfirmations)"));
-const placeholderMessage = (scope) => scope.elements.get("placeholderMessage").textContent;
-
 function commitColumns(columns, fileName = "placeholders.csv") {
   const scope = createScriptContext();
   const fields = Object.keys(columns);
@@ -489,7 +484,7 @@ const sampleOrdersLines = () => sampleOrdersLfText().slice(1, -1).split("\n");
 // column of the change list (problem-row notes and change-list actions are exported as text).
 // v3.4.0 (R18): 数据概览, the first module's name before it became 体检结果.
 const OLD_INTERFACE_WORDS = ["缺失", "未填写", "疑似缺失值", "疑似值", "按缺失处理", "格式问题", "无法转换", "转换失败", "异常值", "数值异常",
-  "写法细节不同", "写法不同", "解析警告", "条警告", "编号列重复", "ID 重复", "ID重复", "常量列", "疑似数值列", "标准化", "可安全转换", "数据概览"];
+  "写法细节不同", "写法不同", "解析警告", "条警告", "编号列重复", "ID 重复", "ID重复", "常量列", "疑似数值列", "标准化", "可安全转换", "数据概览", "按空值处理"];
 const HAN_SPACE_HAN = /\p{Script=Han} +\p{Script=Han}/u;
 
 function findOldInterfaceWords(where, text, hits) {
@@ -1163,7 +1158,7 @@ module.exports = {
   statisticsText, statisticsFacts, EXAMPLE_DIRS, listExampleCsvFiles, readExampleCsv, BAD_AMOUNT_ROWS, commitRows,
   qualityPill, qualityRow, regExpText, assertInOrder, reportOf, STAGE3_FIXTURES, importStage3Fixture, importedSummary,
   importWorkbookFile, STORE_HEADER_NOTE, importCsvFile, idDuplicates, behaviorCsv, placeholderEntries,
-  placeholderConfirmations, placeholderMessage, commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
+  commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
   PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT, FLOOR_HINT_TEXT,
   ORDER_AMOUNT_CONVERSION_TEXT, STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, importEveryQualityFile, problemRowCheck,
   PREVIEW_CITIES, previewCsv, captureDownloads, REPO_ROOT, repoFile, domKeys, knownIssues, buildErrorWorkbook,

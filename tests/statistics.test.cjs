@@ -852,8 +852,8 @@ test("v4.2.0 review R8: an open menu of the types is drawn again after every che
     agrees("a redo");
     scope.evaluate('setRowExclusion("duplicateRows", true)');
     agrees("rows left out");
-    scope.evaluate('setCheckupConfirmations({ "量": ["-"] }, 1, true)');
-    agrees("treated as blank");
+    scope.evaluate('__clearWriting("量", "-")');
+    agrees("cells cleared");
     switchLanguage(scope, "en");
     assert.deepEqual(now().slice(0, 2), [true, "id"], `${place}: English`);
     assert.match(scope.evaluate("__html"), /Number/);

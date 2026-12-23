@@ -484,7 +484,7 @@ function batchRuleCells(rule) {
 function buildBatchPlaceholderRows() {
   return state.placeholders.filter((entry) => !entry.fieldIgnored && !state.droppedFields.has(entry.field)).map((entry) => {
     const cells = batchRuleCells({ kind: "placeholder", field: entry.field, keys: [{ key: entry.key, to: "" }] });
-    const note = entry.confirmed ? "confirmed" : entry.tier === "maybe" ? "maybe" : "";
+    const note = entry.tier === "maybe" ? "maybe" : "";
     return { id: `placeholder|${entry.field}|${entry.key}`, type: "placeholder", field: entry.field, key: entry.key, tier: entry.tier, count: cells.length, cells, to: "", checked: note === "", note };
   }).filter((row) => row.count > 0);
 }

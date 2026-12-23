@@ -41,7 +41,7 @@ test("v3.4.0 sidebar dots: one per kind in its fields, in the cards' order; dupl
   orders.evaluate('setRowExclusion("duplicateRows", false)');
   assert.deepEqual(sidebarDots(orders).订单编号, ["整行重复"]);
   // Treated as blank: the placeholder dots go.
-  orders.evaluate("confirmAllCommonPlaceholders()");
+  orders.evaluate("__clearCommonWritings()");
   assert.deepEqual(Object.keys(sidebarDots(orders)), ["订单编号", "下单日期", "地区"]);
   // Nothing to fix: the list is as before, no dots element at all.
   const clean = await importCsvFile(CLEAN_TABLE_CSV, "clean.csv");
@@ -118,11 +118,11 @@ test("v3.4.0 checkup: a cell counts once (a pending N/A that fails conversion is
   const summary = JSON.parse(orders.evaluate('JSON.stringify(buildCheckupSummary().kinds.map((item) => [item.kind, item.cells.map((cell) => [getSourceRowNumber(state.rows[cell.index]), cell.field])]))'));
   assert.equal(summary.some(([kind]) => kind === "conversion"), false);
   assert.deepEqual(summary.find(([kind]) => kind === "placeholder")[1], [[29, "金额"], [16, "销售代表"]]);
-  // A placeholder of the second tier is not counted, and neither is one already treated as blank.
+  // A placeholder of the second tier is not counted, and neither is one cleared.
   const second = await importCsvFile("编号,状态,数量\r\n1,无,5\r\n2,好,6\r\n3,好,7\r\n4,中,8\r\n5,N/A,9\r\n", "tier.csv");
   assert.deepEqual(JSON.parse(second.evaluate("JSON.stringify(state.placeholders.map((entry) => [entry.key, entry.tier === \"common\"]))")).sort(), [["N/A", true], ["无", false]]);
   assert.deepEqual(checkupOf(second).kinds, [["placeholder", 1, 0, [6]]]);
-  second.evaluate("confirmAllCommonPlaceholders()");
+  second.evaluate("__clearCommonWritings()");
   assert.deepEqual(checkupOf(second).kinds, []);
 });
 
@@ -196,7 +196,7 @@ test("v3.4.0 checkup: card order and K, and every row is a row the quality page 
     const expected = JSON.parse(scope.evaluate(`(() => {
       const pending = new Map();
       state.placeholders.forEach((entry) => {
-        if (entry.confirmed || entry.fieldIgnored || entry.tier !== "common") return;
+        if (entry.fieldIgnored || entry.tier !== "common") return;
         if (!pending.has(entry.field)) pending.set(entry.field, new Set());
         pending.get(entry.field).add(entry.key);
       });
@@ -268,10 +268,12 @@ test("v3.4.0 checkup: made on commit, rebuild and rows left out", async () => {
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 11);
   orders.evaluate('setRowExclusion("suspectedTotal", false)');
   assert.deepEqual([calls(), orders.evaluate("state.checkupSummary.rowCount")], [2, 12]);
-  // Placeholder confirmations and the field configuration rebuild: N follows.
-  orders.evaluate("confirmAllCommonPlaceholders()");
+  // Cells cleared, an undo and a type changed: N follows.
+  orders.evaluate("__clearCommonWritings()");
   assert.deepEqual([calls(), orders.evaluate("state.checkupSummary.rowCount")], [3, 10]);
-  orders.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
+  orders.evaluate('undoTableStep()');
+  assert.deepEqual([calls(), orders.evaluate("state.checkupSummary.rowCount")], [4, 12]);
+  orders.evaluate('__clearWriting("销售代表", "—")');
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 11);
   setFieldType(orders, "下单日期", "category");
   assert.equal(orders.evaluate('state.checkupSummary.kinds.some((item) => item.kind === "dateStyle")'), false);
@@ -286,7 +288,7 @@ test("v3.4.0 checkup: made on commit, rebuild and rows left out", async () => {
   // As a number, 日期 fails other rows than as a date: the cells the quality page lists now.
   setFieldType(messy, "日期", "numeric");
   const numericRows = JSON.parse(messy.evaluate('JSON.stringify(state.checkupSummary.kinds.find((item) => item.kind === "conversion").cells.filter((cell) => cell.field === "日期").map((cell) => cell.index))'));
-  assert.deepEqual(numericRows, JSON.parse(messy.evaluate('JSON.stringify(listProblemRows({ kind: "conversion", field: "日期" }).items.map((item) => item.index).filter((index) => !(state.placeholders.some((entry) => entry.field === "日期" && entry.tier === "common" && !entry.confirmed && entry.key === placeholderKey(state.rows[index]["日期"])))))')));
+  assert.deepEqual(numericRows, JSON.parse(messy.evaluate('JSON.stringify(listProblemRows({ kind: "conversion", field: "日期" }).items.map((item) => item.index).filter((index) => !(state.placeholders.some((entry) => entry.field === "日期" && entry.tier === "common" && entry.key === placeholderKey(state.rows[index]["日期"])))))')));
   assert.ok(numericRows.length > 22);
   setFieldType(messy, "日期", "date");
   assert.equal(conversionRows(), 22);
@@ -465,29 +467,29 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
   assert.deepEqual(checkupCards(await clickSampleButton(sampleOrdersFetchedText())), [
     ["suspectedTotal", 1, 0, "44 合计 | 800 | 123440", "它被当成了一条普通数据，总和与平均值会偏大", "batch", "一起改…"],
     ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "这两行内容完全相同", "batch", "一起改…"],
-    ["placeholder", 2, 0, "16 — | 29 N/A", "「—」、N/A 常用来表示这一格是空的。第 29 行的 N/A 现在认不出是数字，确认后按空值算", "batch", "一起改…"],
+    ["placeholder", 2, 0, "16 — | 29 N/A", "「—」、N/A 常用来表示这一格是空的。第 29 行的 N/A 现在认不出是数字，改成空以后按空值算", "batch", "一起改…"],
     ["dateStyle", 5, 0, "2025/2/18 | 2025年4月16日", "第 12、19、25、36、39 行。其余 36 行写成 2025-01-03 这样", "batch", "一起改…"],
     ["lookAlike", 2, 0, "10 华南␣ | 32 华东␣", "「地区」后面多了空格，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
   ]);
   assert.deepEqual(checkupCards(await sampleOrdersEn()), [
     ["suspectedTotal", 1, 0, "44 Total | 800 | 123440", "It counts as an ordinary row, so sums and averages come out too high", "batch", "Fix all…"],
     ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "These two rows are exactly the same", "batch", "Fix all…"],
-    ["placeholder", 2, 0, "16 — | 29 N/A", "“—”, N/A usually mean the cell is blank. N/A in row 29 cannot be read as a number yet; once confirmed it counts as blank", "batch", "Fix all…"],
+    ["placeholder", 2, 0, "16 — | 29 N/A", "“—”, N/A usually mean the cell is blank. N/A in row 29 cannot be read as a number yet; once cleared it counts as blank", "batch", "Fix all…"],
     ["dateStyle", 5, 0, "02/18/2025 | Apr 16, 2025", "Rows 12, 19, 25, 36, 39. The other 36 rows look like 2025-01-03", "batch", "Fix all…"],
     ["lookAlike", 4, 0, "10 South␣ | 32 East␣", "“Region” mixes upper and lower case, like “east”; “Sales rep” has extra spaces at the start, so groups and VLOOKUP may not match", "batch", "Fix all…"]
   ]);
   assert.deepEqual(checkupCards(await importCheckupFixture("messy.csv")), [
     ["duplicateRows", 24, 2, "2 A20269 | 22 A20206", "12 组内容完全相同的行：第 2、22、42、46 行等", "batch", "一起改…"],
     ["conversion", 22, 4, "24 约300 | 26 约300", "「金额」有 14 格读不成数字，像“约300”，没有算进统计；「日期」还有 8 格", "batch", "一起改…"],
-    ["placeholder", 9, 0, "30 N/A | 61 N/A", "N/A 常用来表示这一格是空的。第 30、61、122、128 行等的 N/A 现在认不出是数字，确认后按空值算", "batch", "一起改…"],
+    ["placeholder", 9, 0, "30 N/A | 61 N/A", "N/A 常用来表示这一格是空的。第 30、61、122、128 行等的 N/A 现在认不出是数字，改成空以后按空值算", "batch", "一起改…"],
     ["dateStyle", 9, 0, "2025/08/22", "第 13、54、81、88、138 行等。其余 276 行写成 2025-07-04 这样", "batch", "一起改…"],
     ["lookAlike", 15, 7, "11 东城店␣ | 38 海淀店␣", "「门店」后面多了空格，分组和 VLOOKUP 可能对不上", "batch", "一起改…"],
-    ["parseWarnings", 1, 1, "299 只有 3 列", "这一行的列数少于表头（表头有 7 列），缺少的格按空值处理", "view", "去看这一行"]
+    ["parseWarnings", 1, 1, "299 只有 3 列", "这一行的列数少于表头（表头有 7 列），缺少的格当作空的", "view", "去看这一行"]
   ]);
   assert.deepEqual(checkupCards(await importCheckupFixture("messy-en.csv", "en")), [
     ["duplicateRows", 24, 2, "6 A20197 | 34 A20032", "12 groups of identical rows: rows 6, 34, 46, 49 and more", "batch", "Fix all…"],
     ["conversion", 24, 6, "17 approx 300 | 49 approx 300", "16 cells in “Amount” cannot be read as numbers, like “approx 300”, so statistics leave them out; 8 more in “Date”", "batch", "Fix all…"],
-    ["placeholder", 10, 0, "2 N/A | 23 N/A", "N/A usually means the cell is blank. N/A in rows 2, 23, 59, 89 and more cannot be read as a number yet; once confirmed it counts as blank", "batch", "Fix all…"],
+    ["placeholder", 10, 0, "2 N/A | 23 N/A", "N/A usually means the cell is blank. N/A in rows 2, 23, 59, 89 and more cannot be read as a number yet; once cleared it counts as blank", "batch", "Fix all…"],
     ["dateStyle", 10, 0, "11/19/2025", "Rows 5, 41, 82, 109, 118 and more. The other 275 rows look like 2025-06-05", "batch", "Fix all…"],
     ["lookAlike", 13, 5, "3 Riverside␣ | 39 mall", "“Store” mixes upper and lower case, like “airport”, so groups and VLOOKUP may not match", "batch", "Fix all…"],
     ["parseWarnings", 1, 1, "299 3 columns only", "This row has fewer columns than the header (7); the missing cells count as blank", "view", "View this row"]
@@ -501,7 +503,7 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
   ]);
   assert.deepEqual(checkupCards(await importStage3Fixture("写法不一致.csv")), [
     ["conversion", 1, 0, "15 待定", "「下单日期」有 1 格读不成日期，像“待定”，没有算进统计", "batch", "一起改…"],
-    ["placeholder", 3, 2, "11 N/A | 12 N/A", "N/A、n/a 常用来表示这一格是空的。确认后按空值算", "batch", "一起改…"],
+    ["placeholder", 3, 2, "11 N/A | 12 N/A", "N/A、n/a 常用来表示这一格是空的。改成空以后按空值算", "batch", "一起改…"],
     ["dateStyle", 6, 5, "2024/03/07 | 2024年3月9日", "第 4、8、9、11、13 行等。其余 16 行写成 2024-03-01 这样", "batch", "一起改…"],
     ["lookAlike", 10, 3, "2 SKU-001 | 3 sku-001", "「商品编号」大小写不一（如「sku-001」）；「区域」有看不见的字符；还有 1 列有类似情况，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
   ]);
@@ -544,10 +546,6 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   orders.evaluate('setRowExclusion("duplicateRows", true)');
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index])))")), [21]);
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 10);
-  // The common placeholders treated as blank: v4.1.0 ③ (V3) only the quality page's 常见写法全部按空值处理 does it.
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(state.placeholders.filter((entry) => entry.confirmed).map((entry) => [entry.field, entry.key]))")), [["金额", "N/A"], ["销售代表", "—"]]);
-  assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 8);
   // v4.1.0 ④: the dates' 一起改… opens its panel in the 数据 module.
   checkupClick(orders, { checkupAction: "batch", checkupKind: "dateStyle" });
   assert.equal(orders.context.document.body.dataset.module, "dataSection");
@@ -609,11 +607,11 @@ test("v3.4.0 cards: their figures are made with the checkup counts; language swi
   assert.equal(checkupHtml(messy, "checkupCards"), zh);
   // The figures are plain data: no sentence is kept in state.
   assert.doesNotMatch(messy.evaluate("JSON.stringify(state.checkupCards)"), /查看|View|不计入|按空值|写法统一|standardized/);
-  // Left out or brought back, treated as blank or not: made again with the counts.
+  // Left out or brought back, cells cleared: made again with the counts.
   messy.evaluate('setRowExclusion("duplicateRows", true)');
   assert.equal(calls()[0], 1);
   messy.evaluate('setRowExclusion("duplicateRows", false)');
-  messy.evaluate("confirmAllCommonPlaceholders()");
+  messy.evaluate("__clearCommonWritings()");
   assert.equal(calls()[0], 3);
   messy.evaluate("resetAnalysisState()");
   assert.equal(messy.evaluate("state.checkupCards"), null);
@@ -837,7 +835,7 @@ const countCheckupScans = (scope) => scope.evaluate(`globalThis.__scans = { outl
 const checkupScans = (scope) => JSON.parse(scope.evaluate("JSON.stringify(__scans)"));
 // The findings made again from nothing kept: what the cached ones must equal.
 // Its own scans are not counted.
-const freshFindings = (scope) => scope.evaluate("JSON.stringify((() => { const counted = globalThis.__scans; globalThis.__scans = { outlier: [], id: 0 }; const kept = state.formatScans.outlierRows; state.formatScans.outlierRows = new WeakMap(); const map = state.idDuplicateRowIndexes; state.idDuplicateRowIndexes = new Map(); buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, state.idDuplicateRowIndexes); const out = buildCheckupOtherData(); state.formatScans.outlierRows = kept; state.idDuplicateRowIndexes = map; globalThis.__scans = counted; return out; })())");
+const freshFindings = (scope) => scope.evaluate("JSON.stringify((() => { const counted = globalThis.__scans; globalThis.__scans = { outlier: [], id: 0 }; const kept = state.formatScans.outlierRows; state.formatScans.outlierRows = new WeakMap(); const map = state.idDuplicateRowIndexes; state.idDuplicateRowIndexes = new Map(); buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, {}, state.idDuplicateRowIndexes); const out = buildCheckupOtherData(); state.formatScans.outlierRows = kept; state.idDuplicateRowIndexes = map; globalThis.__scans = counted; return out; })())");
 
 test("v3.4.0 also noticed: leaving rows out or back in scans no column, and the findings follow the rows in analysis", async () => {
   const messy = await importCheckupFixture("messy.csv");
@@ -885,8 +883,8 @@ test("v3.4.0 also noticed: a field type change scans only that column, and the k
   setFieldType(scope, "序号", "numeric");
   assert.deepEqual(checkupScans(scope).outlier, ["序号"]);
   assert.equal(scope.evaluate("JSON.stringify(state.checkupOthers)"), freshFindings(scope));
-  // A placeholder confirmation gives that column a new profile: it alone is read again.
-  scope.evaluate('updatePlaceholderConfirmations({ 金额: ["N/A"] }, "x")');
+  // A cell cleared gives that column a new profile: it alone is read again.
+  scope.evaluate('__clearWriting("金额", "N/A")');
   assert.deepEqual(checkupScans(scope).outlier, ["序号", "金额"]);
   assert.equal(scope.evaluate("JSON.stringify(state.checkupOthers)"), freshFindings(scope));
   scope.evaluate("resetAnalysisState()");
@@ -995,7 +993,7 @@ const rowCountOf = (scope) => scope.evaluate("state.checkupSummary.rowCount");
 const cardClick = (scope, kind) => scope.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { dataset: { checkupKind: ${JSON.stringify(kind)} } }) } })`);
 const handledClick = (scope, kind) => scope.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupUndo: ${JSON.stringify(kind)} } }) } })`);
 
-test("v3.4.0 handled: N 12 → 11 → 9 and back, 按空值处理 12 → 10 and back, with the toast in Chinese and in English", async () => {
+test("v3.4.0 handled: N 12 → 11 → 9 and back, with the toast in Chinese and in English", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const cardsBefore = checkupCards(orders);
   assert.equal(rowCountOf(orders), 12);
@@ -1026,21 +1024,6 @@ test("v3.4.0 handled: N 12 → 11 → 9 and back, 按空值处理 12 → 10 and 
   assert.deepEqual(toastOf(orders), ["第 44 行（合计）重新计入分析。需要处理的行从 11 变成 12。", "success", true]);
   assert.equal(isHidden(orders, "checkupHandledSection"), true);
   assert.deepEqual(checkupCards(orders), cardsBefore);
-  // 按空值处理（2 处）: v4.1.0 ③ (V3) on the quality page only; it writes no toast, 已处理 says it, the toast's 撤销 is not there.
-  const toastBefore = toastOf(orders);
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(rowCountOf(orders), 10);
-  assert.deepEqual(toastOf(orders), toastBefore);
-  assert.equal(handledOf(orders), "像是空值的写法：2 处已按空值处理 第 16 行「—」、第 29 行「N/A」。不再参与统计，原表不变 撤销");
-  assert.match(checkupHtml(orders, "checkupHandled"), /aria-label="撤销：让这 2 处不再按空值处理"/);
-  switchLanguage(orders, "en");
-  assert.equal(handledOf(orders), "Values that may mean blank: 2 cells treated as blank “—” in row 16, “N/A” in row 29; statistics leave them out; the file is unchanged Undo");
-  switchLanguage(orders, "zh");
-  // 已处理's 撤销 of the blanks: every confirmed spelling.
-  handledClick(orders, "placeholder");
-  assert.deepEqual(toastOf(orders), ["这 2 处不再按空值处理。需要处理的行从 10 变成 12。", "success", true]);
-  assert.equal(orders.evaluate("Object.keys(state.placeholderConfirmations).length"), 0);
-  assert.deepEqual(checkupCards(orders), cardsBefore);
   // Several groups of duplicate rows (乱表): counted, not named.
   const messy = await importCheckupFixture("messy.csv");
   messy.evaluate('setCheckupExclusion("duplicateRows", true)');
@@ -1061,14 +1044,14 @@ test("v3.4.0 toast: role=status, the focus stays, it goes with another module or
   assert.match(script, /dom\.checkupHandled\.addEventListener\("click", handleCheckupHandledClick\);/);
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   // Nothing takes the focus: neither the quality page's messages (hidden module) nor the toast.
-  orders.evaluate("globalThis.__focused = []; for (const id of ['placeholderMessage', 'duplicateExclusionMessage', 'suspectedTotalMessage', 'checkupToastText', 'checkupToast']) { dom[id].focus = () => __focused.push(id); }");
+  orders.evaluate("globalThis.__focused = []; for (const id of ['duplicateExclusionMessage', 'suspectedTotalMessage', 'checkupToastText', 'checkupToast']) { dom[id].focus = () => __focused.push(id); }");
   // v4.1.0 ③: the placeholder card no longer treats; v4.1.0 ⑤: nor do these two cards leave out: the toast's calls.
   orders.evaluate('setCheckupExclusion("duplicateRows", true)');
   orders.evaluate('setCheckupExclusion("suspectedTotal", true)');
   orders.evaluate("undoCheckupToast()");
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__focused)")), []);
   // The quality page's messages are not written from the first screen.
-  assert.deepEqual([textOf(orders, "duplicateExclusionMessage"), textOf(orders, "placeholderMessage")], ["", ""]);
+  assert.deepEqual([textOf(orders, "duplicateExclusionMessage"), textOf(orders, "suspectedTotalMessage")], ["", ""]);
   // Another module: the toast goes, 已处理 stays; coming back shows no toast.
   assert.notEqual(textOf(orders, "checkupToastText"), "");
   orders.evaluate('showModule("qualitySection")');
@@ -1120,7 +1103,7 @@ test("v3.4.0 words: every checkup sentence in both languages: English without Ch
     ["en-issues.csv", async () => importStage3Fixture("en-issues.csv")],
     ["写法不一致.csv", async () => importStage3Fixture("写法不一致.csv")],
     ["excluded", async () => { const scope = await clickSampleButton(sampleOrdersFetchedText()); scope.evaluate('setCheckupExclusion("suspectedTotal", true); setCheckupExclusion("duplicateRows", true)'); return scope; }],
-    ["treated", async () => { const scope = await clickSampleButton(sampleOrdersFetchedText()); scope.evaluate("confirmAllCommonPlaceholders()"); return scope; }],
+    ["cleared", async () => { const scope = await clickSampleButton(sampleOrdersFetchedText()); scope.evaluate("__clearCommonWritings()"); return scope; }],
     ["undone", async () => { const scope = await importCheckupFixture("messy.csv"); scope.evaluate('setCheckupExclusion("duplicateRows", true); undoCheckupToast()'); return scope; }]
   ];
   let checked = 0;
@@ -1256,7 +1239,7 @@ test("v3.4.1 total card (v4.1.0 ⑤: its action is 一起改…, as the duplicat
   // v4.1.0 ③ (V3): the card has no 按空值处理 any more; an old "treat" does nothing.
   const treat = await clickSampleButton(sampleOrdersFetchedText());
   treat.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: false, dataset: { checkupAction: "treat", checkupKind: "placeholder" } }) } })`);
-  assert.deepEqual([toastOf(treat), treat.evaluate("Object.keys(state.placeholderConfirmations).length")], [["", "", false], 0]);
+  assert.deepEqual([toastOf(treat), treat.evaluate("state.editSteps.length")], [["", "", false], 0]);
   // 已处理's 撤销 brings the total back.
   orders.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupUndo: "suspectedTotal" } }) } })`);
   assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), []);

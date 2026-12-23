@@ -354,7 +354,6 @@ window.addEventListener("resize", handleFieldTypeMenuResize);
 // Anything under the menu scrolled (the sidebar's list, the table): it stays at its place.
 window.addEventListener("scroll", placeFieldTypeMenu, { capture: true, passive: true });
 
-dom.placeholderDetails.addEventListener("click", handlePlaceholderClick);
 
 dom.qualitySection.addEventListener("click", handleProblemViewClick);
 

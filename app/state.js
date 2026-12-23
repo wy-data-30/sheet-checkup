@@ -80,8 +80,8 @@ const state = {
   // v3.4.0: the groups of exactly repeated rows countDuplicateRows() found on import (every row
   // of each group, the kept one too); only imports replace it.
   duplicateRowGroups: [],
-  // v3.4.0: buildCheckupSummary(), made on commit, rebuild (field configuration, placeholder
-  // confirmations) and after rows are left out or brought back.
+  // v3.4.0: buildCheckupSummary(), made on commit, rebuild (a type changed)
+  // and after rows are left out or brought back.
   checkupSummary: null,
   // v3.4.0 commit 4: buildCheckupCardData() of checkupSummary, made with it (figures, rows and values;
   // the words are written when drawn, so a language switch reads no row).
@@ -105,22 +105,16 @@ const state = {
   idDuplicateKeep: new Map(),
   qualityLayer: null,
   qualityLayerCache: null,
-  // v3.4.1: profile -> { confirmedKeys, results } of previewPlaceholderConfirmation(); every
-  // commit replaces it, a rebuilt profile is a new object and starts empty.
-  placeholderPreviews: new WeakMap(),
-  // Field -> placeholder keys confirmed as missing. Every commit replaces it with
-  // an empty object.
-  placeholderConfirmations: Object.create(null),
   // buildPlaceholderSummary() of the original rows; imports and field
   // configuration rebuild it.
   placeholders: [],
-  // buildNumericLookingSummary() of the profiles; imports, field configuration
-  // and placeholder confirmations rebuild it.
+  // buildNumericLookingSummary() of the profiles; imports and a type
+  // changed rebuild it.
   numericLooking: [],
   // findTotalLabelRows() of the original rows; only imports replace it.
   totalLabelRows: [],
-  // buildSuspectedTotalSummary() of the original rows; imports, field configuration and
-  // placeholder confirmations rebuild it.
+  // buildSuspectedTotalSummary() of the original rows; imports and a type changed
+  // rebuild it.
   suspectedTotals: [],
   // v3.3.0: the labelled rows the totals check ended with (checkSuspectedTotals()), without
   // the label groups that mostly do not add up; written with suspectedTotals, for "另有 N 行".
@@ -136,15 +130,15 @@ const state = {
   // Row object -> { field: true } for Excel date cells, which read as YYYY-MM-DD text; set
   // only by commitTabularData() from an Excel import.
   sourceDateCells: new WeakMap(),
-  // buildDateStyleSummary(), buildConstantFieldSummary() and buildLookAlikeSummary(); imports,
-  // field configuration and placeholder confirmations rebuild them.
+  // buildDateStyleSummary(), buildConstantFieldSummary() and buildLookAlikeSummary(); imports
+  // and a type changed rebuild them.
   dateStyles: [],
   constantFields: [],
   lookAlikes: [],
   // createFormatScans(): what those summaries read from the rows; only imports replace it.
   formatScans: createFormatScans(),
   // Field -> typeKey applied by the user that differs from the automatic type.
-  // Placeholder confirmations keep these types; "恢复自动识别" clears them.
+  // 全部恢复 clears them.
   manualFieldTypes: Object.create(null),
   totalMissing: 0,
   parseWarnings: [],
@@ -172,7 +166,7 @@ const state = {
   problemCategories: [],
   // The open problem-row viewer, or null: { category: { kind, field, key }, page,
   // list } with list from listProblemRows(), kept while it is open. Imports close it;
-  // field configuration and placeholder confirmations list it again.
+  // a type changed lists it again.
   problemView: null,
   // The 查看 button that opened the viewer, for the focus when it closes.
   problemViewOpener: null,
@@ -245,8 +239,6 @@ const dom = {
   sidebarTypesRestore: document.getElementById("sidebarTypesRestore"),
   sidebarHeaderRow: document.getElementById("sidebarHeaderRow"),
   sidebarHeaderValue: document.getElementById("sidebarHeaderValue"),
-  sidebarPlaceholderRow: document.getElementById("sidebarPlaceholderRow"),
-  sidebarPlaceholderValue: document.getElementById("sidebarPlaceholderValue"),
   sidebarChangesRow: document.getElementById("sidebarChangesRow"),
   sidebarChangesValue: document.getElementById("sidebarChangesValue"),
   leaveDialog: document.getElementById("leaveDialog"),
@@ -443,7 +435,6 @@ const dom = {
   lookAlikeSection: document.getElementById("lookAlikeSection"),
   lookAlikeDetails: document.getElementById("lookAlikeDetails"),
   placeholderDetails: document.getElementById("placeholderDetails"),
-  placeholderMessage: document.getElementById("placeholderMessage"),
   idDuplicateDetails: document.getElementById("idDuplicateDetails"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
   cleanedExportCount: document.getElementById("cleanedExportCount"),
@@ -513,8 +504,6 @@ function resetAnalysisState() {
   state.idDuplicateKeep = new Map();
   state.qualityLayer = null;
   state.qualityLayerCache = null;
-  state.placeholderPreviews = new WeakMap();
-  state.placeholderConfirmations = Object.create(null);
   state.placeholders = [];
   state.numericLooking = [];
   state.totalLabelRows = [];
@@ -567,8 +556,6 @@ function resetAnalysisState() {
   dom.sidebarFieldsToggle.setAttribute("aria-expanded", "true");
   dom.sidebarHeaderRow.classList.add("hidden");
   dom.sidebarHeaderValue.textContent = "";
-  dom.sidebarPlaceholderRow.classList.add("hidden");
-  dom.sidebarPlaceholderValue.textContent = "";
   dom.sidebarTypeNotice.innerHTML = "";
   dom.sidebarTypeNotice.classList.add("hidden");
   dom.sidebarTypesRow.classList.add("hidden");
@@ -622,7 +609,6 @@ function resetAnalysisState() {
   dom.idDuplicateDetails.classList.remove("is-empty");
   dom.placeholderDetails.innerHTML = "";
   dom.placeholderDetails.classList.remove("is-empty");
-  setPlaceholderMessage("");
   dom.excelWorkbookName.textContent = "";
   dom.excelSheetSelect.innerHTML = "";
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");

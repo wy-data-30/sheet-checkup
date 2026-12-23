@@ -45,7 +45,7 @@ const UPWARD_USES = {
     "flashCheckupCard", "forgetFieldTypeNoticeRows", "hasCleanIdField", "isCurrentImport", "refreshCheckupSummary",
     "refreshDataJump", "refreshStatistics", "renderCheckup", "renderDataArea", "renderDataBatch", "renderDataJump",
     "renderQuality", "renderSidebar", "setExclusionMessage", "showError", "showImportStatus", "showModule",
-    "showResultsWorkspace", "updateExportButtons", "writeOneOffMessage"
+    "showResultsWorkspace", "updateExportButtons"
   ],
   "importer.js": [
     "askBeforeReplacing", "clearStatusMessage", "focusSheetSwitchItem", "isLeaveDialogOpen", "setImportBusy",
@@ -70,7 +70,7 @@ const UPWARD_USES = {
     "showModule"
   ]
 };
-const UPWARD_USE_COUNT = 116;
+const UPWARD_USE_COUNT = 115;
 
 test("v4.2.1 layers: every script is in one layer, and nothing new uses a later layer", () => {
   assert.deepEqual(LAYERS.flatMap(([, files]) => files).sort(), [...APP_SCRIPT_FILES].sort());

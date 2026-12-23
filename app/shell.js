@@ -425,9 +425,6 @@ function renderSidebar() {
   const showsHeader = Boolean(headerRowNumber) && headerRowNumber !== 1;
   dom.sidebarHeaderRow.classList.toggle("hidden", !showsHeader);
   dom.sidebarHeaderValue.textContent = showsHeader ? L(`第 ${formatInteger(headerRowNumber)} 行`, `row ${formatInteger(headerRowNumber)}`) : "";
-  const confirmedCount = Object.values(state.placeholderConfirmations).reduce((sum, keys) => sum + keys.length, 0);
-  dom.sidebarPlaceholderRow.classList.toggle("hidden", confirmedCount === 0);
-  dom.sidebarPlaceholderValue.textContent = confirmedCount ? L(`${formatInteger(confirmedCount)} 处`, formatInteger(confirmedCount)) : "";
   renderSidebarTypes();
   renderFieldTypeNotice();
   renderSidebarTableChanges();

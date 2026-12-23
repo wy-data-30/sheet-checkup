@@ -1,7 +1,7 @@
 // 不计入分析和质量层。
 const {
   test, assert, path, createScriptContext, Papa, fs, indexHtmlSource, put, createExcelContext, openStatistics,
-  commitRows, regExpText, reportOf, STAGE3_FIXTURES, importStage3Fixture, importCsvFile, placeholderMessage,
+  commitRows, regExpText, reportOf, STAGE3_FIXTURES, importStage3Fixture, importCsvFile,
   REPO_ROOT, repoFile, standardizeCheckOf, sampleOrdersPills, clickSampleButton, sampleOrdersFetchedText,
   HAN_SPACE_HAN, findOldInterfaceWords, typeNotice, sampleWithExclusions, rebuildKeepingTypes, exclusionClick, textOf,
   htmlText, isHidden, taskTableCsv, CONTAINS_NOTE_IDS, containsNotes, csvOfRows, importCheckupFixture, checkupOf,
@@ -186,16 +186,6 @@ test("v3.1.0 counted rows: findRepeatedRowIndexes() is what the repeated-row exc
   assert.equal(orders.evaluate("typeof deduplicateRows"), "undefined");
 });
 
-test("v3.1.0 counted rows: with rows left out, a placeholder message counts the rows of the analysis", async () => {
-  const orders = await sampleWithExclusions();
-  orders.evaluate('confirmPlaceholder("金额", "N/A")');
-  assert.equal(placeholderMessage(orders), "已把「金额」的 1 个「N/A」按空值处理：空值 0 → 1，认不出 1 → 0。只是把这 1 格当作空，这一行没有删，其他字段照常参与分析，所以参与分析的行还是 40。平均值等统计不变，因为「N/A」本来就没有算进去。");
-  orders.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
-  assert.equal(placeholderMessage(orders), "已撤销「金额」的「N/A」：空值 1 → 0，认不出 0 → 1。这 1 格重新按原来的文字处理，参与分析的行还是 40。");
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(placeholderMessage(orders), "已把 2 处常见写法按空值处理（「金额」的「N/A」、「销售代表」的「—」）。只是把这些格当作空，行都没有删，所以参与分析的行还是 40。");
-});
-
 // v3.4.1 changed this test (it was "every count stays when rows are left out; problem rows only add
 // （不计入分析）"): the quality page now counts the rows in analysis.
 test("v3.1.0 quality page: every count follows the counted rows when rows are left out", async () => {
@@ -334,10 +324,10 @@ test("v3.1.0 page: the scope sentence and the data area count the rows left out"
   assert.equal((orders.elements.get("dataTable").innerHTML.match(/<td class="data-line">/g) || []).length, 42);
   exclusionClick(orders, "duplicateRows", false);
   assert.deepEqual(view(), { scope: "41 行（另有 1 行不计入分析）", preview: "第 1 / 1 页，共 42 行，不计入分析 1 行" });
-  // 当前状态 has three rows: 表头, 已按空值处理, 改动.
+  // 当前状态 has three rows: 表头, 改过类型, 改动.
   const html = indexHtmlSource();
   const status = html.slice(html.indexOf('<dl class="sidebar-status">'), html.indexOf("</dl>", html.indexOf('<dl class="sidebar-status">')));
-  assert.deepEqual([...status.matchAll(/<dt>([^<]*)<\/dt>/g)].map((match) => match[1]), ["表头", "已按空值处理", "改过类型", "改动"]);
+  assert.deepEqual([...status.matchAll(/<dt>([^<]*)<\/dt>/g)].map((match) => match[1]), ["表头", "改过类型", "改动"]);
 });
 
 test("v3.1.0 status bar: the totals sentence offers to leave them out and never says 仍计入统计 again", async () => {
@@ -735,13 +725,12 @@ function gLayerFull(excluded) {
   const rows = map.map((index) => state.rows[index]);
   const profiles = state.profiles.map((profile) => gQualityProfileFull(profile, rows));
   const idRowIndexes = new Map();
-  const idDuplicates = buildIdDuplicateSummary(rows, state.fields, state.profiles, getSourceRowNumber, state.placeholderConfirmations, idRowIndexes);
-  const counted = new Map(buildPlaceholderSummary(rows, state.fields, state.profiles, state.placeholderConfirmations, getSourceRowNumber)
+  const idDuplicates = buildIdDuplicateSummary(rows, state.fields, state.profiles, getSourceRowNumber, {}, idRowIndexes);
+  const counted = new Map(buildPlaceholderSummary(rows, state.fields, state.profiles, {}, getSourceRowNumber)
     .map((entry) => [JSON.stringify([entry.field, entry.key]), entry]));
   const placeholders = state.placeholders.flatMap((entry) => {
     const kept = counted.get(JSON.stringify([entry.field, entry.key]));
-    if (kept) return [kept];
-    return entry.confirmed ? [{ ...entry, count: 0, rawValues: [], rowNumbers: [] }] : [];
+    return kept ? [kept] : [];
   });
   const excludedLines = new Set([...excluded].map((index) => getSourceRowNumber(state.rows[index])).filter((line) => line !== null));
   const scans = createFormatScans();
@@ -801,7 +790,7 @@ function gLayerMismatch() {
 `;
 
 // The sets of rows left out (proto-equiv.cjs) and the three phases: after the import, after every
-// common spelling is treated as blank (the rebuild path, rows still left out), after one type change.
+// common writing is cleared (a change), after one type change.
 // Rows are left out through the fifth trigger's path (state.excludedRows, rebuildIncludedRows(),
 // refreshAfterExclusion()); the rebuilds are checked as they leave the layer, then every set again.
 const V341_LAYER_RUN = `(() => {
@@ -833,7 +822,7 @@ const V341_LAYER_RUN = `(() => {
   check("import");
   const noneAfterImport = none();
   setExcluded(sets[sets.length - 1][1].slice(0, Math.ceil(n / 3)), "duplicateRows");
-  if (getPendingCommonPlaceholders().length) { confirmAllCommonPlaceholders(); compare("confirmed", "rebuild"); check("confirmed"); }
+  if (__clearCommonWritings()) check("cleared");
   const numeric = state.profiles.find((p) => p.typeKey === "numeric");
   const category = state.profiles.find((p) => p.typeKey === "category");
   const target = numeric || category;
@@ -972,35 +961,14 @@ test("v3.4.1 find and count: a left-out total stays out after a type change, and
   assert.equal(orders.evaluate('listProblemCategories().some((category) => category.kind === "suspectedTotal")'), true);
 });
 
-test("v3.4.1 placeholders: a confirmed key only left-out rows hold stays with 0, and its undo says so", async () => {
-  const table = await v341TotalTable();
-  assert.equal(table.evaluate("state.suspectedTotals.length"), 1);
-  const entry = () => JSON.parse(table.evaluate('JSON.stringify(qualityOf("placeholders").filter((item) => item.field === "备注").map((item) => [item.key, item.count, item.confirmed]))'));
-  table.evaluate('confirmPlaceholder("备注", "N/A")');
-  table.evaluate('setRowExclusion("suspectedTotal", true)');
-  assert.deepEqual(entry(), [["N/A", 0, true]]);
-  // v3.4.1 commit 5: the first screen's 已处理 and its count of treated cells count the rows in analysis.
-  assert.equal(table.evaluate("JSON.stringify(state.checkupHandled.placeholder)"), "null");
-  assert.equal(table.evaluate("countTreatedCells()"), 0);
-  assert.match(htmlText(table, "placeholderDetails"), /「备注」：「N\/A」已按空值处理，都在不计入分析的行里。 撤销/);
-  assert.equal(table.evaluate('listProblemCategories().some((category) => category.kind === "placeholder")'), false);
-  table.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.match(htmlText(table, "placeholderDetails"), /“备注”: “N\/A” treated as blank; every cell of it is in a row excluded from analysis\. Undo/);
-  table.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
-  table.evaluate('undoPlaceholderConfirmation("备注", "N/A")');
-  assert.equal(textOf(table, "placeholderMessage"), "已撤销「备注」的「N/A」。它只出现在不计入分析的行里，计入分析的数不变。");
-  table.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.equal(textOf(table, "placeholderMessage"), "Undone “N/A” in “备注”. It is only in rows excluded from analysis, so the counts of the rows in analysis stay the same.");
-  // A pending key only the left-out rows hold is not listed, and 全部按空值处理 leaves it (D1);
-  // brought back, it is pending again.
+test("v3.4.1 placeholders: a writing only left-out rows hold is not listed; brought back, it is listed again", async () => {
+  // A pending key only the left-out rows hold is not listed;
+  // brought back, it is again.
   const fresh = await v341TotalTable();
   fresh.evaluate('setRowExclusion("suspectedTotal", true)');
   assert.deepEqual(JSON.parse(fresh.evaluate('JSON.stringify(qualityOf("placeholders").filter((item) => item.field === "备注"))')), []);
-  assert.equal(fresh.evaluate('getPendingCommonPlaceholders().some((item) => item.field === "备注")'), false);
-  fresh.evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(fresh.evaluate('getConfirmedPlaceholderKeys("备注").length'), 0);
   fresh.evaluate('setRowExclusion("suspectedTotal", false)');
-  assert.deepEqual(JSON.parse(fresh.evaluate('JSON.stringify(qualityOf("placeholders").filter((item) => item.field === "备注").map((item) => [item.key, item.count, item.confirmed]))')), [["N/A", 1, false]]);
+  assert.deepEqual(JSON.parse(fresh.evaluate('JSON.stringify(qualityOf("placeholders").filter((item) => item.field === "备注").map((item) => [item.key, item.count]))')), [["N/A", 1]]);
 });
 
 test("v3.4.1 viewer: leaving rows out keeps the page; a rebuild goes back to page 1; an emptied category closes with the old sentence", async () => {
@@ -1212,7 +1180,7 @@ test("v3.4.1 report: the quality part counts the rows in analysis, types from th
   assert.deepEqual([zh.report.quality.totalMissing, zh.report.quality.duplicateRows, zh.report.quality.idDuplicates.flatMap((item) => item.values).length], [0, 0, 0]);
   assert.deepEqual(zh.report.quality.missingByField.map((item) => item.missingCount), Array(9).fill(0));
   assert.deepEqual(zh.report.quality.outliers.map((item) => item.outlierCount), [0, 0]);
-  assert.equal(zh.report.quality.placeholders.pending.find((entry) => entry.field === "销售代表").effect, "按空值处理后，空值 0 → 1，类型仍为文字");
+  assert.deepEqual(zh.report.quality.placeholders.pending.map((entry) => [entry.field, entry.count]), [["金额", 1], ["销售代表", 1]]);
   // The totals section still lists what was found (the finding is the whole file's).
   assert.equal(zh.report.quality.suspectedTotals.length, 1);
   // The sentence of the quality part, Chinese and English; v4.2.0: the one under the filters went with that section.
@@ -1270,7 +1238,7 @@ test("v3.4.1 report: the quality part counts the rows in analysis, types from th
 const CHECKUP_SLOW_ROWS = `(() => {
   const pending = new Map();
   qualityOf("placeholders").forEach((entry) => {
-    if (entry.confirmed || entry.fieldIgnored || entry.tier !== "common") return;
+    if (entry.fieldIgnored || entry.tier !== "common") return;
     if (!pending.has(entry.field)) pending.set(entry.field, new Set());
     pending.get(entry.field).add(entry.key);
   });
@@ -1356,8 +1324,6 @@ const V341_SENTENCES = [
   ["formatQualityExcludedScope(2, [21, 44])", "下面的检查不含不计入分析的 2 行（第 21、44 行）。", "The checks below leave out the 2 rows excluded from analysis (rows 21, 44)."],
   ["formatQualityExcludedScope(25, Array.from({ length: 25 }, (_, i) => i + 2))", `下面的检查不含不计入分析的 25 行（第 ${Array.from({ length: 20 }, (_, i) => i + 2).join("、")} 行等）。`, `The checks below leave out the 25 rows excluded from analysis (rows ${Array.from({ length: 20 }, (_, i) => i + 2).join(", ")} and more).`],
   ["formatQualityExcludedScope(2, [21, null])", "下面的检查不含不计入分析的 2 行。", "The checks below leave out the 2 rows excluded from analysis."],
-  ['formatConfirmedPlaceholder({ field: "备注", key: "N/A", rawValues: ["N/A"], count: 0, fieldIgnored: false })', "「备注」：「N/A」已按空值处理，都在不计入分析的行里。", "“备注”: “N/A” treated as blank; every cell of it is in a row excluded from analysis."],
-  ['formatPlaceholderUndoOnlyExcluded("备注", "N/A")', "已撤销「备注」的「N/A」。它只出现在不计入分析的行里，计入分析的数不变。", "Undone “N/A” in “备注”. It is only in rows excluded from analysis, so the counts of the rows in analysis stay the same."],
   ["formatCheckupExcludeTotals(1)", "这一行不计入分析", "Exclude this row"],
   ["formatCheckupExcludeTotals(3)", "这 3 行不计入分析", "Exclude these 3 rows"],
   ['formatViewerExclusion("suspectedTotal", 1)', "这 1 行可以不计入分析：统计不再算它，原表不变。", "This row can be excluded from analysis: the statistics stop counting it, and the file stays as it is."],
