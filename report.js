@@ -26,7 +26,7 @@ function updateExportButtons() {
   dom.cleanedExportDataOnly.textContent = written && /\.xlsx?$/i.test(state.sourceFileName) ? Lpick(EXPORT_DATA_ONLY) : "";
   dom.changesExportCount.textContent = formatChangesExportSize(changes);
   dom.changesExportNote.textContent = changes > EXPORT_MANY_LINES_FROM ? Lpick(EXPORT_MANY_LINES) : "";
-  renderCsvQuoteNote();
+  renderCleanedExportNote();
   dom.exportFormatCsv.checked = state.exportFormat === "csv";
   dom.exportFormatXlsx.checked = state.exportFormat !== "csv";
   Object.entries(EXPORT_FILES).forEach(([kind, { file }]) => {
@@ -38,10 +38,19 @@ function updateExportButtons() {
   });
 }
 
-// With CSV chosen in the open panel: how many cells get a ' in front, when some do. Only then are the cells counted.
-function renderCsvQuoteNote() {
-  const count = state.exportPanel && state.exportFormat === "csv" && canExportCleanedTable() ? countCsvQuotedCells() : 0;
-  dom.cleanedExportQuotes.textContent = count ? formatCsvQuotedCells(count) : "";
+// In the open panel, what the format chosen writes unlike a plain cell, when it does: in a CSV the cells that get a ' in
+// front, in an Excel file the number columns written as text. Only then are the cells read.
+function renderCleanedExportNote() {
+  dom.cleanedExportQuotes.textContent = state.exportPanel && canExportCleanedTable() ? buildCleanedExportNote() : "";
+}
+
+function buildCleanedExportNote() {
+  if (state.exportFormat === "csv") {
+    const count = countCsvQuotedCells();
+    return count ? formatCsvQuotedCells(count) : "";
+  }
+  const fields = listLeadingZeroFields();
+  return fields.length ? formatLeadingZeroColumns(fields) : "";
 }
 
 // CSV text of a header array and rows of cell arrays: every header and cell goes
@@ -222,6 +231,33 @@ function countCsvQuotedCells() {
   return count;
 }
 
+// Whether a number's text has a 0 before its other digits (02139, 001, 05.5, -05), which a number cell of Excel does not
+// show. 0, 0.5 and 0% have none.
+function hasLeadingZero(text, strategy) {
+  const raw = strategy && strategy.fullwidth ? toHalfwidthNumberText(text) : text;
+  const at = raw.search(/\d|\.\d/);
+  return at >= 0 && /^0[, \u00a0]?\d/.test(raw.slice(at));
+}
+
+// The number columns with such a number in a row the cleaned table writes: the whole column is text in an Excel file, so
+// it sorts and looks up as one kind. Once per version, the columns written and how each is read, as countCleanedRows().
+function listLeadingZeroFields() {
+  const cached = state.leadingZeroFields;
+  const columns = listCleanedFields().map(getFieldProfile).filter((profile) => profile && profile.typeKey === "numeric");
+  const key = JSON.stringify(columns.map((profile) => [profile.field, profile.numberStrategy]));
+  if (cached && cached.rows === state.rows && cached.version === state.dataVersion && cached.key === key) return cached.fields;
+  const rows = listCleanedRows();
+  const fields = columns.filter(({ field, numberStrategy }) => {
+    const parse = getNumberParser(numberStrategy);
+    return rows.some((row) => {
+      const text = readCleanedCell(row, field);
+      return hasLeadingZero(text, numberStrategy) && parse(text) !== null;
+    });
+  }).map((profile) => profile.field);
+  state.leadingZeroFields = { rows: state.rows, version: state.dataVersion, key, fields };
+  return fields;
+}
+
 // The look of a number the page reads in a number column, as an Excel format: the thousands
 // separator, the decimals as written, a currency or unit before or after as text, % only when the
 // text has one, a negative in brackets. undefined: General (a plain number, 万 / 亿, an exponent).
@@ -290,13 +326,14 @@ function toExcelCellText(text) {
 const EXCEL_ERROR_CODE_OF = new Map(Object.entries(EXCEL_ERROR_CODES).map(([code, text]) => [text, Number(code)]));
 
 // One writer per column: a number cell for a text the page reads as a number in a number column
-// (the number it sums; more than 15 significant digits stay text, as written), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column,
-// otherwise null (a text cell).
+// (the number it sums; more than 15 significant digits stay text, as written), unless the column has leading zeros
+// (listLeadingZeroFields()), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column, otherwise null (a text cell).
 function buildCleanedColumnWriters(fields) {
+  const zeros = new Set(listLeadingZeroFields());
   return fields.map((field) => {
     const profile = getFieldProfile(field);
     const typeKey = profile ? profile.typeKey : "ignore";
-    if (typeKey === "numeric") {
+    if (typeKey === "numeric" && !zeros.has(field)) {
       const parse = getNumberParser(profile.numberStrategy);
       const percentColumn = state.numberFormatHints[field] === "percent";
       return (text) => {
@@ -644,7 +681,7 @@ function openExportPanel() {
   dom.exportPanel.classList.remove("hidden");
   dom.exportBackdrop.hidden = !sheet;
   state.exportPanel = { sheet, inerted: sheet ? makeOthersInert([dom.exportPanel, dom.exportBackdrop]) : [] };
-  renderCsvQuoteNote();
+  renderCleanedExportNote();
   dom.exportOpen.setAttribute("aria-expanded", "true");
   dom.exportPanel.focus?.({ preventScroll: true });
 }

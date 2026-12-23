@@ -514,6 +514,13 @@ function formatCsvQuotedCells(count) {
   );
 }
 
+function formatLeadingZeroColumns(fields) {
+  const count = fields.length;
+  return count === 1
+    ? L(`「${fields[0]}」里有以 0 开头的数，这一列在 Excel 里写成文字，免得开头的 0 丢掉。`, `“${fields[0]}” has numbers that start with 0. The Excel file keeps this column as text, so the zeros are not lost.`)
+    : L(`「${fields[0]}」等 ${formatInteger(count)} 列里有以 0 开头的数，这几列在 Excel 里写成文字，免得开头的 0 丢掉。`, `${enCount(count, "column", "columns")}, “${fields[0]}” among them, have numbers that start with 0. The Excel file keeps these columns as text, so the zeros are not lost.`);
+}
+
 const EXPORT_TABLE_CHANGED = Lp("表刚刚改过，这次没有下载。请再点一次“下载”。", "The table has just changed, so nothing was downloaded. Press Download again.");
 
 function formatExportFailed(error) {

@@ -19,10 +19,11 @@ function resetEditState() {
   state.recheckRunning = null;
   state.checkedSteps = "";
   state.exportedFingerprint = null;
-  // The export panel's count of the cleaned rows (once a version), and the cleaned table's format chosen
-  // there.
+  // The export panel's count of the cleaned rows, of the cells a CSV writes with a ', the columns an Excel file writes as
+  // text (each once a version), and the cleaned table's format chosen there.
   state.cleanedRowCount = null;
   state.csvQuotedCount = null;
+  state.leadingZeroFields = null;
   state.exportFormat = "xlsx";
   state.sourceColumns = null;
   state.sourceHasFormulaErrors = false;
