@@ -228,7 +228,7 @@ const I18N_EN = Object.freeze({
   "quality.constant": "Single-value columns",
   "quality.lookAlike": "Same value, written differently",
   "quality.placeholders": "Values that may mean blank",
-  "quality.placeholdersNote": "These values are often used to mean “no data”. They are read as written, not as blanks. The common ones can all be cleared together on Checkup.",
+  "quality.placeholdersNote": "These values are often used to mean “no data”. They are read as written, not as blanks. On Checkup you can clear the common ones together, or choose “Keep as is”.",
   "quality.idDuplicates": "Duplicate IDs",
   "statistics.title": "Statistics",
   "statistics.scope": "Worked out from the table as it is now: ",
@@ -506,6 +506,14 @@ const EXPORT_LARGE_XLSX = Lp("这张表很大，生成 Excel 要多等一会儿�
 const EXPORT_STARTED = Lp("已开始下载", "The download has started.");
 // Review R4: under the cleaned table when the file read was an Excel file. R6: the table changed while it was made.
 const EXPORT_DATA_ONLY = Lp("只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "Only the data: the colors, formulas and column widths of the original Excel file are not carried over.");
+
+function formatCsvQuotedCells(count) {
+  return L(
+    `有 ${formatInteger(count)} 格以 = + - @ 开头，前面会加一个 '，免得 Excel 当成公式。`,
+    `${enCount(count, "cell starts", "cells start")} with = + - @. ${count === 1 ? "It gets" : "Each gets"} a ' in front, so Excel does not read it as a formula.`
+  );
+}
+
 const EXPORT_TABLE_CHANGED = Lp("表刚刚改过，这次没有下载。请再点一次“下载”。", "The table has just changed, so nothing was downloaded. Press Download again.");
 
 function formatExportFailed(error) {
@@ -1444,6 +1452,15 @@ function formatReportKeptTotals(kept) {
     `留着的合计行 ${formatInteger(count)} 行${listed ? `（第 ${lines.join("、")} 行${more ? "等" : ""}）` : ""}：表里有，统计没算。`,
     `${enCount(count, "total row", "total rows")} kept as is${listed ? ` (${formatEnglishRows(lines, more)})` : ""}: in the table, not counted in the statistics.`
   );
+}
+
+// The report's 不用改: a sentence, then per kind the places and their file rows.
+const REPORT_KEPT_NOTE = Lp("这些地方看过以后选了“不用改”：表里还是原样，体检不再提醒。", "These were looked at and kept as they are: unchanged in the table, no more reminders in the checkup.");
+
+function formatReportKept({ kind, count, lines, more }) {
+  const rows = lines.length ? L(`（${formatCheckupLines(lines.map(formatInteger), more)}）`, ` (${formatCheckupLines(lines.map(formatInteger), more)})`) : "";
+  const words = L(`${Lpick(CHECKUP_KIND_NAMES[kind])} ${formatKeptCount(kind, count)}${rows}`, `${Lpick(CHECKUP_KIND_NAMES[kind])}: ${formatKeptCount(kind, count)}${rows}`);
+  return kind === "suspectedTotal" ? words + L("：表里和导出都有，统计没算", ", in the table and in the export, not counted in the statistics") : words;
 }
 
 // The bar on top of the statistics: the rows in analysis that are still suspected totals or extra

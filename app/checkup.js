@@ -575,7 +575,7 @@ function buildCheckupCheckedData(summary) {
   if (!summary || summary.rowCount) return null;
   const active = state.profiles.filter((profile) => profile.typeKey !== "ignore");
   return {
-    kept: Object.keys(state.keptFound?.counts || {}),
+    kept: Object.keys(state.keptFound?.places || {}),
     unread: active.some((profile) => (profile.typeKey === "numeric" || profile.typeKey === "date") && Boolean(state.keptFound?.blankFields.has(profile.field))),
     deleted: countDeletedRows(),
     numeric: active.filter((profile) => profile.typeKey === "numeric").length,

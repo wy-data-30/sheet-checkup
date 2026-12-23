@@ -2097,7 +2097,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const CLEANED_IDS = ["dataChangeExport", "cleanedExportCount", "exportFormatCsv", "exportFormatXlsx", "cleanedExportFile", "exportCleaned", "cleanedExportStatus", "changesExportCount", "changesExportNote", "changesExportFile",
     "exportEditChanges", "changesExportStatus", "reportExportFile", "exportHtmlReport", "reportExportStatus", "exportOpen", "exportBackdrop", "exportPanel", "exportPanelClose"];
   // v4.2.0, review R1 and R4: the export panel's line about an Excel file, empty here (v4.3.0 took out the other one).
-  const PANEL_LINE_IDS = ["cleanedExportDataOnly"];
+  // v4.3.0 ④: and the one about the cells a CSV puts a ' in front of, empty in a closed panel.
+  const PANEL_LINE_IDS = ["cleanedExportDataOnly", "cleanedExportQuotes"];
   // v4.0.0 ⑨: the sidebar's 改动 row, hidden and empty (no change here).
   const CHANGES_IDS = ["sidebarChangesRow", "sidebarChangesValue"];
   // v4.0.0 ⑩: the dialog before another file, closed and empty (nothing here changes the table).
@@ -2161,7 +2162,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       const [cleanedFile, changesFile, reportFile] = labels.map((label, position) => said(`${stem}_${label}_${scope.evaluate("formatReportFileDate(new Date())")}.${["xlsx", "csv", "html"][position]}`));
       assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, said(`42${rowsWord}${scope.evaluate("state.fields.length")}${columnsWord}`), blank, blank, cleanedFile, blank, blank, said(noChange), blank, changesFile,
         blank, blank, reportFile, blank, blank, blank, blank, blank, blank], `${file} ${name}`);
-      assert.deepEqual(PANEL_LINE_IDS.map((id) => hashes.skipped[id]), [blank], `${file} ${name}`);
+      assert.deepEqual(PANEL_LINE_IDS.map((id) => hashes.skipped[id]), [blank, blank], `${file} ${name}`);
       assert.deepEqual(CHANGES_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(LEAVE_IDS.map((id) => hashes.skipped[id]), Array(6).fill(["", "", "", "", null]), `${file} ${name}`);
       assert.deepEqual(V410_IDS.map((id) => hashes.skipped[id][3]), ["hidden", "hidden", "hidden"], `${file} ${name}`);

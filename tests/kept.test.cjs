@@ -831,3 +831,47 @@ test("v4.3.0 (口径三 4) the line under the bar goes when its place is changed
   press(page, "dataJumpClose");
   assert.equal(line(page), "");
 });
+
+// ---- 口径四: the report ----
+
+const keptSection = (scope) => {
+  const html = scope.evaluate("buildHtmlReport(buildReportData())");
+  const start = html.search(/<h2>(不用改|Keep as is)<\/h2>/);
+  return start < 0 ? null : html.slice(start, html.indexOf("</section>", start)).match(/<li>.*?<\/li>/g).map((item) => item.slice(4, -5));
+};
+
+test("v4.3.0 (口径四) the report says what was kept, per kind: how many places, the file rows, a total not counted; nothing when nothing is", async () => {
+  const scope = await open(`${ROWS}合计,,,340\n`);
+  assert.equal(keptSection(scope), null);
+  assert.equal(scope.evaluate('"kept" in buildReportData()'), false);
+  keep(scope, "placeholder");
+  scope.evaluate('keepPlaces("conversion")');
+  assert.deepEqual(keptSection(scope), ["认不出的数字或日期 1 处（第 6 行）", "像是空值的写法 1 处（第 3 行）"]);
+  const report = scope.evaluate("buildHtmlReport(buildReportData())");
+  assert.ok(report.includes("<p>这些地方看过以后选了“不用改”：表里还是原样，体检不再提醒。</p>"));
+  // Another text in the cell: no longer the one kept.
+  change(scope, 1, "金额", "20");
+  assert.deepEqual(keptSection(scope), ["认不出的数字或日期 1 处（第 6 行）"]);
+  undo(scope);
+  assert.equal(keptSection(scope).length, 2);
+  scope.evaluate('remindPlaces("conversion"); remindPlaces("placeholder")');
+  assert.equal(keptSection(scope), null);
+
+  const orders = await importRepoFile("examples/sample-orders.csv");
+  orders.evaluate("CHECKUP_KINDS.forEach((kind) => keepPlaces(kind))");
+  assert.deepEqual(keptSection(orders).slice(0, 2), ["疑似合计 / 小计行 1 行（第 44 行）：表里和导出都有，统计没算", "整行重复 2 行（第 20、21 行）"]);
+  switchLanguage(orders, "en");
+  assert.deepEqual(keptSection(orders).slice(0, 3), ["Possible total or subtotal rows: 1 row (row 44), in the table and in the export, not counted in the statistics", "Duplicate rows: 2 rows (rows 20, 21)", "Values that may mean blank: 2 places (rows 16, 29)"]);
+});
+
+test("v4.3.0 (口径四) the report names at most 20 file rows of a kind, each once; none when one of them has no file row", async () => {
+  const rows = Array.from({ length: 25 }, (_, i) => `${i + 1},N/A,N/A`).join("\n");
+  const scope = await open(`编号,甲,乙\n${rows}\n26,1,2\n`);
+  scope.evaluate('keepPlaces("placeholder")');
+  assert.deepEqual(keptSection(scope), [`像是空值的写法 50 处（第 ${Array.from({ length: 20 }, (_, i) => i + 2).join("、")} 行等）`]);
+  scope.evaluate("state.sourceRowNumbers.set(state.rows[3], null)");
+  assert.deepEqual(keptSection(scope), ["像是空值的写法 50 处"]);
+  const few = await open(`编号,甲,乙\n${rows.split("\n").slice(0, 20).join("\n")}\n26,1,2\n`);
+  few.evaluate('keepPlaces("placeholder")');
+  assert.deepEqual(keptSection(few), [`像是空值的写法 40 处（第 ${Array.from({ length: 20 }, (_, i) => i + 2).join("、")} 行）`]);
+});

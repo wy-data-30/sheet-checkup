@@ -336,7 +336,7 @@
         </div>
         <div id="placeholderSection" class="module-subsection">
           <h3 class="subsection-title" data-i18n="quality.placeholders">像是空值的写法</h3>
-          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。现在照原文算，不算空值。常见的几种可以在体检结果里一起改成空。</p>
+          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。现在照原文算，不算空值。常见的几种可以在体检结果里一起改成空，也可以点“不用改”。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="placeholderDetails" class="placeholder-details"></div>
         </div>
@@ -475,6 +475,7 @@
           <label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label>
           <label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label>
         </div>
+        <p id="cleanedExportQuotes"></p>
         <p id="cleanedExportFile" class="export-file"></p>
         <p id="cleanedExportStatus" class="inline-status" aria-live="polite"></p>
       </div>

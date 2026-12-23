@@ -344,7 +344,9 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // v4.3.0 ②: as imported the same byte for byte (15 files × 3 states × 2 languages); the second state is now the total kept and
 // the repeated row deleted: the card 不计入分析行数 is 删掉的行 and 没算的合计行数, three sentences say it so, the changes of the table are
 // said, and the total's quantity is named by the rows it still adds up. Every number of the statistics is the same.
-const GUARD_REPORT_SHA256 = "415af0bc2b47b51aa1b6700c5c99059ce23301e2173fc9f39a9e1f27718ab305";
+// v4.3.0 ④: the second state has the section 不用改 at the end of the quality part; without it both are the text of 415af0bc…b305,
+// byte for byte (180 reports, 15 files × 6 states × 2 languages).
+const GUARD_REPORT_SHA256 = "f984a6a93ce355f12d43c3ef912d8743dc866ca63f8e79e47d262d957c45c79e";
 test("v3.0.1 guard: the sample's report text is pinned, as imported and with the total kept and the repeated row deleted", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");

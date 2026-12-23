@@ -1547,7 +1547,7 @@ test("v4.2.0 ④ (spec 6): the panel's markup: three files, each with its name, 
   const item = (title, name, middle, file, status, id, secondary) => `<section class="export-item"><div class="export-words"><h3 id="${title}">${name}</h3>${middle}<p id="${file}" class="export-file"></p><p id="${status}" class="inline-status" aria-live="polite"></p></div><button id="${id}"${secondary ? ' class="secondary-button"' : ""} type="button" aria-labelledby="${id} ${title}" disabled>下载</button></section>`;
   assert.equal(panel, '<div id="exportBackdrop" class="field-type-backdrop" hidden></div><div id="exportPanel" class="export-panel hidden" role="dialog" aria-labelledby="exportPanelTitle" tabindex="-1">'
     + '<div class="export-panel-head"><h2 id="exportPanelTitle">导出</h2><button id="exportPanelClose" class="icon-button" type="button" aria-label="关闭"></button></div>'
-    + item("cleanedExportTitle", "整理好的表", '<p id="cleanedExportCount"></p><p id="cleanedExportDataOnly"></p><div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label></div>', "cleanedExportFile", "cleanedExportStatus", "exportCleaned", false)
+    + item("cleanedExportTitle", "整理好的表", '<p id="cleanedExportCount"></p><p id="cleanedExportDataOnly"></p><div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label></div><p id="cleanedExportQuotes"></p>', "cleanedExportFile", "cleanedExportStatus", "exportCleaned", false)
     + item("changesExportTitle", "改动清单", '<p id="changesExportCount"></p><p id="changesExportNote"></p>', "changesExportFile", "changesExportStatus", "exportEditChanges", true)
     + item("reportExportTitle", "体检报告", "<p>查出了什么、改了什么、还剩什么</p>", "reportExportFile", "reportExportStatus", "exportHtmlReport", true)
     + '<p class="export-foot">文件在浏览器里生成，不上传；原来的文件不会变。</p></div>');
@@ -1821,4 +1821,110 @@ test("v4.2.0 review R7: the second click of a double click downloads nothing mor
     const files = (detail) => { page.fire(id, "click", { detail }); return page.downloads.splice(0).length; };
     assert.deepEqual([files(1), files(2), files(3), files(1), files(0)], [1, 0, 0, 1, 1], id);
   }
+});
+
+// ---- v4.3.0 ④ (口径四): what a CSV puts in front of some cells ----
+const quotesOf = (scope) => textOf(scope, "cleanedExportQuotes");
+// The cells of the cleaned CSV that differ from the table's by a ' in front, read back from the file's text.
+const writtenQuotes = (scope) => {
+  const { fields, cells, content } = JSON.parse(scope.evaluate("(() => { const table = buildCleanedTable(); return JSON.stringify({ ...table, rows: 0, content: buildCleanedCsvContent(table) }); })()"));
+  const written = Papa.parse(content).data;
+  assert.equal(written.length, cells.length + 1);
+  return [fields, ...cells].flatMap((row, line) => row.filter((text, col) => {
+    if (written[line][col] === text) return false;
+    assert.equal(written[line][col], `'${text}`);
+    return true;
+  })).length;
+};
+
+test("v4.3.0 (口径四) CSV chosen in the open panel: how many cells get a ' in front, as many as the file has; not for Excel, not when none does", async () => {
+  const scope = await importCsvFile("编号,=公式,备注\n1,=1+1,-x\n2,-5,+3.5\n3,@a,  =2\n4,+,a-b\n5,-2200元,-\n", "a.csv");
+  assert.equal(quotesOf(scope), "");
+  scope.evaluate("openExportPanel()");
+  assert.equal(quotesOf(scope), "", "Excel");
+  scope.evaluate('setExportFormat("csv")');
+  const count = writtenQuotes(scope);
+  assert.equal(count, 8);
+  assert.equal(quotesOf(scope), `有 ${count} 格以 = + - @ 开头，前面会加一个 '，免得 Excel 当成公式。`);
+  switchLanguage(scope, "en");
+  assert.equal(quotesOf(scope), `${count} cells start with = + - @. Each gets a ' in front, so Excel does not read it as a formula.`);
+  scope.evaluate('setExportFormat("xlsx")');
+  assert.equal(quotesOf(scope), "");
+  assert.deepEqual([scope.evaluate("formatCsvQuotedCells(1)"), scope.evaluate("formatCsvQuotedCells(1234)").slice(0, 11)], ["1 cell starts with = + - @. It gets a ' in front, so Excel does not read it as a formula.", "1,234 cells"]);
+  const none = await importCsvFile("编号,金额\n1,-5\n2,+3\n3,a=b\n", "a.csv");
+  none.evaluate('setExportFormat("csv"); openExportPanel()');
+  assert.deepEqual([quotesOf(none), writtenQuotes(none)], ["", 0]);
+});
+
+test("v4.3.0 (口径四) the cells are those of the file: changed, deleted, removed and blank rows as it writes them", async () => {
+  const scope = await importCsvFile("编号,金额,备注\n1,10,=a\n2,20,=b\n3,30,ok\n4,40,@c\n", "a.csv");
+  scope.evaluate('setExportFormat("csv")');
+  const shown = () => {
+    scope.evaluate("openExportPanel()");
+    const text = quotesOf(scope);
+    scope.evaluate("closeExportPanel()");
+    const count = writtenQuotes(scope);
+    assert.equal(text, count ? scope.evaluate(`formatCsvQuotedCells(${count})`) : "");
+    return count;
+  };
+  assert.equal(shown(), 3);
+  scope.evaluate(v404Change([{ index: 2, field: "备注", value: "=d" }]));
+  assert.equal(shown(), 4);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.equal(shown(), 3);
+  scope.evaluate("undoTableStep()");
+  assert.equal(shown(), 4);
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
+  assert.equal(shown(), 0);
+});
+
+test("v4.3.0 (口径四) the cells are counted when the panel opens with CSV or CSV is chosen, once a version; never on a refresh", async () => {
+  const scope = await importCsvFile("编号,备注\n1,=a\n2,b\n3,c\n", "a.csv");
+  scope.evaluate("var __reads = 0; const __needs = needsCsvQuote; needsCsvQuote = (text) => { __reads += 1; return __needs(text); }");
+  const reads = () => scope.evaluate("(() => { const n = __reads; __reads = 0; return n; })()");
+  scope.evaluate('setExportFormat("csv")');
+  scope.evaluate(v404Change([{ index: 1, field: "备注", value: "=b" }]));
+  scope.evaluate("updateExportButtons()");
+  assert.equal(reads(), 0, "the panel is closed");
+  scope.evaluate("openExportPanel()");
+  assert.equal(reads(), 8);
+  assert.ok(quotesOf(scope).startsWith("有 2 格"));
+  scope.evaluate('updateExportButtons(); setExportFormat("xlsx"); setExportFormat("csv"); closeExportPanel(); openExportPanel()');
+  assert.equal(reads(), 0, "the same table");
+  scope.evaluate("closeExportPanel()");
+  scope.evaluate("undoTableStep()");
+  assert.equal(reads(), 0);
+  scope.evaluate('setExportFormat("xlsx"); openExportPanel()');
+  assert.equal(reads(), 0, "Excel");
+  scope.evaluate('setExportFormat("csv")');
+  assert.equal(reads(), 8);
+  assert.ok(quotesOf(scope).startsWith("有 1 格"));
+});
+
+test("v4.3.0 (口径四) the count goes with the columns written, also when one is removed or put back while changes wait", async () => {
+  const scope = await importCsvFile("a,b,c\n1,=x,x\n2,=y,y\n3,z,=z\n", "t.csv");
+  const same = () => {
+    const count = writtenQuotes(scope);
+    assert.equal(quotesOf(scope), scope.evaluate(`formatCsvQuotedCells(${count})`));
+    return count;
+  };
+  scope.evaluate('shouldBatchEdits = () => true; setExportFormat("csv"); openExportPanel()');
+  assert.equal(same(), 3);
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "b" })');
+  assert.equal(same(), 3);
+  scope.evaluate("recheckPendingChanges()");
+  assert.equal(same(), 1);
+  scope.evaluate('applyTableStep({ kind: "restoreField", field: "b" }); applyTableStep({ kind: "dropField", field: "c" })');
+  assert.equal(same(), 1);
+  scope.evaluate("recheckPendingChanges()");
+  assert.equal(same(), 2);
+});
+
+test("v4.3.0 (口径四) which texts get a ' in front of them: a formula's start, spaces, tabs and returns before it too, any tab or return at the start; not a number", async () => {
+  const scope = await v42rSample();
+  const quoted = (texts) => v403(scope, `${JSON.stringify(texts)}.filter((text) => needsCsvQuote(text))`);
+  const yes = ["=1+1", "+x", "-x", "@a", " =1", "  @a", "\t=1", "\r-x", "\tabc", "\r1", " \t=1", "---", "-abc", " -", "+", "-2200元"];
+  const no = ["", "a", " a", "1", "-5", "+3.5", "-1,200", "-5%", " -5", "a=1", "'=1", "\n=1", "\u3000=1"];
+  assert.deepEqual(quoted([...yes, ...no]), yes);
+  assert.deepEqual(v403(scope, `${JSON.stringify([...yes, ...no])}.map(sanitizeCsvExportValue)`), [...yes.map((text) => `'${text}`), ...no]);
 });

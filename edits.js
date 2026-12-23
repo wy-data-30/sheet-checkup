@@ -22,6 +22,7 @@ function resetEditState() {
   // ⑧: the export panel's count of the cleaned rows (once a version), and the cleaned table's format chosen
   // there.
   state.cleanedRowCount = null;
+  state.csvQuotedCount = null;
   state.exportFormat = "xlsx";
   state.sourceColumns = null;
   state.sourceHasFormulaErrors = false;

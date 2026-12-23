@@ -426,6 +426,7 @@ const dom = {
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
   cleanedExportCount: document.getElementById("cleanedExportCount"),
   cleanedExportDataOnly: document.getElementById("cleanedExportDataOnly"),
+  cleanedExportQuotes: document.getElementById("cleanedExportQuotes"),
   exportFormatCsv: document.getElementById("exportFormatCsv"),
   exportFormatXlsx: document.getElementById("exportFormatXlsx"),
   cleanedExportFile: document.getElementById("cleanedExportFile"),

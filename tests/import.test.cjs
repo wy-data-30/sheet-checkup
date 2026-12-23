@@ -1427,7 +1427,7 @@ test("v3.2.1 commit 2: a switch clears what was kept as is, the changes, the col
   v321ApplyScenario(scope);
   await scope.evaluate('switchExcelSheet("Second", "sidebar")');
   const after = JSON.parse(scope.evaluate(`JSON.stringify({
-    kept: [state.keptPlaces.size, state.keptTotals, state.keptFound && Object.keys(state.keptFound.counts)], steps: state.editSteps,
+    kept: [state.keptPlaces.size, state.keptTotals, state.keptFound && Object.keys(state.keptFound.places)], steps: state.editSteps,
     types: state.manualFieldTypes, readAs: state.profiles.map((profile) => profile.typeKey), inferred: state.profiles.map((profile) => profile.inferredTypeKey),
     problems: state.problemView, batch: state.dataBatch,
     module: document.body.dataset.module, dataPage: state.dataPage

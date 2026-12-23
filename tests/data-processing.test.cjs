@@ -1883,7 +1883,7 @@ const V410_ROW_READS = {
     "checkupViewedRowCount"
   ],
   "edits.js": [],
-  "report.js": ["buildReportKeptTotals", "buildReportTotalsCounted"],
+  "report.js": ["buildReportKept", "buildReportKeptTotals", "buildReportTotalsCounted"],
   "format.js": [],
   "script.js": []
 };

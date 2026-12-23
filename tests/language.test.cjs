@@ -162,7 +162,9 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // #suspectedTotalExcludedNote …Kept, the first two with other words; and says 改动 and “不用改” in the two worksheet notes; nothing else.
   // That page was 0b21f58d…2e72; v4.3.0 ③ put #dataJumpKeep before #dataJumpPrev and #dataJumpKept (with #dataJumpKeptText and
   // #dataJumpRemind) first in #dataMessages; nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "33a3f52e4eccde1af3e214c07a68a0c56b8deea24df8b7191f4840d21a09ae59");
+  // That page was 33a3f52e…ae59; v4.3.0 ④ put #cleanedExportQuotes before #cleanedExportFile, and says “也可以点‘不用改’” in the note of the
+  // writings that may mean blank; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "83039976142d7a97e655991eadb1264c57d863bbdc20811430f5a05ace2c44e6");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 

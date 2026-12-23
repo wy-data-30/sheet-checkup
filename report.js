@@ -26,6 +26,7 @@ function updateExportButtons() {
   dom.cleanedExportDataOnly.textContent = written && /\.xlsx?$/i.test(state.sourceFileName) ? Lpick(EXPORT_DATA_ONLY) : "";
   dom.changesExportCount.textContent = formatChangesExportSize(changes);
   dom.changesExportNote.textContent = changes > EXPORT_MANY_LINES_FROM ? Lpick(EXPORT_MANY_LINES) : "";
+  renderCsvQuoteNote();
   dom.exportFormatCsv.checked = state.exportFormat === "csv";
   dom.exportFormatXlsx.checked = state.exportFormat !== "csv";
   Object.entries(EXPORT_FILES).forEach(([kind, { file }]) => {
@@ -35,6 +36,12 @@ function updateExportButtons() {
     button.disabled = !on;
     button.setAttribute("aria-disabled", String(!on));
   });
+}
+
+// With CSV chosen in the open panel: how many cells get a ' in front, when some do. Only then are the cells counted.
+function renderCsvQuoteNote() {
+  const count = state.exportPanel && state.exportFormat === "csv" && canExportCleanedTable() ? countCsvQuotedCells() : 0;
+  dom.cleanedExportQuotes.textContent = count ? formatCsvQuotedCells(count) : "";
 }
 
 // CSV text of a header array and rows of cell arrays: every header and cell goes
@@ -196,6 +203,23 @@ function countCleanedRows() {
   if (fields.length) rows.forEach((row) => { if (isCleanedRowBlank(row, fields)) blank += 1; });
   state.cleanedRowCount = { rows: state.rows, version: state.dataVersion, columns, count: fields.length ? rows.length - blank : 0, blank: fields.length ? blank : 0 };
   return state.cleanedRowCount;
+}
+
+// The cells of the cleaned table, the column names too, that buildCsvTableContent() writes with a ' in front; once per
+// version and columns written, as countCleanedRows().
+function countCsvQuotedCells() {
+  const cached = state.csvQuotedCount;
+  const fields = listCleanedFields();
+  const columns = JSON.stringify(fields);
+  if (cached && cached.rows === state.rows && cached.version === state.dataVersion && cached.columns === columns) return cached.count;
+  let count = fields.filter(needsCsvQuote).length;
+  listCleanedRows().forEach((row) => {
+    let quoted = 0;
+    fields.forEach((field) => { if (needsCsvQuote(readCleanedCell(row, field))) quoted += 1; });
+    if (quoted && !isCleanedRowBlank(row, fields)) count += quoted;
+  });
+  state.csvQuotedCount = { rows: state.rows, version: state.dataVersion, columns, count };
+  return count;
 }
 
 // The look of a number the page reads in a number column (D6), as an Excel format: the thousands
@@ -621,6 +645,7 @@ function openExportPanel() {
   dom.exportPanel.classList.remove("hidden");
   dom.exportBackdrop.hidden = !sheet;
   state.exportPanel = { sheet, inerted: sheet ? makeOthersInert([dom.exportPanel, dom.exportBackdrop]) : [] };
+  renderCsvQuoteNote();
   dom.exportOpen.setAttribute("aria-expanded", "true");
   dom.exportPanel.focus?.({ preventScroll: true });
 }
@@ -664,16 +689,19 @@ function handleExportPanelResize() {
   if (state.exportPanel && state.exportPanel.sheet !== isNarrowSheet()) closeExportPanel();
 }
 
+// Whether a text is written into a CSV with a ' in front, so that Excel does not read it as a formula.
+function needsCsvQuote(text) {
+  if (!/^[\s=+\-@]/.test(text)) return false;
+  if (/^[\t\r]/.test(text)) return true;
+  const candidate = text.replace(/^[ \t\r]+/, "");
+  if (!/^[=+\-@]/.test(candidate)) return false;
+  return !(/^[+\-]/.test(candidate) && toNumber(candidate) !== null);
+}
+
 function sanitizeCsvExportValue(value) {
   if (value === null || value === undefined) return "";
   if (typeof value === "number" || typeof value === "boolean") return value;
-  const text = String(value);
-  const candidate = text.replace(/^[ \t\r]+/, "");
-  const startsWithControl = /^[\t\r]/.test(text);
-  const startsWithFormulaToken = /^[=+\-@]/.test(candidate);
-  if (!startsWithControl && !startsWithFormulaToken) return value;
-  if (/^[+\-]/.test(candidate) && toNumber(candidate) !== null) return value;
-  return `'${text}`;
+  return needsCsvQuote(String(value)) ? `'${value}` : value;
 }
 
 // v3.2.0: one report, HTML.
@@ -768,10 +796,12 @@ function buildReportData(now = new Date()) {
   // report without changes is the one of v3.5.1, byte for byte).
   const changes = describeCheckedTableChanges();
   const deletedRows = countDeletedRows();
+  const kept = buildReportKept();
   const scopeRows = listQualityScopeRows();
   return {
     version: "v4.2.1",
     ...(changes.count ? { edits: changes } : {}),
+    ...(kept.length ? { kept } : {}),
     fileName: getReportSourceFileName(),
     sheetName: state.sourceSheetName || "",
     sourceType: state.sourceType || (state.sourceSheetName ? "excel" : "csv"),
@@ -886,6 +916,16 @@ function buildReportKeptTotals() {
   return { count: state.keptTotals.length, lines: lines.some((line) => line === null) ? null : lines };
 }
 
+// What the user kept as it is: per kind how many places and the file rows of the first REPORT_KEPT_LINE_LIMIT rows (none
+// when one of them has no file row).
+function buildReportKept() {
+  return CHECKUP_KINDS.filter(countKeptPlaces).map((kind) => {
+    const rows = listKeptRows(kind);
+    const lines = rows.slice(0, REPORT_KEPT_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
+    return { kind, count: countKeptPlaces(kind), lines: lines.some((line) => line === null) ? [] : lines, more: rows.length > lines.length };
+  });
+}
+
 // The writings that may mean blank, as the quality page lists them.
 function buildReportPlaceholders() {
   return {
@@ -954,6 +994,7 @@ function normalizeReportSnapshot(reportData = {}) {
       ...dataScale
     },
     keptTotals: reportData.keptTotals || null,
+    kept: Array.isArray(reportData.kept) ? reportData.kept : [],
     fieldTypes: (reportData.fieldTypes || []).map((field) => ({
       ...field,
       inferredType: field.inferredType || field.type || "—",
@@ -1304,7 +1345,12 @@ function buildHtmlReport(reportData) {
       Lpick(REPORT_NO_NUMBER_FIELDS)
     )}
     ${idSectionHtml}
-  </section>
+  </section>${reportData.kept.length ? `
+  <section>
+    <h2>${Lpick(CHECKUP_KEEP_ACTION)}</h2>
+    <p>${escapeHtml(Lpick(REPORT_KEPT_NOTE))}</p>
+    <ul class="summary-list">${reportData.kept.map((item) => `<li>${escapeHtml(formatReportKept(item))}</li>`).join("")}</ul>
+  </section>` : ""}
   <section>
     <h2>${L("数字列统计", "Number columns")}</h2>
     ${buildHtmlReportTable(

@@ -66,12 +66,12 @@ function removeKeptRecord(kind, index, field, content) {
 }
 
 // The checkup asks this for every place it would count (buildCheckupSummary()) and it notes what it left out:
-// counts (kind → places), rows (every row with a kept place), groupRows (the rows of the kept groups), blankFields
+// places (kind → the row index of each), rows (every row with a kept place), groupRows (the rows of the kept groups), blankFields
 // (the columns with kept spellings of blanks).
 function createKeptReader() {
-  const found = { counts: Object.create(null), rows: new Set(), groupRows: new Set(), blankFields: new Set() };
+  const found = { places: Object.create(null), rows: new Set(), groupRows: new Set(), blankFields: new Set() };
   const note = (kind, index) => {
-    found.counts[kind] = (found.counts[kind] || 0) + 1;
+    (found.places[kind] ||= []).push(index);
     found.rows.add(index);
   };
   state.keptTotals.forEach((index) => note("suspectedTotal", index));
@@ -100,7 +100,12 @@ function createKeptReader() {
 
 // How many places of a kind are kept now.
 function countKeptPlaces(kind) {
-  return state.keptFound?.counts[kind] || 0;
+  return state.keptFound?.places[kind]?.length || 0;
+}
+
+// The rows with a place of a kind kept now, each once, in order.
+function listKeptRows(kind) {
+  return [...new Set(state.keptFound?.places[kind] || [])].sort((a, b) => a - b);
 }
 
 // The kept total rows of the table as it is now, before the counted rows are made (rebuildIncludedRows()). Whether

@@ -93,7 +93,7 @@ test("the quality page has a static placeholder subsection before the ID duplica
   const quality = html.slice(html.indexOf('id="qualitySection"'), html.indexOf('id="statisticsSection"'));
   const placeholderSection = quality.slice(quality.indexOf('<h3 class="subsection-title">像是空值的写法</h3>'), quality.indexOf('<h3 class="subsection-title">编号重复</h3>'));
   assertInOrder(quality, ['<h3 class="subsection-title">像是空值的写法</h3>', '<h3 class="subsection-title">编号重复</h3>']);
-  assert.ok(placeholderSection.includes("这些写法常被用来表示“没有数据”。现在照原文算，不算空值。常见的几种可以在体检结果里一起改成空。"));
+  assert.ok(placeholderSection.includes("这些写法常被用来表示“没有数据”。现在照原文算，不算空值。常见的几种可以在体检结果里一起改成空，也可以点“不用改”。"));
   assert.match(placeholderSection, /<div id="placeholderDetails" class="placeholder-details"><\/div>/);
   assert.doesNotMatch(html, /按空值处理/);
   const { evaluate } = createScriptContext();
