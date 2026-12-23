@@ -242,7 +242,7 @@ test("the quality page renders the number subsections even without numeric field
 
 test("every problem-row list matches its quality count on the stage3 fixtures and examples", async () => {
   const scopes = await importEveryQualityFile();
-  // v3.3.0: 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
+  // 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
   assert.equal(scopes.length, 19);
   for (const [fileName, scope] of scopes) {
     const { names, mismatches } = problemRowCheck(scope);
@@ -362,7 +362,7 @@ test("parse-warning lists show rows that were imported and say when there is non
   assert.equal(clean.evaluate('listProblemCategories().some((category) => category.kind === "parseWarnings")'), false);
 });
 
-// v2.6.0: the problem-row viewer on the quality page.
+// The problem-row viewer on the quality page.
 const PROBLEM_ENTRY_CONTAINERS = ["qualitySummary", "parseWarningSummary", "qualityTable", "outlierTable", "idDuplicateDetails", "placeholderDetails", "dateStyleDetails", "lookAlikeDetails"];
 // Every "查看" button: its container, data-problem-index, aria-label and other data attributes.
 const problemButtons = (scope) => PROBLEM_ENTRY_CONTAINERS.flatMap((id) => [...scope.elements.get(id).innerHTML.matchAll(/<button\b[^>]*\bdata-problem-index="(\d+)"[^>]*>/g)]
@@ -517,7 +517,7 @@ test("opening the viewer moves focus to its title, and closing hides it", async 
   assert.equal(orders.elements.get("problemRowsCategory").innerHTML, "");
 });
 
-// v3.0.0: 查看 scrolls the viewer to the top of the screen (the title alone only scrolled
+// 查看 scrolls the viewer to the top of the screen (the title alone only scrolled
 // into view, landing at the bottom); switching category, paging and re-listing never scroll.
 test("v3.0.0: 查看 scrolls the problem rows section to the top; category, paging and re-listing do not", async () => {
   const csv = `金额,备注\r\n${Array.from({ length: 120 }, (_, index) => `${index},${index % 2 ? "" : index % 4 ? "N/A" : `说明${index}`}`).join("\r\n")}\r\n`;
@@ -988,7 +988,7 @@ test("v2.9.0 problem rows: the rows of the date styles", async () => {
 test("v2.9.0 problem rows: look-alike rows go group by group, then the others", async () => {
   const writing = await importStage3Fixture("写法不一致.csv");
   assert.deepEqual(problemLinesOf(writing, "lookAlike", "商品编号"), [2, 3, 5]);
-  // v3.4.0: only the counted cells; the main writing's rows (区域 line 2 「华东」, 18 「HD」,
+  // Only the counted cells; the main writing's rows (区域 line 2 「华东」, 18 「HD」,
   // 22 「上海 浦东」; 客户 line 2 「ABC公司」) are not listed, unless the cell has edge spaces.
   assert.deepEqual(problemLinesOf(writing, "lookAlike", "区域"), [5, 6, 7, 20, 21, 24]);
   assert.deepEqual(problemLinesOf(writing, "lookAlike", "客户"), [8, 9]);
@@ -1021,9 +1021,9 @@ test("v2.9.0 problem rows: look-alike rows go group by group, then the others", 
   assert.deepEqual(JSON.parse(alone.evaluate('JSON.stringify(state.problemCategories.filter((item) => item.kind === "lookAlike"))')), [{ kind: "lookAlike", field: "备注", count: 1, unit: "row" }]);
 });
 
-// v3.4.0 (A): a look-alike group's main writing is its most frequent trimmed writing and is not
+// A look-alike group's main writing is its most frequent trimmed writing and is not
 // counted; a tie leaves the group without one and every writing counts. Edge spaces and cells of
-// nothing but invisible characters count as before, the main writing's cells with edge spaces too.
+// nothing but invisible characters count, the main writing's cells with edge spaces too.
 const MAIN_WRITING_CSV = "部门,序\r\nSales,1\r\nsales,2\r\nSales,3\r\nHR,4\r\nhr,5\r\nSales ,6\r\nSales,7\r\n\u200B,8\r\n财务,9\r\n";
 
 test("v3.4.0 look-alike: the main writing is not counted, a tie counts the whole group, and the list is the count", async () => {
@@ -1153,7 +1153,7 @@ test("v3.0.0 quality: only notes of more than one sentence keep their paragraph 
   const quality = html.slice(html.indexOf('<section id="qualitySection"'), html.indexOf('<section id="statisticsSection"'));
   const notes = [...quality.matchAll(/<p class="section-note">([^<]*)<\/p>(\s*<button type="button" class="text-button note-toggle" aria-expanded="false">展开<\/button>)?/g)];
   const sentences = notes.map((match) => (match[1].match(/。/g) || []).length);
-  // v3.0.0 look2: the module's own one-sentence note became the aside next to the title.
+  // The module's one-sentence note is the aside next to the title.
   assert.deepEqual(sentences, [1, 2, 1, 2, 3, 3]);
   // A single sentence shows whole and has no button.
   assert.deepEqual(notes.map((match) => Boolean(match[2])), sentences.map((count) => count > 1));
@@ -1181,14 +1181,14 @@ test("v3.0.0 quality: 展开 / 收起 opens the note before it and says so", () 
   scope.evaluate("toggleSectionNote(__otherEvent)");
 });
 
-// ---- v3.1.0 commit 1: what treating a value as empty changed ----
+// ---- What treating a value as empty changed ----
 // The messages say the counts before and after, that no row went, and why the statistics
 // stay.
 
 test("v3.1.0 a type changed says what it did", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   orders.evaluate('changeFieldType("销售代表", "id")');
-  // v4.2.0 ②: the sentence under the sidebar's list, with 改回…….
+  // The sentence under the sidebar's list, with 改回…….
   assert.equal(typeNotice(orders), "「销售代表」改成按编号读了，已经重新检查。改回文字");
   orders.evaluate("restoreAutomaticFieldTypes()");
   assert.equal(typeNotice(orders), "1 列改回了自动认出来的类型，已经重新检查。");
@@ -1216,14 +1216,14 @@ test("v4.1.0 ①: the quality page says it counts the changed table once there i
   orders.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "地区", value: "华北" }] })');
   assert.deepEqual(v411Aside(orders), ["qualityAsideEditedKept"]);
   assert.deepEqual(v411ReportScope(orders), []);
-  // 4. A change only; undone, the words of v4.0.0 again.
+  // 4. A change only; undone, the sentence of the file alone again.
   orders.evaluate('__remindTotals()');
   assert.deepEqual(v411Aside(orders), ["qualityAsideEdited"]);
   assert.deepEqual(v411ReportScope(orders), []);
   orders.evaluate("undoTableStep()");
   assert.deepEqual(v411Aside(orders), ["qualityAside"]);
   assert.deepEqual(v411ReportScope(orders), []);
-  // A deleted row is a change like the others (v4.3.0: only kept totals have their own words).
+  // A deleted row is a change like the others (only kept totals have their own words).
   orders.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
   assert.deepEqual(v411Aside(orders), ["qualityAsideEdited"]);
   // English.

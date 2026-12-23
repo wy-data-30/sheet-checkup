@@ -8,7 +8,7 @@ const {
 } = require("./helpers.cjs");
 
 
-// v2.6.1: numericStats and qualityNumericStats share one array while no row is filtered out.
+// numericStats and qualityNumericStats share one array while no row is filtered out.
 
 const STATS_REUSE_COLUMNS = {
   类别: ["甲", "乙", "甲", "乙", "甲", "乙"],
@@ -73,7 +73,7 @@ test("v3.0.0 statistics: each value of a text card has a bar as long as its shar
   assert.match(html, /<h3 id="statisticsColumn2" title="地区">地区<\/h3>/);
 });
 
-// ---- v4.2.0 ②: how a column is read changes in one click ----
+// ---- How a column is read changes in one click ----
 
 // A total (row 8) of 数量 and 金额, a repeated row (row 3), one cell of 金额 no number.
 const V422_TABLE = "名称,数量,金额\n甲,1,10\n甲,1,10\n乙,2,20\n丙,3,30\n丁,4,40\n戊,5,50\n合计,16,160\n";
@@ -98,7 +98,7 @@ test("v4.2.0 ② (spec 3.3): a total left out, its column read as text and back:
     const before = v422State(scope);
     assert.deepEqual([before[0], before[1]], [[6], 5], way);
     for (const field of ["数量", "金额"]) assert.equal(v422Choose(scope, field, "category"), true);
-    // No column adds up: no suspected total any more, but the one the user kept stays kept (v4.3.0, 口径二 4).
+    // No column adds up: no suspected total any more, but the one the user kept stays kept.
     assert.deepEqual([v403(scope, "state.keptTotals"), v403(scope, "state.suspectedTotals.length"), v403(scope, "getIncludedRows().length")], [[6], 0, 5], way);
     assert.match(typeNotice(scope), /「金额」改成按文字读了，已经重新检查。/);
     if (way === "undo") {
@@ -379,7 +379,7 @@ test("v4.2.0 ② (spec 3.10): the old names of the types are in no text of the p
   }
 });
 
-// ---- v4.2.0 ③: one statistics page with a card per column ----
+// ---- One statistics page with a card per column ----
 
 // The kinds and the amount of cards of the page, and what is under them.
 const v423Columns = (scope) => [...openStatistics(scope).matchAll(/data-statistics-column="(\d+)"/g)].map((match) => Number(match[1]));

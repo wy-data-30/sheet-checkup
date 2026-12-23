@@ -1,4 +1,4 @@
-// 不用改（v4.3.0）：用户说过“不用改”的地方。只记是哪一处和它当时的内容，不改表、不改类型、不进撤销。
+// 不用改：用户说过“不用改”的地方。只记是哪一处和它当时的内容，不改表、不改类型、不进撤销。
 // 留着的合计行在表里、导出里都有，统计和检查不算它。界面在 app/checkup.js 和 app/data-jump.js。
 
 // The kinds whose place is a cell. The other kinds' place is a whole row.

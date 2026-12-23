@@ -10,18 +10,18 @@ const state = {
   // kept until the next import; repeatedRowSource is the state.rows it was made from.
   repeatedRowIndexes: null,
   repeatedRowSource: null,
-  // v4.3.0 不用改 (kept.js): the records, the kept total rows, and what the last checkup left out as kept.
+  // 不用改 (kept.js): the records, the kept total rows, and what the last checkup left out as kept.
   // resetKeptState() clears them; a new file or another worksheet starts without any.
   keptPlaces: new Map(),
   keptTotals: [],
   keptFound: null,
-  // v4.0.0: the editing layer (edits.js). baseRows: the rows as imported, never changed; state.rows is
-  // the edited table the checks read (v4.1.0 ②a: a deleted row is a blank stand-in there). cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
+  // The editing layer (edits.js). baseRows: the rows as imported, never changed; state.rows is
+  // the edited table the checks read (a deleted row is a blank stand-in there). cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
   // differ from the import); deletedRows, droppedFields: Sets; editSteps / editPosition: the steps and how many are in effect (editStepSerial
   // numbers them); dataVersion / columnVersions: +1 per step, undo or redo; baseDateOrders: each date
-  // column's day / month order at import (D4); recheckPending: null (changes waiting, v4.0.0 ⑦);
+  // column's day / month order at import; recheckPending: null (changes waiting);
   // checkedSteps: the step ids in effect at the last check; exportedFingerprint: at the last export of
-  // the cleaned table; sourceColumns: for v4.3.0. resetEditState() clears them, every commit replaces them.
+  // the cleaned table; sourceColumns: the columns as imported. resetEditState() clears them, every commit replaces them.
   baseRows: [],
   baseParseWarnings: [],
   cellEdits: new Map(),
@@ -39,33 +39,33 @@ const state = {
   sourceColumns: null,
   sourceHasFormulaErrors: false,
   dateCellFields: new Set(),
-  // v4.1.0 ②a: getDisplayRows()'s copies, by the array they come from (resetEditState() renews it).
+  // getDisplayRows()'s copies, by the array they come from (resetEditState() renews it).
   displayRowsCache: new WeakMap(),
-  // v4.0.0 ③: the 数据 module's selected cell and open editor, the line over its table (what the last
+  // The 数据 module's selected cell and open editor, the line over its table (what the last
   // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
   dataCell: null,
   dataCellEdit: null,
-  // v4.2.0 ⑤: the cell selected before the focus left the cells; the cell the column menu was opened from.
+  // The cell selected before the focus left the cells; the cell the column menu was opened from.
   dataCellLast: null,
   dataColumnMenuCell: null,
   // 怎么操作: null as the window is wide, or what the user chose (until another file); on a phone the open
   // sheet { inerted }.
   dataHowTo: null,
   dataHowToSheet: null,
-  // v4.2.0 ⑥: 只看有问题的行: the rows listed, { rows (indexes into state.rows, in order), positions (index →
+  // 只看有问题的行: the rows listed, { rows (indexes into state.rows, in order), positions (index →
   // its place among them) }, or null: every row.
   dataView: null,
   dataEditNotice: null,
   dataJumpStepTaken: false,
-  // v4.1.0 ③: the open 一起改 panel, or null (see openDataBatch()).
+  // The open 一起改 panel, or null (see openDataBatch()).
   dataBatch: null,
-  // ⑤: the row (index into state.rows) whose menu is open, or null; a press on a row cell that already
+  // The row (index into state.rows) whose menu is open, or null; a press on a row cell that already
   // opened its menu (the editor was open), so the click that follows does not close it again.
   dataRowMenu: null,
   dataRowMenuTaken: false,
-  // v4.1.0 ⑤: the rows chosen by their numbers: { rows (Set of indexes), anchor (where a Shift range starts) }.
+  // The rows chosen by their numbers: { rows (Set of indexes), anchor (where a Shift range starts) }.
   dataRowPick: null,
-  // ⑥: the column (position in state.fields) whose menu is open, or null; taken as the row's.
+  // The column (position in state.fields) whose menu is open, or null; taken as the row's.
   dataColumnMenu: null,
   dataColumnMenuTaken: false,
   fields: [],
@@ -74,16 +74,16 @@ const state = {
   qualityNumericStats: [],
   categoryStats: [],
   duplicateRows: 0,
-  // v3.4.0: the groups of exactly repeated rows countDuplicateRows() found on import (every row
+  // The groups of exactly repeated rows countDuplicateRows() found on import (every row
   // of each group, the kept one too); only imports replace it.
   duplicateRowGroups: [],
-  // v3.4.0: buildCheckupSummary(), made on commit, rebuild (a type changed)
+  // buildCheckupSummary(), made on commit, rebuild (a type changed)
   // and after 不用改 or 重新提醒.
   checkupSummary: null,
-  // v3.4.0 commit 4: buildCheckupCardData() of checkupSummary, made with it (figures, rows and values;
+  // buildCheckupCardData() of checkupSummary, made with it (figures, rows and values;
   // the words are written when drawn, so a language switch reads no row).
   checkupCards: null,
-  // v3.4.0 commit 5: buildCheckupOtherData() (其他发现) and buildCheckupCheckedData() (查过的项目), made
+  // buildCheckupOtherData() (其他发现) and buildCheckupCheckedData() (查过的项目), made
   // with the checkup counts; figures only.
   checkupOthers: null,
   checkupChecked: null,
@@ -92,10 +92,10 @@ const state = {
   // buildIdDuplicateSummary() of the original rows; imports and field
   // configuration rebuild it.
   idDuplicates: [],
-  // v3.4.0: field -> every row of its duplicate values, ascending (buildIdDuplicateSummary()'s
+  // Field -> every row of its duplicate values, ascending (buildIdDuplicateSummary()'s
   // fifth argument), replaced with state.idDuplicates; the checkup's 编号重复 reads it.
   idDuplicateRowIndexes: new Map(),
-  // v3.4.1: what buildIdDuplicateSummary() keeps for the quality layer (its sixth argument); the
+  // What buildIdDuplicateSummary() keeps for the quality layer (its sixth argument); the
   // quality layer of the rows in analysis (null while no row is left out) and its per-import cache.
   idDuplicateKeep: new Map(),
   qualityLayer: null,
@@ -111,10 +111,10 @@ const state = {
   // buildSuspectedTotalSummary() of the original rows; imports and a type changed
   // rebuild it.
   suspectedTotals: [],
-  // v3.3.0: the labelled rows the totals check ended with (checkSuspectedTotals()), without
+  // The labelled rows the totals check ended with (checkSuspectedTotals()), without
   // the label groups that mostly do not add up; written with suspectedTotals, for "另有 N 行".
   suspectedTotalLabelCount: 0,
-  // v3.4.0 (R7): the indexes of those labelled rows (checkSuspectedTotals()); 写着合计但对不上 is them
+  // The indexes of those labelled rows (checkSuspectedTotals()); 写着合计但对不上 is them
   // without the suspected totals. Written with suspectedTotals, cleared with them.
   suspectedTotalLabelIndexes: [],
   // Row object -> { field: "#DIV/0!" }, set only by commitTabularData() from an Excel
@@ -144,13 +144,13 @@ const state = {
   // Row object -> file row (Excel row, or the CSV line where the record starts),
   // set only by commitTabularData(); read it through getSourceRowNumber().
   sourceRowNumbers: new WeakMap(),
-  // v3.5.0: the 数据 module's page (1-based); renderDataArea() clamps it. An import goes back to
+  // The 数据 module's page (1-based); renderDataArea() clamps it. An import goes back to
   // page 1; field configuration and rows left out keep it (the rows stay the same).
   dataPage: 1,
   // File row → index into the rows of the 数据 module, made when 跳到第 N 行 is first used (not on
   // import) and forgotten with the import.
   dataRowIndex: null,
-  // The bar of the 数据 module that goes from place to place (口径 C), or null: { cardKind (the card it
+  // The bar of the 数据 module that goes from place to place, or null: { cardKind (the card it
   // was opened from, or null), category (a problem category, or null for everything on the card),
   // items [{ index, field (null: the whole row) }] in row then column order, rowCount, marks (index →
   // the fields to mark, null for the row), position, wanted (the last place the user went to; a
@@ -165,23 +165,23 @@ const state = {
   problemView: null,
   // The 查看 button that opened the viewer, for the focus when it closes.
   problemViewOpener: null,
-  // v3.4.1: set only while the page is drawn again after a change: the open viewer stays on its page.
+  // Set only while the page is drawn again after a change: the open viewer stays on its page.
   problemViewKeepPage: false,
-  // v4.2.0 ②: the open menu of the five types: null, or { field, place, sheet, inerted }; the last change of a
+  // The open menu of the five types: null, or { field, place, sheet, inerted }; the last change of a
   // type, for its sentence: null, { kind: "changed", place, field, typeKey, types, from, fromTypes }, { kind:
   // "restored", place, count } or { kind: "running", place, field, typeKey } (codes only,
-  // contract 26); the change a large table waits a frame for: null or { rows }.
+  // no sentence); the change a large table waits a frame for: null or { rows }.
   fieldTypeMenu: null,
   exportPanel: null,
   fieldTypeNotice: null,
   fieldTypeRun: null,
   pendingExcel: null,
-  // v3.2.1: { bytes, fileName, sheetNames } of the Excel file with more than one worksheet under
+  // { bytes, fileName, sheetNames } of the Excel file with more than one worksheet under
   // analysis, for 换一个工作表; null for a CSV, a single-sheet file and after every reset.
   keptExcel: null,
   activeFileReader: null,
   activeImportId: 0,
-  // v4.2.0 ③: the statistics page. stale: its cards wait until the page shows; view: the kind of column shown
+  // The statistics page. stale: its cards wait until the page shows; view: the kind of column shown
   // ("all" or a type), how many cards, the text columns opened to ten; reads: what each drawn card counted, kept
   // until the next refresh.
   statisticsStale: false,
@@ -191,10 +191,10 @@ const state = {
   sourceSheetName: "",
   sourceType: "",
   analysisCompletedAt: null,
-  // v3.0.0: the import's message { message, tone, hasNote, summary }, set by every commit and
+  // The import's message { message, tone, hasNote, summary }, set by every commit and
   // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
   importStatus: null,
-  // v3.0.0: the module shown when 换一个文件 left the workspace, for returnToAnalysis().
+  // The module shown when 换一个文件 left the workspace, for returnToAnalysis().
   returnModule: null
 };
 
@@ -261,7 +261,7 @@ const dom = {
   checkupToastRemind: document.getElementById("checkupToastRemind"),
   checkupHandledSection: document.getElementById("checkupHandledSection"),
   checkupHandled: document.getElementById("checkupHandled"),
-  // v4.2.0 ⑤: what is over the table, its one-off sentences, the table with 怎么操作 beside it, the pager.
+  // What is over the table, its one-off sentences, the table with 怎么操作 beside it, the pager.
   dataBars: document.getElementById("dataBars"),
   dataMessages: document.getElementById("dataMessages"),
   dataTableArea: document.getElementById("dataTableArea"),
@@ -283,24 +283,24 @@ const dom = {
   dataGoToAfter: document.getElementById("dataGoToAfter"),
   dataGoToButton: document.getElementById("dataGoToButton"),
   dataGoToMessage: document.getElementById("dataGoToMessage"),
-  // v4.0.0 ④: the module (its keys), undo, redo, the changes' button and their list.
+  // The module (its keys), undo, redo, the changes' button and their list.
   dataSection: document.getElementById("dataSection"),
   dataUndo: document.getElementById("dataUndo"),
   dataRedo: document.getElementById("dataRedo"),
   dataChanges: document.getElementById("dataChanges"),
   dataChangeList: document.getElementById("dataChangeList"),
   dataChangeItems: document.getElementById("dataChangeItems"),
-  // ⑧: 导出整理好的表 on the bar, 导出改动清单 under the list.
+  // 导出整理好的表 on the bar, 导出改动清单 under the list.
   dataChangeExport: document.getElementById("dataChangeExport"),
-  // ⑤: a row's menu, its item and its note.
+  // A row's menu, its item and its note.
   dataRowMenu: document.getElementById("dataRowMenu"),
   dataRowMenuAction: document.getElementById("dataRowMenuAction"),
   dataRowMenuNote: document.getElementById("dataRowMenuNote"),
-  // v4.1.0 ⑤: 恢复这 N 行, for the deleted rows among those chosen.
+  // 恢复这 N 行, for the deleted rows among those chosen.
   dataRowMenuRestore: document.getElementById("dataRowMenuRestore"),
-  // ⑥: a column name's menu, its item and its note; the bar's 去掉这一列.
+  // A column name's menu, its item and its note; the bar's 去掉这一列.
   dataColumnMenu: document.getElementById("dataColumnMenu"),
-  // v4.1.0 ⑥: its tools, and the line before 去掉这一列.
+  // Its tools, and the line before 去掉这一列.
   dataColumnMenuType: document.getElementById("dataColumnMenuType"),
   dataColumnMenuTypeLine: document.getElementById("dataColumnMenuTypeLine"),
   dataColumnMenuReplace: document.getElementById("dataColumnMenuReplace"),
@@ -332,12 +332,12 @@ const dom = {
   dataJumpRemind: document.getElementById("dataJumpRemind"),
   dataJumpMessage: document.getElementById("dataJumpMessage"),
   dataJumpLive: document.getElementById("dataJumpLive"),
-  // v4.1.0 ③: the 一起改 panel.
+  // The 一起改 panel.
   dataBatch: document.getElementById("dataBatch"),
   dataBatchTitle: document.getElementById("dataBatchTitle"),
   dataBatchNotes: document.getElementById("dataBatchNotes"),
   dataBatchTable: document.getElementById("dataBatchTable"),
-  // v4.1.0 ⑥: the boxes of 查找替换, the first cells a tool changes, and 统一写法… on the module's first line.
+  // The boxes of 查找替换, the first cells a tool changes, and 统一写法… on the module's first line.
   dataReplace: document.getElementById("dataReplace"),
   dataReplaceFind: document.getElementById("dataReplaceFind"),
   dataReplaceWith: document.getElementById("dataReplaceWith"),
@@ -353,7 +353,7 @@ const dom = {
   dataBatchAskConfirm: document.getElementById("dataBatchAskConfirm"),
   dataBatchAskCancel: document.getElementById("dataBatchAskCancel"),
   dataTableWrap: document.getElementById("dataTableWrap"),
-  // v4.0.0 ③: the line over the table, a refusal or the editor's keys, the selected cell's input and
+  // The line over the table, a refusal or the editor's keys, the selected cell's input and
   // the editor (both wait in their holder while no cell of the page drawn is selected).
   dataEditNotice: document.getElementById("dataEditNotice"),
   dataEditMessage: document.getElementById("dataEditMessage"),
@@ -421,7 +421,7 @@ const dom = {
   lookAlikeDetails: document.getElementById("lookAlikeDetails"),
   placeholderDetails: document.getElementById("placeholderDetails"),
   idDuplicateDetails: document.getElementById("idDuplicateDetails"),
-  // v4.0.0 ⑧: the cleaned table's option and the change list's link.
+  // The cleaned table's option and the change list's link.
   cleanedExportCount: document.getElementById("cleanedExportCount"),
   cleanedExportDataOnly: document.getElementById("cleanedExportDataOnly"),
   cleanedExportQuotes: document.getElementById("cleanedExportQuotes"),
@@ -442,10 +442,10 @@ const dom = {
   changesExportStatus: document.getElementById("changesExportStatus"),
   exportHtmlReport: document.getElementById("exportHtmlReport"),
   reportExportStatus: document.getElementById("reportExportStatus"),
-  // v3.2.0: the language switch, in the top bar of the upload page and at the sidebar's foot.
+  // The language switch, in the top bar of the upload page and at the sidebar's foot.
   languageSwitch: document.getElementById("languageSwitch"),
   sidebarLanguageSwitch: document.getElementById("sidebarLanguageSwitch"),
-  // v3.2.1 换一个工作表: one button and list in the sidebar and one on the upload page (the same
+  // 换一个工作表: one button and list in the sidebar and one on the upload page (the same
   // markup, ids prefixed by the place).
   sidebarSheetToggle: document.getElementById("sidebarSheetToggle"),
   sidebarSheetPanel: document.getElementById("sidebarSheetPanel"),
@@ -511,7 +511,7 @@ function resetAnalysisState() {
   state.fieldTypeNotice = null;
   state.fieldTypeRun = null;
   state.pendingExcel = null;
-  // v3.2.1: the kept bytes go with the analysis (another file, the sample, an import error);
+  // The kept bytes go with the analysis (another file, the sample, an import error);
   // switchExcelSheet() holds them across its own reset and gives them back.
   state.keptExcel = null;
   clearSheetSwitches();

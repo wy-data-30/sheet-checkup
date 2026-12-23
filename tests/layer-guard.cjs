@@ -1,4 +1,4 @@
-// v4.2.1: which script may use which. The scripts share one global scope, so nothing else stops a rule
+// Which script may use which. The scripts share one global scope, so nothing else stops a rule
 // from calling the page. A layer uses itself and the layers before it; what goes the other way today is
 // listed in structure.test.cjs, and that list only gets shorter.
 // The names come from the tokenizer of i18n-guard.cjs: a word that is a top-level name of another

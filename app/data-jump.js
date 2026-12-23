@@ -20,7 +20,7 @@ function dropDataJumpColumn() {
   return step;
 }
 
-// v4.1.0 ① (spec 1.3): the bar's 删除这一行, one step as the row menu's (source typed); the bar goes on
+// The bar's 删除这一行, one step as the row menu's (source typed); the bar goes on
 // with the places left.
 function deleteDataJumpRow() {
   const jump = state.dataJump;
@@ -35,7 +35,7 @@ function deleteDataJumpRow() {
   return step;
 }
 
-// v4.1.0 ①b: the row a group of repeated rows keeps (the place whose note says （保留）, from the same
+// The row a group of repeated rows keeps (the place whose note says （保留）, from the same
 // list) is not deleted from the bar; only the rows more than it are. Listed once per taking of places.
 function isDataJumpKeptRow(jump, item) {
   if (dataJumpKind(jump) !== "duplicateRows") return false;
@@ -43,7 +43,7 @@ function isDataJumpKeptRow(jump, item) {
   return jump.keptRows.has(item.index);
 }
 
-// ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
+// ---- From one place of a kind to the next ----
 // The kinds whose place is a whole row.
 const DATA_JUMP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
 
@@ -52,9 +52,9 @@ function findDataJumpFinding(jump) {
   return jump.finding ? (state.checkupOthers || []).find((item) => item.kind === jump.finding.kind && item.field === jump.finding.field) || null : null;
 }
 
-// v3.5.1: the findings about whole columns (口径 B2) have no places; the bar goes over their columns.
+// The findings about whole columns have no places; the bar goes over their columns.
 const DATA_JUMP_COLUMN_KINDS = new Set(["emptyColumns", "constant", "numericLooking", "unitConflict"]);
-// v4.0.0 ⑥ (spec 5.1): those whose bar offers 去掉这一列.
+// Those whose bar offers 去掉这一列.
 const DATA_JUMP_DROP_KINDS = new Set(["emptyColumns", "constant"]);
 
 // The columns such a finding names, in the order of the columns.
@@ -70,7 +70,7 @@ function dataJumpColumnWords(finding, field) {
   return CHECKUP_FINDING_WORDS[finding.kind]({ ...finding, fields: one(finding.fields), items: one(finding.items), blanksBelow: false });
 }
 
-// The quality categories a finding's cells are in (口径 B1), none for 写着合计或小计, which is rows.
+// The quality categories a finding's cells are in, none for 写着合计或小计, which is rows.
 function dataJumpFindingCategories(finding) {
   switch (finding?.kind) {
     case "idDuplicate": return [{ kind: "idDuplicate", field: finding.field }];
@@ -96,8 +96,8 @@ function listDataJumpCategoryItems(category) {
 }
 
 // The places of a bar, in row order, then in the order of the columns: everything on a card is the
-// cells the checkup counted (state.checkupSummary, contract 28; a whole-row kind's cells have no
-// field); a category is listDataJumpCategoryItems(), on a card's bar without the places kept; v3.5.1: a
+// cells the checkup counted (state.checkupSummary; a whole-row kind's cells have no
+// field); a category is listDataJumpCategoryItems(), on a card's bar without the places kept; a
 // finding is all of its categories', each cell once, or its rows.
 function buildDataJumpItems(cardKind, category, finding = null) {
   let items;
@@ -142,7 +142,7 @@ function takeDataJumpItems(jump) {
   });
   jump.rowCount = jump.marks.size;
   jump.position = Math.max(0, Math.min(jump.wanted, (jump.columns || jump.items).length - 1));
-  // v4.0.0 ③ (R31): taken again (a change of the data, a rebuild, 不用改 or 重新提醒), a bar
+  // Taken again (a change of the data, a rebuild, 不用改 or 重新提醒), a bar
   // over places stays at its cell when that is still a place, else at the first place after it (the
   // last when none is), never at its old ordinal. A bar over columns keeps its ordinal.
   if (jump.anchor && !jump.columns && jump.items.length) {
@@ -250,14 +250,14 @@ function renderDataJumpKept(jump) {
   dom.dataJumpKeptText.textContent = kept ? formatDataJumpKept(kept, kept.places.map(({ index }) => checkupLineOf(index))) : "";
 }
 
-// The cell of the place a bar over places is at (R31), or null.
+// The cell of the place a bar over places is at, or null.
 function setDataJumpAnchor(jump) {
   const item = jump.columns ? null : jump.items[jump.position];
   jump.anchor = item ? { index: item.index, field: item.field } : jump.anchor || null;
 }
 
 // After a rebuild, 不用改 or 重新提醒, or a change of the data: the places again; over
-// places at the same cell or the first after it (R31), over columns the same ordinal.
+// places at the same cell or the first after it, over columns the same ordinal.
 function refreshDataJump() {
   if (state.dataJump) takeDataJumpItems(state.dataJump);
 }
@@ -265,7 +265,7 @@ function refreshDataJump() {
 // Opens the bar in the 数据 module: everything on a card (cardKind) or in a finding of 其他发现 (kept as
 // its kind and ID column: a rebuild makes the findings again), or a problem category; at the place of index (and field) when given, else the first. False, with nothing changed, without a place.
 function openDataJump({ cardKind = null, finding = null, category = null, index = null, field } = {}) {
-  // v4.1.0 ③: the bar takes the place of an open 一起改 panel.
+  // The bar takes the place of an open 一起改 panel.
   if (state.dataBatch) {
     state.dataBatch = null;
     renderDataBatch();
@@ -312,7 +312,7 @@ function dataJumpNote(jump, item) {
 // The bar itself, in the current language; with no place left only 回到体检结果 and × stay.
 function renderDataJump() {
   const jump = state.dataJump;
-  // v4.1.0 ③: folded away (not closed) while the 一起改 panel is open.
+  // Folded away (not closed) while the 一起改 panel is open.
   const folded = Boolean(getOpenDataBatch());
   dom.dataJumpBar.classList.toggle("hidden", !jump || folded);
   const item = jump ? jump.items[jump.position] : null;
@@ -328,12 +328,12 @@ function renderDataJump() {
   dom.dataJumpKind.textContent = showName ? Lpick(findingName || cardName || DATA_JUMP_KIND_NAMES[kind]) : columnWords ? columnWords.title : "";
   dom.dataJumpCategory.classList.toggle("hidden", !item);
   [dom.dataJumpPrev, dom.dataJumpNext].forEach((element) => element.classList.toggle("hidden", !item && columnCount < 2));
-  // v4.0.0 ⑥: 去掉这一列 on the bar of 整列为空 / 整列只有一个值 while it has a column.
+  // 去掉这一列 on the bar of 整列为空 / 整列只有一个值 while it has a column.
   const offersDrop = columnCount > 0 && DATA_JUMP_DROP_KINDS.has(kind);
   dom.dataJumpDropColumn.classList.toggle("hidden", !offersDrop);
   dom.dataJumpDropColumn.textContent = offersDrop ? Lpick(DATA_COLUMN_DROP) : "";
-  // v4.1.0 ① (spec 1.3): 删除这一行 on a whole-row place (a total, a repeated row, a reading issue) not deleted;
-  // ①b: not on the row a group of repeated rows keeps.
+  // 删除这一行 on a whole-row place (a total, a repeated row, a reading issue) not deleted;
+  // not on the row a group of repeated rows keeps.
   const offersDelete = Boolean(item) && DATA_JUMP_ROW_KINDS.has(dataJumpKind(jump)) && !getCurrentTable().isDeleted(item.index) && !isDataJumpKeptRow(jump, item);
   dom.dataJumpDeleteRow.classList.toggle("hidden", !offersDelete);
   dom.dataJumpDeleteRow.textContent = offersDelete ? Lpick(DATA_JUMP_DELETE_ROW) : "";
@@ -351,7 +351,7 @@ function renderDataJump() {
   dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
   if (jump && jump.columns) dom.dataJumpPosition.textContent = columnCount > 1 ? formatDataJumpColumn(jump.position + 1, columnCount) : columnCount ? "" : Lpick(DATA_JUMP_FINDING_GONE);
   else dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
-  // ⑦: while changes wait the bar still goes through the last check's places, and says so.
+  // While changes wait the bar still goes through the last check's places, and says so.
   if (jump && state.recheckPending) dom.dataJumpPosition.textContent += Lpick(DATA_JUMP_NOT_RECHECKED);
   // Over columns the title has the column's name: what has no words takes no room in the bar either.
   [dom.dataJumpField, dom.dataJumpPosition].forEach((element) => element.classList.toggle("hidden", Boolean(jump && jump.columns) && !element.textContent));
@@ -375,7 +375,7 @@ function locateDataJump() {
   const item = jump && jump.items[jump.position];
   if (!item) return;
   openDataViewRow(item.index);
-  // v4.0.0 ③: a place in a cell is the selected cell (drawn so), so typing there changes it.
+  // A place in a cell is the selected cell (drawn so), so typing there changes it.
   if (item.field !== null) state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
   renderDataArea();
   renderDataJump();
@@ -389,7 +389,7 @@ function locateDataJump() {
   // (centring alone takes them under the top bar); the table is 70vh high, so the place stays in view.
   cell.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   dom.dataJumpBar.scrollIntoView({ block: "start", behavior: "instant" });
-  // v4.0.0 ③: the selected cell's input takes the focus (R27), not the cell.
+  // The selected cell's input takes the focus, not the cell.
   if (item.field !== null) {
     dom.dataCellInput.focus?.({ preventScroll: true });
     return;
@@ -415,7 +415,7 @@ function locateDataJumpColumn(jump) {
 
 // 上一处 / 下一处 (上一列 / 下一列): -1 or 1; no wrapping around.
 function stepDataJump(step) {
-  // v4.0.0 ③ (R31): the press already finished a change; this click takes no step, it shows the place
+  // The press already finished a change; this click takes no step, it shows the place
   // the bar is at after the change (selected, focused, said), as a step would.
   if (state.dataJumpStepTaken) {
     state.dataJumpStepTaken = false;
@@ -477,7 +477,7 @@ function setDataJumpMessage(message, tone = "") {
   writeOneOffMessage(dom.dataJumpMessage, "data-jump-message", message, tone);
 }
 
-// v4.0.0 ⑦: the strip under the bar while changes wait (正在重新体检… while they are checked).
+// The strip under the bar while changes wait (正在重新体检… while they are checked).
 function renderDataRecheck() {
   const pending = state.recheckPending;
   const running = Boolean(pending) && state.recheckRunning === pending;
@@ -497,7 +497,7 @@ function handleDataRecheckClick() {
   startRecheck(() => dom.dataTableWrap.focus({ preventScroll: true }));
 }
 
-// ---- v4.2.0 ⑤ (spec 7): the height of the table, and 怎么操作 beside it ----
+// ---- The height of the table, and 怎么操作 beside it ----
 // The head is 42 px and a row too; a line of 怎么操作 is as high as two rows. The box is 42 + 84 × k high, k as
 // many as the window has room for over the pager (a phone's: without the pager), at least 3.
 const DATA_TABLE_HEAD = 42;
@@ -581,27 +581,27 @@ function clearDataArea() {
   state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
-  // v4.2.0 ⑥: another file shows every row.
+  // Another file shows every row.
   setDataView(null);
   setDataViewMessage("");
   renderDataView();
   dom.dataTable.innerHTML = "";
-  // v4.2.0 ⑤: 怎么操作 as the window is, until the user says otherwise.
+  // 怎么操作 as the window is, until the user says otherwise.
   closeDataHowToSheet();
   state.dataHowTo = null;
   renderDataHowTo();
-  // v4.0.0 ③: the input and the editor go back to their holder, the line over the table and the
+  // The input and the editor go back to their holder, the line over the table and the
   // editor's line go (resetEditState() has cleared their states).
   paintDataCellSelection();
   renderDataEditNotice();
   setDataEditMessage("");
-  // ④: the bar gray, the changes' button and its list gone.
+  // The bar gray, the changes' button and its list gone.
   renderDataEditBar();
-  // ⑤: the row menu closed (resetEditState() has forgotten its row).
+  // The row menu closed (resetEditState() has forgotten its row).
   closeDataRowMenu({ focus: false });
-  // ⑥: and the column menu.
+  // And the column menu.
   closeDataColumnMenu({ focus: false });
-  // ⑦: no strip, no sentence of a check.
+  // No strip, no sentence of a check.
   renderDataRecheck();
   setDataRecheckMessage("");
   dom.dataPageInfo.textContent = "";

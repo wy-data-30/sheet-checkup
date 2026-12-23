@@ -576,7 +576,7 @@ test("changing another field's type keeps a manual type set before cells were cl
   assert.deepEqual(manualFieldTypes(scope.evaluate), { 金额: "numeric", 备注: "ignore" });
 });
 
-// v2.5.0 number strategies: each field reads units, 万/亿 and full-width digits
+// Number strategies: each field reads units, 万/亿 and full-width digits
 // through its own profile.numberStrategy.
 const numberProfile = (evaluate, field) => JSON.parse(evaluate(`JSON.stringify((({ typeKey, numberStrategy, numberReadings, conversionFailureCount, conversionFailureSamples }) => ({ typeKey, numberStrategy, numberReadings, conversionFailureCount, conversionFailureSamples }))(getFieldProfile(${JSON.stringify(field)})))`));
 
@@ -778,7 +778,7 @@ const conversionCheckCounts = (scope) => JSON.parse(scope.evaluate(`JSON.stringi
 
 test("guard: the shared conversion check counts every field's failures as its profile does, for both types", async () => {
   const scopes = await importEveryQualityFile();
-  // v3.3.0: 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
+  // 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
   assert.equal(scopes.length, 19);
   const orders = scopes.find(([fileName]) => fileName === "订单表.csv")[1];
   orders.evaluate("__clearCommonWritings()");
@@ -1069,8 +1069,8 @@ test("v2.8.0 totals: the check changes nothing, the rows and every count stay as
   assert.equal(store.evaluate('Object.keys(state.rows[28]).join("|")'), "门店编号|门店名称|城市|开业日期|销售额|成本|毛利率|店长");
 });
 
-// v2.9.0: date styles, constant columns and look-alike values, only hints. The guard below
-// keeps everything v2.8.1 computed; the fixture 写法不一致.csv holds what the checks look for.
+// Date styles, constant columns and look-alike values, only hints. The guard below
+// keeps everything else as it is; the fixture 写法不一致.csv holds what the checks look for.
 test("v2.9.0 fixture: 写法不一致.csv has the bytes, types and totals of known-issues.json", async () => {
   const bytes = fs.readFileSync(path.join(STAGE3_FIXTURES, "写法不一致.csv"));
   assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
@@ -1096,15 +1096,12 @@ test("v2.9.0 fixture: 写法不一致.csv has the bytes, types and totals of kno
   assert.deepEqual(idDuplicates(scope.evaluate).map((item) => [item.field, item.values.map((value) => [value.value, value.count, value.rowNumbers])]), [["商品编号", [["SKU-002", 2, [4, 5]]]]]);
 });
 
-// The state v2.8.1 computed, by file: profiles, statistics, quality figures, existing problem rows.
-// v4.2.0 ②: only the types' names in the profiles changed (数值 → 数字, 分类 → 文字, ID → 编号): the 26 states, with just
-// those replaced, are byte for byte the same.
-// v4.2.0 ③: the statistics of a column have sum instead of std: without those two the 26 states are byte for byte the same.
-// Regenerate tests/fixtures/v2.8.1-guard.json (see docs/TESTING.md) or remove this guard in the
-// version that changes these results on purpose, and say so in its PR.
+// What tests/fixtures/v2.8.1-guard.json holds, by file: profiles, statistics, quality figures, problem rows.
+// Regenerate the fixture (see docs/TESTING.md) or remove this guard in the version that changes
+// these results on purpose, and say so in its PR.
 const V281_GUARD_KINDS = ["missing", "formulaError", "conversion", "outlier", "duplicateRows", "suspectedTotal", "idDuplicate", "placeholder", "parseWarnings"];
-// v4.3.0 ⑤: a profile has no confirmedKeys and a writing no confirmed any more (always [] and false here): both are put back where
-// they stood, so the digests are the same.
+// A profile has no confirmedKeys and a writing no confirmed; the digests were taken with both ([] and false), so
+// both are put back where they stood.
 const v281GuardDigest = (scope) => crypto.createHash("sha256").update(scope.evaluate(`JSON.stringify({
   rows: state.rows, profiles: state.profiles.map((profile) => __putBack(profile, "conversionFailuresByType", "confirmedKeys", [])), numericStats: state.numericStats, qualityNumericStats: state.qualityNumericStats, categoryStats: state.categoryStats,
   duplicateRows: state.duplicateRows, totalMissing: state.totalMissing, idDuplicates: state.idDuplicates, placeholders: state.placeholders.map((entry) => __putBack(entry, "fieldIgnored", "confirmed", false)), numericLooking: state.numericLooking,
@@ -1113,7 +1110,7 @@ const v281GuardDigest = (scope) => crypto.createHash("sha256").update(scope.eval
 })`.replaceAll("__putBack", "((item, before, key, value) => Object.fromEntries(Object.entries(item).flatMap((entry) => (entry[0] === before ? [[key, value], entry] : [entry]))))"))).digest("hex").slice(0, 32);
 
 test("v2.9.0 guard: everything v2.8.1 computed stays the same on the stage3 fixtures and examples", async () => {
-  // The fixture also has each file with every common writing treated as blank, which the page no longer does.
+  // The fixture also has each file with every common writing treated as blank, which the page does not do.
   const pinned = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "v2.8.1-guard.json"), "utf8"));
   const expected = Object.fromEntries(Object.entries(pinned).filter(([name]) => !name.endsWith("（全部确认后）")));
   assert.equal(Object.keys(expected).length, Object.keys(pinned).length / 2);
@@ -1124,7 +1121,7 @@ test("v2.9.0 guard: everything v2.8.1 computed stays the same on the stage3 fixt
     actual[fileName] = v281GuardDigest(scope);
   }
   for (const fileName of EXAMPLE_CSV_FILES) {
-    // v2.11.0: the new sample is newer than the guard, like 写法不一致.csv above.
+    // The new sample is newer than the guard, like 写法不一致.csv above.
     if (["sample-orders.csv", "sample-orders-en.csv"].includes(fileName)) continue;
     const scope = await importCsvFile(readExampleCsv(fileName), fileName);
     actual[fileName] = v281GuardDigest(scope);
@@ -1197,7 +1194,7 @@ test("v2.9.0 guard: dateStyleOf() is null exactly when toDate() is null", () => 
   assert.deepEqual(result.mismatches, []);
   assert.ok(result.checked > 100000, String(result.checked));
   assert.ok(result.readable > 5000, String(result.readable));
-  // v3.3.0: the year "24" after slashes is a two-digit year now, a style of its own (R1).
+  // The year "24" after slashes is a two-digit year now, a style of its own.
   assert.deepEqual(result.styles, ["chinese", "dayMonthSame", "dmy", "english", "mdy", "twoDigitYear", "yearOnly", "ymdDash", "ymdDot", "ymdSlash"]);
 });
 
@@ -1487,7 +1484,7 @@ test("v2.9.0 look-alike values: the fixture and the sample button's file (v2.11.
   // an edge space, SKU-001 and sku-001 are a look-alike and no duplicate.
   assert.deepEqual(idDuplicates(writing.evaluate)[0].values.map((value) => value.value), ["SKU-002"]);
   assert.equal(summary[0].edgeSpaceCount, 1);
-  // v3.4.0: the main writing of each group (null when tied) is not counted, and the line marks it.
+  // The main writing of each group (null when tied) is not counted, and the line marks it.
   assert.deepEqual(JSON.parse(writing.evaluate("JSON.stringify(state.lookAlikes.map((item) => item.groups.map(lookAlikeMainText)))")), [[null], ["华东", "HD", "上海 浦东"], ["ABC公司"]]);
   assert.equal(writing.evaluate("formatLookAlikeLine(state.lookAlikes[1])"), "「区域」共 6 行：首尾空格 2 格（如「华东␣」）；3 组写法不一样：「华东」10 个（主写法） / 「华东[零宽字符]」1 个（不可见字符）；「HD」2 个（主写法） / 「\uFF28\uFF24」1 个 / 「hd」1 个（全角半角或兼容写法、大小写）；「上海 浦东」2 个（主写法） / 「上海␣␣浦东」1 个（中间空格多少）。");
   // A tied group has no main writing and no mark.
@@ -1822,7 +1819,7 @@ test("v3.3.0 totals: a group that stops adding up is flagged no more; its rows t
   assert.deepEqual(view(), { flagged: [5, 9], excluded: [], included: 11 });
   scope.evaluate('__keepTotals()');
   assert.deepEqual(view(), { flagged: [5, 9], excluded: [5, 9], included: 9 });
-  // Without Amount only row 5 adds up: one of three, so the whole group is flagged no more; the two the user kept stay kept (v4.3.0, 口径二 4).
+  // Without Amount only row 5 adds up: one of three, so the whole group is flagged no more; the two the user kept stay kept.
   scope.evaluate('changeFieldType("Amount", "category")');
   assert.deepEqual(view(), { flagged: [], excluded: [5, 9], included: 9 });
   assert.doesNotMatch(typeNotice(scope), /合计行/);
@@ -1840,7 +1837,7 @@ test("v3.3.0 totals: the task table of v3.1.0 has three label groups that mostly
   assert.equal(tasks.evaluate("getSuspectedTotalExtras()"), null);
 });
 
-// v3.3.0 ②b: in the Chinese sentence a space separates a field list that ends in an ASCII letter or
+// In the Chinese sentence a space separates a field list that ends in an ASCII letter or
 // digit from 等于; Chinese names, the "等 N 列" form and the English sentence are as before.
 test("v3.3.0 totals: the Chinese sentence puts a space between an English field name and 等于", () => {
   const match = { scope: "segment", fields: ["额"], firstLine: 2, lastLine: 5, rowCount: 4, contiguous: true };
@@ -1860,7 +1857,7 @@ test("v3.3.0 totals: the Chinese sentence puts a space between an English field 
   assert.equal(line(["Quantity", "Amount"], "en"), "Row 6 “East Total”: Quantity, Amount equal the sum of rows 2–5 (4 rows).");
 });
 
-// ---- v3.3.0 ③: None and new spellings that may mean blank ----
+// ---- None and new spellings that may mean blank ----
 test("v3.3.0 placeholders: None and Unknown are listed one by one, never with the common writings, and stay as written", async () => {
   // 金额: 16 numbers, None twice, Unknown twice (numeric); 损坏程度: an answer column with None.
   const lines = ["编号,金额,损坏程度"];
@@ -1904,7 +1901,7 @@ test("v3.3.0 placeholders: the report's one note names a writing once even when 
   assert.ok(reportOf(await importCsvInLanguage(dashOnly, "films.csv", "en")).html.includes("<p>Note: “-” may also be a real value (for example a yes/no answer); make sure that in this column it means there is no data. In accounting formats, “-” usually means 0.</p>"));
 });
 
-// ---- v3.3.0 ⑧: two-digit years ----
+// ---- Two-digit years ----
 test("v3.3.0 two-digit years: mixed with four-digit years in a column, the quality page names the two styles (R1)", async () => {
   const csv = ["编号,Hired", "E-1,3/5/2025", "E-2,3/6/2025", "E-3,3/7/2025", "E-4,3/13/25", "E-5,3/14/25"].join("\n") + "\n";
   const zh = await importCsvFile(csv, "hired.csv");
@@ -1927,7 +1924,7 @@ test("v3.3.0 two-digit years: mixed with four-digit years in a column, the quali
 const V341_IMPORT_COUNTED = ["buildColumnProfile", "collectFieldWritings", "groupIdValueIndexes", "buildExactRowKey", "placeholderKey", "lookAlikeKey", "dateStyleOf", "estimateProfileWithBlanks"];
 
 test("v3.4.1 import: the import calls every check as often as v3.4.0", async () => {
-  // v3.4.0 (16f39a3) counts; placeholderKey may only go down; an
+  // How often each is called in an import; placeholderKey may only go down; an
   // import works out no field with its writings as blanks.
   const V340 = {
     "examples/sample-orders.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 991, lookAlikeKey: 70, dateStyleOf: 41, estimateProfileWithBlanks: 0 },
@@ -1950,20 +1947,20 @@ test("v3.4.1 import: the import calls every check as often as v3.4.0", async () 
 // Every element of the fake DOM (innerHTML, textContent, value, classes, hidden; ids sorted) and both
 // HTML reports with the times fixed, as sha256 (S\scripts\no-exclusion-dom2.cjs as a test). skip:
 // ids left out of the hash (and returned on their own).
-// v4.1.0 ①: adjust(id, value), when given, gives the value an element has in the page hash (skipped
+// adjust(id, value), when given, gives the value an element has in the page hash (skipped
 // elements keep theirs).
 function v341PageHashes(scope, skip = [], adjust = null) {
   const elements = {};
   const skipped = {};
   [...scope.elements.keys()].sort().forEach((id) => {
     const el = scope.elements.get(id);
-    // Commit 3: the fake classList has no values() (every element's classes read as "" before), so
+    // The fake classList has no values(), so
     // the class hidden is read with contains().
     const value = [el.innerHTML, el.textContent, el.value, el.classList?.contains?.("hidden") ? "hidden" : "", el.hidden].map((v) => (v === undefined ? null : String(v)));
     if (skip.includes(id)) skipped[id] = value;
     else elements[id] = adjust ? adjust(id, value) : value;
   });
-  // The report hashes below were pinned on v3.4.0 (16f39a3), so the reports are built with that
+  // The report hashes below were pinned on 3.4.0, so the reports are built with that
   // version; the version itself is the version test's ("public current version markers agree…").
   const reports = JSON.parse(scope.evaluate(`(() => {
     const shown = currentLanguage; const out = [];
@@ -1974,14 +1971,14 @@ function v341PageHashes(scope, skip = [], adjust = null) {
   return { page: sha(elements), reports: reports.map(sha), skipped };
 }
 
-// v4.1.0 ①: the card's left button says 逐个改 (or 逐个看, 去改这一格, 去看这一行) with its own label; its words
+// The card's left button says 逐个改 (or 逐个看, 去改这一格, 去看这一行) with its own label; its words
 // and label are blanked, on both sides of a comparison (the foot's button as 查看, so withoutCardEntries()
 // takes it out as before).
 const withoutV410CardLabels = (html) => html
   .replace(/(<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="[A-Za-z]+") aria-label="[^"<>]+">[^<]*<\/button>/g, '$1 aria-label="‹L›">查看</button>')
   .replace(/(<button class="checkup-action" type="button" data-checkup-action="view" data-checkup-kind="[A-Za-z]+") aria-label="[^"<>]+">[^<]*<\/button>/g, '$1 aria-label="‹L›">‹L›</button>');
 
-// v4.1.0 ①: the quality page's 在哪些行 (a column of the blanks and the high or low values tables, the
+// The quality page's 在哪些行 (a column of the blanks and the high or low values tables, the
 // rows after a date or writing line) and the other findings' 去处理 / 去核对, taken out.
 const V410_ROW_IDS = ["qualityTable", "outlierTable", "dateStyleDetails", "lookAlikeDetails", "checkupOthersList"];
 const withoutV410Rows = (html) => html
@@ -1990,11 +1987,8 @@ const withoutV410Rows = (html) => html
   .replace(/<span class="problem-lines">[\s\S]*?<\/span> /g, "")
   .replace(/<span class="checkup-finding-go">[^<]*<\/span>/g, "");
 
-// v4.1.0 ③: the right button of the placeholder, conversion and formula error cards. Before ③ the placeholder
-// card had 按空值处理（N 处） there and the other two a 逐个改 as their only button; now all three have 逐个改
-// on the left and 一起改… on the right. Each is one token with the left button's words, on both sides.
-// v4.1.0 ④: the same for the date and writing cards (before, 导出写法统一的表 there, or a writing card's 逐个改 alone).
-// v4.1.0 ⑤: the same for the duplicate and total cards (before, 不计入分析 there).
+// The buttons of the cards: 逐个改 on the left and 一起改… (or 删掉…) on the right are one token
+// with the left button's words, on both sides of a comparison.
 const withoutV410BatchButtons = (html) => html
   .replace(/<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="(placeholder|conversion|formulaError|dateStyle|lookAlike|duplicateRows|suspectedTotal)" aria-label="[^"<>]+">([^<]*)<\/button><button class="checkup-action" type="button" data-checkup-action="(?:batch|treat|standardize|exclude)" data-checkup-kind="\1"[^>]*>[^<]*<\/button><\/div>/g, "‹A:$1:$2›")
   .replace(/<button class="checkup-action" type="button" data-checkup-action="view" data-checkup-kind="(conversion|formulaError|lookAlike)" aria-label="[^"<>]+">([^<]*)<\/button>/g, "‹A:$1:$2›");
@@ -2003,8 +1997,8 @@ const withoutCardEntries = (html) => html
   .replace(/<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="[A-Za-z]+" data-checkup-sample="\d" aria-label="(?:在数据表里看第 ([\d,]+) 行|Show row ([\d,]+) in the table)">([\d,]+)<\/button>/g, (all, zh, en, line) => ((zh || en) === line ? `<span class="checkup-sample-line">${line}</span>` : all))
   .replace(/<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="([A-Za-z]+)" aria-label="[^"<>]+">(?:查看|View)<\/button>(<button class="checkup-action" type="button" data-checkup-action="(?:exclude|treat|standardize)" data-checkup-kind="\1">[^<]*<\/button>)<\/div>/g, "$2");
 
-// v4.3.0 ②: the last button of every card, 不用改, taken out, and the foot around 读取时有疑问's one button; the English
-// words of the left button are shorter since (three buttons in a row), put back here.
+// The last button of every card, 不用改, taken out, and the foot around 读取时有疑问's one button; the English
+// words of the left button are the short ones (three buttons in a row), written long here.
 const LONGER_CARD_WORDS = { "Fix each": "Fix one by one", "Fix cell": "Fix this cell", "View row": "View this row", "View rows": "View one by one" };
 const withoutKeepButtons = (html) => html
   .replace(/(data-checkup-action="(?:open|view)" data-checkup-kind="[A-Za-z]+" aria-label=")(Fix each|Fix cell|View rows?)(: [^"<>]+">)\2</g, (all, before, words, name) => `${before}${LONGER_CARD_WORDS[words]}${name}${LONGER_CARD_WORDS[words]}<`)
@@ -2017,84 +2011,55 @@ const V341_STEPS = [
 ];
 
 test("v3.4.1 layer: nothing left out keeps every element and both reports byte for byte", async () => {
-  // Pinned on v3.4.0 (16f39a3, again in commit 3 once the class hidden was read, see v341PageHashes()):
-  // with nothing left out, every element and both reports, after the
-  // import and after one type change, in Chinese and
-  // English. Two parts are not v3.4.0's on purpose:
-  // - #checkupCards (last column) is pinned on commit 0b (746747f): 0b changed the suspected-total
-  //   card's action from 查看这一行 to 这一行不计入分析, and nothing else in it (checked against
-  //   16f39a3 on 69 tables × 3 steps: 125 states differ, all in that button);
-  // - commit 3's two asides of the quality heading: the first shown, the second hidden.
-  // v4.1.0 ①: the cards' hash (the last value) blanks the left button's words and label
-  // (withoutV410CardLabels()); the values are 9f9ddeb's, computed the same way.
-  // v4.1.0 ③: and the right button of the placeholder, conversion and formula error cards is one token
-  // (withoutV410BatchButtons()); the two import values are 5f7d972's computed the same way, and the new
-  // code gives the same six values (the other four did not change: no such card after treating or retyping).
-  // v4.1.0 ④: the date and writing cards' right button too: all six last values are 2fb8912's computed the same
-  // way, and the new code gives the same.
-  // v4.1.0 ⑤: the duplicate and total cards' right button too: the six values are ④'s computed the same way, and
-  // the new code gives the same.
-  // v4.1.0 ⑥: the page hashes leave out the eleven elements of 写法统一的表 taken off the export page; they are
-  // bc42d49's without those eleven, and the new code gives the same without its tools (TOOL_IDS).
-  // v4.1.1 ①: the twelve report hashes are 001af5d's texts with only the product's name in the title, the
-  // heading and the footer's link replaced, compared byte for byte; then the Chinese ones with one
-  // space more, 由 Unmess in the footer (a Latin name after a Chinese character).
-  // v4.2.0 ①: the six page hashes are without the 55 elements of the two pages taken out, every other element byte for byte
-  // as before; the twelve report hashes as GUARD_REPORT_SHA256's.
-  // v4.2.0 ②: without the twelve elements of the column settings page and the drafts; of the others only the squares in the
-  // sidebar (buttons now) and the types' names changed, byte for byte with those put back; TYPE_IDS are new.
-  // v4.2.0 ③: without the 21 elements of the charts and the two tables of the statistics; of the others only the column names
-  // of the sidebar (buttons now) and the strip over the statistics changed, byte for byte with those put back; STATISTICS_IDS are new.
-  // v4.3.0 ①: the state with every common writing treated as blank went, so the type changes on the table as imported; without
-  // #sidebarPlaceholderRow, #sidebarPlaceholderValue and #placeholderMessage. All eight reports and pages are 13ae1f4's with only
-  // the sentences and buttons of 按空值处理 taken out or replaced, byte for byte (15 files × 5 states × 2 languages).
-  // v4.3.0 ②: the pages are ①'s without the elements of 不计入分析, its button beside each suspected total and its words in the import
-  // message, byte for byte (15 files × 3 states × 2 languages); the reports and the cards (without 不用改) did not change.
+  // Pinned: with nothing left out, every element of the page and both reports, after the import and after one type
+  // change, in Chinese and English. The cards' hash (the last value) blanks the left button's words and label
+  // (withoutV410CardLabels()) and takes the right button as one token (withoutV410BatchButtons()); the elements
+  // listed in the …_IDS above are left out of the page's. A value may change only with a change of the page or the
+  // report made on purpose: put that change back in the text and prove the rest is byte for byte the same first.
   const STATISTICS_IDS = ["statisticsScope", "statisticsTypeNotice", "statisticsTypes", "statisticsCards", "statisticsMore", "sidebarSearch", "sidebarSearchEmpty"];
   const TYPE_IDS = ["sidebarTypeNotice", "sidebarTypesRow", "sidebarTypesValue", "sidebarTypesRestore", "dataColumnMenuType", "dataColumnMenuTypeLine", "fieldTypeBackdrop", "fieldTypeMenu", "fieldTypeTitle", "fieldTypeClose", "fieldTypeItems"];
-  // v4.3.0 ②: the toast's second line and two buttons and the note of the kept totals, empty here (nothing kept).
+  // The toast's second line and two buttons and the note of the kept totals, empty here (nothing kept).
   const KEPT_IDS = ["checkupToastNote", "checkupToastRead", "checkupToastRemind", "suspectedTotalKeptNote"];
   const ASIDE_IDS = ["qualityAside", "qualityAsideKept"];
-  // v3.5.0: the data module took the place of the preview. The page hashes are 93dfc2a's with the seven
-  // preview elements left out (the same six states, every other element byte for byte the same).
+  // The data module: the bar over the table, the pager and the jump bar.
   const DATA_IDS = ["dataSection", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage",
     "dataGoToBefore", "dataGoToRow", "dataGoToAfter", "dataGoToButton", "dataGoToMessage",
     "dataJumpBar", "dataJumpDot", "dataJumpKind", "dataJumpCategory", "dataJumpField", "dataJumpPosition", "dataJumpNote", "dataJumpPrev", "dataJumpNext", "dataJumpBack", "dataJumpClose",
     "dataJumpMessage", "dataJumpLive"];
-  // v4.2.0 ⑤: the how-to panel (open or closed by the screen's width, its lines from listDataHowTo()) and the table's own box.
+  // The how-to panel (open or closed by the screen's width, its lines from listDataHowTo()) and the table's own box.
   const HOW_TO_IDS = ["dataBars", "dataTableArea", "dataPager", "dataHowTo", "dataHowToOpen", "dataHowToClose", "dataHowToTitle", "dataHowToItems", "dataHowToBackdrop"];
-  // v4.2.0 ⑥: 只看有问题的行, off, with the number of 体检结果; its line and its sentence empty.
+  // 只看有问题的行, off, with the number of 体检结果; its line and its sentence empty.
   const VIEW_IDS = ["dataOnlyProblems", "dataOnlyProblemsCount", "dataViewLegend", "dataViewKinds", "dataViewFixed", "dataViewCollapse", "dataViewMessage"];
-  // v4.0.0 ③: the five elements of editing a cell, all empty here (the notice hidden); every other element as pinned.
+  // The five elements of editing a cell, all empty here (the notice hidden); every other element as pinned.
   const EDIT_IDS = ["dataEditNotice", "dataEditMessage", "dataCellHolder", "dataCellInput", "dataCellEditor"];
-  // v4.0.0 ④: the bar and the list of the changes; no change here, so the changes' button and the list
+  // The bar and the list of the changes; no change here, so the changes' button and the list
   // are hidden and empty, undo and redo gray.
-  // v4.3.0 ③: the jump bar's 不用改 and the line under it, hidden and empty without a bar.
+  // The jump bar's 不用改 and the line under it, hidden and empty without a bar.
   const KEEP_BAR_IDS = ["dataJumpKeep", "dataJumpKept", "dataJumpKeptText", "dataJumpRemind"];
   const BAR_IDS = ["dataUndo", "dataRedo", "dataChanges", "dataChangeList", "dataChangeItems"];
-  // v4.0.0 ⑤: a row's menu, closed (hidden) and empty here.
-  // v4.1.0 ⑤: and its 恢复这 N 行, empty and never shown here (hidden in index.html, the ⑤ menu test).
+  // A row's menu, closed (hidden) and empty here.
+  // And its 恢复这 N 行, empty and never shown here (hidden in index.html).
   const ROW_MENU_IDS = ["dataRowMenu", "dataRowMenuAction", "dataRowMenuNote", "dataRowMenuRestore"];
-  // v4.0.0 ⑥: a column's menu, closed (hidden) and empty here; the bar's 去掉这一列, hidden and empty.
+  // A column's menu, closed (hidden) and empty here; the bar's 去掉这一列, hidden and empty.
   const COLUMN_MENU_IDS = ["dataColumnMenu", "dataColumnMenuAction", "dataColumnMenuNote", "dataJumpDropColumn"];
-  // v4.0.0 ⑦: the strip of the changes waiting (hidden: nothing waits here) and the sentence after a check (empty).
+  // The strip of the changes waiting (hidden: nothing waits here) and the sentence after a check (empty).
   const RECHECK_IDS = ["dataRecheck", "dataRecheckText", "dataRecheckButton", "dataRecheckMessage"];
-  // v4.0.0 ⑧: the list's 导出改动清单. v4.2.0 ④: the export panel, closed, with what each file holds, its name and an
+  // The list's 导出改动清单. The export panel, closed, with what each file holds, its name and an
   // empty line for what becomes of it.
   const CLEANED_IDS = ["dataChangeExport", "cleanedExportCount", "exportFormatCsv", "exportFormatXlsx", "cleanedExportFile", "exportCleaned", "cleanedExportStatus", "changesExportCount", "changesExportNote", "changesExportFile",
     "exportEditChanges", "changesExportStatus", "reportExportFile", "exportHtmlReport", "reportExportStatus", "exportOpen", "exportBackdrop", "exportPanel", "exportPanelClose"];
-  // v4.2.0, review R1 and R4: the export panel's line about an Excel file, empty here (v4.3.0 took out the other one).
-  // v4.3.0 ④: and the one about the cells a CSV puts a ' in front of, empty in a closed panel.
+  // The export panel's line about an Excel file, empty here.
+  // And the one about the cells a CSV puts a ' in front of, empty in a closed panel.
   const PANEL_LINE_IDS = ["cleanedExportDataOnly", "cleanedExportQuotes"];
-  // v4.0.0 ⑨: the sidebar's 改动 row, hidden and empty (no change here).
+  // The sidebar's 改动 row, hidden and empty (no change here).
   const CHANGES_IDS = ["sidebarChangesRow", "sidebarChangesValue"];
-  // v4.0.0 ⑩: the dialog before another file, closed and empty (nothing here changes the table).
+  // The dialog before another file, closed and empty (nothing here changes the table).
   const LEAVE_IDS = ["leaveDialog", "leaveDialogText", "leaveDialogMessage", "leaveDialogExport", "leaveDialogContinue", "leaveDialogCancel"];
-  // v4.1.0 ①: the quality page's two asides for a changed table and the bar's 删除这一行, hidden and empty here.
+  // The quality page's two asides for a changed table and the bar's 删除这一行, hidden and empty here.
   const V410_IDS = ["qualityAsideEdited", "qualityAsideEditedKept", "dataJumpDeleteRow"];
-  // v4.1.0 ③: the 一起改 panel's ten elements, closed (hidden once a table is in, ⑥) and empty here.
+  // The 一起改 panel's ten elements, closed (hidden once a table is in) and empty here.
   const BATCH_IDS = ["dataBatch", "dataBatchTitle", "dataBatchNotes", "dataBatchTable", "dataBatchMore", "dataBatchSummary", "dataBatchApply", "dataBatchCancel", "dataBatchAskConfirm", "dataBatchAskCancel"];
-  // v4.1.0 ⑥: the tools' button, boxes, samples and menu items, empty here (a new table closes and empties the panel).
+  // The tools' button, boxes, samples and menu items, empty here (a new table closes and empties the panel).
   const TOOL_IDS = ["dataStandardize", "dataReplace", "dataReplaceFind", "dataReplaceWith", "dataReplaceScope", "dataReplaceWhole", "dataReplaceCase", "dataBatchSamples", "dataColumnMenuReplace", "dataColumnMenuStandardize", "dataColumnMenuFill", "dataColumnMenuLine"];
   const cleanedWords = (language) => (language === "zh"
     ? [" 行 × ", " 列", "还没有改动", "整理好的表", "改动清单", "体检报告"]
@@ -2112,7 +2077,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      // v4.1.0 ①: the five elements with 在哪些行 or 去处理 count without them (each has some after the import),
+      // The five elements with 在哪些行 or 去处理 count without them (each has some after the import),
       // its two asides for a changed table and the bar's 删除这一行 are left out (hidden and empty here).
       const stripped = [];
       const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...ASIDE_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
@@ -2124,7 +2089,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
         });
       if (name === "import") assert.deepEqual(stripped, ["checkupOthersList", "dateStyleDetails", "lookAlikeDetails", "outlierTable", "qualityTable"], `${file} ${name}`);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
-      // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
+      // Without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
       const cards = [...hashes.skipped.checkupCards];
       cards[0] = withoutCardEntries(withoutV410CardLabels(withoutV410BatchButtons(withoutKeepButtons(cards[0]))));

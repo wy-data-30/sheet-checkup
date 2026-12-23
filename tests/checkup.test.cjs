@@ -10,7 +10,7 @@ const {
 } = require("./helpers.cjs");
 
 
-// ---- v3.4.0 commit 7: the sidebar's dots (H) ----
+// ---- The sidebar's dots (H) ----
 const sidebarDots = (scope) => Object.fromEntries(sidebarItems(scope).filter((row) => row[5].length).map((row) => [row[1], row[5]]));
 
 test("v3.4.0 sidebar dots: one per kind in its fields, in the cards' order; duplicate rows on the first field only; labels in both languages", async () => {
@@ -55,7 +55,7 @@ test("v3.4.0 sidebar dots: one per kind in its fields, in the cards' order; dupl
   assert.match(cssRule(css, ".sidebar-dots"), /flex: none;[\s\S]*margin-left: auto;/);
 });
 
-// v3.0.0 commit 7a: module structure (section 二·6, 二·7, 二·9).
+// Module structure (section 二·6, 二·7, 二·9).
 
 test("v3.0.0 overview: no data preview on the first screen; the table sits in the data module (v3.5.0)", () => {
   const html = indexHtmlSource();
@@ -192,7 +192,7 @@ test("v3.4.0 checkup: card order and K, and every row is a row the quality page 
   for (const [name, scope] of scopes) {
     const kinds = checkupCounts(scope).map(([kind]) => kind);
     assert.deepEqual(kinds, CHECKUP_KIND_ORDER.filter((kind) => kinds.includes(kind)), name);
-    // The same rows, made the slow way from the problem rows (contract 19) with the checkup's rules.
+    // The same rows, made the slow way from the problem rows with the checkup's rules.
     const expected = JSON.parse(scope.evaluate(`(() => {
       const pending = new Map();
       state.placeholders.forEach((entry) => {
@@ -226,8 +226,8 @@ test("v3.4.0 checkup: card order and K, and every row is a row the quality page 
   assert.deepEqual(checkupOf(issues).kinds, [["lookAlike", 3, 0, [4, 7, 10]], ["parseWarnings", 2, 0, [13, 16]]]);
 });
 
-// v3.4.0: the checkup reads what the import and the rebuilds keep; it builds no row key, classifies
-// no date style and reads no total label. The guards basic:5523 and basic:8899 (v3.1.0) still hold.
+// The checkup reads what the import and the rebuilds keep; it builds no row key, classifies
+// no date style and reads no total label. The guards basic:5523 and basic:8899 still hold.
 test("v3.4.0 checkup reads caches only", async () => {
   const scopes = [
     ["sample-orders.csv", await clickSampleButton(sampleOrdersFetchedText())],
@@ -371,7 +371,7 @@ test("v3.4.0 first screen: the number of rows that need attention, the bar and i
   assert.deepEqual(checkupLegend(messyEn), ["Need attention 75 rows", "■ Several kinds of problems 7 rows", "No problems found 223 rows"]);
   const messy = await importCheckupFixture("messy.csv");
   assert.deepEqual(checkupLegend(messy), ["需要处理 73 行", "■ 其中同时有几类问题 7 行", "没有发现问题 225 行"]);
-  // Nothing to fix (v3.4.0 commit 4, board orig-04): a check and its line, no number, bar or legend.
+  // Nothing to fix (board orig-04): a check and its line, no number, bar or legend.
   const clean = await importCsvFile("城市,数量\r\n北京,1\r\n上海,2\r\n广州,3\r\n", "clean.csv");
   assert.equal(checkupHtml(clean, "checkupTotal"), '<span class="checkup-clean-icon" aria-hidden="true"></span><span class="checkup-clean"><span class="checkup-total-label">没有发现需要处理的问题</span><span class="checkup-clean-note">3 行都检查过</span></span>');
   assert.equal(clean.elements.get("checkupBar").classList.contains("hidden"), true);
@@ -394,7 +394,7 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   assert.match(css, /\n\.visually-hidden,\r?\n#overviewSectionTitle \{\r?\n  position: absolute;/);
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   assert.doesNotMatch(html, /overviewCards|metric-grid/);
-  // v3.5.0: no preview here; the data module after it has the table, with every row and column.
+  // No preview here; the data module after it has the table, with every row and column.
   const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="qualitySection"'));
   assert.doesNotMatch(overview, /preview|数据预览|<details|<table/);
   assert.match(html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"')), /<table id="dataTable" class="data-table" aria-label="数据表，按 Esc 再按 Tab 离开表格"><\/table>/);
@@ -413,7 +413,7 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   const en = await sampleOrdersEn();
   assert.deepEqual(tableSize(en), [42, 9]);
   // Folded, the note is the boards' grey line with an (i) icon and a regular 看说明. Opened, the note
-  // keeps the v3.0.0 rules.
+  // keeps its own rules.
   const folded = css.slice(css.indexOf("/* v3.4.0: folded (as every import message starts)"));
   assert.match(folded, /\.status-note\.can-collapse\.is-collapsed \.status-note-bar \{[^}]*margin: -8px 0 -4px;[^}]*background: rgba\(28, 28, 30, 0\.045\);/);
   assert.match(folded, /\.status-note\.can-collapse\.is-collapsed \.status-note-bar::before \{[^}]*\n  mask: url\("data:image\/svg\+xml,[^"]*circle[^"]*"\)/);
@@ -426,7 +426,7 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   assert.match(print, /\.checkup-segment \{\s*-webkit-print-color-adjust: exact;\s*print-color-adjust: exact;\s*\}/);
 });
 
-// ---- v3.4.0 commit 4: the cards ----
+// ---- The cards ----
 const checkupCards = (scope) => JSON.parse(scope.evaluate(`JSON.stringify(buildCheckupCards().map((card) => [card.kind, card.rows, card.others,
   card.samples.map((sample) => (sample.line === null ? "" : sample.line + " ") + sample.text).join(" | "), card.detail, card.action.type, card.action.label]))`));
 const cardTitles = (scope) => [...checkupHtml(scope, "checkupCards").matchAll(/<article id="checkupCard-([^"]+)" class="checkup-card" data-kind="\1">[\s\S]*?<h4 class="checkup-card-title">([^<]*)<\/h4><p class="checkup-card-count"><b>([^<]*)<\/b><small>([^<]*)<\/small><\/p>/g)]
@@ -515,14 +515,14 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
 
 test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12 labels); the other actions call what the page calls", async () => {
   const messy = await importCheckupFixture("messy.csv");
-  // The view buttons carry the viewer's own aria-label. (v4.1.0 ①: the card's own words and kind.)
-  // v4.1.0 ③: the conversion card's 逐个改 is the left button, 一起改… the right one.
+  // The view buttons carry the viewer's own aria-label. (the card's own words and kind.)
+  // The conversion card's 逐个改 is the left button, 一起改… the right one.
   assert.match(checkupHtml(messy, "checkupCards"), /<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="conversion" aria-label="逐个改：认不出的数字或日期">逐个改<\/button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="conversion" aria-label="一起改：认不出的数字或日期">一起改…<\/button><button class="checkup-open-data checkup-keep" type="button" data-checkup-action="keep" data-checkup-kind="conversion" aria-label="不用改：认不出的数字或日期">不用改<\/button><\/div>/);
   assert.match(checkupHtml(messy, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="duplicateRows" aria-label="一起改：整行重复">一起改…<\/button>/);
   checkupClick(messy, { checkupAction: "open", checkupKind: "conversion" });
   assert.equal(messy.context.document.body.dataset.module, "dataSection");
-  // v3.5.0: everything on the card, 22 cells (14 of 金额); the quality page's viewer is not opened. It would
-  // list 23 values of 金额 (the 9 pending N/A too), so the button names no number (R12); over two columns
+  // Everything on the card, 22 cells (14 of 金额); the quality page's viewer is not opened. It would
+  // list 23 values of 金额 (the 9 pending N/A too), so the button names no number; over two columns
   // it says so.
   assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length, state.problemView])")), ["conversion", null, 22, null]);
   messy.evaluate('openProblemView({ kind: "conversion", field: "金额" })');
@@ -545,7 +545,7 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   orders.evaluate('__deleteRepeats()');
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify([...getAppliedDeletedRows()].map((index) => getSourceRowNumber(state.rows[index])))")), [21]);
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 10);
-  // v4.1.0 ④: the dates' 一起改… opens its panel in the 数据 module.
+  // The dates' 一起改… opens its panel in the 数据 module.
   checkupClick(orders, { checkupAction: "batch", checkupKind: "dateStyle" });
   assert.equal(orders.context.document.body.dataset.module, "dataSection");
   assert.equal(orders.evaluate("state.dataBatch.kind"), "dateStyle");
@@ -570,7 +570,7 @@ test("v3.4.0 bar: a coloured segment scrolls to its card, the dark one to the fi
   })`);
   checkupClick(writing, { kind: "multi" }, true);
   assert.deepEqual(JSON.parse(writing.evaluate("JSON.stringify(__scrolled)")), ["placeholder"]);
-  // Only the coloured and dark segments look clickable; none is a tab stop (R14).
+  // Only the coloured and dark segments look clickable; none is a tab stop.
   const css = repoFile("style.css");
   assert.match(cssRule(css, '.checkup-segment:not([data-kind="clean"])'), /cursor: pointer;/);
   assert.doesNotMatch(checkupHtml(messy, "checkupBar"), /tabindex|<a |<button/);
@@ -684,11 +684,11 @@ test("v3.4.0 also noticed: labelled rows that do not add up (R7), and the qualit
   const messy = await importCheckupFixture("messy.csv");
   assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify(state.suspectedTotalLabelIndexes.map((index) => getSourceRowNumber(state.rows[index])))")), [100, 105, 109, 268, 298]);
   assert.equal(messy.evaluate("state.suspectedTotals.length"), 0);
-  // R7.3: the section shows with the existing sentence alone, no 查看 and no 不计入分析.
+  // The section shows with the existing sentence alone, no 查看.
   assert.equal(isHidden(messy, "suspectedTotalSection"), false);
   assert.equal(htmlText(messy, "suspectedTotalDetails"), "另有 5 行也带这类字样，但数字对不上，没有列出。");
   assert.equal(messy.elements.get("suspectedTotalDetails").innerHTML, '<p class="row-note-footer">另有 5 行也带这类字样，但数字对不上，没有列出。</p>');
-  // The seven v3.3.0 tables whose labels are values: no labelled row is left, so nothing is said.
+  // The seven tables whose labels are values: no labelled row is left, so nothing is said.
   for (const [name, make] of Object.entries(NORMAL_TOTAL_TABLES)) {
     const scope = await importCsvFile(make(), `${name}.csv`);
     assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotalLabelIndexes)")), [], name);
@@ -699,19 +699,19 @@ test("v3.4.0 also noticed: labelled rows that do not add up (R7), and the qualit
   const rows = [["甲", 10], ["乙", 20], ["合计", 30], ["A小计", 999], ["B小计", 998], ["C小计", 997], ["D小计", 996], ["E小计", 995], ["F小计", 994], ["丙", 5], ["丁", 6], ["戊", 7]];
   const six = await importCsvFile(csvOfRows(["名称", "金额"], rows), "six.csv");
   assert.deepEqual(findingsOf(six).filter((line) => line.startsWith("labelMismatch")), ["labelMismatch: 第 5、6、7、8、9 行等写着合计或小计 · 数字和上面的行对不上，按普通数据算"]);
-  // checkSuspectedTotals() names them: the one key it adds (R7).
+  // checkSuspectedTotals() names them: the one key it adds.
   assert.deepEqual(JSON.parse(six.evaluate("JSON.stringify(Object.keys(checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows)))")), ["totals", "labelRowCount", "labelIndexes"]);
   six.evaluate("resetAnalysisState()");
   assert.deepEqual(JSON.parse(six.evaluate("JSON.stringify(state.suspectedTotalLabelIndexes)")), []);
 });
 
-// v3.4.1 commit 5: the findings count the rows in analysis, so the rows left out are in none of them
-// and no half sentence says they are left out (v3.4.0 added one, C3).
+// The findings count the rows in analysis, so the rows left out are in none of them
+// and no half sentence says they are left out.
 test("v3.4.0 also noticed: rows left out of the analysis are in no finding", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const before = findingsOf(orders);
   orders.evaluate('__keepTotals()');
-  // The blanks and the high value were all on row 44 (v3.4.1 commit 3 took the outliers out already).
+  // The blanks and the high value were all on row 44.
   assert.deepEqual(findingsOf(orders), ["idDuplicate: 「订单编号」有 1 个值重复出现 · 就是整行重复的第 20、21 行"]);
   assert.equal(textOf(orders, "checkupOthersNote"), "不计入上面的 11 行");
   orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
@@ -742,7 +742,7 @@ test("v3.4.0 also noticed: each finding goes to the data module (v3.5.1)", async
   assert.equal(messy.context.document.body.dataset.module, "dataSection");
   assert.equal(jumpBar(messy).kind, "「备注」整列为空");
   assert.match(repoFile("script.js"), /dom\.checkupOthersList\.addEventListener\("click", handleCheckupFindingClick\);/);
-  // Phones: two lines each, the tag left out (F7).
+  // Phones: two lines each, the tag left out.
   assert.match(repoFile("style.css"), /@media \(max-width: 640px\) \{[\s\S]*?\.checkup-findings-list \.checkup-finding \{\s*flex-direction: column;/);
 });
 
@@ -766,7 +766,7 @@ test("v3.4.0 checked (R21): nothing to fix shows what was checked and a way to t
   assert.equal(clean.elements.get("checkupChecked").classList.contains("hidden"), false);
   assert.equal(clean.elements.get("checkupOpenStats").classList.contains("hidden"), false);
   assert.match(checkupHtml(clean, "checkupCheckedList"), /^<li class="checkup-checked-item"><span class="checkup-check" aria-hidden="true"><\/span><b>没有疑似合计行和整行重复，也没有公式错误<\/b><span class="checkup-checked-note">每一行都和其他行比较过<\/span><\/li>/);
-  // No 不计入上面的 0 行 (D6) when other findings show: a blank cell is one, and nothing needs attention.
+  // No 不计入上面的 0 行 when other findings show: a blank cell is one, and nothing needs attention.
   const blank = await importCsvFile(CLEAN_TABLE_CSV.replace("张三,2023-05-20,8200", "张三,2023-05-20,"), "blank.csv");
   assert.equal(blank.evaluate("state.checkupSummary.rowCount"), 0);
   assert.deepEqual(findingsOf(blank), ["blanks: 空值 1 个 · 都在「月薪」里"]);
@@ -778,7 +778,7 @@ test("v3.4.0 checked (R21): nothing to fix shows what was checked and a way to t
     "Numbers and dates all read, one date format per column · “入职日期” is always like 2023-03-13",
     "No values that may mean blank to confirm, and no values written differently · including extra spaces, upper and lower case, and full-width forms"
   ]);
-  // The buttons: 查看统计 (primary) (v4.2.0 ④: 导出体检报告 is in the export panel).
+  // The buttons: 查看统计 (primary) (导出体检报告 is in the export panel).
   const html = indexHtmlSource();
   assert.match(html, /<div class="checkup-actions">\s*<button id="checkupOpenStats" class="checkup-open hidden" type="button">查看统计<\/button>\s*<\/div>/);
   const english = JSON.parse(en.evaluate("JSON.stringify(I18N_EN)"));
@@ -806,7 +806,7 @@ test("v3.4.0 checked (R21): the second item by the columns there are, and the fi
   // Neither: three items become two (the third is now second).
   const text = await importCsvFile("姓名,部门\r\n张一,甲\r\n张二,乙\r\n张三,甲\r\n张四,乙\r\n张五,甲\r\n", "t.csv");
   assert.deepEqual(checkedOf(text).map((line) => line.split(" · ")[0]), ["没有疑似合计行和整行重复，也没有公式错误", "没有要确认的像是空值的写法，也没有写法不一样的值"]);
-  // A total row kept: nothing left to handle, and the first item, which would say there is none, is left out (v4.3.0).
+  // A total row kept: nothing left to handle, and the first item, which would say there is none, is left out.
   const total = await importCsvFile("姓名,月薪\r\n张一,8000\r\n张二,8100\r\n张三,8200\r\n张四,8300\r\n张五,8400\r\n合计,41000\r\n", "total.csv");
   assert.equal(total.evaluate("state.checkupSummary.rowCount"), 1);
   total.evaluate('__keepTotals()');
@@ -843,9 +843,9 @@ test("v3.4.0 also noticed: leaving rows out or back in scans no column, and the 
   countCheckupScans(messy);
   messy.evaluate('__leaveOut(listRepeatedRowIndexes())');
   const out = JSON.parse(messy.evaluate("JSON.stringify(state.checkupOthers)"));
-  // v3.4.1 commit 5: no half sentence (the findings count the rows in analysis; the field is gone).
+  // No half sentence (the findings count the rows in analysis; the field is gone).
   assert.ok(!out.some((finding) => "excluded" in finding), "no half sentence");
-  // v3.4.1 commit 5: the findings before, on the 286 rows in analysis: 订单号's 12 repeated values were
+  // The findings before, on the 286 rows in analysis: 订单号's 12 repeated values were
   // all the duplicate rows (none repeats now) and 整列为空 counts 286 rows; the rest is the same.
   const expected = JSON.parse(before).filter((finding) => finding.kind !== "idDuplicate").map((finding) => (finding.kind === "emptyColumns" ? { ...finding, rows: 286 } : finding));
   assert.equal(JSON.parse(before).find((finding) => finding.kind === "idDuplicate").duplicateRows, true);
@@ -853,7 +853,7 @@ test("v3.4.0 also noticed: leaving rows out or back in scans no column, and the 
   assert.equal(messy.evaluate("JSON.stringify(state.checkupOthers)"), freshFindings(messy));
   messy.evaluate('__leaveOut([])');
   assert.equal(messy.evaluate("JSON.stringify(state.checkupOthers)"), before);
-  // v3.4.1 commit 3: the bounds of the rows in analysis are new once, so 金额 is read once; both
+  // The bounds of the rows in analysis are new once, so 金额 is read once; both
   // bounds are then kept (checkupOutlierRows()'s two entries) and bringing the rows back reads nothing.
   assert.deepEqual(checkupScans(messy), { outlier: ["金额"], id: 0 });
   // The sample's total row too, and a direct call.
@@ -890,9 +890,9 @@ test("v3.4.0 also noticed: a field type change scans only that column, and the k
   assert.equal(scope.evaluate("state.idDuplicateRowIndexes.size"), 0);
 });
 
-// ---- v3.4.0 perf: the cards' data from the checkup's own cells ----
+// ---- The cards' data from the checkup's own cells ----
 // What the cards' data must equal, made the direct way: the 查看 count from listProblemRows() and the
-// placeholder and conversion samples and details by reading and sorting every cell (as before).
+// placeholder and conversion samples and details by reading and sorting every cell.
 const CARD_REFERENCE = `(() => {
   const s = state.checkupSummary;
   if (!s) return "[]";
@@ -985,7 +985,7 @@ test("v3.4.0 perf: on every fixture and example, before and after rows are left 
   assert.ok(checked > 40, `checked ${checked}`);
 });
 
-// ---- v3.4.0 commit 6: card actions, the toast and 已处理 (G) ----
+// ---- Card actions, the toast and 已处理 (G) ----
 // The toast: its sentence, its second line, its tone, whether 重新提醒 shows, and the words of the button that reads a column another way.
 const toastOf = (scope) => [textOf(scope, "checkupToastText"), textOf(scope, "checkupToastNote"), scope.elements.get("checkupToast").dataset.tone, !isHidden(scope, "checkupToastRemind"), isHidden(scope, "checkupToastRead") ? "" : textOf(scope, "checkupToastRead")];
 const NO_TOAST = ["", "", "", false, ""];
@@ -1035,7 +1035,7 @@ test("v3.4.0 handled (v4.3.0 口径三 2 和 3): 不用改 on the cards, N 12 �
   }
   assert.deepEqual(said, ["整行重复 24 行不再提醒，表里还是原样", "认不出的数字或日期 22 处不再提醒，表里还是原样", "“N/A”9 处不再提醒，表里还是原样",
     "日期写法混用 9 处不再提醒，表里还是原样", "同一个值，写法不一样 15 处不再提醒，表里还是原样", "读取时有疑问 1 处不再提醒，表里还是原样"]);
-  // Everything handled, some of it kept: the title says so (口径三 3).
+  // Everything handled, some of it kept: the title says so.
   assert.equal(rowCountOf(messy), 0);
   assert.match(htmlText(messy, "checkupTotal"), /^没有要处理的了 有 80 处你说过不用改$/);
   switchLanguage(messy, "en");
@@ -1079,7 +1079,7 @@ test("v3.4.0 toast: role=status, the focus goes from the card that is gone to it
   assert.equal(orders.evaluate("state.checkupToast"), null);
 });
 
-// ---- v3.4.0 commit 8: phone and English details ----
+// ---- Phone and English details ----
 // The sentences of the checkup as shown: every part of the first screen that the checkup writes, with
 // the cards' sample chips taken out (they are the user's cells), and the labels of the bar and the dots.
 const CHECKUP_SENTENCE_IDS = ["checkupTotal", "checkupLegend", "checkupOverlap", "checkupCards", "checkupHandled", "checkupCheckedList", "checkupOthersNote", "checkupOthersList", "checkupToastText"];
@@ -1153,7 +1153,7 @@ test("v3.4.0 phone: the number and its words on one line, 导出体检报告 acr
   assert.match(cssRule(css, ".checkup-finding-tag"), /flex: none;[\s\S]*white-space: nowrap;/);
 });
 
-// ---- v3.4.1 commit 0: the bar and the card arrow answer the mouse (H, boards orig-01…new-05) ----
+// ---- The bar and the card arrow answer the mouse (H, boards orig-01…new-05) ----
 
 test("v3.4.1 bar: coloured segments darken and grow under the mouse, the grey one does not; the card's buttons have no arrow (v4.3.0); reduced motion keeps only the colour", () => {
   // LF on every checkout (a Windows working tree is CRLF), so the slices below find their ends.
@@ -1163,9 +1163,9 @@ test("v3.4.1 bar: coloured segments darken and grow under the mouse, the grey on
   // The rule that applies: coloured and dark segments only, more specific than the colour rules.
   assert.match(cssRule(css, '.checkup-segment:not([data-kind="clean"]):hover'), /^\s*filter: brightness\(0\.9\);\s*transform: scaleY\(1\.5\);\s*$/);
   assert.doesNotMatch(css, /\.checkup-segment(?:\[data-kind="clean"\])?:hover\s*\{/);
-  // v4.3.0 (口径三 1): the action has no arrow any more.
+  // The action has no arrow.
   assert.doesNotMatch(css, /\.checkup-action(?::hover)?::after/);
-  // The flash is an outline, never a shadow (cards have no shadow, v3.0.0 look).
+  // The flash is an outline, never a shadow (cards have no shadow).
   assert.match(cssRule(css, ".checkup-card.is-flash"), /^\s*animation: checkup-card-flash 1s ease-out;\s*$/);
   const frames = css.slice(css.indexOf("@keyframes checkup-card-flash {"), css.indexOf("}\n}", css.indexOf("@keyframes checkup-card-flash {")) + 3);
   assert.match(frames, /0%, 35% \{ border-color: var\(--primary\); outline: 3px solid rgba\(0, 104, 224, 0\.28\); \}/);
@@ -1210,7 +1210,7 @@ test("v3.4.1 bar: the card a segment leads to flashes for a second, the focus st
   assert.equal(messy.evaluate("__focused"), 0);
 });
 
-// ---- v3.4.1 commit 0b: exclude a total from its card and from the row viewer (I) ----
+// ---- Exclude a total from its card and from the row viewer (I) ----
 
 const cardAction = (scope, kind) => JSON.parse(scope.evaluate(`JSON.stringify(buildCheckupCards().filter((card) => card.kind === ${JSON.stringify(kind)}).map((card) => [card.action.type, card.action.label]))`))[0];
 
@@ -1234,7 +1234,7 @@ test("v3.4.1 total card (v4.1.0 ⑤: its action is 一起改…, as the duplicat
   handledClick(orders, "suspectedTotal");
   assert.deepEqual(keptOf(), [[], []]);
   assert.equal(orders.evaluate("getIncludedRows().length"), 42);
-  // v4.1.0 ③ (V3): the card has no 按空值处理 any more; an old "treat" does nothing.
+  // The card has no 按空值处理; a "treat" does nothing.
   const treat = await clickSampleButton(sampleOrdersFetchedText());
   treat.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: false, dataset: { checkupAction: "treat", checkupKind: "placeholder" } }) } })`);
   assert.deepEqual([toastOf(treat), treat.evaluate("state.editSteps.length")], [NO_TOAST, 0]);
@@ -1247,7 +1247,7 @@ test("v3.4.1 total card (v4.1.0 ⑤: its action is 一起改…, as the duplicat
   assert.deepEqual(cardAction(english, "suspectedTotal"), ["batch", "Fix all…"]);
 });
 
-// ---- v4.1.0 ①: words and small fixes (spec 1.1, 1.2, 1.3, 1.5, 5, 9.2) ----
+// ---- Words and small fixes ----
 const v411CardButtons = (scope, kind) => [...cardHtml(scope, kind).matchAll(/<button class="(checkup-open-data(?: checkup-keep)?|checkup-action)" type="button" data-checkup-action="([^"]+)" data-checkup-kind="([^"]+)"(?: aria-label="([^"]*)")?>([^<]*)<\/button>/g)].map((match) => match.slice(1, 6));
 
 test("v4.1.0 ①: a card's left button is 逐个改 (去改这一格 / 去看这一行 for one place), 读取有疑问 says 去看这一行 / 去看; then the card's action, then 不用改 (v4.3.0)", async () => {
@@ -1266,14 +1266,14 @@ test("v4.1.0 ①: a card's left button is 逐个改 (去改这一格 / 去看这
         const name = scope.evaluate(`Lpick(CHECKUP_KIND_NAMES.${kind})`);
         const aria = language === "zh" ? `${left}：${name}` : `${left}: ${name}`;
         const buttons = v411CardButtons(scope, kind);
-        // v4.3.0: the last button is 不用改, on every card.
+        // The last button is 不用改, on every card.
         assert.deepEqual(buttons.pop(), ["checkup-open-data checkup-keep", "keep", kind, language === "zh" ? `不用改：${name}` : `Keep as is: ${name}`, language === "zh" ? "不用改" : "Keep as is"], `${file} ${language} ${kind}`);
         if (type === "view") {
           // The card's own action was 查看: it is the left button now, the only one.
           assert.deepEqual(buttons, [["checkup-action", "view", kind, aria, left]], `${file} ${language} ${kind}`);
         } else {
           assert.deepEqual(buttons[0], ["checkup-open-data", "open", kind, aria, left], `${file} ${language} ${kind}`);
-          // The right button: its words of v4.0.0 (this commit does not change it).
+          // The right button's words.
           assert.deepEqual(buttons[1].slice(0, 3).concat(buttons[1][4]), ["checkup-action", type, kind, label], `${file} ${language} ${kind}`);
           assert.ok(!["逐个改", "Fix each"].includes(label));
         }

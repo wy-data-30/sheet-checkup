@@ -26,7 +26,7 @@ test("reports carry unconvertible counts and escaped samples", () => {
   put(scope.context, "__report", report);
   const html = scope.evaluate("buildHtmlReport(__report)");
   assert.match(html.split("数字列统计")[1], /<th>有效数量<\/th><th>认不出<\/th>/);
-  // The whole header row, in order (the Markdown report pinned it until v3.2.0).
+  // The whole header row, in order.
   assert.match(html.split("数字列统计")[1], /<th>字段<\/th><th>有效数量<\/th><th>认不出<\/th><th>合计<\/th><th>平均值<\/th><th>中位数<\/th><th>最小值<\/th><th>最大值<\/th><\/tr>/);
   assert.match(html.split("数字列统计")[1], /<td>金额<\/td><td>12<\/td><td>3<\/td>/);
   assert.match(html, /<td>3（&lt;b&gt;x&lt;\/b&gt;\|y、待定、约500）<\/td>/);
@@ -41,7 +41,7 @@ test("reports carry unconvertible counts and escaped samples", () => {
   put(scope.context, "__legacy", legacy);
   const normalized = JSON.parse(scope.evaluate("JSON.stringify(normalizeReportSnapshot(__legacy))"));
   assert.equal(normalized.numericStats[0].invalidCount, 0);
-  // A snapshot of before v4.2.0 has no sum.
+  // An older snapshot has no sum.
   assert.equal(normalized.numericStats[0].sum, "—");
   assert.deepEqual(normalized.fieldTypes[0].conversionFailureSamples, []);
   assert.doesNotThrow(() => scope.evaluate("buildHtmlReport(__legacy)"));
@@ -414,7 +414,7 @@ test("guard: the shared CSV builder writes exactly what Papa.unparse writes", as
   const expected = (scope, rows) => scope.evaluate(`window.Papa.unparse({ fields: state.fields.map(sanitizeCsvExportValue), data: ${rows}.map((row) => state.fields.map((field) => (Object.prototype.hasOwnProperty.call(row, field) && row[field] !== null && row[field] !== undefined ? sanitizeCsvExportValue(row[field]) : ""))) }, { header: true, newline: "\\r\\n", skipEmptyLines: false })`);
   const written = (scope, rows) => scope.evaluate(`buildCsvTableContent(state.fields, ${rows}.map((row) => state.fields.map((field) => row[field])))`);
   assert.equal(written(orders, "state.rows"), expected(orders, "state.rows"));
-  // v3.1.0: with rows left out, the 40 counted rows, still byte for byte the old way.
+  // With rows left out, the 40 counted rows, still byte for byte the old way.
   const sample = await sampleWithRowsOut();
   assert.equal(sample.evaluate("getIncludedRows().length"), 40);
   assert.equal(written(sample, "getIncludedRows()"), expected(sample, "getIncludedRows()"));
@@ -629,11 +629,9 @@ test("v3.1.0 export: the page never says 去重后 or 导出筛选后 CSV again"
   }
 });
 
-// v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
-// whole, so a long original name cut off the labels: the standardized table and the change list
-// got the same name, _前N条 went missing, and problem-row files of different categories or columns
-// got the same name. Now the original name (and the user's column and writing) is cut, the labels
-// never; a name that fitted in 80 is byte for byte the same as before.
+// Long original names. The original name (and the user's column and writing) is cut, the labels never:
+// cut at 80 characters as a whole, two files would get the same name and _前N条 would go missing.
+// A name that fits in 80 is what one sanitize over the whole gives.
 const LONG_NAME_EN71 = "Quarterly Regional Sales Orders Export for the North America Team v2 Q3";
 const LONG_NAME_ZH = (count) => "华东区上半年销售订单明细表".repeat(8).slice(0, count);
 const FILE_NAME_DATE = new Date(2026, 10, 21);
@@ -698,7 +696,7 @@ test("v3.2.0 long file names: the labels stay, so no two exports of one file get
   assert.equal(labeled([{ text: "S".repeat(10), cut: true }, { text: "L".repeat(90), cut: false }]), `S_${"L".repeat(90)}`);
   assert.equal(labeled([{ text: `${"a".repeat(74)} b`, cut: true }, { text: "写法统一", cut: false }]), `${"a".repeat(74)}_写法统一`);
   assert.equal(labeled([{ text: "表".repeat(81), cut: true }]), "表".repeat(80));
-  // One character over: before, the column lost its last character; now the original name does.
+  // One character over: the original name loses its last character, the column none.
   const over = await longNameExports("B".repeat(69));
   const missing = over.problemRows.find((item) => item.category.kind === "missing" && item.category.field === "下单日期");
   assert.equal(missing.joined.length, 81);
@@ -715,7 +713,7 @@ test("v3.2.0 long file names: every name that fitted in 80 characters is byte fo
       assert.equal(name, `${oldCutFileName(joined)}_20261121.csv`, joined);
       same += 1;
     }
-    // v4.1.0 ⑧: the report's name keeps its label by the rule above (体检报告 is as long as 写法统一).
+    // The report's name keeps its label by the rule above (体检报告 is as long as 写法统一).
     assert.equal(files.report, files.data.name.replace("_写法统一_20261121.csv", "_体检报告_20261121.html"));
   }
   // The boundary: 68 + "_问题行_空值_下单日期" is exactly 80 and stays as it was.
@@ -760,12 +758,12 @@ test("v3.2.0 long file names: 80 and 79 characters with a space before a label a
   assert.equal(checked, 12);
 });
 
-// ---- v3.2.1 commit 7: export names carry the worksheet (R2, R2b) ----
+// ---- Export names carry the worksheet (R2b) ----
 
 const V321_NAME_TIME = "new Date(2026, 10, 23, 14, 30, 5)";
 // The five exports (the changes list also with its first-N cut, the problem rows with and without
 // a column and a writing): [report, cleaned table, standardized, changes, changes cut, problem rows, duplicate rows].
-// v4.1.0 ⑥: the three standardized names are made by the one naming rule here (OLD_STANDARDIZED_NAME).
+// The three standardized names are made by the one naming rule here (OLD_STANDARDIZED_NAME).
 const V321_EXPORT_NAMES = `[
   buildReportFileName("html", ${V321_NAME_TIME}),
   buildCleanedFileName("csv", ${V321_NAME_TIME}),
@@ -833,7 +831,7 @@ test("v3.2.1 commit 7 (T8): a 70-character file name and a 30-character workshee
   const sheet = "表".repeat(30);
   const zh = v321ExportNames(scope, file, sheet, [sheet, "另一张"], "zh");
   const en = v321ExportNames(scope, file, sheet, [sheet, "另一张"], "en");
-  // The file name makes room for the worksheet and the label (v4.1.0 ⑧: the report has one too).
+  // The file name makes room for the worksheet and the label (the report has one too).
   assert.equal(zh[0], `${"名".repeat(44)}_${sheet}_体检报告_20261123.html`);
   assert.equal(en[0], `${"名".repeat(34)}_${sheet}_checkup-report_20261123.html`);
   assert.equal(zh[1], `${"名".repeat(43)}_${sheet}_整理好的表_20261123.csv`);
@@ -861,7 +859,7 @@ test("v3.2.1 commit 7 (R2b): the worksheet part is trimmed; a worksheet of space
   }
 });
 
-// R2: a CSV and a single-sheet Excel file keep 7b6e091's names byte for byte, over awkward names:
+// A CSV and a single-sheet Excel file keep 7b6e091's names byte for byte, over awkward names:
 // spaces around, a name of spaces, unsafe characters, 70–90 characters (the report and the data
 // export cut at 80, the others shorten the name), a space or an emoji at the 80th place, emoji,
 // combining marks, a bidi control, a tab. (Built from code points: no invisible character here.)
@@ -872,7 +870,7 @@ const V321_AWKWARD_STEMS = [
   String.fromCodePoint(0xE9).repeat(50), `${String.fromCodePoint(0x202E)}rtl`, `tab${String.fromCharCode(9)}here`
 ];
 // JSON.stringify([[file, language, the seven names], …]) over the 21 names × .csv/.xlsx/.xls × zh/en,
-// computed by running these same calls on `git archive 7b6e091` (v3.2.0).
+// computed by running these same calls on `git archive 7b6e091`.
 const V321_7B6E091_NAMES_SHA256 = "8fbe080ede4364964e6afcc56d3045c2debdb9df16aae4076b0b97b0c1c4671a";
 
 test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export names byte for byte, over 21 awkward names", () => {
@@ -884,7 +882,7 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
         const names = v321ExportNames(scope, stem + ext, ext === ".csv" ? "" : "表一", null, language);
         // The report and the data export: 7b6e091's one sanitize-and-cut of the original name.
         const base = (stem + ext).split(/[\\/]/).pop().replace(/\.(?:csv|xlsx|xls)$/i, "");
-        // v4.1.0 ⑧: the report is named as the others (_体检报告 / _checkup-report). Its name is checked against the
+        // The report is named as the others (_体检报告 / _checkup-report). Its name is checked against the
         // one of the cut rule with a label as long (zh) or by the rule itself (en); the hash below keeps
         // 7b6e091's report name in its place, so the six others stay pinned byte for byte.
         all.push([stem + ext, language, [`${oldCutFileName(base || "data-report")}-20261123-143005.html`, `${oldCutFileName(base || "data")}_${language === "zh" ? "当前分析" : "in-analysis"}_20261123.csv`, ...names.slice(2)]]);
@@ -895,7 +893,7 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
           if (whole.length <= 80) assert.equal(names[0], `${whole}_20261123.html`, JSON.stringify(stem + ext));
           else assert.ok(cut.length <= 80 && cut.length >= 78 && cut.endsWith("_checkup-report") && whole.startsWith(cut.slice(0, -"_checkup-report".length)), names[0]);
         }
-        // v4.2.0: the export of the rows in analysis is gone; its old name keeps its place in the hash the same way.
+        // The export of the rows in analysis is gone; its old name keeps its place in the hash the same way.
       }
     }
   }
@@ -904,8 +902,8 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
   assert.equal(crypto.createHash("sha256").update(JSON.stringify(all)).digest("hex"), V321_7B6E091_NAMES_SHA256);
 });
 
-// v3.2.2: the repository is called sheet-checkup, and v4.1.1, which renamed the product to Unmess, kept
-// that: the address is in links already sent out. The page, both reports and package.json point to it
+// The repository is called sheet-checkup, though the product is Unmess, and keeps
+// that name: the address is in links already sent out. The page, both reports and package.json point to it
 // only; the old repository name is joined from parts so that this file is not a hit when the repository
 // is searched for it, and the name without a repository (404) must not come back.
 test("v4.1.1 repository: the page and both reports link to sheet-checkup only", async () => {
@@ -922,7 +920,7 @@ test("v4.1.1 repository: the page and both reports link to sheet-checkup only", 
   assert.equal(JSON.parse(repoFile("package.json")).name, "sheet-checkup");
 });
 
-// v4.1.1 ②: the tab's icon and the phone's home screen icon. Before, the page had none and the browser asked
+// The tab's icon and the phone's home screen icon. Before, the page had none and the browser asked
 // for /favicon.ico (404). Relative addresses without ?v=, so a release stays the same number of places.
 test("v4.1.1 icons: the three <link>s point to files in assets/icons of the stated kind and size", () => {
   const html = indexHtmlSource();
@@ -1039,7 +1037,7 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
   assert.deepEqual(at(1), [["B", "s", "金额", null], ["C", "s", "重量", null], ["D", "s", "日期", null], ["E", "s", "说明", null]]);
   assert.deepEqual(at(2), [["B", "n", 300, null], ["C", "n", 10, '0"kg"'], ["D", "n", 45839, "yyyy-mm-dd"], ["E", "s", "2025-07-01", null]]);
   assert.deepEqual(at(3), [["B", "n", 1234.5, "#,##0.00"], ["C", "n", 2.5, '0.0"kg"'], ["D", "n", 61, "yyyy-mm-dd"], ["E", "s", "x", null]]);
-  // 1900-02-28 is before 1900-03-01: text (R8); a blank cell is not written.
+  // 1900-02-28 is before 1900-03-01: text; a blank cell is not written.
   assert.deepEqual(at(4), [["B", "n", 0.15, "0%"], ["C", "n", 1, '0"kg"'], ["D", "s", "1900-02-28", null]]);
   assert.deepEqual(at(5), [["B", "n", 0.1, "0.00"], ["C", "n", 3, '0"kg"'], ["D", "s", "2025/7/1", null], ["E", "s", "y", null]]);
   assert.deepEqual(at(6), [["B", "n", 1200, '"$"#,##0'], ["C", "n", 4, '0"kg"'], ["D", "n", 45840, "yyyy-mm-dd"], ["E", "s", "z", null]]);
@@ -1135,7 +1133,7 @@ test("v4.0.0 ⑧ (R29): from 2,000,000 cells or about 20 MB the large table is s
   switchLanguage(scope, "zh");
   await v408Frame();
   assert.deepEqual([(await downloads()).length, ...v408Status(scope)], [1, "已开始下载", "inline-status success"]);
-  // A change between 正在生成… and the frame: nothing is written, and the line says so (v4.2.0, review R6; it was cleared).
+  // A change between 正在生成… and the frame: nothing is written, and the line says so (it was cleared).
   scope.evaluate('exportCleanedTable("xlsx")');
   scope.evaluate(v404Change([{ index: 0, field: "备注", value: "r" }]));
   await v408Frame();
@@ -1244,7 +1242,7 @@ test("v4.0.0 ⑧: 导出改动清单 under the list exports it; with changes wai
   }
 });
 
-// The round trip (spec 9.5): every fixture and example table's cleaned table written and read again.
+// The round trip: every fixture and example table's cleaned table written and read again.
 // CSV: every cell the same but for the ' in front of a formula-like text (a formula error's text is
 // text there, so its column may read as text). xlsx: a number cell reads as the same number, every other
 // cell the same text (line breaks \n), an error cell the same error; each column keeps its type.
@@ -1298,9 +1296,9 @@ test("v4.0.0 ⑧ (spec 9.5): every fixture and example table, as imported and af
   assert.deepEqual(failures, []);
 });
 
-// ⑧ with ⑦: while changes wait, the export page shows the table of the last check (R33 ①: the checks
+// While changes wait, the export page shows the table of the last check (the checks
 // read the deleted rows and removed columns of the last check), the language round included; the check
-// brings in the changes. (Found by the fuzz in BATCH mode.)
+// brings in the changes.
 test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export panel counts the cleaned table of the last check; after the check, the changes", async () => {
   const scope = await importCsvFile(V408_TABLE, "订单.csv");
   scope.evaluate("shouldBatchEdits = () => true");
@@ -1315,7 +1313,7 @@ test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export panel c
   assert.deepEqual(page(), ["5 行 × 4 列，删掉了 1 行", ["编号", "金额", "日期", "城市"]]);
 });
 
-// ---- v4.0.0 ⑧b: what the user saw in Excel and the answers to ⑧'s questions ----
+// ---- The look of an xlsx: column widths, numbers, percents ----
 
 // The widths of an xlsx's first sheet, in characters (!cols wch), by column.
 const v408bWidths = (bytes) => {
@@ -1532,7 +1530,7 @@ test("v4.1.0 ⑧ (spec 1.4): 先导出整理好的表 before another file and �
   assert.deepEqual([page.downloads.splice(0), page.evaluate("state.exportPanel")], [[`订单_整理好的表_${day}.csv`], null]);
 });
 
-// ---- v4.2.0 ④: the export panel under 导出 in the top bar ----
+// ---- The export panel under 导出 in the top bar ----
 
 const V424_GONE_IDS = ["exportSection", "exportSectionTitle", "checkupExportReport", "dataExportCleaned", "cleanedExportAfter", "cleanedExportNote", "cleanedExportFormatNote", "changesExportAfter",
   "exportFiles", "exportConfirm", "exportConfirmTitle", "exportConfirmFile", "exportConfirmNote", "exportConfirmWarning", "exportConfirmCancel", "exportConfirmDownload", "dataExportStatus"];
@@ -1823,7 +1821,7 @@ test("v4.2.0 review R7: the second click of a double click downloads nothing mor
   }
 });
 
-// ---- v4.3.0 ④ (口径四): what a CSV puts in front of some cells ----
+// ---- What a CSV puts in front of some cells ----
 const quotesOf = (scope) => textOf(scope, "cleanedExportQuotes");
 // The cells of the cleaned CSV that differ from the table's by a ' in front, read back from the file's text.
 const writtenQuotes = (scope) => {

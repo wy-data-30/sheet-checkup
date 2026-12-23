@@ -77,7 +77,7 @@ test("the data area heading, pager and its buttons are static in index.html and 
     assert.ok(script.includes(`dom.${id}.addEventListener("click", () => goToDataPage("${action}"));`), id);
   }
 });
-// ---- v3.5.0 commit 1: the 数据 module (口径 A, B1–B5) ----
+// ---- The 数据 module ----
 // [file row, first value, its tag or "", row index] of each row on the data area's page, and its pager.
 const dataAreaState = (scope) => ({
   rows: [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr( class="is-deleted")?><td class="data-line">([^<]*)(?:<span class="data-row-tag">([^<]*)<\/span>)?<\/td><td data-row="(\d+)" data-col="0">([^<]*)<\/td>/g)]
@@ -93,7 +93,7 @@ test("v3.5.0 data area: a 数据表 module in the navigation (v4.2.0: after 数�
   assert.match(html, /<a href="#dataSection">数据表<\/a>/);
   const script = repoFile("script.js");
   assert.ok(script.includes('const MODULE_IDS = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];'));
-  // The module sits between the quality page and the statistics (v4.2.0 ⑤), as the navigation.
+  // The module sits between the quality page and the statistics, as the navigation.
   const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"'));
   assert.ok(html.indexOf('<section id="qualitySection"') < html.indexOf('<section id="dataSection"'));
   assertInOrder(data, [
@@ -104,7 +104,7 @@ test("v3.5.0 data area: a 数据表 module in the navigation (v4.2.0: after 数�
     '<p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>',
     '<button id="dataFirstPage"', '<button id="dataPrevPage"', '<button id="dataNextPage"', '<button id="dataLastPage"'
   ]);
-  // The first screen has no preview any more (口径 A2), and nothing of it is left on the page.
+  // The first screen has no preview any more, and nothing of it is left on the page.
   const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="qualitySection"'));
   assert.doesNotMatch(overview, /<table|<details|数据预览/);
   assert.doesNotMatch(html, /previewTable|previewSize|previewPageInfo|preview-details|"preview\./);
@@ -208,11 +208,11 @@ test("v3.5.0 data area: one function writes a cell with data-row and data-col; t
 test("v3.5.0 data area: the header row and the row column stay put in a table that scrolls both ways; no gray rows (v4.3.0)", () => {
   const css = repoFile("style.css");
   assert.match(cssRule(css, ".data-table-wrap"), /min-width: 0;\s*overflow: auto;/);
-  // The header row: every th of a table is sticky at the top with its own colour (v3.0.0); the row
+  // The header row: every th of a table is sticky at the top with its own colour; the row
   // column: the first cell of every row in a .table-wrap is sticky at the left.
   assert.match(css, /\nth \{\r?\n  position: sticky;\r?\n  top: 0;\r?\n  z-index: 2;\r?\n  background: #fafafb;/);
   assert.match(css, /\n\.table-wrap :is\(td, th\):first-child \{\r?\n  position: sticky;\r?\n  left: 0;/);
-  // v4.3.0 (口径三 4): the kept totals are not gray any more.
+  // The kept totals are not gray.
   assert.doesNotMatch(css, /is-excluded/);
   assert.match(cssRule(css, ".data-table .data-row-tag"), /font-size: 12px;/);
   assert.match(cssRule(css, ".data-table td"), /max-width: 30em;[\s\S]*white-space: nowrap;/);
@@ -440,8 +440,7 @@ test("v3.5.0 jump: previous and next stop at the ends, open the place's page, ma
     assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.disabled], [false, "同一个值，写法不一样", `「${field}」`, `第 ${at + 1} / 11 处（10 行）`, [at === 0, at === 10]]);
     assert.deepEqual(markedCells(scope).current, [place]);
     assert.deepEqual(markedCells(scope).all, items.map((item) => `${item.index}:${fields.indexOf(item.field)}`));
-    // v4.0.0 ③: the place is the selected cell, and the focus is on the selected cell's input, put in that very cell
-    // (before, the cell itself took the focus).
+    // The place is the selected cell, and the focus is on the selected cell's input, put in that very cell.
     const [line, value] = JSON.parse(scope.evaluate(`JSON.stringify([getSourceRowNumber(state.rows[${index}]), displayValue(state.rows[${index}][${JSON.stringify(field)}])])`));
     assert.deepEqual(log(), [`${place} +is-selected`, `${place} scroll {"block":"center","inline":"center","behavior":"instant"}`, 'bar scroll {"block":"start","behavior":"instant"}']);
     assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(state.dataCell)")), scope.context.__cells.focused, scope.evaluate("__cells.parent.get(dom.dataCellInput)"), scope.context.__cells.label],
@@ -590,7 +589,7 @@ test("v3.5.0 jump: a rebuild takes the places again and stays at the place it wa
   scope.evaluate('setInterfaceLanguage("zh")');
   assert.equal(JSON.stringify([jumpState(scope), jumpBar(scope), scope.evaluate("state.dataPage"), scope.elements.get("dataTable").innerHTML]), before);
   assert.equal(scope.calls().buildDataJumpItems, 0);
-  // A type change that leaves 8 of the 22 (the 日期 ones): the same place, row 263 日期, now 7th of 8 (v4.0.0, R31; before, the 8th by the ordinal); the page as it was, the 金额 cells unmarked.
+  // A type change that leaves 8 of the 22 (the 日期 ones): the same place, row 263 日期, now 7th of 8 (by the ordinal it would be the 8th); the page as it was, the 金额 cells unmarked.
   const page = scope.evaluate("state.dataPage");
   scope.evaluate('changeFieldType("金额", "category")');
   assert.equal(scope.calls().buildDataJumpItems, 1);
@@ -646,7 +645,7 @@ test("v3.5.0 jump: the bar is static, bound and in both languages; its words use
   assert.match(cssRule(css, ".data-table td.is-current"), /box-shadow: inset 0 0 0 2px var\(--primary\);/);
   assert.match(cssRule(css, ".data-table tr.is-current-row td"), /box-shadow: inset 0 2px 0 var\(--primary\), inset 0 -2px 0 var\(--primary\);/);
 });
-// ---- v3.5.0 commit 4: the ways into the data area (口径 D) ----
+// ---- The ways into the data area ----
 const cardEntry = (scope, dataset) => scope.evaluate(`handleCheckupClick({ target: { closest: (selector) => selector === "button[data-checkup-action]" ? { dataset: ${JSON.stringify(dataset)}, isConnected: true } : null } })`);
 
 test("v3.5.0 entries: every card opens the data area with its own places: 查看 is the main button, or a second one to its left", async () => {
@@ -659,7 +658,7 @@ test("v3.5.0 entries: every card opens the data area with its own places: 查看
       const html = cardHtml(scope, kind);
       const buttons = [...html.matchAll(/<button class="(checkup-open-data(?: checkup-keep)?|checkup-action)" type="button" data-checkup-action="([^"]+)" data-checkup-kind="([^"]+)"[^>]*>([^<]*)<\/button>/g)].map((match) => match.slice(1, 5));
       const main = ["checkup-action", type, kind, label];
-      // v4.1.0 ①: the left button says 逐个改 (去看 for 读取有疑问), or 去看这一行 / 去改这一格 for one place.
+      // The left button says 逐个改 (去看 for 读取有疑问), or 去看这一行 / 去改这一格 for one place.
       const places = scope.evaluate(`state.checkupSummary.kinds.find((item) => item.kind === "${kind}").cells.length`);
       const words = places === 1 ? (["suspectedTotal", "duplicateRows", "parseWarnings"].includes(kind) ? "去看这一行" : "去改这一格") : (kind === "parseWarnings" ? "去看" : "逐个改");
       assert.deepEqual(buttons, [...(type === "view" ? [main] : [["checkup-open-data", "open", kind, words], main]), ["checkup-open-data checkup-keep", "keep", kind, "不用改"]], `${file} ${kind}`);
@@ -783,7 +782,7 @@ test("v3.5.0 entries: above 640 px the bar has no room it does not need, so it i
   assert.match(cssRule(css, ".data-jump-buttons"), /margin-left: auto;/);
 });
 const jumpOptions = (scope) => [...scope.elements.get("dataJumpCategory").innerHTML.matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map(([, value, selected, text]) => [value, Boolean(selected), text]);
-// What a finding says it has, and its places worked out from the quality lists (口径 B1), nothing of the bar's code.
+// What a finding says it has, and its places worked out from the quality lists, nothing of the bar's code.
 const findingPlaces = (scope, position) => {
   const finding = JSON.parse(scope.evaluate(`JSON.stringify(state.checkupOthers[${position}])`));
   const list = (category) => JSON.parse(scope.evaluate(`JSON.stringify(listProblemRows(${JSON.stringify(category)}).items.map((item) => item.index))`)).map((index) => [index, category.field]);
@@ -963,7 +962,7 @@ test("v3.5.1 findings: a rebuild and rows left out take the places again at the 
   scope.evaluate('setInterfaceLanguage("en"); setInterfaceLanguage("zh")');
   assert.equal(scope.calls().buildDataJumpItems, 0);
   assert.deepEqual(jumpState(scope), original);
-  // The common writings cleared: 9 more blanks, all before row 297, so the same place is now the 30th (v4.0.0, R31; before, the 21st by the ordinal, row 266 订单号); undone: as before.
+  // The common writings cleared: 9 more blanks, all before row 297, so the same place is now the 30th (by the ordinal the 21st, row 266 订单号); undone: as before.
   scope.evaluate("__clearCommonWritings()");
   assert.equal(scope.calls().buildDataJumpItems, 1);
   const finding = () => JSON.parse(scope.evaluate('JSON.stringify(state.checkupOthers.find((item) => item.kind === "blanks"))'));
@@ -1210,7 +1209,7 @@ test("v4.1.0 ①: the bar on a whole-row place offers 删除这一行, one step 
   assert.match(indexHtmlSource(), /<button id="dataJumpDeleteRow" class="secondary-button hidden" type="button"><\/button>/);
   cardEntry(orders, { checkupAction: "open", checkupKind: "duplicateRows" });
   const button = orders.elements.get("dataJumpDeleteRow");
-  // ①b: the first place is the row its group keeps; the next is the row more than it.
+  // The first place is the row its group keeps; the next is the row more than it.
   assert.equal(button.classList.contains("hidden"), true);
   orders.evaluate("stepDataJump(1)");
   assert.equal(button.classList.contains("hidden"), false);
@@ -1306,7 +1305,7 @@ test("v4.1.0 ①b: the bar offers 删除这一行 on the rows more than a group 
   }
 });
 
-// ---- v4.1.0 ⑪: the row menu beside its row cell ----
+// ---- The row menu beside its row cell ----
 // Places the open row menu with made-up rectangles (viewport px): the row cell, the menu's parent.
 const v41kPlace = (scope, cell, parent) => {
   put(scope.context, "__cell", cell);
@@ -1337,7 +1336,7 @@ test("v4.1.0 ⑪: the row menu stands to the right of its row cell, its top at t
   }
 });
 
-// ---- v4.2.0 ⑤: the table as wide as the window, 怎么操作 beside it, Tab stays in the table ----
+// ---- The table as wide as the window, 怎么操作 beside it, Tab stays in the table ----
 
 const v425Keys = (scope) => { put(scope.context, "__key", v403Key); return (key, more = {}) => scope.evaluate(`handleDataCellInputKeydown(__key(${JSON.stringify(key)}, ${JSON.stringify(more)}))`); };
 const v425Cell = (scope) => { const at = v403(scope, "state.dataCell"); return at && [at.row, at.col]; };
@@ -1669,7 +1668,7 @@ test("v4.2.0 ⑥ (spec 8.3): rows only come in: a repaired row stays with 已改
   assert.deepEqual([v426On(scope), v426Rows(scope).length, textOf(scope, "dataViewMessage"), scope.evaluate("dom.dataOnlyProblems.disabled")], [false, 30, "有问题的行都改好了，已显示整份表。", true]);
   scope.evaluate('setInterfaceLanguage("en")');
   assert.equal(textOf(scope, "dataViewMessage"), "All the problem rows are fixed. The whole table is shown.");
-  // v4.3.0: kept rows are handled, not repaired: their own marks, and 收起处理过的 takes them away with the repaired.
+  // Kept rows are handled, not repaired: their own marks, and 收起处理过的 takes them away with the repaired.
   const orders = await v426Open();
   const listed = v426Rows(orders);
   orders.evaluate('__keepTotals()');

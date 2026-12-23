@@ -66,7 +66,7 @@ function buildCategoryStats(rows = getIncludedRows()) {
   });
 }
 
-// v3.2.0 (R3): the group of empty values. The key stays Chinese in both languages (it is data); displayGroupName() shows it in the language.
+// The group of empty values. The key stays Chinese in both languages (it is data); displayGroupName() shows it in the language.
 const BLANK_GROUP_KEY = "（空值）";
 const BLANK_GROUP_LABEL = Lp("（空值）", "(Blank)");
 
@@ -74,7 +74,7 @@ function displayGroupName(name) {
   return name === BLANK_GROUP_KEY ? Lpick(BLANK_GROUP_LABEL) : name;
 }
 
-// v4.2.0 ③: what a number column's card needs from its cells, read once: the numbers of the rows in analysis, up to
+// What a number column's card needs from its cells, read once: the numbers of the rows in analysis, up to
 // three texts not read as numbers, and the total rows still counted (listCountedTotalRows()) that have a number here,
 // with the sum without them (added up again, never subtracted).
 function readNumberColumn(field) {
@@ -163,7 +163,7 @@ function buildHistogram(values, binCount) {
   return bins;
 }
 
-// v4.2.0 ③: a date column of the rows in analysis. Dates are UTC days from toDate(), so no time zone matters.
+// A date column of the rows in analysis. Dates are UTC days from toDate(), so no time zone matters.
 // first, last: those days, or null; days: from the first to the last; unit: "day" within 31 days, "month" within 36
 // months, otherwise "year" (a column of years only: "year"); busiest: the keys of the periods with the most rows;
 // bars: one count for each period from the first to the last, empty ones too, or [] when that takes more than 36.
@@ -224,7 +224,7 @@ function readDateColumn(field) {
   };
 }
 
-// v4.2.0 ③: an ID column of the rows in analysis, compared as the 编号重复 check does.
+// An ID column of the rows in analysis, compared as the 编号重复 check does.
 function readIdColumn(field) {
   const rows = getIncludedRows();
   const { indexesByValue, nonMissingCount } = groupIdValueIndexes(rows, field);

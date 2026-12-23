@@ -1,6 +1,6 @@
 // 改类型：changeFieldType() 和类型菜单（侧栏、列名菜单、统计卡片共用）。
 
-// ---- v4.2.0 ②: how a column is read ----
+// ---- How a column is read ----
 // changeFieldType() is the one way to read a column another way, at once and for the whole page; it is no
 // step of the table (no undo, no line of the changes). Opened from the square before a column in the
 // sidebar (place "sidebar"), from a column name's menu (place "data"), from the square on a card of the
@@ -20,7 +20,7 @@ function changeFieldTypes(types, { place = "checkup", focus = "opener" } = {}) {
   return requestFieldTypeChange({ field: null, typeKey: null, types, place, focus });
 }
 
-// 全部恢复: every column the user changed back to its detected type; a removed one keeps its type (review R5).
+// 全部恢复: every column the user changed back to its detected type; a removed one keeps its type.
 function restoreAutomaticFieldTypes() {
   return requestFieldTypeChange({ field: null, typeKey: null, place: "sidebar", focus: "notice" });
 }
@@ -67,7 +67,7 @@ function requestFieldTypeChange(change) {
   return true;
 }
 
-// The profiles and the record of the user's types (contract 17), then the rebuild. Only the columns whose type
+// The profiles and the record of the user's types, then the rebuild. Only the columns whose type
 // changes now are judged again; the others keep their record, which a change of the data may have made
 // equal to the automatic type.
 function applyFieldTypeChange(change) {
@@ -224,7 +224,7 @@ function isNarrowSheet() {
 }
 
 // Under a sheet everything else of the page is inert; returns what was made so. A sheet inside the page
-// (v4.2.0 ⑤) keeps what it is in.
+// keeps what it is in.
 function makeOthersInert(kept) {
   const parents = [document.body];
   for (let parent = kept[0].parentElement; parent && parent !== document.body; parent = parent.parentElement) parents.push(parent);
@@ -260,7 +260,7 @@ function openFieldTypeMenu(field, place = "sidebar") {
   return true;
 }
 
-// Review R8: the table was checked again, changed or the language switched while the menu is open: drawn again, the
+// The table was checked again, changed or the language switched while the menu is open: drawn again, the
 // focus on the same item; closed when its column is gone or removed.
 function refreshFieldTypeMenu() {
   const menu = state.fieldTypeMenu;

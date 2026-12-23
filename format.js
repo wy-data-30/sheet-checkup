@@ -1,7 +1,7 @@
 // 显示格式化：数值、整数、百分比和字段格式的展示文本，带单位的字段标签，表头位置说明，编号重复的行号列表和说明文字，像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法、整列只有一个值和“同一个值，写法不一样”的说明文字，CSV 读取时有疑问的中文消息，问题行的按钮、类别和摘要文字，数据区各面板（一起改、查找替换、统一写法、填充）的文字，以及 HTML 转义。
-// v3.2.0 起还有界面语言：currentLanguage、L()、Lp() / Lpick()、enCount()、pickInterfaceLanguage()、readNavigatorLanguages()、languageSwitchLabel() 和 index.html 的英文表 I18N_EN。
+// 还有界面语言：currentLanguage、L()、Lp() / Lpick()、enCount()、pickInterfaceLanguage()、readNavigatorLanguages()、languageSwitchLabel() 和 index.html 的英文表 I18N_EN。
 
-// ---- Interface language (v3.2.0) ----
+// ---- Interface language ----
 // Only setInterfaceLanguage() (app/shell.js) changes it. Every text shown to the user reads it through
 // L() or Lpick(); the data, the field names and the detection rules never depend on it.
 let currentLanguage = "zh";
@@ -45,7 +45,7 @@ function readNavigatorLanguages(browser) {
   return browser.language ? [browser.language] : [];
 }
 
-// v3.2.0 commit 11: an error whose message can be written again in the other language. source
+// An error whose message can be written again in the other language. source
 // is an Lp() pair or a function that writes the message in the current language.
 function languageError(source) {
   const build = typeof source === "function" ? source : () => Lpick(source);
@@ -110,12 +110,12 @@ const I18N_EN = Object.freeze({
   "upload.encodingAuto": "Detect automatically",
   "upload.download": "Download sample CSV",
   "upload.downloadHref": "examples/sample-orders-en.csv",
-  // v3.2.0 commit 9: the rest of the page.
+  // The rest of the page.
   "status.collapse": "Collapse",
   "sheet.title": "Choose a worksheet to analyze",
   "sheet.label": "Worksheet",
   "sheet.confirm": "Analyze this worksheet",
-  // v3.2.1 换一个工作表 (the sidebar's list; the upload page uses the same words).
+  // 换一个工作表 (the sidebar's list; the upload page uses the same words).
   "sheetSwitch.toggle": "Change worksheet",
   "sheetSwitch.list": "Worksheets in this file",
   "sheetSwitch.note": "Switching analyzes that worksheet from scratch: your changes, what you kept as is and the column types you changed here are not kept.",
@@ -164,7 +164,7 @@ const I18N_EN = Object.freeze({
   "checkup.handled": "Handled",
   "checkup.remind": "Remind me again",
   "quality.countNote": "Most counts here are cells; “Need attention” in Checkup counts rows, each row once.",
-  // v3.5.0: the 数据 module (it took the place of the first screen's data preview).
+  // The 数据 module.
   "data.title": "Table",
   "data.table": "Table; press Esc, then Tab to leave it",
   "data.onlyProblems": "Problem rows",
@@ -188,7 +188,7 @@ const I18N_EN = Object.freeze({
   "data.replaceWhole": "Only cells that match entirely",
   "data.replaceCase": "Match upper and lower case",
   "data.recheck": "Check again",
-  // v4.0.0 ④: the bar of undo, redo and the changes, and the list of the changes.
+  // The bar of undo, redo and the changes, and the list of the changes.
   "data.editBar": "Changes",
   "data.undo": "Undo",
   "data.redo": "Redo",
@@ -271,7 +271,7 @@ function formatInteger(value) {
   }).format(value || 0);
 }
 
-// v3.2.0: the list separator of the language, for lists built on a per-row path.
+// The list separator of the language, for lists built on a per-row path.
 const LIST_SEPARATOR = Lp("、", ", ");
 
 // The name of an applied type (数字 / 文字 / 日期 / 编号 / 不检查) in the current language.
@@ -373,7 +373,7 @@ const FORMULA_ERROR_NOTE = Lp(
 );
 
 // English rows and their numbers: "row 44", "rows 5, 8, 10", "rows 1, 2, 3, 4, 5 and more".
-// v4.1.0 ① (V9): the first rows of a quality category, each a button (HTML, already escaped).
+// The first rows of a quality category, each a button (HTML, already escaped).
 function formatQualityLineButtons(buttons, more) {
   return L(`第 ${buttons.join("、")} 行${more ? "等" : ""}`, `${buttons.length === 1 && !more ? "Row" : "Rows"} ${buttons.join(", ")}${more ? " and more" : ""}`);
 }
@@ -402,7 +402,7 @@ function formatTotalAddends({ scope, firstLine, lastLine, rowCount, contiguous }
     : L(`第 ${lines} 行中的明细之和（${count} 行）`, `the sum of the detail rows among rows ${lines} (${count} rows)`);
 }
 
-// ⑨ (D3, R40): deleted rows still take part in the totals check; a match that adds a deleted row says
+// Deleted rows still take part in the totals check; a match that adds a deleted row says
 // so: "（含已删除的第 4 行）", "（含已删除的 2 行）" when one has no file row.
 function formatTotalDeletedAddends(match) {
   const lines = match.deletedLines;
@@ -412,7 +412,7 @@ function formatTotalDeletedAddends(match) {
 }
 
 // "销售额、成本等于第 5–32 行之和（28 行）": the 说明 of a suspected total's problem row.
-// v3.3.0: in the Chinese sentence a field list that ends in an ASCII letter or digit ("Quantity",
+// In the Chinese sentence a field list that ends in an ASCII letter or digit ("Quantity",
 // "Q1") is set off from 等于 by a space; Chinese names and "等 N 列" are followed directly.
 function formatSuspectedTotalMatches(item) {
   return item.matches.map((match) => {
@@ -475,14 +475,14 @@ function formatNotCountedTail(totalCount, deletedCount = 0) {
 }
 
 // The scope sentence of #globalFilterSummary; the statistics page (#statisticsScope) has it when rows are not counted.
-// Every row counted: the v3.0.1 sentence.
+// Every row counted: the plain sentence.
 function formatAnalysisScope(includedCount, totalCount, deletedCount = 0) {
   const tail = formatNotCountedTail(totalCount, deletedCount);
   if (tail) return L(`${formatInteger(includedCount)} 行${tail}`, `${enCount(includedCount, "row", "rows")}${tail}`);
   return L(`全部 ${formatInteger(includedCount)} 行`, includedCount === 1 ? "1 row" : `All ${formatInteger(includedCount)} rows`);
 }
 
-// v4.2.0 ④: the export panel. What the cleaned table's file holds: “41 行 × 9 列，删掉了 1 行”; null: no
+// The export panel. What the cleaned table's file holds: “41 行 × 9 列，删掉了 1 行”; null: no
 // column is left to write. blank: the rows with every cell blank, which are not written.
 const EXPORT_NO_COLUMN = Lp("每一列都去掉了，没有可以导出的列。", "Every column was removed; there is no column to export.");
 
@@ -504,7 +504,7 @@ function formatChangesExportSize(count) {
 const EXPORT_MANY_LINES = Lp("行数很多，Excel 打开会比较慢。", "There are many lines; Excel may open the file slowly.");
 const EXPORT_LARGE_XLSX = Lp("这张表很大，生成 Excel 要多等一会儿，建议改选 CSV。", "This table is large: creating the Excel file takes longer, and CSV is the better choice.");
 const EXPORT_STARTED = Lp("已开始下载", "The download has started.");
-// Review R4: under the cleaned table when the file read was an Excel file. R6: the table changed while it was made.
+// Under the cleaned table when the file read was an Excel file. The table changed while it was made.
 const EXPORT_DATA_ONLY = Lp("只有数据，Excel 里原来的颜色、公式和列宽不会带过来。", "Only the data: the colors, formulas and column widths of the original Excel file are not carried over.");
 
 function formatCsvQuotedCells(count) {
@@ -520,7 +520,7 @@ function formatExportFailed(error) {
   return L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`);
 }
 
-// R29: a cell Excel cannot hold; the Excel file is not written.
+// A cell Excel cannot hold; the Excel file is not written.
 function formatCleanedXlsxProblem({ line, field, kind }) {
   const at = L(`${line === null ? "没有行号的一行" : `第 ${line} 行`}「${field}」`, `${line === null ? "A row without a file row" : `Row ${line}`}, “${field}”`);
   return kind === "long"
@@ -528,8 +528,8 @@ function formatCleanedXlsxProblem({ line, field, kind }) {
     : L(`${at}里有一个不完整的字符，Excel 存不下，没有导出 Excel。请导出 CSV。`, `${at} holds a broken character that Excel cannot store, so the Excel file was not exported. Export CSV instead.`);
 }
 
-// v3.5.0: the 数据 module's page line: every row of the file (the rows not counted are shown too).
-// v4.2.0 ⑥: shownCount: with 只看有问题的行, the rows listed; the rest is still of the whole table.
+// The 数据 module's page line: every row of the file (the rows not counted are shown too).
+// shownCount: with 只看有问题的行, the rows listed; the rest is still of the whole table.
 function formatDataPageInfo(page, pageCount, rowCount, deletedCount = 0, totalCount = 0, shownCount = null) {
   if (shownCount !== null) {
     const pages = pageCount > 1 ? L(`第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页，`, `Page ${formatInteger(page)} of ${formatInteger(pageCount)}, `) : "";
@@ -544,7 +544,7 @@ function formatDataPageInfo(page, pageCount, rowCount, deletedCount = 0, totalCo
   );
 }
 
-// v4.2.0 ⑤: the rows that stay in their place and are not exported, or not counted.
+// The rows that stay in their place and are not exported, or not counted.
 function formatDataRowsApart(deletedCount, totalCount) {
   return [
     deletedCount ? L(`，删掉了 ${formatInteger(deletedCount)} 行`, `, ${formatInteger(deletedCount)} deleted`) : "",
@@ -552,7 +552,7 @@ function formatDataRowsApart(deletedCount, totalCount) {
   ].join("");
 }
 
-// v4.2.0 ⑤ (spec 7): 怎么操作, what to press and what it does. Ctrl is ⌘ on a Mac; a touch screen has
+// 怎么操作, what to press and what it does. Ctrl is ⌘ on a Mac; a touch screen has
 // four of them, in its own words.
 function listDataHowTo({ touch = false, mac = false } = {}) {
   const key = mac ? "⌘" : "Ctrl";
@@ -576,14 +576,14 @@ function listDataHowTo({ touch = false, mac = false } = {}) {
   ];
 }
 
-// v3.5.0 (口径 B6): the words before and after the row box, and the row that is not in the table.
+// The words before and after the row box, and the row that is not in the table.
 const DATA_GO_TO_WORDS = Lp(["跳到第", "行"], ["Go to row", ""]);
 
 function formatDataRowNotFound(line) {
   return L(`文件里没有第 ${line} 行（可能是表头、空行或标题行）。`, `Row ${line} is not in the table (it may be the header, a blank row or a title row).`);
 }
 
-// v3.5.0 commit 4: a file row as a button that goes to it in the 数据 module.
+// A file row as a button that goes to it in the 数据 module.
 function formatDataRowButton(line) {
   return L(`在数据表里看第 ${line} 行`, `Show row ${line} in the table`);
 }
@@ -592,10 +592,10 @@ function formatDataRowNumberNeeded() {
   return L("请填一个行号，比如 25。", "Enter a row number, such as 25.");
 }
 
-// v3.5.0 commit 3 (口径 C): the bar that goes from one place of a kind to the next. A place is a cell
+// The bar that goes from one place of a kind to the next. A place is a cell
 // (a row for the kinds of whole rows); the rows are named when they are not as many.
 const DATA_JUMP_WHOLE_CARD = Lp("这张卡片的全部", "Everything on this card");
-// v3.5.1: opened from a finding of 其他发现; the findings with places, as the bar names them.
+// Opened from a finding of 其他发现; the findings with places, as the bar names them.
 const DATA_JUMP_WHOLE_FINDING = Lp("这条发现的全部", "Everything in this finding");
 const CHECKUP_FINDING_NAMES = Object.freeze({
   idDuplicate: Lp("编号重复", "Duplicate IDs"),
@@ -645,7 +645,7 @@ function formatDataJumpLive(line, field, value, position, count) {
   );
 }
 
-// v4.0.0 ③: the selected cell's input, for a screen reader: “第 24 行「金额」：约300”, a blank one “…：（空值）”;
+// The selected cell's input, for a screen reader: “第 24 行「金额」：约300”, a blank one “…：（空值）”;
 // value null (the open editor, whose text is read as it is typed): “第 24 行「金额」”.
 function formatDataCellLabel(line, field, value) {
   return L(
@@ -671,7 +671,7 @@ function formatDataEditHint(jump, multiline) {
   );
 }
 
-// v4.0.0 ④: the bar's button that opens the list of the changes: “改动 2 处 ›”.
+// The bar's button that opens the list of the changes: “改动 2 处 ›”.
 function formatDataChangeCount(count) {
   return L(`改动 ${formatInteger(count)} 处 ›`, `${enCount(count, "change", "changes")} ›`);
 }
@@ -684,7 +684,7 @@ function formatDataChangeText(text, full = false) {
   return !full && chars.length > 60 ? `${chars.slice(0, 60).join("")}…` : chars.join("");
 }
 
-// v4.1.0 ⑨ (spec 5): where a change comes from, in the list of the changes (its tool's name) and in the change
+// Where a change comes from, in the list of the changes (its tool's name) and in the change
 // list's 怎么改的.
 const EDIT_SOURCE_NAMES = Object.freeze({
   typed: Lp("手动", "by hand"),
@@ -761,7 +761,7 @@ function formatDataChange({ kind, source, line, field, before, after, count, lin
   return undone ? `${text}${L("（已撤销）", " (undone)")}` : text;
 }
 
-// v4.0.0 ⑦: the strip under the bar while changes wait, its words while they are checked, the sentence
+// The strip under the bar while changes wait, its words while they are checked, the sentence
 // after a press that checked them first, and the go-to bar's half sentence.
 function formatDataRecheckWaiting(count) {
   return L(
@@ -773,12 +773,12 @@ const DATA_RECHECKING = Lp("正在重新体检…", "Checking again…");
 const DATA_RECHECKED = Lp("刚才的改动已经重新体检，数字可能变了，请再确认一次。", "The recent changes have been checked again, and the numbers may have changed. Please confirm once more.");
 const DATA_JUMP_NOT_RECHECKED = Lp("（还没重新体检）", " (not checked again yet)");
 
-// A cell of a removed column (v4.0.0 ⑥ removes columns).
+// A cell of a removed column (去掉这一列).
 function formatDataCellDropped(field) {
   return L(`「${field}」这一列已去掉，恢复这一列后才能改。`, `“${field}” was removed; restore the column to change it.`);
 }
 
-// ---- v4.2.0 ②: how a column is read ----
+// ---- How a column is read ----
 // The menu of the five types: the name and what the type does.
 const FIELD_TYPE_MENU = Object.freeze({
   numeric: Object.freeze({ name: Lp("数字", "Number"), note: Lp("算合计、平均，查偏大偏小", "Totals and averages; checks for unusual values") }),
@@ -850,7 +850,7 @@ function formatSidebarTypes(count) {
 }
 
 // The line over the 数据 table: “「金额」现在按数字读了。”
-// v4.1.0 ②a (spec 6.6): after deleting or restoring rows, or undoing or redoing that, the cause comes
+// after deleting or restoring rows, or undoing or redoing that, the cause comes
 // first: “删掉第 6 行以后，「门店」按文字读了。” cause: { how, kind, rows, lines } or null.
 function formatDataReadingChanged({ field, typeKey }, cause = null) {
   if (cause) {
@@ -884,14 +884,14 @@ function formatDataReadingCause({ how, kind, lines }) {
     : L(`恢复 ${formatInteger(lines.length)} 行以后，`, `After restoring ${enCount(lines.length, "row", "rows")}, `);
 }
 
-// v3.5.0: the 数据 table's own words, read once per draw (Lpick), never per row.
+// The 数据 table's own words, read once per draw (Lpick), never per row.
 const DATA_AREA_ROW_HEAD = Lp("行", "Row");
 const DATA_AREA_NOT_COUNTED_TAG = Lp("不进统计", "Not in stats");
 
-// v4.0.0 ⑤ (spec 5.1, 5.6, D3): a deleted row's tag, and the row menu's words.
+// A deleted row's tag, and the row menu's words.
 const DATA_AREA_DELETED_TAG = Lp("已删除", "Deleted");
 
-// v4.2.0 ⑥ (spec 8): 只看有问题的行: a row that has no problem any more, the line over the table, and what is
+// 只看有问题的行: a row that has no problem any more, the line over the table, and what is
 // said when the whole table is back, a paste would reach rows not shown, or a panel changes them too.
 const DATA_AREA_FIXED_TAG = Lp("已改好", "Fixed");
 const DATA_AREA_KEPT_TAG = Lp("不用改", "Kept as is");
@@ -916,11 +916,11 @@ function formatDataViewLeft(line) {
   );
 }
 
-// Review R2: an undo or a redo also changed rows that are not listed.
+// An undo or a redo also changed rows that are not listed.
 function formatDataViewUnseen(count) {
   return L(`这一步还改到了 ${formatInteger(count)} 行没显示的。`, `This step also changed ${enCount(count, "row that is", "rows that are")} not shown.`);
 }
-// ⑨: by a removed column's name (its struck-through name alone is hard to see).
+// By a removed column's name (its struck-through name alone is hard to see).
 const DATA_AREA_DROPPED_TAG = Lp("已去掉", "Removed");
 const DATA_ROW_DELETE = Lp("删除这一行", "Delete this row");
 const DATA_ROW_RESTORE = Lp("恢复这一行", "Restore this row");
@@ -934,7 +934,7 @@ function formatDataRowMenuLabel(line) {
   return line === null ? L("没有行号的一行", "A row without a file row number") : L(`第 ${line} 行`, `Row ${line}`);
 }
 
-// v4.1.0 ⑤ (V12): the menu of several rows. Their file rows as ranges, at most DATA_ROW_RANGE_LIMIT of them
+// The menu of several rows. Their file rows as ranges, at most DATA_ROW_RANGE_LIMIT of them
 // (then 等), or "" when one has none: 7–9、12.
 const DATA_ROW_RANGE_LIMIT = 5;
 function formatDataRowRanges(lines) {
@@ -968,14 +968,14 @@ function formatDataRowsMenuLabel(count) {
   return L(`选中的 ${formatInteger(count)} 行`, `${enCount(count, "row", "rows")} selected`);
 }
 
-// v4.0.0 ⑥ (spec 5.1 去掉列, 3.3): a column name's menu, and the bar of 整列为空 / 整列只有一个值.
+// A column name's menu, and the bar of 整列为空 / 整列只有一个值.
 const DATA_COLUMN_DROP = Lp("去掉这一列", "Remove this column");
-// v4.1.0 ① (spec 1.3): on the bar of a whole-row place.
+// On the bar of a whole-row place.
 const DATA_JUMP_DELETE_ROW = Lp("删除这一行", "Delete this row");
 const DATA_COLUMN_RESTORE = Lp("恢复这一列", "Restore this column");
 
-// ---- v4.1.0 ③: the 一起改 panel over the 数据 table (spec 2.1, 2.2, 6.3) ----
-// v4.1.0 ⑥: or a tool of the 数据 module, on one column (field) or on all.
+// ---- The 一起改 panel over the 数据 table ----
+// Or a tool of the 数据 module, on one column (field) or on all.
 function formatDataBatchTitle(kind, field = null) {
   if (kind === "replace") return L("查找替换", "Find and replace");
   if (kind === "standardize") return field === null ? L("统一写法", "Standardize") : L(`统一写法：「${field}」`, `Standardize: “${field}”`);
@@ -989,7 +989,7 @@ const DATA_BATCH_BLANK = Lp("（空值）", "(Blank)");
 const DATA_BATCH_CANCEL = Lp("取消", "Cancel");
 const DATA_BATCH_NOTHING = Lp("没有可以一起改的格。", "There are no cells to fix together.");
 
-// v4.1.0 ⑤ (V4): the panel of 整行重复 and 疑似合计 deletes rows: its heads, its one row, the tag of a row it
+// The panel of 整行重复 and 疑似合计 deletes rows: its heads, its one row, the tag of a row it
 // would delete, its sentence and button, and the line over the table when it is done.
 const DATA_BATCH_DELETE_HEADS = Lp(["勾选", "要删除的行", "在哪些行"], ["Tick", "Rows to delete", "Rows"]);
 const DATA_BATCH_GOING_TAG = Lp("将删除", "To be deleted");
@@ -1024,7 +1024,7 @@ function formatDataBatchRowsDeleted(count) {
   return L(`删除了 ${formatInteger(count)} 行`, `Deleted ${enCount(count, "row", "rows")}`);
 }
 
-// v4.1.0 ⑥ (spec 2.5, 3, 5): the panels of 统一写法, 查找替换 and 空格用上面一格填上.
+// The panels of 统一写法, 查找替换 and 空格用上面一格填上.
 const DATA_STANDARDIZE_HEADS = Lp(["勾选", "列", "会改哪些格", "处数", "保持原样", "在哪些行"], ["Tick", "Column", "What changes", "Cells", "Kept as is", "Rows"]);
 const DATA_STANDARDIZE_PARTS = Object.freeze({
   date: Lp("日期", "dates"),
@@ -1068,7 +1068,7 @@ function formatDataStandardizeKeptSamples(samples) {
 }
 
 // The notes under a column: read by year; its unit not written; the day-month order a second import may
-// not find (v2.10.0 D8).
+// not find.
 function formatDataStandardizeNotes(row) {
   const notes = [];
   if (row.kind === "year") notes.push(L("按年份读取，不改写日期", "Read as years, dates not rewritten"));
@@ -1125,7 +1125,7 @@ function formatDataToolDone(kind, count) {
   return L(`填上了 ${formatInteger(count)} 格`, `Filled ${enCount(count, "cell", "cells")}`);
 }
 
-// v4.1.0 ⑦ (spec 4): what a paste did: 粘贴了 3 行 × 2 列（6 格）。超出表格的 1 行没有粘贴（这里不能加行）。 One cell
+// What a paste did: 粘贴了 3 行 × 2 列（6 格）。超出表格的 1 行没有粘贴（这里不能加行）。 One cell
 // is 粘贴了 1 格. Without anything left out there is no full stop (· 撤销 follows).
 const DATA_PASTE_ASK_BUTTONS = Lp(["确定", "不粘贴了"], ["Paste", "Do not paste"]);
 
@@ -1176,7 +1176,7 @@ function formatDataToolSample(line, field, before, after) {
   return formatDataChange({ kind: "cell", line: line === null ? null : formatInteger(line), field, before: shown(before), after: shown(after) }, false);
 }
 
-// v4.1.0 ④: what the rows of 日期写法混用 and 写法不一样 are written as, and their 改成 in words (spec 2.2).
+// What the rows of 日期写法混用 and 写法不一样 are written as, and their 改成 in words.
 // 2025/08/22 这样.
 function formatDataBatchLike(sample) {
   return L(`${formatVisibleText(sample)} 这样`, `Like ${formatVisibleText(sample)}`);
@@ -1198,7 +1198,7 @@ const DATA_BATCH_TIME_OFF = Lp("去掉时间，只留日期", "Date only, the ti
 const DATA_BATCH_TRIMMED = Lp("去掉首尾空格", "Remove leading and trailing spaces");
 const DATA_BATCH_INVISIBLE = Lp("只有看不见的字符", "Only invisible characters");
 
-// A group whose writings are as many (R14): which, and how many cells are written as chosen already.
+// A group whose writings are as many: which, and how many cells are written as chosen already.
 function formatDataBatchTie(texts, already) {
   const names = texts.map(formatVisibleText);
   return L(
@@ -1207,7 +1207,7 @@ function formatDataBatchTie(texts, already) {
   );
 }
 
-// A panel row's note (codes of buildBatchPanel(); contract 26).
+// A panel row's note (codes of buildBatchPanel()).
 function formatDataBatchRowNote(note) {
   if (note === "time") return L("去掉时间会丢信息，默认不改；只改勾上的写法", "The time would be lost; not changed by default. Applies only to the formats ticked");
   if (note === "inGroups") return L("这些格已经算在同一列的其他行里", "These cells are already in the other rows of this column");
@@ -1272,7 +1272,7 @@ function formatDataBatchApply(count) {
   return L(`改这 ${formatInteger(count)} 格`, count === 1 ? "Change this cell" : `Change these ${formatInteger(count)} cells`);
 }
 
-// Spec 6.3 (appendix D 1): more than 200,000 cells in a step asks; more than 3,000,000 is refused.
+// More than 200,000 cells in a step asks; more than 3,000,000 is refused.
 function formatStepSizeAsk(count) {
   return L(`要改 ${formatInteger(count)} 格，确定吗？`, `Change ${enCount(count, "cell", "cells")}?`);
 }
@@ -1292,7 +1292,7 @@ function formatDataBatchRowLabel(field, written, box = false) {
   return box ? L(`「${field}」${written} 改成`, `“${field}” ${written}: change to`) : L(`「${field}」${written}`, `“${field}” ${written}`);
 }
 
-// The line over the table after the panel's step (R17): 一起改了 9 格，都改成了空值 / 都改成了 SKU-001 / 一起改了 15 格.
+// The line over the table after the panel's step: 一起改了 9 格，都改成了空值 / 都改成了 SKU-001 / 一起改了 15 格.
 // to: the one text every cell got, or null.
 function formatDataBatchDone(count, to) {
   if (to === null) return L(`一起改了 ${formatInteger(count)} 格`, `Changed ${enCount(count, "cell", "cells")} together`);
@@ -1300,7 +1300,7 @@ function formatDataBatchDone(count, to) {
   return L(`一起改了 ${formatInteger(count)} 格，都改成了 ${to}`, `Changed ${enCount(count, "cell", "cells")} together, all to “${to}”`);
 }
 
-// v4.1.0 ④ (R12): dates with a time not taken off stay on the card: 还剩 2 处，带时间.
+// Dates with a time not taken off stay on the card: 还剩 2 处，带时间.
 function formatDataBatchTimeLeft(count) {
   return L(`还剩 ${formatInteger(count)} 处，带时间`, `${formatInteger(count)} left, with a time`);
 }
@@ -1309,7 +1309,7 @@ const DATA_COLUMN_DROP_NOTE = Lp(
   "Left out of the export; the analysis treats it as “Not checked”; duplicate rows are still found by all columns."
 );
 
-// v4.1.0 ⑥ (spec 5): the column menu's tools. count: the cells 统一写法 would change in the column, null when
+// The column menu's tools. count: the cells 统一写法 would change in the column, null when
 // changes wait for a check.
 const DATA_COLUMN_REPLACE = Lp("查找替换…", "Find and replace…");
 const DATA_COLUMN_FILL = Lp("空格用上面一格填上…", "Fill blanks from the cell above…");
@@ -1324,7 +1324,7 @@ function formatDataColumnMenuLabel(field) {
   return L(`「${field}」这一列`, `Column “${field}”`);
 }
 
-// v4.0.0 ⑨ (spec 5.3, 7): what was changed in the 数据 module. parts: "改了 1 格，删了 1 行，去掉了 1 列".
+// What was changed in the 数据 module. parts: "改了 1 格，删了 1 行，去掉了 1 列".
 function formatTableChangeParts({ cells, rows, columns }, separator) {
   return [
     cells ? L(`改了 ${formatInteger(cells)} 格`, `${enCount(cells, "cell", "cells")} changed`) : "",
@@ -1358,10 +1358,10 @@ function formatSidebarTableChanges(count) {
   return L(`${formatInteger(count)} 处`, formatInteger(count));
 }
 
-// R38: the import message shown again (back from 换一个文件) is about the file as it was read.
+// The import message shown again (back from 换一个文件) is about the file as it was read.
 const IMPORT_STATUS_AGAIN = Lp("读文件时：", "When the file was read: ");
 
-// ⑩ (spec 5.5): the dialog before another file replaces changes not exported. count: the changes in
+// The dialog before another file replaces changes not exported. count: the changes in
 // the 数据 module (more than 0: the dialog is only asked with one).
 function formatLeaveWarning(count) {
   return L(`改动还没导出：在“数据表”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Table will be lost when another file is opened.`);
@@ -1474,7 +1474,7 @@ function formatAnalysisContainsNote(totalCount, duplicateCount) {
   );
 }
 
-// ---- v4.2.0 ③: the statistics page, a card for each column ----
+// ---- The statistics page, a card for each column ----
 const STATISTICS_TYPE_ALL = Lp("全部", "All");
 const STATISTICS_LABELS = Object.freeze({
   sum: Lp("合计", "Total"),
@@ -1637,13 +1637,13 @@ function formatFormulaErrorStatus(items) {
   );
 }
 
-// The folded import message (v3.0.0): count is how many of the header, total and formula
+// The folded import message: count is how many of the header, total and formula
 // error sentences the message carries.
 function formatStatusNoteSummary(sourceName, count) {
   return L(`${sourceName} 已载入，有 ${formatInteger(count)} 条说明`, `${sourceName} loaded, ${enCount(count, "note", "notes")}`);
 }
 
-// ---- v3.4.0: the checkup (体检结果) ----
+// ---- The checkup (体检结果) ----
 // The names of the eight kinds, as the quality page and the problem rows name them.
 const CHECKUP_KIND_NAMES = Object.freeze({
   suspectedTotal: Lp("疑似合计 / 小计行", "Possible total or subtotal rows"),
@@ -1681,7 +1681,7 @@ function formatCheckupLegend(summary) {
   ];
 }
 
-// v3.4.0 commit 4: the cards. Each card's words come from these functions; the figures and the
+// The cards. Each card's words come from these functions; the figures and the
 // samples come from app/checkup.js (buildCheckupCards()).
 function formatCheckupOverlap(rowCount) {
   return L(`同一行可能有几类问题，卡片上的行数相加会多于 ${formatInteger(rowCount)}`, `Some rows are in more than one card, so the cards add up to more than ${formatInteger(rowCount)}`);
@@ -1815,7 +1815,7 @@ function formatCheckupColumns(count) {
   return L(`只有 ${formatInteger(count)} 列`, `${enCount(count, "column", "columns")} only`);
 }
 
-// v4.1.0 ① (spec 1.1): a card's left button, which opens the 数据 module at its places. one: the card
+// A card's left button, which opens the 数据 module at its places. one: the card
 // has a single place (a cell, or a row for the kinds of whole rows).
 const CHECKUP_ROW_KINDS = new Set(["suspectedTotal", "duplicateRows", "parseWarnings"]);
 
@@ -1829,7 +1829,7 @@ function formatCheckupOneByOneLabel(kind, one) {
   return L(`${formatCheckupOneByOne(kind, one)}：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `${formatCheckupOneByOne(kind, one)}: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
 }
 
-// v4.1.0 ③ (spec 2.1, U1): a card's middle button that opens the 一起改 panel, without a number (the panel
+// A card's middle button that opens the 一起改 panel, without a number (the panel
 // says how many), and its words for a screen reader.
 const CHECKUP_BATCH_ACTION = Lp("一起改…", "Fix all…");
 
@@ -1863,7 +1863,7 @@ function formatCheckupClean(rowCount, keptCount = 0) {
   };
 }
 
-// ---- v3.4.0 commit 5: 其他发现 and 查过的项目 ----
+// ---- 其他发现 and 查过的项目 ----
 // The tag on the right of a finding.
 const CHECKUP_FINDING_TAGS = Object.freeze({
   ids: Lp("编号重复", "Duplicate IDs"),
@@ -1884,7 +1884,7 @@ function formatEnglishFields(fields) {
   return formatEnglishList(fields.map((field) => `“${field}”`));
 }
 
-// 偏大 / 偏小 / 偏大或偏小 (R15: no 明显).
+// 偏大 / 偏小 / 偏大或偏小 (no 明显).
 const CHECKUP_OUTLIER_WORDS = Lp({ high: "偏大的值", low: "偏小的值", both: "偏大或偏小的值" }, { high: "high", low: "low", both: "high or low" });
 
 // Each finding: { title, note } in the current language from its figures (app/checkup.js).
@@ -2028,7 +2028,7 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
 });
 
 // The tag of each kind of finding.
-// v4.1.0 ① (spec 1.1): after the gray kind, where the finding goes; 值得核对 is to be checked.
+// After the gray kind, where the finding goes; 值得核对 is to be checked.
 const CHECKUP_FINDING_GO = Object.freeze({
   fix: Lp("去处理", "Fix"),
   check: Lp("去核对", "Check")
@@ -2039,7 +2039,7 @@ const CHECKUP_FINDING_TAG_OF = Object.freeze({
   labelMismatch: "check", constant: "check", numericLooking: "check", unitConflict: "check"
 });
 
-// 查过的项目 (R21): [[title, note]] from { kept, unread, numeric, dates: [{ field, sample }] }. kept: the kinds with places
+// 查过的项目: [[title, note]] from { kept, unread, numeric, dates: [{ field, sample }] }. kept: the kinds with places
 // the user kept; an item that would say there are none of them is left out. unread: a number or date column has
 // kept spellings of blanks, which are not read.
 function formatCheckupCheckedItems(data) {
@@ -2063,7 +2063,7 @@ function formatCheckupCheckedItems(data) {
   else if (read && data.numeric) items.push([L("数字都读得出", "Numbers all read"), L(`${formatInteger(data.numeric)} 个数字列`, enCount(data.numeric, "number column", "number columns"))]);
   else if (read && dates.length) items.push([L("日期都读得出，写法一致", "Dates all read, one format per column"), dateNote]);
   if (!keeps("placeholder", "lookAlike")) items.push([
-    // R21 item 3, reworded by the user: the card name 像是空值的写法 instead of N/A, NULL (basic:2555).
+    // The card's name, 像是空值的写法, not N/A or NULL: what the user reads on the card.
     L("没有要确认的像是空值的写法，也没有写法不一样的值", "No values that may mean blank to confirm, and no values written differently"),
     L("包括多余的空格、大小写和全角半角的不同", "including extra spaces, upper and lower case, and full-width forms")
   ]);
@@ -2152,23 +2152,23 @@ function formatKeptHandled(kind, count) {
   };
 }
 
-// The upload page's way back to the analysis still in memory (v3.0.0).
+// The upload page's way back to the analysis still in memory.
 function formatReturnToAnalysis(sourceName) {
   return L(`回到「${sourceName}」的分析`, `Back to the analysis of “${sourceName}”`);
 }
 
-// v3.2.1: while a worksheet is read and analyzed (chosen from the list of a new file). The name is
+// While a worksheet is read and analyzed (chosen from the list of a new file). The name is
 // the user's, shown as it is.
 function formatSheetReading(sheetName) {
   return L(`正在读取并分析工作表「${sheetName}」...`, `Reading and analyzing the worksheet “${sheetName}” ...`);
 }
 
-// v3.2.1: the sidebar's line under the file name of a file with more than one worksheet.
+// The sidebar's line under the file name of a file with more than one worksheet.
 function formatSheetLine(sheetName, count) {
   return L(`工作表：${sheetName}（共 ${formatInteger(count)} 个）`, `Worksheet: ${sheetName} (${formatInteger(count)} in this file)`);
 }
 
-// v3.2.1: the mark of the sheet under analysis in the worksheet list.
+// The mark of the sheet under analysis in the worksheet list.
 const SHEET_SWITCH_OPEN_NOW = Lp("正在分析", "Current");
 
 // One line of "公式错误单元格": 「利润率」：3 个（#DIV/0! 2 个、#REF! 1 个），第 3、5、9 行。
@@ -2346,7 +2346,7 @@ function formatMostlyRepeatedIdHint({ field, distinctCount, nonMissingCount, uni
 }
 
 // Shown with every maybe-valid placeholder key; the dash note only for 「-」. The English names
-// only the writings this column has (R11): they come from the data, not from a fixed list.
+// only the writings this column has: they come from the data, not from a fixed list.
 const PLACEHOLDER_MAYBE_NOTE = Lp(
   "「无」「暂无」「-」「/」「NA」也可能是有效值（例如“有/无”选项、北美地区），请确认这一列里它确实表示没有数据。",
   (keys) => {
@@ -2360,7 +2360,7 @@ const PLACEHOLDER_MAYBE_NOTE = Lp(
 );
 const PLACEHOLDER_DASH_NOTE = Lp("在会计格式里，「-」通常表示 0。", "In accounting formats, “-” usually means 0.");
 
-// v3.3.0: the five maybe writings of v2.4.0 come first in PLACEHOLDER_VALUES.maybe (its test pins
+// Five maybe writings (the ones PLACEHOLDER_MAYBE_NOTE is about) come first in PLACEHOLDER_VALUES.maybe (its test pins
 // the order). A column whose maybe writings are all among them keeps PLACEHOLDER_MAYBE_NOTE byte
 // for byte; one with a newer writing gets a sentence that names only its own writings, with one
 // example per kind of writing below, in this order.
@@ -2441,7 +2441,7 @@ const DATE_STYLE_NAMES = Object.freeze({
   dayMonthSame: Lp("文本 日和月相同（看不出先后）", "text with the same day and month (order unclear)"),
   english: Lp("文本 英文月份", "text with English month names"),
   yearOnly: Lp("只写年份", "year only"),
-  // v3.3.0 (R1): 3/5/25 and 5-Mar-25, whatever the day / month order.
+  // 3/5/25 and 5-Mar-25, whatever the day / month order.
   twoDigitYear: Lp("文本 两位年份", "text with a two-digit year")
 });
 
@@ -2496,7 +2496,7 @@ function formatLookAlikeReasons(reasons) {
   return reasons.map((reason) => Lpick(LOOK_ALIKE_REASON_NAMES[reason])).join(Lpick(LIST_SEPARATOR));
 }
 
-// 「HD」2 个（主写法） / 「ＨＤ」1 个 / 「hd」1 个（全角半角或兼容写法、大小写）. v3.4.0: the main
+// 「HD」2 个（主写法） / 「ＨＤ」1 个 / 「hd」1 个（全角半角或兼容写法、大小写）. The main
 // writing (lookAlikeMainText()) is marked; a group tied for the most frequent has none.
 function formatLookAlikeGroup(group) {
   const { variants, variantCount = variants.length, reasons } = group;

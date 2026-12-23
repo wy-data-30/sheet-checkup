@@ -1,6 +1,6 @@
 // 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
-// The modules in page order (v3.0.0). Declared before the load-time calls below use it.
+// The modules in page order. Declared before the load-time calls below use it.
 const MODULE_IDS = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];
 
 ensureDomElementsPresent();
@@ -41,7 +41,7 @@ function ensureDomElementsPresent() {
     : Object.keys(dom).filter((key) => !dom[key]);
   if (!missingKeys.length) return;
 
-  // v3.2.0: an English page is hidden until this script has set the language; show it again
+  // An English page is hidden until this script has set the language; show it again
   // first, so the notice below is not hidden with it. The mark is also the only sign of the
   // language here: format.js (L) may be the file that did not load.
   const english = Boolean(document.documentElement?.hasAttribute?.("data-lang-pending"));
@@ -63,11 +63,11 @@ function ensureDomElementsPresent() {
     : `页面元素缺失，HTML 与 script.js 版本不一致：${missingKeys.join(", ")}`);
 }
 
-// v3.2.0: the language, before anything is drawn or bound: ?lang= first, then the browser's
+// The language, before anything is drawn or bound: ?lang= first, then the browser's
 // first language. Chinese needs nothing (the page is written in it); the English page has been
 // hidden by the inline script in <head> until now.
 const INITIAL_LANGUAGE = pickInterfaceLanguage(window.location?.search, readNavigatorLanguages(typeof navigator === "undefined" ? null : navigator));
-// The page's own Chinese, read now in both languages (commit 9): later switches write it back.
+// The page's own Chinese, read now in both languages: later switches write it back.
 rememberStaticLanguage();
 if (INITIAL_LANGUAGE !== "zh") setInterfaceLanguage(INITIAL_LANGUAGE);
 document.documentElement?.removeAttribute("data-lang-pending");
@@ -76,7 +76,7 @@ setupResultNavigation();
 
 setupWorkspaceNavigation();
 
-// v4.0.0 ⑩: the file taken and the input cleared before any wait (the dialog).
+// The file taken and the input cleared before any wait (the dialog).
 dom.fileInput.addEventListener("change", (event) => {
   const file = event.target.files[0];
   event.target.value = "";
@@ -84,10 +84,10 @@ dom.fileInput.addEventListener("change", (event) => {
 });
 
 dom.loadSample.addEventListener("click", async () => {
-  // v4.0.0 ⑩: changes not exported are asked about first, in this one listener.
+  // Changes not exported are asked about first, in this one listener.
   if (hasUnexportedChanges() && !(await askBeforeReplacing())) return;
   const importId = beginImport();
-  // v3.2.0: the English interface loads the English sample (the same orders and problems).
+  // The English interface loads the English sample (the same orders and problems).
   const sampleName = L("sample-orders.csv", "sample-orders-en.csv");
   try {
     setStatus(L(`正在加载 ${sampleName} ...`, `Loading ${sampleName} ...`));
@@ -101,14 +101,14 @@ dom.loadSample.addEventListener("click", async () => {
   }
 });
 
-// v4.0.0 ⑩: the dialog's buttons and keys; a file dragged anywhere while it is open; leaving the page.
+// The dialog's buttons and keys; a file dragged anywhere while it is open; leaving the page.
 dom.leaveDialogExport.addEventListener("click", exportBeforeLeaving);
 dom.leaveDialogContinue.addEventListener("click", () => answerLeaveDialog(true));
 dom.leaveDialogCancel.addEventListener("click", () => answerLeaveDialog(false));
 window.addEventListener("keydown", handleLeaveDialogKeydown, true);
 window.addEventListener("dragover", handleDialogFileDrag);
 window.addEventListener("drop", handleDialogFileDrag);
-// v4.1.1: a file can be let go anywhere on the home page, not only on the drop area. After the dialog's own two:
+// A file can be let go anywhere on the home page, not only on the drop area. After the dialog's own two:
 // the drop that opens the dialog must not reach them as a second one (it said 先处理上面的对话框 at once).
 ["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => window.addEventListener(eventName, handlePageFileDrag));
 window.addEventListener("beforeunload", handleBeforeUnload);
@@ -122,12 +122,12 @@ dom.sidebarFieldsToggle.addEventListener("click", toggleSidebarFields);
 dom.appSidebar.addEventListener("keydown", handleSidebarKeydown);
 if (typeof window.matchMedia === "function") window.matchMedia(SIDEBAR_WIDE_QUERY).addEventListener("change", syncSidebarToggle);
 
-// v4.2.0 ④: the export panel under 导出.
+// The export panel under 导出.
 dom.exportOpen.addEventListener("click", toggleExportPanel);
 dom.exportPanelClose.addEventListener("click", () => closeExportPanel());
 dom.exportFormatCsv.addEventListener("change", () => setExportFormat("csv"));
 dom.exportFormatXlsx.addEventListener("change", () => setExportFormat("xlsx"));
-// Review R7: the second click of a double click makes no second file (a key's click has the detail 0).
+// The second click of a double click makes no second file (a key's click has the detail 0).
 [[dom.exportCleaned, () => exportCleanedTable(state.exportFormat)], [dom.exportEditChanges, exportEditChanges], [dom.exportHtmlReport, exportHtmlReport]].forEach(([button, run]) => {
   button.addEventListener("click", (event) => {
     if (!(event.detail > 1)) run();
@@ -137,20 +137,20 @@ dom.exportFormatXlsx.addEventListener("change", () => setExportFormat("xlsx"));
 window.addEventListener("pointerdown", handleExportPanelOutside);
 window.addEventListener("pointerup", returnExportFocus);
 window.addEventListener("resize", handleExportPanelResize);
-// v3.4.0 commit 6: the toast's 撤销 and 已处理's.
+// The toast's 撤销 and 已处理's.
 dom.checkupToastRemind.addEventListener("click", handleCheckupToastRemind);
 dom.checkupToastRead.addEventListener("click", handleCheckupToastRead);
 dom.checkupHandled.addEventListener("click", handleCheckupHandledClick);
-// v3.4.0 commit 4: the bar's segments and the cards' actions.
+// The bar's segments and the cards' actions.
 dom.checkupBar.addEventListener("click", handleCheckupClick);
 dom.checkupCards.addEventListener("click", handleCheckupClick);
-// v3.4.0 commit 5: 其他发现 go to the quality page; with nothing to fix, a way to the statistics (R21).
+// 其他发现 go to the quality page; with nothing to fix, a way to the statistics.
 dom.checkupOthersList.addEventListener("click", handleCheckupFindingClick);
 dom.checkupOpenStats.addEventListener("click", () => showModule("statisticsSection"));
 
 dom.confirmSheetSelection.addEventListener("click", analyzeSelectedExcelSheet);
 
-// v3.2.1 换一个工作表: each list's button, its items (one delegated listener) and Escape.
+// 换一个工作表: each list's button, its items (one delegated listener) and Escape.
 SHEET_SWITCH_PLACES.forEach((place) => {
   const { toggle, panel, list } = sheetSwitchElements(place);
   toggle.addEventListener("click", () => toggleSheetSwitch(place));
@@ -161,7 +161,7 @@ SHEET_SWITCH_PLACES.forEach((place) => {
 [dom.languageSwitch, dom.sidebarLanguageSwitch].forEach((button) => button.addEventListener("click", switchInterfaceLanguage));
 
 
-// v3.2.0 commit 9: the navigation gets its own row when it does not fit (updateNavFit(), app/shell.js).
+// The navigation gets its own row when it does not fit (updateNavFit(), app/shell.js).
 window.addEventListener("resize", updateNavFit);
 // The navigation too: it appears with an import (display: none → flex) without the top bar
 // changing its size, so watching the top bar alone misses a page opened narrow.
@@ -172,7 +172,7 @@ if (typeof ResizeObserver === "function" && document.querySelector?.(".app-heade
 }
 
 // The printout has every module, the statistics' cards too.
-// v4.0.0 ⑦: waiting changes are checked before anything prints (first, so the cards are the new ones).
+// Waiting changes are checked before anything prints (first, so the cards are the new ones).
 window.addEventListener("beforeprint", recheckBeforePrint);
 window.addEventListener("beforeprint", drawStatisticsForPrint);
 
@@ -195,7 +195,7 @@ dom.dataLastPage.addEventListener("click", () => goToDataPage("last"));
 
 dom.dataGoToButton.addEventListener("click", goToDataRow);
 
-// v4.0.0 ③ (R31): pressed while a cell is being changed, the change is done and no further step taken.
+// Pressed while a cell is being changed, the change is done and no further step taken.
 [dom.dataJumpPrev, dom.dataJumpNext, dom.dataJumpKeep].forEach((button) => button.addEventListener("pointerdown", handleDataJumpStepPointerDown));
 
 dom.dataJumpKeep.addEventListener("click", keepDataJumpPlace);
@@ -206,10 +206,10 @@ dom.dataJumpPrev.addEventListener("click", () => stepDataJump(-1));
 
 dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));
 
-// v4.0.0 ③: a cell selected by a press (before the editor's blur), changed by a double click, by typing
-// or an IME's composition on its input (R27), by Enter / F2; Delete / Backspace clears it.
+// A cell selected by a press (before the editor's blur), changed by a double click, by typing
+// or an IME's composition on its input, by Enter / F2; Delete / Backspace clears it.
 dom.dataTable.addEventListener("mousedown", handleDataTablePointerDown);
-// v4.2.0 ⑤: Enter on the table's box; 怎么操作; the table as high as the window has room for.
+// Enter on the table's box; 怎么操作; the table as high as the window has room for.
 dom.dataTableWrap.addEventListener("keydown", handleDataTableWrapKeydown);
 dom.dataOnlyProblems.addEventListener("click", toggleDataView);
 dom.dataViewCollapse.addEventListener("click", collapseFixedDataRows);
@@ -230,7 +230,7 @@ dom.dataCellInput.addEventListener("input", (event) => {
 
 dom.dataCellInput.addEventListener("compositionend", () => takeDataCellInput(dom.dataCellInput.value));
 
-// v4.1.0 ⑦ (spec 4): the cells copied in Excel or WPS pasted from the selected cell on, not while an IME composes;
+// The cells copied in Excel or WPS pasted from the selected cell on, not while an IME composes;
 // the cell's own copy.
 dom.dataCellInput.addEventListener("compositionstart", () => { state.dataCellComposing = true; });
 
@@ -250,7 +250,7 @@ dom.dataEditNotice.addEventListener("click", handleDataEditNoticeClick);
 
 dom.dataEditNotice.addEventListener("keydown", handleDataEditNoticeKeydown);
 
-// v4.1.0 ③ (spec 2.1): the 一起改 panel: its ticks and boxes, its row numbers, its buttons; Esc closes it.
+// The 一起改 panel: its ticks and boxes, its row numbers, its buttons; Esc closes it.
 dom.dataBatchTable.addEventListener("change", handleDataBatchTableChange);
 
 dom.dataBatchTable.addEventListener("input", handleDataBatchTableInput);
@@ -268,7 +268,7 @@ dom.dataBatchAskConfirm.addEventListener("click", () => applyDataBatch({ confirm
 dom.dataBatchAskCancel.addEventListener("click", cancelDataBatchAsk);
 
 dom.dataBatch.addEventListener("keydown", handleDataBatchKeydown);
-// v4.1.0 ⑥ (spec 2.5, 3, 5): 统一写法… on the first line, the boxes of 查找替换, the first cells a tool changes, the
+// 统一写法… on the first line, the boxes of 查找替换, the first cells a tool changes, the
 // tools of a column's menu.
 dom.dataStandardize.addEventListener("click", openDataStandardize);
 
@@ -280,7 +280,7 @@ dom.dataColumnMenuReplace.addEventListener("click", () => openDataColumnTool("re
 dom.dataColumnMenuStandardize.addEventListener("click", () => openDataColumnTool("standardize"));
 dom.dataColumnMenuFill.addEventListener("click", () => openDataColumnTool("fillDown"));
 
-// v4.0.0 ④ (spec 5.1, R41, R44): undo and redo, their keys anywhere in the 数据 module, the list of the
+// Undo and redo, their keys anywhere in the 数据 module, the list of the
 // changes (a line shows its cell; Esc or a press elsewhere closes it).
 dom.dataUndo.addEventListener("click", () => moveDataStep(-1, dom.dataUndo));
 
@@ -297,14 +297,14 @@ dom.dataChangeList.addEventListener("keydown", handleDataChangeListKeydown);
 
 window.addEventListener("pointerdown", handleDataChangeListOutside);
 
-// v4.0.0 ⑤ (spec 5.1): a row cell's menu by a click, Enter or Space; its item deletes or restores the
+// A row cell's menu by a click, Enter or Space; its item deletes or restores the
 // row; Esc or a press elsewhere closes it.
 dom.dataTable.addEventListener("click", handleDataLineClick);
 
 dom.dataTable.addEventListener("keydown", handleDataLineKeydown);
 
 dom.dataRowMenuAction.addEventListener("click", applyDataRowMenu);
-// v4.1.0 ⑤: 恢复这 N 行, with several rows chosen.
+// 恢复这 N 行, with several rows chosen.
 dom.dataRowMenuRestore.addEventListener("click", () => applyDataRowMenu({ restore: true }));
 
 dom.dataRowMenu.addEventListener("keydown", handleDataRowMenuKeydown);
@@ -313,7 +313,7 @@ dom.dataTableWrap.addEventListener("scroll", handleDataTableScroll);
 
 window.addEventListener("pointerdown", handleDataRowMenuOutside);
 
-// v4.0.0 ⑥ (spec 5.1): a column name's menu, as a row cell's; the bar's 去掉这一列.
+// A column name's menu, as a row cell's; the bar's 去掉这一列.
 dom.dataTable.addEventListener("click", handleDataHeadClick);
 
 dom.dataTable.addEventListener("keydown", handleDataHeadKeydown);
@@ -327,7 +327,7 @@ window.addEventListener("pointerdown", handleDataColumnMenuOutside);
 dom.dataJumpDropColumn.addEventListener("click", dropDataJumpColumn);
 dom.dataJumpDeleteRow.addEventListener("click", deleteDataJumpRow);
 
-// v4.0.0 ⑦: 重新体检 on the strip.
+// 重新体检 on the strip.
 dom.dataRecheckButton.addEventListener("click", handleDataRecheckClick);
 
 dom.dataJumpBack.addEventListener("click", backFromDataJump);
@@ -343,7 +343,7 @@ dom.dataGoToRow.addEventListener("keydown", (event) => {
   goToDataRow();
 });
 
-// v4.2.0 ②: how a column is read: the squares of the sidebar (and its names, ③), the menu, 改回……, 全部恢复.
+// How a column is read: the squares of the sidebar (and its names), the menu, 改回……, 全部恢复.
 dom.sidebarFieldList.addEventListener("click", handleSidebarTypeClick);
 dom.sidebarFieldList.addEventListener("click", handleSidebarNameClick);
 dom.sidebarSearch.addEventListener("input", filterSidebarFields);
@@ -363,7 +363,7 @@ window.addEventListener("scroll", placeFieldTypeMenu, { capture: true, passive: 
 dom.qualitySection.addEventListener("click", handleProblemViewClick);
 
 
-// v4.2.0 ③: the statistics page: the kinds, the cards, their squares, the way to the checkup.
+// The statistics page: the kinds, the cards, their squares, the way to the checkup.
 dom.statisticsSection.addEventListener("click", handleStatisticsClick);
 
 dom.qualitySection.addEventListener("click", toggleSectionNote);
@@ -391,20 +391,20 @@ dom.problemRowsLastPage.addEventListener("click", () => goToProblemRowsPage("las
 
 updateExportButtons();
 
-// v3.0.0: one module at a time. The others get .module-off (visibility: hidden, laid out in
+// One module at a time. The others get .module-off (visibility: hidden, laid out in
 // place, see style.css) and inert, never display: none or .hidden, so every module prints and keeps its
 // layout. Switching only shows and hides; only the statistics' cards that waited for their page are counted and
-// drawn then (v4.2.0 ③).
+// drawn then.
 // quiet: only the classes (resets). hash: false keeps the address (imports).
 function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (!MODULE_IDS.includes(sectionId)) return;
-  // v4.0.0 ③: another module keeps an open editor's text.
+  // Another module keeps an open editor's text.
   finishDataCellEdit();
-  // ⑦ (R33 ③④): leaving the 数据 module while changes wait checks them first; this press stays here.
+  // Leaving the 数据 module while changes wait checks them first; this press stays here.
   if (!quiet && document.body.dataset.module === "dataSection" && sectionId !== "dataSection" && !recheckBeforeAction()) return;
   // style.css shows the import message only on the first module.
   document.body.dataset.module = sectionId;
-  // v3.4.0 commit 6: the checkup's toast is about the first screen; another module ends it.
+  // The checkup's toast is about the first screen; another module ends it.
   if (sectionId !== "overviewSection") clearCheckupToast();
   MODULE_IDS.forEach((id) => {
     const section = document.getElementById(id);
@@ -449,7 +449,7 @@ function setupWorkspaceNavigation() {
   dom.returnToAnalysis.addEventListener("click", returnToAnalysis);
 }
 
-// 换一个文件 (v3.0.0): back to the upload page. The analysis stays in memory until a new import
+// 换一个文件: back to the upload page. The analysis stays in memory until a new import
 // begins (beginImport() resets it), so the upload page offers the way back to it; the focus goes
 // to that entry, or to the file input when there is nothing to go back to.
 function showUploadPage() {
@@ -467,10 +467,10 @@ function showUploadPage() {
   resetStatusNote();
   setImportBusy(false);
   const sourceDisplayName = state.sourceSheetName ? `${state.sourceFileName} · ${state.sourceSheetName}` : state.sourceFileName;
-  // v3.2.1 (R8): kept as a function, so a language switch writes it again (rewriteLanguageTexts()).
+  // Kept as a function, so a language switch writes it again (rewriteLanguageTexts()).
   writeLanguageText(dom.returnToAnalysis, canReturn ? () => formatReturnToAnalysis(sourceDisplayName) : "");
   dom.returnToAnalysis.classList.toggle("hidden", !canReturn);
-  // v3.2.1: 换一个工作表 comes with the way back (a multi-sheet file only).
+  // 换一个工作表 comes with the way back (a multi-sheet file only).
   renderSheetSwitches();
   window.scrollTo({ top: 0, behavior: "instant" });
   if (canReturn) dom.returnToAnalysis.focus();
@@ -483,11 +483,11 @@ function returnToAnalysis() {
   if (!state.rows.length || !state.importStatus) return;
   dom.returnToAnalysis.classList.add("hidden");
   writeLanguageText(dom.returnToAnalysis, "");
-  // v3.2.1: and the upload page's 换一个工作表 goes, its list closed and its message cleared.
+  // And the upload page's 换一个工作表 goes, its list closed and its message cleared.
   renderSheetSwitches();
   document.body.classList.add("has-results");
   dom.results.classList.remove("hidden");
-  // v3.2.0: the message is written again from its figures, in the current language; ⑨ (R38): after a
+  // The message is written again from its figures, in the current language; after a
   // change in the 数据 module it says it is about the file as it was read (without one it is the same
   // message, byte for byte).
   showImportStatus(state.importStatus, { again: countTableChanges() > 0 });

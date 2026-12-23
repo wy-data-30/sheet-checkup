@@ -190,12 +190,12 @@ test("v4.0.0 ①a: the date order of every date column is kept at import (D4); e
   ]);
   assert.deepEqual(v400Json(scope, "state.baseDateOrders"), { 日: "dmy", 日2: "mdy" });
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
-  // v4.1.0 ②b: rules.js loads after edits.js, before importer.js; v4.3.0: kept.js between them.
+  // rules.js loads after edits.js, before importer.js; kept.js between them.
   assert.equal(APP_SCRIPT_FILES[5], "app/state.js");
   assert.deepEqual(APP_SCRIPT_FILES.slice(16, 21), ["app/status.js", "edits.js", "kept.js", "rules.js", "importer.js"]);
 });
 
-// ---- v4.0.0 ①b: refreshRowScans(), the scans of whole rows, out of commitTabularData() ----
+// ---- refreshRowScans(), the scans of whole rows, out of commitTabularData() ----
 
 test("v4.0.0 ①b: an import runs the three row scans through refreshRowScans(), each exactly once", () => {
   const scope = createScriptContext();
@@ -248,7 +248,7 @@ test("v4.0.0 ①b: refreshRowScans() reads state.rows and state.fields and gives
   assert.deepEqual(v400Json(scope, "state.duplicateRowGroups"), [[0, 1]]);
 });
 
-// ---- v4.0.0 ②a: small functions out of the rebuild, the fifth trigger and the language switch ----
+// ---- Small functions out of the rebuild, the fifth trigger and the language switch ----
 
 function v400Wrap(scope, names) {
   scope.evaluate(`(() => {
@@ -292,9 +292,9 @@ test("v4.0.0 ②a: rebuildQualityFromProfiles() makes the kept totals and then t
   assert.equal(scope.evaluate("Array.isArray(state.placeholders) && state.idDuplicates !== null"), true);
 });
 
-// ---- v4.0.0 ②b: the sixth refresh path (recheckEditedTable) and the rules of a change ----
+// ---- The sixth refresh path (recheckEditedTable) and the rules of a change ----
 
-// Rows 0 and 2 are the same, rows 1 and 4 are the same (the review's table "dup").
+// Rows 0 and 2 are the same, rows 1 and 4 are the same (the table "dup").
 const V402_DUP = ["a,b", "1,x", "2,y", "1,x", "3,z", "2,y"].join("\n");
 // The rows the card 整行重复 reports, those kept now, and those the user kept at all.
 const v402Kept = (scope) => v400Json(scope, `({ reported: (state.checkupSummary.kinds.find((item) => item.kind === "duplicateRows")?.cells || []).map((cell) => cell.index).sort((a, b) => a - b),
@@ -632,7 +632,7 @@ test("v4.0.0 ③: the editor holds the cell's text as it is; the same text is no
   assert.deepEqual([scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellEditor.rows"), v403Steps(scope)], ["p\nq\n", 3, 2]);
   scope.evaluate('handleDataCellEditorKeydown(__key("Enter"))');
   assert.deepEqual([scope.evaluate("state.rows[3].b"), v403Steps(scope)], ["p\nq\n", 3]);
-  // A one-line cell gets Alt+Enter too (R49).
+  // A one-line cell gets Alt+Enter too.
   scope.evaluate('startDataCellEdit(4, 1); handleDataCellEditorKeydown(__key("Enter", { altKey: true }))');
   assert.deepEqual([scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellEditor.rows")], ["v\n", 2]);
   scope.evaluate('handleDataCellEditorKeydown(__key("Escape"))');
@@ -696,7 +696,7 @@ test("v4.0.0 ③: Enter with the bar goes to the first place after the cell (R31
   assert.deepEqual(at(scope), items[5]);
   scope.evaluate(`startDataCellEdit(${items[5].index}, ${fields.indexOf(items[5].field)}); dom.dataCellEditor.value = ${JSON.stringify(fix(items[5].field))}; finishDataCellEdit()`);
   assert.deepEqual([jumpState(scope).items.length, at(scope)], [19, items[6]]);
-  // 下一处 pressed while editing (R31): the change, and that is the step; the click after it takes none.
+  // 下一处 pressed while editing: the change, and that is the step; the click after it takes none.
   scope.evaluate(`startDataCellEdit(${items[6].index}, ${fields.indexOf(items[6].field)}); dom.dataCellEditor.value = ${JSON.stringify(fix(items[6].field))}`);
   scope.evaluate("handleDataJumpStepPointerDown(); stepDataJump(1)");
   assert.deepEqual([jumpState(scope).items.length, at(scope), scope.evaluate("state.dataJumpStepTaken")], [18, items[7], false]);
@@ -804,7 +804,7 @@ test("v4.0.0 ③: another import, or a failed one, takes away the line over the 
   }
 });
 
-// ---- v4.0.0 ③b: the fixes after ③ ----
+// ---- Typing, leaving and coming back to a cell ----
 
 test("v4.0.0 ③b: a cell with \\r\\n or \\r, opened and closed as the browser gives its text (\\n), is no step; a real change is one, written with \\n", async () => {
   const scope = await v403Open("a,b\n1,\"a\r\nb\"\n2,\"a\rb\"\n3,x", [0, 1]);
@@ -866,11 +866,11 @@ test("v4.0.0 ③b: the editor's line is in the pager row under the table and tak
   assert.doesNotMatch(css, /\.data-edit-message \{\s*min-height/);
 });
 
-// ---- v4.0.0 ④: undo, redo, their keys and the list of the changes ----
+// ---- Undo, redo, their keys and the list of the changes ----
 // The bar as the page shows it: [undo gray, redo gray, the changes' button hidden, its text, the list hidden].
 const v404Bar = (scope) => v403(scope, '[dom.dataUndo.disabled, dom.dataRedo.disabled, dom.dataChanges.classList.contains("hidden"), dom.dataChanges.textContent, dom.dataChangeList.classList.contains("hidden")]');
 // The list's lines: [the text, gray (undone)], newest first.
-// ⑥: a line cut at 60 characters also has title and aria-label (checked by v406Named), skipped here.
+// A line cut at 60 characters also has title and aria-label (checked by v406Named), skipped here.
 const v404Lines = (scope) => [...scope.elements.get("dataChangeItems").innerHTML.matchAll(/<li( class="is-undone")?><button type="button" class="data-change-item" data-step="(\d+)"(?: title="[^"]*" aria-label="[^"]*")?>([^<]*)<\/button><\/li>/g)].map(([, undone, step, text]) => [Number(step), text, Boolean(undone)]);
 // aria-expanded of the changes' button (the fake page keeps no attributes).
 const v404Expanded = (scope) => { put(scope.context, "__expanded", []); scope.evaluate('dom.dataChanges.setAttribute = (name, value) => { if (name === "aria-expanded") __expanded.push(value); }'); return () => scope.context.__expanded.slice(-1)[0]; };
@@ -880,7 +880,7 @@ test("v4.0.0 ④: undo and redo are gray when there is nothing to undo or redo; 
   assert.deepEqual(v404Bar(scope), [true, true, true, "", true]);
   scope.evaluate(v404Change([{ index: 0, field: "b", value: "x2" }]));
   assert.deepEqual(v404Bar(scope), [false, true, false, "改动 1 处 ›", true]);
-  // One step of two cells counts two; a row deleted and a column removed one each (R18).
+  // One step of two cells counts two; a row deleted and a column removed one each.
   scope.evaluate(v404Change([{ index: 1, field: "a", value: "20" }, { index: 2, field: "a", value: "30" }]));
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [4] }); applyTableStep({ kind: "dropField", field: "b" })');
   assert.deepEqual(v404Bar(scope), [false, true, false, "改动 5 处 ›", true]);
@@ -1059,7 +1059,7 @@ test("v4.0.0 ④: the bar is at the right of the table's name (v4.2.0 ⑤), the 
   assert.match(css, /\.data-toolbar \{\s*display: flex;\s*position: relative;/);
 });
 
-// ---- v4.0.0 ⑤: deleting and restoring a row from its row cell's menu ----
+// ---- Deleting and restoring a row from its row cell's menu ----
 // [row index, file row, the row's classes, its tag] of each row on the 数据 module's page.
 const v405Rows = (scope) => [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr(?: class="([^"]*)")?><td class="data-line">([^<]*)(?:<span class="data-row-tag">([^<]*)<\/span>)?<\/td><td data-row="(\d+)"/g)]
   .map(([, classes = "", line, tag = "", index]) => [Number(index), line, classes, tag]);
@@ -1097,7 +1097,7 @@ test("v4.0.0 ⑤ (spec 3.2): a kept total, then deleted, is deleted: 已删除, 
   scope.evaluate('__keepTotals()');
   assert.deepEqual(v405Rows(scope)[3], [3, "5", "", "不进统计"]);
   assert.equal(textOf(scope, "dataPageInfo"), "第 1 / 1 页，共 4 行，1 行合计不进统计");
-  // D3 乙: the deleted total is blank to the checks, so not found; nothing to keep, not counted.
+  // The deleted total is blank to the checks, so not found; nothing to keep, not counted.
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
   assert.deepEqual([scope.evaluate("state.suspectedTotals.length"), scope.evaluate("[...state.keptTotals].join()"), scope.evaluate("getIncludedRows().length")], [0, "", 3]);
   assert.deepEqual(v405Rows(scope)[3], [3, "5", "is-deleted", "已删除"]);
@@ -1178,7 +1178,7 @@ test("v4.0.0 ⑤: the menu by a click, Enter or Space on a row cell; Esc back to
   };
   assert.deepEqual(key("Enter"), [true, true, 2]);
   assert.deepEqual(key(" "), [true, true, 2]);
-  // v4.1.0 ⑤ (V12): with Ctrl, ⌘ or Shift they choose rows, the menu on that row (here the first chosen).
+  // With Ctrl, ⌘ or Shift they choose rows, the menu on that row (here the first chosen).
   for (const more of ["ctrlKey: true", "metaKey: true", "shiftKey: true"]) assert.deepEqual(key("Enter", more), [true, true, 2], more);
   for (const [k, more] of [["Enter", "altKey: true"], [" ", "isComposing: true"], ["Enter", "keyCode: 229"], ["a", ""], ["Delete", ""]]) {
     assert.deepEqual(key(k, more), [false, false, null], `${k} ${more}`);
@@ -1257,7 +1257,7 @@ test("v4.0.0 ⑤ (S10, D1; v4.3.0: 不用改): delete, keep, undo and restore in
   const viaMenu = (row) => scope.evaluate(`openDataRowMenu(${row}, { focus: false }); Boolean(applyDataRowMenu())`);
   const shown = () => v405Rows(scope).map(([index, , classes, tag]) => `${index}${classes ? `:${classes}` : ""}${tag ? `:${tag}` : ""}`).join(" ");
   const now = () => [shown(), v402Kept(scope).reported, scope.evaluate("getIncludedRows().length")];
-  // S10's order with deletes: two rows deleted from their menus, the repeated rows kept, both deletes undone.
+  // In this order: two rows deleted from their menus, the repeated rows kept, both deletes undone.
   assert.equal(viaMenu(5), true);
   assert.equal(viaMenu(3), true);
   assert.deepEqual(now(), ["0 1 2 3:is-deleted:已删除 4 5:is-deleted:已删除", [0, 1, 2, 4], 4]);
@@ -1265,7 +1265,7 @@ test("v4.0.0 ⑤ (S10, D1; v4.3.0: 不用改): delete, keep, undo and restore in
   assert.deepEqual(now(), ["0 1 2 3:is-deleted:已删除 4 5:is-deleted:已删除", [], 4], "kept rows are counted and look as before");
   scope.evaluate("moveDataStep(-1); moveDataStep(-1)");
   assert.deepEqual(now(), ["0 1 2 3 4 5", [], 6]);
-  // D1: row 0 deleted, row 2 is no longer repeated; restored from its menu, the group is whole and still quiet.
+  // Row 0 deleted, row 2 is no longer repeated; restored from its menu, the group is whole and still quiet.
   viaMenu(0);
   assert.deepEqual(now(), ["0:is-deleted:已删除 1 2 3 4 5", [], 5]);
   viaMenu(0);
@@ -1286,7 +1286,7 @@ test("v4.0.0 ⑤: a row deleted under the bar over places: the bar stays at the 
   const bar = () => [v403(scope, "state.dataJump.items.map((item) => item.index)"), scope.evaluate("state.dataJump.position"), textOf(scope, "dataJumpPosition")];
   assert.equal(scope.evaluate('openDataJump({ cardKind: "duplicateRows" })'), true);
   assert.deepEqual(bar(), [[0, 1, 2, 4], 0, "第 1 / 4 处"]);
-  // The bar on row 2; row 2 deleted from its menu: its group is gone (D1), the bar at the first place after
+  // The bar on row 2; row 2 deleted from its menu: its group is gone, the bar at the first place after
   // it, row 4.
   scope.evaluate("stepDataJump(1); stepDataJump(1)");
   assert.deepEqual(bar(), [[0, 1, 2, 4], 2, "第 3 / 4 处"]);
@@ -1312,7 +1312,7 @@ test("v4.0.0 ⑤: the row menu is under the table's box, closed, with its item a
   assert.match(css, /\.data-row-menu \{[^}]*position: absolute;[^}]*z-index: 20;[^}]*background: var\(--panel\);/);
 });
 
-// ---- v4.0.0 ⑥: removing and restoring a column from its name's menu, and from the bar ----
+// ---- Removing and restoring a column from its name's menu, and from the bar ----
 // The menu: [hidden, its column, its item, its note, the note hidden].
 const v406Menu = (scope) => v403(scope, '[dom.dataColumnMenu.classList.contains("hidden"), state.dataColumnMenu, dom.dataColumnMenuAction.textContent, dom.dataColumnMenuNote.textContent, dom.dataColumnMenuNote.classList.contains("hidden")]');
 // A column name as an event's target.
@@ -1367,7 +1367,7 @@ test("v4.0.0 ⑥ (spec 5.1, 3.3): a column name's menu: 去掉这一列 with its
   assert.deepEqual([v403(scope, "[...state.droppedFields]"), html().includes("is-dropped")], [[], false]);
   scope.evaluate("moveDataStep(1)");
   assert.deepEqual(v403(scope, "[...state.droppedFields]"), ["b"]);
-  // Opened with the focus: on the first item (v4.1.0 ⑥: 查找替换…; v4.2.0 ②: 按什么读; on a removed column its only one).
+  // Opened with the focus: on the first item (查找替换…; 按什么读; on a removed column its only one).
   put(scope.context, "__itemFocus", []);
   scope.evaluate('for (const name of ["Type", "Replace", "Standardize", "Fill", "Action"]) dom["dataColumnMenu" + name].focus = () => __itemFocus.push(name); openDataColumnMenu(0); openDataColumnMenu(1)');
   assert.deepEqual([...scope.context.__itemFocus], ["Type", "Action"]);
@@ -1539,7 +1539,7 @@ test("v4.0.0 ⑥: the column menu after the row menu, the bar's button before �
   assert.match(css, /\.data-table thead th:not\(\.data-line-head\):focus-visible \{\s*outline: 2px solid var\(--primary\);/);
 });
 
-// v4.0.0 ⑥ (asked after ④): a line of the list cut at 60 characters has its whole text as title and aria-label.
+// A line of the list cut at 60 characters has its whole text as title and aria-label.
 const v406Named = (scope) => [...scope.elements.get("dataChangeItems").innerHTML.matchAll(/<button type="button" class="data-change-item" data-step="(\d+)"( title="([^"]*)" aria-label="([^"]*)")?>([^<]*)<\/button>/g)].map(([, step, named, title, label, text]) => [Number(step), named ? [title, label] : null, text]);
 
 test("v4.0.0 ⑥: a line of the list cut at 60 characters has its whole text as title and aria-label; a line not cut has neither; both languages", async () => {
@@ -1574,7 +1574,7 @@ test("v4.0.0 ⑥: a line of the list cut at 60 characters has its whole text as 
   assert.equal(scope.evaluate('formatDataChangeText("a\\nb", true)'), "a↵b");
 });
 
-// ---- v4.0.0 D8: a total left out, deleted, a rebuild, then restored ----
+// ---- A total left out, deleted, a rebuild, then restored ----
 
 // 合计 on row 5 is the sum of 金额 (and of 数量); 备注 has words. Kept, then deleted (step 1), then a
 // type change rebuilds (the deleted row is not kept in effect, but what the user kept stays), then the row
@@ -1607,7 +1607,7 @@ test("v4.0.0 D8 (v4.3.0 口径二 4): a kept total, deleted, a rebuild that make
   assert.deepEqual([scope.evaluate("dom.dataEditNotice.innerHTML"), scope.evaluate('dom.dataEditNotice.classList.contains("hidden")')], ["", true]);
 });
 
-// ---- v4.0.0 ⑦: changes waiting on a large table (spec 4 “攒着改”, 5.7; R14, R33) ----
+// ---- Changes waiting on a large table (攒着改) ----
 
 // A table of n rows and 20 columns (n × 20 cells).
 const v407Wide = (n) => ["k," + Array.from({ length: 19 }, (_, i) => `f${i + 1}`).join(","), ...Array.from({ length: n }, (_, r) => [r, ...Array.from({ length: 19 }, (_, i) => (r * 7 + i) % 13)].join(","))].join("\n");
@@ -1843,7 +1843,7 @@ test("v4.0.0 ⑦ (D8 ⑦ 1): while changes wait, a formula error cell typed over
   assert.deepEqual([scope.evaluate("state.recheckPending"), ...v407Strip(scope)], [null, true, "", false, ""]);
 });
 
-// ---- v4.0.0 ⑨: the deleted rows said apart, 已处理, the sidebar, 读文件时：, the report ----
+// ---- The deleted rows said apart, 已处理, the sidebar, 读文件时：, the report ----
 
 const V409_TABLE = "编号,金额,城市\n1,10,上海\n2,20,北京\n3,30,上海\n3,30,上海\n5,40,广州\n6,50,北京\n";
 
@@ -1998,7 +1998,7 @@ test("v4.0.0 ⑨: a removed column's name in the 数据 module has 已去掉 by 
   assert.match(css, /\.data-table th\.is-dropped \.data-dropped-name \{\s*text-decoration: line-through;\s*\}/);
 });
 
-// ---- v4.0.0 ⑨ with ⑦: while changes wait, the sentences of the changes are those of the last check ----
+// ---- While changes wait, the sentences of the changes are those of the last check ----
 test("v4.0.0 ⑨ with ⑦ (R33): while changes wait, the report and 已处理's first line count the changes of the last check, as the rest of them; the sidebar keeps the 数据 bar's count; after the check, the changes", async () => {
   const scope = await v407Open();
   const edits = () => v403(scope, '(() => { const data = buildReportData(new Date(2026, 11, 6, 9, 0)); return data.edits || null; })()');
@@ -2046,7 +2046,7 @@ test("v4.0.0 ⑩ (R35): the fingerprint: a change not exported asks, an export t
   assert.equal(asks(), true);
   page.evaluate("undoTableStep()");
   assert.equal(asks(), false);
-  // v4.3.0 (口径二 5): 不用改 is no change: nothing asked, and the fingerprint is the same.
+  // 不用改 is no change: nothing asked, and the fingerprint is the same.
   const imported = page.evaluate("buildContentFingerprint()");
   const keep = () => assert.ok(page.evaluate('keepPlaces("duplicateRows").length') > 0);
   keep();
@@ -2273,7 +2273,7 @@ test("v4.0.0 ⑩: 先导出整理好的表 with nothing to export (every column 
   page.evaluate("exportBeforeLeaving()");
   assert.deepEqual([page.dialog(), page.downloads.length], [[false, "改动还没导出：在“数据表”里改了 3 处，换文件后会丢。", "没有导出，改动还在。可以选“不要了，继续”或“取消”。"], 0]);
   page.evaluate("answerLeaveDialog(false)");
-  // Changes waiting (⑦): checked at once, then exported.
+  // Changes waiting: checked at once, then exported.
   const waiting = await v410Page();
   waiting.evaluate("shouldBatchEdits = () => true");
   waiting.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
@@ -2374,7 +2374,7 @@ test("v4.0.0 ⑩b: a number cell under 16 characters once its spaces are out is 
   assert.deepEqual(counted, ["  1234567890123456 "]);
 });
 
-// ---- v4.1.0 ②a: D3 乙 (spec 6.4–6.8) ----
+// ---- A deleted row is blank to the checks ----
 
 // The checks of a scope, by file row (a stand-in keeps its file row), so a table with rows deleted and
 // the same table committed without them compare. The totals' contiguous is compared by file rows (6.8).
@@ -2401,7 +2401,7 @@ const V410_PROJECT = `JSON.stringify((() => {
 })())`;
 
 // The same table committed without its deleted rows (no cell is changed in these tests), the date columns
-// in the order of the import (D4), as fuzz3.cjs's reference.
+// in the order of the import, as fuzz3.cjs's reference.
 function v410Recommit(app) {
   const data = JSON.parse(app.evaluate(`JSON.stringify((() => {
     const keep = state.baseRows.map((row, index) => index).filter((index) => !state.deletedRows.has(index));
@@ -2559,7 +2559,7 @@ test("v4.1.0 ②a (spec 6.6): deleting the subtotal rows makes 门店 text, and 
     assert.equal(say(), `<span>${words[2]}</span>`);
     scope.evaluate(`applyTableStep({ kind: "restoreRows", rows: ${JSON.stringify(labels)} })`);
     assert.equal(say(), `<span>${words[3]}</span>`);
-    // One row: its file row (数量 is text while x1 is in it: 3 numbers of 4). A cell's change: the words of v4.0.0.
+    // One row: its file row (数量 is text while x1 is in it: 3 numbers of 4). A cell's change says no cause.
     const one = await importRepoFile("one.csv", { language, bytes: Buffer.from("名称,数量\n甲,x1\n乙,5\n丙,6\n丁,7\n") });
     assert.equal(one.evaluate('getFieldProfile("数量").typeKey'), "category");
     one.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
@@ -2571,7 +2571,7 @@ test("v4.1.0 ②a (spec 6.6): deleting the subtotal rows makes 门店 text, and 
     assert.equal(cells.elements.get("dataEditNotice").innerHTML, language === "zh" ? "<span>「门店」现在按文字读了。</span>" : "<span>“门店” is now read as text.</span>");
     cells.evaluate("undoTableStep()");
     assert.equal(cells.elements.get("dataEditNotice").innerHTML, language === "zh" ? "<span>「门店」现在是编号列了。</span>" : "<span>“门店” is now an ID column.</span>");
-    // 重新体检 after waiting changes: the words of v4.0.0 (no cause).
+    // 重新体检 after waiting changes: no cause either.
     assert.equal(cells.evaluate("formatDataReadingChanged({ field: '门店', typeKey: 'category' }, null)"), language === "zh" ? "「门店」现在按文字读了。" : "“门店” is now read as text.");
   }
 });
@@ -2625,7 +2625,7 @@ test("v4.1.0 ①: printing leaves out the buttons of the data area, the cards an
   assert.ok(hidden, "one rule for the buttons of v4.1.0 ①");
   const selectors = hidden[1].split(",").map((part) => part.trim()).filter(Boolean);
   assert.deepEqual(selectors, [".data-go-to", ".data-recheck", ".data-jump-kept", ".data-jump", ".data-batch", ".data-row-menu", ".row-pager-buttons", ".checkup-card-foot", ".checkup-action", ".checkup-finding-go", ".problem-view-button"]);
-  // ⑪c: but as the buttons the rule for every button leaves out.
+  // But as the buttons the rule for every button leaves out.
   const named = print.replace(/:not\(\.[\w-]+\)/g, "");
   ["td.data-line", ".checkup-sample-line", ".problem-line-button", ".data-row-button"].forEach((selector) => assert.ok(!named.includes(selector), selector));
 });
@@ -2635,7 +2635,7 @@ test("v4.1.0 ①: CI sets up Node 22 with actions/setup-node@v7", () => {
   assert.match(ci, /\n        uses: actions\/setup-node@v7\n        with:\n          node-version: "22"\n/);
 });
 
-// ---- v4.1.0 ⑨: the words of the changes: the list, the change list's 怎么改的, 已处理, the report ----
+// ---- The words of the changes: the list, the change list's 怎么改的, 已处理, the report ----
 const v41jList = (page) => { page.evaluate("toggleDataChangeList(true)"); const lines = v404Lines(page); page.evaluate("toggleDataChangeList(false)"); return lines.map(([, text]) => text); };
 const v41jHow = (page) => v403(page, "listEditChanges()").map(([line, field, , , how]) => [line, field, how]);
 const V41J_TABLE = "单号,金额,门店,备注\nA1,10,东城店 ,甲\nA2,N/A,东城店,\nA3,30,西城店,NULL\nA4,N/A,东城店 ,乙\nA5,50,西城店,\nA6,60,南城店,丙\nA7,70,南城店,丁\nA8,80,北城店,戊\nA9,90,北城店,己\nA10,100,北城店,庚\nA11,110,东城店,辛\nA12,120,东城店,壬\n";
@@ -2740,7 +2740,7 @@ test("v4.1.0 ⑨ (spec 5): a row deleted from its card is said so in the change 
   assert.deepEqual(v41jHow(page), [[4, "", "删除这一行（一起改）"], [5, "", "删除这一行（一起改）"]]);
   page.evaluate('applyTableStep({ kind: "restoreRows", rows: [2] }); applyTableStep({ kind: "deleteRows", rows: [2] })');
   assert.deepEqual(v41jHow(page), [[4, "", "删除这一行（手动）"], [5, "", "删除这一行（一起改）"]]);
-  // v4.3.0 (口径二 5): rows kept as they are are no change.
+  // Rows kept as they are are no change.
   page.evaluate('applyTableStep({ kind: "restoreRows", rows: [2, 3] }); keepPlaces("duplicateRows")');
   assert.deepEqual([v41jHow(page), page.evaluate("countEditChanges()")], [[], 0]);
 });
@@ -2772,7 +2772,7 @@ test("v4.1.0 ⑨: 已处理 and the report say the steps and the cells when a st
   assert.deepEqual([page.evaluate("state.editSteps.length"), handled()], [4, "在“数据表”里用 3 步改了 4 处 · 改了 3 格，删了 1 行"]);
 });
 
-// v4.1.0 ⑨ with v4.0.0 ⑦: a change that takes back the waiting ones ends the wait without a check. What the
+// A change that takes back the waiting ones ends the wait without a check. What the
 // page says of the steps and the changes is of now then, as after a check (which would change nothing).
 test("v4.1.0 ⑨ with v4.0.0 ⑦: waiting changes taken back end the wait; 已处理 says the steps of now, as the report", async () => {
   const page = await v410Page({ text: V41J_TABLE, name: "店.csv" });

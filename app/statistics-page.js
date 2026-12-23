@@ -1,6 +1,6 @@
 // 统计页：一列一张卡片，拼 HTML；读数在 stats.js。
 
-// ---- v4.2.0 ③: the statistics page (口径 四) ----
+// ---- The statistics page ----
 // One card for each column read as numbers, dates, text or IDs, in that order; not the removed columns and not
 // those not checked. The cards are counted and drawn only while the page shows: the refresh paths call
 // refreshStatistics(), which leaves them for drawStaleStatistics() otherwise (showModule(), beforeprint). The bars are HTML and CSS,

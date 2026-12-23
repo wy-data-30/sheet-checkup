@@ -1,13 +1,13 @@
 // 数据表（三）：撤销和重做、改动列表、行菜单、列菜单。
 
-// ---- v4.0.0 ④: undo, redo and the list of the changes (spec 5.1, R18, R41, R44) ----
-// How many changes the table has now, the N of “改动 N 处” (R18): the cells changed, the rows deleted,
-// the columns removed, as the change list will list them (⑧).
+// ---- Undo, redo and the list of the changes ----
+// How many changes the table has now, the N of “改动 N 处”: the cells changed, the rows deleted,
+// the columns removed, as the change list will list them.
 function countTableChanges() {
   return describeTableChanges().count;
 }
 
-// ⑨: the changes by kind: { count, cells, rows, columns }. v4.1.0 ⑨: steps too, how many are in effect, only
+// The changes by kind: { count, cells, rows, columns }. Steps too, how many are in effect, only
 // when one of them changed several places (the cells are counted, never listed one by one).
 function describeTableChanges() {
   let cells = 0;
@@ -20,7 +20,7 @@ function describeTableChanges() {
   return { count: cells + rows + columns, cells, rows, columns, ...(many ? { steps: state.editPosition } : {}) };
 }
 
-// ⑨ with ⑦: the changes of the table the checks read: while changes wait, those of the last check (the
+// The changes of the table the checks read: while changes wait, those of the last check (the
 // checkup's 已处理 and the report are of that table); the 数据 module's bar and the sidebar say the live ones.
 function describeCheckedTableChanges() {
   return state.recheckPending ? state.recheckPending.changes : describeTableChanges();
@@ -42,7 +42,7 @@ function renderDataEditBar() {
 
 // A step as the list says it: one cell with what it showed before and after (the imported text when
 // the step has none), several cells by their number, rows by their file row numbers, a column.
-// v4.1.0 ⑨ (spec 5): by the step's source. A paste: the rows it filled, one cell as above; a step with a rule
+// By the step's source. A paste: the rows it filled, one cell as above; a step with a rule
 // (一起改, the tools): its source, the kind of its card, the columns it changed (one: its name), what became
 // what when the rule is one writing, the cells; a card's rows deleted: which card's.
 function describeTableStep(step) {
@@ -87,7 +87,7 @@ function describeRuleChange(step, columns) {
 }
 
 // The list, newest first; an undone step gray with （已撤销）. Each line is a button that shows its
-// cell, row or column (R44); data-step is the step's place in state.editSteps. A line cut at 60 characters
+// cell, row or column; data-step is the step's place in state.editSteps. A line cut at 60 characters
 // has its whole text as its title and aria-label.
 function renderDataChangeList() {
   const items = [];
@@ -111,7 +111,7 @@ function toggleDataChangeList(open = dom.dataChangeList.classList.contains("hidd
 }
 
 // The cell a step is about, selected and in view: its (first) cell; a row's cell in the selected column;
-// a column's cell in the selected row (or the page's first). Only a jump: nothing is undone (R44).
+// a column's cell in the selected row (or the page's first). Only a jump: nothing is undone.
 function showTableStep(step, { focus = true } = {}) {
   const at = state.dataCell;
   let row;
@@ -130,7 +130,7 @@ function showTableStep(step, { focus = true } = {}) {
 }
 
 // Undo (direction -1) or redo (1), from the bar (button: the one pressed) or a key. An open editor is
-// done first. Then the cell of the step is selected and in view (R41); from the bar the focus stays on
+// done first. Then the cell of the step is selected and in view; from the bar the focus stays on
 // the button, unless it turned gray: then it goes to the cell.
 function moveDataStep(direction, button = null) {
   finishDataCellEdit();
@@ -139,7 +139,7 @@ function moveDataStep(direction, button = null) {
   if (!(direction < 0 ? undoTableStep() : redoTableStep())) return false;
   setDataEditMessage("");
   showTableStep(step, { focus: !button || button.disabled });
-  // Review R2: the step's cell is shown, so 只看有问题的行 is still on; its other rows may not be listed.
+  // The step's cell is shown, so 只看有问题的行 is still on; its other rows may not be listed.
   const rows = new Set(step.cells ? step.cells.map((cell) => cell.index) : step.rows || []);
   const unseen = state.dataView ? [...rows].filter((index) => !state.dataView.positions.has(index)).length : 0;
   if (unseen) setDataViewMessage(() => formatDataViewUnseen(unseen));
@@ -184,7 +184,7 @@ function handleDataChangeListOutside(event) {
   toggleDataChangeList(false);
 }
 
-// ---- v4.0.0 ⑤: deleting and restoring a row (spec 5.1 删除行, D3) ----
+// ---- Deleting and restoring a row ----
 // A row cell opens the row's menu (#dataRowMenu): 删除这一行 with its note, or 恢复这一行 on a deleted
 // row. The row stays in its place, gray and struck through, with 已删除 by its number.
 
@@ -201,7 +201,7 @@ function getDataLineCell(index) {
   return row && row.cells ? row.cells[0] : null;
 }
 
-// v4.1.0 ⑤ (V12): the rows chosen by their numbers, in table order. A change of the table drops them.
+// The rows chosen by their numbers, in table order. A change of the table drops them.
 function listPickedDataRows() {
   return state.dataRowPick ? [...state.dataRowPick.rows].sort((a, b) => a - b) : [];
 }
@@ -237,20 +237,20 @@ function pressDataRow(index, { shiftKey = false, ctrlKey = false, metaKey = fals
 }
 
 // The row cells take the focus and say they open a menu (set on the cells drawn: the table's HTML stays
-// as it was). v4.2.0 ⑤: by ← from a cell, not by Tab: the whole table is one tab stop.
+// as it was). By ← from a cell, not by Tab: the whole table is one tab stop.
 function markDataLineCells() {
   const picked = listPickedDataRows();
   dom.dataTable.querySelectorAll?.("tbody td.data-line").forEach((cell) => {
     cell.tabIndex = -1;
     cell.setAttribute("aria-haspopup", "menu");
     cell.setAttribute("aria-expanded", String(state.dataRowMenu !== null && getDataLineRow(cell) === state.dataRowMenu));
-    // v4.1.0 ⑤: the rows chosen, unless it is the menu's own row alone.
+    // The rows chosen, unless it is the menu's own row alone.
     const several = isDataRowMenuOfPicked(picked, state.dataRowMenu);
     cell.parentElement?.classList?.toggle("is-picked", several && state.dataRowPick.rows.has(getDataLineRow(cell)));
   });
 }
 
-// The menu's words for its row: 恢复这一行 on a deleted row, else 删除这一行 and its note (D3). v4.1.0 ⑤:
+// The menu's words for its row: 恢复这一行 on a deleted row, else 删除这一行 and its note.
 // for several rows 删除这 3 行（第 7–9 行） names those not deleted, 恢复这 2 行 the deleted ones.
 function renderDataRowMenu() {
   const index = state.dataRowMenu;
@@ -280,7 +280,7 @@ function renderDataRowMenu() {
   dom.dataRowMenu.setAttribute("aria-label", formatDataRowMenuLabel(getSourceRowNumber(getDataAreaRows()[index]) ?? null));
 }
 
-// v4.1.0 ⑪: to the right of the row cell, the top at the cell's, so the menu covers no row number (Shift or
+// To the right of the row cell, the top at the cell's, so the menu covers no row number (Shift or
 // Ctrl / ⌘ presses on them choose more rows while it is open). The row column is as wide in every row, so the
 // menu never moves left: without the room for its widest (DATA_ROW_MENU_WIDTH) it gets narrower.
 const DATA_ROW_MENU_GAP = 6;
@@ -304,7 +304,7 @@ function placeDataRowMenu() {
 function openDataRowMenu(index, { focus = true, picked = false } = {}) {
   if (!getDataAreaRows()[index] || !getDataLineCell(index)) return false;
   if (!picked) state.dataRowPick = { rows: new Set([index]), anchor: index };
-  // ⑥: one menu at a time.
+  // One menu at a time.
   if (state.dataColumnMenu !== null) closeDataColumnMenu({ focus: false });
   state.dataRowMenu = index;
   renderDataRowMenu();
@@ -329,7 +329,7 @@ function closeDataRowMenu({ focus = true, keep = false } = {}) {
 }
 
 // The menu's item: the row deleted, or restored, one step (undo takes it back). The focus goes back to
-// the row cell. Refused while column drafts wait, with the words of the refusal. v4.1.0 ⑤: of several rows
+// the row cell. Refused while column drafts wait, with the words of the refusal. Of several rows
 // the item deletes those not deleted, the other (restore) brings the deleted ones back.
 function applyDataRowMenu({ restore = false } = {}) {
   const index = state.dataRowMenu;
@@ -347,7 +347,7 @@ function applyDataRowMenu({ restore = false } = {}) {
   return step;
 }
 
-// A click on a row cell: its menu opens, or closes when it is open (v4.1.0 ⑤: with Shift, Ctrl or ⌘ the rows
+// A click on a row cell: its menu opens, or closes when it is open (with Shift, Ctrl or ⌘ the rows
 // chosen change, see pressDataRow()). A click whose press already opened
 // the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
 function handleDataLineClick(event) {
@@ -365,9 +365,9 @@ function handleDataLineClick(event) {
   return true;
 }
 
-// Enter or Space on a row cell opens its menu. v4.1.0 ⑤: with Shift, the rows from the last one chosen to
+// Enter or Space on a row cell opens its menu. With Shift, the rows from the last one chosen to
 // this one; with Ctrl or ⌘, one more or one less: the focus stays on the row cell, to go on choosing with
-// ↑ ↓ (v4.2.0 ⑤); Enter or Space on one of the rows chosen goes into the menu; Esc drops them.
+// ↑ ↓; Enter or Space on one of the rows chosen goes into the menu; Esc drops them.
 function handleDataLineKeydown(event) {
   const cell = event.target.closest?.("td.data-line");
   if (!cell || isComposingKey(event) || event.altKey) return false;
@@ -379,7 +379,7 @@ function handleDataLineKeydown(event) {
   }
   const index = getDataLineRow(cell);
   if (index === null) return false;
-  // v4.2.0 ⑤: ↑ ↓ the row numbers, → back to the row's cells.
+  // ↑ ↓ the row numbers, → back to the row's cells.
   const to = { ArrowUp: -1, ArrowDown: 1, ArrowRight: 0 }[event.key];
   if (to !== undefined && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
@@ -408,7 +408,7 @@ function handleDataRowMenuKeydown(event) {
 // The table scrolled in its box: an open menu stays beside its row cell.
 function handleDataTableScroll() {
   if (state.dataRowMenu !== null) placeDataRowMenu();
-  // ⑥: and an open column menu under its column name.
+  // And an open column menu under its column name.
   if (state.dataColumnMenu !== null) placeDataColumnMenu();
 }
 
@@ -417,11 +417,11 @@ function handleDataRowMenuOutside(event) {
   // (A pointerdown comes before the table's mousedown: the press that opens a menu finds it closed.)
   if (state.dataRowMenu === null && !state.dataRowPick) return;
   if (event.target.closest?.("#dataRowMenu, #dataTable td.data-line")) return;
-  // v4.1.0 ⑤: the pager and the table's scroll bar keep the rows chosen: a range may go over a page.
+  // The pager and the table's scroll bar keep the rows chosen: a range may go over a page.
   closeDataRowMenu({ focus: false, keep: event.target === dom.dataTableWrap || Boolean(event.target.closest?.("#dataSection .row-pager")) });
 }
 
-// ---- v4.0.0 ⑥: removing and restoring a column (spec 5.1 去掉列, 3.3, 5.4) ----
+// ---- Removing and restoring a column ----
 // A column name opens the column's menu (#dataColumnMenu): 去掉这一列 with its note, or 恢复这一列 on a
 // removed column. The column stays in its place, striped, its name struck through; its cells cannot be
 // changed. The bar of 整列为空 / 整列只有一个值 has 去掉这一列 too.
@@ -439,7 +439,7 @@ function getDataHeadCell(column) {
   return cells ? cells[column + 1] || null : null;
 }
 
-// The column names take the focus and say they open a menu (set on the cells drawn; v4.2.0 ⑤: no tab stop,
+// The column names take the focus and say they open a menu (set on the cells drawn; no tab stop,
 // Alt+↓ on a cell opens its column's menu).
 function markDataHeadCells() {
   dom.dataTable.querySelectorAll?.(DATA_HEAD_SELECTOR).forEach((head) => {
@@ -449,7 +449,7 @@ function markDataHeadCells() {
   });
 }
 
-// v4.1.0 ⑥ (spec 5): the menu's items in order: 按什么读 (v4.2.0 ②), 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
+// The menu's items in order: 按什么读, 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
 // 填上…, 去掉这一列; a removed column has 恢复这一列 alone.
 function listDataColumnMenuItems() {
   return [dom.dataColumnMenuType, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
@@ -486,12 +486,12 @@ function placeDataColumnMenu() {
   const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
   menu.style.left = `${left}px`;
   menu.style.top = `${at.bottom - box.top + 2}px`;
-  // v4.2.0 ②: the menu of the types stays beside it.
+  // The menu of the types stays beside it.
   placeFieldTypeMenu();
 }
 
 // Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item. cell: the
-// cell it was opened from by Alt+↓, where the focus goes back (v4.2.0 ⑤).
+// cell it was opened from by Alt+↓, where the focus goes back.
 function openDataColumnMenu(column, { focus = true, cell = null } = {}) {
   if (state.fields[column] === undefined || !getDataHeadCell(column)) return false;
   if (state.dataRowMenu !== null) closeDataRowMenu({ focus: false });
@@ -514,7 +514,7 @@ function focusDataColumnOpener(column) {
 
 // Closes the menu; focus: the focus goes back to its column name.
 function closeDataColumnMenu({ focus = true } = {}) {
-  // v4.2.0 ②: the menu of the types opened from it goes too.
+  // The menu of the types opened from it goes too.
   if (state.fieldTypeMenu && state.fieldTypeMenu.place === "data") closeFieldTypeMenu({ focus: false });
   const column = state.dataColumnMenu;
   state.dataColumnMenu = null;
@@ -545,7 +545,7 @@ function applyDataColumnMenu() {
   return step;
 }
 
-// v4.1.0 ⑥: a tool of the menu: its panel over the table, on the menu's column.
+// A tool of the menu: its panel over the table, on the menu's column.
 function openDataColumnTool(kind) {
   const column = state.dataColumnMenu;
   if (column === null) return false;
@@ -585,8 +585,8 @@ function handleDataHeadKeydown(event) {
   return openDataColumnMenu(column);
 }
 
-// Esc in the menu: it closes, the focus back on the column name. v4.1.0 ⑥: ↑ ↓ Home End go through its items.
-// v4.2.0 ②: → on 按什么读 opens the types.
+// Esc in the menu: it closes, the focus back on the column name. ↑ ↓ Home End go through its items.
+// → on 按什么读 opens the types.
 function handleDataColumnMenuKeydown(event) {
   if (state.dataColumnMenu === null) return false;
   if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {

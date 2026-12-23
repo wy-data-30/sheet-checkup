@@ -17,7 +17,7 @@ function countFieldConversionFailures(field, typeKey) {
   return countConversionFailuresForValues(state.rows.map((row) => row[field]), typeKey, field);
 }
 
-// v3.4.1: countFieldConversionFailures() on the rows in analysis, for what the menu of the types and its
+// countFieldConversionFailures() on the rows in analysis, for what the menu of the types and its
 // messages show. countFieldConversionFailures() itself stays on the whole file: applying a type
 // writes it into the whole-file profile.
 function countQualityConversionFailures(field, typeKey) {
@@ -41,9 +41,9 @@ function getFieldConversionFailureSamples(field, typeKey) {
 }
 
 // state.qualityNumericStats is built from every row on commit and rebuild. Rows left out of
-// the analysis do not make it stale (v3.1.0); another data set does.
+// the analysis do not make it stale; another data set does.
 function getQualityNumericStats() {
-  // v3.4.1: while rows are left out, the statistics of the rows in analysis (the layer keeps them).
+  // While rows are left out, the statistics of the rows in analysis (the layer keeps them).
   const layer = getQualityLayer();
   if (layer && layer.numericStats) return layer.numericStats;
   return state.exclusionSourceRows === state.rows
@@ -51,7 +51,7 @@ function getQualityNumericStats() {
     : buildNumericStats(state.rows);
 }
 
-// v3.4.0: given an array, also fills it with every group of exactly repeated rows (two or more,
+// Given an array, also fills it with every group of exactly repeated rows (two or more,
 // indexes into rows in row order, groups by first appearance), from the same one key per row, so
 // the checkup reads the groups an import found without building the keys again.
 function countDuplicateRows(rows, fields, groups = null) {
@@ -117,10 +117,10 @@ const ID_DUPLICATE_ROW_NUMBER_LIMIT = 10;
 // frequent, ties by first appearance; the identical-row counts (buildExactRowKey
 // over all fields) cover listed values only. getRowNumber(row) gives a row's file
 // row or null.
-// v3.4.0: rowIndexes (a Map, optional) receives, per listed field (not mostly repeated, with a
+// rowIndexes (a Map, optional) receives, per listed field (not mostly repeated, with a
 // duplicate value), every row of its duplicate values, ascending: the checkup reads them from
 // here instead of grouping the column again.
-// v3.4.1: keep (a Map, optional) receives per ID field what the quality layer needs to count the
+// keep (a Map, optional) receives per ID field what the quality layer needs to count the
 // rows in analysis without grouping the column again: the duplicates (sorted, every row), the
 // non-missing and the distinct counts.
 function buildIdDuplicateSummary(rows, fields, profiles, getRowNumber, rowIndexes = null, keep = null) {
@@ -223,7 +223,7 @@ function buildPlaceholderSummary(rows, fields, profiles, getRowNumber) {
 // order evidence, and only a year-named field can allow bare years, whose share
 // depends on the non-missing count: such a field is re-profiled when its date
 // strategy changes.
-// v4.0.0 (D4): fixedDateOrder as buildColumnProfile() takes it.
+// fixedDateOrder as buildColumnProfile() takes it.
 function estimateProfileWithBlanks(profile, rows, blankKeys, numberFormatHint = "", manualTypeKey = "", fixedDateOrder = "") {
   const field = profile.field;
   const yearField = isYearFieldName(field);
@@ -273,7 +273,7 @@ function buildNumberConversionSummary(profiles) {
   return profiles.flatMap((profile) => {
     const strategy = profile.numberStrategy;
     if (profile.typeKey === "ignore" || !strategy || !(hasNumberStrategySwitch(strategy) || strategy.unitConflict)) return [];
-    // v3.3.0: a column not read as numbers says nothing about what its strategy read (a film
+    // A column not read as numbers says nothing about what its strategy read (a film
     // called "127 Hours" among titles); a unit conflict is still named, since it is often why
     // the column is not numbers.
     const { unitCount, unitSamples, magnitudeCount, fullwidthCount } = profile.typeKey === "numeric"
@@ -315,7 +315,7 @@ const SUSPECTED_TOTAL_LIST_LIMIT = 20;
 const SUSPECTED_TOTAL_SCOPES = Object.freeze(["segment", "above", "all"]);
 
 // Rows with a total label, in row order: { index, field, label, key } with the first
-// labelled field in field order (any field, ignored ones too), the cell's text and (v3.3.0)
+// labelled field in field order (any field, ignored ones too), the cell's text and
 // the normalized label in lower case, which groups the rows that say the same thing.
 function findTotalLabelRows(rows, fields) {
   const found = [];
@@ -424,7 +424,7 @@ function buildSuspectedTotalSummary(rows, fields, profiles, getRowNumber, labelR
   return checkSuspectedTotals(rows, fields, profiles, getRowNumber, labelRows).totals;
 }
 
-// v3.3.0: a label group is a field and a label key. A group of two or more rows of which fewer
+// A label group is a field and a label key. A group of two or more rows of which fewer
 // than half add up holds ordinary values ("Total" as a brand, "周报汇总" as a task), so its rows
 // stop being labels and everything is checked again without them: a dropped row no longer
 // hides other rows' sums. Dropping one group can break the totals of another, so groups are
@@ -446,7 +446,7 @@ function findUnmatchedTotalLabelGroups(labelRows, hits) {
   return new Set([...labelled].filter(([group, count]) => count > 1 && (flagged.get(group) || 0) * 2 < count).map(([group]) => group));
 }
 
-// The two passes of v2.8.0 over these labelled rows: index -> matches.
+// The two passes over these labelled rows: index -> matches.
 function checkLabelledTotalRows(columns, rowCount, labelRows) {
   const labelled = new Set(labelRows.map((item) => item.index));
   const first = checkTotalRows(columns, rowCount, labelled, labelled, labelled);
@@ -457,12 +457,12 @@ function checkLabelledTotalRows(columns, rowCount, labelRows) {
 }
 
 // { totals, labelRowCount }: totals in row order as buildSuspectedTotalSummary() returns them;
-// labelIndexes (v3.4.0, R7) are those rows, indexes into rows in row order: 写着合计但对不上 is them
+// labelIndexes are those rows, indexes into rows in row order: 写着合计但对不上 is them
 // without the totals. labelRowCount counts the labelled rows of the last check (the "另有 N 行" sentence leaves the
 // dropped groups out). Numbers are read once for every round.
-// v4.0.0 ⑨ (D3): deletedRows (a Set of indexes, or none) take part as any row; a match whose details
-// include some gets their file rows as deletedLines (only then, so a table without deleted rows has the
-// matches of v3.5.1).
+// deletedRows (a Set of indexes, or none) take part as any row; a match whose details
+// include some gets their file rows as deletedLines (only then, so a table without deleted rows has
+// none).
 function checkSuspectedTotals(rows, fields, profiles, getRowNumber, labelRows = findTotalLabelRows(rows, fields), deletedRows = null) {
   if (!labelRows.length) return { totals: [], labelRowCount: 0, labelIndexes: [] };
   const columns = profiles.filter((profile) => profile.typeKey === "numeric").map((profile) => {
@@ -541,8 +541,8 @@ function buildFormulaErrorSummary(rows, fields, getErrors, getRowNumber) {
 // Scans of the imported rows that a rebuild can reuse, like state.totalLabelRows: a field's
 // writings depend only on its cells (placeholder spellings are left out), and
 // its date styles only on its cells, its date cells and its date strategy, which stays the same
-// for a field not read by year (placeholders give no order evidence, contract 17).
-// v3.4.0: the checkup's per-row results live here too, so it reads no row twice per import:
+// for a field not read by year (placeholders give no order evidence).
+// The checkup's per-row results live here too, so it reads no row twice per import:
 // dateStyleRows (per field, every row with a date style and its style, filled by the same scan as
 // dateStyles), lookAlikeRows (per field, the rows isCountedWriting() counts), placeholderCells (per
 // field, every cell with a placeholder spelling and its key) and conversionRows (per profile, the
@@ -553,7 +553,7 @@ function createFormatScans() {
   return { dateStyles: new Map(), writings: new Map(), dateStyleRows: new Map(), lookAlikeRows: new Map(), placeholderCells: new Map(), conversionRows: new WeakMap(), outlierRows: new WeakMap() };
 }
 
-// v4.1.0 ②c (spec 6.9, U3): in a column with Excel date cells (state.dateCellFields), a text the
+// In a column with Excel date cells (state.dateCellFields), a text the
 // xlsx export writes as a date cell (isEditDateText(), the export's own test) is in the date
 // cells' style. dateStyleOf() does not know the column and stays as it is.
 function isDateCellText(field, value) {
@@ -561,7 +561,7 @@ function isDateCellText(field, value) {
 }
 
 // Calls visit(index, style, value) for every row of a field with a date style, the Excel
-// date cell first (and, U3, a text written as one on export). Each distinct text is classified once.
+// date cell first (and a text written as one on export). Each distinct text is classified once.
 function forEachDateStyle(rows, profile, getDateCells, visit) {
   const field = profile.field;
   const styleByText = new Map();
@@ -634,7 +634,7 @@ const LOOK_ALIKE_VARIANT_LIMIT = 10;
 // holds the raw texts with removable whitespace, invisibleOnlyTexts the trimmed texts of nothing
 // but invisible characters, groupOf maps a trimmed writing to its group, and groups run from
 // most to fewest rows, ties by first appearance. rowCount counts each row once, and only the
-// rows isCountedWriting() counts (v3.4.0): a group's main writing is not counted.
+// rows isCountedWriting() counts: a group's main writing is not counted.
 function collectFieldWritings(rows, field) {
   const rawCounts = new Map();
   for (let index = 0; index < rows.length; index += 1) {
@@ -669,7 +669,7 @@ function collectFieldWritings(rows, field) {
     const variants = texts.map((text) => ({ text, count: trimmedCounts.get(text) })).sort((a, b) => b.count - a.count);
     groups.push({ variants, reasons: lookAlikeReasons(texts), rowCount: variants.reduce((sum, variant) => sum + variant.count, 0) });
   });
-  // v3.4.1: the groups in first-appearance order (before the sort), and each group member's rank
+  // The groups in first-appearance order (before the sort), and each group member's rank
   // in its group's first appearance (a key's texts are pushed in first appearance).
   const firstOrderGroups = groups.slice();
   const textRank = new Map();
@@ -691,14 +691,14 @@ function collectFieldWritings(rows, field) {
     if (invisibleOnly) invisibleOnlyCount += count;
     if (isCountedWriting(groups, groupOf, trimmed, hasEdge, invisibleOnly)) rowCount += count;
   });
-  // v3.4.1: the quality layer sorts groups and writings again from firstOrder without reading the
+  // The quality layer sorts groups and writings again from firstOrder without reading the
   // rows. Not enumerable, so nothing that copies or compares a writings object sees it.
   const writings = { edgeTexts, invisibleOnlyTexts, groupOf, groups, edgeSpaceCount, invisibleOnlyCount, rowCount };
   Object.defineProperty(writings, "firstOrder", { value: { textRank, groups: firstOrderGroups } });
   return writings;
 }
 
-// v3.4.0: the main writing of a look-alike group is its most frequent trimmed writing, clean or
+// The main writing of a look-alike group is its most frequent trimmed writing, clean or
 // not; a tie for the most frequent leaves the group without one (null), and then every writing
 // counts. variants run from most to fewest, so only the first two are compared.
 function lookAlikeMainText(group) {
@@ -706,9 +706,9 @@ function lookAlikeMainText(group) {
   return second && second.count === first.count ? null : first.text;
 }
 
-// v3.4.0: whether a cell counts for 写法不一样: edge whitespace, nothing but invisible characters,
+// Whether a cell counts for 写法不一样: edge whitespace, nothing but invisible characters,
 // or a writing of a group other than its main writing. The summary's rowCount and
-// listLookAlikeRows() both ask this, so the list and the count agree (contract 19).
+// listLookAlikeRows() both ask this, so the list and the count agree.
 function isCountedWriting(groups, groupOf, trimmed, hasEdge, invisibleOnly) {
   if (hasEdge || invisibleOnly) return true;
   const position = groupOf.get(trimmed);
@@ -757,7 +757,7 @@ function problemRowItem(index, note, extra = {}) {
   return { index, line: getSourceRowNumber(state.rows[index]), note, ...extra };
 }
 
-// v3.2.0: the 说明 of problem rows in both languages. A list picks its language once
+// The 说明 of problem rows in both languages. A list picks its language once
 // (Lpick), so a list of many rows builds only that language's notes.
 const PROBLEM_ROW_NOTES = Lp({
   formulaError: (error) => `公式错误 ${error}`,
@@ -786,7 +786,7 @@ const PROBLEM_ROW_NOTES = Lp({
 });
 
 // Missing values of a field, counted as its profile counts missingCount. Ignored fields keep theirs.
-// v3.4.1: every list below leaves out the rows not counted in the analysis, with the quality
+// Every list below leaves out the rows not counted in the analysis, with the quality
 // layer's counts (the whole file's while no row is left out).
 function listMissingRows(field) {
   const profile = getQualityProfile(field);
@@ -842,7 +842,7 @@ function listOutlierRows(field) {
 // are left out (findRepeatedRowIndexes()), so the quality count (state.duplicateRows) leaves
 // it out: items = count + groupCount.
 function listDuplicateRowGroups() {
-  // v3.4.1: while rows are left out, the groups with two or more counted rows (the layer's).
+  // While rows are left out, the groups with two or more counted rows (the layer's).
   const layer = getQualityLayer();
   if (layer) {
     if (!layer.duplicateRows) return null;
@@ -924,7 +924,7 @@ function listParseWarningRows() {
 // Every suspected total row; the note names the columns that matched and the cell to
 // highlight is the label's.
 function listSuspectedTotalRows() {
-  // v3.4.1: a total left out is no longer a problem; with every one left out there is nothing to view.
+  // A total left out is no longer a problem; with every one left out there is nothing to view.
   const totals = state.suspectedTotals.filter((item) => !isQualityExcluded(item.index));
   if (!totals.length) return null;
   const items = totals.map((item) => problemRowItem(item.index, formatSuspectedTotalMatches(item), { highlightField: item.field }));
@@ -958,7 +958,7 @@ function listDateStyleRows(field) {
   return { items, count: summary.otherCount };
 }
 
-// The rows the summary counts (isCountedWriting(), v3.4.0: a group's main writing is not
+// The rows the summary counts (isCountedWriting(), a group's main writing is not
 // listed, the 说明 names it): group by group, then the others, each in file order. The same
 // collection as the summary (readFieldWritings()).
 function listLookAlikeRows(field) {
@@ -986,7 +986,7 @@ function listLookAlikeRows(field) {
   return { items: [...byGroup.flat(), ...others], count: summary.rowCount };
 }
 
-// v4.1.0 ① (V9): the first rows (file order) of a line of the quality page with rows (blanks, high or
+// The first rows (file order) of a line of the quality page with rows (blanks, high or
 // low values, date formats, writings): the rows listProblemRows() lists for it, read from what the
 // import and the rebuilds keep (the checkup's lists), so no cell is read again. { indexes, more } or null.
 function listProblemFirstRows(category, limit) {
@@ -1040,7 +1040,7 @@ function listProblemFirstRows(category, limit) {
 // (per field), look-alike values (per field), placeholders (per field and key), parse warnings. count / unit describe the quality figure for labels:
 // row, value, duplicateRow (without each group's kept row), duplicateValue, warning.
 function listProblemCategories() {
-  // v3.4.1: every count from the quality layer while rows are left out.
+  // Every count from the quality layer while rows are left out.
   const profiles = getQualityProfiles();
   const totals = state.suspectedTotals.filter((item) => !isQualityExcluded(item.index)).length;
   const duplicateRows = qualityOf("duplicateRows");
@@ -1082,7 +1082,7 @@ function listProblemRows(category) {
   }
 }
 
-// ---- v3.4.0: the checkup (体检结果) ----
+// ---- The checkup (体检结果) ----
 // The eight kinds of the first screen, in the order of its cards; the first five change the
 // statistics. The other problem-row kinds (missing, outliers, ID duplicates) are not counted.
 const CHECKUP_KINDS = Object.freeze(["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder", "dateStyle", "lookAlike", "parseWarnings"]);
@@ -1113,7 +1113,7 @@ function checkupConversionRows(profile, scans) {
 
 // The rows of a numeric field beyond its quality statistics' bounds (listOutlierRows()'s check):
 // { indexes, high, low }, made once per profile, type, number strategy and bounds.
-// v3.4.1: two entries per profile, the whole file's bounds and the latest other ones (the rows in
+// Two entries per profile, the whole file's bounds and the latest other ones (the rows in
 // analysis), so leaving rows out and bringing them back does not scan the column each time.
 function checkupOutlierRows(profile, stat, scans) {
   const fits = (entry) => entry && entry.typeKey === profile.typeKey && entry.numberStrategy === profile.numberStrategy
@@ -1184,7 +1184,7 @@ function checkupLookAlikeRows(field, scans) {
   return indexes;
 }
 
-// What the checkup shows, from the same checks as the quality page's counts (contract 19), read
+// What the checkup shows, from the same checks as the quality page's counts, read
 // from what the import and the rebuilds keep: the duplicate groups of countDuplicateRows(), the date
 // styles of scanDateStyles(), the writings of readFieldWritings(); no row key, date style or total
 // label is made here. Per kind (CHECKUP_KINDS order, only kinds with rows): rows (indexes into
@@ -1204,15 +1204,15 @@ function buildCheckupSummary({ isKept = () => false, isGroupKept = () => false }
   const scans = state.formatScans;
   const excluded = getExcludedIndexSet();
   const cells = Object.fromEntries(CHECKUP_KINDS.map((kind) => [kind, []]));
-  // v4.1.0 ③ (appendix D 3): a cell of a removed column is not counted: the cleaned table has no such
-  // column. The kinds of whole rows count rows, as before.
+  // A cell of a removed column is not counted: the cleaned table has no such
+  // column. The kinds of whole rows count rows.
   const dropped = getAppliedDroppedFields();
   // Conversion and placeholder cells also carry their placeholder key (null for a value that is none).
   const add = (kind, index, field = null, key) => {
     if (excluded.has(index) || (field !== null && dropped.has(field)) || isKept(kind, index, field)) return;
     cells[kind].push(key === undefined ? { index, field } : { index, field, key });
   };
-  // v3.4.1: every kind from the quality layer (the rows in analysis): the spellings, the main date
+  // Every kind from the quality layer (the rows in analysis): the spellings, the main date
   // style and the main writing of each column may change with the rows left out.
   const pendingCommon = new Map();
   qualityOf("placeholders").forEach((entry) => {
@@ -1317,7 +1317,7 @@ function buildCheckupSummary({ isKept = () => false, isGroupKept = () => false }
   return { total, rowCount: kindsOfRow.size, multiRows, kinds, kindsOfRow, segments };
 }
 
-// ---- v3.4.1: the quality checks on the rows in analysis (the quality layer) ----
+// ---- The quality checks on the rows in analysis (the quality layer) ----
 // "Finding" stays on the whole file (types, number and date strategies, suspected totals, the
 // duplicate groups); "counting" leaves out the rows not counted in the analysis. state.qualityLayer
 // is null while no row is left out, and the getters then return the whole-file results themselves.
@@ -1784,7 +1784,7 @@ function getQualityLookAlikeRows(field) {
   if (!layer) return checkupLookAlikeRows(field, state.formatScans);
   let indexes = layer.lookAlikeRows.get(field);
   if (!indexes && sameCountedWritings(field)) {
-    // A1: a cell counts as in the whole file, so the rows are the whole file's without the left-out
+    // A cell counts as in the whole file, so the rows are the whole file's without the left-out
     // ones (no row read).
     indexes = checkupLookAlikeRows(field, state.formatScans).filter((index) => !layer.excluded.has(index));
     layer.lookAlikeRows.set(field, indexes);
@@ -1804,7 +1804,7 @@ function getQualityLookAlikeRows(field) {
   return indexes;
 }
 
-// v3.4.1 (A1): whether every cell counts for 写法不一样 on the rows in analysis as it does in the whole
+// Whether every cell counts for 写法不一样 on the rows in analysis as it does in the whole
 // file: the same writings object, or the same groups (members), the same main writing of each, the
 // same edge texts and invisible-only texts (all isCountedWriting() reads).
 function sameCountedWritings(field) {

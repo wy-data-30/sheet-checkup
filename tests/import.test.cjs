@@ -490,7 +490,7 @@ test("the title hint appears in the sheet selection panel for multi-sheet workbo
     { name: "数据", rows: [["成绩单"], ["姓名"], ["学生1", 61], ["学生2", 75], ["学生3", 82], ["学生4", 90], ["学生5", 68]] }
   ]));
   scope.elements.get("excelSheetSelect").value = "数据";
-  // v3.2.1: the sheet is read after the list says so.
+  // The sheet is read after the list says so.
   const reading = scope.evaluate("analyzeSelectedExcelSheet()");
   assert.equal(scope.elements.get("sheetSelectionMessage").textContent, "正在读取并分析工作表「数据」...");
   await reading;
@@ -621,7 +621,7 @@ test("CSV edge files keep their errors and parse warnings", () => {
     const panel = scope.elements.get("statusPanel");
     assert.equal(panel.className, className, JSON.stringify(text));
     assert.equal(panel.textContent, status, JSON.stringify(text));
-    // v3.2.0: stored as code and figures; the text is written by formatParseWarning().
+    // Stored as code and figures; the text is written by formatParseWarning().
     assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.parseWarnings.map((warning) => ({ row: warning.row, code: warning.code, message: formatParseWarning(warning) })))")), warnings, JSON.stringify(text));
   }
 });
@@ -731,7 +731,7 @@ test("a shown extra-cell error adds one line pass after the main parse and heade
   assert.deepEqual(extra.papaOptions().map((options) => options.header), [true, false, false]);
 });
 
-// v3.2.0: the text of a warning is written by formatParseWarning() from its code and figures.
+// The text of a warning is written by formatParseWarning() from its code and figures.
 const codedWarnings = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.parseWarnings.map((warning) => [warning.row, warning.code, formatParseWarning(warning)]))"));
 
 test("imported CSV warnings carry Chinese messages and keep their codes", async () => {
@@ -945,7 +945,7 @@ test("v2.8.0 state: a later commit and resetAnalysisState() clear the formula er
   assert.equal(again.evaluate("state.formulaErrors.length"), 0);
 });
 
-// v2.8.1: SheetJS applies a date number format to text and boolean cells under
+// SheetJS applies a date number format to text and boolean cells under
 // sheet_to_json(raw: true), so the importer gives them their own value back. These sheets
 // are built cell by cell, with shared strings as Excel stores them.
 const DATE_FORMAT = "yyyy-mm-dd";
@@ -1291,7 +1291,7 @@ test("v3.2.1 commit 1: an unexpected error while the chosen sheet is committed e
   assert.equal(scope.evaluate("state.rows.length"), 0);
 });
 
-// ---- v3.2.1 commit 1b: the check after the frame in the sheet list ----
+// ---- The check after the frame in the sheet list ----
 
 // A multi-sheet file waiting in the list, with yieldToBrowser() held until release() is called.
 async function v321HeldSheetList(sheets) {
@@ -1379,7 +1379,7 @@ function v321ApplyScenario(scope) {
   scope.evaluate('changeFieldType("Rep", "ignore")');
   scope.evaluate("openDataStandardize()");
   scope.evaluate("openProblemView(state.problemCategories[0])");
-  // The cells cleared count as exported: the question before a switch has its own tests (v4.0.0 ⑩).
+  // The cells cleared count as exported: the question before a switch has its own tests.
   scope.evaluate("state.exportedFingerprint = buildContentFingerprint()");
   // Every one of them took: the comparison below can tell a switch that kept any of them.
   const set = JSON.parse(scope.evaluate(`JSON.stringify({
@@ -1582,7 +1582,7 @@ test("v3.2.1 commit 2: an unexpected error while the other sheet is committed en
   assert.equal(scope.evaluate("state.keptExcel"), null);
 });
 
-// ---- v3.2.1 commit 3: the worksheet list in the sidebar ----
+// ---- The worksheet list in the sidebar ----
 
 // The fake page has no getAttribute / querySelector and records no focus; these give every fake
 // element (they share one prototype) what the worksheet list needs, for one action:
@@ -1765,13 +1765,13 @@ test("v3.2.1 commit 3: the sidebar's markup: the note above the list, every text
   assert.equal(english["sheetSwitch.toggle"], "Change worksheet");
   assert.equal(english["sheetSwitch.list"], "Worksheets in this file");
   assert.equal(english["sheetSwitch.note"], "Switching analyzes that worksheet from scratch: your changes, what you kept as is and the column types you changed here are not kept.");
-  // R6: on phones the list does not scroll inside the scrolling sidebar.
+  // On phones the list does not scroll inside the scrolling sidebar.
   const css = repoFile("style.css");
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
   assert.match(phone.slice(0, phone.indexOf("\n}\n")), /\.sheet-switch-list \{\s*max-height: none;/);
 });
 
-// ---- v3.2.1 commit 4: the way back to the analysis follows the language (R8) ----
+// ---- The way back to the analysis follows the language ----
 
 test("v3.2.1 commit 4: 回到「…」的分析 on the upload page is written again in the other language, and back byte for byte", async () => {
   for (const [file, name] of [["csv", "orders.csv"], ["xlsx", "book.xlsx · Orders"]]) {
@@ -1807,7 +1807,7 @@ test("v3.2.1 commit 4: an upload page opened in English names the way back in En
   assert.equal(textOf(scope, "returnToAnalysis"), "回到「orders.csv」的分析");
 });
 
-// ---- v3.2.1 commit 5: long names wrap in the way back to the analysis (R9) ----
+// ---- Long names wrap in the way back to the analysis ----
 
 // The fake page has no layout: the browser check (no sideways scroll at 390 / 640 / 768 with long
 // names, short names as before) is in the commit's notes; this pins the rule that makes it so.
@@ -1826,7 +1826,7 @@ test("v3.2.1 commit 5: 回到「…」的分析 may wrap, at any character, and 
   assert.doesNotMatch(rule, /font-(?:size|weight)/);
 });
 
-// ---- v3.2.1 commit 6: the worksheet list on the upload page ----
+// ---- The worksheet list on the upload page ----
 
 const v321ReportHash = (scope) => crypto.createHash("sha256").update(scope.evaluate(`buildHtmlReport(buildReportData(${V321_FIXED_TIME}))`)).digest("hex");
 const v321UploadSwitch = (scope) => ({
@@ -1901,7 +1901,7 @@ test("v3.2.1 commit 6: a failed switch on the upload page stays there; the way b
     assert.deepEqual(v321UploadSwitch(scope), { toggleHidden: false, expanded: "true", panelHidden: false });
     assert.equal(scope.evaluate("document.body.classList.contains('is-loading')"), false);
     assert.equal(scope.elements.get("csvFile").disabled, false);
-    // The way back (after a change its message starts with 读文件时：, v4.0.0 ⑨): the same sheet, the same module, the same report; the list's error is gone.
+    // The way back (after a change its message starts with 读文件时：): the same sheet, the same module, the same report; the list's error is gone.
     scope.evaluate("returnToAnalysis()");
     assert.equal(scope.evaluate("document.body.classList.contains('has-results')"), true);
     assert.equal(scope.evaluate("state.sourceSheetName"), "Orders");
@@ -1931,7 +1931,7 @@ test("v3.2.1 commit 6: the upload page's markup is the sidebar's, next to 回到
   const html = indexHtmlSource();
   const hero = html.slice(html.indexOf('<div class="upload-hero">'), html.indexOf('<div class="workspace-intro">'));
   const sidebar = html.slice(html.indexOf('<aside id="appSidebar"'), html.indexOf("</aside>"));
-  // (v4.1.1: from the row on; the title's line before it is a <div> too.)
+  // (from the row on; the title's line before it is a <div> too.)
   assertInOrder(hero.slice(hero.indexOf('<div class="return-row">')), ['<div class="return-row">', '<button id="returnToAnalysis"', '<button id="uploadSheetToggle"', "</div>", '<div id="uploadSheetPanel"']);
   // (Indentation between the tags differs: the upload page's is two levels deeper.)
   const part = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)) + end.length).replace(/>\s+</g, "><");

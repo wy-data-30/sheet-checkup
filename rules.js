@@ -1,7 +1,7 @@
-// 批量处理的规则（v4.1.0 ②b）：一步的 source 和 rule（纯 JSON，{ v: 1, kind, … }）、applyTableStep() 用的校验、
+// 批量处理的规则：一步的 source 和 rule（纯 JSON，{ v: 1, kind, … }）、applyTableStep() 用的校验、
 // 每一种规则在“这一步之前的表”上的重算（computeRuleStep()，只读 getCurrentTable() 的显示值、用户的设置和导入时
 // 固定的东西，返回 { cells, rows }，不改 state）、一起改各类面板的数据（从当前的检查结果做出面板的行、处数、
-// 建议值、默认勾不勾和说明；处数和要改的格都由规则算出），以及粘贴的剪贴板解析。范围（U2）：删掉的行不改，
+// 建议值、默认勾不勾和说明；处数和要改的格都由规则算出），以及粘贴的剪贴板解析。范围：删掉的行不改，
 // 去掉的列拒绝，不进统计的合计行照改；粘贴按位置，删掉的行照填。
 
 const RULE_VERSION = 1;
@@ -93,7 +93,7 @@ function isValidSingleRule(rule) {
   }
 }
 
-// The check applyTableStep() makes first (spec 6.1): typed and paste carry no rule; any other source a
+// The check applyTableStep() makes first: typed and paste carry no rule; any other source a
 // rule of its own kinds, plain JSON, every field there and not removed; a rule that deletes rows only on
 // deleteRows, one that changes cells only on cells.
 function validateStepRule(input) {
@@ -119,7 +119,7 @@ function ruleCellText(value) {
   return value === null || value === undefined ? "" : String(value);
 }
 
-// Calls visit(index, row) for every row of the table as shown but the deleted ones (U2).
+// Calls visit(index, row) for every row of the table as shown but the deleted ones.
 function forEachRuleRow(rows, visit) {
   for (let index = 0; index < rows.length; index += 1) {
     if (!state.deletedRows.has(index)) visit(index, rows[index]);
@@ -136,8 +136,8 @@ function ruleFormulaErrorOf(row, field) {
   return (errors && errors[field]) || "";
 }
 
-// The date style of a shown cell: an Excel date cell first (contract 22), or a text written as one on
-// export in such a column (U3, the same isDateCellText() as forEachDateStyle()), else dateStyleOf().
+// The date style of a shown cell: an Excel date cell first, or a text written as one on
+// export in such a column (the same isDateCellText() as forEachDateStyle()), else dateStyleOf().
 function ruleDateStyleOf(row, field, value, strategy) {
   if (state.sourceDateCells.get(row)?.[field] || isDateCellText(field, value)) return DATE_STYLE_EXCEL_CELL;
   return dateStyleOf(value, strategy);
@@ -165,7 +165,7 @@ function formatRuleDate(date, to, pad) {
 }
 
 // Literal replacement of every piece (left to right, not overlapping); without matchCase the pieces compare
-// by toLowerCase() (no full-width folding). Nothing is expanded: $& and $1 are text (R20).
+// by toLowerCase() (no full-width folding). Nothing is expanded: $& and $1 are text.
 function replaceRuleText(text, find, replacement, matchCase) {
   if (matchCase) return text.split(find).join(replacement);
   const wanted = find.toLowerCase();
@@ -267,7 +267,7 @@ function computeSingleRule(rule) {
     case "fillDown": {
       let above = null;
       forEachRuleRow(rows, (index, row) => {
-        // A formula error cell is no blank and no cell above (R19): the search goes on upwards.
+        // A formula error cell is no blank and no cell above: the search goes on upwards.
         if (ruleFormulaErrorOf(row, rule.field)) return;
         const value = row[rule.field];
         if (isMissing(value)) {
@@ -311,7 +311,7 @@ function computeRuleDates(rule, rows) {
   return { changed, kept };
 }
 
-// ---- 统一写法（spec 2.5；v2.10.0 起的单格规则在 parsing.js）----
+// ---- 统一写法（单格规则在 parsing.js）----
 const STANDARDIZE_SAMPLE_LIMIT = 3;
 
 // "mixed" when the cells the field reads as numbers (percent and scientific ones too) carry
@@ -351,7 +351,7 @@ function buildStandardizeRule(profile, rows) {
   return { kind: "text", currencyMode: "", standardize: standardizeTextCell };
 }
 
-// What 统一写法 does to each of fields on the table as shown, its deleted rows aside (U2). One entry per field, in the order given: { field, kind, currencyMode,
+// What 统一写法 does to each of fields on the table as shown, its deleted rows aside. One entry per field, in the order given: { field, kind, currencyMode,
 // unit, date, number, trim (the cells changed, by what is done to them), kept (those left as
 // written), keptByAction, keptSamples, orderHint, cells: [{ index, field, value }] }. The panel's figures and
 // the step's cells are both read from here. orderHint: a date field read in dmy / mdy order whose texts after
@@ -459,12 +459,12 @@ function buildRuleStepInput(source, rule, isKept = null) {
 }
 
 // The cells of a step as computeRuleStep() lists them ({ index, field, value }: the text after), for the
-// self-consistency check (spec 6.2).
+// self-consistency check.
 function listRuleStepCells(step) {
   return (step.cells || []).map(({ index, field, after }) => ({ index, field, value: after === undefined ? ruleCellText(state.baseRows[index][field]) : after }));
 }
 
-// Spec 6.2: the rule of a step, worked again on the table before it (call it before the step), gives
+// The rule of a step, worked again on the table before it (call it before the step), gives
 // exactly its cells or rows, without those kept then. computed: computeRuleStep(step.rule, isKept) before the step.
 function isRuleStepConsistent(step, computed) {
   const key = (cell) => `${cell.index}\u0000${cell.field}\u0000${cell.value}`;
@@ -474,12 +474,12 @@ function isRuleStepConsistent(step, computed) {
   return JSON.stringify(want) === JSON.stringify(got) && rows(computed.rows) === rows(step.rows || []);
 }
 
-// ---- 一起改的面板（spec 2.2）：只做数据，界面在 ③ ----
+// ---- 一起改的面板：只做数据，界面在 app/data-batch.js ----
 // A panel is { kind, rows, notes }. A row: { id, field, type, count, cells: [{ index, field }] (what it
 // changes ticked, by the rule alone), to (the suggestion), checked (the default), note (a code or ""), …
-// per type }; notes are codes with their figures (contract 26: no sentence kept). explained: the cells the
+// per type }; notes are codes with their figures (no sentence kept). explained: the cells the
 // panel says it leaves with the defaults (kept: { index, field, reason }). Call it on a checked table
-// (recheckBeforeAction() first, R16). isKept: as in computeRuleStep(): what is kept is in no row, and a row with
+// (recheckBeforeAction() first). isKept: as in computeRuleStep(): what is kept is in no row, and a row with
 // nothing else is not there.
 
 function batchRuleCells(rule, isKept = null) {
@@ -540,7 +540,7 @@ const BATCH_SCATTERED_TEXTS = 20;
 
 // 同一个值，写法不一样: per column one row for the ends, one for the cells of nothing but invisible
 // characters, one per group of the counted rows' writings (to its main writing; its options are the group's
-// own writings, the suggested one first; a tie suggests the tied one that appears first, R14, tied: those).
+// own writings, the suggested one first; a tie suggests the tied one that appears first, tied: those).
 // A trim row keeps every cell trimming changes (ends); listBatchRowCells() leaves the other ticked rows theirs.
 function buildBatchWritingRows(isKept) {
   const rows = getCurrentTable().rows;
@@ -583,7 +583,7 @@ function listBatchGroupCells(field, texts, to, isKept) {
   return batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }, isKept).filter((cell) => rows[cell.index][field].replace(RULE_INVISIBLE, "").trim() !== "");
 }
 
-// v4.1.0 ⑥: 统一写法, a row per column with something to change, kept as written or worth a note (count 0: it
+// 统一写法, a row per column with something to change, kept as written or worth a note (count 0: it
 // cannot be ticked). field: that column alone. notes: the columns read as ignored, left as they are.
 function buildBatchStandardizeRows(field, notes) {
   const counts = buildStandardizeCheck(listRuleFields(field === null ? null : [field]));
@@ -593,7 +593,7 @@ function buildBatchStandardizeRows(field, notes) {
     .map((count) => ({ ...count, id: `standardize|${count.field}`, type: "standardize", count: count.cells.length, first: 0, to: "", checked: count.cells.length > 0, note: "" }));
 }
 
-// v4.1.0 ⑥: 空格用上面一格填上, one row: the blanks filled; notes: the blanks at the top, with no cell above.
+// 空格用上面一格填上, one row: the blanks filled; notes: the blanks at the top, with no cell above.
 function buildBatchFillRows(field, notes) {
   const cells = batchRuleCells({ kind: "fillDown", field });
   let blanks = 0;
@@ -610,7 +610,7 @@ function countWritingCells(field, text) {
   return count;
 }
 
-// The share of a main writing's cells written with zeros (R11): only cells with a month or day below 10
+// The share of a main writing's cells written with zeros: only cells with a month or day below 10
 // tell; more padded than not, or as many, pads.
 function isRulePaddedMain(rows, field, mainKey, strategy) {
   let padded = 0;
@@ -628,10 +628,10 @@ function isRulePaddedMain(rows, field, mainKey, strategy) {
   return padded >= plain;
 }
 
-// 日期写法混用 (spec 2.2, V5): the main writing of the counted rows (as the card); one row per other style.
+// 日期写法混用: the main writing of the counted rows (as the card); one row per other style.
 // A main writing that cannot be written makes every date of the column YYYY-MM-DD, the main writing's too, in
-// one row (type "allDates", appendix D 12-12: a style of it left unticked would stay the column's main writing
-// and put the dates changed on the card). One more row for the cells with a time (not ticked, R12): it is
+// one row (type "allDates": a style of it left unticked would stay the column's main writing
+// and put the dates changed on the card). One more row for the cells with a time (not ticked): it is
 // dropTime of the rule, so it changes the timed cells of the styles ticked (styles: the style of each of its
 // cells). A row whose cells all have a time stays (0 cells, timedOnly), so ticking the time row reaches them.
 // from: the styles a row stands for; sample: a text of it now and after.
@@ -689,7 +689,7 @@ function buildBatchDateRows(notes, kept, isKept) {
   });
 }
 
-// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). v4.1.0 ⑥: or
+// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). Or
 // a tool of the 数据 module: standardize (field: that column, null all), fillDown and replace (field: the column
 // of its menu). The panel of replace has no rows: its boxes make the rule (choices.replace: { find, with, all,
 // whole, matchCase }). isKept: what 一起改 leaves alone (createKeptCheck()), null for the tools.
@@ -721,11 +721,11 @@ function buildBatchPanel(kind, field = null, isKept = null) {
     default:
       return null;
   }
-  // v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column, so none is left to explain here.
+  // A card counts no cell of a removed column, so none is left to explain here.
   return { kind, field, rows: sortBatchRows(rows), notes, kept, isKept };
 }
 
-// v4.1.0 ④: the order of every panel's rows, whatever the column: ticked by default first, then by cells,
+// The order of every panel's rows, whatever the column: ticked by default first, then by cells,
 // then the first to appear in the file (the same row: the column on the left first).
 function sortBatchRows(rows) {
   const first = (row) => (row.cells.length ? row.cells[0].index : row.first);
@@ -828,7 +828,7 @@ function getBatchGroupTo(row, choices = {}) {
 }
 
 // The cells a panel row changes (ticked) with these choices: a group's by the writing chosen; the ends but
-// the cells a ticked group, or the ticked invisible row, of the column changes (a cell is one change, spec 6.1).
+// the cells a ticked group, or the ticked invisible row, of the column changes (a cell is one change).
 function listBatchRowCells(panel, row, choices = {}) {
   if (row.type === "group") {
     const to = getBatchGroupTo(row, choices);
@@ -854,7 +854,7 @@ function countBatchChoice(panel, choices = {}) {
   }, 0);
 }
 
-// The cells a panel leaves with these choices and why (spec 6.2's two checks): the cells of the rows not
+// The cells a panel leaves with these choices and why (what the checks of a step compare): the cells of the rows not
 // ticked ("unticked", or the row's own note such as "time"; a ticked time row's cells of a style not ticked,
 // "unticked"), the cells it keeps (kept), and for a ticked group of writings the cells already in the writing
 // it changes to ("already": a tie's card lists them, and the panel's tie note counts them).
@@ -895,8 +895,8 @@ function listBatchExplained(panel, choices = {}) {
   return out;
 }
 
-// ---- 一步的大小（spec 6.3, appendix D 1）----
-// One judgment for every batch entry (一起改, and later 查找替换, 统一写法, 粘贴, 空格填充): a step of more
+// ---- 一步的大小----
+// One judgment for every batch entry (一起改, 查找替换, 统一写法, 粘贴, 空格填充): a step of more
 // than STEP_ASK_CELLS cells (or rows) asks first; more than STEP_MAX_CELLS is refused. "ok" / "ask" / "refuse".
 const STEP_ASK_CELLS = 200000;
 const STEP_MAX_CELLS = 3000000;
@@ -906,7 +906,7 @@ function judgeStepSize(count) {
   return count > STEP_ASK_CELLS ? "ask" : "ok";
 }
 
-// ---- 粘贴（spec 4）----
+// ---- 粘贴----
 
 // Excel / WPS clipboard text → rows of cells: tabs between cells, line breaks between rows, one line break
 // at the end taken off; a cell starting with a quote is quoted when a quote closes it right before a tab,

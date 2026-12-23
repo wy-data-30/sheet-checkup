@@ -10,7 +10,7 @@ const { lex } = require("./i18n-guard.cjs");
 const readSources = () => Object.fromEntries(APP_SCRIPT_FILES.map((file) => [file, fs.readFileSync(path.join(__dirname, "..", file), "utf8")]));
 const pairs = (uses) => Object.entries(uses).flatMap(([file, names]) => names.map((name) => `${file} → ${name}`)).sort();
 
-// v4.2.1: what a script uses from a later layer today, 116 names. A new one fails: move the code, or pass
+// What a script uses from a later layer today, 116 names. A new one fails: move the code, or pass
 // the value in. One that is gone fails too, until its name is taken out here: the list only gets shorter.
 const UPWARD_USES = {
   "profiling.js": [

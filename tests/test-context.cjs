@@ -44,7 +44,7 @@ const APP_SCRIPT_FILES = [...fs.readFileSync(path.join(__dirname, "..", "index.h
   .matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/g)]
   .map((match) => match[1].split("?")[0])
   .filter((src) => !src.startsWith("vendor/"));
-// The files app.js was split into (v4.2.1), in load order; readAppPages() is their text as one.
+// The files app.js was split into, in load order; readAppPages() is their text as one.
 const APP_PAGE_FILES = APP_SCRIPT_FILES.filter((file) => file.startsWith("app/"));
 const readAppPages = () => APP_PAGE_FILES.map((file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8")).join("");
 
@@ -80,7 +80,7 @@ const TEST_ACTIONS = `
   }
 `;
 
-// v3.2.0: { language: "en" } puts a browser whose first language is English (or zh-CN) in place
+// { language: "en" } puts a browser whose first language is English (or zh-CN) in place
 // before the scripts load, and { search: "?lang=en" } an address, so script.js picks the language
 // the way the page does. Without them there is no navigator and no location: Chinese.
 function createScriptContext({ language, search } = {}) {
@@ -103,7 +103,7 @@ function createScriptContext({ language, search } = {}) {
       innerHeight: 900,
       print() {},
       requestAnimationFrame(callback) { callback(); return 1; },
-      // v3.0.0: showModule() scrolls to the top and writes the module into the address.
+      // showModule() scrolls to the top and writes the module into the address.
       scrollTo() {},
       history: { replaceState() {} },
       scrollY: 0,

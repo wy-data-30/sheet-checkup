@@ -1,12 +1,12 @@
-// v3.2.0 static guard for the English interface: every Chinese text shown to the user goes through
+// Static guard for the English interface: every Chinese text shown to the user goes through
 // L(中文, English) or Lp(中文, English), and every Chinese text in index.html has a data-i18n key.
 // Used by language.test.cjs and other test files; no dependencies.
 //
 // The tokenizer is enough for the application scripts: comments, '…' and "…" strings,
 // template literals with nested ${ … } (any depth), regex literals, identifiers, numbers and
 // punctuation. Every string-like token (str, tmpl = one piece of a template, regex) carries:
-//   line   – the line of its first character
-//   decl   – the top-level declaration it sits in (function NAME / const|let|var NAME / class
+//   line – the line of its first character
+//   decl – the top-level declaration it sits in (function NAME / const|let|var NAME / class
 //            NAME), "" for top-level statements outside any declaration
 //   lFrame – null outside a call of L / Lp; otherwise { arg, helper } of the NEAREST enclosing
 //            call (arg 0 = Chinese, 1 = English)
@@ -234,7 +234,7 @@ const I18N_WHITELIST = Object.freeze([
   ["script.js", "ensureDomElementsPresent", 4, "启动自检失败的提示：format.js 可能没加载，不能用 L()；语言看 data-lang-pending"]
 ]);
 
-// v3.2.0 commit 9: every script's interface text is in L() / Lp(), so rule 1 applies to all nine
+// Every script's interface text is in L() / Lp(), so rule 1 applies to all nine
 // (the list of finished files that switched it on file by file is gone).
 
 const isChineseLiteral = (token) => (token.type === "str" || token.type === "tmpl" || token.type === "regex") && (HAN.test(token.value) || CJK_PUNCT_STRICT.test(token.value));
@@ -277,8 +277,8 @@ function checkScriptTokens(file, tokens, whitelist, { rule1 = true } = {}) {
 }
 
 // index.html: a small tag scanner. Text belongs to the innermost open tag. `within(offset)` says
-// which parts are checked (commit 4 checked only the blocks that had keys; since commit 9 the
-// whole page, the default).
+// which parts are checked (the
+// whole page is the default).
 function checkIndexHtml(html, english, within = () => true) {
   const source = html.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, " "));
   const problems = [];
@@ -325,7 +325,7 @@ function checkIndexHtml(html, english, within = () => true) {
   return { problems, keys };
 }
 
-// The review's 13 cases: each snippet holds the stated number of missed texts.
+// 13 cases: each snippet holds the stated number of missed texts.
 const SELF_TEST_CASES = Object.freeze([
   ["a plain string", 'function a() { return "没有翻译"; }', 1],
   ["a template (two pieces)", "function a(n) { return `共 ${n} 行`; }", 2],

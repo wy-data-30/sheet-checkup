@@ -15,14 +15,14 @@ function canExportProcessedData() {
   return Boolean(state.rows.length && state.fields.length);
 }
 
-// The export panel's three files (v4.2.0 ④): what each holds, its name today, its 下载. Written whether the
+// The export panel's three files: what each holds, its name today, its 下载. Written whether the
 // panel is open or not, so it opens with the numbers of now.
 function updateExportButtons() {
   const at = new Date();
   const written = canExportCleanedTable();
   const changes = countEditChanges();
   dom.cleanedExportCount.textContent = formatCleanedExportSize(written ? { ...countCleanedRows(), columns: listCleanedFields().length, deleted: getAppliedDeletedRows().size } : null);
-  // Review R4: what an Excel file loses.
+  // What an Excel file loses.
   dom.cleanedExportDataOnly.textContent = written && /\.xlsx?$/i.test(state.sourceFileName) ? Lpick(EXPORT_DATA_ONLY) : "";
   dom.changesExportCount.textContent = formatChangesExportSize(changes);
   dom.changesExportNote.textContent = changes > EXPORT_MANY_LINES_FROM ? Lpick(EXPORT_MANY_LINES) : "";
@@ -88,7 +88,7 @@ function buildProblemRowsCsvHeaders(fields) {
 // its file row, its note and the original value of every field ("" for a parse
 // warning without an imported row).
 function buildProblemRowsCsvContent(list, fields) {
-  // v4.1.0 ②a: the rows as the page shows them.
+  // The rows as the page shows them.
   const shown = getDisplayRows(state.rows);
   return buildCsvTableContent(buildProblemRowsCsvHeaders(fields), list.items.map((item) => {
     const row = item.index === null ? null : shown[item.index];
@@ -111,7 +111,7 @@ const PROBLEM_KIND_FILE_NAMES = Object.freeze({
 });
 
 // <原文件名>_问题行_<类别>[_<字段>][_<写法>]_<yyyymmdd>.csv (English <name>_problem-rows_<kind>…);
-// only the part before the date is sanitized and shortened, so the date always stays. v3.2.1: a
+// only the part before the date is sanitized and shortened, so the date always stays. A
 // multi-sheet file adds _<表名> after the original name (getSourceFileNameParts()).
 function buildProblemRowsFileName(category, now = new Date()) {
   const parts = [
@@ -143,17 +143,17 @@ function exportProblemRows() {
   }
 }
 
-// ---- v4.0.0 ⑧: the cleaned table and the change list (spec 6.1, 6.2; D6, R8, R29, R42, R43) ----
+// ---- The cleaned table and the change list ----
 
 // The text of a cell of the cleaned table: the edited table's text; a formula error cell not changed
-// writes its error text, never a blank (R43).
+// writes its error text, never a blank.
 function readCleanedCell(row, field) {
   const errors = state.sourceHasFormulaErrors ? state.sourceFormulaErrors.get(row) : null;
   if (errors && errors[field]) return String(errors[field]);
   return String(readCsvExportCell(row, field));
 }
 
-// Every export of the data leaves the removed columns out (R36); while changes wait, those of the last
+// Every export of the data leaves the removed columns out; while changes wait, those of the last
 // check (an export checks them first).
 function listCleanedFields() {
   const dropped = getAppliedDroppedFields();
@@ -172,8 +172,8 @@ function listCleanedRows() {
   return deleted.size ? state.rows.filter((row, index) => !deleted.has(index)) : state.rows;
 }
 
-// The cleaned table (spec 6.1): the edited table without the deleted rows and the removed columns; a row
-// whose every cell is blank is not written (R42).
+// The cleaned table: the edited table without the deleted rows and the removed columns; a row
+// whose every cell is blank is not written.
 // { fields, rows (the row objects written), cells (their texts), blankRows }.
 function buildCleanedTable() {
   const fields = listCleanedFields();
@@ -192,7 +192,7 @@ function buildCleanedTable() {
 }
 
 // The rows the cleaned table writes and the blank ones it leaves, for the export panel (once a version and the columns
-// written: those removed while changes wait are removed only after the check, with no new version; review R3).
+// written: those removed while changes wait are removed only after the check, with no new version).
 function countCleanedRows() {
   const cached = state.cleanedRowCount;
   const fields = listCleanedFields();
@@ -222,7 +222,7 @@ function countCsvQuotedCells() {
   return count;
 }
 
-// The look of a number the page reads in a number column (D6), as an Excel format: the thousands
+// The look of a number the page reads in a number column, as an Excel format: the thousands
 // separator, the decimals as written, a currency or unit before or after as text, % only when the
 // text has one, a negative in brackets. undefined: General (a plain number, 万 / 亿, an exponent).
 function excelNumberFormatOf(text, strategy, percentColumn) {
@@ -242,7 +242,7 @@ function excelNumberFormatOf(text, strategy, percentColumn) {
   }
   head = head.replace(/[+-]/g, "");
   const percent = /%\s*$/.test(tail);
-  // A number without % in a column read as percent at import (an Excel percent format, R8): 0%, 0.0%,
+  // A number without % in a column read as percent at import (an Excel percent format): 0%, 0.0%,
   // 0.00% … as the number × 100 needs, at most 4 decimals.
   if (!percent && percentColumn) {
     const places = Math.min(4, Math.max(0, (number[2] || "").replace(/0+$/, "").length - 2));
@@ -280,17 +280,17 @@ function excelDateSerial(text) {
 }
 
 // Excel reads _xHHHH_ in a cell's text as one character: an underscore that starts one is written
-// _x005F_ (R29). Line breaks are \n.
+// _x005F_. Line breaks are \n.
 function toExcelCellText(text) {
   return text.replace(/\r\n?/g, "\n").replace(/_(?=[xX][0-9A-Fa-f]{4}_)/g, "_x005F_");
 }
 
-// A formula error cell not changed is written as that error (Excel shows its text, R43; read again it is
+// A formula error cell not changed is written as that error (Excel shows its text; read again it is
 // the same formula error); an error without a code (#SPILL!, #错误) as its text.
 const EXCEL_ERROR_CODE_OF = new Map(Object.entries(EXCEL_ERROR_CODES).map(([code, text]) => [text, Number(code)]));
 
 // One writer per column: a number cell for a text the page reads as a number in a number column
-// (the number it sums, D6; more than 15 significant digits stay text, as written), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column (R8),
+// (the number it sums; more than 15 significant digits stay text, as written), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column,
 // otherwise null (a text cell).
 function buildCleanedColumnWriters(fields) {
   return fields.map((field) => {
@@ -312,7 +312,7 @@ function buildCleanedColumnWriters(fields) {
   });
 }
 
-// A cell Excel cannot hold (R29): more than 32,767 characters, or half of a surrogate pair. The
+// A cell Excel cannot hold: more than 32,767 characters, or half of a surrogate pair. The
 // first one by row then column: { line, field, kind: "long" | "broken" }, or null.
 const EXCEL_CELL_TEXT_LIMIT = 32767;
 const LONE_SURROGATE_PATTERN = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
@@ -327,7 +327,7 @@ function findCleanedXlsxProblem(table) {
   return null;
 }
 
-// Over 20 MB or 2,000,000 cells: CSV is the better choice (R29); Excel can still be written. The size
+// Over 20 MB or 2,000,000 cells: CSV is the better choice; Excel can still be written. The size
 // is rough: SheetJS writes about 10 bytes a cell (compressed; 6.5–12.5 measured on 400,000 cells of
 // numbers, short, Chinese and unique texts), and a quarter of the text's UTF-8 bytes (a character past
 // ASCII taken as 3) is added for the texts.
@@ -443,7 +443,7 @@ function buildCleanedCsvContent(table) {
 }
 
 // <原文件名>_整理好的表_<yyyymmdd>.csv / .xlsx, <原文件名>_改动清单_<yyyymmdd>.csv (English _cleaned_,
-// _changes_); a multi-sheet file adds _<表名> (contract 27).
+// _changes_); a multi-sheet file adds _<表名>.
 function buildCleanedFileName(kind, now = new Date()) {
   const label = kind === "changes" ? L("改动清单", "changes") : L("整理好的表", "cleaned");
   return `${buildLabeledFileName([...getSourceFileNameParts("data"), { text: label, cut: false }])}_${formatReportFileDate(now)}.${kind === "xlsx" ? "xlsx" : "csv"}`;
@@ -523,10 +523,10 @@ function restoreExportFocus() {
 
 const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值", "改后", "怎么改的"]), Object.freeze(["File row", "Column", "Original", "Changed to", "Change"]));
 
-// The change list (spec 6.2): each changed cell, deleted row and
+// The change list: each changed cell, deleted row and
 // removed column, by file row then column (a row's own lines first), the removed columns last. A
 // blank original or a cell changed to blank is “（空值）”, a formula error's “#N/A（公式错误）”; a row
-// without a file row is “—”. v4.1.0 ⑨ (spec 5): 怎么改的 of a cell or a deleted row says where its last change
+// without a file row is “—”. 怎么改的 of a cell or a deleted row says where its last change
 // comes from: 改了这一格（粘贴）, 删除这一行（一起改）; a column is always removed by hand.
 // Lines of cells: [file row, field, original, changed to, how].
 function listEditChanges() {
@@ -601,7 +601,7 @@ function exportEditChanges() {
   }
 }
 
-// ---- v4.2.0 ④: the export panel under 导出 in the top bar (spec 六) ----
+// ---- The export panel under 导出 in the top bar ----
 // Three files, each with its own 下载 and what became of it; a sheet from the bottom of a narrow window, the
 // rest of the page inert. state.exportPanel: { sheet, inerted } while it is open, else null.
 
@@ -704,7 +704,7 @@ function sanitizeCsvExportValue(value) {
   return needsCsvQuote(String(value)) ? `'${value}` : value;
 }
 
-// v3.2.0: one report, HTML.
+// One report, HTML.
 function exportHtmlReport() {
   if (!recheckBeforeExport("report")) return;
   if (!canExportReport()) {
@@ -720,7 +720,7 @@ function exportHtmlReport() {
   }
 }
 
-// v4.0.0 ⑧: the bytes of an xlsx, as they are (no BOM).
+// The bytes of an xlsx, as they are (no BOM).
 function downloadBinaryFile(bytes, fileName, mimeType) {
   const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
   const link = document.createElement("a");
@@ -753,12 +753,12 @@ function buildReportData(now = new Date()) {
   const analysisAt = normalizeReportDate(state.analysisCompletedAt, exportedAt);
   const qualityNumericStats = getQualityNumericStats();
   const activeProfiles = getActiveProfiles();
-  // v3.4.1: types from the whole file, counts and examples from the rows in analysis (the quality layer).
+  // Types from the whole file, counts and examples from the rows in analysis (the quality layer).
   const fieldTypes = getQualityProfiles().map((profile) => ({
     field: profile.field,
     // The names in the language of the export (in Chinese the same as profile.inferredType / type).
     inferredType: fieldTypeLabel(profile.inferredTypeKey),
-    // ⑨ (spec 3.3, 7): a column removed in the 数据 module is 已去掉.
+    // A column removed in the 数据 module is 已去掉.
     appliedType: isFieldDropped(profile.field) ? Lpick(REPORT_DROPPED_TYPE) : fieldTypeLabel(profile.typeKey),
     typeKey: profile.typeKey,
     nonMissingCount: profile.nonMissingCount,
@@ -792,8 +792,8 @@ function buildReportData(now = new Date()) {
     }))
   }));
 
-  // ⑨ (spec 7): the changes made in the 数据 module and the deleted rows, only when there are some (a
-  // report without changes is the one of v3.5.1, byte for byte).
+  // The changes made in the 数据 module and the deleted rows, only when there are some (a
+  // report without changes says nothing of them).
   const changes = describeCheckedTableChanges();
   const deletedRows = countDeletedRows();
   const kept = buildReportKept();
@@ -879,13 +879,13 @@ function buildReportData(now = new Date()) {
   };
 }
 
-// v4.2.0 ③: percentages are not added up.
+// Percentages are not added up.
 function formatReportSum(stat) {
   if (getNumericFormat(stat.field) === "percent") return "—";
   return stat.sum === null ? Lpick(STATISTICS_LABELS.noSum) : formatFieldNumber(stat.field, stat.sum);
 }
 
-// v4.2.0 ③: the total rows the number columns' figures still count (listCountedTotalRows()): how many, and the file rows of the
+// The total rows the number columns' figures still count (listCountedTotalRows()): how many, and the file rows of the
 // first REPORT_KEPT_LINE_LIMIT (none when one of them has no file row). null when none, or without number columns.
 function buildReportTotalsCounted() {
   const indexes = state.numericStats.length ? listCountedTotalRows().map((item) => item.index) : [];
@@ -894,7 +894,7 @@ function buildReportTotalsCounted() {
   return { count: indexes.length, lines: lines.some((line) => line === null) ? [] : lines };
 }
 
-// v4.2.0 ③: the date columns, from the first day to the last.
+// The date columns, from the first day to the last.
 function buildReportDateColumns() {
   return state.profiles.filter((profile) => profile.typeKey === "date" && !isFieldDropped(profile.field)).map((profile) => {
     const read = readDateColumn(profile.field);
@@ -940,26 +940,26 @@ function buildReportPlaceholders() {
   };
 }
 
-// v3.2.0 (R10): #sourceName holds the display name alone since v3.0.0 (“name · sheet”), so the
-// old “已载入 · ” prefix is gone from the fallback.
+// #sourceName holds the display name alone (“name · sheet”), so the
+// old “已载入 · ” prefix is not in the fallback.
 function getReportSourceFileName() {
   if (state.sourceFileName) return state.sourceFileName;
   const sourceTitle = dom.sourceName?.title || dom.sourceName?.textContent || "";
   return sourceTitle.split(" · ")[0] || "data-report";
 }
 
-// v3.2.1 (R2): an Excel file with more than one worksheet (its bytes are kept for 换一个工作表).
+// An Excel file with more than one worksheet (its bytes are kept for 换一个工作表).
 function isMultiSheetSource() {
   return Boolean(state.keptExcel && state.sourceSheetName);
 }
 
-// v3.2.1 (R2b): the worksheet in the export names of such a file, trimmed; "" when that leaves
+// The worksheet in the export names of such a file, trimmed; "" when that leaves
 // nothing (the names are then those of a single-sheet file).
 function getSheetFileNamePart() {
   return isMultiSheetSource() ? state.sourceSheetName.trim() : "";
 }
 
-// v3.2.1: how every export name begins: the original name without its extension, then the
+// How every export name begins: the original name without its extension, then the
 // worksheet (see above); buildLabeledFileName() may cut both, the longest first.
 function getSourceFileNameParts(fallback) {
   const originalName = getReportSourceFileName().split(/[\\/]/).pop() || fallback;
@@ -976,7 +976,7 @@ function normalizeReportSnapshot(reportData = {}) {
     version: reportData.version || "v4.2.1",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
-    // Snapshots from before v2.2.0 have no header detection.
+    // Older snapshots have no header detection.
     headerDetection: reportData.headerDetection || null,
     analysisTime: reportData.analysisTime || "—",
     exportTime: reportData.exportTime || "—",
@@ -1005,7 +1005,7 @@ function normalizeReportSnapshot(reportData = {}) {
       conversionFailureCount: field.conversionFailureCount ?? 0,
       conversionFailureSamples: Array.isArray(field.conversionFailureSamples) ? field.conversionFailureSamples : [],
       sampleValues: Array.isArray(field.sampleValues) ? field.sampleValues : [],
-      // Snapshots from before v2.5.0 have no number units.
+      // Older snapshots have no number units.
       numberUnit: typeof field.numberUnit === "string" ? field.numberUnit : ""
     })),
     quality: {
@@ -1018,23 +1018,23 @@ function normalizeReportSnapshot(reportData = {}) {
         ? quality.missingByField
         : Array.isArray(quality.fields) ? quality.fields : [],
       outliers: Array.isArray(quality.outliers) ? quality.outliers : [],
-      // Snapshots from before v2.3.0 have no ID duplicate check: null leaves it out.
+      // Older snapshots have no ID duplicate check: null leaves it out.
       idDuplicates: Array.isArray(quality.idDuplicates) ? quality.idDuplicates : null,
-      // Snapshots from before v2.4.0 have no placeholder check: null leaves it out.
+      // Older snapshots have no placeholder check: null leaves it out.
       placeholders: Array.isArray(quality.placeholders?.pending)
         ? quality.placeholders
         : null,
-      // Snapshots from before v2.5.0 have no number sections: null leaves them out.
+      // Older snapshots have no number sections: null leaves them out.
       numberConversions: Array.isArray(quality.numberConversions) ? quality.numberConversions : null,
       numericLooking: Array.isArray(quality.numericLooking) ? quality.numericLooking : null,
-      // Snapshots from before v2.8.0 have neither check: null leaves them out.
+      // Older snapshots have neither check: null leaves them out.
       suspectedTotals: Array.isArray(quality.suspectedTotals) ? quality.suspectedTotals : null,
       formulaErrors: Array.isArray(quality.formulaErrors) ? quality.formulaErrors : null,
-      // Snapshots from before v3.1.0 have no sentences under the totals.
+      // Older snapshots have no sentences under the totals.
       suspectedTotalsKept: quality.suspectedTotalsKept ?? 0,
       suspectedTotalExtras: quality.suspectedTotalExtras || null,
       scope: quality.scope || null,
-      // Snapshots from before v2.9.0 have none of the three: null leaves them out.
+      // Older snapshots have none of the three: null leaves them out.
       dateStyles: Array.isArray(quality.dateStyles) ? quality.dateStyles : null,
       constantFields: Array.isArray(quality.constantFields) ? quality.constantFields : null,
       lookAlikes: Array.isArray(quality.lookAlikes) ? quality.lookAlikes : null
@@ -1045,7 +1045,7 @@ function normalizeReportSnapshot(reportData = {}) {
       sum: item.sum ?? "—"
     })),
     categoryStats: Array.isArray(reportData.categoryStats) ? reportData.categoryStats : [],
-    // Snapshots from before v4.2.0 have neither.
+    // Older snapshots have neither.
     totalsCounted: reportData.totalsCounted || null,
     dateColumns: Array.isArray(reportData.dateColumns) ? reportData.dateColumns : []
   };
@@ -1110,7 +1110,7 @@ function buildReportFieldLabeler(reportData) {
 }
 
 // The lines of "按单位读取的数字" and "疑似数值列", the quality page's texts; an
-// empty list for a missing (pre-v2.5.0) or empty section.
+// empty list for a missing (older snapshot) or empty section.
 function buildReportNumberSections(quality) {
   return {
     conversions: (quality.numberConversions || []).map(formatNumberConversion),
@@ -1119,7 +1119,7 @@ function buildReportNumberSections(quality) {
 }
 
 // The counts and sections of "疑似合计 / 小计行" and "公式错误单元格", the quality page's
-// texts; no section for a missing (pre-v2.8.0) or empty check. The report has no 查看, so
+// texts; no section for a missing (older snapshot) or empty check. The report has no 查看, so
 // the suspected totals beyond the limit are only counted.
 function buildReportRowNoteSections(quality) {
   const totals = quality.suspectedTotals || [];
@@ -1142,7 +1142,7 @@ function buildReportRowNoteSections(quality) {
 }
 
 // The sections of "日期写法混用", "常量列" and "写法细节不同的值", the quality page's texts,
-// and the two counts of the summary; no section for a missing (pre-v2.9.0) or empty check.
+// and the two counts of the summary; no section for a missing (older snapshot) or empty check.
 // Constant columns are no problem in themselves, so the summary does not count them.
 function buildReportFormatSections(quality) {
   const dateStyles = quality.dateStyles || [];
@@ -1195,7 +1195,7 @@ function buildHtmlReport(reportData) {
   const qualityScopeText = scope
     ? formatQualityScope(scope.keptTotalRows, scope.lines, scope.deletedRows || 0, scope.deletedLines || [])
     : "";
-  // ⑨ (spec 7): the overview says the report uses the changed table.
+  // The overview says the report uses the changed table.
   const editsText = reportData.edits && reportData.edits.count ? formatReportTableChanges(reportData.edits) : "";
   const sampleSeparator = L("、", ", ");
   const sheetMeta = reportData.sheetName
@@ -1381,7 +1381,7 @@ function buildHtmlReport(reportData) {
 </html>`;
 }
 
-// The report's table headers in both languages (v3.2.0).
+// The report's table headers in both languages.
 const REPORT_CATEGORY_HEADERS = Lp(["类别", "数量", "占比"], ["Value", "Count", "Share"]);
 const REPORT_FIELD_TYPE_HEADERS = Lp(["字段名", "自动识别类型", "最终类型", "非空值", "唯一值", "空值", "认不出", "示例值"], ["Column", "Detected type", "Applied type", "Non-blank", "Unique", "Blank", "Unrecognized", "Sample values"]);
 const REPORT_MISSING_HEADERS = Lp(["字段", "类型", "空值", "空值占比"], ["Column", "Type", "Blank", "Blank share"]);
@@ -1398,8 +1398,8 @@ function buildHtmlReportTable(headers, rows, emptyMessage) {
   </table></div>`;
 }
 
-// v4.1.0 ⑧ (spec 1.4): <原文件名>_体检报告_<yyyymmdd>.html (English _checkup-report_), as the other files; a
-// multi-sheet file adds _<表名> (contract 27). Always .html; the extension parameter stays so the callers do not change.
+// <原文件名>_体检报告_<yyyymmdd>.html (English _checkup-report_), as the other files; a
+// multi-sheet file adds _<表名>. Always .html; the extension parameter stays so the callers do not change.
 function buildReportFileName(extension, now = new Date()) {
   return `${buildLabeledFileName([...getSourceFileNameParts("data"), { text: L("体检报告", "checkup-report"), cut: false }])}_${formatReportFileDate(now)}.html`;
 }
@@ -1425,7 +1425,7 @@ function padReportNumber(value) {
   return String(value).padStart(2, "0");
 }
 
-// v3.2.0 (R1): at most this many characters before the date and the extension.
+// At most this many characters before the date and the extension.
 const FILE_NAME_LIMIT = 80;
 
 // File names: unsafe characters become "-", bidi
@@ -1438,7 +1438,7 @@ function cleanFileNamePart(value) {
 }
 
 // The original name and the labels joined by "_", for the problem-row and cleaned files
-// (v3.2.0, R1). A name that fits in FILE_NAME_LIMIT is only cleaned and trimmed. A longer one is cut in the parts marked { cut: true } (the original name, the
+//. A name that fits in FILE_NAME_LIMIT is only cleaned and trimmed. A longer one is cut in the parts marked { cut: true } (the original name, the
 // user's column and writing), the longest first, one character at a time; the labels (问题行,
 // the category word, 整理好的表, 改动清单) are never cut.
 function buildLabeledFileName(parts) {

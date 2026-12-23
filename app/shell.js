@@ -7,11 +7,11 @@ function setImportBusy(isBusy) {
   dom.confirmSheetSelection.disabled = isBusy;
   dom.dropZone.setAttribute("aria-busy", String(isBusy));
   syncLanguageSwitches();
-  // ⑩: an import began or ended while the dialog is open: it is closed and the question asked again.
+  // An import began or ended while the dialog is open: it is closed and the question asked again.
   checkLeaveDialog();
 }
 
-// ---- ⑩ (spec 5.5; R9, R34, R35): changes not exported, before another file or leaving the page ----
+// ---- Changes not exported, before another file or leaving the page ----
 // The open dialog: null, or { key (the import it was asked about), resolve, opener, inerted }. Not in
 // state: it outlives an import (resetAnalysisState()), and it holds no sentence.
 let leaveDialog = null;
@@ -130,13 +130,13 @@ function handleDialogFileDrag(event) {
   if (event.type === "drop") showLeaveDialogFirst();
 }
 
-// v4.1.1: something dragged over the page. Only a file counts: text or a link keeps the browser's own way.
+// Something dragged over the page. Only a file counts: text or a link keeps the browser's own way.
 function isFileDrag(event) {
   const data = event.dataTransfer;
   return Boolean(data) && (Array.from(data.types || []).includes("Files") || Boolean(data.files && data.files.length));
 }
 
-// v4.1.1: a file dragged anywhere over the page. On the home page only the drop area changes (.dragging), and
+// A file dragged anywhere over the page. On the home page only the drop area changes (.dragging), and
 // letting go anywhere opens the file. With a table open the file is only kept from being opened by the
 // browser in place of the page: another file goes through 换一个文件, so a stray drop loses no changes. While
 // the dialog is open, handleDialogFileDrag() above answers.
@@ -172,7 +172,7 @@ function isAutomatedBrowser() {
   return navigator.webdriver === true || /Headless/.test(String(navigator.userAgent || ""));
 }
 
-// ---- Interface language (v3.2.0) ----
+// ---- Interface language ----
 // index.html keeps the Chinese. An element's data-i18n names the I18N_EN key of its text (its own
 // text nodes only, so child elements such as a count stay where they are), data-i18n-attr
 // ("aria-label=key title=key") those of its attributes. The Chinese is read from the page the
@@ -196,7 +196,7 @@ function rememberStaticText(element) {
   return chinese;
 }
 
-// v3.2.0 commit 9: script.js reads the Chinese of the page at startup in both languages, before any
+// script.js reads the Chinese of the page at startup in both languages, before any
 // script writes into it. A first switch after an import then never takes a script's text (a
 // count, “收起”) for the page's own.
 function rememberStaticLanguage() {
@@ -210,7 +210,7 @@ function applyStaticLanguage() {
     const key = element.getAttribute("data-i18n");
     const chinese = rememberStaticText(element);
     // A text node a script has replaced is no longer in the element: writing it changes nothing
-    // on the page, and the script's text stays (commit 11 writes that again).
+    // on the page, and the script's text stays (rewriteLanguageTexts() writes that again).
     if (chinese.textNode) {
       const english = currentLanguage === "en" ? I18N_EN[key] : undefined;
       // Keep the white space around the words, so the Chinese comes back byte for byte.
@@ -240,12 +240,12 @@ function setInterfaceLanguage(language) {
   });
   // The navigation's words change width with the language.
   updateNavFit();
-  // v3.2.0 commit 11: the analysis on the page, drawn again in the new language.
+  // The analysis on the page, drawn again in the new language.
   rerenderForLanguage();
 }
 
-// v3.2.0 commit 11: everything the scripts wrote, written again in the current language from the
-// state, nothing computed again (契约 5 of the plan): the rows left out, the module, the statistics
+// Everything the scripts wrote, written again in the current language from the
+// state, nothing computed again: the rows left out, the module, the statistics
 // page's choices, the problem-row viewer's category and page, the preview page and unapplied column drafts all stay. Order
 // as the refresh paths.
 function rerenderForLanguage() {
@@ -260,13 +260,13 @@ function rerenderForLanguage() {
 
   renderCheckup();
   renderAnalysisScope();
-  // v4.1.0 ③: an open 一起改 panel in the new language (its ticks and boxes kept in state).
+  // An open 一起改 panel in the new language (its ticks and boxes kept in state).
   renderDataBatch();
   renderDataHowTo();
   renderDataArea();
   renderSidebar();
   renderQuality();
-  // v3.5.0: the bar's words only (its categories were listed again just now); no place is taken again.
+  // The bar's words only (its categories were listed again just now); no place is taken again.
   if (state.dataJump) state.dataJump.notes = null;
   renderDataJump();
   renderDataRecheck();
@@ -281,7 +281,7 @@ function rerenderForLanguage() {
   messages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
 }
 
-// v3.2.0 commit 11: texts of fixed elements written from the state or a past action, kept as functions so a switch writes them again.
+// Texts of fixed elements written from the state or a past action, kept as functions so a switch writes them again.
 const languageTexts = new Map();
 
 function writeLanguageText(element, text) {
@@ -294,7 +294,7 @@ function rewriteLanguageTexts() {
   languageTexts.forEach((build, element) => { element.textContent = build(); });
 }
 
-// v3.2.0 commit 9 (the review's 甲): when the module links do not fit beside the brand and
+// When the module links do not fit beside the brand and
 // 导出, the navigation takes a row of its own (body.nav-wrap, style.css) instead of hiding
 // its last items. Measured on the real widths, so no breakpoint depends on the words: take the
 // class off, measure, put it back only if the links overflow. script.js calls this on every size
@@ -307,7 +307,7 @@ function updateNavFit() {
   if (nav.scrollWidth > nav.clientWidth + 1) document.body.classList.add("nav-wrap");
 }
 
-// v3.2.0 commit 11: the switch's confirmation for screen readers (“Switched to English.”), in a
+// The switch's confirmation for screen readers (“Switched to English.”), in a
 // role="status" element made at the first switch, at the end of <main> (always shown). A page
 // never switched has no such element, as before; the sentence is written a moment after the
 // element is there (so it is read out) and taken away after a few seconds.
@@ -340,7 +340,7 @@ function announceLanguageSwitch() {
 // The switch: the other language, written into the address as ?lang= (the #module stays).
 function switchInterfaceLanguage() {
   if (isLanguageSwitchLocked()) return;
-  // v4.0.0 ③: an open editor's text is kept before the words change.
+  // An open editor's text is kept before the words change.
   finishDataCellEdit();
   setInterfaceLanguage(currentLanguage === "en" ? "zh" : "en");
   announceLanguageSwitch();
@@ -366,7 +366,7 @@ function syncLanguageSwitches() {
 }
 
 // An import opens the first module at the top of the page with the focus on its title
-// (v3.0.0); the address stays as it was.
+//; the address stays as it was.
 function showResultsWorkspace() {
   document.body.classList.add("has-results");
   setImportBusy(false);
@@ -374,11 +374,11 @@ function showResultsWorkspace() {
   window.requestAnimationFrame(() => showModule("overviewSection", { hash: false }));
 }
 
-// The sidebar (v3.0.0): the file, its fields (v4.2.0 ②: the square before a name changes how the column is read)
+// The sidebar: the file, its fields (the square before a name changes how the column is read)
 // and the current state.
 const SIDEBAR_TYPE_MARKS = Object.freeze({ id: Lp("#", "#"), date: Lp("日", "D"), category: Lp("Aa", "Aa"), numeric: Lp("12", "12"), ignore: Lp("–", "–") });
 
-// v3.4.0 commit 7 (H): field -> the checkup kinds with rows in it, in the cards' order: a kind's
+// Field -> the checkup kinds with rows in it, in the cards' order: a kind's
 // fields are those of its cells; 整行重复 is drawn on the first field (board new-01); 疑似合计 and
 // 读取时有疑问 have no field and no dot. From state.checkupSummary, so no row is read.
 function getCheckupKindsByField() {
@@ -432,7 +432,7 @@ function renderSidebar() {
   refreshFieldTypeMenu();
 }
 
-// ⑨ (spec 5.3): 改动 · N 处, the count of the 数据 module's bar. v4.1.0 ⑨: drawn with that bar too, so the
+// 改动 · N 处, the count of the 数据 module's bar. Drawn with that bar too, so the
 // two say the same while changes wait (the rest of the sidebar stays as at the last check).
 function renderSidebarTableChanges() {
   const changeCount = state.rows.length ? countTableChanges() : 0;
@@ -440,7 +440,7 @@ function renderSidebarTableChanges() {
   dom.sidebarChangesValue.textContent = changeCount ? formatSidebarTableChanges(changeCount) : "";
 }
 
-// ---- 换一个工作表 (v3.2.1) ----
+// ---- 换一个工作表 ----
 
 // The sidebar's worksheet line and both lists, from state.keptExcel (nothing shows without it).
 // Items carry their index in the file, never the name. Whether a list is open and its message
@@ -480,7 +480,7 @@ function handleSheetSwitchClick(event, place) {
   if (!button || !state.keptExcel) return undefined;
   const sheetName = state.keptExcel.sheetNames[Number(button.dataset.sheetIndex)];
   if (sheetName === undefined) return undefined;
-  // ⑩ (R9): switchExcelSheet()'s early returns first; then, with changes not exported, the dialog, and
+  // switchExcelSheet()'s early returns first; then, with changes not exported, the dialog, and
   // back from it the switch only for the same file still.
   if (!canSwitchExcelSheet(sheetName) || !hasUnexportedChanges()) return switchExcelSheet(sheetName, place);
   const kept = state.keptExcel;
@@ -622,7 +622,7 @@ function toggleSidebarFields() {
   else filterSidebarFields();
 }
 
-// v4.2.0 ③: 找一列, over the list when there are more than STATISTICS_MANY_COLUMNS columns: the columns whose
+// 找一列, over the list when there are more than STATISTICS_MANY_COLUMNS columns: the columns whose
 // name has the words, whatever the case and the width of the letters.
 function filterSidebarFields() {
   const normalize = (text) => String(text).normalize("NFKC").trim().toLowerCase();
@@ -634,7 +634,7 @@ function filterSidebarFields() {
   dom.sidebarSearchEmpty.classList.toggle("hidden", !none);
 }
 
-// v4.2.0 ③: a column name in the sidebar goes to the column: to its card on the statistics page, elsewhere (or
+// A column name in the sidebar goes to the column: to its card on the statistics page, elsewhere (or
 // without a card: removed or not checked) to the column in the table.
 function handleSidebarNameClick(event) {
   const button = event.target.closest?.("button[data-name-column]");

@@ -10,7 +10,7 @@ const {
 } = require("./helpers.cjs");
 
 
-// v2.10.0: the one-cell rules on every imported cell of the fixtures and examples.
+// The one-cell rules on every imported cell of the fixtures and examples.
 test("v2.10.0 guard: the one-cell rules never need the safety net on the fixtures and examples", async () => {
   const files = [...STAGE3_IMPORT_FILES.map((name) => ["stage3", name]), ...EXAMPLE_CSV_FILES.map((name) => ["example", name])];
   let total = 0;
@@ -46,7 +46,7 @@ test("v2.10.0 guard: the one-cell rules never need the safety net on the fixture
   assert.ok(total > 5000, `cells checked: ${total}`);
 });
 
-// v2.10.0: the standardized check. Only computed when asked for (v4.1.0 ⑥: 统一写法… and a column's menu); nothing else changes.
+// The standardized check. Only computed when asked for (统一写法… and a column's menu); nothing else changes.
 const STANDARDIZE_CSV = [
   "编号,日期,金额,区域,年份,备注",
   "E01,2024/5/6,100元,华东,2019, a ",
@@ -108,7 +108,7 @@ test("v2.10.0 currency: one sign is dropped, two or more keep every cell with a 
   const single = await importCsvFile(column(["$12", "13", "$1,400", "15", "16"]), "single.csv");
   const yen = await importCsvFile(column(["¥12", "￥13", "14", "15", "16"]), "yen.csv");
   const mixed = await importCsvFile(column(["$12", "￥13", "1,400", "15", "16"]), "mixed.csv");
-  // D15: a percent cell's sign counts too, though the cell itself is never rewritten.
+  // A percent cell's sign counts too, though the cell itself is never rewritten.
   const percent = await importCsvFile(column(["$50%", "￥12", "13", "14", "15"]), "percent.csv");
   [single, yen, mixed, percent].forEach((scope) => {
     assert.equal(scope.evaluate('getFieldProfile("价格").typeKey'), "numeric");
@@ -132,7 +132,7 @@ test("v2.10.0 guard: the check never runs on import or when a type or the table 
   await scope.evaluate("parseDataFile(__csvAgain)");
   scope.evaluate('changeFieldType("备注", "ignore")');
   scope.evaluate("restoreAutomaticFieldTypes()");
-  // v4.1.0 ⑥: nor when the table is changed, the 数据 module opened or a tool of a column's menu other than it.
+  // Nor when the table is changed, the 数据 module opened or a tool of a column's menu other than it.
   scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "区域", value: "x" }] }); showModule("dataSection")');
   scope.evaluate('openDataBatch("replace", { module: "dataSection", field: "区域" }); closeDataBatch()');
   assert.equal(calls(), 0);
@@ -141,7 +141,7 @@ test("v2.10.0 guard: the check never runs on import or when a type or the table 
 });
 
 test("v2.10.0 import, commit, a type changed, a change, an undo and reset drop the check", async () => {
-  // v4.1.0 ⑥: the check is the panel of 统一写法; the same events, and a change of the table, close it.
+  // The check is the panel of 统一写法; the same events, and a change of the table, close it.
   const scope = await importCsvFile(STANDARDIZE_CSV, "标准化.csv");
   const check = () => {
     scope.evaluate("openDataStandardize()");
@@ -227,7 +227,7 @@ test("v2.10.0 all fixtures and examples: rows and exports unchanged, counts = li
     assert.equal(check.some((count) => count.orderHint), false, name);
     totals[name] = standardizedCellCount(scope);
     const types = (target) => target.evaluate("JSON.stringify(state.profiles.map((p) => [p.field, p.typeKey]))");
-    // 整理好的表 writes a formula error as its text (v4.0.0 ⑧; the old export left the cell blank): those columns
+    // 整理好的表 writes a formula error as its text (not a blank): those columns
     // are compared with the cleaned table without 统一写法, read back.
     const plain = scope.evaluate("state.formulaErrors.length") ? await importCsvFile(scope.evaluate("buildCleanedCsvContent(buildCleanedTable())"), `${name}.csv`) : scope;
     const own = types(plain);
@@ -235,7 +235,7 @@ test("v2.10.0 all fixtures and examples: rows and exports unchanged, counts = li
     assert.equal(scope.evaluate("JSON.stringify(state.rows)"), before, `${name} undone`);
     const again = await importCsvFile(text, `${name}.csv`);
     assert.equal(types(again), own, name);
-    // v4.1.0 ⑥: every line of the file ends in CRLF, and after the step there is nothing more to change.
+    // Every line of the file ends in CRLF, and after the step there is nothing more to change.
     assert.ok(!/[^\r]\n/.test(text), `${name} CRLF`);
     assert.equal(afterStandardize(scope, "buildStandardizeCheck(state.fields).reduce((sum, count) => sum + count.cells.length, 0)"), 0, `${name} twice`);
   }
@@ -340,7 +340,7 @@ test("v2.10.0 the page: 统一写法… on the 数据 module's first line, bound
   assert.equal((script.match(/dom\.dataStandardize\.addEventListener\("click", openDataStandardize\)/g) || []).length, 1);
 });
 
-// v2.10.0: the standardized download and its change list. v4.1.0 ⑥: the same table is 整理好的表 after the step, the
+// The standardized download and its change list. The same table is 整理好的表 after the step, the
 // same cells are in its 改动清单.
 const STANDARDIZE_CHANGE_LINES = [
   ["2", "日期", "2024/5/6", "2024-05-06"],
@@ -403,7 +403,7 @@ test("v2.10.0 the two downloads: every row standardized, every changed cell list
 });
 
 test("v2.10.0 file names: the stem is sanitized, the date and the label stay", async () => {
-  // v4.1.0 ⑥: 写法统一's two files are gone; the same rule names the cleaned table and its change list.
+  // One rule names the cleaned table and its change list.
   const scope = await importCsvFile(STANDARDIZE_CSV, "a:b|c.csv");
   assert.equal(scope.evaluate('buildCleanedFileName("csv", new Date(2026, 10, 7))'), "a-b-c_整理好的表_20261107.csv");
   assert.equal(scope.evaluate('buildCleanedFileName("changes", new Date(2026, 10, 7))'), "a-b-c_改动清单_20261107.csv");
@@ -434,10 +434,10 @@ test("v2.10.0 the downloads never guess a file row", async () => {
   assert.deepEqual(lines.find((line) => line[1] === "日期"), ["—", "日期", "2024/5/6", "2024-05-06"]);
 });
 
-// ---- v4.1.0 ②b: rules.js (spec 6.1–6.3, 2.2, 2.4, 2.5, 3, 4, 5; no screen yet) ----
+// ---- rules.js (no screen yet) ----
 
 // In a scope: one card's panel with its defaults ("default") or every row ticked ("all"), as one step:
-// spec 6.2's self-consistency (the rule worked again on the table before = the step), the card's cells
+// consistent (the rule worked again on the table before = the step), the card's cells
 // before ⊆ changed ∪ explained, and what is left of the card after is all explained. The step is undone.
 const V41B_PRELUDE = `globalThis.__v41bCard = function (kind, mode) {
   const key = (cell) => cell.index + "|" + cell.field;
@@ -485,7 +485,7 @@ const v41bIds = (n) => Array.from({ length: n }, (_, i) => `R${String(i + 1).pad
 
 test("v4.1.0 ②b (spec 6.1): rules.js loads after edits.js; a step carries the source and rule it is given, typed and null by default", async () => {
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
-  // v4.3.0: kept.js between them.
+  // kept.js between them.
   assert.deepEqual(APP_SCRIPT_FILES.slice(APP_SCRIPT_FILES.indexOf("edits.js") + 1, APP_SCRIPT_FILES.indexOf("edits.js") + 3), ["kept.js", "rules.js"]);
   const scope = createScriptContext();
   v400Commit(scope, ["a", "b"], [{ a: "x", b: "1" }, { a: "y", b: "2" }, { a: "x", b: "3" }]);
@@ -626,12 +626,11 @@ test("v4.1.0 ②b (spec 2.5, R18): 统一写法 is buildStandardizeRule()'s one-
   assert.ok(plain.some((cell) => cell[1] === "日期" && cell[2] === "2025-03-05"));
   assert.ok(!plain.some((cell) => cell[0] === 2 && cell[1] === "日期"), "a time is kept");
   assert.deepEqual(fields({ fields: ["门店"] }), [[0, "门店", "东城"]]);
-  // The cells the old export's check (v2.10.0, taken out in ⑥) wrote into its file, one by one, worked out on bc42d49 (⑤),
-  // without the two N/A it cleared for being treated as blank (v4.3.0: no writing is).
+  // Every cell it changes, one by one; the two N/A stay as written.
   const exported = [[0, "日期", "2025-03-05"], [0, "金额", "1200"], [0, "门店", "东城"], [1, "金额", "300"]];
   const mine = fields({}).sort((a, b) => a[0] - b[0] || ["日期", "金额", "门店"].indexOf(a[1]) - ["日期", "金额", "门店"].indexOf(b[1]));
   assert.deepEqual(mine, exported);
-  // A rule of before v4.3.0 (cleared: the writings then treated as blank) is no rule.
+  // A key a rule does not have (cleared) makes it no rule.
   assert.deepEqual(v400Json(scope, '[{}, { cleared: [] }, { cleared: [["门店", ["N/A"]]] }].map((more) => isValidSingleRule({ v: 1, kind: "standardize", fields: null, ...more }))'), [true, false, false]);
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
   assert.ok(!fields({}).some((cell) => cell[0] === 0), "a deleted row is left");
@@ -694,7 +693,7 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
     const { scope, panel } = await one("c01-tie.csv", [["编号", "产品", "数量"], ...v41bIds(14).map((id, i) => [id, products[i], String(i + 1)])], "lookAlike");
     const group = panel.rows.find((row) => row.type === "group");
     assert.deepEqual([group.options, group.to, group.note, group.count], [["SKU-001", "sku-001"], "SKU-001", "tie", 3]);
-    // v4.1.0 ④: the tie is said on its row, for the writing chosen (how many are written so already), not over the panel.
+    // The tie is said on its row, for the writing chosen (how many are written so already), not over the panel.
     assert.deepEqual([group.tied, panel.notes], [["SKU-001", "sku-001"], []]);
     assert.deepEqual(v400Json(scope, '["SKU-001", "sku-001"].map((text) => countWritingCells("产品", text))'), [3, 3]);
     assert.deepEqual(apply(scope, "lookAlike"), { cells: [[3, "SKU-001"], [5, "SKU-001"], [7, "SKU-001"]], left: 0 });
@@ -726,7 +725,7 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
     const time = panel.rows.find((row) => row.type === "time");
     assert.deepEqual(apply(scope, "dateStyle", { [time.id]: { checked: true } }), { cells: [[11, "2025-03-10"], [12, "2025-03-11"], [13, "2025-03-12"], [14, "2025-03-13"]], left: 0 });
   }
-  // c05 and c07: the main writing (日/月/年) cannot be written: every date of the column becomes YYYY-MM-DD, read in the column's order (D4).
+  // c05 and c07: the main writing (日/月/年) cannot be written: every date of the column becomes YYYY-MM-DD, read in the column's order.
   for (const [name, dates, ymd] of [
     ["c05-dmy-main.csv", ["05/03/2025", "06/03/2025", "25/03/2025", "07/03/2025", "08/03/2025", "09/03/2025", "10/03/2025", "11/03/2025", "12/03/2025", "2025-03-13", "2025-03-14", "2025-03-15", "13/03/2025", "14/03/2025"], 11],
     ["c07-d4.csv", ["03/04/2025", "04/04/2025", "25/04/2025", "05/04/2025", "06/04/2025", "07/04/2025", "08/04/2025", "09/04/2025", "10/04/2025", "11/04/2025", "2025-04-12", "2025-04-13", "12/04/2025", "01/04/2025"], 12]
@@ -800,7 +799,7 @@ test("v4.1.0 ②b (U2): a batch step changes the rows left out too, so the repea
   const step2 = v400Json(orders, 'applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "list", rules: [{ v: 1, kind: "deleteRepeated" }, { v: 1, kind: "deleteTotals" }] }))');
   assert.deepEqual([step2.kind, step2.source, step2.rows], ["deleteRows", "batch", [...new Set([...repeated, ...totals])].sort((a, b) => a - b)]);
   assert.deepEqual(v400Json(orders, "state.keptTotals"), []);
-  // Undone, the total the user kept is kept again (v4.0.0 3.1).
+  // Undone, the total the user kept is kept again.
   orders.evaluate("undoTableStep()");
   assert.deepEqual(v400Json(orders, "state.keptTotals"), kept);
 });
@@ -857,7 +856,7 @@ test("v4.1.0 ②b (spec 6.2, U2): a card's cells in a removed column are explain
       assert.ok(scope.evaluate(`Boolean(applyTableStep({ kind: "dropField", field: ${JSON.stringify(field)} }))`), `${name} ${kind}: drop ${field}`);
       if (scope.evaluate("Boolean(state.recheckPending)")) scope.evaluate("recheckPendingChanges()");
       const left = JSON.parse(scope.evaluate(`JSON.stringify((buildCheckupSummary().kinds.find((item) => item.kind === ${JSON.stringify(kind)}) || { cells: [] }).cells.filter((cell) => cell.field === ${JSON.stringify(field)}).length)`));
-      // v4.1.0 ③ (appendix D 3): the card counts no cell of the removed column, so the panel has none to explain.
+      // The card counts no cell of the removed column, so the panel has none to explain.
       if (left) dropped.push(`${name} ${kind}`);
       const reasons = JSON.parse(scope.evaluate(`JSON.stringify((() => { const panel = buildBatchPanel(${JSON.stringify(kind)}); return panel ? listBatchExplained(panel).filter((cell) => cell.field === ${JSON.stringify(field)}).map((cell) => cell.reason) : []; })())`));
       assert.deepEqual(reasons.filter((reason) => reason === "dropped"), [], `${name} ${kind}: nothing is said to be in a removed column`);
@@ -876,8 +875,8 @@ test("v4.1.0 ②b (spec 6.2, U2): a card's cells in a removed column are explain
       assert.equal(scope.evaluate("state.editPosition"), position);
     }
   }
-  // v4.1.0 ③ (appendix D 3): no card keeps a cell of a removed column (before ③ the formula errors of
-  // en-formula-errors.xlsx and 公式错误.xlsx did).
+  // No card keeps a cell of a removed column (tried with the formula errors of
+  // en-formula-errors.xlsx and 公式错误.xlsx).
   assert.deepEqual(dropped.sort(), [], "the cards that keep cells of a removed column");
   assert.ok(runs >= 20, String(runs));
 });
@@ -955,7 +954,7 @@ test("v4.1.0 ②b (v4.0.0 behaviour kept): a step of several cells of one row gi
   const kept = JSON.stringify([["金额", "20"]]);
   assert.equal(all.evaluate(edits), sequential, "the step");
   assert.equal(held(), JSON.stringify([true, true, kept]), "the copy kept while changes wait, after the step");
-  // Undone, the table is as at the last check: nothing waits (R33 ⑥); the object kept is as it was.
+  // Undone, the table is as at the last check: nothing waits; the object kept is as it was.
   assert.ok(all.evaluate("undoTableStep()"));
   assert.equal(all.evaluate(edits), first, "undone");
   assert.equal(held(), JSON.stringify([null, true, kept]), "after the undo");
@@ -966,7 +965,7 @@ test("v4.1.0 ②b (v4.0.0 behaviour kept): a step of several cells of one row gi
   assert.equal(held(), JSON.stringify([true, true, kept]), "after the redo");
 });
 
-// v4.1.0 ②c (spec 6.9, U3): an Excel date column: date cells (2025-03-01 on, one a day) with texts in given rows
+// An Excel date column: date cells (2025-03-01 on, one a day) with texts in given rows
 // (by the cell's row in the sheet, 2 = the first row of data).
 function v41cDateBook(count, texts, sheet = "日期") {
   const aoa = [["编号", "日期", "金额"]];
@@ -991,15 +990,15 @@ test("v4.1.0 ②c (spec 6.9, U3; review c06): in an Excel date column a YYYY-MM-
   // The panel: the main writing cannot be written, so every style to YYYY-MM-DD; the text one is no row of its own.
   scope.evaluate(V41B_PRELUDE);
   const panel = v400Json(scope, 'buildBatchPanel("dateStyle")');
-  // v4.1.0 ④: one row for the column (the date cells are written so already: 1 cell changes).
+  // One row for the column (the date cells are written so already: 1 cell changes).
   assert.deepEqual(panel.rows.map((row) => [row.type, [...row.from].sort(), row.to, row.count, row.checked]), [["allDates", ["excelCell", "ymdSlash"], "iso", 1, true]]);
-  // A dates rule changes the other text; the card is gone (before U3 the YYYY-MM-DD text stayed on it).
+  // A dates rule changes the other text; the card is gone, the YYYY-MM-DD text too.
   const done = v400Json(scope, `(() => { const panel = buildBatchPanel("dateStyle"); const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(panel, {}))); if (state.recheckPending) recheckPendingChanges(); return { cells: step.cells.map((cell) => [getSourceRowNumber(getCurrentTable().rows[cell.index]), cell.field, cell.after]), styles: state.dateStyles.length, card: JSON.parse(${V41C_CARD}) }; })()`);
   assert.deepEqual(done, { cells: [[12, "日期", "2025-03-11"]], styles: 0, card: [] });
 });
 
 test("v4.1.0 ②c (U3): YYYY-MM-DD texts mixed with other writings in a date column: only the others are reported, however many the texts", async () => {
-  // 5 date cells, 6 YYYY-MM-DD texts, 3 others: before U3 the texts were the main writing (6) and the date cells were reported.
+  // 5 date cells, 6 YYYY-MM-DD texts, 3 others: the texts are of the date cells' writing, so the 3 are reported.
   const texts = { 3: "2025-03-02", 5: "2025-03-04", 7: "2025-03-06", 9: "2025-03-08", 11: "2025-03-10", 13: "2025-03-12", 4: "2025/3/3", 8: "2025年3月7日", 12: "2025.03.11" };
   const scope = await importWorkbookFile(v41cDateBook(14, texts), "mixed.xlsx");
   const styles = JSON.parse(scope.evaluate(V41C_STYLES));
@@ -1286,7 +1285,7 @@ test("v4.1.0 ③ (spec 5): the panel is not printed; a preview prints as the tab
   assert.match(print, /\.data-table td\.is-batch-preview \.data-batch-to \{\s*display: none !important;/);
 });
 
-// ---- v4.1.0 ④: the 一起改 panel for 日期写法混用 and 写法不一样, the order of a panel's rows, the narrow panel (spec 2.2) ----
+// ---- The 一起改 panel for 日期写法混用 and 写法不一样, the order of a panel's rows, the narrow panel ----
 
 // The panel's rows as drawn, whatever their 改成 is: [ticked, column, written as (and note), cells, change to, rows].
 // 改成: the box's text, a list's choices with the one chosen in 【】, or the words.
@@ -1509,7 +1508,7 @@ test("v4.1.0 ④ (12-13): in a narrow panel 在哪些行 goes under 原来的写
   assert.match(block, /\.data-batch-table tbody \{[^}]*min-width: 0;/);
 });
 
-// ---- v4.1.0 ⑤: 整行重复 and 疑似合计 deleted from the card, several rows chosen (spec 2.4, 1.3, V4, V12) ----
+// ---- 整行重复 and 疑似合计 deleted from the card, several rows chosen ----
 // The rows of a panel that deletes rows: [ticked, what it deletes, the rows' numbers].
 const v41fRows = (page) => [...page.elements.get("dataBatchTable").innerHTML.matchAll(/<tr><td><input type="checkbox" data-batch-check="\d+"( checked)?[^>]*><\/td><td>([^<]*)<\/td><td>(.*?)<\/td><\/tr>/g)].map((match) => [Boolean(match[1]), match[2], match[3].replace(/<[^>]+>/g, "").replace(/ /g, "").trim()]);
 // The table's rows drawn as to be deleted: [row, tag].
@@ -1707,7 +1706,7 @@ test("v4.1.0 ⑤: the rows chosen are marked in the table; a press on a row cell
   assert.match(repoFile("script.js").toString("utf8"), /dom\.dataRowMenuRestore\.addEventListener\("click", \(\) => applyDataRowMenu\(\{ restore: true \}\)\);/);
 });
 
-// ---- v4.1.0 ⑥: 查找替换, 统一写法 and 空格用上面一格填上 in the 数据 module (spec 2.5, 3, 5) ----
+// ---- 查找替换, 统一写法 and 空格用上面一格填上 in the 数据 module ----
 
 const V41G_TABLE = [
   "编号,门店,日期,金额,备注",

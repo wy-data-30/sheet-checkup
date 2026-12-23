@@ -1,4 +1,4 @@
-// 不用改（v4.3.0）：记哪一处、什么时候算数、合计行、已处理、提示条和“按数字读”、一起改、逐处跳转条。
+// 不用改：记哪一处、什么时候算数、合计行、已处理、提示条和“按数字读”、一起改、逐处跳转条。
 const {
   test, assert, XLSX, put, importCsvFile, importWorkbookFile, importRepoFile, importCheckupFixture, textOf, htmlText, isHidden,
   JUMP_FILES, v410Page, withFakeDataCells, switchLanguage, checkupClick, statisticsText, openStatistics, v403, v404Change, v408Downloads, v410Wait, Papa, findingsOf, repoFile
@@ -13,7 +13,7 @@ const keep = (scope, kind) => checkupClick(scope, { checkupAction: "keep", check
 const undo = (scope) => scope.evaluate("undoTableStep()");
 const open = (text = ROWS, name = "t.csv") => importCsvFile(text, name);
 
-// ---- 口径二 1: what is recorded, and when it counts ----
+// ---- What is recorded, and when it counts ----
 
 test("v4.3.0 (口径二 1) the cell kinds: a cell and its text then, spaces too; another text is reported, the old one back is quiet", async () => {
   for (const [kind, index, field, before, after, reportedAs] of [
@@ -112,7 +112,7 @@ test("v4.3.0 (口径二 1) a cell kept with two texts is quiet with either; the 
   assert.ok(placesOf(scope, "conversion").some(([line, field]) => line === 4 && field === "日期"));
 });
 
-// The eight lines of the table in 口径二 1.
+// One line per kind of place.
 test("v4.3.0 (口径二 1) result 1: a kept N/A changed to 待定 is reported as a number not recognized; undone, quiet", async () => {
   const scope = await open();
   keep(scope, "placeholder");
@@ -189,7 +189,7 @@ test("v4.3.0 (口径二 1) result 8: the label typed over: an ordinary row, coun
 });
 const statisticsSum = (scope, field = "金额") => scope.evaluate(`state.numericStats.find((item) => item.field === ${JSON.stringify(field)}).sum`);
 
-// ---- 口径二 2 and 3 ----
+// ---- Steps, undo, another file; waiting changes ----
 
 test("v4.3.0 (口径二 3) 不用改 changes no cell, no type, no step, no list of the changes and asks nothing before another file; undo and redo leave it", async () => {
   const scope = await open();
@@ -232,7 +232,7 @@ test("v4.3.0 (口径二 2) while changes wait, 不用改 and 重新提醒 check 
   assert.equal(scope.evaluate("state.keptPlaces.size"), 1);
 });
 
-// ---- 口径二 4: the kept total rows ----
+// ---- The kept total rows ----
 
 test("v4.3.0 (口径二 4, 三 5) the sample's total kept: 金额 sums to 123,440 again, the total's blanks and high value are no finding, the cards and the scope say so", async () => {
   const scope = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
@@ -276,7 +276,7 @@ test("v4.3.0 (口径二 4) 分区小计表 with its five totals kept: 销售额 
   assert.deepEqual(placesOf(scope, "suspectedTotal"), []);
 });
 
-// ---- 口径二 5: what goes quiet along ----
+// ---- What goes quiet along ----
 
 test("v4.3.0 (口径二 5) an ID repeated only by kept repeated rows is no 编号重复; another repeat of it is", async () => {
   const lines = Array.from({ length: 16 }, (_, at) => `B${String(at + 1).padStart(3, "0")},v${at}`);
@@ -328,7 +328,7 @@ test("v4.3.0 (口径二 5) kept rows are in no card, bar, row count or list of p
   assert.doesNotMatch(htmlText(clean, "checkupTotal"), /没有要处理的了|不用改/);
 });
 
-// ---- 口径三 2: the toast, and 按数字读 ----
+// ---- The toast, and 按数字读 ----
 
 test("v4.3.0 查过的项目 does not say all numbers or dates are read while a kept spelling of blanks is in a number or date column", async () => {
   const listed = async (columns) => {
@@ -459,7 +459,7 @@ test("v4.3.0 messy.csv: each card kept in turn takes its places out of the check
   assert.equal(scope.evaluate("state.checkupSummary.rowCount"), 73);
 });
 
-// ---- 口径二 6: 一起改… leaves what is kept alone ----
+// ---- 一起改… leaves what is kept alone ----
 
 const BATCH_ROWS = "编号,日期,城市,金额\n1,2025-01-03,上海,10\n2,2025-01-04,北京,N/A\n3,2025/1/5,上海,N/A\n4,2025/1/6,上海 ,N/A\n5,2025/1/7,上海 ,约50\n6,2025-01-08,上海 ,约60\n7,2025-01-09,上海,约70\n8,2025-01-10,北京,80\n9,2025-01-11,上海,90\n10,2025-01-12,北京,100\n11,2025-01-13,北京,110\n12,2025-01-14,上海,120\n13,2025-01-15,北京,130\n14,2025-01-16,上海,140\n15,2025-01-17,北京,150\n"
   + Array.from({ length: 27 }, (_, i) => `${i + 16},2025-02-${String(i + 1).padStart(2, "0")},${i % 2 ? "上海" : "北京"},${i + 90}\n`).join("");
@@ -676,7 +676,7 @@ test("v4.3.0 (口径二 6, contract 30) with half of the places of every kind ke
   assert.ok(steps >= 15, `${steps}`);
 });
 
-// ---- 口径三 4: 不用改 on the bar of the table ----
+// ---- 不用改 on the bar of the table ----
 
 test("v4.3.0 (口径三 4) a card's bar: 不用改 keeps the place and goes to the next; after the last one all are handled; the line under the bar says which and takes it back, to that place", async () => {
   const page = await v410Page({ text: BATCH_ROWS });
@@ -832,7 +832,7 @@ test("v4.3.0 (口径三 4) the line under the bar goes when its place is changed
   assert.equal(line(page), "");
 });
 
-// ---- 口径四: the report ----
+// ---- The report ----
 
 const keptSection = (scope) => {
   const html = scope.evaluate("buildHtmlReport(buildReportData())");

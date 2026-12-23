@@ -8,8 +8,8 @@ function refreshFormatConsistency() {
   state.lookAlikes = buildLookAlikeSummary(state.rows, state.profiles, state.formatScans);
 }
 
-// v4.0.0 ①b: the scans of whole rows (repeated rows, total labels, the formula error summary), from
-// state.rows and state.fields. The import calls it once; the edited table (②b) calls it again. The
+// The scans of whole rows (repeated rows, total labels, the formula error summary), from
+// state.rows and state.fields. The import calls it once; the edited table calls it again. The
 // formula errors are summed only when the import had any (state.sourceHasFormulaErrors).
 function refreshRowScans() {
   const rows = state.rows;
@@ -17,7 +17,7 @@ function refreshRowScans() {
   const duplicateRowGroups = [];
   state.duplicateRows = countDuplicateRows(rows, fields, duplicateRowGroups);
   state.duplicateRowGroups = duplicateRowGroups;
-  // v4.0.0 (D1): a deleted row is in no group; a group left with one row is none.
+  // A deleted row is in no group; a group left with one row is none.
   const deleted = getAppliedDeletedRows();
   if (deleted.size) {
     state.duplicateRowGroups = duplicateRowGroups.map((group) => group.filter((index) => !deleted.has(index))).filter((group) => group.length > 1).sort((a, b) => a[0] - b[0]);
@@ -88,7 +88,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.fieldTypeNotice = null;
   state.fieldTypeRun = null;
   state.profiles = fields.map((field) => buildColumnProfile(field, rows, state.numberFormatHints[field]));
-  // v4.0.0: the rows as imported, for the editing layer (edits.js).
+  // The rows as imported, for the editing layer (edits.js).
   initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
   refreshRowScans();
   state.idDuplicateRowIndexes = new Map();
@@ -111,8 +111,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   refreshCheckupSummary();
 
   const sourceDisplayName = sheetName ? `${sourceName} · ${sheetName}` : sourceName;
-  // The sidebar's file name (v3.0.0). report.js names the report after state.sourceFileName and
-  // reads this title only when that is empty. v3.2.1: a file with more than one worksheet shows the
+  // The sidebar's file name. report.js names the report after state.sourceFileName and
+  // reads this title only when that is empty. A file with more than one worksheet shows the
   // file alone here; the worksheet has its own line below (renderSheetSwitches()).
   const sidebarSourceName = state.keptExcel ? sourceName : sourceDisplayName;
   dom.sourceName.textContent = sidebarSourceName;
@@ -121,7 +121,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   dom.topbarFileName.title = sourceDisplayName;
   dom.sheetSelectionPanel.classList.add("hidden");
   dom.results.classList.remove("hidden");
-  // v3.2.0: the figures of the import message, not its sentence (buildImportStatus()). Warnings
+  // The figures of the import message, not its sentence (buildImportStatus()). Warnings
   // without a line count in the total only.
   state.importStatus = {
     sourceDisplayName,
@@ -135,7 +135,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.returnModule = null;
 
   renderCheckup();
-  // v4.1.0 ⑥: the table is a new one; a panel open on the old one goes (its state went with it).
+  // The table is a new one; a panel open on the old one goes (its state went with it).
   renderDataBatch();
   renderDataArea();
   renderSidebar();
@@ -188,7 +188,7 @@ function rebuildFieldProfile(field) {
   state.profiles[index] = profile;
 }
 
-// The rows counted in the analysis (contract 2): state.baseRows (as imported) -> state.rows (the
+// The rows counted in the analysis: state.baseRows (as imported) -> state.rows (the
 // checked table) -> getIncludedRows(). Rows left out of another data set never count
 // (exclusionSourceRows).
 function getIncludedRows() {
@@ -211,7 +211,7 @@ function rebuildIncludedRows() {
   state.includedRows = excluded.size ? state.rows.filter((row, index) => !excluded.has(index)) : state.rows;
 }
 
-// v4.2.0 (review R1): 写着合计或小计, the numbers not those of the rows above: the labelled rows of the last check that
+// 写着合计或小计, the numbers not those of the rows above: the labelled rows of the last check that
 // are no suspected totals, when a number column was checked. Read by the checkup's finding and listCountedTotalRows().
 function listUnmatchedTotalRows() {
   if (!getQualityProfiles().some((profile) => profile.typeKey === "numeric")) return [];
@@ -219,7 +219,7 @@ function listUnmatchedTotalRows() {
   return (state.suspectedTotalLabelIndexes || []).filter((index) => !suspected.has(index)).sort((a, b) => a - b);
 }
 
-// v4.2.0 (review R1): the total rows still counted in the figures, the one list the statistics page, its cards and the
+// The total rows still counted in the figures, the one list the statistics page, its cards and the
 // report read: the suspected totals and the unmatched ones, without those kept and the deleted ones, in row
 // order: [{ index, label (as the row has it), suspected }].
 function listCountedTotalRows() {
@@ -239,7 +239,7 @@ function renderAnalysisScope() {
   renderAnalysisContainsNotes();
 }
 
-// The rows counted that are still total rows (v4.2.0, review R1: listCountedTotalRows(); suspected: how many of them
+// The rows counted that are still total rows (listCountedTotalRows(); suspected: how many of them
 // have the checkup's card) and, with a clean ID column, the extra repeated rows, without those of a group the user
 // kept.
 function countAnalysisContains() {
@@ -266,7 +266,7 @@ function renderAnalysisContainsNotes() {
 }
 
 // 去体检结果处理: the first screen, its card of the kind at the top, lit up as by the bar's segments, the focus on
-// the card's action; the total rows without a card are a line of 其他发现 (v4.2.0, review R1). showModule() itself
+// the card's action; the total rows without a card are a line of 其他发现. showModule() itself
 // scrolls up and focuses the title, so this comes after it.
 function handleAnalysisNoteClick(event) {
   const button = event.target.closest("button[data-checkup-target]");
@@ -322,7 +322,7 @@ function refreshAnalysis() {
   updateExportButtons();
 }
 
-// v4.0.0 ②a: the quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
+// The quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
 // duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the kept
 // total rows with the counted rows, and the format consistency. Draws nothing.
 function rebuildQualityFromProfiles() {
@@ -347,16 +347,16 @@ function rebuildAnalysisFromProfiles() {
   updateExportButtons();
   clearExportStatuses();
   // While nothing is left out the counted rows are the original rows and one calculation serves both,
-  // shared as in commitTabularData(); otherwise the analysis gets its own (v3.1.0).
+  // shared as in commitTabularData(); otherwise the analysis gets its own.
   state.qualityNumericStats = buildNumericStats(state.rows);
   state.numericStats = getIncludedRows() === state.rows ? state.qualityNumericStats : buildNumericStats(getIncludedRows());
   state.categoryStats = buildCategoryStats(getIncludedRows());
-  // v3.4.1: after the counted rows and both statistics; state.numericStats are the counted
+  // After the counted rows and both statistics; state.numericStats are the counted
   // rows' statistics.
   refreshQualityLayer(state.numericStats);
   refreshCheckupSummary();
   renderCheckup();
-  // v3.5.0: the same rows as before the rebuild, so the 数据 module keeps its page; the places of its
+  // The same rows as before the rebuild, so the 数据 module keeps its page; the places of its
   // bar are taken again.
   refreshDataJump();
   renderDataArea();
@@ -374,7 +374,7 @@ function rebuildAnalysisFromProfiles() {
 function listRepeatedRowIndexes() {
   if (!state.duplicateRows) return [];
   if (state.repeatedRowSource !== state.rows) {
-    // v3.4.1: every row of a group past its first, from the groups the import keeps
+    // Every row of a group past its first, from the groups the import keeps
     // (findRepeatedRowIndexes() gives the same rows, building every row key again).
     state.repeatedRowIndexes = (state.duplicateRowGroups || []).flatMap((group) => group.slice(1)).sort((a, b) => a - b);
     state.repeatedRowSource = state.rows;
@@ -413,7 +413,7 @@ function refreshAfterKeeping(kind) {
   renderSidebar();
 }
 
-// v3.4.1: the quality layer of the counted rows, or null with nothing left out. numericStats: the
+// The quality layer of the counted rows, or null with nothing left out. numericStats: the
 // counted rows' statistics when the caller has them (the rebuild); otherwise built here once, and
 // refreshAnalysis() takes them over.
 function refreshQualityLayer(numericStats = null) {

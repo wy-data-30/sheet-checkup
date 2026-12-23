@@ -2,7 +2,7 @@
 
 function renderQuality() {
   const qualityNumericStats = getQualityNumericStats();
-  // v3.4.1: every figure below from the quality layer while rows are not counted.
+  // Every figure below from the quality layer while rows are not counted.
   const qualityProfiles = getQualityProfiles();
   const totalMissing = qualityOf("totalMissing");
   const duplicateRows = qualityOf("duplicateRows");
@@ -112,7 +112,7 @@ function problemViewButton(category, text) {
   return `<button type="button" class="secondary-button problem-view-button" data-problem-index="${index}" aria-label="${escapeHtml(formatProblemViewLabel(state.problemCategories[index]))}">${escapeHtml(text)}</button>`;
 }
 
-// v4.1.0 ① (V9): the first rows of a category of state.problemCategories, as buttons that open the 数据
+// The first rows of a category of state.problemCategories, as buttons that open the 数据
 // module there (第 30、61、122 行等), or "" when the category has nothing to show. The rows are the
 // category's own (listProblemRows()'s), read from what the import keeps (listProblemFirstRows()).
 const QUALITY_LINE_LIMIT = 3;
@@ -170,13 +170,13 @@ function renderRowNoteSection(section, details, lines, footer = "") {
 // The totals that only equal the row above and the labelled rows that
 // do not add up are named under it.
 // What the two sentences under the suspected totals need (page and report): the totals whose
-// every match covers only one row (R1), the labelled rows, and whether any numeric column was
+// every match covers only one row, the labelled rows, and whether any numeric column was
 // checked at all. null without suspected totals.
 function getSuspectedTotalExtras() {
   if (!state.suspectedTotals.length) return null;
   return {
     singleRow: state.suspectedTotals.filter((item) => item.matches.every((match) => match.rowCount === 1)).length,
-    // v3.3.0: the labelled rows still checked, not every labelled row (dropped groups are values).
+    // The labelled rows still checked, not every labelled row (dropped groups are values).
     labelRows: state.suspectedTotalLabelCount,
     checked: state.profiles.some((profile) => profile.typeKey === "numeric")
   };
@@ -190,7 +190,7 @@ function writeSuspectedTotalKept(count, listed) {
 }
 
 function renderSuspectedTotalDetails() {
-  // v3.4.0 (R7): no row adds up, but labelled rows were checked against number columns: the section
+  // No row adds up, but labelled rows were checked against number columns: the section
   // shows only the existing 另有 N 行 sentence (N = the labelled rows of the last check), no button.
   if (!state.suspectedTotals.length) {
     const checked = state.profiles.some((profile) => profile.typeKey === "numeric");
@@ -237,7 +237,7 @@ function renderQualityScope() {
   const note = formatQualityScope(totalCount, lines, deletedCount, deletedLines);
   dom.qualityScopeNote.textContent = note;
   dom.qualityScopeNote.classList.toggle("hidden", !note);
-  // v4.1.0 ① (spec 1.2): with a change, the table changed in 数据 (no change: the words of v4.0.0).
+  // With a change, the table changed in 数据 (without one, the sentence of the file alone).
   const edited = describeCheckedTableChanges().count > 0;
   const kept = totalCount > 0;
   dom.qualityAside.classList.toggle("hidden", kept || edited);
@@ -262,7 +262,7 @@ function renderFormulaErrorDetails() {
 
 // Delegated click handler of #qualitySection for the 查看 buttons, bound in script.js.
 function handleProblemViewClick(event) {
-  // v4.1.0 ① (V9): a row of 在哪些行 opens the 数据 module at that row, with its category.
+  // A row of 在哪些行 opens the 数据 module at that row, with its category.
   const line = event.target.closest("button[data-problem-line]");
   if (line && line.dataset.problemLine !== undefined) {
     const category = state.problemCategories[Number(line.dataset.problemLine)];
@@ -293,7 +293,7 @@ function openProblemView(category) {
   return true;
 }
 
-// v3.5.0: a file row of the viewer opens the 数据 module at that row, with the viewer's category.
+// A file row of the viewer opens the 数据 module at that row, with the viewer's category.
 function handleProblemRowClick(event) {
   const button = event.target.closest("button[data-data-row]");
   if (!button || !state.problemView) return;
@@ -301,7 +301,7 @@ function handleProblemRowClick(event) {
 }
 
 function selectProblemCategory(value) {
-  // v3.4.1: the first option of a kept empty category ("") is not category 0.
+  // The first option of a kept empty category ("") is not category 0.
   if (value === "") return;
   const category = state.problemCategories[Number(value)];
   if (category) openProblemView(category);
@@ -401,7 +401,7 @@ function renderFormatConsistencySections() {
   )));
 }
 
-// v4.1.0 ① (V9): a line's rows, before its 查看.
+// A line's rows, before its 查看.
 function qualityLineRows(category) {
   const html = problemLinesHtml(category);
   return html ? `<span class="problem-lines">${html}</span> ` : "";
