@@ -1732,16 +1732,38 @@ button.sidebar-type::after {
   color: var(--text);
 }
 
-.checkup-toast-text {
+.checkup-toast-words {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.checkup-toast-text,
+.checkup-toast-note {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
 }
 
-.checkup-toast-undo {
+.checkup-toast-text {
+  font-weight: 600;
+}
+
+.checkup-toast-note {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.checkup-toast-note:empty {
+  display: none;
+}
+
+.checkup-toast-buttons {
+  display: flex;
   flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checkup-toast-button {
   padding: 4px 12px;
   border: 0;
   border-radius: 999px;
@@ -1752,7 +1774,7 @@ button.sidebar-type::after {
   cursor: pointer;
 }
 
-/* 已处理 (G4): rows like 查过的项目, each with its 撤销 at the end. */
+/* 已处理 (G4): rows like 查过的项目, each with its button at the end. */
 .checkup-handled {
   margin-bottom: 22px;
 }
@@ -2190,23 +2212,21 @@ button.sidebar-type::after {
 }
 
 .checkup-cards .checkup-action {
-  justify-content: flex-start;
-  gap: 6px;
+  justify-content: center;
   width: 100%;
   min-height: 44px;
-  padding: 0 14px 0 18px;
+  padding: 0 12px;
   border: 0;
-  border-top: 1px solid rgba(28, 28, 30, 0.07);
   border-radius: 0;
   background: transparent;
   color: var(--primary);
   font-size: 13px;
   font-weight: 600;
-  text-align: left;
+  text-align: center;
   white-space: normal;
 }
 
-/* v3.5.0: a card's second button (查看, to the left) and the row numbers that open the 数据 module. */
+/* A card's buttons (逐个改, 一起改…, 不用改) and the row numbers that open the 数据 module. */
 .checkup-card-foot {
   display: flex;
   border-top: 1px solid rgba(28, 28, 30, 0.07);
@@ -2214,15 +2234,18 @@ button.sidebar-type::after {
 
 .checkup-cards .checkup-card-foot .checkup-action {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
-  border-top: 0;
+}
+
+.checkup-cards .checkup-card-foot button + button {
   border-left: 1px solid rgba(28, 28, 30, 0.07);
 }
 
 .checkup-cards .checkup-open-data {
   flex: none;
   min-height: 44px;
-  padding: 0 16px 0 18px;
+  padding: 0 14px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -2275,23 +2298,6 @@ button.sidebar-type::after {
 .checkup-cards .checkup-action:hover {
   background: #f5f9ff;
   color: var(--primary);
-}
-
-.checkup-cards .checkup-action::after {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-left: auto;
-  border-top: 1.8px solid currentColor;
-  border-right: 1.8px solid currentColor;
-  content: "";
-  transform: rotate(45deg);
-  transition: transform 0.18s ease;
-}
-
-/* v3.4.1 (boards: .go:hover svg): the arrow moves 3 px to the right, then turns as before. */
-.checkup-cards .checkup-action:hover::after {
-  transform: translateX(3px) rotate(45deg);
 }
 
 @media (max-width: 1099px) {
@@ -2735,18 +2741,12 @@ button.sidebar-type::after {
 }
 
 /* ③b: the row column takes only the width it needs (an auto table gives its spare width by the
-   columns' content, and 不计入 made this one the widest): sticky on the left, it never covers the cells. */
+   columns' content, and a mark by the number made this one the widest): sticky on the left, it never covers the cells. */
 .data-table .data-line,
 .data-table .data-line-head {
   width: 1%;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-/* A row left out of the analysis: gray, the row cell too (it covers the cells under it). */
-.data-table tr.is-excluded td {
-  background: #f2f2f4;
-  color: var(--text-secondary);
 }
 
 /* The open bar's places, the cells or rows of its kind: a light tint of the kind's color (the dot's,
@@ -2788,7 +2788,7 @@ button.sidebar-type::after {
   font-weight: 600;
 }
 
-.data-table .data-excluded-tag.data-fixed-tag {
+.data-table .data-row-tag.data-fixed-tag {
   background: #e4f3e8;
   color: #17702d;
 }
@@ -3177,7 +3177,7 @@ button.sidebar-type::after {
   display: none;
 }
 
-.data-table .data-excluded-tag {
+.data-table .data-row-tag {
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: 6px;
@@ -3570,53 +3570,16 @@ td .problem-view-button + .problem-view-button {
   line-height: 1.7;
 }
 
-/* v3.1.0: 不计入分析 / 撤销, the size of 查看, with a gap after it. */
-.row-exclusion-button {
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  vertical-align: middle;
-}
-
-.problem-view-button + .row-exclusion-button {
-  margin-left: 8px;
-}
-
-/* Once the totals are left out, the static note gives way to #suspectedTotalExcludedNote. */
-#suspectedTotalSection.is-excluded > p.section-note:not([id]) {
+/* With kept totals, the static note gives way to #suspectedTotalKeptNote. */
+#suspectedTotalSection.is-kept > p.section-note:not([id]) {
   display: none;
-}
-
-.quality-scope-note,
-.duplicate-exclusion-line {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
 }
 
 /* 8 px above the pills, as above the note itself. */
 .quality-scope-note {
-  margin-bottom: 8px;
-}
-
-/* The same 16 px below the line as below the pills, so the totals card does not touch it. */
-.duplicate-exclusion {
-  margin-bottom: 16px;
-}
-
-.exclusion-message {
-  margin: 6px 0 0;
+  margin: 8px 0;
   font-size: 13px;
   line-height: 1.7;
-}
-
-.exclusion-message:empty {
-  display: none;
-}
-
-.exclusion-message.warning {
-  color: var(--warning);
 }
 
 /* These subsections sit above the two tables, which have no top margin of their own. */
@@ -3730,29 +3693,6 @@ td .problem-view-button + .problem-view-button {
 .problem-rows-summary {
   margin: 10px 0;
   font-size: 13px;
-}
-
-/* v3.4.1: the strip above the problem rows of 疑似合计 / 整行重复, with 不计入分析 or 撤销 on the right. */
-.problem-rows-exclusion {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  background: #f5f9ff;
-  font-size: 13px;
-}
-
-.problem-rows-exclusion p {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-}
-
-.problem-rows-exclusion .row-exclusion-button {
-  flex: none;
 }
 
 td.cell-problem {
@@ -4962,7 +4902,6 @@ select:focus-visible,
   .text-button,
   .note-toggle,
   .problem-view-button,
-  .row-exclusion-button,
   .analysis-contains-note .text-button,
   .quality-summary .problem-view-button,
   .row-pager-buttons button,
@@ -5241,8 +5180,7 @@ select:focus-visible,
   .checkup-card-foot,
   .checkup-action,
   .checkup-finding-go,
-  .problem-view-button,
-  .row-exclusion-button {
+  .problem-view-button {
     display: none !important;
   }
 
@@ -5353,10 +5291,9 @@ select:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* v3.4.1: no growing segment, no moving arrow and no fading ring; the ring shows for the second instead. */
+  /* v3.4.1: no growing segment and no fading ring; the ring shows for the second instead. */
   .checkup-segment:not([data-kind="clean"]):hover { transform: none; }
   .checkup-card.is-flash { animation: none; border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
-  .checkup-cards .checkup-action:hover::after { transform: rotate(45deg); }
   .data-table tr.is-flash td { animation: none; }
   .checkup-findings-list .checkup-finding.is-flash { animation: none; box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
 

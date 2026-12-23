@@ -2,7 +2,7 @@
 
 function renderQuality() {
   const qualityNumericStats = getQualityNumericStats();
-  // v3.4.1: every figure below from the quality layer while rows are left out.
+  // v3.4.1: every figure below from the quality layer while rows are not counted.
   const qualityProfiles = getQualityProfiles();
   const totalMissing = qualityOf("totalMissing");
   const duplicateRows = qualityOf("duplicateRows");
@@ -24,7 +24,7 @@ function renderQuality() {
     ${problemViewButton({ kind: "duplicateRows" }, L("查看重复行", "View duplicate rows"))}
   `;
   renderParseWarningSummary();
-  renderExclusionControls();
+  renderQualityScope();
   renderFormulaErrorDetails();
   // Before the outlier table, which returns early when there is no numeric field.
   refreshProblemView();
@@ -167,8 +167,7 @@ function renderRowNoteSection(section, details, lines, footer = "") {
 }
 
 // At most SUSPECTED_TOTAL_LIST_LIMIT lines and one 查看 button: they are one category.
-// v3.1.0: the static note gives way to the left-out note (CSS hides it on .is-excluded); the
-// button sits next to 查看; the totals that only equal the row above and the labelled rows that
+// The totals that only equal the row above and the labelled rows that
 // do not add up are named under it.
 // What the two sentences under the suspected totals need (page and report): the totals whose
 // every match covers only one row (R1), the labelled rows, and whether any numeric column was
@@ -183,42 +182,34 @@ function getSuspectedTotalExtras() {
   };
 }
 
+// With kept totals the section's static note, that they are counted, gives way to one that says they are not.
+function writeSuspectedTotalKept(count, listed) {
+  dom.suspectedTotalSection.classList.toggle("is-kept", count > 0);
+  dom.suspectedTotalKeptNote.classList.toggle("hidden", count === 0);
+  dom.suspectedTotalKeptNote.textContent = count ? formatSuspectedTotalKeptNote(count, listed) : "";
+}
+
 function renderSuspectedTotalDetails() {
   // v3.4.0 (R7): no row adds up, but labelled rows were checked against number columns: the section
   // shows only the existing 另有 N 行 sentence (N = the labelled rows of the last check), no button.
   if (!state.suspectedTotals.length) {
     const checked = state.profiles.some((profile) => profile.typeKey === "numeric");
     const note = checked ? formatUnmatchedTotalLabels(state.suspectedTotalLabelIndexes.length, 0, true) : "";
-    dom.suspectedTotalSection.classList.remove("is-excluded");
-    dom.suspectedTotalExcludedNote.classList.add("hidden");
-    dom.suspectedTotalExcludedNote.textContent = "";
-    dom.suspectedTotalSection.classList.toggle("hidden", !note);
+    writeSuspectedTotalKept(state.keptTotals.length, 0);
+    dom.suspectedTotalSection.classList.toggle("hidden", !note && !state.keptTotals.length);
     dom.suspectedTotalDetails.innerHTML = note ? `<p class="row-note-footer">${escapeHtml(note)}</p>` : "";
     return;
   }
   const overflow = formatSuspectedTotalOverflow(state.suspectedTotals.length);
   const button = problemViewButton({ kind: "suspectedTotal" }, Lpick(VIEW_LABEL));
-  const excludedCount = state.exclusionSourceRows === state.rows ? state.excludedRows.suspectedTotal.length : 0;
-  dom.suspectedTotalSection.classList.toggle("is-excluded", excludedCount > 0);
-  dom.suspectedTotalExcludedNote.classList.toggle("hidden", excludedCount === 0);
-  dom.suspectedTotalExcludedNote.textContent = excludedCount ? formatSuspectedTotalExcludedNote(excludedCount) : "";
-  const exclusionButton = state.suspectedTotals.length ? exclusionToggleButton("suspectedTotal", excludedCount > 0) + excludedAgainButton("suspectedTotal") : "";
+  writeSuspectedTotalKept(countKeptSuspectedTotals(), state.suspectedTotals.length);
   const notes = formatSuspectedTotalExtras(getSuspectedTotalExtras(), state.suspectedTotals.length);
   renderRowNoteSection(
     dom.suspectedTotalSection,
     dom.suspectedTotalDetails,
     state.suspectedTotals.slice(0, SUSPECTED_TOTAL_LIST_LIMIT).map((item) => escapeHtml(formatSuspectedTotal(item))),
-    `<p class="row-note-footer">${overflow ? `${escapeHtml(L(`${overflow}全部行请点「查看」。`, `${overflow} Click “View” for all of them.`))} ` : ""}${button}${exclusionButton}</p>${notes.map((note) => `<p class="row-note-footer">${escapeHtml(note)}</p>`).join("")}`
+    `<p class="row-note-footer">${overflow ? `${escapeHtml(L(`${overflow}全部行请点「查看」。`, `${overflow} Click “View” for all of them.`))} ` : ""}${button}</p>${notes.map((note) => `<p class="row-note-footer">${escapeHtml(note)}</p>`).join("")}`
   );
-}
-
-// "不计入分析" or "撤销" for a kind; it carries no data-problem-index or data-placeholder-index.
-function exclusionToggleButton(kind, excluded) {
-  const label = Lpick(EXCLUSION_KIND_LABELS[kind]);
-  const ariaLabel = excluded
-    ? exclusionUndoLabel(kind)
-    : L(`把${label}设为不计入分析`, `Exclude the ${label} from analysis`);
-  return `<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${kind}" data-exclusion-on="${excluded ? "false" : "true"}" aria-label="${escapeHtml(ariaLabel)}">${excluded ? L("撤销", "Undo") : L("不计入分析", "Exclude from analysis")}</button>`;
 }
 
 // An applied ID field that is not mostly repeated (state.idDuplicates lists the applied ID fields).
@@ -226,100 +217,39 @@ function hasCleanIdField() {
   return state.idDuplicates.some((item) => !item.mostlyRepeated);
 }
 
-// The rows the quality checks leave out, for the quality page and the report: the rows left out of the
-// analysis (not deleted) and, apart (⑨), the deleted ones, each with their file rows in row order.
+// The rows the quality checks leave out, for the quality page and the report: the kept total rows and, apart, the
+// deleted ones, each with their file rows in row order.
 function listQualityScopeRows() {
-  const excludedCount = countExcludedRows();
-  const deletedCount = countDeletedRows();
-  const deleted = deletedCount ? getAppliedDeletedRows() : new Set();
   const lineOf = (index) => getSourceRowNumber(state.rows[index]);
-  const left = excludedCount || deletedCount ? [...getExcludedIndexSet()].sort((a, b) => a - b) : [];
+  const deletedCount = countDeletedRows();
   return {
-    excludedCount,
-    lines: excludedCount ? left.filter((index) => !deleted.has(index)).map(lineOf) : [],
+    totalCount: state.keptTotals.length,
+    lines: state.keptTotals.map(lineOf),
     deletedCount,
-    deletedLines: deletedCount ? left.filter((index) => deleted.has(index)).map(lineOf) : []
+    deletedLines: deletedCount ? [...getAppliedDeletedRows()].sort((a, b) => a - b).map(lineOf) : []
   };
 }
 
-// The quality page's parts that follow the rows left out. v3.4.1: the note on top says which rows the
-// checks below leave out, and the heading's aside says they count the rows in analysis.
-function renderExclusionControls() {
-  const { excludedCount, lines, deletedCount, deletedLines } = listQualityScopeRows();
-  const note = formatQualityExcludedScope(excludedCount, lines, deletedCount, deletedLines);
+// The quality page's parts that follow the rows not counted: the note on top says which rows the checks below
+// leave out, the heading's aside what they count.
+function renderQualityScope() {
+  const { totalCount, lines, deletedCount, deletedLines } = listQualityScopeRows();
+  const note = formatQualityScope(totalCount, lines, deletedCount, deletedLines);
   dom.qualityScopeNote.textContent = note;
   dom.qualityScopeNote.classList.toggle("hidden", !note);
   // v4.1.0 ① (spec 1.2): with a change, the table changed in 数据 (no change: the words of v4.0.0).
   const edited = describeCheckedTableChanges().count > 0;
-  dom.qualityAside.classList.toggle("hidden", Boolean(note) || edited);
-  dom.qualityAsideExcluded.classList.toggle("hidden", !note || edited);
-  dom.qualityAsideEdited.classList.toggle("hidden", Boolean(note) || !edited);
-  dom.qualityAsideEditedExcluded.classList.toggle("hidden", !note || !edited);
+  const kept = totalCount > 0;
+  dom.qualityAside.classList.toggle("hidden", kept || edited);
+  dom.qualityAsideKept.classList.toggle("hidden", !kept || edited);
+  dom.qualityAsideEdited.classList.toggle("hidden", kept || !edited);
+  dom.qualityAsideEditedKept.classList.toggle("hidden", !kept || !edited);
   renderSuspectedTotalDetails();
-  const duplicateExcluded = state.exclusionSourceRows === state.rows ? state.excludedRows.duplicateRows.length : 0;
-  dom.duplicateExclusion.classList.toggle("hidden", !state.duplicateRows);
-  dom.duplicateExclusionText.textContent = !state.duplicateRows ? ""
-    : duplicateExcluded ? formatDuplicateExcludedNote(duplicateExcluded)
-      : hasCleanIdField() ? formatDuplicateIncludedNote(state.duplicateRows) : Lpick(NO_ID_DUPLICATE_NOTE);
-  dom.duplicateExclusionAction.innerHTML = state.duplicateRows ? exclusionToggleButton("duplicateRows", duplicateExcluded > 0) + excludedAgainButton("duplicateRows") : "";
-}
-
-// v4.0.0 (D5): 仍要计入, while rows of the kind are left out again after a change of the data.
-function excludedAgainButton(kind) {
-  const rows = state.excludedAgain && state.excludedAgain[kind];
-  if (!rows || !rows.length) return "";
-  return ` <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${kind}" data-exclusion-again="true">${L("仍要计入", "Count them anyway")}</button>`;
-}
-
-function getExclusionMessageElement(kind) {
-  return kind === "duplicateRows" ? dom.duplicateExclusionMessage : dom.suspectedTotalMessage;
-}
-
-function setExclusionMessage(kind, message, tone = "") {
-  writeOneOffMessage(getExclusionMessageElement(kind), "exclusion-message", message, tone);
 }
 
 // #problemRowsMessage has no class of its own.
 function setProblemRowsMessage(message, tone = "") {
   writeOneOffMessage(dom.problemRowsMessage, "", message, tone);
-}
-
-// Delegated click of #qualitySection for 不计入分析 / 撤销, bound in script.js. The message goes
-// to the section that was clicked; the focus to the button that took the clicked one's place.
-function handleExclusionClick(event) {
-  const button = event.target.closest("button[data-exclusion-kind]");
-  if (!button) return;
-  const kind = button.dataset.exclusionKind;
-  // v4.0.0 (D5): 仍要计入. The message goes to the kind's section, as the toggle's.
-  if (button.dataset.exclusionAgain === "true") {
-    if (countExcludedAgainAnyway(kind)) {
-      const container = kind === "duplicateRows" ? dom.duplicateExclusionAction : dom.suspectedTotalDetails;
-      container.querySelector?.("button[data-exclusion-kind]")?.focus?.();
-    }
-    return;
-  }
-  // v3.4.1 (I): from the viewer's strip the viewer stays where it is; the message and a refusal are
-  // the viewer's (R9), and the focus goes to the strip's new button.
-  if (button.dataset.exclusionPlace === "viewer") {
-    // v3.4.1: the viewer stays open on its category even when no row of it is left (emptyKind).
-    state.problemViewKeepEmpty = state.problemView && state.problemView.category;
-    let done;
-    try {
-      done = setRowExclusion(kind, button.dataset.exclusionOn === "true", (message, tone) => setProblemRowsMessage(message, tone));
-    } finally {
-      state.problemViewKeepEmpty = null;
-    }
-    if (!done) return;
-    const exclusion = state.lastExclusion;
-    setProblemRowsMessage(() => formatExclusionMessage(exclusion), "success");
-    dom.problemRowsExclusionAction.querySelector?.("button[data-exclusion-kind]")?.focus?.();
-    return;
-  }
-  if (!setRowExclusion(kind, button.dataset.exclusionOn === "true")) return;
-  const exclusion = state.lastExclusion;
-  setExclusionMessage(kind, () => formatExclusionMessage(exclusion), "success");
-  const container = kind === "duplicateRows" ? dom.duplicateExclusionAction : dom.suspectedTotalDetails;
-  container.querySelector?.("button[data-exclusion-kind]")?.focus?.();
 }
 
 // One line and one 查看 button per field: each field is a category.
@@ -379,7 +309,7 @@ function selectProblemCategory(value) {
 
 function goToProblemRowsPage(action) {
   const view = state.problemView;
-  if (!view || view.emptyKind) return;
+  if (!view) return;
   const { page, pageCount } = getRowPage(view.list.items.length, view.page);
   view.page = movePage(action, page, pageCount);
   renderProblemView();
@@ -391,10 +321,6 @@ const HIGHLIGHTED_PROBLEM_KINDS = new Set(["missing", "conversion", "outlier", "
 // The open category's current page: category list, summary, table and pager.
 function renderProblemView() {
   const view = state.problemView;
-  if (view.emptyKind) {
-    renderEmptyProblemView(view);
-    return;
-  }
   const index = state.problemCategories.findIndex((item) => isSameProblemCategory(item, view.category));
   const category = state.problemCategories[index];
   const { page, pageCount, start, end } = getRowPage(view.list.items.length, view.page);
@@ -405,11 +331,7 @@ function renderProblemView() {
   )).join("");
   dom.problemRowsCategory.value = String(index);
   dom.problemRowsSummary.textContent = formatProblemRowsSummary(category, view.list, page, pageCount);
-  renderProblemViewExclusion(view.category.kind);
   const highlightField = HIGHLIGHTED_PROBLEM_KINDS.has(category.kind) ? category.field : null;
-  // v3.4.1: the rows left out are not listed, so no note says （不计入分析）.
-  dom.problemRowsExport.disabled = false;
-  setProblemRowsTableShown(true);
   const shown = getDisplayRows(state.rows);
   dom.problemRowsTable.innerHTML = buildRowTableHtml(state.fields, view.list.items.slice(start, end).map((item) => ({
     row: item.index === null ? null : shown[item.index],
@@ -419,34 +341,6 @@ function renderProblemView() {
     highlightField: item.highlightField ?? highlightField
   })), { withNote: true });
   setPagerButtons([dom.problemRowsFirstPage, dom.problemRowsPrevPage, dom.problemRowsNextPage, dom.problemRowsLastPage], page, pageCount);
-}
-
-// v3.4.1: a category left with no row after its strip was clicked stays open: state.problemView has
-// emptyKind, so every redraw (renderQuality(), a language switch) draws it the same way. The select
-// starts with the kept category (value ""), then the categories with rows; 导出这一类 is disabled.
-function keepEmptyProblemView(category) {
-  state.problemView = { category, page: 1, list: { items: [], count: 0 }, emptyKind: category.kind };
-  renderEmptyProblemView(state.problemView);
-}
-
-function renderEmptyProblemView(view) {
-  dom.problemRowsSection.classList.remove("hidden");
-  dom.problemRowsCategory.innerHTML = `<option value="" selected>${escapeHtml(formatEmptyProblemCategoryLabel(view.emptyKind))}</option>`
-    + state.problemCategories.map((item, itemIndex) => `<option value="${itemIndex}">${escapeHtml(formatProblemCategoryLabel(item))}</option>`).join("");
-  dom.problemRowsCategory.value = "";
-  dom.problemRowsSummary.textContent = L("这一类已经没有问题行。", "This category has no problem rows any more.");
-  dom.problemRowsTable.innerHTML = "";
-  setProblemRowsTableShown(false);
-  dom.problemRowsExport.disabled = true;
-  renderProblemViewExclusion(view.emptyKind);
-  setPagerButtons([dom.problemRowsFirstPage, dom.problemRowsPrevPage, dom.problemRowsNextPage, dom.problemRowsLastPage], 1, 1);
-}
-
-// v3.4.1: with no row left (emptyKind) the table's frame (one line around an empty table) and the
-// pager are hidden; they come back as soon as the category has rows again.
-function setProblemRowsTableShown(shown) {
-  dom.problemRowsTableWrap.classList.toggle("hidden", !shown);
-  dom.problemRowsPager.classList.toggle("hidden", !shown);
 }
 
 // The 关闭 button: hides the viewer and gives the focus back to the 查看 button that
@@ -466,70 +360,29 @@ function findProblemViewButton(category) {
   return index < 0 ? null : dom.qualitySection.querySelector(`button[data-problem-index="${index}"]`);
 }
 
-// v3.4.1 (I): the strip above the problem rows of 疑似合计 / 整行重复: what leaving the rows out does,
-// with its button, or "第 44 行已不计入分析 · 撤销" once they are; hidden for the other kinds and when
-// there is nothing to leave out. Its button carries only data-exclusion-* (no data-problem-index).
-function renderProblemViewExclusion(kind) {
-  renderExclusionStrip(dom.problemRowsExclusion, dom.problemRowsExclusionText, dom.problemRowsExclusionAction, kind, "viewer");
-}
-
-// v3.5.0: the strip's sentence and button, for the viewer ("viewer") and the 数据 module's bar ("data").
-function renderExclusionStrip(strip, textElement, actionElement, kind, place) {
-  const exclusionKind = kind === "suspectedTotal" || kind === "duplicateRows" ? kind : null;
-  const excluded = exclusionKind ? getExcludedRowsOf(exclusionKind) : [];
-  const candidates = exclusionKind && !excluded.length ? listExclusionCandidates(exclusionKind) : [];
-  const shown = excluded.length > 0 || candidates.length > 0;
-  strip.classList.toggle("hidden", !shown);
-  if (!shown) {
-    textElement.textContent = "";
-    actionElement.innerHTML = "";
-    return;
-  }
-  const lines = excluded.map((index) => getSourceRowNumber(state.rows[index]));
-  textElement.textContent = excluded.length
-    ? formatViewerExcluded(lines, excluded.length)
-    : formatViewerExclusion(exclusionKind, candidates.length);
-  const label = excluded.length
-    ? L("撤销", "Undo")
-    : exclusionKind === "suspectedTotal" ? formatCheckupExcludeTotals(candidates.length) : formatCheckupExclude(candidates.length);
-  actionElement.innerHTML = `<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${exclusionKind}" data-exclusion-on="${excluded.length ? "false" : "true"}" data-exclusion-place="${place}">${escapeHtml(label)}</button>`;
-}
-
 function hideProblemView() {
   state.problemView = null;
   state.problemViewOpener = null;
-  dom.problemRowsExclusion.classList.add("hidden");
-  dom.problemRowsExclusionText.textContent = "";
-  dom.problemRowsExclusionAction.innerHTML = "";
   dom.problemRowsSection.classList.add("hidden");
   dom.problemRowsCategory.innerHTML = "";
   dom.problemRowsSummary.textContent = "";
   dom.problemRowsTable.innerHTML = "";
-  setProblemRowsTableShown(true);
-  dom.problemRowsExport.disabled = false;
   setProblemRowsMessage("");
   setProblemRowsExportStatus("");
   setPagerButtons([dom.problemRowsFirstPage, dom.problemRowsPrevPage, dom.problemRowsNextPage, dom.problemRowsLastPage], 1, 1);
 }
 
-// After a type changed or the data did (renderQuality()): lists the
-// open category again from page 1, or closes the viewer when it has no rows now. v3.4.1: after
-// 不计入分析 / 撤销 it stays on its page (the last one when fewer are left); a category emptied from
-// the viewer's own strip, or already kept open, stays open with no row (emptyKind).
+// After a type changed or the data did (renderQuality()): lists the open category again from page 1, or closes the
+// viewer when it has no rows now. After 不用改 / 重新提醒 it stays on its page (the last one when fewer are left).
 function refreshProblemView() {
   const view = state.problemView;
   if (!view) return;
   const page = view.page;
   if (openProblemView(view.category)) {
-    // Rows again: openProblemView() made a new view, without emptyKind.
-    if (state.problemViewKeepPage && !view.emptyKind) {
+    if (state.problemViewKeepPage) {
       state.problemView.page = page;
       renderProblemView();
     }
-    return;
-  }
-  if (view.emptyKind || (state.problemViewKeepEmpty && isSameProblemCategory(state.problemViewKeepEmpty, view.category))) {
-    keepEmptyProblemView(view.category);
     return;
   }
   hideProblemView();

@@ -2,23 +2,22 @@
 
 const state = {
   rows: [],
-  // v3.1.0: rows left out of the analysis, as indexes into state.rows, each kind sorted.
-  // exclusionSourceRows is the state.rows they belong to; includedRows the rows counted in the
-  // analysis (state.rows itself while nothing is left out). Every commit replaces them.
-  excludedRows: { suspectedTotal: [], duplicateRows: [] },
+  // The rows counted in the statistics and the checks: state.rows (the same array) without the deleted rows and the
+  // kept total rows. exclusionSourceRows is the state.rows they were made from. Every refresh path replaces them.
   exclusionSourceRows: null,
   includedRows: null,
   // findRepeatedRowIndexes() of state.rows, made the first time it is needed (never on import),
   // kept until the next import; repeatedRowSource is the state.rows it was made from.
   repeatedRowIndexes: null,
   repeatedRowSource: null,
-  // What the last setRowExclusion() did, for its message: { kind, on, rows, changed, before,
-  // after }, or null.
-  lastExclusion: null,
+  // v4.3.0 不用改 (kept.js): the records, the kept total rows, and what the last checkup left out as kept.
+  // resetKeptState() clears them; a new file or another worksheet starts without any.
+  keptPlaces: new Map(),
+  keptTotals: [],
+  keptFound: null,
   // v4.0.0: the editing layer (edits.js). baseRows: the rows as imported, never changed; state.rows is
   // the edited table the checks read (v4.1.0 ②a: a deleted row is a blank stand-in there). cellEdits: row index -> Object.create(null) of { field: text now } (only cells that
-  // differ from the import); deletedRows, droppedFields: Sets; userExcluded: the rows the user asked to
-  // leave out, by kind; editSteps / editPosition: the steps and how many are in effect (editStepSerial
+  // differ from the import); deletedRows, droppedFields: Sets; editSteps / editPosition: the steps and how many are in effect (editStepSerial
   // numbers them); dataVersion / columnVersions: +1 per step, undo or redo; baseDateOrders: each date
   // column's day / month order at import (D4); recheckPending: null (changes waiting, v4.0.0 ⑦);
   // checkedSteps: the step ids in effect at the last check; exportedFingerprint: at the last export of
@@ -28,7 +27,6 @@ const state = {
   cellEdits: new Map(),
   deletedRows: new Set(),
   droppedFields: new Set(),
-  userExcluded: { suspectedTotal: new Set(), duplicateRows: new Set() },
   editSteps: [],
   editPosition: 0,
   editStepSerial: 0,
@@ -41,7 +39,6 @@ const state = {
   sourceColumns: null,
   sourceHasFormulaErrors: false,
   dateCellFields: new Set(),
-  excludedAgain: null,
   // v4.1.0 ②a: getDisplayRows()'s copies, by the array they come from (resetEditState() renews it).
   displayRowsCache: new WeakMap(),
   // v4.0.0 ③: the 数据 module's selected cell and open editor, the line over its table (what the last
@@ -81,7 +78,7 @@ const state = {
   // of each group, the kept one too); only imports replace it.
   duplicateRowGroups: [],
   // v3.4.0: buildCheckupSummary(), made on commit, rebuild (a type changed)
-  // and after rows are left out or brought back.
+  // and after 不用改 or 重新提醒.
   checkupSummary: null,
   // v3.4.0 commit 4: buildCheckupCardData() of checkupSummary, made with it (figures, rows and values;
   // the words are written when drawn, so a language switch reads no row).
@@ -90,9 +87,7 @@ const state = {
   // with the checkup counts; figures only.
   checkupOthers: null,
   checkupChecked: null,
-  // v3.4.0 commit 6: 已处理 (buildCheckupHandledData(), made with the checkup counts) and the
-  // toast's undo ({ undo } while a toast of a first-screen operation shows, otherwise null).
-  checkupHandled: null,
+  // The toast's buttons ({ read, remind } while a toast with one shows, otherwise null).
   checkupToast: null,
   // buildIdDuplicateSummary() of the original rows; imports and field
   // configuration rebuild it.
@@ -170,14 +165,11 @@ const state = {
   problemView: null,
   // The 查看 button that opened the viewer, for the focus when it closes.
   problemViewOpener: null,
-  // v3.4.1: set only while a click leaves rows out or brings them back: the open viewer stays on its
-  // page (problemViewKeepPage), and a category emptied from the viewer's own strip stays open
-  // (problemViewKeepEmpty, that category; the view then has emptyKind).
+  // v3.4.1: set only while the page is drawn again after a change: the open viewer stays on its page.
   problemViewKeepPage: false,
-  problemViewKeepEmpty: null,
   // v4.2.0 ②: the open menu of the five types: null, or { field, place, sheet, inerted }; the last change of a
-  // type, for its sentence: null, { kind: "changed", place, field, typeKey, from, restored, again }, { kind:
-  // "restored", place, count, restored, again } or { kind: "running", place, field, typeKey } (codes only,
+  // type, for its sentence: null, { kind: "changed", place, field, typeKey, types, from, fromTypes }, { kind:
+  // "restored", place, count } or { kind: "running", place, field, typeKey } (codes only,
   // contract 26); the change a large table waits a frame for: null or { rows }.
   fieldTypeMenu: null,
   exportPanel: null,
@@ -264,7 +256,9 @@ const dom = {
   checkupOthersList: document.getElementById("checkupOthersList"),
   checkupToast: document.getElementById("checkupToast"),
   checkupToastText: document.getElementById("checkupToastText"),
-  checkupToastUndo: document.getElementById("checkupToastUndo"),
+  checkupToastNote: document.getElementById("checkupToastNote"),
+  checkupToastRead: document.getElementById("checkupToastRead"),
+  checkupToastRemind: document.getElementById("checkupToastRemind"),
   checkupHandledSection: document.getElementById("checkupHandledSection"),
   checkupHandled: document.getElementById("checkupHandled"),
   // v4.2.0 ⑤: what is over the table, its one-off sentences, the table with 怎么操作 beside it, the pager.
@@ -332,9 +326,6 @@ const dom = {
   dataJumpNext: document.getElementById("dataJumpNext"),
   dataJumpBack: document.getElementById("dataJumpBack"),
   dataJumpClose: document.getElementById("dataJumpClose"),
-  dataJumpExclusion: document.getElementById("dataJumpExclusion"),
-  dataJumpExclusionText: document.getElementById("dataJumpExclusionText"),
-  dataJumpExclusionAction: document.getElementById("dataJumpExclusionAction"),
   dataJumpMessage: document.getElementById("dataJumpMessage"),
   dataJumpLive: document.getElementById("dataJumpLive"),
   // v4.1.0 ③: the 一起改 panel.
@@ -378,15 +369,10 @@ const dom = {
   fieldTypeItems: document.getElementById("fieldTypeItems"),
   qualityScopeNote: document.getElementById("qualityScopeNote"),
   qualityAside: document.getElementById("qualityAside"),
-  qualityAsideExcluded: document.getElementById("qualityAsideExcluded"),
+  qualityAsideKept: document.getElementById("qualityAsideKept"),
   qualityAsideEdited: document.getElementById("qualityAsideEdited"),
-  qualityAsideEditedExcluded: document.getElementById("qualityAsideEditedExcluded"),
-  duplicateExclusion: document.getElementById("duplicateExclusion"),
-  duplicateExclusionText: document.getElementById("duplicateExclusionText"),
-  duplicateExclusionAction: document.getElementById("duplicateExclusionAction"),
-  duplicateExclusionMessage: document.getElementById("duplicateExclusionMessage"),
-  suspectedTotalExcludedNote: document.getElementById("suspectedTotalExcludedNote"),
-  suspectedTotalMessage: document.getElementById("suspectedTotalMessage"),
+  qualityAsideEditedKept: document.getElementById("qualityAsideEditedKept"),
+  suspectedTotalKeptNote: document.getElementById("suspectedTotalKeptNote"),
   suspectedTotalTitle: document.getElementById("suspectedTotalTitle"),
   statisticsSection: document.getElementById("statisticsSection"),
   statisticsScope: document.getElementById("statisticsScope"),
@@ -408,9 +394,6 @@ const dom = {
   problemRowsExportStatus: document.getElementById("problemRowsExportStatus"),
   problemRowsCategory: document.getElementById("problemRowsCategory"),
   problemRowsSummary: document.getElementById("problemRowsSummary"),
-  problemRowsExclusion: document.getElementById("problemRowsExclusion"),
-  problemRowsExclusionText: document.getElementById("problemRowsExclusionText"),
-  problemRowsExclusionAction: document.getElementById("problemRowsExclusionAction"),
   problemRowsTable: document.getElementById("problemRowsTable"),
   problemRowsTableWrap: document.getElementById("problemRowsTableWrap"),
   problemRowsPager: document.getElementById("problemRowsPager"),
@@ -438,7 +421,6 @@ const dom = {
   idDuplicateDetails: document.getElementById("idDuplicateDetails"),
   // v4.0.0 ⑧: the cleaned table's option and the change list's link.
   cleanedExportCount: document.getElementById("cleanedExportCount"),
-  cleanedExportTotals: document.getElementById("cleanedExportTotals"),
   cleanedExportDataOnly: document.getElementById("cleanedExportDataOnly"),
   exportFormatCsv: document.getElementById("exportFormatCsv"),
   exportFormatXlsx: document.getElementById("exportFormatXlsx"),
@@ -478,12 +460,11 @@ function resetAnalysisState() {
   state.statisticsReads = new Map();
   clearStatisticsCards();
   state.rows = [];
-  state.excludedRows = { suspectedTotal: [], duplicateRows: [] };
+  resetKeptState();
   state.exclusionSourceRows = null;
   state.includedRows = null;
   state.repeatedRowIndexes = null;
   state.repeatedRowSource = null;
-  state.lastExclusion = null;
   resetEditState();
   state.fields = [];
   state.profiles = [];
@@ -496,7 +477,6 @@ function resetAnalysisState() {
   state.checkupCards = null;
   state.checkupOthers = null;
   state.checkupChecked = null;
-  state.checkupHandled = null;
   // A new import or another worksheet: the toast goes (it also clears state.checkupToast).
   clearCheckupToast();
   state.idDuplicates = [];
@@ -578,20 +558,15 @@ function resetAnalysisState() {
   dom.parseWarningSummary.innerHTML = "";
   dom.parseWarningSummary.classList.add("hidden");
   renderRowNoteSection(dom.suspectedTotalSection, dom.suspectedTotalDetails, []);
-  dom.suspectedTotalSection.classList.remove("is-excluded");
-  dom.suspectedTotalExcludedNote.textContent = "";
-  dom.suspectedTotalExcludedNote.classList.add("hidden");
-  setExclusionMessage("suspectedTotal", "");
+  dom.suspectedTotalSection.classList.remove("is-kept");
+  dom.suspectedTotalKeptNote.textContent = "";
+  dom.suspectedTotalKeptNote.classList.add("hidden");
   dom.qualityScopeNote.textContent = "";
   dom.qualityScopeNote.classList.add("hidden");
   dom.qualityAside.classList.remove("hidden");
-  dom.qualityAsideExcluded.classList.add("hidden");
+  dom.qualityAsideKept.classList.add("hidden");
   dom.qualityAsideEdited.classList.add("hidden");
-  dom.qualityAsideEditedExcluded.classList.add("hidden");
-  dom.duplicateExclusion.classList.add("hidden");
-  dom.duplicateExclusionText.textContent = "";
-  dom.duplicateExclusionAction.innerHTML = "";
-  setExclusionMessage("duplicateRows", "");
+  dom.qualityAsideEditedKept.classList.add("hidden");
   dom.statisticsContainsNote.innerHTML = "";
   dom.statisticsContainsNote.classList.add("hidden");
   dom.statisticsTypeNotice.innerHTML = "";

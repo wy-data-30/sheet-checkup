@@ -1682,7 +1682,7 @@ test("v3.3.0 totals: Excel's subtotal rows are flagged in all three writings, wi
     const scope = await importCsvFile(csv, "subtotal.csv");
     assert.deepEqual(totalsOf(scope), expected, name);
     assert.equal(scope.evaluate("state.suspectedTotalLabelCount"), expected.length, name);
-    scope.evaluate('setRowExclusion("suspectedTotal", true)');
+    scope.evaluate('__keepTotals()');
     const quantity = JSON.parse(scope.evaluate('JSON.stringify(state.numericStats.find((item) => item.field === "Quantity"))'));
     // 23 detail rows remain in every writing (28 or 29 rows minus the flagged ones).
     assert.equal(quantity.count, 23, name);
@@ -1817,7 +1817,7 @@ test("v3.3.0 totals: labels carry a lower-case key; suspected totals and rebuild
   assert.equal(scope.evaluate("state.suspectedTotalLabelCount"), 0);
 });
 
-test("v3.3.0 totals: a group that stops adding up brings its left-out rows back, and leaves them out again when flagged again (v4.2.0 ②)", async () => {
+test("v3.3.0 totals: a group that stops adding up is flagged no more; its rows the user kept stay kept, then and when it is flagged again (v4.3.0)", async () => {
   // Region "Total" three times: rows 5 and 9 add up (row 9 only by Amount), row 12 adds up to nothing.
   const csv = csvOfRows(["Region", "Qty", "Amount"], [
     ["East", 2, 20], ["East", 3, 30], ["East", 4, 40], ["Total", 9, 90],
@@ -1827,19 +1827,19 @@ test("v3.3.0 totals: a group that stops adding up brings its left-out rows back,
   const scope = await importCsvFile(csv, "groups.csv");
   const view = () => JSON.parse(scope.evaluate(`JSON.stringify({
     flagged: state.suspectedTotals.map((item) => item.line),
-    excluded: state.excludedRows.suspectedTotal.map((index) => getSourceRowNumber(state.rows[index])),
+    excluded: state.keptTotals.map((index) => getSourceRowNumber(state.rows[index])),
     included: getIncludedRows().length
   })`));
   assert.deepEqual(view(), { flagged: [5, 9], excluded: [], included: 11 });
-  scope.evaluate('setRowExclusion("suspectedTotal", true)');
+  scope.evaluate('__keepTotals()');
   assert.deepEqual(view(), { flagged: [5, 9], excluded: [5, 9], included: 9 });
-  // Without Amount only row 5 adds up: one of three, so the whole group goes and both rows come back.
+  // Without Amount only row 5 adds up: one of three, so the whole group is flagged no more; the two the user kept stay kept (v4.3.0, 口径二 4).
   scope.evaluate('changeFieldType("Amount", "category")');
-  assert.deepEqual(view(), { flagged: [], excluded: [], included: 11 });
-  assert.ok(typeNotice(scope).includes("有 2 行不再是疑似合计行，已恢复计入分析。"));
+  assert.deepEqual(view(), { flagged: [], excluded: [5, 9], included: 9 });
+  assert.doesNotMatch(typeNotice(scope), /合计行/);
   scope.evaluate('changeFieldType("Amount", "numeric")');
   assert.deepEqual(view(), { flagged: [5, 9], excluded: [5, 9], included: 9 });
-  assert.ok(typeNotice(scope).includes("第 5、9 行又被认作疑似合计行，你之前选了不计入，所以没有计入分析。"));
+  assert.doesNotMatch(typeNotice(scope), /合计行/);
 });
 
 test("v3.3.0 totals: the task table of v3.1.0 has three label groups that mostly do not add up and flags nothing", async () => {
@@ -2014,6 +2014,14 @@ const withoutCardEntries = (html) => html
   .replace(/<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="[A-Za-z]+" data-checkup-sample="\d" aria-label="(?:在数据表里看第 ([\d,]+) 行|Show row ([\d,]+) in the table)">([\d,]+)<\/button>/g, (all, zh, en, line) => ((zh || en) === line ? `<span class="checkup-sample-line">${line}</span>` : all))
   .replace(/<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="([A-Za-z]+)" aria-label="[^"<>]+">(?:查看|View)<\/button>(<button class="checkup-action" type="button" data-checkup-action="(?:exclude|treat|standardize)" data-checkup-kind="\1">[^<]*<\/button>)<\/div>/g, "$2");
 
+// v4.3.0 ②: the last button of every card, 不用改, taken out, and the foot around 读取时有疑问's one button; the English
+// words of the left button are shorter since (three buttons in a row), put back here.
+const LONGER_CARD_WORDS = { "Fix each": "Fix one by one", "Fix cell": "Fix this cell", "View row": "View this row", "View rows": "View one by one" };
+const withoutKeepButtons = (html) => html
+  .replace(/(data-checkup-action="(?:open|view)" data-checkup-kind="[A-Za-z]+" aria-label=")(Fix each|Fix cell|View rows?)(: [^"<>]+">)\2</g, (all, before, words, name) => `${before}${LONGER_CARD_WORDS[words]}${name}${LONGER_CARD_WORDS[words]}<`)
+  .replace(/<button class="checkup-open-data checkup-keep" type="button" data-checkup-action="keep" data-checkup-kind="[A-Za-z]+" aria-label="[^"<>]+">(?:不用改|Keep as is)<\/button>/g, "")
+  .replace(/<div class="checkup-card-foot">(<button class="checkup-action" type="button" data-checkup-action="view"[^>]*>[^<]*<\/button>)<\/div>/g, "$1");
+
 const V341_STEPS = [
   ["import", ""],
   ["retyped", `(() => { const n = state.profiles.find((p) => p.typeKey === "numeric"); const c = state.profiles.find((p) => p.typeKey === "category"); const t = n || c; if (t) { changeFieldType(t.field, n ? "category" : "numeric"); } })()`]
@@ -2027,7 +2035,6 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // - #checkupCards (last column) is pinned on commit 0b (746747f): 0b changed the suspected-total
   //   card's action from 查看这一行 to 这一行不计入分析, and nothing else in it (checked against
   //   16f39a3 on 69 tables × 3 steps: 125 states differ, all in that button);
-  // - the three elements 0b added above the problem rows stay empty (the strip hidden);
   // - commit 3's two asides of the quality heading: the first shown, the second hidden.
   // v4.1.0 ①: the cards' hash (the last value) blanks the left button's words and label
   // (withoutV410CardLabels()); the values are 9f9ddeb's, computed the same way.
@@ -2052,10 +2059,13 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // v4.3.0 ①: the state with every common writing treated as blank went, so the type changes on the table as imported; without
   // #sidebarPlaceholderRow, #sidebarPlaceholderValue and #placeholderMessage. All eight reports and pages are 13ae1f4's with only
   // the sentences and buttons of 按空值处理 taken out or replaced, byte for byte (15 files × 5 states × 2 languages).
+  // v4.3.0 ②: the pages are ①'s without the elements of 不计入分析, its button beside each suspected total and its words in the import
+  // message, byte for byte (15 files × 3 states × 2 languages); the reports and the cards (without 不用改) did not change.
   const STATISTICS_IDS = ["statisticsScope", "statisticsTypeNotice", "statisticsTypes", "statisticsCards", "statisticsMore", "sidebarSearch", "sidebarSearchEmpty"];
   const TYPE_IDS = ["sidebarTypeNotice", "sidebarTypesRow", "sidebarTypesValue", "sidebarTypesRestore", "dataColumnMenuType", "dataColumnMenuTypeLine", "fieldTypeBackdrop", "fieldTypeMenu", "fieldTypeTitle", "fieldTypeClose", "fieldTypeItems"];
-  const NEW_IDS = ["problemRowsExclusion", "problemRowsExclusionText", "problemRowsExclusionAction"];
-  const ASIDE_IDS = ["qualityAside", "qualityAsideExcluded"];
+  // v4.3.0 ②: the toast's second line and two buttons and the note of the kept totals, empty here (nothing kept).
+  const KEPT_IDS = ["checkupToastNote", "checkupToastRead", "checkupToastRemind", "suspectedTotalKeptNote"];
+  const ASIDE_IDS = ["qualityAside", "qualityAsideKept"];
   // v3.4.1 commit 3: the problem rows' table frame and pager got ids (hidden only with emptyKind).
   const FRAME_IDS = ["problemRowsTableWrap", "problemRowsPager"];
   // v3.5.0: the data module took the place of the preview. The page hashes are 93dfc2a's with the seven
@@ -2063,7 +2073,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const DATA_IDS = ["dataSection", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage",
     "dataGoToBefore", "dataGoToRow", "dataGoToAfter", "dataGoToButton", "dataGoToMessage",
     "dataJumpBar", "dataJumpDot", "dataJumpKind", "dataJumpCategory", "dataJumpField", "dataJumpPosition", "dataJumpNote", "dataJumpPrev", "dataJumpNext", "dataJumpBack", "dataJumpClose",
-    "dataJumpExclusion", "dataJumpExclusionText", "dataJumpExclusionAction", "dataJumpMessage", "dataJumpLive"];
+    "dataJumpMessage", "dataJumpLive"];
   // v4.2.0 ⑤: the how-to panel (open or closed by the screen's width, its lines from listDataHowTo()) and the table's own box.
   const HOW_TO_IDS = ["dataBars", "dataTableArea", "dataPager", "dataHowTo", "dataHowToOpen", "dataHowToClose", "dataHowToTitle", "dataHowToItems", "dataHowToBackdrop"];
   // v4.2.0 ⑥: 只看有问题的行, off, with the number of 体检结果; its line and its sentence empty.
@@ -2084,14 +2094,14 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // empty line for what becomes of it.
   const CLEANED_IDS = ["dataChangeExport", "cleanedExportCount", "exportFormatCsv", "exportFormatXlsx", "cleanedExportFile", "exportCleaned", "cleanedExportStatus", "changesExportCount", "changesExportNote", "changesExportFile",
     "exportEditChanges", "changesExportStatus", "reportExportFile", "exportHtmlReport", "reportExportStatus", "exportOpen", "exportBackdrop", "exportPanel", "exportPanelClose"];
-  // v4.2.0, review R1 and R4: the export panel's two more lines, empty here (nothing counted again, no Excel file).
-  const PANEL_LINE_IDS = ["cleanedExportTotals", "cleanedExportDataOnly"];
+  // v4.2.0, review R1 and R4: the export panel's line about an Excel file, empty here (v4.3.0 took out the other one).
+  const PANEL_LINE_IDS = ["cleanedExportDataOnly"];
   // v4.0.0 ⑨: the sidebar's 改动 row, hidden and empty (no change here).
   const CHANGES_IDS = ["sidebarChangesRow", "sidebarChangesValue"];
   // v4.0.0 ⑩: the dialog before another file, closed and empty (nothing here changes the table).
   const LEAVE_IDS = ["leaveDialog", "leaveDialogText", "leaveDialogMessage", "leaveDialogExport", "leaveDialogContinue", "leaveDialogCancel"];
   // v4.1.0 ①: the quality page's two asides for a changed table and the bar's 删除这一行, hidden and empty here.
-  const V410_IDS = ["qualityAsideEdited", "qualityAsideEditedExcluded", "dataJumpDeleteRow"];
+  const V410_IDS = ["qualityAsideEdited", "qualityAsideEditedKept", "dataJumpDeleteRow"];
   // v4.1.0 ③: the 一起改 panel's ten elements, closed (hidden once a table is in, ⑥) and empty here.
   const BATCH_IDS = ["dataBatch", "dataBatchTitle", "dataBatchNotes", "dataBatchTable", "dataBatchMore", "dataBatchSummary", "dataBatchApply", "dataBatchCancel", "dataBatchAskConfirm", "dataBatchAskCancel"];
   // v4.1.0 ⑥: the tools' button, boxes, samples and menu items, empty here (a new table closes and empties the panel).
@@ -2100,10 +2110,10 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "还没有改动", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "No changes yet", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "b8c6966531dc7588fe56eacedb36b5f8fffb5d91ebf9b005b3ec32fa5d4a3d75", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "0e46099e596f1ad8dd30aad0bfc4bdbb78e6cdfc84b6b6ab67774f43c83a938a"],
-    ["examples/sample-orders.csv", "retyped", "7ea8eae113f859684f13d713cb28c3bacf14dafc37e6b2ce98882f05fe9633c1", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "f0f01eaefe044eee0c9d1dc53633be72e1c67178c047889017a389b130b72a57"],
-    ["examples/sample-orders-en.csv", "import", "2937683180404bb33206e1412968bec918bc7118aa870fd226e3d1dc3d34dd93", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "a19a0c5743d36e72cb8d23c192f641f3cd43bee238df0f5bb2ee65f9ed9dde9b"],
-    ["examples/sample-orders-en.csv", "retyped", "b7b312d2def4d7d511e0e97e33e4aa3069484e1ea086f301429880e3f1be7ef0", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "3e9132bc61206042dc3c4291c492e6bdb749f71dfadbd202e8e2c546bfa36c7e"]
+    ["examples/sample-orders.csv", "import", "571a87adaa22e98f274d375192f4b57563d936196ffb0c07d9b297b0e1abad06", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "0e46099e596f1ad8dd30aad0bfc4bdbb78e6cdfc84b6b6ab67774f43c83a938a"],
+    ["examples/sample-orders.csv", "retyped", "1959b06a0d08cf00c0dcca9b42a059392aae037521e4725323607b6491e8a8d8", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "f0f01eaefe044eee0c9d1dc53633be72e1c67178c047889017a389b130b72a57"],
+    ["examples/sample-orders-en.csv", "import", "691ce318e7ed5ecc4041862d4b7b173befe93f7056ff73fea9699243d2e37835", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "a19a0c5743d36e72cb8d23c192f641f3cd43bee238df0f5bb2ee65f9ed9dde9b"],
+    ["examples/sample-orders-en.csv", "retyped", "7c6727e89fe4f1213ccd6aa031206c5e383990e6308bfc156e1bbb6575b1dc9b", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "3e9132bc61206042dc3c4291c492e6bdb749f71dfadbd202e8e2c546bfa36c7e"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -2115,7 +2125,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // v4.1.0 ①: the five elements with 在哪些行 or 去处理 count without them (each has some after the import),
       // its two asides for a changed table and the bar's 删除这一行 are left out (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...NEW_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...ASIDE_IDS, ...FRAME_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
@@ -2127,12 +2137,12 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // v3.5.0 commit 4: without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
       const cards = [...hashes.skipped.checkupCards];
-      cards[0] = withoutCardEntries(withoutV410CardLabels(withoutV410BatchButtons(cards[0])));
+      cards[0] = withoutCardEntries(withoutV410CardLabels(withoutV410BatchButtons(withoutKeepButtons(cards[0]))));
       assert.notEqual(cards[0], hashes.skipped.checkupCards[0]);
       assert.deepEqual([file, name, hashes.page, ...hashes.reports, sha(cards)], PINNED[row], `${file} ${name}`);
       assert.deepEqual(BATCH_IDS.map((id) => hashes.skipped[id]), BATCH_IDS.map((id) => ["", "", "", id === "dataBatch" ? "hidden" : "", null]), `${file} ${name}`);
       assert.deepEqual(TOOL_IDS.map((id) => hashes.skipped[id]), TOOL_IDS.map((id) => ["", "", "", id === "dataBatchSamples" ? "hidden" : "", null]), `${file} ${name}`);
-      assert.deepEqual(NEW_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
+      assert.deepEqual(KEPT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ...Array(3).fill(["", "", "", "hidden", null])], `${file} ${name}`);
       assert.deepEqual(ASIDE_IDS.map((id) => hashes.skipped[id][3]), ["", "hidden"], `${file} ${name}`);
       assert.deepEqual(FRAME_IDS.map((id) => hashes.skipped[id][3]), ["", ""], `${file} ${name}`);
       assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
@@ -2148,7 +2158,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       const [cleanedFile, changesFile, reportFile] = labels.map((label, position) => said(`${stem}_${label}_${scope.evaluate("formatReportFileDate(new Date())")}.${["xlsx", "csv", "html"][position]}`));
       assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, said(`42${rowsWord}${scope.evaluate("state.fields.length")}${columnsWord}`), blank, blank, cleanedFile, blank, blank, said(noChange), blank, changesFile,
         blank, blank, reportFile, blank, blank, blank, blank, blank, blank], `${file} ${name}`);
-      assert.deepEqual(PANEL_LINE_IDS.map((id) => hashes.skipped[id]), [blank, blank], `${file} ${name}`);
+      assert.deepEqual(PANEL_LINE_IDS.map((id) => hashes.skipped[id]), [blank], `${file} ${name}`);
       assert.deepEqual(CHANGES_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(LEAVE_IDS.map((id) => hashes.skipped[id]), Array(6).fill(["", "", "", "", null]), `${file} ${name}`);
       assert.deepEqual(V410_IDS.map((id) => hashes.skipped[id][3]), ["hidden", "hidden", "hidden"], `${file} ${name}`);

@@ -440,7 +440,7 @@ const GRADE_HEADER_NOTE = "表头在第 2 行，已跳过上方 1 行：「初�
 
 test("the status bar names the header row and the skipped title rows", async () => {
   const store = await importStage3Fixture("门店报表.xlsx");
-  assert.equal(store.elements.get("statusPanel").textContent, `门店报表.xlsx · 销售汇总 已成功载入，分析结果已生成。${STORE_HEADER_NOTE}第 33 行「合计」疑似合计行，可以在“数据质量”里设为不计入分析。`);
+  assert.equal(store.elements.get("statusPanel").textContent, `门店报表.xlsx · 销售汇总 已成功载入，分析结果已生成。${STORE_HEADER_NOTE}第 33 行「合计」疑似合计行，可以在“体检结果”里处理。`);
   assert.deepEqual(JSON.parse(store.evaluate("JSON.stringify(state.headerDetection)")), {
     headerRowNumber: 4,
     skippedRows: [
@@ -1370,11 +1370,12 @@ test("v3.2.1 commit 1b: an import done while a readable sheet waits for its fram
 });
 const V321_FIXED_TIME = "new Date(2026, 10, 23, 12, 0, 0)";
 
-// Everything a user could set on an analysis: cells cleared, both exclusions, a filter, a column type, a
+// Everything a user could set on an analysis: cells cleared, places kept, a filter, a column type, a
 // breakdown, the panel of 统一写法 and an open category of problem rows.
 function v321ApplyScenario(scope) {
   scope.evaluate("__clearCommonWritings()");
-  scope.evaluate(`["suspectedTotal", "duplicateRows"].forEach((kind) => handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: kind, exclusionOn: "true" } }) } }))`);
+  // Every card left, then the total and the repeated rows are kept as they are (不用改).
+  scope.evaluate("state.checkupSummary.kinds.map((item) => item.kind).forEach((kind) => keepPlaces(kind))");
   scope.evaluate('changeFieldType("Rep", "ignore")');
   scope.evaluate("openDataStandardize()");
   scope.evaluate("openProblemView(state.problemCategories[0])");
@@ -1383,11 +1384,11 @@ function v321ApplyScenario(scope) {
   // Every one of them took: the comparison below can tell a switch that kept any of them.
   const set = JSON.parse(scope.evaluate(`JSON.stringify({
     steps: state.editSteps.length,
-    excluded: state.excludedRows.suspectedTotal.length + state.excludedRows.duplicateRows.length,
+    kept: [state.keptTotals.length, state.keptPlaces.has("duplicateRows")],
     types: Object.keys(state.manualFieldTypes).length,
     batch: Boolean(state.dataBatch), problems: Boolean(state.problemView)
   })`));
-  assert.deepEqual(set, { steps: 1, excluded: 2, types: 1, batch: true, problems: true });
+  assert.deepEqual(set, { steps: 1, kept: [1, true], types: 1, batch: true, problems: true });
 }
 
 // What the page shows of an analysis: the report (time fixed), the status bar, the sidebar, the
@@ -1403,7 +1404,7 @@ function v321Snapshot(scope) {
     fields: state.fields, rows: state.rows.length, types: state.profiles.map((profile) => profile.typeKey), typeNotice: state.fieldTypeNotice, typesRow: dom.sidebarTypesRow.classList.contains("hidden"),
     module: document.body.dataset.module ?? null,
     // The one-off messages of the old analysis (and the switch's own) must be gone as after an import.
-    messages: ["sidebarSheetMessage", "uploadSheetMessage", "problemRowsMessage", "duplicateExclusionMessage", "suspectedTotalMessage", "dataBatchSummary", "dataEditMessage", "cleanedExportStatus", "changesExportStatus", "reportExportStatus"].map((id) => [id, document.getElementById(id).textContent])
+    messages: ["sidebarSheetMessage", "uploadSheetMessage", "problemRowsMessage", "checkupToastText", "checkupToastNote", "dataBatchSummary", "dataEditMessage", "cleanedExportStatus", "changesExportStatus", "reportExportStatus"].map((id) => [id, document.getElementById(id).textContent])
   })`));
 }
 
@@ -1421,17 +1422,17 @@ test("v3.2.1 commit 2: switching worksheets gives exactly what importing the fil
   }
 });
 
-test("v3.2.1 commit 2: a switch clears the rows left out, the changes, the column types and the rest", async () => {
+test("v3.2.1 commit 2: a switch clears what was kept as is, the changes, the column types and the rest", async () => {
   const { scope } = await v321ImportSheet("Orders");
   v321ApplyScenario(scope);
   await scope.evaluate('switchExcelSheet("Second", "sidebar")');
   const after = JSON.parse(scope.evaluate(`JSON.stringify({
-    excluded: state.excludedRows, steps: state.editSteps,
+    kept: [state.keptPlaces.size, state.keptTotals, state.keptFound && Object.keys(state.keptFound.counts)], steps: state.editSteps,
     types: state.manualFieldTypes, readAs: state.profiles.map((profile) => profile.typeKey), inferred: state.profiles.map((profile) => profile.inferredTypeKey),
     problems: state.problemView, batch: state.dataBatch,
     module: document.body.dataset.module, dataPage: state.dataPage
   })`));
-  assert.deepEqual(after.excluded, { suspectedTotal: [], duplicateRows: [] });
+  assert.deepEqual(after.kept, [0, [], []]);
   assert.deepEqual(after.steps, []);
   assert.deepEqual(after.types, {});
   assert.deepEqual(after.readAs, after.inferred);
@@ -1758,12 +1759,12 @@ test("v3.2.1 commit 3: the sidebar's markup: the note above the list, every text
   assertInOrder(sidebar, ['<p id="sourceName"', '<p id="sidebarSheetLine"', '<p id="sidebarFileSize"', '<div class="sidebar-file-actions">', '<button id="sidebarSheetToggle"', 'class="nav-new-analysis secondary-button sidebar-new-analysis"', '<div id="sidebarSheetPanel"', '<p class="sheet-switch-note"', '<ul id="sidebarSheetList"', '<p id="sidebarSheetMessage"']);
   assert.match(sidebar, /<button id="sidebarSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="sidebarSheetPanel"><span>换一个工作表<\/span><svg [^>]*aria-hidden="true">/);
   assert.ok(sidebar.includes('<ul id="sidebarSheetList" class="sheet-switch-list" aria-label="本文件的工作表"></ul>'));
-  assert.ok(sidebar.includes('<p class="sheet-switch-note">换表会重新分析那张表，现在的不计入分析和改过的字段类型都不会保留。</p>'));
+  assert.ok(sidebar.includes('<p class="sheet-switch-note">换表会重新分析那张表，现在的改动、“不用改”和改过的字段类型都不会保留。</p>'));
   assert.ok(sidebar.includes('<p id="sidebarSheetMessage" class="sheet-switch-message" role="status" aria-live="polite"></p>'));
   const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
   assert.equal(english["sheetSwitch.toggle"], "Change worksheet");
   assert.equal(english["sheetSwitch.list"], "Worksheets in this file");
-  assert.equal(english["sheetSwitch.note"], "Switching analyzes that worksheet from scratch: excluded rows and column types you changed here are not kept.");
+  assert.equal(english["sheetSwitch.note"], "Switching analyzes that worksheet from scratch: your changes, what you kept as is and the column types you changed here are not kept.");
   // R6: on phones the list does not scroll inside the scrolling sidebar.
   const css = repoFile("style.css");
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"));

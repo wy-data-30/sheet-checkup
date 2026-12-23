@@ -117,7 +117,7 @@ test("v2.11.0 sample: the status line, the six pills and every hint with its row
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
   assert.equal(scope.elements.get("statusPanel").className, "status-panel success has-note");
   assert.equal(scope.elements.get("statusPanel").textContent,
-    "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“数据质量”里设为不计入分析。");
+    "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“体检结果”里处理。");
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))")), [
     ["订单编号", "id"], ["下单日期", "date"], ["地区", "category"], ["品类", "category"], ["产品", "category"],
     ["客户类型", "category"], ["数量", "numeric"], ["金额", "numeric"], ["销售代表", "category"]
@@ -125,7 +125,7 @@ test("v2.11.0 sample: the status line, the six pills and every hint with its row
   assert.deepEqual(sampleOrdersPills(scope), ["空值总数：6", "重复行：1", "认不出的数字或日期：1 个值", "偏大或偏小的值：2 个字段", "编号重复：1 个字段", "像是空值的写法：2 个字段"]);
   assert.deepEqual(sampleOrdersShownSections(scope), ["suspectedTotalSection", "numberConversionSection", "dateStyleSection", "lookAlikeSection"]);
   assert.equal(sampleOrdersHidden(scope, "parseWarningSummary"), true);
-  assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "第 44 行「合计」：数量、金额等于第 3\u201343 行之和（41 行）。 查看 不计入分析");
+  assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "第 44 行「合计」：数量、金额等于第 3\u201343 行之和（41 行）。 查看");
   assert.equal(sampleOrdersText(scope, "numberConversionDetails"), "「金额」：按\"元\"读取了 3 个值（5400元、900元、1050元）");
   assert.equal(sampleOrdersText(scope, "dateStyleDetails"),
     "「下单日期」：主写法是 文本 年-月-日 36 个（如 2025-01-03）；另有 5 行是别的写法：文本 年/月/日 3 个（如 2025/2/18）、文本 中文年月日 2 个（如 2025年4月16日）。 第 12 、 19 、 25 行等 查看");
@@ -221,7 +221,7 @@ test("v2.11.0 sample: without its problems nothing is flagged, and each problem 
 // (v3.2.0: the constants are [中文, English] pairs; [0] is the Chinese.)
 const SHARED_NOTE_NAMES = ["SUSPECTED_TOTAL_NOTE[0]", "FORMULA_ERROR_NOTE[0]", "DATE_STYLE_NOTE[0]", "CONSTANT_FIELD_NOTE[0]", "LOOK_ALIKE_NOTE[0]", "PLACEHOLDER_MAYBE_NOTE[0]", "PLACEHOLDER_DASH_NOTE[0]",
   // v3.1.0: the totals note once they are left out, one row and several.
-  "formatSuspectedTotalExcludedNote(1)", "formatSuspectedTotalExcludedNote(5)"];
+  "formatSuspectedTotalKeptNote(1, 1)", "formatSuspectedTotalKeptNote(2, 5)"];
 
 function findOldWordsInElements(scope, where, hits, prefix = "") {
   for (const [id, element] of scope.elements) {
@@ -341,8 +341,11 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // total rows under it and the section 日期列, and named the section 数字列统计: the same 528 reports, byte for byte without those.
 // v4.3.0 ① took out the column 按空值处理后的影响 and the line above that table, and says 不当作空的 for 不按空值处理 under 写法不一样: 13ae1f4's
 // text with just that, byte for byte.
-const GUARD_REPORT_SHA256 = "8037c3d9dbb81afce81b6dfd646dd0d704f8172d24fe2f711c5c5a5bc8bc257f";
-test("v3.0.1 guard: the sample's report text is pinned, as imported and with rows left out", async () => {
+// v4.3.0 ②: as imported the same byte for byte (15 files × 3 states × 2 languages); the second state is now the total kept and
+// the repeated row deleted: the card 不计入分析行数 is 删掉的行 and 没算的合计行数, three sentences say it so, the changes of the table are
+// said, and the total's quantity is named by the rows it still adds up. Every number of the statistics is the same.
+const GUARD_REPORT_SHA256 = "415af0bc2b47b51aa1b6700c5c99059ce23301e2173fc9f39a9e1f27718ab305";
+test("v3.0.1 guard: the sample's report text is pinned, as imported and with the total kept and the repeated row deleted", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
   const texts = [];
@@ -356,7 +359,7 @@ test("v3.0.1 guard: the sample's report text is pinned, as imported and with row
     texts.push(orders.evaluate("buildHtmlReport(__guardReport)"));
   };
   snapshot();
-  orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
+  orders.evaluate('__keepTotals(); __deleteRepeats()');
   snapshot();
   const normalized = texts.join("\n----\n").split(version).join("VERSION");
   assert.ok(normalized.includes("VERSION"));
@@ -548,10 +551,10 @@ test("v3.0.0 shell: the statistics' range follows #globalFilterSummary; with no 
   const scopeText = () => orders.elements.get("statisticsScope").textContent;
   assert.equal(scopeText(), "42 行");
   const summary = () => orders.elements.get("globalFilterSummary").textContent;
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
-  assert.equal(summary(), "41 行（另有 1 行不计入分析）");
+  orders.evaluate('__keepTotals()');
+  assert.equal(summary(), "41 行（另有 1 行合计不算进来）");
   assert.equal(scopeText(), summary());
-  orders.evaluate('setRowExclusion("suspectedTotal", false)');
+  orders.evaluate('__remindTotals()');
   assert.equal(summary(), "全部 42 行");
   assert.equal(scopeText(), "42 行");
 });
@@ -1175,14 +1178,14 @@ test("v3.0.0 look2: module titles are 17 px without a rule; the quality page car
   ];
   // v3.4.1: the quality page's aside has an id and a second one for while rows are left out (hidden
   // until then; the two swap, see the v3.4.1 quality page test).
-  const QUALITY_ASIDE_EXCLUDED = '<p class="section-aside hidden" id="qualityAsideExcluded">按计入分析的行算</p>\\s*'
+  const QUALITY_ASIDE_KEPT = '<p class="section-aside hidden" id="qualityAsideKept">留着的合计行不算</p>\\s*'
     // v4.1.0 ①: the two asides for a changed table, hidden while nothing is changed.
     + '<p class="section-aside hidden" id="qualityAsideEdited">按“数据表”里改过的表算</p>\\s*'
-    + '<p class="section-aside hidden" id="qualityAsideEditedExcluded">按“数据表”里改过的表、计入分析的行算</p>\\s*';
+    + '<p class="section-aside hidden" id="qualityAsideEditedKept">按“数据表”里改过的表算，留着的合计行不算</p>\\s*';
   for (const [section, id, title, text] of asides) {
     const start = html.indexOf(`<section id="${section}"`);
     const head = html.slice(html.indexOf('<div class="section-heading">', start));
-    const aside = section === "qualitySection" ? `<p class="section-aside" id="qualityAside">${text}</p>\\s*${QUALITY_ASIDE_EXCLUDED}` : `<p class="section-aside">${text}</p>\\s*`;
+    const aside = section === "qualitySection" ? `<p class="section-aside" id="qualityAside">${text}</p>\\s*${QUALITY_ASIDE_KEPT}` : `<p class="section-aside">${text}</p>\\s*`;
     assert.match(head, new RegExp(`^<div class="section-heading">\\s*<div class="section-title-line">\\s*<h2 id="${id}" tabindex="-1">${title}</h2>\\s*${aside}</div>\\s*</div>`), section);
     // The old paragraph under the heading is gone.
     assert.doesNotMatch(head, /^<div class="section-heading">[\s\S]*?<\/div>\s*<\/div>\s*<p class="section-note">/, section);
@@ -1533,13 +1536,13 @@ test("v4.2.0 ①: the scope line and the notes of what the results hold follow e
   const said = () => [textOf(orders, "globalFilterSummary"), ...containsNotes(orders).map(Boolean)];
   // As imported: the line of this file, and the notes that the results hold a total and a repeated row.
   assert.deepEqual(said(), ["全部 42 行", true]);
-  orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(said(), ["40 行（另有 2 行不计入分析）", false]);
-  // A type change that clears the total: its row counts again, and both say so.
+  orders.evaluate('__keepTotals(); __deleteRepeats()');
+  assert.deepEqual(said(), ["40 行（删掉 1 行，另有 1 行合计不算进来）", false]);
+  // A type change after which nothing is a suspected total: the kept one stays kept (v4.3.0, 口径二 4).
   orders.evaluate('["数量", "金额"].forEach((field) => changeFieldType(field, "ignore"))');
   assert.equal(orders.evaluate("state.suspectedTotals.length"), 0);
-  assert.deepEqual(said(), ["41 行（另有 1 行不计入分析）", false]);
-  orders.evaluate('setRowExclusion("duplicateRows", false); applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.deepEqual(said(), ["40 行（删掉 1 行，另有 1 行合计不算进来）", false]);
+  orders.evaluate('__remindTotals(); undoTableStep(); applyTableStep({ kind: "deleteRows", rows: [0] })');
   assert.deepEqual(said(), ["41 行（删掉 1 行）", true]);
   switchLanguage(orders, "en");
   assert.deepEqual(said(), ["41 rows (1 deleted)", true]);
@@ -1559,8 +1562,8 @@ test("v4.2.0 ①: the report says the rows left out at the end of the data scale
     return (sections[0].match(/<p>([^<]*)<\/p>\s*<\/section>/) || [null, null])[1];
   });
   assert.deepEqual(size(), [null, null]);
-  orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(size(), ["不计入分析：疑似合计行 1 行（第 44 行）、重复的行 1 行（第 21 行）。", "Excluded from analysis: 1 possible total row (row 44), 1 duplicate row (row 21)."]);
+  orders.evaluate('__keepTotals(); __deleteRepeats()');
+  assert.deepEqual(size(), ["留着的合计行 1 行（第 44 行）：表里有，统计没算。", "1 total row kept as is (row 44): in the table, not counted in the statistics."]);
 });
 
 // ---- v4.2.0 ⑥b: four small fixes ----

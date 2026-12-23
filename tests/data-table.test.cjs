@@ -3,7 +3,7 @@ const {
   APP_PAGE_FILES, readAppPages,
   test, assert, path, createScriptContext, XLSX, fs, indexHtmlSource, put, createExcelContext, readExampleCsv,
   assertInOrder, importCsvFile, PREVIEW_CITIES, previewCsv, repoFile, clickSampleButton, sampleOrdersFetchedText,
-  HAN_SPACE_HAN, findOldInterfaceWords, cssRule, exclusionClick, textOf, isHidden, csvOfRows, sampleOrdersEn,
+  HAN_SPACE_HAN, findOldInterfaceWords, cssRule, textOf, isHidden, csvOfRows, sampleOrdersEn,
   withoutQuoted, importRepoFile, withFakeDataCells, jumpState, openCard, jumpBar, JUMP_FILES, cardHtml, clickFinding,
   COLUMN_FIELDS, wholeColumnRows, commitWholeColumns, columnJump, markedColumn, v400Json, V403_TABLE, v403Key,
   v403Open, v403, v403Steps, v405Line, v406Heads, v410File, v41iPage, v426Table, v426Rows, v426On, v426Open, V426_TEXT
@@ -78,10 +78,10 @@ test("the data area heading, pager and its buttons are static in index.html and 
   }
 });
 // ---- v3.5.0 commit 1: the 数据 module (口径 A, B1–B5) ----
-// [file row, first value, 不计入 tag or "", row index] of each row on the data area's page, and its pager.
+// [file row, first value, its tag or "", row index] of each row on the data area's page, and its pager.
 const dataAreaState = (scope) => ({
-  rows: [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr( class="is-excluded")?><td class="data-line">([^<]*)(?:<span class="data-excluded-tag">([^<]*)<\/span>)?<\/td><td data-row="(\d+)" data-col="0">([^<]*)<\/td>/g)]
-    .map(([, excluded, line, tag, index, value]) => { assert.equal(Boolean(excluded), Boolean(tag), `row ${line}: the class and the tag go together`); return [line, value, tag || "", Number(index)]; }),
+  rows: [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr( class="is-deleted")?><td class="data-line">([^<]*)(?:<span class="data-row-tag">([^<]*)<\/span>)?<\/td><td data-row="(\d+)" data-col="0">([^<]*)<\/td>/g)]
+    .map(([, excluded, line, tag, index, value]) => { assert.equal(Boolean(excluded), tag === "已删除" || tag === "Deleted", `row ${line}: the class and the tag go together`); return [line, value, tag || "", Number(index)]; }),
   info: scope.elements.get("dataPageInfo").textContent,
   disabled: ["dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"].map((id) => scope.elements.get(id).disabled)
 });
@@ -152,32 +152,32 @@ test("v3.5.0 data area: every row of the file in file order, 50 a page", async (
   assert.deepEqual([evaluate("state.dataPage"), elements.get("dataTable").innerHTML, elements.get("dataPageInfo").textContent], [1, "", ""]);
 });
 
-test("v3.5.0 data area: the rows left out stay in place, gray and marked 不计入, and the sentence counts them", async () => {
+test("v3.5.0 data area: a kept total stays in place marked 不进统计, not gray (v4.3.0), a deleted row with its own mark, and the sentence counts both", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const plain = dataAreaState(orders);
   assert.equal(plain.rows.length, 42);
   assert.equal(plain.info, "第 1 / 1 页，共 42 行");
   const lines = orders.evaluate("JSON.stringify(state.rows.map((row) => getSourceRowNumber(row)))");
   assert.deepEqual(plain.rows.map(([line]) => Number(line)), JSON.parse(lines));
-  exclusionClick(orders, "suspectedTotal", true);
-  exclusionClick(orders, "duplicateRows", true);
+  orders.evaluate("__keepTotals()");
+  orders.evaluate("__deleteRepeats()");
   const left = JSON.parse(orders.evaluate("JSON.stringify([...getExcludedIndexSet()].sort((a, b) => a - b))"));
   assert.equal(left.length, 2);
   const shown = dataAreaState(orders);
   assert.equal(shown.rows.length, 42);
-  assert.deepEqual(shown.rows.filter(([, , tag]) => tag).map(([, , tag, index]) => [tag, index]), left.map((index) => ["不计入", index]));
-  assert.equal(shown.info, "第 1 / 1 页，共 42 行，不计入分析 2 行");
+  assert.deepEqual(shown.rows.filter(([, , tag]) => tag).map(([, , tag, index]) => [tag, index]), [["已删除", left[0]], ["不进统计", left[1]]]);
+  assert.equal(shown.info, "第 1 / 1 页，共 42 行，删掉了 1 行，1 行合计不进统计");
   orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
   const english = dataAreaState(orders);
-  assert.deepEqual(english.rows.filter(([, , tag]) => tag).map(([, , tag]) => tag), ["Excluded", "Excluded"]);
-  assert.equal(english.info, "Page 1 of 1, 42 rows, 2 excluded from analysis");
+  assert.deepEqual(english.rows.filter(([, , tag]) => tag).map(([, , tag]) => tag), ["Deleted", "Not in stats"]);
+  assert.equal(english.info, "Page 1 of 1, 42 rows, 1 deleted, 1 total row not in stats");
   orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
-  exclusionClick(orders, "duplicateRows", false);
-  assert.equal(dataAreaState(orders).info, "第 1 / 1 页，共 42 行，不计入分析 1 行");
+  orders.evaluate("undoTableStep()");
+  assert.equal(dataAreaState(orders).info, "第 1 / 1 页，共 42 行，1 行合计不进统计");
   orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.equal(dataAreaState(orders).info, "Page 1 of 1, 42 rows, 1 excluded from analysis");
+  assert.equal(dataAreaState(orders).info, "Page 1 of 1, 42 rows, 1 total row not in stats");
   orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
-  exclusionClick(orders, "suspectedTotal", false);
+  orders.evaluate("__remindTotals()");
   assert.deepEqual(dataAreaState(orders), plain);
 });
 
@@ -205,15 +205,16 @@ test("v3.5.0 data area: one function writes a cell with data-row and data-col; t
   assert.equal(evaluate("globalThis.__analysisCalls"), 0);
 });
 
-test("v3.5.0 data area: the header row and the row column stay put in a table that scrolls both ways; gray rows are opaque", () => {
+test("v3.5.0 data area: the header row and the row column stay put in a table that scrolls both ways; no gray rows (v4.3.0)", () => {
   const css = repoFile("style.css");
   assert.match(cssRule(css, ".data-table-wrap"), /min-width: 0;\s*overflow: auto;/);
   // The header row: every th of a table is sticky at the top with its own colour (v3.0.0); the row
   // column: the first cell of every row in a .table-wrap is sticky at the left.
   assert.match(css, /\nth \{\r?\n  position: sticky;\r?\n  top: 0;\r?\n  z-index: 2;\r?\n  background: #fafafb;/);
   assert.match(css, /\n\.table-wrap :is\(td, th\):first-child \{\r?\n  position: sticky;\r?\n  left: 0;/);
-  assert.match(cssRule(css, ".data-table tr.is-excluded td"), /background: #f2f2f4;[\s\S]*color: var\(--text-secondary\);/);
-  assert.match(cssRule(css, ".data-table .data-excluded-tag"), /font-size: 12px;/);
+  // v4.3.0 (口径三 4): the kept totals are not gray any more.
+  assert.doesNotMatch(css, /is-excluded/);
+  assert.match(cssRule(css, ".data-table .data-row-tag"), /font-size: 12px;/);
   assert.match(cssRule(css, ".data-table td"), /max-width: 30em;[\s\S]*white-space: nowrap;/);
   // Printed, the whole page of rows shows: no scrolling box.
   const print = css.slice(css.indexOf("@media print {"));
@@ -230,9 +231,9 @@ test("v3.5.0 data area: the new sentences in both languages, no old words, no sp
   const pairs = [
     ["formatDataPageInfo(2, 3, 120)", "第 2 / 3 页，共 120 行", "Page 2 of 3, 120 rows"],
     ["formatDataPageInfo(1, 1, 1)", "第 1 / 1 页，共 1 行", "Page 1 of 1, 1 row"],
-    ["formatDataPageInfo(1, 1, 42, 1, 2)", "第 1 / 1 页，共 42 行，删掉了 1 行，不计入分析 2 行", "Page 1 of 1, 42 rows, 1 deleted, 2 excluded from analysis"],
+    ["formatDataPageInfo(1, 1, 42, 1, 2)", "第 1 / 1 页，共 42 行，删掉了 1 行，2 行合计不进统计", "Page 1 of 1, 42 rows, 1 deleted, 2 total rows not in stats"],
     ["formatDataPageInfo(1, 247, 12345, 1234)", "第 1 / 247 页，共 12,345 行，删掉了 1,234 行", "Page 1 of 247, 12,345 rows, 1,234 deleted"],
-    ["formatDataPageInfo(1, 1, 42, 0, 1)", "第 1 / 1 页，共 42 行，不计入分析 1 行", "Page 1 of 1, 42 rows, 1 excluded from analysis"]
+    ["formatDataPageInfo(1, 1, 42, 0, 1)", "第 1 / 1 页，共 42 行，1 行合计不进统计", "Page 1 of 1, 42 rows, 1 total row not in stats"]
   ].map(([call, zh, en]) => {
     assert.equal(sayIn("zh", call), zh, call);
     assert.equal(sayIn("en", call), en, call);
@@ -243,8 +244,8 @@ test("v3.5.0 data area: the new sentences in both languages, no old words, no sp
   const wrap = html.match(/<div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0" aria-label="([^"]+)">/);
   assert.ok(wrap && /<h2 id="dataSectionTitle" tabindex="-1">数据表<\/h2>/.test(html));
   const words = (name) => JSON.parse(scope.evaluate(`JSON.stringify(${name})`));
-  pairs.push(["数据表", english["data.title"]], [wrap[1], english["data.tableWrap"]], words("DATA_AREA_ROW_HEAD"), words("DATA_AREA_EXCLUDED_TAG"));
-  assert.deepEqual(pairs.slice(-3), [["数据表，可横向和纵向滚动", "Data table, scrolls both ways"], ["行", "Row"], ["不计入", "Excluded"]]);
+  pairs.push(["数据表", english["data.title"]], [wrap[1], english["data.tableWrap"]], words("DATA_AREA_ROW_HEAD"), words("DATA_AREA_NOT_COUNTED_TAG"), words("DATA_AREA_KEPT_TAG"));
+  assert.deepEqual(pairs.slice(-4), [["数据表，可横向和纵向滚动", "Data table, scrolls both ways"], ["行", "Row"], ["不进统计", "Not in stats"], ["不用改", "Kept as is"]]);
   const hits = [];
   for (const [zh, en] of pairs) {
     findOldInterfaceWords("v3.5.0", zh, hits);
@@ -275,12 +276,12 @@ test("v3.5.0 data area: a type change, blanks, rows left out and a language keep
   scope.evaluate('changeFieldType("城市", "ignore")');
   assert.equal(scope.evaluate('getFieldProfile("城市").typeKey'), "ignore");
   onLast("type change");
-  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", true)'), true);
-  onLast("rows left out", "，不计入分析 5 行");
-  assert.equal((scope.elements.get("dataTable").innerHTML.match(/<tr class="is-excluded">/g) || []).length, 5);
-  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", false)'), true);
+  assert.equal(scope.evaluate('__deleteRepeats()'), true);
+  onLast("rows deleted", "，删掉了 5 行");
+  assert.equal((scope.elements.get("dataTable").innerHTML.match(/<tr class="is-deleted">/g) || []).length, 5);
+  assert.equal(scope.evaluate('undoTableStep()'), true);
   onLast("rows back");
-  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-excluded/);
+  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-deleted/);
   scope.evaluate('setInterfaceLanguage("en")');
   assert.deepEqual([scope.evaluate("state.dataPage"), scope.elements.get("dataPageInfo").textContent], [3, "Page 3 of 3, 120 rows"]);
   scope.evaluate('setInterfaceLanguage("zh")');
@@ -394,9 +395,9 @@ const markedCells = (scope) => {
   const html = scope.elements.get("dataTable").innerHTML;
   return {
     current: [...html.matchAll(/<td data-row="(\d+)" data-col="(\d+)" class="is-problem is-current">/g)].map(([, row, col]) => `${row}:${col}`)
-      .concat([...html.matchAll(/<tr class="(?:is-excluded )?is-problem-row is-current-row"><td class="data-line">[^]*?<td data-row="(\d+)"/g)].map(([, row]) => `${row}:row`)),
+      .concat([...html.matchAll(/<tr class="is-problem-row is-current-row"><td class="data-line">[^]*?<td data-row="(\d+)"/g)].map(([, row]) => `${row}:row`)),
     all: [...html.matchAll(/<td data-row="(\d+)" data-col="(\d+)" class="is-problem(?: is-current)?">/g)].map(([, row, col]) => `${row}:${col}`)
-      .concat([...html.matchAll(/<tr class="(?:is-excluded )?is-problem-row(?: is-current-row)?"><td class="data-line">[^]*?<td data-row="(\d+)"/g)].map(([, row]) => `${row}:row`))
+      .concat([...html.matchAll(/<tr class="is-problem-row(?: is-current-row)?"><td class="data-line">[^]*?<td data-row="(\d+)"/g)].map(([, row]) => `${row}:row`))
   };
 };
 const CHECKUP_KIND_LIST = ["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder", "dateStyle", "lookAlike", "parseWarnings"];
@@ -544,19 +545,13 @@ test("v3.5.0 jump: the select changes the category, everything on the card comes
   assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(__back)")), scope.evaluate("document.body.dataset.module")], [[], "overviewSection"]);
 });
 
-test("v3.5.0 jump: 不计入分析 under the bar, then 已不计入分析 · 撤销 and 这一类都处理了; 撤销 goes back to the place", async () => {
+test("v3.5.0 jump (v4.3.0: 不用改 and 重新提醒 in place of 不计入分析): every place of the card kept, the bar says 这一类都处理了, the page stays; 重新提醒 goes back to the place", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
   openCard(scope, "duplicateRows");
   for (let i = 0; i < 9; i += 1) scope.evaluate("stepDataJump(1)");
   const before = { jump: jumpState(scope), bar: jumpBar(scope), page: scope.evaluate("state.dataPage") };
-  const strip = () => [isHidden(scope, "dataJumpExclusion"), textOf(scope, "dataJumpExclusionText"), scope.elements.get("dataJumpExclusionAction").innerHTML];
-  const click = (on) => scope.evaluate(`handleDataJumpExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "${on}" } }) } })`);
-  assert.deepEqual(strip(), [false, "多出来的 12 行可以不计入分析：统计不再算它们，原表不变。", '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="true" data-exclusion-place="data">多出来的 12 行不计入分析</button>']);
-  click(true);
-  assert.equal(scope.evaluate("countExcludedRows()"), 12);
+  assert.equal(scope.evaluate('keepPlaces("duplicateRows").length'), 24);
   assert.deepEqual(jumpState(scope).items, []);
-  assert.match(strip()[1], /^第 [\d、]+ 行等?已不计入分析。$/);
-  assert.match(strip()[2], /data-exclusion-on="false" data-exclusion-place="data">撤销<\/button>$/);
   const bar = jumpBar(scope);
   assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.note], [false, "整行重复", "", "这一类都处理了。", ""]);
   assert.deepEqual(["dataJumpCategory", "dataJumpPrev", "dataJumpNext", "dataJumpBack", "dataJumpClose"].map((id) => isHidden(scope, id)), [true, true, true, false, false]);
@@ -565,35 +560,19 @@ test("v3.5.0 jump: 不计入分析 under the bar, then 已不计入分析 · 撤
   scope.evaluate('setInterfaceLanguage("en")');
   assert.equal(jumpBar(scope).position, "All of these are handled.");
   scope.evaluate('setInterfaceLanguage("zh")');
-  scope.evaluate("state.dataPage = 1");
-  click(false);
+  assert.equal(scope.evaluate('remindPlaces("duplicateRows")'), true);
   assert.deepEqual({ jump: jumpState(scope), bar: jumpBar(scope), page: scope.evaluate("state.dataPage") }, before);
-  // Left out from somewhere else: the same.
-  assert.equal(scope.evaluate('setRowExclusion("duplicateRows", true)'), true);
+  // Deleted: the same.
+  assert.equal(scope.evaluate('__deleteRepeats()'), true);
   assert.equal(jumpBar(scope).position, "这一类都处理了。");
-  // A total: the strip of the suspected totals; a cell kind has none.
+  // A total too, and a kind of cells.
   const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
-  openCard(orders, "suspectedTotal");
-  assert.equal(textOf(orders, "dataJumpExclusionText"), "这 1 行可以不计入分析：统计不再算它，原表不变。");
-  orders.evaluate('handleDataJumpExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "suspectedTotal", exclusionOn: "true" } }) } })');
-  assert.equal(textOf(orders, "dataJumpExclusionText"), "第 44 行已不计入分析。");
-  openCard(orders, "dateStyle");
-  assert.equal(isHidden(orders, "dataJumpExclusion"), true);
-});
-
-test("v3.5.0 jump: the problem-row viewer's strip is as it was, byte for byte", async () => {
-  // Pinned on e364265 (before the strip's builder was shared); v4.2.0 ③ changed only 求和、平均值和图表都 to 统计.
-  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
-  const strip = () => [isHidden(scope, "problemRowsExclusion"), textOf(scope, "problemRowsExclusionText"), scope.elements.get("problemRowsExclusionAction").innerHTML];
-  scope.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.deepEqual(strip(), [false, "多出来的 12 行可以不计入分析：统计不再算它们，原表不变。", '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="true" data-exclusion-place="viewer">多出来的 12 行不计入分析</button>']);
-  scope.evaluate('handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "true", exclusionPlace: "viewer" } }) } })');
-  assert.match(strip()[1], /^第 [\d、]+ 行等?已不计入分析。$/);
-  assert.equal(strip()[2], '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="false" data-exclusion-place="viewer">撤销</button>');
-  scope.evaluate('setInterfaceLanguage("en")');
-  assert.equal(strip()[2], '<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="duplicateRows" data-exclusion-on="false" data-exclusion-place="viewer">Undo</button>');
-  scope.evaluate('setInterfaceLanguage("zh"); setRowExclusion("duplicateRows", false); openProblemView(state.problemCategories.find((item) => item.kind === "conversion"))');
-  assert.deepEqual(strip(), [true, "", ""]);
+  for (const kind of ["suspectedTotal", "dateStyle"]) {
+    openCard(orders, kind);
+    assert.ok(jumpState(orders).items.length > 0, kind);
+    assert.ok(orders.evaluate(`keepPlaces("${kind}").length`) > 0, kind);
+    assert.equal(jumpBar(orders).position, "这一类都处理了。", kind);
+  }
 });
 
 test("v3.5.0 jump: a rebuild takes the places again and stays at the place it was at, or the first one after it (v4.0.0, R31); a language takes nothing again; imports close the bar", async () => {
@@ -638,10 +617,10 @@ test("v3.5.0 jump: the bar is static, bound and in both languages; its words use
   const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"'));
   assertInOrder(data, ['<div class="data-toolbar">', '<div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看">', '<strong id="dataJumpKind"></strong>', '<select id="dataJumpCategory" aria-label="问题类别"></select>', '<span id="dataJumpField"></span>',
     '<span id="dataJumpPosition" class="data-jump-position"></span>', '<span id="dataJumpNote" class="data-jump-note"></span>', ">‹ 上一处</button>", ">下一处 ›</button>", ">回到体检结果</button>", 'aria-label="关闭">×</button>',
-    '<div id="dataJumpExclusion" class="problem-rows-exclusion hidden">', '<p id="dataJumpMessage" class="data-jump-message" role="status"></p>', '<p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>', '<div id="dataTableWrap"']);
+    '<p id="dataJumpMessage" class="data-jump-message" role="status"></p>', '<p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>', '<div id="dataTableWrap"']);
   const script = repoFile("script.js");
   for (const line of ['dom.dataJumpPrev.addEventListener("click", () => stepDataJump(-1));', 'dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));', 'dom.dataJumpBack.addEventListener("click", backFromDataJump);', 'dom.dataJumpClose.addEventListener("click", closeDataJump);',
-    'dom.dataJumpCategory.addEventListener("change", () => selectDataJumpCategory(dom.dataJumpCategory.value));', 'dom.dataJumpExclusion.addEventListener("click", handleDataJumpExclusionClick);']) assert.ok(script.includes(line), line);
+    'dom.dataJumpCategory.addEventListener("change", () => selectDataJumpCategory(dom.dataJumpCategory.value));']) assert.ok(script.includes(line), line);
   const scope = createScriptContext();
   const hits = [];
   for (const [call, zh, en] of [
@@ -678,25 +657,25 @@ test("v3.5.0 entries: every card opens the data area with its own places: 查看
       const [kind, type, label] = card;
       seen.set(kind, (seen.get(kind) || new Set()).add(type));
       const html = cardHtml(scope, kind);
-      const buttons = [...html.matchAll(/<button class="(checkup-open-data|checkup-action)" type="button" data-checkup-action="([^"]+)" data-checkup-kind="([^"]+)"[^>]*>([^<]*)<\/button>/g)].map((match) => match.slice(1, 5));
+      const buttons = [...html.matchAll(/<button class="(checkup-open-data(?: checkup-keep)?|checkup-action)" type="button" data-checkup-action="([^"]+)" data-checkup-kind="([^"]+)"[^>]*>([^<]*)<\/button>/g)].map((match) => match.slice(1, 5));
       const main = ["checkup-action", type, kind, label];
-      // v4.1.0 ①: the left button says 逐个改 (逐个看 for 读取有疑问), or 去看这一行 / 去改这一格 for one place.
+      // v4.1.0 ①: the left button says 逐个改 (去看 for 读取有疑问), or 去看这一行 / 去改这一格 for one place.
       const places = scope.evaluate(`state.checkupSummary.kinds.find((item) => item.kind === "${kind}").cells.length`);
-      const words = places === 1 ? (["suspectedTotal", "duplicateRows", "parseWarnings"].includes(kind) ? "去看这一行" : "去改这一格") : (kind === "parseWarnings" ? "逐个看" : "逐个改");
-      assert.deepEqual(buttons, type === "view" ? [main] : [["checkup-open-data", "open", kind, words], main], `${file} ${kind}`);
-      assert.equal(html.includes('<div class="checkup-card-foot">'), type !== "view");
-      const before = scope.evaluate("JSON.stringify([countExcludedRows(), state.editSteps.length, state.problemView])");
+      const words = places === 1 ? (["suspectedTotal", "duplicateRows", "parseWarnings"].includes(kind) ? "去看这一行" : "去改这一格") : (kind === "parseWarnings" ? "去看" : "逐个改");
+      assert.deepEqual(buttons, [...(type === "view" ? [main] : [["checkup-open-data", "open", kind, words], main]), ["checkup-open-data checkup-keep", "keep", kind, "不用改"]], `${file} ${kind}`);
+      assert.ok(html.includes('<div class="checkup-card-foot">'));
+      const before = scope.evaluate("JSON.stringify([state.keptPlaces.size, state.editSteps.length, state.problemView])");
       cardEntry(scope, { checkupAction: type === "view" ? "view" : "open", checkupKind: kind });
       const jump = jumpState(scope);
       assert.deepEqual([jump.cardKind, jump.category, jump.position, scope.evaluate("document.body.dataset.module")], [kind, null, 0, "dataSection"], `${file} ${kind}`);
       assert.equal(jump.items.length, scope.evaluate(`state.checkupSummary.kinds.find((item) => item.kind === "${kind}").cells.length`));
-      assert.equal(scope.evaluate("JSON.stringify([countExcludedRows(), state.editSteps.length, state.problemView])"), before, "nothing else done");
+      assert.equal(scope.evaluate("JSON.stringify([state.keptPlaces.size, state.editSteps.length, state.problemView])"), before, "nothing else done");
       scope.evaluate("closeDataJump(); showModule('overviewSection')");
     }
   }
   assert.deepEqual([...seen].map(([kind, types]) => [kind, [...types].sort()]).sort(), [["conversion", ["batch"]], ["dateStyle", ["batch"]], ["duplicateRows", ["batch"]], ["formulaError", ["batch"]], ["lookAlike", ["batch"]], ["parseWarnings", ["view"]], ["placeholder", ["batch"]], ["suspectedTotal", ["batch"]]]);
   const en = await sampleOrdersEn();
-  assert.match(cardHtml(en, "duplicateRows"), /<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="duplicateRows" aria-label="Fix one by one: Duplicate rows">Fix one by one<\/button>/);
+  assert.match(cardHtml(en, "duplicateRows"), /<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="duplicateRows" aria-label="Fix each: Duplicate rows">Fix each<\/button>/);
 });
 
 test("v3.5.0 entries: a sample's row number opens that very cell or row, at its ordinal", async () => {
@@ -824,12 +803,12 @@ const findingPlaces = (scope, position) => {
   return { kind: finding.kind, count, cells: unique.sort((a, b) => a[0] - b[0] || fields.indexOf(a[1]) - fields.indexOf(b[1])) };
 };
 
-test("v3.5.1 findings: every finding with places opens the bar at as many cells as it says, in row then column order, with nothing left out and with rows left out", async () => {
+test("v3.5.1 findings: every finding with places opens the bar at as many cells as it says, in row then column order, with nothing kept and with the totals and repeated rows kept", async () => {
   const seen = {};
   for (const file of JUMP_FILES) {
     const scope = await importRepoFile(file, { language: "zh" });
     for (const step of ["", "left out"]) {
-      if (step) scope.evaluate('["suspectedTotal", "duplicateRows"].forEach((kind) => setRowExclusion(kind, true))');
+      if (step) scope.evaluate("if (state.suspectedTotals.length) __keepTotals(); if (state.duplicateRows) keepPlaces('duplicateRows')");
       const count = scope.evaluate("(state.checkupOthers || []).length");
       for (let position = 0; position < count; position += 1) {
         const expected = findingPlaces(scope, position);
@@ -895,7 +874,6 @@ test("v3.5.1 findings: the bar has the finding's short name, a dot of no kind an
     assert.equal(jumpBar(scope).kind, names[kind][0]);
     assert.deepEqual([isHidden(scope, "dataJumpDot"), scope.elements.get("dataJumpDot").dataset.kind, scope.elements.get("dataTable").dataset.kind], [false, "", kind]);
     assert.deepEqual(jumpOptions(scope), [["", true, "这条发现的全部"], ...(kind === "labelMismatch" ? [] : labels.map((label, index) => [String(index), false, label]))], kind);
-    assert.equal(isHidden(scope, "dataJumpExclusion"), true);
   }
   // A whole row: no column, no quality list to take a note from.
   clickFinding(scope, "labelMismatch");
@@ -995,18 +973,18 @@ test("v3.5.1 findings: a rebuild and rows left out take the places again at the 
   assert.deepEqual(jumpState(scope), original);
   // Rows left out: fewer; brought back: the same.
   scope.calls();
-  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  scope.evaluate('__deleteRepeats()');
   assert.equal(scope.calls().buildDataJumpItems, 1);
   assert.deepEqual([jumpState(scope).items.length, findingPlaces(scope, scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "blanks")')).count], [finding().count, finding().count]);
-  scope.evaluate('setRowExclusion("duplicateRows", false)');
+  scope.evaluate('undoTableStep()');
   assert.deepEqual(jumpState(scope), original);
   const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
   clickFinding(orders, "blanks");
   assert.equal(jumpState(orders).items.length, 6);
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  orders.evaluate('__keepTotals()');
   assert.deepEqual([jumpState(orders).items, jumpBar(orders).kind, jumpBar(orders).position, jumpBar(orders).note], [[], "空值", "这一类都处理了。", ""]);
   assert.deepEqual(["dataJumpDot", "dataJumpCategory", "dataJumpPrev", "dataJumpNext", "dataJumpBack"].map((id) => isHidden(orders, id)), [false, true, true, true, false]);
-  orders.evaluate('setRowExclusion("suspectedTotal", false)');
+  orders.evaluate('__remindTotals()');
   assert.equal(jumpState(orders).items.length, 6);
   orders.evaluate("beginImport()");
   assert.deepEqual([jumpState(orders), isHidden(orders, "dataJumpBar")], [null, true]);
@@ -1015,7 +993,7 @@ test("v3.5.1 findings: a rebuild and rows left out take the places again at the 
 test("v4.0.0 jump (R31): when a rebuild or rows left out leave the places as they were, the place kept is the one at the same ordinal", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
   for (const [open, change, undo] of [
-    [() => clickFinding(scope, "blanks"), 'setRowExclusion("duplicateRows", true)', 'setRowExclusion("duplicateRows", false)'],
+    [() => clickFinding(scope, "blanks"), '__deleteRepeats()', 'undoTableStep()'],
     [() => openCard(scope, "conversion"), 'changeFieldType("门店", "category")', "restoreAutomaticFieldTypes()"]
   ]) {
     open();
@@ -1066,7 +1044,7 @@ test("v3.5.1 columns: each kind of finding about whole columns opens the data mo
     assert.deepEqual(columnJump(scope), { columns, items: [], position: 0 }, kind);
     assert.deepEqual(markedColumn(scope), { heads: [columns[0]], cells: [COLUMN_FIELDS.indexOf(columns[0])], count: 10 }, kind);
     assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(__heads)")), ['head scroll {"block":"nearest","inline":"center","behavior":"instant"}', 'bar scroll {"block":"start","behavior":"instant"}', 'head focus -1 {"preventScroll":true}'], kind);
-    assert.deepEqual([isHidden(scope, "dataJumpBar"), isHidden(scope, "dataJumpDot"), scope.elements.get("dataJumpDot").dataset.kind, isHidden(scope, "dataJumpCategory"), isHidden(scope, "dataJumpExclusion")], [false, false, "", true, true], kind);
+    assert.deepEqual([isHidden(scope, "dataJumpBar"), isHidden(scope, "dataJumpDot"), scope.elements.get("dataJumpDot").dataset.kind, isHidden(scope, "dataJumpCategory")], [false, false, "", true], kind);
     assert.equal(isHidden(scope, "dataJumpPrev"), columns.length === 1, kind);
     assert.equal(isHidden(scope, "dataJumpNext"), columns.length === 1, kind);
     assert.deepEqual([isHidden(scope, "dataJumpBack"), isHidden(scope, "dataJumpClose")], [false, false]);
@@ -1196,7 +1174,7 @@ test("v3.5.1 columns: a rebuild and rows left out take the columns again at the 
   clickFinding(other, "constant");
   assert.deepEqual(columnJump(other).columns, ["币种"]);
   other.evaluate("globalThis.__taken = 0; { const real = takeDataJumpItems; takeDataJumpItems = (jump) => { __taken += 1; return real(jump); }; }");
-  assert.equal(other.evaluate('setRowExclusion("duplicateRows", true)'), true);
+  assert.equal(other.evaluate('__deleteRepeats()'), true);
   assert.equal(other.evaluate("__taken"), 1);
   assert.deepEqual(columnJump(other).columns, ["币种"]);
   other.evaluate("beginImport()");
@@ -1570,7 +1548,7 @@ test("v4.2.0 ⑤ (spec 7.6): the whole table is one tab stop: row numbers, colum
 test("v4.2.0 ⑤ (spec 7.7): the toolbar, then what opens over the table, then the table with 怎么操作, then one line with the pages and 跳到第 N 行; the old sentence is gone", () => {
   const html = indexHtmlSource();
   const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"'));
-  assertInOrder(data, ['<div id="dataBars">', '<div class="data-toolbar">', '<h2 id="dataSectionTitle" tabindex="-1">数据表</h2>', '<button id="dataHowToOpen" class="secondary-button" type="button" aria-expanded="false" aria-controls="dataHowTo">怎么操作</button>', 'id="dataUndo"', 'id="dataRedo"', 'id="dataChanges"', 'id="dataStandardize"', 'id="dataRecheck"', 'id="dataJumpBar"', 'id="dataBatch"', 'id="dataJumpExclusion"', '<div id="dataMessages" class="data-messages">', 'id="dataEditNotice"',
+  assertInOrder(data, ['<div id="dataBars">', '<div class="data-toolbar">', '<h2 id="dataSectionTitle" tabindex="-1">数据表</h2>', '<button id="dataHowToOpen" class="secondary-button" type="button" aria-expanded="false" aria-controls="dataHowTo">怎么操作</button>', 'id="dataUndo"', 'id="dataRedo"', 'id="dataChanges"', 'id="dataStandardize"', 'id="dataRecheck"', 'id="dataJumpBar"', 'id="dataBatch"', '<div id="dataMessages" class="data-messages">', 'id="dataEditNotice"',
     '<div id="dataTableArea" class="data-table-area">', 'id="dataTableWrap"', '<section id="dataHowTo" class="data-how-to hidden" aria-labelledby="dataHowToTitle">', '<button id="dataHowToClose" class="text-button" type="button">收起</button>', '<div id="dataPager" class="row-pager">', 'id="dataPageInfo"', 'id="dataGoToRow"', 'id="dataFirstPage"']);
   const code = [...APP_PAGE_FILES, "format.js", "script.js", "edits.js"].map(repoFile).join("\n");
   assert.doesNotMatch(html + code, /dataAreaNote|formatDataAreaNote|data-area-note/);
@@ -1661,7 +1639,7 @@ test("v4.2.0 ⑥ (spec 8.2): each problem in its kind's color, of several the fi
   assert.deepEqual([isHidden(orders, "dataViewLegend"), /is-view-|is-problem/.test(html())], [true, false]);
 });
 
-test("v4.2.0 ⑥ (spec 8.3): rows only come in: a repaired row stays with 已改好, a deleted one 已删除, one left out 不计入; a new problem comes in its place; 收起改好的 takes the repaired away", async () => {
+test("v4.2.0 ⑥ (spec 8.3): rows only come in: a repaired row stays with 已改好, a deleted one 已删除, a kept total 不进统计, one kept as is 不用改 (v4.3.0); a new problem comes in its place; 收起改好的 takes the repaired away", async () => {
   const scope = await v426Open(V426_TEXT);
   const rows = [2, 5, 8, 11, 14, 17, 20, 23, 26, 29];
   assert.deepEqual(v426Rows(scope), rows);
@@ -1691,13 +1669,22 @@ test("v4.2.0 ⑥ (spec 8.3): rows only come in: a repaired row stays with 已改
   assert.deepEqual([v426On(scope), v426Rows(scope).length, textOf(scope, "dataViewMessage"), scope.evaluate("dom.dataOnlyProblems.disabled")], [false, 30, "有问题的行都改好了，已显示整份表。", true]);
   scope.evaluate('setInterfaceLanguage("en")');
   assert.equal(textOf(scope, "dataViewMessage"), "All the problem rows are fixed. The whole table is shown.");
-  // Rows left out keep their own mark.
+  // v4.3.0: kept rows are handled, not repaired: their own marks, and 收起处理过的 takes them away with the repaired.
   const orders = await v426Open();
   const listed = v426Rows(orders);
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
-  assert.deepEqual([v426Rows(orders), v426Table(orders).filter(([, , tag]) => tag), textOf(orders, "dataViewFixed")], [listed, [[41, "44", "不计入"]], ""]);
+  orders.evaluate('__keepTotals()');
+  assert.deepEqual([v426Rows(orders), v426Table(orders).filter(([, , tag]) => tag)], [listed, [[41, "44", "不进统计"]]]);
+  assert.deepEqual([textOf(orders, "dataViewFixed"), textOf(orders, "dataViewCollapse")], ["1 行刚处理过，先留在原处", "收起处理过的"]);
   orders.evaluate("__clearCommonWritings()");
   assert.deepEqual(v426Table(orders).filter(([, , tag]) => tag === "已改好").map(([, line]) => line), ["16", "29"]);
+  orders.evaluate('keepPlaces("duplicateRows")');
+  assert.deepEqual(v426Table(orders).filter(([, , tag]) => tag === "不用改").map(([, line]) => line), ["20", "21"]);
+  orders.evaluate("collapseFixedDataRows()");
+  assert.deepEqual(v426Rows(orders), listed.filter((index) => !["16", "20", "21", "29", "44"].includes(String(orders.evaluate(`checkupLineOf(${index})`)))));
+  orders.evaluate('["dateStyle", "lookAlike"].forEach((kind) => keepPlaces(kind)); collapseFixedDataRows()');
+  assert.deepEqual([v426On(orders), textOf(orders, "dataViewMessage")], [false, "有问题的行都处理过了，已显示整份表。"]);
+  orders.evaluate('setInterfaceLanguage("en")');
+  assert.deepEqual([textOf(orders, "dataViewMessage"), orders.evaluate("Lpick(DATA_VIEW_COLLAPSE_KEPT)"), orders.evaluate("formatDataViewFixed(2, true)")], ["All the problem rows are handled. The whole table is shown.", "Hide handled rows", "2 rows just handled, left in place for now"]);
 });
 
 test("v4.2.0 ⑥ (spec 8.3): another file or worksheet shows every row again", async () => {
@@ -1883,7 +1870,7 @@ test("v4.2.0 ⑥ markup and style: the button after the title, pressed in blue; 
     if (["suspectedTotal", "duplicateRows", "parseWarnings"].includes(kind)) assert.equal(view[2], undefined, kind);
     else assert.ok((luminance(view[1]) + 0.05) / (luminance(view[2]) + 0.05) >= 4.5, kind);
   }
-  assert.match(cssRule(css, ".data-table .data-excluded-tag.data-fixed-tag"), /background: #e4f3e8;\s*color: #17702d;/);
+  assert.match(cssRule(css, ".data-table .data-row-tag.data-fixed-tag"), /background: #e4f3e8;\s*color: #17702d;/);
   assert.match(cssRule(css, '.data-only-problems[aria-pressed="true"]'), /border-color: var\(--primary\);/);
   for (const [, selector, body] of css.matchAll(/([^{}]*data-(?:view|only)-[^{}]*)\{([^{}]*)\}/g)) assert.doesNotMatch(body, /box-shadow/, selector);
   const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));

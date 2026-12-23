@@ -202,7 +202,7 @@ const APP_SCRIPT_NAMES = [
   "parsing.js", "profiling.js", "format.js", "stats.js", "quality.js",
   "app/state.js", "app/shell.js", "app/checkup.js", "app/data-table.js", "app/data-batch.js", "app/data-changes.js",
   "app/data-jump.js", "app/field-types.js", "app/refresh.js", "app/quality-page.js", "app/statistics-page.js", "app/status.js",
-  "edits.js", "rules.js", "importer.js", "report.js", "script.js"
+  "edits.js", "kept.js", "rules.js", "importer.js", "report.js", "script.js"
 ];
 
 // Literals with Chinese that are data or detection rules, not interface text: file + top-level

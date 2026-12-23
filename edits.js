@@ -9,7 +9,6 @@ function resetEditState() {
   state.cellEdits = new Map();
   state.deletedRows = new Set();
   state.droppedFields = new Set();
-  state.userExcluded = { suspectedTotal: new Set(), duplicateRows: new Set() };
   state.editSteps = [];
   state.editPosition = 0;
   state.editStepSerial = 0;
@@ -27,7 +26,6 @@ function resetEditState() {
   state.sourceColumns = null;
   state.sourceHasFormulaErrors = false;
   state.dateCellFields = new Set();
-  state.excludedAgain = null;
   state.dataCell = null;
   state.dataCellEdit = null;
   state.dataCellLast = null;
@@ -141,21 +139,17 @@ function listEffectiveStepIds() {
   return state.editSteps.slice(0, state.editPosition).map((step) => step.id).join();
 }
 
-// ⑩ (R35): what the cleaned table holds besides the file: the steps in effect, the rows of the two
-// kinds left out and the removed columns. Equal strings, the same table.
+// ⑩ (R35): what the cleaned table holds besides the file: the steps in effect and the removed columns. Equal
+// strings, the same table. What was kept (不用改) changes no table.
 function buildContentFingerprint() {
-  const excluded = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
-  const sorted = (indexes) => [...indexes].sort((a, b) => a - b);
-  return JSON.stringify([listEffectiveStepIds(), sorted(excluded.suspectedTotal), sorted(excluded.duplicateRows), [...getAppliedDroppedFields()].sort()]);
+  return JSON.stringify([listEffectiveStepIds(), [...getAppliedDroppedFields()].sort()]);
 }
 
 // The fingerprint of a table as imported (no export yet: the file itself is what is kept).
-const IMPORTED_CONTENT_FINGERPRINT = JSON.stringify(["", [], [], []]);
+const IMPORTED_CONTENT_FINGERPRINT = JSON.stringify(["", []]);
 
 // Whether another file or leaving the page loses changes: the 数据 module has some (改了 N 处), and the
-// table now is not the last cleaned table exported (nor, without an export, the file as imported). Rows
-// left out alone ask nothing, as before v4.0.0; after an export with a
-// change, they do (R35: export, then 不计入分析, asks).
+// table now is not the last cleaned table exported (nor, without an export, the file as imported).
 function hasUnexportedChanges() {
   if (!state.rows.length || countTableChanges() === 0) return false;
   return buildContentFingerprint() !== (state.exportedFingerprint ?? IMPORTED_CONTENT_FINGERPRINT);
@@ -427,7 +421,7 @@ function startRecheck(after) {
   }, 0));
 }
 
-// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不计入分析, the
+// R33 ②④⑧: an action that reads the results (leaving the 数据 module, 不用改, the
 // exports) while changes wait checks them first by itself, and this press is not
 // carried out: the page stays, its numbers new, and says so. Returns true when nothing waits.
 function recheckBeforeAction() {
@@ -462,17 +456,13 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   // ③: how each column touched was read before, for the line over the 数据 table.
   const typesBefore = new Map([...fieldsTouched].map((field) => [field, getFieldProfile(field)?.typeKey]));
   const droppedBefore = new Set(getAppliedDroppedFields());
-  // The rows left out by kind before this change, for D2.
-  const excludedBefore = state.exclusionSourceRows === state.rows
-    ? { suspectedTotal: new Set(state.excludedRows.suspectedTotal), duplicateRows: new Set(state.excludedRows.duplicateRows) }
-    : { suspectedTotal: new Set(), duplicateRows: new Set() };
   // 1. The steps checked; a new array with new objects for the rows touched only; the reading warnings.
   state.checkedSteps = listEffectiveStepIds();
   state.recheckPending = null;
   state.recheckRunning = null;
   replaceEditedRows(rowsTouched);
   state.parseWarnings = listEditedParseWarnings();
-  // 2. Stamped at once: the left-out rows are those of this array from here on.
+  // 2. Stamped at once: the rows not counted are those of this array from here on.
   state.exclusionSourceRows = state.rows;
   // 3. The columns touched: their scans, their profiles (a manual type stays; a
   // removed column is "ignore"; a date column keeps the order it had at import, D4), the blanks.
@@ -485,34 +475,16 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   refreshRowScans();
   state.repeatedRowSource = null;
   state.qualityLayerCache = null;
-  // 5. The quality results of the profiles; the rows left out are what the user asked for and still a
-  // candidate (R1), set once for both kinds.
-  rebuildQualityFromProfiles(() => {
-    state.excludedRows = { suspectedTotal: listRememberedExclusions("suspectedTotal"), duplicateRows: listRememberedExclusions("duplicateRows") };
-    rebuildIncludedRows();
-    return null;
-  });
-  // D2: rows the user had left out that are left out again by this change.
-  const again = {};
-  ["suspectedTotal", "duplicateRows"].forEach((kind) => {
-    const rows = state.excludedRows[kind].filter((index) => !excludedBefore[kind].has(index));
-    if (rows.length) again[kind] = rows;
-  });
-  // ②a (spec 6.7, U5): an undo or a redo only goes back; the rows stay left out as asked, unsaid.
-  const undoing = Boolean(cause) && (cause.how === "undo" || cause.how === "redo");
-  state.excludedAgain = Object.keys(again).length && !undoing ? again : null;
+  // 5. The quality results of the profiles, and the kept total rows (made from the records, by their label now).
+  rebuildQualityFromProfiles();
   // ③ (spec 5.3): the line over the 数据 table says what this change did, and only this one: the
-  // columns read another way now (not one removed or brought back), the rows left out again (D2).
+  // columns read another way now (not one removed or brought back).
   const readings = [...fieldsTouched]
     .filter((field) => !droppedBefore.has(field) && !state.droppedFields.has(field) && getFieldProfile(field)?.typeKey !== typesBefore.get(field))
     .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey }));
-  // Review R1: the totals the user had left out that this change counts again (a repeated row whose twin went is
-  // rightly counted: not said).
-  const countedTotals = listTotalsCountedAgain().filter((index) => excludedBefore.suspectedTotal.has(index));
   // ②a (spec 6.6): after deleting or restoring rows (or undoing or redoing that) the readings say so first.
   const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
-  state.dataEditNotice = readings.length || state.excludedAgain || countedTotals.length ? { readings, again: Boolean(state.excludedAgain), counted: null, countedTotals, cause: rowsCause } : null;
-  forgetFieldTypeNoticeRows();
+  state.dataEditNotice = readings.length ? { readings, cause: rowsCause } : null;
   clearExportStatuses();
   // 6. The whole file's statistics once, the quality layer, the checkup.
   state.qualityNumericStats = buildNumericStats(state.rows);
@@ -521,9 +493,6 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   // 7. The statistics.
   refreshAnalysis();
   // 8. Drawn again: the bar, the 数据 module, the quality page on its page, the sidebar.
-  state.lastExclusion = null;
-  setExclusionMessage("suspectedTotal", "");
-  setExclusionMessage("duplicateRows", "");
   // ③ (R31): the bar stays at its cell, or the first place after it.
   refreshDataJump();
   renderDataArea();
@@ -537,68 +506,6 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   renderDataRecheck();
   renderSidebar();
   updateExportButtons();
-  showExcludedAgain();
-}
-
-// What the user asked to leave out of a kind and is still a candidate now (R1, R32).
-function listRememberedExclusions(kind) {
-  const candidates = new Set(listExclusionCandidates(kind));
-  return [...state.userExcluded[kind]].filter((index) => candidates.has(index)).sort((a, b) => a - b);
-}
-
-// D2 / D5: the sentence of the rows left out again, in each kind's message of the quality page, with
-// 仍要计入 next to the kind's button (renderQuality() draws it from state.excludedAgain).
-function showExcludedAgain() {
-  const again = state.excludedAgain;
-  ["suspectedTotal", "duplicateRows"].forEach((kind) => {
-    const rows = again && again[kind];
-    if (!rows) return;
-    const lines = rows.map((index) => getSourceRowNumber(state.rows[index]));
-    setExclusionMessage(kind, () => formatExcludedAgain(kind, lines), "warning");
-  });
-}
-
-// 仍要计入 (D5): the rows of a kind left out again are no longer asked for; the fifth refresh path,
-// not a step.
-function countExcludedAgainAnyway(kind, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
-  const left = new Set(state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : []);
-  const rows = ((state.excludedAgain && state.excludedAgain[kind]) || []).filter((index) => left.has(index));
-  if (!rows.length) return false;
-  rows.forEach((index) => state.userExcluded[kind].delete(index));
-  const rest = { ...state.excludedAgain };
-  delete rest[kind];
-  state.excludedAgain = Object.keys(rest).length ? rest : null;
-  const countedBefore = getIncludedRows().length;
-  state.excludedRows = { ...state.excludedRows, [kind]: listRememberedExclusions(kind) };
-  rebuildIncludedRows();
-  const exclusion = { kind, on: false, rows: rows.length, changed: rows.length, before: countedBefore, after: getIncludedRows().length };
-  state.lastExclusion = exclusion;
-  // ③: the line over the 数据 table says so too (the rows of the other kind left out again stay on it).
-  state.dataEditNotice = { readings: state.dataEditNotice ? state.dataEditNotice.readings : [], again: Boolean(state.excludedAgain), counted: { kind, rows: rows.length, before: countedBefore, after: exclusion.after }, countedTotals: state.dataEditNotice ? state.dataEditNotice.countedTotals : [], cause: state.dataEditNotice ? state.dataEditNotice.cause : null };
-  refreshAfterExclusion();
-  setMessage(() => formatExclusionMessage(exclusion), "success");
-  return true;
-}
-
-// D2: “第 40 行又和别的行重复，你之前选了不计入，所以没有计入分析。” lines: the file rows (null when unknown).
-function formatExcludedAgain(kind, lines) {
-  const named = formatExclusionLines(lines);
-  const subject = named ? `${named.charAt(0).toUpperCase()}${named.slice(1)}` : enCount(lines.length, "row", "rows");
-  const one = lines.length === 1;
-  if (kind === "duplicateRows") {
-    return L(
-      `${named || `有 ${formatInteger(lines.length)} 行`}又和别的行重复，你之前选了不计入，所以没有计入分析。`,
-      one
-        ? `${subject} is a duplicate of another row again; you chose to leave it out before, so it is not counted in the analysis.`
-        : `${subject} are duplicates of other rows again; you chose to leave them out before, so they are not counted in the analysis.`
-    );
-  }
-  return L(
-    `${named || `有 ${formatInteger(lines.length)} 行`}又被认作疑似合计行，你之前选了不计入，所以没有计入分析。`,
-    one
-      ? `${subject} looks like a total row again; you chose to leave it out before, so it is not counted in the analysis.`
-      : `${subject} look like total rows again; you chose to leave them out before, so they are not counted in the analysis.`
-  );
 }
 
 // v4.0.0 (spec 3.3): a removed column, as the checks read it (the copy of the last check while changes wait).
@@ -660,12 +567,4 @@ function getCurrentTable() {
       isDropped: (field) => applied.dropped.has(field)
     }
   };
-}
-
-// setRowExclusion() succeeded: 不计入分析 adds the rows it left out to what the user asked for (by
-// kind); 撤销 forgets the kind. Changing the data never touches it (R1).
-function rememberRowExclusion(kind, on) {
-  if (!state.userExcluded || !state.userExcluded[kind]) return;
-  if (on) state.excludedRows[kind].forEach((index) => state.userExcluded[kind].add(index));
-  else state.userExcluded[kind].clear();
 }

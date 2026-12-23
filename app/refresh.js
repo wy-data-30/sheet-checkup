@@ -1,4 +1,4 @@
-// 刷新路径：导入提交 commitTabularData()、不计入分析、改类型后的重建。改数据那条在 edits.js。
+// 刷新路径：导入提交 commitTabularData()、改类型后的重建、不用改和重新提醒（refreshAfterKeeping()）。改数据那条在 edits.js。
 
 
 // The format-consistency summaries: on import and when a type changes.
@@ -44,14 +44,11 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   }
 
   state.rows = rows;
-  state.excludedRows = { suspectedTotal: [], duplicateRows: [] };
+  resetKeptState();
   state.exclusionSourceRows = rows;
   state.includedRows = rows;
   state.repeatedRowIndexes = null;
   state.repeatedRowSource = null;
-  state.lastExclusion = null;
-  setExclusionMessage("suspectedTotal", "");
-  setExclusionMessage("duplicateRows", "");
   state.fields = fields;
   state.parseWarnings = parseWarnings;
   state.pendingExcel = null;
@@ -200,23 +197,14 @@ function getIncludedRows() {
     : state.rows;
 }
 
-// Every left-out row of the current rows, both kinds together (a row of both counts once).
-// v4.0.0: the deleted rows too (spec 3.2), as the checks read them; they are left out of every
-// calculation like the rows left out of the analysis.
+// Every row the statistics and the checks do not count: the deleted rows, as the checks read them, and the total
+// rows the user kept (不用改).
 function getExcludedIndexSet() {
   if (state.exclusionSourceRows !== state.rows) return new Set();
-  const deleted = getAppliedDeletedRows();
-  return new Set([...state.excludedRows.suspectedTotal, ...state.excludedRows.duplicateRows, ...deleted]);
+  return new Set([...state.keptTotals, ...getAppliedDeletedRows()]);
 }
 
-// The rows left out of the analysis, without the deleted ones (v4.0.0, spec 3.2: countDeletedRows()
-// counts those; a row both deleted and left out is deleted).
-function countExcludedRows() {
-  return state.rows.length - getIncludedRows().length - countDeletedRows();
-}
-
-// state.includedRows from state.excludedRows: state.rows itself (the same array) when nothing
-// is left out, so the default path keeps every array of v3.0.1.
+// state.includedRows: state.rows itself (the same array) when every row counts.
 function rebuildIncludedRows() {
   const excluded = getExcludedIndexSet();
   state.exclusionSourceRows = state.rows;
@@ -232,7 +220,7 @@ function listUnmatchedTotalRows() {
 }
 
 // v4.2.0 (review R1): the total rows still counted in the figures, the one list the statistics page, its cards and the
-// report read: the suspected totals and the unmatched ones, without the rows left out and the deleted ones, in row
+// report read: the suspected totals and the unmatched ones, without those kept and the deleted ones, in row
 // order: [{ index, label (as the row has it), suspected }].
 function listCountedTotalRows() {
   const unmatched = listUnmatchedTotalRows();
@@ -245,32 +233,24 @@ function listCountedTotalRows() {
   ].filter(({ index }) => !excluded.has(index) && !getAppliedDeletedRows().has(index)).sort((a, b) => a.index - b.index);
 }
 
-// v4.2.0 (review R1): the rows the user left out as totals that still say 合计, are not deleted and are counted now all
-// the same, as their numbers are no longer those of the rows above (contract 25). Indexes, in row order.
-function listTotalsCountedAgain() {
-  const asked = state.userExcluded.suspectedTotal;
-  if (!asked.size) return [];
-  const excluded = getExcludedIndexSet();
-  return state.totalLabelRows.map((item) => item.index).filter((index) => asked.has(index) && !excluded.has(index) && !getAppliedDeletedRows().has(index));
-}
-
 // The scope line of the checkup and the statistics, then the bar saying what the analysis contains.
 function renderAnalysisScope() {
   updateAnalysisScope();
   renderAnalysisContainsNotes();
 }
 
-// v3.1.0: the rows in analysis that are still total rows (v4.2.0, review R1: listCountedTotalRows(); suspected:
-// how many of them have the checkup's card) and, with a clean ID column, still extra repeated rows. Without
-// left-out rows the repeated rows are state.duplicateRows, so an import builds no list; otherwise the list is made
-// once and kept (listRepeatedRowIndexes()).
+// The rows counted that are still total rows (v4.2.0, review R1: listCountedTotalRows(); suspected: how many of them
+// have the checkup's card) and, with a clean ID column, the extra repeated rows, without those of a group the user
+// kept.
 function countAnalysisContains() {
-  const excluded = getExcludedIndexSet();
-  const stillCounted = (indexes) => indexes.filter((index) => !excluded.has(index)).length;
   const totals = listCountedTotalRows();
   let duplicates = 0;
   if (state.duplicateRows && hasCleanIdField()) {
-    duplicates = excluded.size ? stillCounted(listRepeatedRowIndexes()) : state.duplicateRows;
+    const excluded = getExcludedIndexSet();
+    const kept = state.keptFound?.groupRows || new Set();
+    duplicates = excluded.size || kept.size
+      ? listRepeatedRowIndexes().filter((index) => !excluded.has(index) && !kept.has(index)).length
+      : state.duplicateRows;
   }
   return { totals: totals.length, suspected: totals.filter((item) => item.suspected).length, duplicates };
 }
@@ -308,19 +288,19 @@ function handleAnalysisNoteClick(event) {
   card.querySelector?.("button[data-checkup-action]:not(.checkup-sample-line)")?.focus?.({ preventScroll: true });
 }
 
-// 当前分析范围 on the checkup (only while rows are left out or deleted) and the statistics.
+// 当前分析范围 on the checkup (only while rows are not counted) and the statistics.
 function updateAnalysisScope() {
   if (!dom.globalFilterSummary) return;
-  const excluded = countExcludedRows();
+  const totals = state.keptTotals.length;
   const deleted = countDeletedRows();
-  const summary = formatAnalysisScope(getIncludedRows().length, excluded, deleted);
+  const summary = formatAnalysisScope(getIncludedRows().length, totals, deleted);
   dom.globalFilterSummary.textContent = summary;
-  dom.globalFilterStatus.classList.toggle("hidden", excluded === 0 && deleted === 0);
-  dom.statisticsScope.textContent = excluded || deleted || !state.rows.length ? summary : formatCheckupRows(state.rows.length);
+  dom.globalFilterStatus.classList.toggle("hidden", totals === 0 && deleted === 0);
+  dom.statisticsScope.textContent = totals || deleted || !state.rows.length ? summary : formatCheckupRows(state.rows.length);
 }
 
-// The statistics of the rows in analysis and what shows them: after rows are left out or brought back
-// (the fifth refresh path) and after a change of the data (the sixth).
+// The statistics of the rows in analysis and what shows them: after total rows are kept or
+// reminded of again (the fifth refresh path) and after a change of the data (the sixth).
 function refreshAnalysis() {
   clearExportStatuses();
   state.analysisCompletedAt = null;
@@ -343,10 +323,9 @@ function refreshAnalysis() {
 }
 
 // v4.0.0 ②a: the quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
-// duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the
-// rows left out (setExclusions, called once the totals are known; the rebuild passes
-// intersectExcludedTotals, the edited table its own) and the format consistency. Returns what setExclusions returned. Draws nothing.
-function rebuildQualityFromProfiles(setExclusions) {
+// duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the kept
+// total rows with the counted rows, and the format consistency. Draws nothing.
+function rebuildQualityFromProfiles() {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
   state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, {}, state.idDuplicateRowIndexes, state.idDuplicateKeep);
@@ -356,19 +335,14 @@ function rebuildQualityFromProfiles(setExclusions) {
   state.suspectedTotals = totalCheck.totals;
   state.suspectedTotalLabelCount = totalCheck.labelRowCount;
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
-  const exclusionChanges = setExclusions();
+  refreshKeptTotals();
+  rebuildIncludedRows();
   refreshFormatConsistency();
-  return exclusionChanges;
 }
 
-// The third refresh path: a type changed (changeFieldType()). Nothing is said here. Returns how many rows left out
-// came back, and the totals left out again.
+// The third refresh path: a type changed (changeFieldType()). Nothing is said here.
 function rebuildAnalysisFromProfiles() {
-  const exclusionChanges = rebuildQualityFromProfiles(intersectExcludedTotals);
-  // v4.0.0 (D2), v4.2.0 ②: a total the user had left out and flagged again is left out again, said as after a
-  // change of the data (with 仍要计入).
-  state.excludedAgain = exclusionChanges.again.length ? { suspectedTotal: exclusionChanges.again } : null;
-  forgetFieldTypeNoticeRows();
+  rebuildQualityFromProfiles();
   state.analysisCompletedAt = null;
   updateExportButtons();
   clearExportStatuses();
@@ -377,7 +351,7 @@ function rebuildAnalysisFromProfiles() {
   state.qualityNumericStats = buildNumericStats(state.rows);
   state.numericStats = getIncludedRows() === state.rows ? state.qualityNumericStats : buildNumericStats(getIncludedRows());
   state.categoryStats = buildCategoryStats(getIncludedRows());
-  // v3.4.1: after intersectExcludedTotals() and both statistics; state.numericStats are the counted
+  // v3.4.1: after the counted rows and both statistics; state.numericStats are the counted
   // rows' statistics.
   refreshQualityLayer(state.numericStats);
   refreshCheckupSummary();
@@ -391,15 +365,9 @@ function rebuildAnalysisFromProfiles() {
   renderQuality();
   renderDataJump();
   refreshStatistics();
-  setExclusionMessage("suspectedTotal", "");
-  setExclusionMessage("duplicateRows", "");
-  showExcludedAgain();
   state.analysisCompletedAt = new Date();
   updateExportButtons();
-  return exclusionChanges;
 }
-
-// ---- v3.1.0: rows left out of the analysis ----
 
 // The repeated rows past the first of each group, made when first needed and kept until the
 // next import (they depend on the rows and fields only).
@@ -414,54 +382,25 @@ function listRepeatedRowIndexes() {
   return state.repeatedRowIndexes;
 }
 
-// The rows a kind's button leaves out now: every suspected total, or every repeated row.
-function listExclusionCandidates(kind) {
-  // v4.0.0 (R32): a deleted row is no candidate (the repeated rows' groups have none already).
-  if (kind === "suspectedTotal") return state.suspectedTotals.map((item) => item.index).filter((index) => !getAppliedDeletedRows().has(index));
-  if (kind === "duplicateRows") return listRepeatedRowIndexes();
-  return [];
-}
-
-// The fifth trigger ("不计入分析" / "撤销"): refreshAnalysis(), never the rebuild. Records the rows
-// marked now. Returns
-// whether anything changed; state.lastExclusion says what for the messages. v3.4.0 R9: setMessage
-// (message, tone) writes the refusal; the quality page's section by default, the first screen's
-// toast when the checkup calls.
-function setRowExclusion(kind, on, setMessage = (message, tone) => setExclusionMessage(kind, message, tone)) {
-  if (!recheckBeforeAction()) return false;
-  if (!state.rows.length || !Object.prototype.hasOwnProperty.call(state.excludedRows, kind)) return false;
-  const current = state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : [];
-  const indexes = on ? listExclusionCandidates(kind) : current;
-  if (!indexes.length) return false;
-  const excludedBefore = getExcludedIndexSet();
-  const countedBefore = getIncludedRows().length;
-  state.excludedRows = { ...state.excludedRows, [kind]: on ? [...indexes] : [] };
-  rememberRowExclusion(kind, on);
-  // v4.0.0 (D2): the sentence of the last change is over once the user decides on the kind.
-  state.excludedAgain = null;
+// The fifth refresh path: after 不用改 or 重新提醒 (kept.js). A total row kept or not changes the counted rows, so
+// the quality layer, the checkup, then the analysis; an open viewer stays on its page. The other kinds change no
+// number: the checkup, and what is drawn from it.
+function refreshAfterKeeping(kind) {
+  if (kind !== "suspectedTotal") {
+    refreshCheckupSummary();
+    renderCheckup();
+    renderAnalysisContainsNotes();
+    refreshDataJump();
+    renderDataArea();
+    renderDataJump();
+    renderSidebar();
+    return;
+  }
+  refreshKeptTotals();
   rebuildIncludedRows();
-  const excludedAfter = getExcludedIndexSet();
-  state.lastExclusion = {
-    kind,
-    on,
-    rows: indexes.length,
-    // Only the rows this click left out or brought back (a row of both kinds counts once).
-    changed: on ? indexes.filter((index) => !excludedBefore.has(index)).length : indexes.filter((index) => !excludedAfter.has(index)).length,
-    before: countedBefore,
-    after: getIncludedRows().length
-  };
-  refreshAfterExclusion();
-  return true;
-}
-
-// After rows were left out or brought back: the quality layer, the checkup, then the analysis.
-function refreshAfterExclusion() {
-  forgetFieldTypeNoticeRows();
   refreshQualityLayer();
   refreshCheckupSummary();
   refreshAnalysis();
-  // v3.4.1: the whole quality page follows the rows in analysis; an open viewer stays on its page.
-  // v3.5.0: the 数据 module shows the rows left out gray, on the same page, with the places taken again.
   refreshDataJump();
   renderDataArea();
   state.problemViewKeepPage = true;
@@ -486,17 +425,4 @@ function refreshQualityLayer(numericStats = null) {
   const layer = buildQualityLayer(excluded);
   layer.numericStats = numericStats || buildNumericStats(getIncludedRows());
   state.qualityLayer = layer;
-}
-
-// Rebuild path (a type changed): the totals left out are what the user asked for and still a
-// candidate (R1), as after a change of the data; state.userExcluded keeps the rest, so reading a column the old
-// way again leaves them out again (v4.2.0 ②: v4.0.0 forgot them here). Repeated rows never change here:
-// buildExactRowKey() reads every field and no rebuild changes a cell.
-function intersectExcludedTotals() {
-  if (state.exclusionSourceRows !== state.rows) return { restored: 0, again: [] };
-  const before = state.excludedRows.suspectedTotal;
-  const kept = listRememberedExclusions("suspectedTotal");
-  state.excludedRows = { ...state.excludedRows, suspectedTotal: kept };
-  rebuildIncludedRows();
-  return { restored: before.filter((index) => !kept.includes(index)).length, again: kept.filter((index) => !before.includes(index)) };
 }

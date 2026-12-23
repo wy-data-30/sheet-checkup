@@ -714,22 +714,22 @@ test("v2.8.0 page: both subsections are static, after the warnings and before th
 
 test("v2.8.0 status: the sentences follow the header note, on the warning branch too, one row or many", async () => {
   const region = await importStage3Fixture("分区小计表.csv");
-  assert.equal(region.elements.get("statusPanel").textContent, "分区小计表.csv 已成功载入，分析结果已生成。发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“数据质量”里设为不计入分析。");
+  assert.equal(region.elements.get("statusPanel").textContent, "分区小计表.csv 已成功载入，分析结果已生成。发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“体检结果”里处理。");
   const errors = await importStage3Fixture("公式错误.xlsx");
   assert.equal(errors.elements.get("statusPanel").textContent, "公式错误.xlsx · 公式错误 已成功载入，分析结果已生成。发现 7 个公式错误单元格，已当作空的，详情见“数据质量”。");
   const warned = await importCsvFile("名,额\r\nA,10\r\nB\r\nC,20\r\n合计,30\r\n");
-  assert.equal(warned.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 5 行「合计」疑似合计行，可以在“数据质量”里设为不计入分析。");
+  assert.equal(warned.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 5 行「合计」疑似合计行，可以在“体检结果”里处理。");
   const many = await importCsvFile(subtotalsCsv(7));
-  assert.match(many.elements.get("statusPanel").textContent, /发现 7 行疑似合计 \/ 小计（第 3、5、7、9、11 行等），可以在“数据质量”里设为不计入分析/);
+  assert.match(many.elements.get("statusPanel").textContent, /发现 7 行疑似合计 \/ 小计（第 3、5、7、9、11 行等），可以在“体检结果”里处理/);
   const five = await importCsvFile(subtotalsCsv(5));
-  assert.match(five.elements.get("statusPanel").textContent, /发现 5 行疑似合计 \/ 小计（第 3、5、7、9、11 行），可以在“数据质量”里设为不计入分析/);
+  assert.match(five.elements.get("statusPanel").textContent, /发现 5 行疑似合计 \/ 小计（第 3、5、7、9、11 行），可以在“体检结果”里处理/);
   const { context, evaluate, elements } = createScriptContext();
   put(context, "__rows", [{ 名: "A", 额: "10" }, { 名: "合计", 额: "10" }]);
   evaluate('commitTabularData(["名", "额"], __rows, "x.csv", beginImport())');
   assert.match(elements.get("statusPanel").textContent, /有一行「合计」疑似合计行/);
   put(context, "__manyRows", [{ 名: "A", 额: "10" }, { 名: "A小计", 额: "10" }, { 名: "B", 额: "20" }, { 名: "B小计", 额: "20" }]);
   evaluate('commitTabularData(["名", "额"], __manyRows, "x.csv", beginImport())');
-  assert.match(elements.get("statusPanel").textContent, /发现 2 行疑似合计 \/ 小计，可以在“数据质量”里设为不计入分析/);
+  assert.match(elements.get("statusPanel").textContent, /发现 2 行疑似合计 \/ 小计，可以在“体检结果”里处理/);
   const clean = await importCsvFile("名,额\r\nA,10\r\nB,20\r\n");
   assert.doesNotMatch(clean.elements.get("statusPanel").textContent, /疑似合计|公式错误/);
 });
@@ -1196,7 +1196,7 @@ test("v3.1.0 a type changed says what it did", async () => {
   assert.equal(typeNotice(orders), "1 列改回了自动认出来的类型，已经重新检查。");
 });
 
-const v411Aside = (scope) => ["qualityAside", "qualityAsideExcluded", "qualityAsideEdited", "qualityAsideEditedExcluded"].filter((id) => !scope.elements.get(id).classList.contains("hidden"));
+const v411Aside = (scope) => ["qualityAside", "qualityAsideKept", "qualityAsideEdited", "qualityAsideEditedKept"].filter((id) => !scope.elements.get(id).classList.contains("hidden"));
 const v411ReportScope = (scope) => {
   const html = scope.evaluate("buildHtmlReport(buildReportData())");
   return [...html.matchAll(/<p>(数据质量部分[^<]*|The data quality part[^<]*)<\/p>/g)].map((match) => match[1]);
@@ -1204,38 +1204,38 @@ const v411ReportScope = (scope) => {
 
 test("v4.1.0 ①: the quality page says it counts the changed table once there is a change; without one, the words of v4.0.0; the report has no such sentence", async () => {
   const html = indexHtmlSource();
-  assert.match(html, /<p class="section-aside" id="qualityAside">始终按导入的原始数据算<\/p><p class="section-aside hidden" id="qualityAsideExcluded">按计入分析的行算<\/p><p class="section-aside hidden" id="qualityAsideEdited">按“数据表”里改过的表算<\/p><p class="section-aside hidden" id="qualityAsideEditedExcluded">按“数据表”里改过的表、计入分析的行算<\/p>/);
+  assert.match(html, /<p class="section-aside" id="qualityAside">始终按导入的原始数据算<\/p><p class="section-aside hidden" id="qualityAsideKept">留着的合计行不算<\/p><p class="section-aside hidden" id="qualityAsideEdited">按“数据表”里改过的表算<\/p><p class="section-aside hidden" id="qualityAsideEditedKept">按“数据表”里改过的表算，留着的合计行不算<\/p>/);
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   orders.evaluate("showModule('qualitySection')");
   // 1. Nothing changed, nothing left out.
   assert.deepEqual(v411Aside(orders), ["qualityAside"]);
   assert.deepEqual(v411ReportScope(orders), []);
-  // 2. Rows left out only.
-  orders.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideExcluded"]);
+  // 2. A total kept only.
+  orders.evaluate('__keepTotals()');
+  assert.deepEqual(v411Aside(orders), ["qualityAsideKept"]);
   assert.deepEqual(v411ReportScope(orders), []);
   // 3. Both.
   orders.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "地区", value: "华北" }] })');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideEditedExcluded"]);
+  assert.deepEqual(v411Aside(orders), ["qualityAsideEditedKept"]);
   assert.deepEqual(v411ReportScope(orders), []);
   // 4. A change only; undone, the words of v4.0.0 again.
-  orders.evaluate('setRowExclusion("duplicateRows", false)');
+  orders.evaluate('__remindTotals()');
   assert.deepEqual(v411Aside(orders), ["qualityAsideEdited"]);
   assert.deepEqual(v411ReportScope(orders), []);
   orders.evaluate("undoTableStep()");
   assert.deepEqual(v411Aside(orders), ["qualityAside"]);
   assert.deepEqual(v411ReportScope(orders), []);
-  // A deleted row is a change, and it is left out of the checks too.
+  // A deleted row is a change like the others (v4.3.0: only kept totals have their own words).
   orders.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideEditedExcluded"]);
+  assert.deepEqual(v411Aside(orders), ["qualityAsideEdited"]);
   // English.
   const english = await importCsvInLanguage(readExampleCsv("sample-orders-en.csv"), "sample-orders-en.csv", "en");
   english.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "Region", value: "North" }] })');
   assert.deepEqual(v411ReportScope(english), []);
-  english.evaluate('setRowExclusion("duplicateRows", true)');
+  english.evaluate('__keepTotals(); __deleteRepeats()');
   assert.deepEqual(v411ReportScope(english), []);
-  const words = JSON.parse(english.evaluate('JSON.stringify([I18N_EN["quality.asideEdited"], I18N_EN["quality.asideEditedExcluded"]])'));
-  assert.deepEqual(words, ["Based on the table as changed in Table", "Based on the table as changed in Table, rows in analysis only"]);
+  const words = JSON.parse(english.evaluate('JSON.stringify([I18N_EN["quality.asideEdited"], I18N_EN["quality.asideEditedKept"]])'));
+  assert.deepEqual(words, ["Based on the table as changed in Table", "Based on the table as changed in Table, kept total rows not counted"]);
 });
 
 // The 在哪些行 of a quality table or line: [file rows shown, more, the category index, the rows' indexes].
@@ -1337,7 +1337,7 @@ test("v4.1.0 ①: the rows of a quality line are read from what the import keeps
     return result;
   };
   compare("whole file");
-  scope.evaluate(`["suspectedTotal", "duplicateRows"].forEach((kind) => handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: kind, exclusionOn: "true" } }) } }))`);
+  scope.evaluate("__deleteRepeats()");
   const excluded = JSON.parse(scope.evaluate("JSON.stringify([...getQualityLayer().excluded])"));
   assert.ok(excluded.length > 0);
   compare("rows left out").forEach(([kind, field, got]) => got.indexes.forEach((index) => assert.equal(excluded.includes(index), false, `${kind} ${field}`)));
@@ -1349,7 +1349,7 @@ test("v4.1.0 ①: the rows of a quality line are read from what the import keeps
   const table = await importCsvFile(lines.join("\r\n") + "\r\n", "first-rows.csv");
   const firstOf = (kind, field) => JSON.parse(table.evaluate(`JSON.stringify(listProblemFirstRows({ kind: "${kind}", field: "${field}" }, 3))`));
   assert.deepEqual([firstOf("dateStyle", "日期"), firstOf("outlier", "金额")], [{ indexes: [0, 1, 28], more: true }, { indexes: [0, 1, 28], more: true }]);
-  table.evaluate(`handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "true" } }) } })`);
+  table.evaluate("__deleteRepeats()");
   assert.deepEqual(JSON.parse(table.evaluate("JSON.stringify([...getQualityLayer().excluded])")), [1]);
   assert.deepEqual([firstOf("dateStyle", "日期"), firstOf("outlier", "金额")], [{ indexes: [0, 28, 29], more: true }, { indexes: [0, 28, 29], more: true }]);
   assert.match(table.elements.get("outlierTable").innerHTML, /<td class="problem-lines">第 <button[^>]*data-data-row="0"[^>]*>2<\/button>、<button[^>]*data-data-row="28"[^>]*>30<\/button>、<button[^>]*data-data-row="29"[^>]*>31<\/button> 行等<\/td>/);

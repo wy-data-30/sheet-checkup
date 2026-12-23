@@ -4,7 +4,7 @@ const {
   test, assert, createScriptContext, XLSX, Papa, indexHtmlSource, put, readExampleCsv, assertInOrder,
   importStage3Fixture, importWorkbookFile, importCsvFile, STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, captureDownloads,
   repoFile, standardizeCheckOf, standardizedCounts, standardizedCellCount, afterStandardize, standardizedCsv,
-  standardizeRowsShown, commitGuardRows, sampleWithExclusions, textOf, htmlText, isHidden, importCheckupFixture,
+  standardizeRowsShown, commitGuardRows, sampleWithRowsOut, textOf, htmlText, isHidden, importCheckupFixture,
   importEveryCheckupFile, checkupClick, withFakeDataCells, v400Commit, v400Json, v403Open, v403, v405Line, v406Heads,
   v410File, v410Wait, v410Page, V41D_TABLE, v41hPage, v41hPaste
 } = require("./helpers.cjs");
@@ -485,7 +485,8 @@ const v41bIds = (n) => Array.from({ length: n }, (_, i) => `R${String(i + 1).pad
 
 test("v4.1.0 ②b (spec 6.1): rules.js loads after edits.js; a step carries the source and rule it is given, typed and null by default", async () => {
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
-  assert.equal(APP_SCRIPT_FILES[APP_SCRIPT_FILES.indexOf("edits.js") + 1], "rules.js");
+  // v4.3.0: kept.js between them.
+  assert.deepEqual(APP_SCRIPT_FILES.slice(APP_SCRIPT_FILES.indexOf("edits.js") + 1, APP_SCRIPT_FILES.indexOf("edits.js") + 3), ["kept.js", "rules.js"]);
   const scope = createScriptContext();
   v400Commit(scope, ["a", "b"], [{ a: "x", b: "1" }, { a: "y", b: "2" }, { a: "x", b: "3" }]);
   const typed = v400Json(scope, 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "a", value: "z" }] })');
@@ -774,30 +775,31 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
 test("v4.1.0 ②b (U2): a batch step changes the rows left out too, so the repeated row left out stays repeated (messy.csv row 153); the deletes take the rows left out", async () => {
   const scope = await importCheckupFixture("messy.csv");
   scope.evaluate(V41B_PRELUDE);
-  scope.evaluate('setRowExclusion("duplicateRows", true)');
-  const left = v400Json(scope, "state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index]))");
+  scope.evaluate('__leaveOut(listRepeatedRowIndexes())');
+  const left = v400Json(scope, "state.keptTotals.map((index) => getSourceRowNumber(state.rows[index]))");
   assert.ok(left.includes(153), JSON.stringify(left));
   const result = v400Json(scope, '__v41bCard("lookAlike", "default")');
   assert.deepEqual([result.consistent, result.unexplained, result.notCovered], [true, [], []]);
   const step = v400Json(scope, '(() => { const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(buildBatchPanel("lookAlike")))); return step.cells.map((cell) => getSourceRowNumber(state.rows[cell.index])); })()');
   assert.ok(step.includes(153), "the row left out is changed with its group's first row");
-  assert.deepEqual(v400Json(scope, "state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index]))"), left, "still repeated, still left out");
+  assert.deepEqual(v400Json(scope, "listRepeatedRowIndexes().map((index) => getSourceRowNumber(state.rows[index]))"), left, "still repeated");
   assert.equal(v400Json(scope, 'buildCheckupSummary().kinds.some((item) => item.kind === "lookAlike")'), false);
   scope.evaluate("undoTableStep()");
   // The deletes: every repeated row past its group's first, every matching total, those left out included.
-  const orders = await sampleWithExclusions();
-  const excluded = v400Json(orders, "state.excludedRows");
-  assert.ok(excluded.duplicateRows.length > 0 && excluded.suspectedTotal.length > 0);
+  const orders = await sampleWithRowsOut({ duplicates: false });
+  const kept = v400Json(orders, "state.keptTotals");
+  assert.ok(kept.length > 0);
   const repeated = v400Json(orders, 'computeRuleStep({ v: 1, kind: "deleteRepeated" }).rows');
   const totals = v400Json(orders, 'computeRuleStep({ v: 1, kind: "deleteTotals" }).rows');
-  assert.deepEqual(repeated, v400Json(orders, "listExclusionCandidates('duplicateRows')"));
-  assert.deepEqual(totals, v400Json(orders, "listExclusionCandidates('suspectedTotal')").sort((a, b) => a - b));
-  assert.ok(excluded.duplicateRows.every((index) => repeated.includes(index)) && excluded.suspectedTotal.every((index) => totals.includes(index)));
+  assert.deepEqual(repeated, v400Json(orders, "listRepeatedRowIndexes()"));
+  assert.deepEqual(totals, v400Json(orders, "state.suspectedTotals.map((item) => item.index)").sort((a, b) => a - b));
+  assert.ok(repeated.length > 0 && kept.every((index) => totals.includes(index)));
   const step2 = v400Json(orders, 'applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "list", rules: [{ v: 1, kind: "deleteRepeated" }, { v: 1, kind: "deleteTotals" }] }))');
   assert.deepEqual([step2.kind, step2.source, step2.rows], ["deleteRows", "batch", [...new Set([...repeated, ...totals])].sort((a, b) => a - b)]);
-  // Undone, what the user left out is left out again (v4.0.0 3.1).
+  assert.deepEqual(v400Json(orders, "state.keptTotals"), []);
+  // Undone, the total the user kept is kept again (v4.0.0 3.1).
   orders.evaluate("undoTableStep()");
-  assert.deepEqual(v400Json(orders, "state.excludedRows"), excluded);
+  assert.deepEqual(v400Json(orders, "state.keptTotals"), kept);
 });
 
 test("v4.1.0 ②b (R16): while changes wait, a rule works on the table as shown (the waiting changes in it); after 重新体检 the panel is the checked table's", async () => {
@@ -1069,7 +1071,7 @@ test("v4.1.0 ③ (spec 2.1, U1): the cards of placeholders, formula errors and t
       for (const kind of kinds) {
         const card = cards.slice(cards.indexOf(`<article id="checkupCard-${kind}"`), cards.indexOf("</article>", cards.indexOf(`<article id="checkupCard-${kind}"`)));
         const name = scope.evaluate(`Lpick(CHECKUP_KIND_NAMES[${JSON.stringify(kind)}])`);
-        assert.match(card, new RegExp(`<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix one by one" : "逐个改"}</button>`), `${language} ${kind}`);
+        assert.match(card, new RegExp(`<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix each" : "逐个改"}</button>`), `${language} ${kind}`);
         const batch = card.match(/<button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="(\w+)" aria-label="([^"]*)">([^<]*)<\/button>/);
         assert.ok(batch, `${language} ${kind}: ${card}`);
         assert.deepEqual(batch.slice(1), [kind, language === "en" ? `Fix all: ${name}` : `一起改：${name}`, language === "en" ? "Fix all…" : "一起改…"]);
@@ -1221,14 +1223,14 @@ test("v4.1.0 ③ (spec 6.3, appendix D 1): one judgment of a step's size: more t
   assert.deepEqual([textOf(page, "dataBatchSummary"), v41dPanel(page).disabled], ["将改 2 格，算一步，可以撤销。", false]);
 });
 
-test("v4.1.0 ③ (spec 2.1, U2): cells in rows left out of the analysis are changed too, and the sentence says how many", async () => {
-  const text = ["订单,金额,备注", "A1,10,NULL", "A2,20,好", "A2,20,好", "A3,N/A,x", "A3,N/A,x", "A4,30,好", "A5,40,好", "A6,50,好"].join("\n") + "\n";
+test("v4.1.0 ③ (spec 2.1, U2): cells in kept total rows are changed too, and the sentence says how many", async () => {
+  const text = ["订单,金额,备注", "A1,10,NULL", "A2,20,好", "A3,30,x", "A4,N/A,x", "A5,40,好", "A6,50,好", "合计,150,NULL"].join("\n") + "\n";
   const page = await v410Page({ text });
-  assert.ok(page.evaluate('setRowExclusion("duplicateRows", true)'));
+  assert.ok(page.evaluate('__keepTotals()'));
   checkupClick(page, { checkupAction: "batch", checkupKind: "placeholder" });
-  assert.equal(v41dPanel(page).summary, "将改 3 格（其中 1 格在不计入分析的行里），算一步，可以撤销。");
+  assert.equal(v41dPanel(page).summary, "将改 3 格（其中 1 格在不进统计的合计行里），算一步，可以撤销。");
   page.fire("dataBatchApply", "click");
-  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => [cell.index, cell.field])"), [[0, "备注"], [3, "金额"], [4, "金额"]]);
+  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => [cell.index, cell.field])"), [[0, "备注"], [3, "金额"], [6, "备注"]]);
 });
 
 test("v4.1.0 ③ (spec 2.2): texts not read that vary a lot: a sentence over the panel; the first 20 rows, then 另有 N 种，点开全部", async () => {
@@ -1482,7 +1484,7 @@ test("v4.1.0 ④ (spec 2.2, 2.5): 日期写法混用 and 写法不一样 have �
     const page = await importCheckupFixture("messy.csv", language);
     const cards = page.elements.get("checkupCards").innerHTML;
     for (const kind of ["dateStyle", "lookAlike"]) {
-      assert.match(cards, new RegExp(`data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix one by one" : "逐个改"}</button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="${kind}" aria-label="[^"]+">${language === "en" ? "Fix all…" : "一起改…"}</button>`), `${language} ${kind}`);
+      assert.match(cards, new RegExp(`data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix each" : "逐个改"}</button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="${kind}" aria-label="[^"]+">${language === "en" ? "Fix all…" : "一起改…"}</button>`), `${language} ${kind}`);
     }
     assert.doesNotMatch(cards, /data-checkup-action="standardize"|写法统一的表|standardized table/);
   }
@@ -1513,17 +1515,16 @@ const V41F_DUP = "订单,店,金额\n" + ["1,东,10", "2,西,20", "1,东,10", "3
 const V41F_TOTALS = "名称,金额\n" + ["a,1", "b,2", "小计,3", "c,4", "d,5", "小计,9", "合计,12"].join("\n") + "\n";
 const v41fCard = (page, kind) => v400Json(page, `state.checkupCards.filter((card) => card.kind === ${JSON.stringify(kind)}).map((card) => card.action)`);
 
-test("v4.1.0 ⑤ (V4): the duplicate and total cards have 逐个改 and 一起改… only; 不计入分析 stays on the quality page and the bar's strip", async () => {
+test("v4.1.0 ⑤ (V4): the duplicate and total cards have 逐个改, 一起改… and 不用改, and nothing about leaving rows out (v4.3.0)", async () => {
   for (const [text, kind] of [[V41F_DUP, "duplicateRows"], [V41F_TOTALS, "suspectedTotal"]]) for (const language of ["zh", "en"]) {
     const page = await v410Page({ text, language });
     assert.deepEqual(v41fCard(page, kind), [{ type: "batch" }]);
     const html = page.elements.get("checkupCards").innerHTML;
     assert.match(html, new RegExp(`data-checkup-action="batch" data-checkup-kind="${kind}"[^>]*>${language === "zh" ? "一起改…" : "Fix all…"}<`));
-    assert.doesNotMatch(html, /不计入分析<|Exclude th/);
-    checkupClick(page, { checkupAction: "open", checkupKind: kind });
-    assert.equal(isHidden(page, "dataJumpExclusion"), false);
-    assert.match(page.elements.get("dataJumpExclusionAction").innerHTML, new RegExp(`data-exclusion-kind="${kind}" data-exclusion-on="true"`));
-    assert.ok(page.evaluate(`exclusionToggleButton("${kind}", false)`).includes(`data-exclusion-kind="${kind}"`));
+    assert.match(html, new RegExp(`data-checkup-action="keep" data-checkup-kind="${kind}"[^>]*>${language === "zh" ? "不用改" : "Keep as is"}<`));
+    assert.doesNotMatch(html, /不计入分析|Exclude/);
+    checkupClick(page, { checkupAction: "keep", checkupKind: kind });
+    assert.deepEqual(v41fCard(page, kind), []);
   }
 });
 
@@ -1543,10 +1544,7 @@ test("v4.1.0 ⑤ (spec 2.4): 一起改 of the duplicates: one row (每组留第�
   assert.deepEqual([isHidden(page, "dataBatch"), v41fGoing(page), v41fCard(page, "duplicateRows")], [true, [], []]);
   page.fire("dataEditNotice", "click", { target: { closest: (selector) => (selector === "button[data-edit-undo]" ? { dataset: { editUndo: "true" } } : null) } });
   assert.equal(page.evaluate("state.rows.every((row, index) => row === state.baseRows[index]) && state.deletedRows.size === 0"), true);
-  // Rows left out of the analysis are extra rows too: deleted, and said.
-  page.evaluate('setRowExclusion("duplicateRows", true); state.checkupSummary; buildBatchPanel("duplicateRows")');
-  assert.deepEqual(v400Json(page, 'buildBatchPanel("duplicateRows").rows.map((row) => row.count)'), [3]);
-  assert.equal(page.evaluate("formatDataBatchDeleteSummary(12, 2)"), "将删除 12 行（其中 2 行本来就不计入分析），算一步，可以撤销。");
+  assert.equal(page.evaluate("formatDataBatchDeleteSummary(12, 2)"), "将删除 12 行（其中 2 行合计本来就不进统计），算一步，可以撤销。");
 });
 
 test("v4.1.0 ⑤ (spec 2.4): 一起改 of the totals names the rows; English", async () => {
@@ -1568,14 +1566,14 @@ test("v4.1.0 ⑤ (spec 2.4): 一起改 of the totals names the rows; English", a
 
 test("v4.1.0 ⑤: rows to delete that are left out of the analysis already are said in the panel's sentence", async () => {
   const page = await v410Page({ text: "店,额\n甲,10\n甲,10\n乙,20\n丙,30\n合计,70\n合计,70" });
-  page.evaluate('setRowExclusion("suspectedTotal", true)');
+  page.evaluate('__keepTotals()');
   const left = v400Json(page, "[...getExcludedIndexSet()].sort((a, b) => a - b)");
   v41eOpen(page, "duplicateRows");
   const going = v400Json(page, "[...state.dataBatch.deleting].sort((a, b) => a - b)");
   assert.deepEqual([going, going.filter((index) => left.includes(index))], [[1, 5], [5]]);
-  assert.equal(v41dPanel(page).summary, "将删除 2 行（其中 1 行本来就不计入分析），算一步，可以撤销。");
+  assert.equal(v41dPanel(page).summary, "将删除 2 行（其中 1 行合计本来就不进统计），算一步，可以撤销。");
   page.evaluate('setInterfaceLanguage("en")');
-  assert.equal(v41dPanel(page).summary, "Will delete 2 rows (1 of them already excluded from analysis) in one step. You can undo it.");
+  assert.equal(v41dPanel(page).summary, "Will delete 2 rows (1 of them already not in stats) in one step. You can undo it.");
 });
 
 test("v4.1.0 ⑤: the table opens at the page of the first row to delete", async () => {
@@ -1772,7 +1770,7 @@ test("v4.1.0 ⑥ (spec 5): ↑ ↓ Home End go through the menu's items and roun
 test("v4.1.0 ⑥ (spec 3): 查找替换 opens on its column with empty boxes; nothing to find, nothing to press; the cells found at once, the first five and the table's preview; one step of source replace, undone as one", async () => {
   const page = await v41gPage();
   v41gTool(page, "门店", "Replace");
-  assert.deepEqual(v41dPanel(page), { open: true, title: "查找替换", notes: "删掉的行不找；不计入分析的行也会换。", summary: "先写要查找的字。", apply: "替换这 0 格", disabled: true });
+  assert.deepEqual(v41dPanel(page), { open: true, title: "查找替换", notes: "删掉的行不找；不进统计的合计行也会换。", summary: "先写要查找的字。", apply: "替换这 0 格", disabled: true });
   assert.deepEqual([isHidden(page, "dataReplace"), page.elements.get("dataBatchTable").innerHTML, isHidden(page, "dataBatchSamples")], [false, "", true]);
   assert.match(page.elements.get("dataReplaceScope").innerHTML, /<option value="one" selected>「门店」这一列<\/option><option value="all">所有列<\/option>/);
   assert.equal(page.elements.get("dataReplaceWith").placeholder, "空着就是删掉这一段");
@@ -1821,15 +1819,15 @@ test("v4.1.0 ⑥ (spec 3): every column, 整格相同才换 and 区分大小写;
 });
 
 test("v4.1.0 ⑥ (spec 3, U2): deleted rows are not searched; rows left out are replaced and counted in the sentence; the texts are escaped", async () => {
-  const page = await v41gPage({ text: "编号,名\nA1,a<b>\nA2,a<b>\nA2,a<b>\nA3,a<b>\nA4,c\n" });
-  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] }); setRowExclusion("duplicateRows", true)');
+  const page = await v41gPage({ text: "编号,名,数\nA1,a<b>,1\nA2,a<b>,2\nA3,a<b>,3\nA4,c,4\n合计,a<b>,10\n" });
+  page.evaluate('__keepTotals(); applyTableStep({ kind: "deleteRows", rows: [0] })');
   v41gTool(page, "名", "Replace");
   v41gType(page, { find: "<b>", to: "<i>" });
-  assert.equal(v41dPanel(page).summary, "找到 3 格（其中 1 格在不计入分析的行里），替换算一步，可以撤销。");
+  assert.equal(v41dPanel(page).summary, "找到 3 格（其中 1 格在不进统计的合计行里），替换算一步，可以撤销。");
   for (const id of ["dataBatchSamples", "dataTable"]) assert.doesNotMatch(page.elements.get(id).innerHTML, /<b>|<i>/, id);
   assert.equal(v41gSamples(page)[0][2], "第 3 行「名」a&lt;b&gt; → a&lt;i&gt;");
   page.fire("dataBatchApply", "click");
-  assert.deepEqual(v400Json(page, 'getCurrentTable().rows.map((row) => row["名"])'), ["a<b>", "a<i>", "a<i>", "a<i>", "c"]);
+  assert.deepEqual(v400Json(page, 'getCurrentTable().rows.map((row) => row["名"])'), ["a<b>", "a<i>", "a<i>", "c", "a<i>"]);
 });
 
 test("v4.1.0 ⑥: a search goes to the page of the first cell found when the page shown has none, and stays when it has one; an example goes to its cell", async () => {

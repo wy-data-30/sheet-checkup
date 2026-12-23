@@ -21,9 +21,8 @@ function updateExportButtons() {
   const at = new Date();
   const written = canExportCleanedTable();
   const changes = countEditChanges();
-  dom.cleanedExportCount.textContent = formatCleanedExportSize(written ? { ...countCleanedRows(), columns: listCleanedFields().length, deleted: getAppliedDeletedRows().size, excluded: countExcludedRows() } : null);
-  // Review R1, R4: the totals left out before that the file has all the same; what an Excel file loses.
-  dom.cleanedExportTotals.textContent = written ? formatExportTotalsCounted(listTotalsCountedAgain().map(checkupLineOf)) : "";
+  dom.cleanedExportCount.textContent = formatCleanedExportSize(written ? { ...countCleanedRows(), columns: listCleanedFields().length, deleted: getAppliedDeletedRows().size } : null);
+  // Review R4: what an Excel file loses.
   dom.cleanedExportDataOnly.textContent = written && /\.xlsx?$/i.test(state.sourceFileName) ? Lpick(EXPORT_DATA_ONLY) : "";
   dom.changesExportCount.textContent = formatChangesExportSize(changes);
   dom.changesExportNote.textContent = changes > EXPORT_MANY_LINES_FROM ? Lpick(EXPORT_MANY_LINES) : "";
@@ -82,8 +81,7 @@ function buildProblemRowsCsvHeaders(fields) {
 // its file row, its note and the original value of every field ("" for a parse
 // warning without an imported row).
 function buildProblemRowsCsvContent(list, fields) {
-  // v3.4.1: the lists hold no left-out row (they count the rows in analysis), so no note says
-  // （不计入分析） any more (v3.1.0 added it). v4.1.0 ②a: the rows as the page shows them.
+  // v4.1.0 ②a: the rows as the page shows them.
   const shown = getDisplayRows(state.rows);
   return buildCsvTableContent(buildProblemRowsCsvHeaders(fields), list.items.map((item) => {
     const row = item.index === null ? null : shown[item.index];
@@ -161,15 +159,21 @@ function canExportCleanedTable() {
 
 const isCleanedRowBlank = (row, fields) => fields.every((field) => isMissing(readCleanedCell(row, field)));
 
-// The cleaned table (spec 6.1): the edited table without the deleted rows, the rows left out of the
-// analysis and the removed columns; a row whose every cell is blank is not written (R42).
+// The rows of the cleaned table: every row of the table but the deleted ones, the kept total rows too.
+function listCleanedRows() {
+  const deleted = getAppliedDeletedRows();
+  return deleted.size ? state.rows.filter((row, index) => !deleted.has(index)) : state.rows;
+}
+
+// The cleaned table (spec 6.1): the edited table without the deleted rows and the removed columns; a row
+// whose every cell is blank is not written (R42).
 // { fields, rows (the row objects written), cells (their texts), blankRows }.
 function buildCleanedTable() {
   const fields = listCleanedFields();
   const rows = [];
   const cells = [];
   let blankRows = 0;
-  getIncludedRows().forEach((row) => {
+  listCleanedRows().forEach((row) => {
     if (isCleanedRowBlank(row, fields)) {
       blankRows += 1;
       return;
@@ -183,14 +187,14 @@ function buildCleanedTable() {
 // The rows the cleaned table writes and the blank ones it leaves, for the export panel (once a version and the columns
 // written: those removed while changes wait are removed only after the check, with no new version; review R3).
 function countCleanedRows() {
-  const rows = getIncludedRows();
   const cached = state.cleanedRowCount;
   const fields = listCleanedFields();
   const columns = JSON.stringify(fields);
-  if (cached && cached.rows === rows && cached.version === state.dataVersion && cached.columns === columns) return cached;
+  if (cached && cached.rows === state.rows && cached.version === state.dataVersion && cached.columns === columns) return cached;
+  const rows = listCleanedRows();
   let blank = 0;
   if (fields.length) rows.forEach((row) => { if (isCleanedRowBlank(row, fields)) blank += 1; });
-  state.cleanedRowCount = { rows, version: state.dataVersion, columns, count: fields.length ? rows.length - blank : 0, blank: fields.length ? blank : 0 };
+  state.cleanedRowCount = { rows: state.rows, version: state.dataVersion, columns, count: fields.length ? rows.length - blank : 0, blank: fields.length ? blank : 0 };
   return state.cleanedRowCount;
 }
 
@@ -496,11 +500,11 @@ function restoreExportFocus() {
 
 const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值", "改后", "怎么改的"]), Object.freeze(["File row", "Column", "Original", "Changed to", "Change"]));
 
-// The change list (spec 6.2): each changed cell, deleted row, row left out of the analysis and
+// The change list (spec 6.2): each changed cell, deleted row and
 // removed column, by file row then column (a row's own lines first), the removed columns last. A
 // blank original or a cell changed to blank is “（空值）”, a formula error's “#N/A（公式错误）”; a row
 // without a file row is “—”. v4.1.0 ⑨ (spec 5): 怎么改的 of a cell or a deleted row says where its last change
-// comes from: 改了这一格（粘贴）, 删除这一行（一起改）; a column is always removed by hand, and a row left out is no step.
+// comes from: 改了这一格（粘贴）, 删除这一行（一起改）; a column is always removed by hand.
 // Lines of cells: [file row, field, original, changed to, how].
 function listEditChanges() {
   const sources = findEditSources();
@@ -509,10 +513,6 @@ function listEditChanges() {
   const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? "—";
   const entries = [];
   state.deletedRows.forEach((index) => entries.push([index, -2, [lineOf(index), "", "", "", how(L("删除这一行", "Row deleted"), sources.rows.get(index) || "typed")]]));
-  const left = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
-  [["suspectedTotal", L("不计入分析（疑似合计）", "Excluded from analysis (possible total)")], ["duplicateRows", L("不计入分析（整行重复）", "Excluded from analysis (duplicate row)")]].forEach(([kind, words]) => {
-    left[kind].forEach((index) => { if (!state.deletedRows.has(index)) entries.push([index, -1, [lineOf(index), "", "", "", words]]); });
-  });
   state.cellEdits.forEach((edits, index) => Object.keys(edits).forEach((field) => {
     const source = sources.cells.get(index)?.get(field) || "typed";
     const { text, formulaError } = describeDataCellOriginal(index, field);
@@ -556,9 +556,7 @@ function findEditSources() {
 // How many lines the change list has, for the export panel.
 function countEditChanges() {
   if (!state.rows.length) return 0;
-  const left = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
-  const notDeleted = (index) => !state.deletedRows.has(index);
-  return countTableChanges() + left.suspectedTotal.filter(notDeleted).length + left.duplicateRows.filter(notDeleted).length;
+  return countTableChanges();
 }
 
 function buildEditChangesCsvContent() {
@@ -789,7 +787,7 @@ function buildReportData(now = new Date()) {
     dataScale: {
       rows: getIncludedRows().length,
       originalRows: state.rows.length,
-      excludedRows: countExcludedRows(),
+      keptTotalRows: state.keptTotals.length,
       ...(deletedRows ? { deletedRows } : {}),
       fields: state.fields.length,
       activeFields: activeProfiles.length,
@@ -799,7 +797,7 @@ function buildReportData(now = new Date()) {
       idFields: getProfilesByType("id").length,
       ignoredFields: getProfilesByType("ignore").length
     },
-    exclusions: buildReportExclusions(),
+    keptTotals: buildReportKeptTotals(),
     fieldTypes,
     quality: {
       totalMissing: qualityOf("totalMissing"),
@@ -829,12 +827,12 @@ function buildReportData(now = new Date()) {
       numberConversions: buildNumberConversionSummary(getQualityProfiles()),
       numericLooking: qualityOf("numericLooking").map((item) => ({ ...item, samples: [...item.samples] })),
       suspectedTotals: state.suspectedTotals.map((item) => ({ ...item, matches: item.matches.map((match) => ({ ...match, fields: [...match.fields] })) })),
-      suspectedTotalsExcluded: state.exclusionSourceRows === state.rows ? state.excludedRows.suspectedTotal.length : 0,
+      suspectedTotalsKept: countKeptSuspectedTotals(),
       suspectedTotalExtras: getSuspectedTotalExtras(),
-      excludedScope: scopeRows.excludedCount || scopeRows.deletedCount
+      scope: scopeRows.totalCount || scopeRows.deletedCount
         ? {
           totalRows: state.rows.length,
-          excludedRows: scopeRows.excludedCount,
+          keptTotalRows: scopeRows.totalCount,
           lines: scopeRows.lines,
           ...(scopeRows.deletedCount ? { deletedRows: scopeRows.deletedCount, deletedLines: scopeRows.deletedLines } : {})
         }
@@ -858,11 +856,11 @@ function formatReportSum(stat) {
 }
 
 // v4.2.0 ③: the total rows the number columns' figures still count (listCountedTotalRows()): how many, and the file rows of the
-// first REPORT_EXCLUSION_LINE_LIMIT (none when one of them has no file row). null when none, or without number columns.
+// first REPORT_KEPT_LINE_LIMIT (none when one of them has no file row). null when none, or without number columns.
 function buildReportTotalsCounted() {
   const indexes = state.numericStats.length ? listCountedTotalRows().map((item) => item.index) : [];
   if (!indexes.length) return null;
-  const lines = indexes.slice(0, REPORT_EXCLUSION_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
+  const lines = indexes.slice(0, REPORT_KEPT_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
   return { count: indexes.length, lines: lines.some((line) => line === null) ? [] : lines };
 }
 
@@ -880,22 +878,12 @@ function buildReportDateColumns() {
   });
 }
 
-// v3.1.0: the rows left out of the analysis, by kind: how many and the file rows of the first
-// REPORT_EXCLUSION_LINE_LIMIT (null when one of them has no file row). null when none.
-function buildReportExclusions() {
-  if (!countExcludedRows()) return null;
-  const describe = (indexes) => {
-    const lines = indexes.slice(0, REPORT_EXCLUSION_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
-    return { count: indexes.length, lines: lines.some((line) => line === null) ? null : lines };
-  };
-  // Rows of both kinds, in row order; null when there are none.
-  const totals = new Set(state.excludedRows.suspectedTotal);
-  const overlap = state.excludedRows.duplicateRows.filter((index) => totals.has(index));
-  return {
-    suspectedTotal: describe(state.excludedRows.suspectedTotal),
-    duplicateRows: describe(state.excludedRows.duplicateRows),
-    overlap: overlap.length ? describe(overlap) : null
-  };
+// The total rows the user kept, which the report's figures do not count: how many and the file rows of the first
+// REPORT_KEPT_LINE_LIMIT (null when one of them has no file row). null when none.
+function buildReportKeptTotals() {
+  if (!state.keptTotals.length) return null;
+  const lines = state.keptTotals.slice(0, REPORT_KEPT_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
+  return { count: state.keptTotals.length, lines: lines.some((line) => line === null) ? null : lines };
 }
 
 // The writings that may mean blank, as the quality page lists them.
@@ -955,8 +943,7 @@ function normalizeReportSnapshot(reportData = {}) {
     dataScale: {
       rows: 0,
       originalRows: dataScale.rows ?? 0,
-      // Snapshots from before v3.1.0 leave no rows out.
-      excludedRows: 0,
+      keptTotalRows: 0,
       fields: 0,
       activeFields: 0,
       numericFields: 0,
@@ -966,8 +953,7 @@ function normalizeReportSnapshot(reportData = {}) {
       ignoredFields: 0,
       ...dataScale
     },
-    // Snapshots of v3.1.0 before the fix have no overlap: null leaves the 共 N 行 part out.
-    exclusions: reportData.exclusions ? { ...reportData.exclusions, overlap: reportData.exclusions.overlap || null } : null,
+    keptTotals: reportData.keptTotals || null,
     fieldTypes: (reportData.fieldTypes || []).map((field) => ({
       ...field,
       inferredType: field.inferredType || field.type || "—",
@@ -1003,10 +989,10 @@ function normalizeReportSnapshot(reportData = {}) {
       // Snapshots from before v2.8.0 have neither check: null leaves them out.
       suspectedTotals: Array.isArray(quality.suspectedTotals) ? quality.suspectedTotals : null,
       formulaErrors: Array.isArray(quality.formulaErrors) ? quality.formulaErrors : null,
-      // Snapshots from before v3.1.0: nothing left out, no sentences under the totals.
-      suspectedTotalsExcluded: quality.suspectedTotalsExcluded ?? 0,
+      // Snapshots from before v3.1.0 have no sentences under the totals.
+      suspectedTotalsKept: quality.suspectedTotalsKept ?? 0,
       suspectedTotalExtras: quality.suspectedTotalExtras || null,
-      excludedScope: quality.excludedScope || null,
+      scope: quality.scope || null,
       // Snapshots from before v2.9.0 have none of the three: null leaves them out.
       dateStyles: Array.isArray(quality.dateStyles) ? quality.dateStyles : null,
       constantFields: Array.isArray(quality.constantFields) ? quality.constantFields : null,
@@ -1103,8 +1089,8 @@ function buildReportRowNoteSections(quality) {
     sections: [
       {
         title: L("疑似合计 / 小计行", "Possible total or subtotal rows"),
-        // The page's note: another one once the totals are left out (v3.1.0).
-        note: quality.suspectedTotalsExcluded ? formatSuspectedTotalExcludedNote(quality.suspectedTotalsExcluded) : Lpick(SUSPECTED_TOTAL_NOTE),
+        // The page's note: another one once the user kept the totals.
+        note: quality.suspectedTotalsKept ? formatSuspectedTotalKeptNote(quality.suspectedTotalsKept, quality.suspectedTotals.length) : Lpick(SUSPECTED_TOTAL_NOTE),
         lines: totals.slice(0, SUSPECTED_TOTAL_LIST_LIMIT).map((item) => formatSuspectedTotal(item)),
         overflow: formatSuspectedTotalOverflow(totals.length),
         extras: formatSuspectedTotalExtras(quality.suspectedTotalExtras, totals.length)
@@ -1162,12 +1148,11 @@ function buildHtmlReport(reportData) {
     <ul class="summary-list">${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>${overflow ? `
     <p>${escapeHtml(overflow)}</p>` : ""}${extras.map((extra) => `
     <p>${escapeHtml(extra)}</p>`).join("")}`).join("\n    ");
-  // v3.1.0: the rows left out, each sentence only when there are any.
-  const exclusionsText = formatReportExclusions(reportData.exclusions);
-  const excludedScope = reportData.quality.excludedScope;
-  // v3.4.1: the page's sentence; a snapshot from v3.1.0 to v3.4.0 has no file rows, so none are named.
-  const qualityScopeText = excludedScope
-    ? formatQualityExcludedScope(excludedScope.excludedRows, Array.isArray(excludedScope.lines) ? excludedScope.lines : [], excludedScope.deletedRows || 0, Array.isArray(excludedScope.deletedLines) ? excludedScope.deletedLines : [])
+  // The rows not counted, each sentence only when there are any.
+  const keptTotalsText = formatReportKeptTotals(reportData.keptTotals);
+  const scope = reportData.quality.scope;
+  const qualityScopeText = scope
+    ? formatQualityScope(scope.keptTotalRows, scope.lines, scope.deletedRows || 0, scope.deletedLines || [])
     : "";
   // ⑨ (spec 7): the overview says the report uses the changed table.
   const editsText = reportData.edits && reportData.edits.count ? formatReportTableChanges(reportData.edits) : "";
@@ -1266,7 +1251,7 @@ function buildHtmlReport(reportData) {
         [L("当前分析行数", "Rows in analysis"), reportData.dataScale.rows],
         [L("原始数据行数", "Rows in the original data"), reportData.dataScale.originalRows],
         ...(reportData.dataScale.deletedRows ? [[L("删掉的行", "Rows deleted"), reportData.dataScale.deletedRows]] : []),
-        ...(reportData.dataScale.excludedRows ? [[L("不计入分析行数", "Rows excluded from analysis"), reportData.dataScale.excludedRows]] : []),
+        ...(reportData.dataScale.keptTotalRows ? [[L("没算的合计行数", "Total rows not counted"), reportData.dataScale.keptTotalRows]] : []),
         [L("字段总数", "Columns"), reportData.dataScale.fields],
         [L("参与分析字段", "Columns in analysis"), reportData.dataScale.activeFields],
         [L("数字列", "Number columns"), reportData.dataScale.numericFields],
@@ -1275,8 +1260,8 @@ function buildHtmlReport(reportData) {
         [L("编号列", "ID columns"), reportData.dataScale.idFields],
         [L("不检查的列", "Columns not checked"), reportData.dataScale.ignoredFields]
       ].map(([label, value]) => `<div class="scale-card"><div class="label">${escapeHtml(label)}</div><div class="value">${escapeHtml(value)}</div></div>`).join("")}
-    </div>${exclusionsText ? `
-    <p>${escapeHtml(exclusionsText)}</p>` : ""}
+    </div>${keptTotalsText ? `
+    <p>${escapeHtml(keptTotalsText)}</p>` : ""}
   </section>
   <section>
     <h2>${L("字段类型结果", "Column types")}</h2>

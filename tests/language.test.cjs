@@ -56,12 +56,12 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const withoutAdditions = stripI18nAttributes(raw)
     .replace(/ {2}<!-- v3\.2\.0: the one script[\s\S]*?<\/script>\n/, "")
     .replace(/\n\s*<button id="(?:languageSwitch|sidebarLanguageSwitch)"[^>]*>English<\/button>/g, "");
-  // The 23 cache parameters (?v=x.y.z of style.css and the 22 scripts; v4.2.1 made app.js twelve files) are written as ?v=VERSION
+  // The 24 cache parameters (?v=x.y.z of style.css and the 23 scripts; v4.2.1 made app.js twelve files, v4.3.0 added kept.js) are written as ?v=VERSION
   // before hashing, as the report hash blanks the version: a release changes them and nothing else,
   // and the version itself is pinned place by place by the version test (data-processing). So a
-  // release stays 30 places, and this hash still sees every other character of the page.
+  // release stays 31 places, and this hash still sees every other character of the page.
   const cacheParameters = withoutAdditions.match(/\?v=\d+\.\d+\.\d+"/g) || [];
-  assert.equal(cacheParameters.length, 23);
+  assert.equal(cacheParameters.length, 24);
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // sha256 of index.html at 1001bb9 with LF line endings was 75fc338d…46851. Commit 10 changed the
   // Chinese page on purpose: the note above statistics / charts / custom analysis moved out of the
@@ -156,7 +156,11 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   // That page was 3de8470b…d1c0; v4.2.1 only put the twelve scripts of app/ where app.js was.
   // That page was 359e92d4…ff34; v4.3.0 ① took out #sidebarPlaceholderRow and #placeholderMessage, and the words about 按空值处理 in the
   // two worksheet notes and the notes of formula errors, writings and placeholders; nothing else.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "8c7f0b54cfc800741f975e9cec603da15b3521b9899ee1828a0312e546849361");
+  // That page was 8c7f0b54…9361; v4.3.0 ② took out #duplicateExclusion with its three elements, #suspectedTotalMessage, #problemRowsExclusion and
+  // #dataJumpExclusion with their two elements each and #cleanedExportTotals; put #checkupToastNote, #checkupToastRead and #checkupToastRemind (for
+  // #checkupToastUndo) in the toast and the <script> of kept.js after edits.js; made #qualityAsideExcluded, #qualityAsideEditedExcluded and
+  // #suspectedTotalExcludedNote …Kept, the first two with other words; and says 改动 and “不用改” in the two worksheet notes; nothing else.
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "0b21f58d6f0e63fe1e44270e574add856106ce43d37ef1fe82997cedab5b2e72");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -188,8 +192,8 @@ test("v3.2.0 static guard: rules 1 and 2 in every script (no Chinese outside L()
   const whitelist = i18nWhitelist();
   // Commit 9: the list of finished files (commits 5–8 added them one by one) is gone.
   assert.equal("I18N_DONE_FILES" in i18nGuard, false);
-  // v4.2.1: app.js became the twelve files of app/.
-  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 22);
+  // v4.2.1: app.js became the twelve files of app/; v4.3.0: kept.js.
+  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 23);
   for (const file of i18nGuard.APP_SCRIPT_NAMES) {
     const { problems } = i18nGuard.checkScriptTokens(file, i18nGuard.lex(repoFile(file)), whitelist);
     assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.decl} ${problem.kind}: ${problem.text}`), [], file);
@@ -496,7 +500,7 @@ test("v3.2.0 language: two switches, in the top bar of the upload page and at th
 
 // ---- v3.2.0 commit 5: the sentences of format.js in English ----
 // The 22 constants set at load time (v4.1.0 ⑥: six of the tools in place of the two of the old check): [中文, English] pairs (Lp), read with Lpick() or [0] / [1].
-const FORMAT_PAIRED_CONSTANTS = ["SUSPECTED_TOTAL_NOTE", "FORMULA_ERROR_NOTE", "EXCLUSION_KIND_LABELS", "FIELD_TYPE_DETECTED", "NO_ID_DUPLICATE_NOTE", "GO_TO_CHECKUP_LABEL",
+const FORMAT_PAIRED_CONSTANTS = ["SUSPECTED_TOTAL_NOTE", "FORMULA_ERROR_NOTE", "FIELD_TYPE_DETECTED", "GO_TO_CHECKUP_LABEL",
   "STATISTICS_TYPE_ALL", "STATISTICS_LABELS", "PLACEHOLDER_MAYBE_NOTE", "PLACEHOLDER_DASH_NOTE", "DATE_STYLE_NOTE", "CONSTANT_FIELD_NOTE", "LOOK_ALIKE_NOTE", "DATE_STYLE_NAMES",
   "VISIBLE_TEXT_NAMES", "LOOK_ALIKE_REASON_NAMES", "DATA_STANDARDIZE_PARTS", "DATA_STANDARDIZE_KEPT", "DATA_REPLACE_NOTE", "DATA_REPLACE_LOOKING", "DATA_COLUMN_REPLACE", "DATA_COLUMN_FILL"];
 // The one exception (commit 7): the trend note writes its last date as “up to YYYY-MM-DD” in
@@ -509,9 +513,9 @@ const numbersOf = (text) => (String(text)
   .replace(/<span>([A-Z][a-z]{2})<\/span>/g, (whole, name) => { const month = ENGLISH_MONTH_NAMES.findIndex((item) => item.startsWith(name)); return month < 0 ? whole : `<span>${month + 1}</span>`; })
   .replace(/(only has data up to )(\d{4})-(\d{2})-(\d{2})(?=,)/g, (_, words, year, month, day) => `${words}${Number(month)} ${Number(day)}`).match(/\d[\d,.]*\d|\d/g) || []).sort();
 
-test("v3.2.0 format.js: the 22 constants are frozen [中文, English] pairs, and the English has no Chinese", () => {
+test("v3.2.0 format.js: the 20 constants are frozen [中文, English] pairs, and the English has no Chinese", () => {
   const scope = createScriptContext();
-  assert.equal(FORMAT_PAIRED_CONSTANTS.length, 22);
+  assert.equal(FORMAT_PAIRED_CONSTANTS.length, 20);
   let pairs = 0;
   for (const name of FORMAT_PAIRED_CONSTANTS) {
     const value = scope.context[name] ?? scope.evaluate(name);
@@ -527,10 +531,10 @@ test("v3.2.0 format.js: the 22 constants are frozen [中文, English] pairs, and
       pairs += 1;
     }
   }
-  // 12 single sentences, EXCLUSION_KIND_LABELS 2, DATE_STYLE_NAMES 11 (v3.3.0: twoDigitYear), VISIBLE_TEXT_NAMES 13, LOOK_ALIKE_REASON_NAMES 4;
+  // 11 single sentences, DATE_STYLE_NAMES 11 (v3.3.0: twoDigitYear), VISIBLE_TEXT_NAMES 13, LOOK_ALIKE_REASON_NAMES 4;
   // v4.1.0 ⑥: four more single sentences, DATA_STANDARDIZE_PARTS 4 and DATA_STANDARDIZE_KEPT 9 (STANDARDIZE_ACTION_LABELS had the same 13).
   // v4.2.0 ③: two sentences of the charts and 去数据质量处理 went; 去体检结果处理 and 全部 came, and the words of the cards.
-  assert.equal(pairs, 11 + scope.evaluate("Object.keys(STATISTICS_LABELS).length") + 2 + 11 + 13 + 4 + 4 + 4 + 9);
+  assert.equal(pairs, 10 + scope.evaluate("Object.keys(STATISTICS_LABELS).length") + 11 + 13 + 4 + 4 + 4 + 9);
   // The page notes, as index.html will have them in English (commit 9 checks I18N_EN against these).
   assert.equal(scope.evaluate("SUSPECTED_TOTAL_NOTE[1]"), "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.");
   assert.equal(scope.evaluate("LOOK_ALIKE_NOTE[1]").split(": ")[0], "Leading or trailing spaces");
@@ -553,19 +557,22 @@ const FORMAT_TEXT_CALLS = [
   "formatSuspectedTotalOverflow(21)",
   'formatSuspectedTotalStatus([{ line: 44, label: "Total" }])', 'formatSuspectedTotalStatus([{ line: null, label: "Total" }])',
   'formatSuspectedTotalStatus([1, 2, 3, 4, 5, 6, 7].map((line) => ({ line, label: "Subtotal" })))', 'formatSuspectedTotalStatus([{ line: 5, label: "A" }, { line: 8, label: "B" }])',
-  "formatExclusionLines([44])", "formatExclusionLines([1, 2, 3, 4, 5, 6, 7])",
-  "formatExclusionRestored(1)", "formatExclusionRestored(3)",
-  "formatExcludedTail(2)", "formatAnalysisScope(40, 2)", "formatAnalysisScope(42, 0)", "formatAnalysisScope(1, 0)", "formatAnalysisScope(40, 1, 1)",
+  "formatAnalysisScope(40, 2)", "formatAnalysisScope(42, 0)", "formatAnalysisScope(1, 0)", "formatAnalysisScope(40, 1, 1)", "formatNotCountedTail(2)", "formatNotCountedTail(1, 3)",
   "formatDataPageInfo(1, 3, 120)", "formatDataPageInfo(2, 3, 1)", "formatDataPageInfo(1, 3, 120, 1, 2)", "formatDataPageInfo(1, 3, 120, 0, 1)", "formatDataPageInfo(1, 1, 42, 3, 0)",
-  // v3.4.1: formatQualityExcludedScope() replaces formatQualityScopeNote(), each of its shapes; as strict as before.
-  "formatQualityExcludedScope(2, [21, 44])", "formatQualityExcludedScope(1, [21])", "formatQualityExcludedScope(25, Array.from({ length: 25 }, (_, i) => i + 1))",
-  "formatQualityExcludedScope(2, [21, null])", "formatSuspectedTotalExcludedNote(1)", "formatSuspectedTotalExcludedNote(5)",
+  // v4.3.0: formatQualityScope() (it was formatQualityExcludedScope()), each of its shapes.
+  "formatQualityScope(2, [21, 44])", "formatQualityScope(1, [21])", "formatQualityScope(25, Array.from({ length: 25 }, (_, i) => i + 1))",
+  "formatQualityScope(2, [21, null])", "formatQualityScope(2, [21, 44], 3, [6, 7, 8])", "formatSuspectedTotalKeptNote(1, 1)", "formatSuspectedTotalKeptNote(2, 5)",
   "formatSingleRowTotals(1)", "formatSingleRowTotals(6)", "formatUnmatchedTotalLabels(95, 6, true)", "formatUnmatchedTotalLabels(7, 6, true)",
-  "formatReportExclusions({ suspectedTotal: { count: 1, lines: [44] }, duplicateRows: { count: 30, lines: Array.from({ length: 20 }, (_, i) => i + 2) } })",
-  "formatReportExclusions({ suspectedTotal: { count: 2, lines: [6, 7] }, duplicateRows: { count: 2, lines: [4, 7] }, overlap: { count: 1, lines: [7] } })",
-  "formatReportExclusions({ suspectedTotal: { count: 2, lines: null }, duplicateRows: { count: 2, lines: null }, overlap: { count: 1, lines: null } })",
-  "formatDuplicateIncludedNote(1)", "formatDuplicateIncludedNote(3)", "formatDuplicateExcludedNote(1)", "formatDuplicateExcludedNote(3)",
+  "formatReportKeptTotals({ count: 1, lines: [44] })", "formatReportKeptTotals({ count: 30, lines: Array.from({ length: 20 }, (_, i) => i + 2) })", "formatReportKeptTotals({ count: 2, lines: null })",
   "formatAnalysisContainsNote(1, 1)", "formatAnalysisContainsNote(2, 0)", "formatAnalysisContainsNote(0, 3)",
+  // 不用改 and 重新提醒 (kept.js, app/checkup.js).
+  'formatKeptToast("suspectedTotal", 1, { total: { line: 44, label: "Total" } }).title', 'formatKeptToast("suspectedTotal", 1, { total: { line: null, label: "Total" } }).note', 'formatKeptToast("suspectedTotal", 5, { total: { line: 5, label: "A" } }).title', 'formatKeptToast("suspectedTotal", 5, { total: { line: 5, label: "A" } }).note',
+  'formatKeptToast("duplicateRows", 24).title', 'formatKeptToast("conversion", 1).title', 'formatKeptToast("placeholder", 3, { keys: ["N/A", "-", "NULL"] }).title',
+  ...["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder", "dateStyle", "lookAlike", "parseWarnings"].flatMap((kind) => [`formatRemindedToast("${kind}", 1)`, `formatRemindedToast("${kind}", 1500)`, `formatKeptHandled("${kind}", 1).title`, `formatKeptHandled("${kind}", 2).note`, `formatCheckupKeepLabel("${kind}")`, `formatCheckupRemindLabel("${kind}")`]),
+  'formatKeptTextFields("odds", 1, ["--"], ["numeric"])', 'formatKeptTextFields("day", 1, ["--", "N/A", "NULL"], ["date"])', 'formatKeptTextFields("odds", 2, ["--"], ["numeric"])', 'formatKeptTextFields("odds", 3, ["--"], ["numeric", "date"])',
+  'formatKeptReadAs(1, ["numeric"])', 'formatKeptReadAs(1, ["date"])', 'formatKeptReadAs(3, ["numeric"])', 'formatKeptReadAs(3, ["numeric", "date"])',
+  'formatFieldTypesChanged(3, ["numeric"])', 'formatFieldTypesChanged(3, ["numeric", "date"])', "formatFieldTypesRunning(3)", "formatDataViewFixed(1, true)", "formatDataViewFixed(2)",
+  'formatStatisticsLeftTotals(1, { line: 44, label: "Total" }, "123,440", true)', 'formatStatisticsLeftTotals(1, { line: null, label: "Total" }, "5")', 'formatStatisticsLeftTotals(1, { line: 9, label: "Total" })', 'formatStatisticsLeftTotals(5, { line: 5, label: "A" })',
   // v4.2.0 ③: the statistics' cards.
   'formatStatisticsTotalsNote([{ line: 44, label: "Total" }])', 'formatStatisticsTotalsNote([{ line: null, label: "Total" }])', 'formatStatisticsTotalsNote([{ line: 5, label: "A" }, { line: 8, label: "B" }])',
   'formatStatisticsOutside("high", 2)', 'formatStatisticsOutside("low", 1234)',
@@ -579,11 +586,6 @@ const FORMAT_TEXT_CALLS = [
   'formatStatisticsBusiest({ unit: "month", busiest: [24305], busiestCount: 10 })', 'formatStatisticsBusiest({ unit: "month", busiest: [24300, 24305], busiestCount: 6 })', 'formatStatisticsBusiest({ unit: "year", busiest: [2020, 2021, 2022], busiestCount: 1 })', 'formatStatisticsBusiest({ unit: "day", busiest: [20091], busiestCount: 1 })',
   "formatStatisticsShown(30, 200)", "formatStatisticsShowMore(30)",
   "formatReportTotalsCounted(1, [44])", "formatReportTotalsCounted(5, [5, 8, 10, 14, 15])", "formatReportTotalsCounted(30, Array.from({ length: 20 }, (_, i) => i + 2))", "formatReportTotalsCounted(2, null)",
-  'formatExclusionMessage({ kind: "suspectedTotal", on: true, rows: 1, changed: 1, before: 42, after: 41 })',
-  'formatExclusionMessage({ kind: "duplicateRows", on: true, rows: 2, changed: 0, before: 40, after: 40 })',
-  'formatExclusionMessage({ kind: "suspectedTotal", on: true, rows: 1, changed: 0, before: 40, after: 40 })',
-  'formatExclusionMessage({ kind: "duplicateRows", on: false, rows: 3, changed: 3, before: 39, after: 42 })',
-  'formatExclusionMessage({ kind: "suspectedTotal", on: false, rows: 1, changed: 0, before: 41, after: 41 })',
   "formatFormulaErrorStatus([{ count: 3 }, { count: 4 }])", 'formatStatusNoteSummary("orders.csv", 2)', 'formatStatusNoteSummary("orders.csv", 1)',
   ...["numeric", "date", "category", "id", "ignore"].flatMap((key) => [`formatFieldTypeChanged("Amount", "${key}", { count: 0, all: false })`, `formatFieldTypeChanged("Amount", "${key}", { count: 3, all: true })`, `formatFieldTypeBack("${key}")`, `formatFieldTypeRunning("Amount", "${key}")`, `formatFieldTypeSquare("Amount", "${key}")`, `formatDataColumnType("${key}").join("")`]),
   'formatFieldTypeMenuTitle("Amount")', "formatFieldTypeFailures({ count: 1, all: true })", "formatFieldTypeFailures({ count: 42, all: true })", "formatFieldTypeFailures({ count: 2, all: false })", 'formatFieldTypeRunning(null, "id")', "formatFieldTypesRestored(1)", "formatFieldTypesRestored(2)", "formatSidebarTypes(1)", "formatSidebarTypes(2)",
@@ -669,20 +671,20 @@ test("v3.2.0 format.js: the English sentences read as written", () => {
   const scope = createScriptContext();
   scope.evaluate('setInterfaceLanguage("en")');
   const en = (expression) => scope.evaluate(expression);
-  assert.equal(en("formatAnalysisScope(40, 2)"), "40 rows (2 more excluded from analysis)");
+  assert.equal(en("formatAnalysisScope(40, 2)"), "40 rows (2 total rows not counted)");
   assert.equal(en("formatAnalysisScope(42, 0)"), "All 42 rows");
-  assert.equal(en("formatSuspectedTotalExcludedNote(1)"), "1 row is excluded from analysis: stats no longer include it.");
-  assert.equal(en("formatReportExclusions({ suspectedTotal: { count: 1, lines: [44] }, duplicateRows: { count: 1, lines: [21] } })"), "Excluded from analysis: 1 possible total row (row 44), 1 duplicate row (row 21).");
-  assert.equal(en("formatReportExclusions({ suspectedTotal: { count: 2, lines: [6, 7] }, duplicateRows: { count: 2, lines: [4, 7] }, overlap: { count: 1, lines: [7] } })"),
-    "Excluded from analysis: 2 possible total rows (rows 6, 7), 2 duplicate rows (rows 4, 7), 3 rows in all (row 7 is both).");
-  assert.equal(en('formatSuspectedTotalStatus([{ line: 44, label: "Total" }])'), "Row 44 “Total” looks like a total row; you can exclude it from analysis in Data quality.");
+  assert.equal(en("formatAnalysisScope(40, 1, 1)"), "40 rows (1 deleted, 1 total row not counted)");
+  assert.equal(en("formatReportKeptTotals({ count: 1, lines: [44] })"), "1 total row kept as is (row 44): in the table, not counted in the statistics.");
+  assert.equal(en('formatKeptToast("suspectedTotal", 1, { total: { line: 44, label: "Total" } }).title'), "Row 44 “Total” stays in the table and in the export");
+  assert.equal(en('formatKeptToast("placeholder", 1, { keys: ["N/A"] }).title'), "“N/A”: 1 place kept as it is. No more reminders");
+  assert.equal(en('formatSuspectedTotalStatus([{ line: 44, label: "Total" }])'), "Row 44 “Total” looks like a total row; you can deal with it on Checkup.");
   assert.equal(en('formatFormulaError({ field: "Margin", count: 3, byError: { "#DIV/0!": 2, "#REF!": 1 }, lines: [3, 5, 9] })'), "“Margin”: 3 (#DIV/0! 2, #REF! 1), rows 3, 5, 9.");
   assert.equal(en('formatHeaderDetectionNote({ headerRowNumber: 2, skippedRows: [{ preview: "Sales 2025" }] })'), "The header is on row 2; 1 row above it was skipped: “Sales 2025”.");
   assert.equal(en('formatProblemCategoryLabel({ kind: "missing", field: "Region", count: 1 })'), "Blanks · Region (1 row)");
   assert.equal(en('formatCsvWarningMessage("TooFewFields", { line: 12, cellCount: 2, headerCount: 4 })'), "Row 12 has only 2 columns (the header has 4); the missing cells count as blank.");
   // v4.1.0 ⑥: one cell and many, in the words of the tools.
   assert.equal(en('formatDataReplaceSummary(1, 0, "")'), "Found 1 cell. Replacing is one step; you can undo it.");
-  assert.equal(en('formatDataReplaceSummary(15, 2, "")'), "Found 15 cells (2 of them in rows excluded from analysis). Replacing is one step; you can undo it.");
+  assert.equal(en('formatDataReplaceSummary(15, 2, "")'), "Found 15 cells (2 of them in total rows not in stats). Replacing is one step; you can undo it.");
   assert.equal(en('formatDataToolApply("replace", 1)'), "Replace in this cell");
   assert.equal(en('formatDataToolApply("fillDown", 1)'), "Fill this cell");
   assert.equal(en("formatDataStandardizeKept({ kept: 3, keptByAction: { keptTime: 2, keptPercent: 1 } })"), "3 cells (with a time 2, percentages 1)");
@@ -714,7 +716,7 @@ test("v3.2.0 format.js: the per-row texts never call L() (both arguments would b
     scope.evaluate('formatDateStyleRowNote("ymdSlash", "excelCell"); formatLookAlikeRowNote("East ", { position: 0, reasons: ["case"] }, true, true); formatVisibleText(" x "); formatCsvWarningMessage("TooFewFields", { line: 3, cellCount: 1, headerCount: 2 }); formatCsvWarningMessage("InvalidQuotes", { line: 3 })');
     assert.equal(scope.evaluate("__lCalls"), 0, language);
     // The counter itself works.
-    scope.evaluate('formatExcludedTail(2)');
+    scope.evaluate('formatNotCountedTail(2)');
     assert.equal(scope.evaluate("__lCalls"), 1, language);
     scope.evaluate("L = globalThis.__realL");
   }
@@ -727,7 +729,10 @@ async function runLanguageScenario(language) {
   const step = (name, expression) => { scope.evaluate(expression); steps.push([name, elementTexts(scope)]); };
   step("blanks", "__clearCommonWritings()");
   step("blanks undone", "undoTableStep()");
-  step("exclude", `["suspectedTotal", "duplicateRows"].forEach((kind) => handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: kind, exclusionOn: "true" } }) } }))`);
+  step("keep", 'keepCheckupCard("suspectedTotal")');
+  step("delete", "__deleteRepeats()");
+  step("keep places", 'keepCheckupCard("placeholder")');
+  step("remind", "handleCheckupToastRemind()");
   step("field type", 'changeFieldType("Rep", "ignore")');
   step("standardize", "openDataStandardize()");
   step("replace", 'openDataBatch("replace", { module: "dataSection", field: "Region" }); dom.dataReplaceFind.value = "a"; dom.dataReplaceWith.value = "o"; handleDataReplaceInput()');
@@ -790,8 +795,8 @@ test("v3.2.0 app.js: in English the page never shows the Chinese of the files th
   });
   assert.deepEqual(leaks.slice(0, 15), [], `${leaks.length} leaks`);
   assert.deepEqual(numberGaps.slice(0, 15), [], `${numberGaps.length} elements with other numbers`);
-  // The steps really ran: two kinds left out, the panel of 统一写法.
-  assert.equal(en.scope.evaluate("state.excludedRows.suspectedTotal.length + state.excludedRows.duplicateRows.length"), 2);
+  // The steps really ran: a total kept, a repeated row deleted, the panel of 统一写法.
+  assert.equal(en.scope.evaluate("state.keptTotals.length + [...getAppliedDeletedRows()].length"), 2);
   assert.ok(en.scope.evaluate('state.dataBatch.kind === "standardize"'));
 });
 
@@ -802,10 +807,10 @@ test("v3.2.0 app.js: the import message is kept as figures and written in the la
   assert.equal(status.warningCount, 1);
   assert.equal(status.affectedRows, 1);
   const chinese = textOf(scope, "statusPanel");
-  assert.equal(chinese, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 20 行「Total」疑似合计行，可以在“数据质量”里设为不计入分析。");
+  assert.equal(chinese, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 20 行「Total」疑似合计行，可以在“体检结果”里处理。");
   assert.equal(textOf(scope, "statusNoteSummary"), "orders.csv 已载入，有 2 条说明");
   scope.evaluate('setInterfaceLanguage("en"); showImportStatus(state.importStatus)');
-  assert.equal(textOf(scope, "statusPanel"), "The CSV is loaded, but there is 1 reading issue in 1 row. Check those rows and the number of columns in Table. Row 20 “Total” looks like a total row; you can exclude it from analysis in Data quality.");
+  assert.equal(textOf(scope, "statusPanel"), "The CSV is loaded, but there is 1 reading issue in 1 row. Check those rows and the number of columns in Table. Row 20 “Total” looks like a total row; you can deal with it on Checkup.");
   // v3.4.0: the reading warning counts as a note too: 1 + the suspected total.
   assert.equal(textOf(scope, "statusNoteSummary"), "orders.csv loaded, 2 notes");
   // Back from 换一个文件: written again, now in Chinese, byte for byte as after the import.
@@ -815,15 +820,15 @@ test("v3.2.0 app.js: the import message is kept as figures and written in the la
 
 test("v3.2.0 app.js: one-off messages are written again in the other language, and back byte for byte", async () => {
   const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
-  scope.evaluate(`["suspectedTotal", "duplicateRows"].forEach((kind) => handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: kind, exclusionOn: "true" } }) } }))`);
   scope.evaluate('state.problemView = { category: { kind: "missing", field: "Nope" }, page: 1, list: { items: [] } }; refreshProblemView()');
-  const ids = ["suspectedTotalMessage", "duplicateExclusionMessage", "problemRowsMessage"];
+  scope.evaluate('showSheetSelectionError(() => L("请选择一个工作表后再继续。", "Choose a worksheet to continue."))');
+  const ids = ["problemRowsMessage", "sheetSelectionMessage"];
   const chinese = ids.map((id) => textOf(scope, id));
   chinese.forEach((text, index) => assert.match(text, /\p{Script=Han}/u, ids[index]));
   scope.evaluate('setInterfaceLanguage("en"); rewriteOneOffMessages()');
   const english = ids.map((id) => textOf(scope, id));
   english.forEach((text, index) => assert.ok(text && !ENGLISH_BAD.test(text), `${ids[index]}: ${text}`));
-  assert.equal(english[2], "This category has no problem rows any more.");
+  assert.equal(english[0], "This category has no problem rows any more.");
   scope.evaluate('setInterfaceLanguage("zh"); rewriteOneOffMessages()');
   assert.deepEqual(ids.map((id) => textOf(scope, id)), chinese);
   // An empty message forgets the element: nothing is written back into it.
@@ -1177,12 +1182,12 @@ test("v3.2.0 commit 10: the note above the results is a white bar under the head
 test("v3.2.0 commit 10: the cleaned table's rows and columns", async () => {
   for (const language of ["zh", "en"]) {
     const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", language);
-    scope.evaluate('setRowExclusion("duplicateRows", true)');
-    // v4.1.0 ⑥: 写法统一的表 and its count are gone; the cleaned table's (without the row left out) stays.
+    scope.evaluate('__deleteRepeats()');
+    // v4.1.0 ⑥: 写法统一的表 and its count are gone; the cleaned table's (without the row deleted) stays.
     // v4.1.0 ⑧: and its columns.
     const columns = scope.evaluate("state.fields.length");
     assert.ok(columns > 1);
-    assert.equal(textOf(scope, "cleanedExportCount"), language === "zh" ? `18 行 × ${columns} 列，不计入分析 1 行` : `18 rows × ${columns} columns, 1 row excluded from analysis`);
+    assert.equal(textOf(scope, "cleanedExportCount"), language === "zh" ? `18 行 × ${columns} 列，删掉了 1 行` : `18 rows × ${columns} columns, 1 row deleted`);
   }
   // The old labels are gone from the page and from the English table.
   const page = indexHtmlSource();
@@ -1196,7 +1201,7 @@ test("v3.2.0 commit 10: the cleaned table's rows and columns", async () => {
 // a problem category open), ending on a state worth keeping; what a switch must keep.
 async function switchScenario(language) {
   const { scope } = await runLanguageScenario(language);
-  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  scope.evaluate('__deleteRepeats()');
   scope.evaluate('changeFieldType("ID", "category")');
   scope.evaluate("openDataStandardize()");
   scope.evaluate('openProblemView(state.problemCategories.find((category) => category.kind === "missing") || state.problemCategories[0])');
@@ -1210,7 +1215,7 @@ async function switchScenario(language) {
 const withoutSwitches = (texts) => Object.fromEntries(Object.entries(texts).filter(([id]) => !["languageSwitch", "sidebarLanguageSwitch"].includes(id)));
 
 const KEPT_STATE = `JSON.stringify({
-  excluded: state.excludedRows, module: document.body.dataset.module ?? null,
+  kept: [state.keptTotals, [...state.keptPlaces].map(([kind, byField]) => [kind, [...byField].map(([field, records]) => [field, [...records.keys()]])])], module: document.body.dataset.module ?? null,
   problem: state.problemView && { category: state.problemView.category, page: state.problemView.page },
   dataPage: state.dataPage, types: state.manualFieldTypes, typeNotice: state.fieldTypeNotice, batch: state.dataBatch && [state.dataBatch.kind, state.dataBatch.count, state.dataBatch.choices],
   statistics: [state.statisticsView.type, state.statisticsView.shown, [...state.statisticsView.opened]]
@@ -1494,7 +1499,7 @@ test("v3.2.0 commit 12: the English sample in English: the status line, the six 
   const scope = await importCsvInLanguage(fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN), "utf8"), SAMPLE_ORDERS_EN, "en");
   assert.equal(scope.elements.get("statusPanel").className, "status-panel success has-note");
   assert.equal(scope.elements.get("statusPanel").textContent,
-    "sample-orders-en.csv is loaded and the analysis is ready. The header is on row 2; 1 row above it was skipped: “H1 2025 sales orders”. Row 44 “Total” looks like a total row; you can exclude it from analysis in Data quality.");
+    "sample-orders-en.csv is loaded and the analysis is ready. The header is on row 2; 1 row above it was skipped: “H1 2025 sales orders”. Row 44 “Total” looks like a total row; you can deal with it on Checkup.");
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))")), [
     ["Order ID", "id"], ["Order date", "date"], ["Region", "category"], ["Category", "category"], ["Product", "category"],
     ["Customer type", "category"], ["Quantity", "numeric"], ["Amount", "numeric"], ["Sales rep", "category"]
@@ -1503,7 +1508,7 @@ test("v3.2.0 commit 12: the English sample in English: the status line, the six 
   // v3.3.0: the amounts in USD are read by unit, like 5400元 in the Chinese sample.
   assert.deepEqual(sampleOrdersShownSections(scope), ["suspectedTotalSection", "numberConversionSection", "dateStyleSection", "lookAlikeSection"]);
   assert.equal(sampleOrdersText(scope, "numberConversionDetails"), "“Amount”: read 3 values as “USD” (5,400 USD, 900 USD, 1,050 USD)");
-  assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "Row 44 “Total”: Quantity, Amount equal the sum of rows 3\u201343 (41 rows). View Exclude from analysis");
+  assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "Row 44 “Total”: Quantity, Amount equal the sum of rows 3\u201343 (41 rows). View");
   assert.equal(sampleOrdersText(scope, "dateStyleDetails"),
     "“Order date”: the main format is text YYYY-MM-DD: 36 (e.g. 2025-01-03); 5 other rows use other formats: text MM/DD/YYYY: 3 (e.g. 02/18/2025), text with English month names: 2 (e.g. Apr 16, 2025). Rows 12 , 19 , 25 and more View");
   assert.equal(sampleOrdersText(scope, "lookAlikeDetails"),
@@ -1709,7 +1714,7 @@ function walkEnglishOutputs(scope, name, take) {
   snapshot("report");
   problemRows("problem rows");
   // Both kinds left out, where the file has them; the notes of the problem rows say so.
-  scope.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
+  scope.evaluate('__keepTotals(); __deleteRepeats()');
   snapshot("exclude");
   problemRows("problem rows after excluding");
   // The common writings cleared, then undone.

@@ -2,7 +2,7 @@
 // 每一种规则在“这一步之前的表”上的重算（computeRuleStep()，只读 getCurrentTable() 的显示值、用户的设置和导入时
 // 固定的东西，返回 { cells, rows }，不改 state）、一起改各类面板的数据（从当前的检查结果做出面板的行、处数、
 // 建议值、默认勾不勾和说明；处数和要改的格都由规则算出），以及粘贴的剪贴板解析。范围（U2）：删掉的行不改，
-// 去掉的列拒绝，不计入分析的行照改；粘贴按位置，删掉的行照填。
+// 去掉的列拒绝，不进统计的合计行照改；粘贴按位置，删掉的行照填。
 
 const RULE_VERSION = 1;
 const RULE_SOURCES = Object.freeze(["typed", "paste", "batch", "replace", "standardize", "fill"]);
@@ -407,7 +407,7 @@ function buildStandardizeCheck(fields, keysOf) {
 }
 
 // The suspected totals of the table as shown, its deleted rows blank (as the checks read it): the rows
-// whose total matches its details, as listExclusionCandidates() gives them after a check.
+// whose total matches its details.
 function listRuleTotalRows() {
   const shown = getCurrentTable().rows;
   const checked = state.recheckPending ? shown.map((row, index) => (state.deletedRows.has(index) ? buildCheckedRow(index) : row)) : state.rows;

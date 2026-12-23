@@ -139,15 +139,19 @@ function refreshDataView() {
   if (more.length) setDataView([...state.dataView.rows, ...more].sort((a, b) => a - b));
 }
 
-// The rows listed that have no problem any more: not the deleted ones nor those left out, which have their
+// The rows listed that have no problem any more, those the user kept too: not the deleted ones, which have their
 // own mark.
 function listFixedDataRows() {
   const rows = listDataViewRows();
   if (!rows || !state.checkupSummary) return [];
   const { kindsOfRow } = state.checkupSummary;
-  const excluded = getExcludedIndexSet();
   const table = getCurrentTable();
-  return rows.filter((index) => !kindsOfRow.has(index) && !excluded.has(index) && !table.isDeleted(index));
+  return rows.filter((index) => !kindsOfRow.has(index) && !table.isDeleted(index));
+}
+
+// Whether the user kept something in a row (不用改).
+function isKeptDataRow(index) {
+  return Boolean(state.keptFound && state.keptFound.rows.has(index));
 }
 
 // The kind of the problem of each cell of some rows, for its color: index → { row (a whole row's kind, or
@@ -212,8 +216,9 @@ function collapseFixedDataRows() {
   finishDataCellEdit();
   const fixed = new Set(listFixedDataRows());
   const rows = state.dataView.rows.filter((index) => !fixed.has(index));
+  const done = [...fixed].some(isKeptDataRow) ? DATA_VIEW_DONE_KEPT : DATA_VIEW_DONE;
   if (rows.length) showDataView(rows);
-  else showDataView(null, () => Lpick(DATA_VIEW_DONE));
+  else showDataView(null, () => Lpick(done));
   (state.dataView ? dom.dataTableWrap : dom.dataOnlyProblems.disabled ? dom.dataTableWrap : dom.dataOnlyProblems).focus?.({ preventScroll: true });
 }
 
@@ -230,17 +235,19 @@ function renderDataView() {
   dom.dataOnlyProblems.disabled = !state.dataView && !count;
   dom.dataOnlyProblems.setAttribute("aria-pressed", String(Boolean(state.dataView)));
   const shown = Boolean(state.dataView) && !state.dataJump && !state.dataBatch;
-  const fixed = shown ? listFixedDataRows().length : 0;
+  const fixedRows = shown ? listFixedDataRows() : [];
+  const fixed = fixedRows.length;
+  const kept = fixedRows.some(isKeptDataRow);
   const kinds = shown && summary ? summary.kinds : [];
   dom.dataViewLegend.classList.toggle("hidden", !kinds.length && !fixed);
   dom.dataViewKinds.innerHTML = kinds.map(({ kind, cells }) => `<span><span class="sidebar-dot" data-kind="${kind}" aria-hidden="true"></span>${escapeHtml(Lpick(CHECKUP_KIND_NAMES[kind]))} ${formatInteger(cells.length)}</span>`).join("");
-  dom.dataViewFixed.textContent = fixed ? formatDataViewFixed(fixed) : "";
-  dom.dataViewCollapse.textContent = fixed ? Lpick(DATA_VIEW_COLLAPSE) : "";
+  dom.dataViewFixed.textContent = fixed ? formatDataViewFixed(fixed, kept) : "";
+  dom.dataViewCollapse.textContent = fixed ? Lpick(kept ? DATA_VIEW_COLLAPSE_KEPT : DATA_VIEW_COLLAPSE) : "";
   dom.dataViewCollapse.classList.toggle("hidden", !fixed);
 }
 
-// One page of the file's rows, state.dataPage clamped. A row left out of the analysis stays in its
-// place, gray (is-excluded) with 不计入 in its row cell. The words are picked once per draw.
+// One page of the file's rows, state.dataPage clamped. A total row the user kept has 不进统计 in
+// its row cell; it looks like the others, as it is exported like them. The words are picked once per draw.
 function renderDataArea() {
   const rows = getDataAreaRows();
   const view = listDataViewRows();
@@ -248,25 +255,24 @@ function renderDataArea() {
   const { page, pageCount, start, end } = getRowPage(listed, state.dataPage);
   state.dataPage = page;
   const excluded = getExcludedIndexSet();
-  // ⑤: a deleted row is said and drawn as deleted, never as left out (a row both deleted and left out is
-  // deleted, spec 3.2).
+  // ⑤: a deleted row is said and drawn as deleted, never as a kept total.
   const table = getCurrentTable();
   let deletedCount = 0;
-  let excludedCount = 0;
+  let totalCount = 0;
   excluded.forEach((index) => {
-    if (!table.isDeleted(index)) excludedCount += 1;
+    if (!table.isDeleted(index)) totalCount += 1;
   });
   for (let index = 0; index < rows.length; index += 1) {
     if (table.isDeleted(index)) deletedCount += 1;
   }
   [dom.dataGoToBefore.textContent, dom.dataGoToAfter.textContent] = Lpick(DATA_GO_TO_WORDS);
-  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length, deletedCount, excludedCount, view ? listed : null);
+  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length, deletedCount, totalCount, view ? listed : null);
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
   const fields = state.fields;
-  const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
-  const deletedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
-  const goingTag = `<span class="data-excluded-tag data-batch-going">${escapeHtml(Lpick(DATA_BATCH_GOING_TAG))}</span>`;
-  const droppedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>`;
+  const notCountedTag = `<span class="data-row-tag">${escapeHtml(Lpick(DATA_AREA_NOT_COUNTED_TAG))}</span>`;
+  const deletedTag = `<span class="data-row-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
+  const goingTag = `<span class="data-row-tag data-batch-going">${escapeHtml(Lpick(DATA_BATCH_GOING_TAG))}</span>`;
+  const droppedTag = `<span class="data-row-tag">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>`;
   const body = [];
   // v4.1.0 ③: while the 一起改 panel is open the bar folds away, and its places are not marked; the cells
   // the panel changes show the change.
@@ -283,19 +289,20 @@ function renderDataArea() {
   renderDataView();
   const marks = view && !batch && !jump ? buildDataViewMarks(pageRows) : null;
   const fixed = view ? new Set(listFixedDataRows()) : null;
-  const fixedTag = `<span class="data-excluded-tag data-fixed-tag">${escapeHtml(Lpick(DATA_AREA_FIXED_TAG))}</span>`;
+  const fixedTag = `<span class="data-row-tag data-fixed-tag">${escapeHtml(Lpick(DATA_AREA_FIXED_TAG))}</span>`;
+  const keptTag = `<span class="data-row-tag">${escapeHtml(Lpick(DATA_AREA_KEPT_TAG))}</span>`;
   for (const index of pageRows) {
     const row = rows[index];
     const mark = marks ? marks.get(index) : null;
     const line = getSourceRowNumber(row);
     const isDeleted = table.isDeleted(index);
-    const isExcluded = !isDeleted && excluded.has(index);
+    const isNotCounted = !isDeleted && excluded.has(index);
     // The open bar's places: whole rows (null) or fields; the place it is on has an outline.
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
     // v4.1.0 ⑤: a row the open panel would delete.
     const isGoing = Boolean(batch) && batch.deleting.has(index);
-    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", isGoing ? "is-batch-deleting" : "", mark && mark.row ? `is-view-row is-view-${mark.row}` : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    const classes = [isDeleted ? "is-deleted" : "", isGoing ? "is-batch-deleting" : "", mark && mark.row ? `is-view-row is-view-${mark.row}` : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
     const placeOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
     // ⑥: a removed column's cells are striped (is-dropped) and cannot be changed.
     const viewKindOf = (field) => (mark ? mark.cells.get(field) : undefined);
@@ -313,7 +320,7 @@ function renderDataArea() {
       const visible = batch.kind === "lookAlike" || isDataTool(batch.kind);
       return { now: error ? String(error) : visible && !isMissing(row[field]) ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: isDataTool(batch.kind) ? formatVisibleText(changes.get(field)) : changes.get(field) };
     };
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : fixed && fixed.has(index) ? fixedTag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isNotCounted ? notCountedTag : fixed && fixed.has(index) ? (isKeptDataRow(index) ? keptTag : fixedTag) : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
   }
   // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
@@ -887,7 +894,7 @@ function handleDataJumpStepPointerDown() {
 }
 
 // v4.0.0 ③ (spec 5.3): the line over the table says what the last change did: a column read another
-// way now; rows left out again (D2) with 仍要计入; after 仍要计入, the rows counted again.
+// way now.
 function renderDataEditNotice() {
   const notice = state.dataEditNotice;
   // v4.2.0 ②: a type changed from this table.
@@ -908,21 +915,11 @@ function renderDataEditNotice() {
     parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
-  if (notice && notice.countedTotals?.length) parts.push(`<span>${escapeHtml(formatTotalsCountedAgain(notice.countedTotals.map((index) => getSourceRowNumber(state.rows[index]))))}</span>`);
-  if (notice && notice.again) {
-    ["suspectedTotal", "duplicateRows"].forEach((kind) => {
-      const rows = state.excludedAgain && state.excludedAgain[kind];
-      if (!rows || !rows.length) return;
-      const lines = rows.map((index) => getSourceRowNumber(state.rows[index]));
-      parts.push(`<span>${escapeHtml(formatExcludedAgain(kind, lines))}</span> <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${kind}" data-exclusion-again="true">${escapeHtml(L("仍要计入", "Count them anyway"))}</button>`);
-    });
-  }
-  if (notice && notice.counted) parts.push(`<span>${escapeHtml(formatCountedAgain(notice.counted))}</span>`);
   dom.dataEditNotice.innerHTML = parts.join(" ");
   dom.dataEditNotice.classList.toggle("hidden", !parts.length);
 }
 
-// 仍要计入 on the line over the table: the rows of the kind counted again, said on the same line.
+// The buttons on the line over the table.
 function handleDataEditNoticeClick(event) {
   // v4.1.0 ③: 撤销 after the 一起改 panel's step.
   // The button's own mark, not only the selector: a button of the line is one or the other.
@@ -941,14 +938,4 @@ function handleDataEditNoticeClick(event) {
     answerDataPaste(asked.dataset.pasteAsk === "yes");
     return;
   }
-  const button = event.target.closest?.("button[data-exclusion-again]");
-  if (!button) return;
-  const kind = button.dataset.exclusionKind;
-  const done = countExcludedAgainAnyway(kind, (message, tone) => {
-    if (tone === "warning") setDataEditMessage(message, tone);
-  });
-  if (!done) return;
-  // countExcludedAgainAnyway() wrote the rows counted again into state.dataEditNotice.
-  renderDataEditNotice();
-  dom.dataTableWrap.focus?.();
 }

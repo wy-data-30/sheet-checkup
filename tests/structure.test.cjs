@@ -30,21 +30,20 @@ const UPWARD_USES = {
   "app/state.js": [
     "clearCheckupToast", "clearDataArea", "clearExportStatuses", "clearSheetSwitches", "clearStatisticsCards",
     "closeExportPanel", "closeFieldTypeMenu", "createStatisticsView", "hideProblemView", "renderCheckup",
-    "renderDataBatch", "renderNumberNoteSection", "renderRowNoteSection", "resetStatusNote", "setExclusionMessage",
-    "showModule", "statusMessage", "syncSidebarToggle", "updateExportButtons", "writeLanguageText",
-    "writeOneOffMessage"
+    "renderDataBatch", "renderNumberNoteSection", "renderRowNoteSection", "resetStatusNote", "showModule",
+    "statusMessage", "syncSidebarToggle", "updateExportButtons", "writeLanguageText", "writeOneOffMessage"
   ],
   "edits.js": [
-    "clearExportStatuses", "countTableChanges", "describeTableChanges", "forgetFieldTypeNoticeRows",
-    "refreshCheckupSummary", "refreshDataJump", "refreshFieldTypeMenu", "renderCheckupHandled", "renderDataArea",
+    "clearExportStatuses", "countTableChanges", "describeTableChanges", "refreshCheckupSummary",
+    "refreshDataJump", "refreshFieldTypeMenu", "renderCheckupHandled", "renderDataArea",
     "renderDataEditNotice", "renderDataJump", "renderDataRecheck", "renderQuality", "renderSidebar",
-    "setDataRecheckMessage", "setDataViewMessage", "setExclusionMessage", "updateExportButtons"
+    "setDataRecheckMessage", "setDataViewMessage", "updateExportButtons"
   ],
   "app/refresh.js": [
     "IMPORT_LIMITS", "clearDataGoTo", "clearDataJump", "clearExportStatuses", "createStatisticsView",
-    "flashCheckupCard", "forgetFieldTypeNoticeRows", "hasCleanIdField", "isCurrentImport", "refreshCheckupSummary",
+    "flashCheckupCard", "hasCleanIdField", "isCurrentImport", "refreshCheckupSummary",
     "refreshDataJump", "refreshStatistics", "renderCheckup", "renderDataArea", "renderDataBatch", "renderDataJump",
-    "renderQuality", "renderSidebar", "setExclusionMessage", "showError", "showImportStatus", "showModule",
+    "renderQuality", "renderSidebar", "showError", "showImportStatus", "showModule",
     "showResultsWorkspace", "updateExportButtons"
   ],
   "importer.js": [
@@ -53,7 +52,7 @@ const UPWARD_USES = {
     "writeSheetSwitchMessage"
   ],
   "report.js": [
-    "checkupLineOf", "countTableChanges", "describeCheckedTableChanges", "describeDataCellOriginal",
+    "countTableChanges", "describeCheckedTableChanges", "describeDataCellOriginal",
     "getSuspectedTotalExtras", "isNarrowSheet", "listQualityScopeRows", "makeOthersInert", "setDataRecheckMessage",
     "writeOneOffMessage"
   ],
@@ -70,7 +69,7 @@ const UPWARD_USES = {
     "showModule"
   ]
 };
-const UPWARD_USE_COUNT = 115;
+const UPWARD_USE_COUNT = 109;
 
 test("v4.2.1 layers: every script is in one layer, and nothing new uses a later layer", () => {
   assert.deepEqual(LAYERS.flatMap(([, files]) => files).sort(), [...APP_SCRIPT_FILES].sort());

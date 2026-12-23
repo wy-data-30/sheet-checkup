@@ -3,10 +3,10 @@ const {
   test, assert, path, createScriptContext, fs, crypto, indexHtmlSource, put, listExampleCsvFiles, readExampleCsv,
   assertInOrder, importStage3Fixture, importWorkbookFile, importCsvFile, STAGE3_IMPORT_FILES, repoFile,
   buildErrorWorkbook, setFieldType, clickSampleButton, sampleOrdersFetchedText, sidebarItems, cssRule,
-  sampleWithExclusions, rebuildKeepingTypes, textOf, htmlText, isHidden, importCsvInLanguage, csvOfRows,
+  sampleWithRowsOut, rebuildKeepingTypes, textOf, htmlText, isHidden, importCsvInLanguage, csvOfRows,
   NORMAL_TOTAL_TABLES, CHECKUP_FIXTURES, importCheckupFixture, checkupOf, sampleOrdersEn, CHECKUP_KIND_ORDER,
-  importEveryCheckupFile, checkupHtml, checkupClick, findingsOf, switchLanguage, withoutQuoted, viewerStrip,
-  viewerStripClick, importRepoFile, jumpState, jumpBar, JUMP_FILES, cardHtml
+  importEveryCheckupFile, checkupHtml, checkupClick, findingsOf, switchLanguage, withoutQuoted,
+  importRepoFile, jumpState, jumpBar, JUMP_FILES, cardHtml
 } = require("./helpers.cjs");
 
 
@@ -36,9 +36,9 @@ test("v3.4.0 sidebar dots: one per kind in its fields, in the cards' order; dupl
   // The sample's total row has no dot; leaving the duplicate row out takes its dot away, undoing brings it back.
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   assert.deepEqual(Object.keys(sidebarDots(orders)), ["订单编号", "下单日期", "地区", "金额", "销售代表"]);
-  orders.evaluate('setRowExclusion("duplicateRows", true)');
+  orders.evaluate('__deleteRepeats()');
   assert.equal(sidebarDots(orders).订单编号, undefined);
-  orders.evaluate('setRowExclusion("duplicateRows", false)');
+  orders.evaluate('undoTableStep()');
   assert.deepEqual(sidebarDots(orders).订单编号, ["整行重复"]);
   // Treated as blank: the placeholder dots go.
   orders.evaluate("__clearCommonWritings()");
@@ -140,18 +140,18 @@ test("v3.4.0 checkup: duplicate rows count the kept row", async () => {
 });
 
 test("v3.4.0 checkup: rows left out of the analysis are not counted", async () => {
-  const totals = await sampleWithExclusions({ duplicates: false });
+  const totals = await sampleWithRowsOut({ duplicates: false });
   assert.deepEqual([checkupOf(totals).N, checkupOf(totals).total], [11, 41]);
   assert.equal(checkupOf(totals).kinds.some(([kind]) => kind === "suspectedTotal"), false);
   // The repeated row left out, its group has one counted row: the kept row is no longer a duplicate.
-  const repeats = await sampleWithExclusions({ totals: false });
+  const repeats = await sampleWithRowsOut({ totals: false });
   assert.deepEqual([checkupOf(repeats).N, checkupOf(repeats).total], [10, 41]);
   assert.equal(checkupOf(repeats).kinds.some(([kind]) => kind === "duplicateRows"), false);
-  const both = await sampleWithExclusions();
+  const both = await sampleWithRowsOut();
   assert.deepEqual([checkupOf(both).N, checkupOf(both).total], [9, 40]);
   assert.equal(checkupOf(both).segments, "placeholder 2, dateStyle 5, lookAlike 2, clean 31");
   // Brought back, counted again.
-  both.evaluate('setRowExclusion("suspectedTotal", false); setRowExclusion("duplicateRows", false)');
+  both.evaluate('__remindTotals(); undoTableStep()');
   assert.deepEqual([checkupOf(both).N, checkupOf(both).total], [12, 42]);
 });
 
@@ -263,10 +263,10 @@ test("v3.4.0 checkup: made on commit, rebuild and rows left out", async () => {
   assert.equal(before, 12);
   assert.equal(calls(), 0);
   assert.equal(orders.evaluate("state.checkupSummary === __before"), true);
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  orders.evaluate('__keepTotals()');
   assert.equal(calls(), 1);
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 11);
-  orders.evaluate('setRowExclusion("suspectedTotal", false)');
+  orders.evaluate('__remindTotals()');
   assert.deepEqual([calls(), orders.evaluate("state.checkupSummary.rowCount")], [2, 12]);
   // Cells cleared, an undo and a type changed: N follows.
   orders.evaluate("__clearCommonWritings()");
@@ -357,7 +357,7 @@ test("v3.4.0 first screen: the number of rows that need attention, the bar and i
   assert.doesNotMatch(checkupHtml(orders, "checkupBar"), /tabindex|<a |<button/);
   assert.match(indexHtmlSource(), /<div id="checkupBar" class="checkup-bar" role="group" aria-label="需要处理的行按类别"><\/div>/);
   // Rows left out are not counted: 12 -> 11, the bar adds up to the 41 counted rows.
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  orders.evaluate('__keepTotals()');
   assert.match(checkupHtml(orders, "checkupTotal"), />11<\/span>/);
   assert.equal(checkupSegments(orders).reduce((sum, [, , grow]) => sum + grow, 0), 41);
   // In English, one row in the singular.
@@ -403,9 +403,9 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   // The range line: hidden with no rows left out.
   const scope = () => orders.elements.get("globalFilterStatus").classList.contains("hidden");
   assert.equal(scope(), true);
-  orders.evaluate('setRowExclusion("duplicateRows", true)');
+  orders.evaluate('__deleteRepeats()');
   assert.equal(scope(), false);
-  orders.evaluate('setRowExclusion("duplicateRows", false)');
+  orders.evaluate('undoTableStep()');
   assert.equal(scope(), true);
   // English names.
   const english = JSON.parse(orders.evaluate("JSON.stringify(I18N_EN)"));
@@ -492,7 +492,7 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
     ["placeholder", 10, 0, "2 N/A | 23 N/A", "N/A usually means the cell is blank. N/A in rows 2, 23, 59, 89 and more cannot be read as a number yet; once cleared it counts as blank", "batch", "Fix all…"],
     ["dateStyle", 10, 0, "11/19/2025", "Rows 5, 41, 82, 109, 118 and more. The other 275 rows look like 2025-06-05", "batch", "Fix all…"],
     ["lookAlike", 13, 5, "3 Riverside␣ | 39 mall", "“Store” mixes upper and lower case, like “airport”, so groups and VLOOKUP may not match", "batch", "Fix all…"],
-    ["parseWarnings", 1, 1, "299 3 columns only", "This row has fewer columns than the header (7); the missing cells count as blank", "view", "View this row"]
+    ["parseWarnings", 1, 1, "299 3 columns only", "This row has fewer columns than the header (7); the missing cells count as blank", "view", "View row"]
   ]);
   assert.deepEqual(checkupCards(await importStage3Fixture("公式错误.xlsx")), [
     ["formulaError", 5, 0, "3 #DIV/0! | 4 #N/A | 4 #VALUE!", "「数量」「金额」「利润率」「备注」里共 7 格公式算出了错误，已按空值算，没有算进统计", "batch", "一起改…"]
@@ -509,7 +509,7 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
   ]);
   assert.deepEqual(checkupCards(await importStage3Fixture("en-issues.csv", "en")), [
     ["lookAlike", 3, 0, "4 sales | 7 Sales[zero-width character]", "“Team” mixes upper and lower case, like “sales”; “Note” has cells of only invisible characters, so groups and VLOOKUP may not match", "batch", "Fix all…"],
-    ["parseWarnings", 2, 0, "13 5 columns only", "2 rows have reading issues; each has its note when you view it", "view", "View one by one"]
+    ["parseWarnings", 2, 0, "13 5 columns only", "2 rows have reading issues; each has its note when you view it", "view", "View rows"]
   ]);
 });
 
@@ -517,7 +517,7 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   const messy = await importCheckupFixture("messy.csv");
   // The view buttons carry the viewer's own aria-label. (v4.1.0 ①: the card's own words and kind.)
   // v4.1.0 ③: the conversion card's 逐个改 is the left button, 一起改… the right one.
-  assert.match(checkupHtml(messy, "checkupCards"), /<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="conversion" aria-label="逐个改：认不出的数字或日期">逐个改<\/button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="conversion" aria-label="一起改：认不出的数字或日期">一起改…<\/button><\/div>/);
+  assert.match(checkupHtml(messy, "checkupCards"), /<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="conversion" aria-label="逐个改：认不出的数字或日期">逐个改<\/button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="conversion" aria-label="一起改：认不出的数字或日期">一起改…<\/button><button class="checkup-open-data checkup-keep" type="button" data-checkup-action="keep" data-checkup-kind="conversion" aria-label="不用改：认不出的数字或日期">不用改<\/button><\/div>/);
   assert.match(checkupHtml(messy, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="duplicateRows" aria-label="一起改：整行重复">一起改…<\/button>/);
   checkupClick(messy, { checkupAction: "open", checkupKind: "conversion" });
   assert.equal(messy.context.document.body.dataset.module, "dataSection");
@@ -537,14 +537,13 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   assert.deepEqual([...checkupHtml(more, "checkupCards").matchAll(/data-checkup-action="open" data-checkup-kind="(\w+)" aria-label="[^"]*">([^<]*)<\/button>/g)].map((match) => [match[1], match[2]]), [["conversion", "去改这一格"], ["placeholder", "去改这一格"]]);
   more.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
   assert.deepEqual(checkupCards(more).map((card) => card[6]), ["Fix all…", "Fix all…"]);
-  assert.deepEqual([...checkupHtml(more, "checkupCards").matchAll(/data-checkup-action="open" data-checkup-kind="(\w+)" aria-label="[^"]*">([^<]*)<\/button>/g)].map((match) => match[2]), ["Fix this cell", "Fix this cell"]);
+  assert.deepEqual([...checkupHtml(more, "checkupCards").matchAll(/data-checkup-action="open" data-checkup-kind="(\w+)" aria-label="[^"]*">([^<]*)<\/button>/g)].map((match) => match[2]), ["Fix cell", "Fix cell"]);
   checkupClick(messy, { checkupAction: "view", checkupKind: "parseWarnings" });
   assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length, state.problemView])")), ["parseWarnings", null, 1, null]);
-  // The duplicate rows: left out as the quality page's button does; N 73 -> 50 - … (the kept rows too).
+  // The duplicate rows deleted: N counts the rows left.
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  // v4.1.0 ⑤ (V4): the card deletes; leaving its rows out is the quality page's button and the bar's strip.
-  orders.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index])))")), [21]);
+  orders.evaluate('__deleteRepeats()');
+  assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify([...getAppliedDeletedRows()].map((index) => getSourceRowNumber(state.rows[index])))")), [21]);
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 10);
   // v4.1.0 ④: the dates' 一起改… opens its panel in the 数据 module.
   checkupClick(orders, { checkupAction: "batch", checkupKind: "dateStyle" });
@@ -608,9 +607,9 @@ test("v3.4.0 cards: their figures are made with the checkup counts; language swi
   // The figures are plain data: no sentence is kept in state.
   assert.doesNotMatch(messy.evaluate("JSON.stringify(state.checkupCards)"), /查看|View|不计入|按空值|写法统一|standardized/);
   // Left out or brought back, cells cleared: made again with the counts.
-  messy.evaluate('setRowExclusion("duplicateRows", true)');
+  messy.evaluate('__deleteRepeats()');
   assert.equal(calls()[0], 1);
-  messy.evaluate('setRowExclusion("duplicateRows", false)');
+  messy.evaluate('undoTableStep()');
   messy.evaluate("__clearCommonWritings()");
   assert.equal(calls()[0], 3);
   messy.evaluate("resetAnalysisState()");
@@ -711,7 +710,7 @@ test("v3.4.0 also noticed: labelled rows that do not add up (R7), and the qualit
 test("v3.4.0 also noticed: rows left out of the analysis are in no finding", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const before = findingsOf(orders);
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  orders.evaluate('__keepTotals()');
   // The blanks and the high value were all on row 44 (v3.4.1 commit 3 took the outliers out already).
   assert.deepEqual(findingsOf(orders), ["idDuplicate: 「订单编号」有 1 个值重复出现 · 就是整行重复的第 20、21 行"]);
   assert.equal(textOf(orders, "checkupOthersNote"), "不计入上面的 11 行");
@@ -719,12 +718,12 @@ test("v3.4.0 also noticed: rows left out of the analysis are in no finding", asy
   assert.deepEqual(findingsOf(orders), ["idDuplicate: 1 value repeats in “订单编号” · the duplicate rows 20, 21"]);
   orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
   // Row 21 left out too: 订单编号 has no repeated value among the rows in analysis.
-  orders.evaluate('setRowExclusion("duplicateRows", true)');
+  orders.evaluate('__deleteRepeats()');
   assert.deepEqual(findingsOf(orders), []);
   assert.equal(textOf(orders, "checkupOthersNote"), "");
   assert.equal(JSON.parse(orders.evaluate("JSON.stringify(state.checkupOthers)")).some((finding) => "excluded" in finding), false);
   // Brought back: the findings of the whole file again.
-  orders.evaluate('setRowExclusion("suspectedTotal", false); setRowExclusion("duplicateRows", false)');
+  orders.evaluate('__remindTotals(); undoTableStep()');
   assert.deepEqual(findingsOf(orders), before);
   assert.equal(findingsOf(orders).some((line) => line.includes("不计入分析")), false);
 });
@@ -807,13 +806,13 @@ test("v3.4.0 checked (R21): the second item by the columns there are, and the fi
   // Neither: three items become two (the third is now second).
   const text = await importCsvFile("姓名,部门\r\n张一,甲\r\n张二,乙\r\n张三,甲\r\n张四,乙\r\n张五,甲\r\n", "t.csv");
   assert.deepEqual(checkedOf(text).map((line) => line.split(" · ")[0]), ["没有疑似合计行和整行重复，也没有公式错误", "没有要确认的像是空值的写法，也没有写法不一样的值"]);
-  // A total row left out: nothing left to fix, and the first item says so.
+  // A total row kept: nothing left to handle, and the first item, which would say there is none, is left out (v4.3.0).
   const total = await importCsvFile("姓名,月薪\r\n张一,8000\r\n张二,8100\r\n张三,8200\r\n张四,8300\r\n张五,8400\r\n合计,41000\r\n", "total.csv");
   assert.equal(total.evaluate("state.checkupSummary.rowCount"), 1);
-  total.evaluate('setRowExclusion("suspectedTotal", true)');
-  assert.equal(checkedOf(total)[0], "没有疑似合计行和整行重复，也没有公式错误 · 每一行都和其他行比较过，另有 1 行不计入分析");
+  total.evaluate('__keepTotals()');
+  assert.equal(checkedOf(total)[0], "数字都读得出 · 1 个数字列");
   total.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.equal(checkedOf(total)[0], "No possible totals, duplicate rows or formula errors · every row compared with the others; 1 more row is left out of the analysis");
+  assert.equal(checkedOf(total).length, 2);
 });
 
 test("v3.4.0 also noticed and checked: made with the checkup counts; language switches only write the words", async () => {
@@ -842,7 +841,7 @@ test("v3.4.0 also noticed: leaving rows out or back in scans no column, and the 
   const before = messy.evaluate("JSON.stringify(state.checkupOthers)");
   assert.ok(JSON.parse(before).some((finding) => finding.kind === "idDuplicate") && JSON.parse(before).some((finding) => finding.kind === "outliers"));
   countCheckupScans(messy);
-  messy.evaluate('setRowExclusion("duplicateRows", true)');
+  messy.evaluate('__leaveOut(listRepeatedRowIndexes())');
   const out = JSON.parse(messy.evaluate("JSON.stringify(state.checkupOthers)"));
   // v3.4.1 commit 5: no half sentence (the findings count the rows in analysis; the field is gone).
   assert.ok(!out.some((finding) => "excluded" in finding), "no half sentence");
@@ -852,7 +851,7 @@ test("v3.4.0 also noticed: leaving rows out or back in scans no column, and the 
   assert.equal(JSON.parse(before).find((finding) => finding.kind === "idDuplicate").duplicateRows, true);
   assert.equal(JSON.stringify(out), JSON.stringify(expected));
   assert.equal(messy.evaluate("JSON.stringify(state.checkupOthers)"), freshFindings(messy));
-  messy.evaluate('setRowExclusion("duplicateRows", false)');
+  messy.evaluate('__leaveOut([])');
   assert.equal(messy.evaluate("JSON.stringify(state.checkupOthers)"), before);
   // v3.4.1 commit 3: the bounds of the rows in analysis are new once, so 金额 is read once; both
   // bounds are then kept (checkupOutlierRows()'s two entries) and bringing the rows back reads nothing.
@@ -860,7 +859,7 @@ test("v3.4.0 also noticed: leaving rows out or back in scans no column, and the 
   // The sample's total row too, and a direct call.
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   countCheckupScans(orders);
-  orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("suspectedTotal", false); buildCheckupOtherData()');
+  orders.evaluate('__keepTotals(); __remindTotals(); buildCheckupOtherData()');
   assert.deepEqual(checkupScans(orders), { outlier: [], id: 0 });
 });
 
@@ -961,7 +960,7 @@ test("v3.4.0 perf: the cards' data reads no row and lists nothing, and equals th
   assert.equal(scope.evaluate("JSON.stringify(buildCheckupCardData(state.checkupSummary))"), before);
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(__reads)")), { key: 0, list: 0, check: 0, cards: 1 });
   // Leaving rows out and back in: the cards are made twice more and read nothing.
-  scope.evaluate('setRowExclusion("duplicateRows", true); setRowExclusion("duplicateRows", false)');
+  scope.evaluate('__deleteRepeats(); undoTableStep()');
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(__reads)")), { key: 0, list: 0, check: 0, cards: 3 });
   assert.equal(scope.evaluate("JSON.stringify(state.checkupCards)"), before);
 });
@@ -980,97 +979,103 @@ test("v3.4.0 perf: on every fixture and example, before and after rows are left 
   for (const [name, scope] of scopes) {
     if (!scope.evaluate("Boolean(state.checkupSummary)")) continue;
     checked += checkCardsAgainstReference(scope, name);
-    scope.evaluate('if (state.suspectedTotals.length) setRowExclusion("suspectedTotal", true); if (state.duplicateRows > 0) setRowExclusion("duplicateRows", true)');
+    scope.evaluate('if (state.suspectedTotals.length) __keepTotals(); if (state.duplicateRows > 0) __deleteRepeats()');
     checked += checkCardsAgainstReference(scope, `${name} (rows left out)`);
   }
   assert.ok(checked > 40, `checked ${checked}`);
 });
 
 // ---- v3.4.0 commit 6: card actions, the toast and 已处理 (G) ----
-const toastOf = (scope) => [textOf(scope, "checkupToastText"), scope.elements.get("checkupToast").dataset.tone, !isHidden(scope, "checkupToastUndo")];
+// The toast: its sentence, its second line, its tone, whether 重新提醒 shows, and the words of the button that reads a column another way.
+const toastOf = (scope) => [textOf(scope, "checkupToastText"), textOf(scope, "checkupToastNote"), scope.elements.get("checkupToast").dataset.tone, !isHidden(scope, "checkupToastRemind"), isHidden(scope, "checkupToastRead") ? "" : textOf(scope, "checkupToastRead")];
+const NO_TOAST = ["", "", "", false, ""];
 const handledOf = (scope) => htmlText(scope, "checkupHandled");
 const rowCountOf = (scope) => scope.evaluate("state.checkupSummary.rowCount");
 const cardClick = (scope, kind) => scope.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { dataset: { checkupKind: ${JSON.stringify(kind)} } }) } })`);
-const handledClick = (scope, kind) => scope.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupUndo: ${JSON.stringify(kind)} } }) } })`);
+const handledClick = (scope, kind) => scope.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupRemind: ${JSON.stringify(kind)} } }) } })`);
 
-test("v3.4.0 handled: N 12 → 11 → 9 and back, with the toast in Chinese and in English", async () => {
+test("v3.4.0 handled (v4.3.0 口径三 2 和 3): 不用改 on the cards, N 12 → 11 → 9 and back, with the toast and 已处理 in Chinese and in English", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const cardsBefore = checkupCards(orders);
+  const keep = (scope, kind) => checkupClick(scope, { checkupAction: "keep", checkupKind: kind });
   assert.equal(rowCountOf(orders), 12);
-  assert.deepEqual(toastOf(orders), ["", "", false]);
+  assert.deepEqual(toastOf(orders), NO_TOAST);
   assert.equal(isHidden(orders, "checkupHandledSection"), true);
-  // The total row, then the card's duplicate row: only the last operation is said, with 撤销.
-  orders.evaluate('setCheckupExclusion("suspectedTotal", true)');
-  assert.deepEqual(toastOf(orders), ["第 44 行（合计）不再计入分析。需要处理的行从 12 变成 11。", "success", true]);
-  // v4.1.0 ⑤ (V4): the cards delete now; leaving out from the first screen is the toast's and 已处理's own call.
-  orders.evaluate('setCheckupExclusion("duplicateRows", true)');
+  // The total row, then the card's duplicate rows: only the last click is said, with 重新提醒.
+  keep(orders, "suspectedTotal");
+  assert.equal(rowCountOf(orders), 11);
+  assert.deepEqual(toastOf(orders), ["第 44 行“合计”留在表里，导出也有", "统计不算它，免得同一笔钱算两遍", "success", true, ""]);
+  keep(orders, "duplicateRows");
   assert.equal(rowCountOf(orders), 9);
-  assert.deepEqual(toastOf(orders), ["第 21 行（重复的那一行）不再计入分析，第 20 行保留。需要处理的行从 11 变成 9。", "success", true]);
+  assert.deepEqual(toastOf(orders), ["整行重复 2 行不再提醒，表里还是原样", "", "success", true, ""]);
   assert.equal(isHidden(orders, "checkupHandledSection"), false);
-  assert.equal(handledOf(orders), "疑似合计 / 小计行：第 44 行不计入分析 统计不再算它，原表不变 撤销 整行重复：多出来的第 21 行不计入分析 第 20 行保留 撤销");
-  assert.match(checkupHtml(orders, "checkupHandled"), /<button type="button" class="secondary-button checkup-handled-undo" data-checkup-undo="suspectedTotal" aria-label="撤销：让疑似合计行重新计入分析">撤销<\/button>/);
+  assert.equal(handledOf(orders), "不用改：疑似合计 / 小计行 1 行 表里和导出都有，统计不算它 重新提醒 不用改：整行重复 2 行 表里还是原样，不再提醒 重新提醒");
+  assert.match(checkupHtml(orders, "checkupHandled"), /<button type="button" class="secondary-button checkup-handled-undo" data-checkup-remind="suspectedTotal" aria-label="重新提醒：疑似合计 \/ 小计行">重新提醒<\/button>/);
   // A language switch writes both again; back in Chinese they are as they were.
   const zh = checkupHtml(orders, "checkupHandled") + textOf(orders, "checkupToastText");
   switchLanguage(orders, "en");
-  assert.deepEqual(toastOf(orders), ["Row 21 (the repeated one) is now left out of the analysis; row 20 stays. Rows that need attention went from 11 to 9.", "success", true]);
-  assert.equal(handledOf(orders), "Possible total or subtotal rows: row 44 is left out of the analysis the statistics no longer count it; the file is unchanged Undo Duplicate rows: the extra row 21 is left out of the analysis row 20 stays Undo");
+  assert.deepEqual(toastOf(orders), ["Duplicate rows: 2 rows kept as they are. No more reminders", "", "success", true, ""]);
+  assert.equal(handledOf(orders), "Kept as is: Possible total or subtotal rows, 1 row in the table and in the export, not counted in the statistics Remind me again Kept as is: Duplicate rows, 2 rows unchanged in the table, no more reminders Remind me again");
   switchLanguage(orders, "zh");
   assert.equal(checkupHtml(orders, "checkupHandled") + textOf(orders, "checkupToastText"), zh);
-  // The toast's 撤销 takes back its operation; 已处理's 撤销 its own row.
-  orders.evaluate("undoCheckupToast()");
-  assert.deepEqual(toastOf(orders), ["第 21 行（重复的那一行）重新计入分析。需要处理的行从 9 变成 11。", "success", true]);
-  assert.equal(handledOf(orders), "疑似合计 / 小计行：第 44 行不计入分析 统计不再算它，原表不变 撤销");
+  // The toast's 重新提醒 takes back its click; 已处理's 重新提醒 its own kind.
+  orders.evaluate("handleCheckupToastRemind()");
+  assert.deepEqual(toastOf(orders), ["整行重复 2 行会重新提醒", "", "success", false, ""]);
+  assert.equal(handledOf(orders), "不用改：疑似合计 / 小计行 1 行 表里和导出都有，统计不算它 重新提醒");
   handledClick(orders, "suspectedTotal");
-  assert.deepEqual(toastOf(orders), ["第 44 行（合计）重新计入分析。需要处理的行从 11 变成 12。", "success", true]);
+  assert.deepEqual(toastOf(orders), ["疑似合计 / 小计行 1 行会重新提醒，统计也重新算进来了", "", "success", false, ""]);
   assert.equal(isHidden(orders, "checkupHandledSection"), true);
   assert.deepEqual(checkupCards(orders), cardsBefore);
-  // Several groups of duplicate rows (乱表): counted, not named.
+  // Many groups (乱表), and the other units: cells are 处, whole rows 行.
   const messy = await importCheckupFixture("messy.csv");
-  messy.evaluate('setCheckupExclusion("duplicateRows", true)');
-  assert.deepEqual(toastOf(messy), ["多出来的 12 行重复行不再计入分析，每组保留第一行。需要处理的行从 73 变成 50。", "success", true]);
-  assert.equal(handledOf(messy), "整行重复：多出来的 12 行不计入分析 每组保留第一行 撤销");
+  const said = [];
+  for (const kind of ["duplicateRows", "conversion", "placeholder", "dateStyle", "lookAlike", "parseWarnings"]) {
+    keep(messy, kind);
+    said.push(toastOf(messy)[0]);
+  }
+  assert.deepEqual(said, ["整行重复 24 行不再提醒，表里还是原样", "认不出的数字或日期 22 处不再提醒，表里还是原样", "“N/A”9 处不再提醒，表里还是原样",
+    "日期写法混用 9 处不再提醒，表里还是原样", "同一个值，写法不一样 15 处不再提醒，表里还是原样", "读取时有疑问 1 处不再提醒，表里还是原样"]);
+  // Everything handled, some of it kept: the title says so (口径三 3).
+  assert.equal(rowCountOf(messy), 0);
+  assert.match(htmlText(messy, "checkupTotal"), /^没有要处理的了 有 80 处你说过不用改$/);
   switchLanguage(messy, "en");
-  assert.deepEqual(toastOf(messy), ["The 12 extra duplicate rows are now left out of the analysis; the first row of each group stays. Rows that need attention went from 73 to 50.", "success", true]);
-  assert.equal(handledOf(messy), "Duplicate rows: the 12 extra rows are left out of the analysis the first row of each group stays Undo");
+  assert.match(htmlText(messy, "checkupTotal"), /^Nothing left to handle You kept 80 places as they are$/);
+  assert.equal(messy.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true);
 });
 
-test("v3.4.0 toast: role=status, the focus stays, it goes with another module or file while 已处理 stays", async () => {
-  assert.match(indexHtmlSource(), /<div id="checkupToast" class="checkup-toast is-empty">\s*<p id="checkupToastText" class="checkup-toast-text" role="status"><\/p>\s*<button id="checkupToastUndo" class="checkup-toast-undo hidden" type="button">撤销<\/button>\s*<\/div>\s*<div id="checkupPanel"/);
+test("v3.4.0 toast: role=status, the focus goes from the card that is gone to its button, it goes with another module or file while 已处理 stays", async () => {
+  assert.match(indexHtmlSource(), /<div id="checkupToast" class="checkup-toast is-empty">\s*<div class="checkup-toast-words">\s*<p id="checkupToastText" class="checkup-toast-text" role="status"><\/p>\s*<p id="checkupToastNote" class="checkup-toast-note" role="status"><\/p>\s*<\/div>\s*<div class="checkup-toast-buttons">\s*<button id="checkupToastRead" class="checkup-toast-button hidden" type="button"><\/button>\s*<button id="checkupToastRemind" class="checkup-toast-button hidden" type="button">重新提醒<\/button>\s*<\/div>\s*<\/div>\s*<div id="checkupPanel"/);
   assert.match(indexHtmlSource(), /<\/section>\s*<section id="checkupHandledSection" class="checkup-handled hidden" aria-labelledby="checkupHandledTitle">\s*<div class="checkup-caption">\s*<h3 id="checkupHandledTitle">已处理<\/h3>\s*<\/div>\s*<ul id="checkupHandled" class="checkup-handled-list"><\/ul>\s*<\/section>\s*<section id="checkupChecked"/);
   const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
-  assert.deepEqual([english["checkup.handled"], english["checkup.undo"]], ["Handled", "Undo"]);
+  assert.deepEqual([english["checkup.handled"], english["checkup.remind"]], ["Handled", "Remind me again"]);
   const script = repoFile("script.js");
-  assert.match(script, /dom\.checkupToastUndo\.addEventListener\("click", undoCheckupToast\);/);
+  assert.match(script, /dom\.checkupToastRemind\.addEventListener\("click", handleCheckupToastRemind\);\r?\ndom\.checkupToastRead\.addEventListener\("click", handleCheckupToastRead\);/);
   assert.match(script, /dom\.checkupHandled\.addEventListener\("click", handleCheckupHandledClick\);/);
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  // Nothing takes the focus: neither the quality page's messages (hidden module) nor the toast.
-  orders.evaluate("globalThis.__focused = []; for (const id of ['duplicateExclusionMessage', 'suspectedTotalMessage', 'checkupToastText', 'checkupToast']) { dom[id].focus = () => __focused.push(id); }");
-  // v4.1.0 ③: the placeholder card no longer treats; v4.1.0 ⑤: nor do these two cards leave out: the toast's calls.
-  orders.evaluate('setCheckupExclusion("duplicateRows", true)');
-  orders.evaluate('setCheckupExclusion("suspectedTotal", true)');
-  orders.evaluate("undoCheckupToast()");
-  assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__focused)")), []);
-  // The quality page's messages are not written from the first screen.
-  assert.deepEqual([textOf(orders, "duplicateExclusionMessage"), textOf(orders, "suspectedTotalMessage")], ["", ""]);
+  // The pressed button goes with its card, so the focus moves to the toast's 重新提醒; back again, to the card's 不用改.
+  orders.evaluate("globalThis.__focused = []; for (const id of ['checkupToastRemind', 'checkupToastRead', 'checkupToastText', 'checkupToast']) { dom[id].focus = () => __focused.push(id); }");
+  orders.evaluate(`document.getElementById("checkupCard-suspectedTotal").querySelector = (selector) => (selector === 'button[data-checkup-action="keep"]' ? { focus: () => __focused.push("card") } : null)`);
+  orders.evaluate('keepCheckupCard("duplicateRows"); keepCheckupCard("suspectedTotal"); handleCheckupToastRemind()');
+  assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__focused)")), ["checkupToastRemind", "checkupToastRemind", "card"]);
   // Another module: the toast goes, 已处理 stays; coming back shows no toast.
   assert.notEqual(textOf(orders, "checkupToastText"), "");
   orders.evaluate('showModule("qualitySection")');
-  assert.deepEqual(toastOf(orders), ["", "", false]);
+  assert.deepEqual(toastOf(orders), NO_TOAST);
   assert.equal(orders.elements.get("checkupToast").classList.contains("is-empty"), true);
   assert.equal(orders.evaluate("state.checkupToast"), null);
-  assert.match(handledOf(orders), /^整行重复：多出来的第 21 行不计入分析/);
+  assert.match(handledOf(orders), /^不用改：整行重复 2 行/);
   orders.evaluate('showModule("overviewSection")');
-  assert.deepEqual(toastOf(orders), ["", "", false]);
+  assert.deepEqual(toastOf(orders), NO_TOAST);
   // A switch writes nothing into an empty toast.
   switchLanguage(orders, "en");
-  assert.deepEqual(toastOf(orders), ["", "", false]);
+  assert.deepEqual(toastOf(orders), NO_TOAST);
   switchLanguage(orders, "zh");
   // The next operation replaces it; a new import or worksheet ends it.
-  orders.evaluate('setCheckupExclusion("suspectedTotal", true)');
-  assert.match(textOf(orders, "checkupToastText"), /^第 44 行（合计）不再计入分析。/);
+  orders.evaluate('keepCheckupCard("suspectedTotal")');
+  assert.match(textOf(orders, "checkupToastText"), /^第 44 行“合计”留在表里，导出也有$/);
   orders.evaluate("resetAnalysisState()");
-  assert.deepEqual(toastOf(orders), ["", "", false]);
-  assert.equal(orders.evaluate("state.checkupHandled"), null);
+  assert.deepEqual(toastOf(orders), NO_TOAST);
+  assert.equal(orders.evaluate("state.keptPlaces.size + state.keptTotals.length"), 0);
   assert.equal(orders.evaluate("state.checkupToast"), null);
 });
 
@@ -1102,9 +1107,10 @@ test("v3.4.0 words: every checkup sentence in both languages: English without Ch
     ["公式错误.xlsx", async () => importStage3Fixture("公式错误.xlsx")],
     ["en-issues.csv", async () => importStage3Fixture("en-issues.csv")],
     ["写法不一致.csv", async () => importStage3Fixture("写法不一致.csv")],
-    ["excluded", async () => { const scope = await clickSampleButton(sampleOrdersFetchedText()); scope.evaluate('setCheckupExclusion("suspectedTotal", true); setCheckupExclusion("duplicateRows", true)'); return scope; }],
+    ["kept", async () => { const scope = await clickSampleButton(sampleOrdersFetchedText()); scope.evaluate('keepCheckupCard("suspectedTotal"); keepCheckupCard("duplicateRows")'); return scope; }],
     ["cleared", async () => { const scope = await clickSampleButton(sampleOrdersFetchedText()); scope.evaluate("__clearCommonWritings()"); return scope; }],
-    ["undone", async () => { const scope = await importCheckupFixture("messy.csv"); scope.evaluate('setCheckupExclusion("duplicateRows", true); undoCheckupToast()'); return scope; }]
+    ["all kept", async () => { const scope = await importCheckupFixture("messy.csv"); scope.evaluate("state.checkupSummary.kinds.map((item) => item.kind).forEach((kind) => keepCheckupCard(kind))"); return scope; }],
+    ["undone", async () => { const scope = await importCheckupFixture("messy.csv"); scope.evaluate('keepCheckupCard("duplicateRows"); handleCheckupToastRemind()'); return scope; }]
   ];
   let checked = 0;
   for (const [name, make] of states) {
@@ -1149,7 +1155,7 @@ test("v3.4.0 phone: the number and its words on one line, 导出体检报告 acr
 
 // ---- v3.4.1 commit 0: the bar and the card arrow answer the mouse (H, boards orig-01…new-05) ----
 
-test("v3.4.1 bar: coloured segments darken and grow under the mouse, the grey one does not; the card arrow moves 3 px; reduced motion keeps only the colour", () => {
+test("v3.4.1 bar: coloured segments darken and grow under the mouse, the grey one does not; the card's buttons have no arrow (v4.3.0); reduced motion keeps only the colour", () => {
   // LF on every checkout (a Windows working tree is CRLF), so the slices below find their ends.
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
   // The segments' own rule carries the transition (boards: .sg { transition: filter .15s, transform .15s }).
@@ -1157,9 +1163,8 @@ test("v3.4.1 bar: coloured segments darken and grow under the mouse, the grey on
   // The rule that applies: coloured and dark segments only, more specific than the colour rules.
   assert.match(cssRule(css, '.checkup-segment:not([data-kind="clean"]):hover'), /^\s*filter: brightness\(0\.9\);\s*transform: scaleY\(1\.5\);\s*$/);
   assert.doesNotMatch(css, /\.checkup-segment(?:\[data-kind="clean"\])?:hover\s*\{/);
-  // The arrow is the action's ::after, already turned 45°: the hover moves it first, then turns it.
-  assert.match(cssRule(css, ".checkup-cards .checkup-action::after"), /transform: rotate\(45deg\);\s*transition: transform 0\.18s ease;/);
-  assert.match(cssRule(css, ".checkup-cards .checkup-action:hover::after"), /^\s*transform: translateX\(3px\) rotate\(45deg\);\s*$/);
+  // v4.3.0 (口径三 1): the action has no arrow any more.
+  assert.doesNotMatch(css, /\.checkup-action(?::hover)?::after/);
   // The flash is an outline, never a shadow (cards have no shadow, v3.0.0 look).
   assert.match(cssRule(css, ".checkup-card.is-flash"), /^\s*animation: checkup-card-flash 1s ease-out;\s*$/);
   const frames = css.slice(css.indexOf("@keyframes checkup-card-flash {"), css.indexOf("}\n}", css.indexOf("@keyframes checkup-card-flash {")) + 3);
@@ -1168,7 +1173,7 @@ test("v3.4.1 bar: coloured segments darken and grow under the mouse, the grey on
   assert.doesNotMatch(frames, /box-shadow/);
   // Reduced motion: no growing segment, no fading ring; the ring shows for the second instead.
   const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce) {"));
-  assert.match(reduced, /^@media \(prefers-reduced-motion: reduce\) \{\s*(?:\/\*[^*]*\*\/\s*)?\.checkup-segment:not\(\[data-kind="clean"\]\):hover \{ transform: none; \}\s*\.checkup-card\.is-flash \{ animation: none; border-color: var\(--primary\); outline: 3px solid rgba\(0, 104, 224, 0\.28\); \}\s*\.checkup-cards \.checkup-action:hover::after \{ transform: rotate\(45deg\); \}/);
+  assert.match(reduced, /^@media \(prefers-reduced-motion: reduce\) \{\s*(?:\/\*[^*]*\*\/\s*)?\.checkup-segment:not\(\[data-kind="clean"\]\):hover \{ transform: none; \}\s*\.checkup-card\.is-flash \{ animation: none; border-color: var\(--primary\); outline: 3px solid rgba\(0, 104, 224, 0\.28\); \}/);
 });
 
 test("v3.4.1 bar: the card a segment leads to flashes for a second, the focus stays, a second click starts it again", async () => {
@@ -1207,42 +1212,32 @@ test("v3.4.1 bar: the card a segment leads to flashes for a second, the focus st
 
 // ---- v3.4.1 commit 0b: exclude a total from its card and from the row viewer (I) ----
 
-const excludedLinesOf = (scope, kind) => JSON.parse(scope.evaluate(`JSON.stringify(state.excludedRows.${kind}.map((index) => getSourceRowNumber(state.rows[index])))`));
 const cardAction = (scope, kind) => JSON.parse(scope.evaluate(`JSON.stringify(buildCheckupCards().filter((card) => card.kind === ${JSON.stringify(kind)}).map((card) => [card.action.type, card.action.label]))`))[0];
 
-test("v3.4.1 total card (v4.1.0 ⑤: its action is 一起改…, as the duplicate card's): leaving the rows out from the first screen, with the toast, 已处理 and undo; each kind its own rows", async () => {
+test("v3.4.1 total card (v4.1.0 ⑤: its action is 一起改…, as the duplicate card's; v4.3.0: 不用改 in place of leaving the rows out), each kind its own rows", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   assert.deepEqual(cardAction(orders, "suspectedTotal"), ["batch", "一起改…"]);
   assert.deepEqual(cardAction(orders, "duplicateRows"), ["batch", "一起改…"]);
   // The card's button says it too (the action foot of the card).
   assert.match(checkupHtml(orders, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="suspectedTotal"[^>]*>一起改…<\/button>/);
-  // v4.1.0 ⑤ (V4): an old "exclude" of the card leaves nothing out (the panel opens); the rows are left out on
-  // the quality page and the bar's strip, and from the toast and 已处理 (setCheckupExclusion()).
-  orders.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: true, dataset: { checkupAction: "exclude", checkupKind: "suspectedTotal" } }) } })`);
-  assert.deepEqual([excludedLinesOf(orders, "suspectedTotal"), toastOf(orders), orders.evaluate("state.dataBatch.kind")], [[], ["", "", false], "suspectedTotal"]);
-  orders.evaluate("closeDataBatch(); showModule('overviewSection')");
-  const cardClick0b = (kind) => orders.evaluate(`setCheckupExclusion(${JSON.stringify(kind)}, true)`);
-  cardClick0b("suspectedTotal");
-  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), [44]);
-  assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), []);
-  assert.deepEqual(toastOf(orders), ["第 44 行（合计）不再计入分析。需要处理的行从 12 变成 11。", "success", true]);
-  assert.match(handledOf(orders), /疑似合计.*撤销/);
-  // The duplicate rows: its own kind.
-  cardClick0b("duplicateRows");
-  assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), [21]);
-  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), [44]);
-  // 撤销 from 已处理 first, then once more.
-  orders.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupUndo: "duplicateRows" } }) } })`);
-  assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), []);
-  cardClick0b("duplicateRows");
-  assert.deepEqual(excludedLinesOf(orders, "duplicateRows"), [21]);
+  // The total: kept in the table, not counted; then the duplicate rows, each kind its own records.
+  checkupClick(orders, { checkupAction: "keep", checkupKind: "suspectedTotal" });
+  const keptOf = () => JSON.parse(orders.evaluate("JSON.stringify([state.keptTotals.map(checkupLineOf), [...(getKeptRecords('duplicateRows') || new Map()).keys()].map(checkupLineOf)])"));
+  assert.deepEqual(keptOf(), [[44], []]);
+  assert.equal(orders.evaluate("getIncludedRows().length"), 41);
+  checkupClick(orders, { checkupAction: "keep", checkupKind: "duplicateRows" });
+  assert.deepEqual(keptOf(), [[44], [20, 21]]);
+  assert.equal(orders.evaluate("getIncludedRows().length"), 41, "the repeated rows still count");
+  // 重新提醒 from 已处理, then once more.
+  handledClick(orders, "duplicateRows");
+  assert.deepEqual(keptOf(), [[44], []]);
+  handledClick(orders, "suspectedTotal");
+  assert.deepEqual(keptOf(), [[], []]);
+  assert.equal(orders.evaluate("getIncludedRows().length"), 42);
   // v4.1.0 ③ (V3): the card has no 按空值处理 any more; an old "treat" does nothing.
   const treat = await clickSampleButton(sampleOrdersFetchedText());
   treat.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment" ? null : { isConnected: false, dataset: { checkupAction: "treat", checkupKind: "placeholder" } }) } })`);
-  assert.deepEqual([toastOf(treat), treat.evaluate("state.editSteps.length")], [["", "", false], 0]);
-  // 已处理's 撤销 brings the total back.
-  orders.evaluate(`handleCheckupHandledClick({ target: { closest: () => ({ dataset: { checkupUndo: "suspectedTotal" } }) } })`);
-  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), []);
+  assert.deepEqual([toastOf(treat), treat.evaluate("state.editSteps.length")], [NO_TOAST, 0]);
   // English, several totals.
   const totals = await importStage3Fixture("分区小计表.csv", "en");
   assert.deepEqual(cardAction(totals, "suspectedTotal"), ["batch", "Fix all…"]);
@@ -1252,63 +1247,10 @@ test("v3.4.1 total card (v4.1.0 ⑤: its action is 一起改…, as the duplicat
   assert.deepEqual(cardAction(english, "suspectedTotal"), ["batch", "Fix all…"]);
 });
 
-test("v3.4.1 viewer strip: totals and duplicate rows only; the click keeps the viewer and writes there", async () => {
-  // Three static elements after the summary, above the table.
-  assert.match(indexHtmlSource(), /<p id="problemRowsSummary"[^>]*>[^<]*<\/p>\s*<div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"><\/p><span id="problemRowsExclusionAction"><\/span><\/div>\s*<div id="problemRowsTableWrap" class="table-wrap"/);
-  const orders = await clickSampleButton(sampleOrdersFetchedText());
-  orders.evaluate('openProblemView({ kind: "suspectedTotal" })');
-  assert.deepEqual(viewerStrip(orders), [false, "这 1 行可以不计入分析：统计不再算它，原表不变。", "这一行不计入分析"]);
-  const button = orders.elements.get("problemRowsExclusionAction").innerHTML;
-  assert.match(button, /^<button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="suspectedTotal" data-exclusion-on="true" data-exclusion-place="viewer">这一行不计入分析<\/button>$/);
-  assert.doesNotMatch(button, /data-problem-index|data-placeholder-index/);
-  viewerStripClick(orders, "suspectedTotal", true);
-  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), [44]);
-  // The viewer stays on its category; the message is the viewer's; the strip offers 撤销.
-  assert.equal(isHidden(orders, "problemRowsSection"), false);
-  assert.equal(orders.evaluate("state.problemView.category.kind"), "suspectedTotal");
-  assert.equal(textOf(orders, "problemRowsMessage"), "已把 1 行疑似合计行设为不计入分析，参与分析的行 42 → 41。");
-  assert.equal(textOf(orders, "suspectedTotalMessage"), "");
-  assert.deepEqual(viewerStrip(orders), [false, "第 44 行已不计入分析。", "撤销"]);
-  viewerStripClick(orders, "suspectedTotal", false);
-  assert.deepEqual(excludedLinesOf(orders, "suspectedTotal"), []);
-  assert.equal(textOf(orders, "problemRowsMessage"), "已撤销：1 行疑似合计行重新计入分析，参与分析的行 41 → 42。");
-  // Duplicate rows: the extra row; another kind: no strip.
-  orders.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.deepEqual(viewerStrip(orders), [false, "多出来的 1 行可以不计入分析：统计不再算它，原表不变。", "多出来的 1 行不计入分析"]);
-  orders.evaluate('openProblemView(state.problemCategories.find((item) => item.kind === "missing"))');
-  assert.deepEqual(viewerStrip(orders), [true, "", ""]);
-  // Closing clears it.
-  orders.evaluate('openProblemView({ kind: "duplicateRows" }); hideProblemView()');
-  assert.deepEqual(viewerStrip(orders), [true, "", ""]);
-  // Several rows, both languages; English singular for one extra row (“The extra row …”).
-  const totals = await importStage3Fixture("分区小计表.csv");
-  totals.evaluate('openProblemView({ kind: "suspectedTotal" })');
-  assert.deepEqual(viewerStrip(totals), [false, "这 5 行可以不计入分析：统计不再算它们，原表不变。", "这 5 行不计入分析"]);
-  viewerStripClick(totals, "suspectedTotal", true);
-  assert.deepEqual(viewerStrip(totals), [false, "第 5、8、10、14、15 行已不计入分析。", "撤销"]);
-  totals.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.deepEqual(viewerStrip(totals), [false, "Rows 5, 8, 10, 14, 15 are excluded from analysis.", "Undo"]);
-  const messy = await importCheckupFixture("messy.csv", "en");
-  messy.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.deepEqual(viewerStrip(messy), [false, "The 12 extra rows can be excluded from analysis: the statistics stop counting them, and the file stays as it is.", "Exclude the 12 extra rows"]);
-  const english = await clickSampleButton(sampleOrdersFetchedText(), "en");
-  english.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.deepEqual(viewerStrip(english).slice(0, 2), [false, "The extra row can be excluded from analysis: the statistics stop counting it, and the file stays as it is."]);
-  english.evaluate('openProblemView({ kind: "suspectedTotal" })');
-  assert.deepEqual(viewerStrip(english), [false, "This row can be excluded from analysis: the statistics stop counting it, and the file stays as it is.", "Exclude this row"]);
-  viewerStripClick(english, "suspectedTotal", true);
-  assert.deepEqual(viewerStrip(english), [false, "Row 44 is excluded from analysis.", "Undo"]);
-  // Rows without a file row, and more than 20: the sentence's two other forms.
-  assert.equal(english.evaluate("formatViewerExcluded([null, 44], 2)"), "2 rows are excluded from analysis.");
-  english.evaluate('setInterfaceLanguage("zh")');
-  assert.equal(english.evaluate("formatViewerExcluded([null], 3)"), "3 行已不计入分析。");
-  assert.equal(english.evaluate("formatViewerExcluded(Array.from({ length: 21 }, (_, i) => i + 2), 21)"), "第 2、3、4、5、6、7、8、9、10、11、12、13、14、15、16、17、18、19、20、21 行等已不计入分析。");
-});
-
 // ---- v4.1.0 ①: words and small fixes (spec 1.1, 1.2, 1.3, 1.5, 5, 9.2) ----
-const v411CardButtons = (scope, kind) => [...cardHtml(scope, kind).matchAll(/<button class="(checkup-open-data|checkup-action)" type="button" data-checkup-action="([^"]+)" data-checkup-kind="([^"]+)"(?: aria-label="([^"]*)")?>([^<]*)<\/button>/g)].map((match) => match.slice(1, 6));
+const v411CardButtons = (scope, kind) => [...cardHtml(scope, kind).matchAll(/<button class="(checkup-open-data(?: checkup-keep)?|checkup-action)" type="button" data-checkup-action="([^"]+)" data-checkup-kind="([^"]+)"(?: aria-label="([^"]*)")?>([^<]*)<\/button>/g)].map((match) => match.slice(1, 6));
 
-test("v4.1.0 ①: a card's left button is 逐个改 (去改这一格 / 去看这一行 for one place), 读取有疑问 says 去看这一行 / 逐个看; the right button is as it was", async () => {
+test("v4.1.0 ①: a card's left button is 逐个改 (去改这一格 / 去看这一行 for one place), 读取有疑问 says 去看这一行 / 去看; then the card's action, then 不用改 (v4.3.0)", async () => {
   const seen = new Set();
   for (const file of JUMP_FILES) {
     for (const language of ["zh", "en"]) {
@@ -1317,13 +1259,15 @@ test("v4.1.0 ①: a card's left button is 逐个改 (去改这一格 / 去看这
       for (const [kind, type, label, cells] of cards) {
         const rowKind = kind === "suspectedTotal" || kind === "duplicateRows";
         const words = kind === "parseWarnings"
-          ? (cells === 1 ? ["去看这一行", "View this row"] : ["逐个看", "View one by one"])
-          : cells === 1 ? (rowKind ? ["去看这一行", "View this row"] : ["去改这一格", "Fix this cell"]) : ["逐个改", "Fix one by one"];
+          ? (cells === 1 ? ["去看这一行", "View row"] : ["去看", "View rows"])
+          : cells === 1 ? (rowKind ? ["去看这一行", "View row"] : ["去改这一格", "Fix cell"]) : ["逐个改", "Fix each"];
         const left = words[language === "zh" ? 0 : 1];
         seen.add(words[0]);
         const name = scope.evaluate(`Lpick(CHECKUP_KIND_NAMES.${kind})`);
         const aria = language === "zh" ? `${left}：${name}` : `${left}: ${name}`;
         const buttons = v411CardButtons(scope, kind);
+        // v4.3.0: the last button is 不用改, on every card.
+        assert.deepEqual(buttons.pop(), ["checkup-open-data checkup-keep", "keep", kind, language === "zh" ? `不用改：${name}` : `Keep as is: ${name}`, language === "zh" ? "不用改" : "Keep as is"], `${file} ${language} ${kind}`);
         if (type === "view") {
           // The card's own action was 查看: it is the left button now, the only one.
           assert.deepEqual(buttons, [["checkup-action", "view", kind, aria, left]], `${file} ${language} ${kind}`);
@@ -1331,17 +1275,17 @@ test("v4.1.0 ①: a card's left button is 逐个改 (去改这一格 / 去看这
           assert.deepEqual(buttons[0], ["checkup-open-data", "open", kind, aria, left], `${file} ${language} ${kind}`);
           // The right button: its words of v4.0.0 (this commit does not change it).
           assert.deepEqual(buttons[1].slice(0, 3).concat(buttons[1][4]), ["checkup-action", type, kind, label], `${file} ${language} ${kind}`);
-          assert.ok(!["逐个改", "Fix one by one"].includes(label));
+          assert.ok(!["逐个改", "Fix each"].includes(label));
         }
       }
     }
   }
   // The files have all four words (a card of one cell, of one row, of many; 读取有疑问 of one row).
-  assert.deepEqual([...seen].sort(), ["去改这一格", "去看这一行", "逐个改", "逐个看"].sort().filter((word) => seen.has(word)));
+  assert.deepEqual([...seen].sort(), ["去改这一格", "去看这一行", "逐个改", "去看"].sort().filter((word) => seen.has(word)));
   ["去改这一格", "去看这一行", "逐个改"].forEach((word) => assert.ok(seen.has(word), word));
   // 读取有疑问 with more than one row.
   const many = await importCsvFile("名,额,备注\r\nA,1,x\r\nB\r\nC\r\nD,4,x\r\nE,5,y\r\n", "two.csv");
-  assert.equal(v411CardButtons(many, "parseWarnings")[0][4], "逐个看");
+  assert.equal(v411CardButtons(many, "parseWarnings")[0][4], "去看");
 });
 
 test("v4.1.0 ①: every other finding ends in a blue 去处理 (去核对 for the ones worth checking)", async () => {

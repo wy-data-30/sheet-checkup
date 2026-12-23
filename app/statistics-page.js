@@ -143,10 +143,11 @@ function buildNumberCardHtml(field, read) {
   const without = !isPercent && totals.length && read.sumWithoutTotals !== null
     ? `<p class="statistics-totals">${escapeHtml(formatStatisticsTotalsNote(totals))}<strong>${escapeHtml(number(read.sumWithoutTotals))}</strong></p>`
     : "";
+  const left = buildLeftTotalsHtml(field, isPercent, hasSum ? number(stat.sum) : null);
   const facts = [["mean", stat.mean], ["median", stat.median], ["min", stat.min], ["max", stat.max]].filter(([name]) => !isPercent || name !== "mean");
   const bars = buildNumberBars(read.values, stat.lowerBound, stat.upperBound);
   const outside = (kind, count) => (count ? `<span class="statistics-outside">${escapeHtml(formatStatisticsOutside(kind, count))}</span>` : "");
-  return `${big}${without}${buildStatisticsFacts(facts.map(([name, value]) => [name, number(value)]))}
+  return `${big}${left}${without}${buildStatisticsFacts(facts.map(([name, value]) => [name, number(value)]))}
     ${buildStatisticsBars([
     ...(bars.low ? [{ count: bars.low, outside: "low" }] : []),
     ...bars.bars.map((count) => ({ count })),
@@ -154,6 +155,15 @@ function buildNumberCardHtml(field, read) {
   ])}
     <p class="statistics-axis">${outside("low", bars.low)}<span>${escapeHtml(number(bars.min))}</span>${bars.min === bars.max ? "" : `<span class="statistics-axis-end">${escapeHtml(number(bars.max))}</span>`}${outside("high", bars.high)}</p>
     ${foot}`;
+}
+
+// The kept total rows a card does not count. sum: the card's sum as shown, or null.
+function buildLeftTotalsHtml(field, isPercent, sum) {
+  const items = listKeptTotalItems();
+  if (!items.length) return "";
+  const value = items.length > 1 || isPercent ? null : getFieldNumberParser(field)(state.rows[items[0].index][field]);
+  const text = value === null ? "" : formatFieldNumber(field, value);
+  return `<p class="statistics-totals">${escapeHtml(formatStatisticsLeftTotals(items.length, items[0], text, text === sum))}</p>`;
 }
 
 function buildDateCardHtml(field, read) {

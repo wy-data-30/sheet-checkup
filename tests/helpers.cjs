@@ -484,7 +484,7 @@ const sampleOrdersLines = () => sampleOrdersLfText().slice(1, -1).split("\n");
 // column of the change list (problem-row notes and change-list actions are exported as text).
 // v3.4.0 (R18): 数据概览, the first module's name before it became 体检结果.
 const OLD_INTERFACE_WORDS = ["缺失", "未填写", "疑似缺失值", "疑似值", "按缺失处理", "格式问题", "无法转换", "转换失败", "异常值", "数值异常",
-  "写法细节不同", "写法不同", "解析警告", "条警告", "编号列重复", "ID 重复", "ID重复", "常量列", "疑似数值列", "标准化", "可安全转换", "数据概览", "按空值处理"];
+  "写法细节不同", "写法不同", "解析警告", "条警告", "编号列重复", "ID 重复", "ID重复", "常量列", "疑似数值列", "标准化", "可安全转换", "数据概览", "按空值处理", "不计入分析"];
 const HAN_SPACE_HAN = /\p{Script=Han} +\p{Script=Han}/u;
 
 function findOldInterfaceWords(where, text, hits) {
@@ -538,10 +538,10 @@ function findOldProductWords(where, text, hits) {
 // v4.2.0 ②: the sentence of the last type change under the sidebar's list, with its button.
 const typeNotice = (scope) => htmlText(scope, "sidebarTypeNotice").replace(/\s+(?=改回|Back to)/, "");
 
-async function sampleWithExclusions({ totals = true, duplicates = true } = {}) {
+async function sampleWithRowsOut({ totals = true, duplicates = true } = {}) {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  if (totals) orders.evaluate('setRowExclusion("suspectedTotal", true)');
-  if (duplicates) orders.evaluate('setRowExclusion("duplicateRows", true)');
+  if (totals) orders.evaluate('__keepTotals()');
+  if (duplicates) orders.evaluate('__deleteRepeats()');
   return orders;
 }
 
@@ -550,9 +550,6 @@ function rebuildKeepingTypes(scope) {
   scope.evaluate('changeFieldType("销售代表", "id"); changeFieldType("销售代表", "category")');
 }
 
-// ---- v3.1.0 commit 3: the buttons and what the page says about rows left out ----
-
-const exclusionClick = (scope, kind, on) => scope.evaluate(`handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "${kind}", exclusionOn: "${on}" } }) } })`);
 const textOf = (scope, id) => scope.elements.get(id).textContent;
 const htmlText = (scope, id) => scope.elements.get(id).innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const isHidden = (scope, id) => scope.elements.get(id).classList.contains("hidden");
@@ -634,7 +631,7 @@ async function reportScenario(language, csv = englishScenarioCsv(), fileName = "
   const scope = await importCsvInLanguage(csv, fileName, language);
   const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
   if (fields.includes("Region")) {
-    scope.evaluate('setRowExclusion("duplicateRows", true)');
+    scope.evaluate('__deleteRepeats()');
   }
   scope.evaluate("openDataStandardize()");
   // The analysis time is the clock of the import: the same for both languages, or the two reports
@@ -775,9 +772,6 @@ const findingsOf = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((state.c
 const switchLanguage = (scope, language) => scope.evaluate(`setInterfaceLanguage(${JSON.stringify(language)}); rerenderForLanguage()`);
 // The user's own text inside quotes (field names, values) is not ours to check.
 const withoutQuoted = (text) => text.replace(/「[^」]*」/g, "「」").replace(/“[^”]*”/g, "“”");
-
-const viewerStrip = (scope) => [isHidden(scope, "problemRowsExclusion"), textOf(scope, "problemRowsExclusionText"), htmlText(scope, "problemRowsExclusionAction")];
-const viewerStripClick = (scope, kind, on) => scope.evaluate(`handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "${kind}", exclusionOn: "${on}", exclusionPlace: "viewer" } }) } })`);
 
 // ---- v3.4.1 commit 1: keep the blank-spelling previews (A4) ----
 
@@ -1126,7 +1120,7 @@ const v423Card = (values, field = "值", type = "") => {
 
 // ---- v4.2.0 ⑥: 只看有问题的行 ----
 
-const v426Table = (scope) => [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr(?: class="([^"]*)")?><td class="data-line">([^<]*)(?:<span class="data-excluded-tag(?: data-fixed-tag)?">([^<]*)<\/span>)?<\/td><td data-row="(\d+)"/g)].map(([, , line, tag, index]) => [Number(index), line, tag || ""]);
+const v426Table = (scope) => [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr(?: class="([^"]*)")?><td class="data-line">([^<]*)(?:<span class="data-row-tag(?: data-fixed-tag)?">([^<]*)<\/span>)?<\/td><td data-row="(\d+)"/g)].map(([, , line, tag, index]) => [Number(index), line, tag || ""]);
 const v426Rows = (scope) => v426Table(scope).map(([index]) => index);
 const v426On = (scope) => scope.evaluate("Boolean(state.dataView)");
 async function v426Open(text = null) {
@@ -1167,13 +1161,13 @@ module.exports = {
   standardizeRowsShown, SAMPLE_ORDERS, sampleOrdersLfText, sampleOrdersText, sampleOrdersHidden, sampleOrdersPills,
   SAMPLE_ORDERS_HINT_SECTIONS, sampleOrdersShownSections, clickSampleButton, sampleOrdersFetchedText,
   sampleOrdersSnapshot, sampleOrdersLines, OLD_INTERFACE_WORDS, HAN_SPACE_HAN, findOldInterfaceWords, commitGuardRows,
-  sidebarItems, cssRule, OLD_PRODUCT_WORDS, RENAME_REPO_URL, findOldProductWords, typeNotice, sampleWithExclusions,
-  rebuildKeepingTypes, exclusionClick, textOf, htmlText, isHidden, taskTableCsv, CONTAINS_NOTE_IDS, containsNotes,
+  sidebarItems, cssRule, OLD_PRODUCT_WORDS, RENAME_REPO_URL, findOldProductWords, typeNotice, sampleWithRowsOut,
+  rebuildKeepingTypes, textOf, htmlText, isHidden, taskTableCsv, CONTAINS_NOTE_IDS, containsNotes,
   OLD_STANDARDIZED_NAME, i18nGuard, ENGLISH_BAD, englishScenarioCsv, importCsvInLanguage, elementTexts,
   reportScenario, countXlsxReads, putWorkbookFile, V321_GOOD_ROWS, v321ScenarioRows, v321ScenarioBook,
   v321ImportSheet, seededPick, csvOfRows, NORMAL_TOTAL_TABLES, CHECKUP_FIXTURES, importCheckupFixture, checkupOf,
   sampleOrdersEn, CHECKUP_KIND_ORDER, importEveryCheckupFile, checkupHtml, checkupClick, findingsOf, switchLanguage,
-  withoutQuoted, viewerStrip, viewerStripClick, importRepoFile, v341SyntheticTables, v341CrossTables,
+  withoutQuoted, importRepoFile, v341SyntheticTables, v341CrossTables,
   V341_SYNTHETIC_PICK, v341LayerTables, withFakeDataCells, jumpState, openCard, jumpBar, JUMP_FILES, cardHtml,
   clickFinding, COLUMN_FIELDS, wholeColumnRows, commitWholeColumns, columnJump, markedColumn, v400Commit, v400Json,
   V403_TABLE, v403Key, v403Open, v403, v403Steps, v404Change, v405Line, v406Heads, V407_TABLE, v407Open, v407Frame,

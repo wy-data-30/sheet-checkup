@@ -2,8 +2,7 @@
 
 // ---- v4.0.0 ④: undo, redo and the list of the changes (spec 5.1, R18, R41, R44) ----
 // How many changes the table has now, the N of “改动 N 处” (R18): the cells changed, the rows deleted,
-// the columns removed, as the change list will list them (⑧); the rows left out of the analysis have
-// their own undo and are not counted here.
+// the columns removed, as the change list will list them (⑧).
 function countTableChanges() {
   return describeTableChanges().count;
 }

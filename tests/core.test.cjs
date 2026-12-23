@@ -184,6 +184,7 @@ assert.deepEqual(APP_SCRIPT_FILES, [
   "app/statistics-page.js",
   "app/status.js",
   "edits.js",
+  "kept.js",
   "rules.js",
   "importer.js",
   "report.js",

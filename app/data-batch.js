@@ -6,7 +6,7 @@
 // check and the import it was made on: another one closes it), opener ({ module, kind }: what opened it, for
 // the focus when it closes), input (the step the ticks make, buildRuleStepInput(), or null), preview (index →
 // field → the text after), deleting (v4.1.0 ⑤: the rows a panel of duplicates or totals deletes, a Set), count
-// (cells, or rows), excludedCount (those in rows left out of the analysis), size
+// (cells, or rows), excludedCount (those in kept total rows), size
 // (judgeStepSize()), asking }. The panel's numbers, the preview and the step pressed are one computation
 // (computeDataBatch()); the rows and the rule come from rules.js, the page writes no judgment of its own.
 const BATCH_PANEL_ROW_LIMIT = 20;

@@ -113,6 +113,12 @@ function buildDataJumpItems(cardKind, category, finding = null) {
         seen.add(key);
         return true;
       });
+    // The repeated IDs of rows in kept groups of repeated rows are not in the finding.
+    const reported = finding.kind === "idDuplicate" ? listReportedIdRows(finding.field) : null;
+    if (reported) {
+      const rows = new Set(reported.rows);
+      items = items.filter((item) => rows.has(item.index));
+    }
   } else {
     items = (state.checkupSummary?.kinds.find((item) => item.kind === cardKind)?.cells || []).map(({ index, field }) => ({ index, field }));
   }
@@ -132,7 +138,7 @@ function takeDataJumpItems(jump) {
   });
   jump.rowCount = jump.marks.size;
   jump.position = Math.max(0, Math.min(jump.wanted, (jump.columns || jump.items).length - 1));
-  // v4.0.0 ③ (R31): taken again (a change of the data, a rebuild, rows left out or brought back), a bar
+  // v4.0.0 ③ (R31): taken again (a change of the data, a rebuild, 不用改 or 重新提醒), a bar
   // over places stays at its cell when that is still a place, else at the first place after it (the
   // last when none is), never at its old ordinal. A bar over columns keeps its ordinal.
   if (jump.anchor && !jump.columns && jump.items.length) {
@@ -154,7 +160,7 @@ function setDataJumpAnchor(jump) {
   jump.anchor = item ? { index: item.index, field: item.field } : jump.anchor || null;
 }
 
-// After a rebuild, rows left out or brought back, or a change of the data: the places again; over
+// After a rebuild, 不用改 or 重新提醒, or a change of the data: the places again; over
 // places at the same cell or the first after it (R31), over columns the same ordinal.
 function refreshDataJump() {
   if (state.dataJump) takeDataJumpItems(state.dataJump);
@@ -255,7 +261,6 @@ function renderDataJump() {
   dom.dataJumpNote.textContent = item ? dataJumpNote(jump, item) : columnWords ? `· ${columnWords.note}` : "";
   dom.dataJumpPrev.disabled = !(item || columnCount) || jump.position === 0;
   dom.dataJumpNext.disabled = !(item || columnCount) || jump.position === (jump.columns || jump.items).length - 1;
-  renderExclusionStrip(dom.dataJumpExclusion, dom.dataJumpExclusionText, dom.dataJumpExclusionAction, folded ? null : kind, "data");
   if (!jump) dom.dataJumpLive.textContent = "";
 }
 
@@ -369,17 +374,6 @@ function clearDataJump() {
 
 function setDataJumpMessage(message, tone = "") {
   writeOneOffMessage(dom.dataJumpMessage, "data-jump-message", message, tone);
-}
-
-// 不计入分析 / 撤销 in the strip under the bar; 撤销 goes back to the place the user was at.
-function handleDataJumpExclusionClick(event) {
-  const button = event.target.closest("button[data-exclusion-kind]");
-  if (!button) return;
-  const on = button.dataset.exclusionOn === "true";
-  setDataJumpMessage("");
-  if (!setRowExclusion(button.dataset.exclusionKind, on, (message, tone) => setDataJumpMessage(message, tone))) return;
-  if (!on) locateDataJump();
-  else dom.dataJumpExclusionAction.querySelector?.("button[data-exclusion-kind]")?.focus?.();
 }
 
 // v4.0.0 ⑦: the strip under the bar while changes wait (正在重新体检… while they are checked).

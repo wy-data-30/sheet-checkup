@@ -31,6 +31,7 @@ function ensureDomElementsPresent() {
     ["app/statistics-page.js", typeof renderStatistics],
     ["app/status.js", typeof setStatus],
     ["edits.js", typeof applyTableStep],
+    ["kept.js", typeof keepPlaces],
     ["rules.js", typeof computeRuleStep],
     ["importer.js", typeof parseDataFile],
     ["report.js", typeof buildReportData]
@@ -137,7 +138,8 @@ window.addEventListener("pointerdown", handleExportPanelOutside);
 window.addEventListener("pointerup", returnExportFocus);
 window.addEventListener("resize", handleExportPanelResize);
 // v3.4.0 commit 6: the toast's 撤销 and 已处理's.
-dom.checkupToastUndo.addEventListener("click", undoCheckupToast);
+dom.checkupToastRemind.addEventListener("click", handleCheckupToastRemind);
+dom.checkupToastRead.addEventListener("click", handleCheckupToastRead);
 dom.checkupHandled.addEventListener("click", handleCheckupHandledClick);
 // v3.4.0 commit 4: the bar's segments and the cards' actions.
 dom.checkupBar.addEventListener("click", handleCheckupClick);
@@ -330,7 +332,6 @@ dom.dataJumpClose.addEventListener("click", closeDataJump);
 
 dom.dataJumpCategory.addEventListener("change", () => selectDataJumpCategory(dom.dataJumpCategory.value));
 
-dom.dataJumpExclusion.addEventListener("click", handleDataJumpExclusionClick);
 
 dom.dataGoToRow.addEventListener("keydown", (event) => {
   if (event.key !== "Enter") return;
@@ -357,7 +358,6 @@ window.addEventListener("scroll", placeFieldTypeMenu, { capture: true, passive: 
 
 dom.qualitySection.addEventListener("click", handleProblemViewClick);
 
-dom.qualitySection.addEventListener("click", handleExclusionClick);
 
 // v4.2.0 ③: the statistics page: the kinds, the cards, their squares, the way to the checkup.
 dom.statisticsSection.addEventListener("click", handleStatisticsClick);

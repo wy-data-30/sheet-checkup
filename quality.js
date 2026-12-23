@@ -86,7 +86,7 @@ function countDuplicateRows(rows, fields, groups = null) {
 }
 
 // The repeated rows past the first of each group (buildExactRowKey() over every field), as
-// indexes into rows in row order: what "不计入分析" leaves out for repeated rows and what the
+// indexes into rows in row order: the extra copies of repeated rows and what the
 // problem rows list without （保留）. countDuplicateRows() counts the same rows.
 function findRepeatedRowIndexes(rows, fields) {
   const seen = new Set();
@@ -1221,7 +1221,7 @@ function checkupLookAlikeRows(field, scans) {
 // ones of fields not ignored; a value failing conversion that is such a placeholder of its field
 // counts as a placeholder only; reading issues only those with an imported row; rows left out of the
 // analysis are in no kind.
-function buildCheckupSummary() {
+function buildCheckupSummary({ isKept = () => false, isGroupKept = () => false } = {}) {
   const scans = state.formatScans;
   const excluded = getExcludedIndexSet();
   const cells = Object.fromEntries(CHECKUP_KINDS.map((kind) => [kind, []]));
@@ -1230,7 +1230,7 @@ function buildCheckupSummary() {
   const dropped = getAppliedDroppedFields();
   // Conversion and placeholder cells also carry their placeholder key (null for a value that is none).
   const add = (kind, index, field = null, key) => {
-    if (excluded.has(index) || (field !== null && dropped.has(field))) return;
+    if (excluded.has(index) || (field !== null && dropped.has(field)) || isKept(kind, index, field)) return;
     cells[kind].push(key === undefined ? { index, field } : { index, field, key });
   };
   // v3.4.1: every kind from the quality layer (the rows in analysis): the spellings, the main date
@@ -1253,7 +1253,7 @@ function buildCheckupSummary() {
         // repeated rows are left out, the kept row is no longer a duplicate.
         (state.duplicateRowGroups || []).forEach((group) => {
           const counted = group.filter((index) => !excluded.has(index));
-          if (counted.length > 1) counted.forEach((index) => add("duplicateRows", index));
+          if (counted.length > 1 && !isGroupKept(counted)) counted.forEach((index) => add("duplicateRows", index));
         });
         break;
       case "formulaError":

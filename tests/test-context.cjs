@@ -61,6 +61,23 @@ const TEST_ACTIONS = `
   function __clearCommonWritings() {
     return __clearWritings(state.placeholders.filter((entry) => entry.tier === "common" && !entry.fieldIgnored));
   }
+  // The card 疑似合计: 不用改, and 重新提醒 beside it.
+  function __keepTotals() {
+    return Boolean(keepPlaces("suspectedTotal"));
+  }
+  function __remindTotals() {
+    return remindPlaces("suspectedTotal");
+  }
+  // Any rows as the kept total rows, through the same path (and through the rebuilds after it); [] brings all back.
+  const __refreshKeptTotals = refreshKeptTotals;
+  function __leaveOut(indexes) {
+    refreshKeptTotals = indexes.length ? () => { state.keptTotals = [...indexes].sort((a, b) => a - b); } : __refreshKeptTotals;
+    refreshAfterKeeping("suspectedTotal");
+  }
+  // 一起改… of the card 整行重复: the extra copies deleted as one step.
+  function __deleteRepeats() {
+    return Boolean(applyTableStep({ kind: "deleteRows", rows: findRepeatedRowIndexes(state.rows, state.fields).filter((index) => !getAppliedDeletedRows().has(index)) }));
+  }
 `;
 
 // v3.2.0: { language: "en" } puts a browser whose first language is English (or zh-CN) in place

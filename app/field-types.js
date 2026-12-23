@@ -3,8 +3,8 @@
 // ---- v4.2.0 ②: how a column is read ----
 // changeFieldType() is the one way to read a column another way, at once and for the whole page; it is no
 // step of the table (no undo, no line of the changes). Opened from the square before a column in the
-// sidebar (place "sidebar"), from a column name's menu (place "data") and from the square on a card of the
-// statistics page (place "statistics"); the sentence of the change is written where it was pressed.
+// sidebar (place "sidebar"), from a column name's menu (place "data"), from the square on a card of the
+// statistics page (place "statistics") and from the checkup's toast (place "checkup"); the sentence of the change is written where it was pressed.
 
 // Over this many rows a change writes 正在…… first and gives the page a frame.
 const FIELD_TYPE_PAUSE_ROWS = 20000;
@@ -13,6 +13,11 @@ const FIELD_TYPE_PAUSE_ROWS = 20000;
 function changeFieldType(field, typeKey, { place = "sidebar", focus = "opener" } = {}) {
   if (!Object.prototype.hasOwnProperty.call(FIELD_TYPE_LABELS, typeKey)) return false;
   return requestFieldTypeChange({ field, typeKey, place, focus });
+}
+
+// Several columns at once, with one rebuild: types: Map field → type.
+function changeFieldTypes(types, { place = "checkup", focus = "opener" } = {}) {
+  return requestFieldTypeChange({ field: null, typeKey: null, types, place, focus });
 }
 
 // 全部恢复: every column the user changed back to its detected type; a removed one keeps its type (review R5).
@@ -26,7 +31,8 @@ function listManualFieldTypes() {
 }
 
 // The profiles a change is about now: none when the column is gone or removed, or is read that way already.
-function listFieldTypeChanges({ field, typeKey }) {
+function listFieldTypeChanges({ field, typeKey, types }) {
+  if (types) return state.profiles.filter((profile) => types.has(profile.field) && !isFieldDropped(profile.field) && profile.typeKey !== types.get(profile.field));
   if (field === null) return listManualFieldTypes();
   return state.profiles.filter((profile) => profile.field === field && !isFieldDropped(field) && profile.typeKey !== typeKey);
 }
@@ -73,9 +79,10 @@ function applyFieldTypeChange(change) {
     return false;
   }
   const from = profiles[0].typeKey;
+  const fromTypes = new Map(profiles.map((profile) => [profile.field, profile.typeKey]));
   const manualFieldTypes = Object.assign(Object.create(null), state.manualFieldTypes);
   profiles.forEach((profile) => {
-    const typeKey = change.field === null ? profile.inferredTypeKey : change.typeKey;
+    const typeKey = change.types ? change.types.get(profile.field) : change.field === null ? profile.inferredTypeKey : change.typeKey;
     if (typeKey !== profile.inferredTypeKey) manualFieldTypes[profile.field] = typeKey;
     else delete manualFieldTypes[profile.field];
     profile.typeKey = typeKey;
@@ -84,12 +91,15 @@ function applyFieldTypeChange(change) {
     profile.conversionFailureSamples = getFieldConversionFailureSamples(profile.field, typeKey);
   });
   state.manualFieldTypes = manualFieldTypes;
-  const { restored, again } = rebuildAnalysisFromProfiles();
-  state.fieldTypeNotice = change.field === null
-    ? { kind: "restored", place: change.place, count: profiles.length, restored, again: again.length > 0 }
-    : { kind: "changed", place: change.place, field: change.field, typeKey: change.typeKey, from, restored, again: again.length > 0 };
-  // The line over the 数据 table is about the last change only; the rows left out again have 仍要计入 there.
-  state.dataEditNotice = change.place === "data" && again.length ? { readings: [], again: true, counted: null, cause: null } : null;
+  rebuildAnalysisFromProfiles();
+  if (change.types) state.fieldTypeNotice = { kind: "changed", place: change.place, field: null, types: new Map(profiles.map((profile) => [profile.field, profile.typeKey])), fromTypes };
+  else {
+    state.fieldTypeNotice = change.field === null
+      ? { kind: "restored", place: change.place, count: profiles.length }
+      : { kind: "changed", place: change.place, field: change.field, typeKey: change.typeKey, from };
+  }
+  // The line over the 数据 table is about the last change only.
+  state.dataEditNotice = null;
   renderDataEditNotice();
   renderFieldTypeNotice();
   // The pressed button was drawn again.
@@ -117,6 +127,10 @@ function getFieldTypeNotice(place) {
 }
 
 function focusAfterFieldTypeChange({ field, place, focus }) {
+  if (place === "checkup") {
+    focusCheckupToast(dom.checkupToastRead);
+    return;
+  }
   const notice = getFieldTypeNotice(place);
   // The card of a column read another way is at another place, and one no longer checked has none.
   const card = place === "statistics" && field !== null ? getStatisticsCard(field) : null;
@@ -127,37 +141,30 @@ function focusAfterFieldTypeChange({ field, place, focus }) {
   else focusFieldTypeOpener(field, place);
 }
 
-// What the last change of a type said is over for the rows it brought back (another change of the table or of
-// the rows left out came after it).
-function forgetFieldTypeNoticeRows() {
-  if (state.fieldTypeNotice && state.fieldTypeNotice.restored) state.fieldTypeNotice = { ...state.fieldTypeNotice, restored: 0 };
-}
-
 // How many cells of a column a type cannot read, of the rows in analysis; all: none of them can be read.
 function readFieldTypeFailures(field, typeKey) {
   const count = countQualityConversionFailures(field, typeKey);
   return { count, all: count > 0 && count === (getQualityProfile(field)?.nonMissingCount || 0) };
 }
 
-// The sentence of the last change, with 改回……, when it was pressed at place; "" when there is none or the
-// column is read another way by now.
+// The sentence of a change ({ text, back }, back the words of 改回…… or ""); null when a column of it is read
+// another way by now.
+function describeFieldTypeNotice(notice) {
+  if (notice.kind === "running") return { text: notice.types ? formatFieldTypesRunning(notice.types.size) : formatFieldTypeRunning(notice.field, notice.typeKey), back: "" };
+  if (notice.kind === "restored") return { text: formatFieldTypesRestored(notice.count), back: "" };
+  const types = notice.types || new Map([[notice.field, notice.typeKey]]);
+  if ([...types].some(([field, typeKey]) => isFieldDropped(field) || getFieldProfile(field)?.typeKey !== typeKey)) return null;
+  if (!notice.types) return { text: formatFieldTypeChanged(notice.field, notice.typeKey, readFieldTypeFailures(notice.field, notice.typeKey)), back: formatFieldTypeBack(notice.from) };
+  const back = [...new Set(notice.fromTypes.values())];
+  return { text: formatFieldTypesChanged(types.size, [...new Set(types.values())]), back: back.length === 1 ? formatFieldTypeBack(back[0]) : L("改回去", "Change back") };
+}
+
+// The last change, when it was pressed at place; "" when there is none.
 function buildFieldTypeNoticeHtml(place) {
   const notice = state.fieldTypeNotice;
-  if (!notice || notice.place !== place || !state.rows.length) return "";
-  if (notice.kind === "running") return `<span>${escapeHtml(formatFieldTypeRunning(notice.field, notice.typeKey))}</span>`;
-  const notes = [];
-  let back = "";
-  if (notice.kind === "restored") notes.push(formatFieldTypesRestored(notice.count));
-  else {
-    if (isFieldDropped(notice.field) || getFieldProfile(notice.field)?.typeKey !== notice.typeKey) return "";
-    notes.push(formatFieldTypeChanged(notice.field, notice.typeKey, readFieldTypeFailures(notice.field, notice.typeKey)));
-    back = ` <button type="button" class="text-button" data-type-back="true">${escapeHtml(formatFieldTypeBack(notice.from))}</button>`;
-  }
-  notes.push(formatExclusionRestored(notice.restored));
-  // Over the 数据 table the same sentence has 仍要计入 (renderDataEditNotice()).
-  const again = place !== "data" && notice.again && state.excludedAgain ? state.excludedAgain.suspectedTotal : null;
-  if (again && again.length) notes.push(formatExcludedAgain("suspectedTotal", again.map((index) => getSourceRowNumber(state.rows[index]))));
-  return `<span>${escapeHtml(notes.filter(Boolean).join(L("", " ")))}</span>${back}`;
+  const words = notice && notice.place === place && state.rows.length ? describeFieldTypeNotice(notice) : null;
+  if (!words) return "";
+  return `<span>${escapeHtml(words.text)}</span>${words.back ? ` <button type="button" class="text-button" data-type-back="true">${escapeHtml(words.back)}</button>` : ""}`;
 }
 
 function renderFieldTypeNotice() {
@@ -167,14 +174,31 @@ function renderFieldTypeNotice() {
     element.innerHTML = html;
     element.classList.toggle("hidden", !html);
   });
-  if (state.fieldTypeNotice && state.fieldTypeNotice.place === "data") renderDataEditNotice();
+  const notice = state.fieldTypeNotice;
+  if (notice && notice.place === "data") renderDataEditNotice();
+  if (notice && notice.place === "checkup") writeFieldTypeToast(notice);
+  // Changed from elsewhere since: the toast's sentence is no longer so.
+  else if (state.checkupToast && state.checkupToast.ofTypes) clearCheckupToast();
+}
+
+// Pressed on the checkup's toast, the change is said there, with 改回…….
+function writeFieldTypeToast(notice) {
+  const words = describeFieldTypeNotice(notice);
+  if (!words) return;
+  const said = (part) => () => describeFieldTypeNotice(notice)?.[part] || words[part];
+  writeCheckupToast(said("text"), "success", words.back ? { ofTypes: true, read: { label: said("back"), run: () => takeBackFieldTypes(notice) } } : {});
 }
 
 // 改回……: the type the column had when the change was made.
 function handleFieldTypeBackClick(event) {
   const notice = state.fieldTypeNotice;
   if (!event.target.closest?.("button[data-type-back]") || !notice || notice.kind !== "changed") return false;
-  return changeFieldType(notice.field, notice.from, { place: notice.place, focus: "back" });
+  return takeBackFieldTypes(notice);
+}
+
+function takeBackFieldTypes(notice) {
+  const at = { place: notice.place, focus: "back" };
+  return notice.types ? changeFieldTypes(notice.fromTypes, at) : changeFieldType(notice.field, notice.from, at);
 }
 
 // Pressed while a cell is being changed: the editor keeps the focus until the click (which finishes it), so
