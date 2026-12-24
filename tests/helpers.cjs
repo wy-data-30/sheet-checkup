@@ -765,7 +765,7 @@ const checkupClick = (scope, dataset, segment = false) => scope.evaluate(`handle
 
 // ---- 其他发现 and 查过的项目 ----
 const findingsOf = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((state.checkupOthers || []).map((finding) => {
-  const words = CHECKUP_FINDING_WORDS[finding.kind](finding);
+  const words = describeFinding(finding);
   return finding.kind + ": " + words.title + " · " + words.note;
 }))`));
 const switchLanguage = (scope, language) => scope.evaluate(`setInterfaceLanguage(${JSON.stringify(language)}); rerenderForLanguage()`);

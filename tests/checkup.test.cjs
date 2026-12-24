@@ -646,7 +646,7 @@ test("v3.4.0 also noticed: the findings in their order (F1), with their words in
     "idDuplicate: 「订单号」有 12 个值重复出现 · 就是整行重复的第 2、22、42、46、73 行等，处理好就没有了",
     "emptyColumns: 「备注」整列为空 · 298 行都没有填，下面的空值不算它",
     "blanks: 空值 23 个 · 最多的是「品类」6 个，其次「数量」6 个",
-    "maybe: 「金额」里有 4 个「-」 · 可能就是正常内容，也可能表示没有填",
+    "maybe: 「金额」里有 4 个「-」 · 可能就是正常内容，也可能表示没有填；上面“认不出”里也有",
     "outliers: 「金额」有 5 个偏大的值 · 按四分位距规则找出，不一定是错误",
     "labelMismatch: 第 100、105、109、268、298 行写着合计或小计 · 数字和上面的行对不上，按普通数据算"
   ]);
@@ -654,7 +654,7 @@ test("v3.4.0 also noticed: the findings in their order (F1), with their words in
     "idDuplicate: 12 values repeat in “Order ID” · the duplicate rows 6, 34, 46, 49, 95 and more; gone once you deal with them",
     "emptyColumns: “Notes” is blank in every row · none of the 298 rows has a value; not counted in the blanks below",
     "blanks: 23 blank cells · most in “Category” (6), then “Qty” (6)",
-    "maybe: 4 cells in “Amount” say “-” · may be real content, or may mean blank",
+    "maybe: 4 cells in “Amount” say “-” · may be real content, or may mean blank; also listed above as not recognized",
     "outliers: 5 unusually high values in “Amount” · found with the IQR rule, not necessarily wrong",
     "labelMismatch: Rows 128, 151, 267, 292, 298 are labelled as totals · their numbers do not add up to the rows above, so they count as data"
   ]);
@@ -1297,7 +1297,9 @@ test("v4.1.0 ①: every other finding ends in a blue 去处理, 去核对 for th
       const kinds = JSON.parse(scope.evaluate("JSON.stringify((state.checkupOthers || []).map((item) => item.kind))"));
       const html = checkupHtml(scope, "checkupOthersList");
       const items = [...html.matchAll(/<button type="button" class="checkup-finding(?: is-fold)?" data-(?:checkup-finding|finding-toggle)="(\d+)"[^>]*>(.*?)<\/button>/g)];
-      assert.equal(items.length, kinds.length, file);
+      // 像是空值的写法 is a line with two buttons (batch.test.cjs).
+      assert.equal(items.length, kinds.filter((kind) => kind !== "maybe").length, file);
+      assert.equal((html.match(/<div class="checkup-finding is-pair"/g) || []).length, kinds.filter((kind) => kind === "maybe").length, file);
       items.forEach(([, position, inner]) => {
         const finding = JSON.parse(scope.evaluate(`JSON.stringify(state.checkupOthers[${position}])`));
         const go = finding.duplicateRows || finding.totalLines || finding.totalRows ? ["去看", "View"]

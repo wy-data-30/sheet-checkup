@@ -994,6 +994,8 @@ function formatDataBatchTitle(kind, field = null) {
 const DATA_BATCH_HEADS = Lp(["勾选", "列", "原来的写法", "处数", "改成", "在哪些行"], ["Tick", "Column", "Written as", "Cells", "Change to", "Rows"]);
 const DATA_BATCH_BLANK = Lp("（空值）", "(Blank)");
 const DATA_BATCH_CANCEL = Lp("取消", "Cancel");
+// Under a panel with no row ticked.
+const DATA_BATCH_TICK_FIRST = Lp("先勾上要改的。", "Tick what to change first.");
 const DATA_BATCH_NOTHING = Lp("没有可以一起改的格。", "There are no cells to fix together.");
 
 // The panel of 整行重复 and 疑似合计 deletes rows: its heads, its one row, the tag of a row it
@@ -1930,7 +1932,11 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     return { title: L(`空值 ${formatInteger(item.count)} 个`, enCount(item.count, "blank cell", "blank cells")), note };
   },
   maybe(item) {
-    const note = L("可能就是正常内容，也可能表示没有填", "may be real content, or may mean blank");
+    // Those in a number or date column are on 认不出's card too.
+    const all = item.entries.reduce((sum, entry) => sum + entry.count, 0);
+    const also = !item.unread ? "" : item.unread === all ? L("；上面“认不出”里也有", "; also listed above as not recognized")
+      : L(`；其中 ${formatInteger(item.unread)} 个上面“认不出”里也有`, `; ${formatInteger(item.unread)} of them also listed above as not recognized`);
+    const note = L("可能就是正常内容，也可能表示没有填", "may be real content, or may mean blank") + also;
     if (item.entries.length === 1) {
       const [{ field, key, count }] = item.entries;
       return {
@@ -1940,11 +1946,10 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     }
     const keys = [...new Set(item.entries.map((entry) => entry.key))];
     const columns = new Set(item.entries.map((entry) => entry.field)).size;
-    const total = item.entries.reduce((sum, entry) => sum + entry.count, 0);
     return {
       title: L(
-        `${formatInteger(columns)} 列里有 ${formatInteger(total)} 个${keys.map((key) => `「${key}」`).join("")}这类写法`,
-        `${enCount(total, "cell", "cells")} in ${enCount(columns, "column", "columns")} say ${formatEnglishList(keys.map((key) => `“${key}”`))} or similar`
+        `${formatInteger(columns)} 列里有 ${formatInteger(all)} 个${keys.map((key) => `「${key}」`).join("")}这类写法`,
+        `${enCount(all, "cell", "cells")} in ${enCount(columns, "column", "columns")} say ${formatEnglishList(keys.map((key) => `“${key}”`))} or similar`
       ),
       note
     };
@@ -2044,11 +2049,17 @@ const CHECKUP_FINDING_GO_OF = Object.freeze({
 });
 
 // ---- An open finding ----
+const CHECKUP_FINDING_BATCH = Lp("一起改…", "Fix all…");
 const CHECKUP_FINDING_EACH = Lp("逐个去看", "View one by one");
 
 // A column's button for a screen reader: 去处理：「品类」.
 function formatFindingGoLabel(words, field) {
   return L(`${words}：「${field}」`, `${words}: “${field}”`);
+}
+
+// The two buttons of 像是空值的写法 for a screen reader: 一起改：「金额」里有 4 个「-」.
+function formatFindingButtonLabel(words, title) {
+  return L(`${words.replace("…", "")}：${title}`, `${words.replace("…", "")}: ${title}`);
 }
 
 function formatFindingCells(count) {

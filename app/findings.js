@@ -15,6 +15,13 @@ function isFindingOnCard(finding) {
   return Boolean((finding.kind === "blanks" && finding.totalLines) || (finding.kind === "outliers" && finding.totalRows) || (finding.kind === "idDuplicate" && finding.duplicateRows));
 }
 
+// Its title and note. 像是空值的写法 also says how many of its cells 认不出's card counts now (unread).
+function describeFinding(finding) {
+  if (finding.kind !== "maybe") return CHECKUP_FINDING_WORDS[finding.kind](finding);
+  const cells = state.checkupSummary?.kinds.find((item) => item.kind === "conversion")?.cells || [];
+  return CHECKUP_FINDING_WORDS.maybe({ ...finding, unread: cells.filter((cell) => cell.key && placeholderTier(cell.key) !== "common").length });
+}
+
 // Whether a finding opens in place; blanks of one column have nothing to compare.
 function isFindingFoldable(finding) {
   if (isFindingOnCard(finding)) return false;
@@ -100,12 +107,20 @@ function buildFindingBodyHtml(finding, position) {
     + `${more || each ? `<p class="finding-foot">${more}${each}</p>` : ""}</div>`;
 }
 
+// 像是空值的写法 that may be real values: its two buttons, look at each or change them together.
+function buildMaybeFindingHtml(position, title, words) {
+  const button = (name, text) => `<button type="button" class="finding-go" ${name}="${position}" aria-label="${escapeHtml(formatFindingButtonLabel(text, title))}">${escapeHtml(text)}</button>`;
+  return `<div class="checkup-finding is-pair" data-checkup-finding="${position}">${words}<span class="finding-pair">`
+    + `${button("data-checkup-finding", Lpick(CHECKUP_FINDING_GO.check))}${button("data-finding-batch", Lpick(CHECKUP_FINDING_BATCH))}</span></div>`;
+}
+
 // One finding: a button that goes to the 数据 module, or one that opens it here. The first element with
 // data-checkup-finding is the whole of it (回到… flashes it).
 function buildFindingHtml(finding, position) {
-  const { title, note } = CHECKUP_FINDING_WORDS[finding.kind](finding);
+  const { title, note } = describeFinding(finding);
   const words = `<b class="checkup-finding-title">${escapeHtml(title)}</b><span class="checkup-finding-note">${escapeHtml(note)}</span>`;
   const go = (name) => `<span class="checkup-finding-go">${escapeHtml(Lpick(CHECKUP_FINDING_GO[name]))}</span>`;
+  if (finding.kind === "maybe") return buildMaybeFindingHtml(position, title, words);
   if (!isFindingFoldable(finding)) {
     return `<button type="button" class="checkup-finding" data-checkup-finding="${position}">${words}${go(isFindingOnCard(finding) ? "view" : CHECKUP_FINDING_GO_OF[finding.kind])}</button>`;
   }
@@ -138,16 +153,17 @@ function showWholeFinding(finding, position) {
   dom.checkupOthersList.querySelector?.(`#findingBody${position} li:nth-child(${FINDING_LINE_LIMIT + 1}) button`)?.focus?.({ preventScroll: true });
 }
 
-// A finding opens here, or goes to the bar of the 数据 module: at its places or columns, at one column of it, or at a row.
+// A finding opens here, opens the 一起改 panel, or goes to the bar of the 数据 module: at its places or columns, at one column of it, or at a row.
 function handleCheckupFindingClick(event) {
-  const button = event.target.closest("button[data-checkup-finding], button[data-finding-toggle], button[data-finding-more], button[data-finding-go]");
+  const button = event.target.closest("button[data-checkup-finding], button[data-finding-toggle], button[data-finding-more], button[data-finding-go], button[data-finding-batch]");
   if (!button) return;
-  const { checkupFinding, findingToggle, findingMore, findingGo, column, row } = button.dataset;
-  const position = Number(findingToggle ?? findingMore ?? findingGo ?? checkupFinding);
+  const { checkupFinding, findingToggle, findingMore, findingGo, findingBatch, column, row } = button.dataset;
+  const position = Number(findingToggle ?? findingMore ?? findingGo ?? findingBatch ?? checkupFinding);
   const finding = (state.checkupOthers || [])[position];
   if (!finding) return;
   if (findingToggle !== undefined) toggleFinding(finding, position);
   else if (findingMore !== undefined) showWholeFinding(finding, position);
+  else if (findingBatch !== undefined) openDataBatch("placeholder", { module: "overviewSection", kind: "placeholder", tier: "maybe" });
   else if (row !== undefined) openDataJump({ finding, index: Number(row), field: finding.field });
   else if (column !== undefined) openDataJump({ finding, category: { kind: finding.kind === "blanks" ? "missing" : "outlier", field: state.fields[Number(column)] } });
   else openDataJump({ finding });

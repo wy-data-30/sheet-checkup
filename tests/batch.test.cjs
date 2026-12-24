@@ -6,7 +6,7 @@ const {
   repoFile, standardizeCheckOf, standardizedCounts, standardizedCellCount, afterStandardize, standardizedCsv,
   standardizeRowsShown, commitGuardRows, sampleWithRowsOut, textOf, htmlText, isHidden, importCheckupFixture,
   importEveryCheckupFile, checkupClick, withFakeDataCells, v400Commit, v400Json, v403Open, v403, v405Line, v406Heads,
-  v410File, v410Wait, v410Page, V41D_TABLE, v41hPage, v41hPaste
+  v410File, v410Wait, v410Page, V41D_TABLE, v41hPage, v41hPaste, csvOfRows
 } = require("./helpers.cjs");
 
 
@@ -1154,7 +1154,7 @@ test("v4.1.0 ③ (spec 2.1, 2.2): ticks and boxes change the count at once; typi
   checkupClick(page, { checkupAction: "batch", checkupKind: "conversion" });
   // Every text not read, by count then first row; a placeholder spelling suggests blank, 约300 its number.
   assert.deepEqual(v41dRows(page), [[false, "金额", "N/A", "1", "", "第 3 行"], [false, "金额", "n/a␣", "1", "", "第 5 行"], [false, "金额", "-", "1", "", "第 6 行"], [false, "金额", "约300", "1", "300", "第 8 行"]]);
-  assert.deepEqual(v41dPanel(page), { open: true, title: "一起改：认不出的数字或日期", notes: "", summary: "没有要改的格。", apply: "改这 0 格", disabled: true });
+  assert.deepEqual(v41dPanel(page), { open: true, title: "一起改：认不出的数字或日期", notes: "", summary: "先勾上要改的。", apply: "改这 0 格", disabled: true });
   v41dTick(page, 3, true);
   assert.deepEqual([v41dPanel(page).summary, v41dPanel(page).disabled], ["将改 1 格，算一步，可以撤销。", false]);
   // A box back to the text itself changes nothing.
@@ -1346,7 +1346,7 @@ test("v4.1.0 ④ (appendix D, 12-12): the one row says 全部日期写成 … �
   assert.equal(v41dPanel(page).summary, "将改 11 格，算一步，可以撤销。");
   // Both or nothing.
   v41dTick(page, 0, false);
-  assert.deepEqual([v41dPanel(page).summary, v41dPanel(page).disabled], ["没有要改的格。", true]);
+  assert.deepEqual([v41dPanel(page).summary, v41dPanel(page).disabled], ["先勾上要改的。", true]);
   v41dTick(page, 0, true);
   page.fire("dataBatchApply", "click");
   assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => cell.after)"), ["2025-08-22", "2025-08-23", "2025-08-25", "2025-08-26", "2025-08-27", "2025-08-28", "2025-08-29", "2025-08-30", "2025-08-02", "2025-08-03", "2025-08-21"]);
@@ -2146,4 +2146,74 @@ test("v4.1.0 ⑦ (spec 4, 6.3): more than 200,000 cells asks over the table firs
   assert.equal(page.evaluate("state.editPosition"), 0);
   v41hPaste(page, "1\t2\t3\r\n3\t4\t5\r\n");
   assert.deepEqual([page.evaluate("state.editPosition"), textOf(page, "dataEditMessage")], [0, "要改 6 格。一次最多改 300 万格。先去掉用不到的列，或者分几列做。"]);
+});
+
+// ---- 一起改… of the writings that may be real values (v4.4.0) ----
+test("v4.4.0 ② maybe: 其他发现's 一起改… lists only the writings that may be real, none ticked; the card's lists both kinds; one ticked changes exactly its cells in one step; 取消 comes back to its button", async () => {
+  const rows = Array.from({ length: 16 }, (_, index) => [`n${index}`, index === 2 || index === 5 ? "N/A" : index === 3 || index === 8 || index === 9 ? "-" : 100 + index, index === 4 ? "无" : index === 6 ? "/" : `备${index % 3}`]);
+  const page = await v410Page({ text: csvOfRows(["名称", "金额", "备注"], rows) });
+  const finding = () => v400Json(page, 'state.checkupOthers.find((item) => item.kind === "maybe")');
+  const position = page.evaluate('state.checkupOthers.findIndex((item) => item.kind === "maybe")');
+  const html = page.elements.get("checkupOthersList").innerHTML;
+  // The line is not one button any more: 去核对 as before, and 一起改….
+  assert.match(html, new RegExp(`<div class="checkup-finding is-pair" data-checkup-finding="${position}"><b class="checkup-finding-title">.*?<span class="finding-pair"><button type="button" class="finding-go" data-checkup-finding="${position}" aria-label="去核对：[^"]+">去核对</button><button type="button" class="finding-go" data-finding-batch="${position}" aria-label="一起改：[^"]+">一起改…</button></span></div>`));
+  const open = () => page.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { findingBatch: "${position}" } }) } })`);
+  open();
+  assert.equal(page.context.document.body.dataset.module, "dataSection");
+  assert.deepEqual(v41dRows(page).map(([ticked, field, text, count]) => [ticked, field, text.split(" ")[0], count]), [[false, "金额", "-", "3"], [false, "备注", "无", "1"], [false, "备注", "/", "1"]]);
+  assert.deepEqual(v41dPanel(page), { open: true, title: "一起改：像是空值的写法", notes: "", summary: "先勾上要改的。", apply: "改这 0 格", disabled: true });
+  assert.deepEqual(v41dPreview(page), []);
+  // 取消 and Esc: the first page, the focus on this button, not on the card's.
+  page.evaluate('globalThis.__asked = []; dom.checkupOthersList.querySelector = (selector) => ({ focus() { __asked.push(selector); } })');
+  v41dEsc(page);
+  assert.deepEqual([page.context.document.body.dataset.module, v400Json(page, "__asked")], ["overviewSection", ["button[data-finding-batch]"]]);
+  // From the card: both kinds, the common ones ticked.
+  checkupClick(page, { checkupAction: "batch", checkupKind: "placeholder" });
+  assert.deepEqual(v41dRows(page).map((row) => [row[0], row[2].split(" ")[0]]), [[true, "N/A"], [false, "-"], [false, "无"], [false, "/"]]);
+  page.evaluate("closeDataBatch()");
+  // One writing: its three cells, one step, and back.
+  open();
+  v41dTick(page, 0, true);
+  assert.equal(v41dPanel(page).summary, "将改 3 格，算一步，可以撤销。");
+  v41dTick(page, 0, false);
+  assert.equal(v41dPanel(page).summary, "先勾上要改的。");
+  v41dTick(page, 0, true);
+  page.evaluate("applyDataBatch()");
+  assert.deepEqual(v400Json(page, 'state.rows.flatMap((row, index) => (row !== state.baseRows[index] ? [[index, row["金额"], row["备注"] === state.baseRows[index]["备注"]]] : []))'), [[3, "", true], [8, "", true], [9, "", true]]);
+  assert.equal(page.evaluate('state.rows.filter((row) => row["金额"] === "N/A").length'), 2);
+  assert.equal(page.evaluate("state.editPosition"), 1);
+  page.evaluate("undoTableStep()");
+  assert.equal(page.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true);
+  assert.equal(finding().entries.length, 3);
+  // English.
+  page.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  open();
+  assert.equal(v41dPanel(page).summary, "Tick what to change first.");
+});
+
+test("v4.4.0 ② maybe: the note says how many are on 认不出's card too, and follows 不用改 there; those cells are not in the panel", async () => {
+  const note = (scope) => scope.evaluate('describeFinding(state.checkupOthers.find((item) => item.kind === "maybe")).note');
+  const rows = Array.from({ length: 24 }, (_, index) => [`n${index}`, index === 3 || index === 8 || index === 9 ? "-" : index === 12 ? "约300" : 100 + index, index === 4 ? "无" : `备${index % 3}`]);
+  const page = await v410Page({ text: csvOfRows(["名称", "金额", "备注"], rows) });
+  // Three in the number column (约300 there is no such writing), one in a text column.
+  assert.equal(note(page), "可能就是正常内容，也可能表示没有填；其中 3 个上面“认不出”里也有");
+  page.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.equal(note(page), "may be real content, or may mean blank; 3 of them also listed above as not recognized");
+  page.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
+  const counts = () => { page.evaluate('openDataBatch("placeholder", { module: "overviewSection", kind: "placeholder", tier: "maybe" })'); const found = v41dRows(page).map((row) => [row[1], row[3]]); page.evaluate("closeDataBatch()"); return found; };
+  assert.deepEqual(counts(), [["金额", "3"], ["备注", "1"]]);
+  // One kept on 认不出's card.
+  page.evaluate('keepPlaces("conversion", [{ index: 8, field: "金额" }])');
+  assert.equal(note(page), "可能就是正常内容，也可能表示没有填；其中 2 个上面“认不出”里也有");
+  assert.deepEqual(counts(), [["金额", "2"], ["备注", "1"]]);
+  page.evaluate('keepPlaces("conversion")');
+  assert.equal(note(page), "可能就是正常内容，也可能表示没有填");
+  assert.deepEqual(counts(), [["备注", "1"]]);
+  page.evaluate('remindPlaces("conversion")');
+  assert.equal(note(page), "可能就是正常内容，也可能表示没有填；其中 3 个上面“认不出”里也有");
+  // Only in a text column: nothing about 认不出. Only in a number column: all of them.
+  const text = await v410Page({ text: csvOfRows(["名称", "备注"], Array.from({ length: 12 }, (_, index) => [`n${index}`, index === 4 ? "无" : `备${index % 3}`])) });
+  assert.equal(note(text), "可能就是正常内容，也可能表示没有填");
+  const number = await v410Page({ text: csvOfRows(["名称", "金额"], Array.from({ length: 12 }, (_, index) => [`n${index}`, index === 4 ? "-" : index * 3])) });
+  assert.equal(note(number), "可能就是正常内容，也可能表示没有填；上面“认不出”里也有");
 });

@@ -1861,7 +1861,7 @@ button.sidebar-type::after {
   100% { box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0); }
 }
 
-.checkup-findings-list .checkup-finding:hover {
+.checkup-findings-list .checkup-finding:not(.is-pair):hover {
   background: #f5f9ff;
   color: var(--text);
 }
@@ -1900,6 +1900,18 @@ button.sidebar-type::after {
 .checkup-finding.is-fold[aria-expanded="true"] .checkup-finding-go::after {
   margin-bottom: -1px;
   transform: rotate(-45deg);
+}
+
+/* Two buttons at the right instead of the whole line. */
+.checkup-findings-list .checkup-finding.is-pair {
+  cursor: auto;
+}
+
+.finding-pair {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .finding-fold {
@@ -4981,6 +4993,11 @@ select:focus-visible,
   .checkup-findings-list .checkup-finding-go {
     grid-row: 1;
     grid-column: 2;
+  }
+
+  .finding-pair {
+    grid-column: 1 / -1;
+    margin: 0 0 0 -6px;
   }
 
   /* The name, the count and the button, the bar or the range under them. */

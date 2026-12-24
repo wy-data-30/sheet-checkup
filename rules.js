@@ -696,13 +696,14 @@ function buildBatchDateRows(notes, kept, isKept) {
 // buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). Or
 // a tool of the 数据 module: standardize (field: that column, null all), fillDown and replace (field: the column
 // of its menu). The panel of replace has no rows: its boxes make the rule (choices.replace: { find, with, all,
-// whole, matchCase }). isKept: what 一起改 leaves alone (createKeptCheck()), null for the tools.
-function buildBatchPanel(kind, field = null, isKept = null) {
+// whole, matchCase }). isKept: what 一起改 leaves alone (createKeptCheck()), null for the tools. tier: only the
+// spellings of blanks of this tier ("maybe": 其他发现's own panel), null for both.
+function buildBatchPanel(kind, field = null, isKept = null, tier = null) {
   const notes = [];
   const kept = [];
   let rows;
   switch (kind) {
-    case "placeholder": rows = buildBatchPlaceholderRows(isKept); break;
+    case "placeholder": rows = buildBatchPlaceholderRows(isKept).filter((row) => tier === null || row.tier === tier); break;
     case "formulaError": rows = buildBatchFormulaErrorRows(isKept); break;
     case "conversion": rows = buildBatchConversionRows(notes, isKept); break;
     case "lookAlike": rows = buildBatchWritingRows(isKept); break;
