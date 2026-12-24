@@ -283,7 +283,7 @@ test("v4.0.0 ②a: rebuildQualityFromProfiles() makes the kept totals and then t
   v400Commit(scope, V400_FIELDS, v400Totals());
   scope.evaluate('state.suspectedTotals = []; state.placeholders = null; state.idDuplicates = null; state.filters = { category: { field: "城市", values: ["上海"] }, numeric: null, date: null }');
   scope.evaluate("globalThis.__v400Filters = state.filters; globalThis.__v400Done = state.analysisCompletedAt");
-  v400Wrap(scope, ["refreshKeptTotals", "rebuildIncludedRows", "refreshFormatConsistency", "renderQuality"]);
+  v400Wrap(scope, ["refreshKeptTotals", "rebuildIncludedRows", "refreshFormatConsistency", "refreshProblemCategories", "renderDataJump", "renderCheckup"]);
   scope.evaluate("(() => { const real = refreshKeptTotals; refreshKeptTotals = () => { __v400Calls.push(state.suspectedTotals.map((item) => item.index).join()); return real(); }; })()");
   scope.evaluate("rebuildQualityFromProfiles()");
   assert.deepEqual(v400Json(scope, "__v400Calls"), ["4", "refreshKeptTotals", "rebuildIncludedRows", "refreshFormatConsistency"]);

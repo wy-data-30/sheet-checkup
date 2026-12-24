@@ -354,7 +354,7 @@ const problemRowCheck = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((()
 const PREVIEW_CITIES = ["上海", "北京", "广州"];
 const previewCsv = () => `编号,城市\r\n${Array.from({ length: 120 }, (_, index) => `R${index + 1},${PREVIEW_CITIES[index % 3]}`).join("\r\n")}\r\n`;
 
-// "导出这一类" writes the whole open category as CSV through the existing
+// 导出这些行 writes the rows the bar goes through as CSV through the existing
 // download path (BOM, formula neutralizing, file name sanitizing).
 function captureDownloads(scope) {
   const downloads = [];
