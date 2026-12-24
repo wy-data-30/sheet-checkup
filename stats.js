@@ -1,7 +1,7 @@
 // 统计计算：描述统计、IQR 异常值、文字列每种有几个、数字列的分布、日期列的起止和每月行数。
 
 // The returned array and its objects are shared: state.numericStats can be the very same
-// array as state.qualityNumericStats (see refreshAnalysis()), so no caller may
+// array as state.qualityNumericStats (see computeAnalysis()), so no caller may
 // modify them in place.
 function buildNumericStats(rows = getIncludedRows()) {
   return getProfilesByType("numeric").flatMap((profile) => {

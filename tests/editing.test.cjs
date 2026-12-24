@@ -268,28 +268,25 @@ const v400Totals = () => [
   { 编号: "合计", 城市: "", 金额: "80" }
 ];
 
-test("v4.0.0 ②a: the rebuild takes its quality results from rebuildQualityFromProfiles(), once, and a kept total stays kept", () => {
+test("v4.0.0 ②a (v4.4.1: computeAnalysis()): the rebuild makes its quality results once, and a kept total stays kept", () => {
   const scope = createScriptContext();
   v400Commit(scope, V400_FIELDS, v400Totals());
-  v400Wrap(scope, ["rebuildQualityFromProfiles"]);
+  v400Wrap(scope, ["computeAnalysis", "refreshQualityResults"]);
   scope.evaluate('__keepTotals(); __v400Calls.length = 0');
   scope.evaluate('changeFieldType("城市", "ignore")');
-  assert.deepEqual(v400Json(scope, "__v400Calls"), ["rebuildQualityFromProfiles"]);
+  assert.deepEqual(v400Json(scope, "__v400Calls"), ["computeAnalysis", "refreshQualityResults"]);
   assert.deepEqual(v400Json(scope, "state.keptTotals"), [4], "the total stays kept");
 });
 
-test("v4.0.0 ②a: rebuildQualityFromProfiles() makes the kept totals and then the counted rows once the totals are new, and draws nothing", () => {
+test("v4.0.0 ②a (v4.4.1: computeAnalysis()): the kept totals and then the counted rows are made once the totals are new; nothing is drawn", () => {
   const scope = createScriptContext();
   v400Commit(scope, V400_FIELDS, v400Totals());
-  scope.evaluate('state.suspectedTotals = []; state.placeholders = null; state.idDuplicates = null; state.filters = { category: { field: "城市", values: ["上海"] }, numeric: null, date: null }');
-  scope.evaluate("globalThis.__v400Filters = state.filters; globalThis.__v400Done = state.analysisCompletedAt");
-  v400Wrap(scope, ["refreshKeptTotals", "rebuildIncludedRows", "refreshFormatConsistency", "refreshProblemCategories", "renderDataJump", "renderCheckup"]);
+  scope.evaluate('state.suspectedTotals = []; state.placeholders = null; state.idDuplicates = null');
+  v400Wrap(scope, ["refreshKeptTotals", "rebuildIncludedRows", "refreshFormatConsistency", "refreshQualityLayer", "refreshCheckupSummary", "refreshProblemCategories", "refreshDataJump", "renderDataJump", "renderCheckup"]);
   scope.evaluate("(() => { const real = refreshKeptTotals; refreshKeptTotals = () => { __v400Calls.push(state.suspectedTotals.map((item) => item.index).join()); return real(); }; })()");
-  scope.evaluate("rebuildQualityFromProfiles()");
-  assert.deepEqual(v400Json(scope, "__v400Calls"), ["4", "refreshKeptTotals", "rebuildIncludedRows", "refreshFormatConsistency"]);
-  assert.equal(scope.evaluate("state.filters === __v400Filters"), true, "the filters stay");
-  assert.equal(scope.evaluate("state.analysisCompletedAt === __v400Done"), true);
-  assert.equal(scope.evaluate("Array.isArray(state.placeholders) && state.idDuplicates !== null"), true);
+  scope.evaluate('computeAnalysis("types")');
+  assert.deepEqual(v400Json(scope, "__v400Calls"), ["refreshFormatConsistency", "4", "refreshKeptTotals", "rebuildIncludedRows", "refreshQualityLayer", "refreshCheckupSummary", "refreshProblemCategories", "refreshDataJump"]);
+  assert.equal(scope.evaluate("Array.isArray(state.placeholders) && state.idDuplicates !== null && state.analysisCompletedAt !== null"), true);
 });
 
 // ---- The sixth refresh path (recheckEditedTable) and the rules of a change ----

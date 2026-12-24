@@ -844,7 +844,7 @@ test("v3.0.0 upload page: an error shows between the title and the card; loading
 function withRenderCounts(scope) {
   scope.evaluate(`(() => {
     globalThis.__renderCalls = 0;
-    ["renderCheckup", "renderSidebar", "refreshProblemCategories", "renderStatistics", "refreshStatistics", "redrawStatistics"].forEach((name) => {
+    ["renderCheckup", "renderSidebar", "refreshProblemCategories", "renderStatistics", "computeAnalysis", "redrawStatistics"].forEach((name) => {
       const original = globalThis[name];
       globalThis[name] = function (...args) { __renderCalls += 1; return original.apply(this, args); };
     });

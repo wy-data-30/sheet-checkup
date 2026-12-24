@@ -10,7 +10,7 @@ const { lex } = require("./i18n-guard.cjs");
 const readSources = () => Object.fromEntries(APP_SCRIPT_FILES.map((file) => [file, fs.readFileSync(path.join(__dirname, "..", file), "utf8")]));
 const pairs = (uses) => Object.entries(uses).flatMap(([file, names]) => names.map((name) => `${file} → ${name}`)).sort();
 
-// What a script uses from a later layer today, 101 names. A new one fails: move the code, or pass
+// What a script uses from a later layer today, 92 names. A new one fails: move the code, or pass
 // the value in. One that is gone fails too, until its name is taken out here: the list only gets shorter.
 const UPWARD_USES = {
   "profiling.js": [
@@ -29,22 +29,20 @@ const UPWARD_USES = {
   ],
   "app/state.js": [
     "clearCheckupToast", "clearDataArea", "clearExportStatuses", "clearSheetSwitches", "clearStatisticsCards",
-    "closeExportPanel", "closeFieldTypeMenu", "createStatisticsView", "renderCheckup",
-    "renderDataBatch", "resetStatusNote", "showModule",
-    "statusMessage", "syncSidebarToggle", "updateExportButtons", "writeLanguageText", "writeOneOffMessage"
+    "closeExportPanel", "closeFieldTypeMenu", "renderCheckup", "renderDataBatch", "resetStatusNote",
+    "showModule", "statusMessage", "syncSidebarToggle", "updateExportButtons", "writeLanguageText",
+    "writeOneOffMessage"
   ],
   "edits.js": [
-    "clearExportStatuses", "countTableChanges", "describeTableChanges", "refreshCheckupSummary",
-    "refreshDataJump", "refreshFieldTypeMenu", "renderCheckupHandled", "renderDataArea",
-    "renderDataEditNotice", "renderDataJump", "renderDataRecheck", "renderSidebar",
-    "setDataRecheckMessage", "setDataViewMessage", "updateExportButtons"
+    "clearExportStatuses", "countTableChanges", "describeTableChanges", "drawAnalysis",
+    "refreshFieldTypeMenu", "renderCheckupHandled", "renderDataArea", "renderDataEditNotice",
+    "renderDataJump", "renderDataRecheck", "setDataRecheckMessage", "setDataViewMessage",
+    "updateExportButtons"
   ],
   "app/refresh.js": [
     "IMPORT_LIMITS", "clearDataGoTo", "clearDataJump", "clearExportStatuses", "createStatisticsView",
-    "flashCheckupCard", "isCurrentImport", "refreshCheckupSummary",
-    "refreshDataJump", "refreshStatistics", "renderCheckup", "renderDataArea", "renderDataBatch", "renderDataJump",
-    "renderSidebar", "showError", "showImportStatus", "showModule",
-    "showResultsWorkspace", "updateExportButtons"
+    "drawAnalysis", "flashCheckupCard", "isCurrentImport", "refreshCheckupSummary", "refreshDataJump",
+    "showError", "showImportStatus", "showModule", "showResultsWorkspace"
   ],
   "importer.js": [
     "askBeforeReplacing", "clearStatusMessage", "focusSheetSwitchItem", "isLeaveDialogOpen", "setImportBusy",
@@ -69,7 +67,7 @@ const UPWARD_USES = {
     "showModule"
   ]
 };
-const UPWARD_USE_COUNT = 101;
+const UPWARD_USE_COUNT = 92;
 
 test("v4.2.1 layers: every script is in one layer, and nothing new uses a later layer", () => {
   assert.deepEqual(LAYERS.flatMap(([, files]) => files).sort(), [...APP_SCRIPT_FILES].sort());

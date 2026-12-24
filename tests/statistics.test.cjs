@@ -655,7 +655,7 @@ test("v4.2.0 ③ (spec 4.12): the cards are drawn only while their page shows: e
   scope.evaluate("drawStatisticsForPrint()");
   assert.match(cards(), /Total<\/span> <strong>321</);
   // The upload page shows no results: nothing to draw, and nothing for a printout.
-  scope.evaluate('document.body.dataset.module = "statisticsSection"; dom.results.classList.add("hidden"); refreshStatistics(); drawStatisticsForPrint()');
+  scope.evaluate('document.body.dataset.module = "statisticsSection"; dom.results.classList.add("hidden"); redrawStatistics(); drawStatisticsForPrint()');
   assert.deepEqual([cards(), v403(scope, "state.statisticsStale")], ["", true]);
   // Another file: nothing of the last one.
   commitRows(scope, ["金额"], [{ 金额: "5" }, { 金额: "6" }], "b.csv");
