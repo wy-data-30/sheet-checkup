@@ -87,6 +87,8 @@ const state = {
   // with the checkup counts; figures only.
   checkupOthers: null,
   checkupChecked: null,
+  // The findings open in place: findingKeyOf() → "some" (the first lines) or "all". Another table closes them.
+  openFindings: new Map(),
   // The toast's buttons ({ read, remind } while a toast with one shows, otherwise null).
   checkupToast: null,
   // buildIdDuplicateSummary() of the original rows; imports and field
@@ -480,6 +482,7 @@ function resetAnalysisState() {
   state.checkupCards = null;
   state.checkupOthers = null;
   state.checkupChecked = null;
+  state.openFindings = new Map();
   // A new import or another worksheet: the toast goes (it also clears state.checkupToast).
   clearCheckupToast();
   state.idDuplicates = [];

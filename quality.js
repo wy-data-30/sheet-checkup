@@ -1134,6 +1134,25 @@ function checkupOutlierRows(profile, stat, scans) {
   return result;
 }
 
+// Where a value is between min and max, in %. Halved first: the span of two huge numbers has no end.
+function placeInRange(value, min, max) {
+  const span = max / 2 - min / 2;
+  if (!(span > 0)) return 0;
+  return Math.min(100, Math.max(0, (value / 2 - min / 2) / span * 100));
+}
+
+// A numeric field's range, drawn from its least to its greatest value: where the usual part starts and ends, and the
+// places of the values beyond it, 0.1% apart and no more than this many.
+const OUTLIER_SPOT_LIMIT = 200;
+function readOutlierRange(stat) {
+  const parseNumber = getFieldNumberParser(stat.field);
+  const spots = new Set();
+  checkupOutlierRows(getFieldProfile(stat.field), stat, state.formatScans).indexes.forEach((index) => {
+    if (!isQualityExcluded(index)) spots.add(placeInRange(parseNumber(state.rows[index][stat.field]), stat.min, stat.max).toFixed(1));
+  });
+  return { from: placeInRange(stat.lowerBound, stat.min, stat.max), to: placeInRange(stat.upperBound, stat.min, stat.max), spots: [...spots].slice(0, OUTLIER_SPOT_LIMIT) };
+}
+
 // One pass over a column for checkupOutlierRows(); strictly beyond a bound, as the statistics count.
 function scanCheckupOutlierRows(profile, stat) {
   const field = profile.field;

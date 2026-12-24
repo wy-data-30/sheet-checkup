@@ -192,7 +192,7 @@ test("v4.0.0 ①a: the date order of every date column is kept at import (D4); e
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
   // rules.js loads after edits.js, before importer.js; kept.js between them.
   assert.equal(APP_SCRIPT_FILES[5], "app/state.js");
-  assert.deepEqual(APP_SCRIPT_FILES.slice(16, 21), ["app/status.js", "edits.js", "kept.js", "rules.js", "importer.js"]);
+  assert.deepEqual(APP_SCRIPT_FILES.slice(17, 22), ["app/status.js", "edits.js", "kept.js", "rules.js", "importer.js"]);
 });
 
 // ---- refreshRowScans(), the scans of whole rows, out of commitTabularData() ----

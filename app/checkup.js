@@ -1,4 +1,4 @@
-// 体检结果页：大数字和比例条、卡片、其他发现、查过的项目、已处理、提示条。
+// 体检结果页：大数字和比例条、卡片、其他发现的数、查过的项目、已处理、提示条。
 
 // The checkup's big number, its bar and the legend, drawn from state.checkupSummary (made on
 // commit, rebuild and 不用改). The bar has one segment per kind
@@ -184,7 +184,7 @@ function buildCheckupCardData(summary) {
         const values = (total.matches[0]?.fields || []).slice(0, 2).map((field) => ({ line: null, value: displayValue(row[field]), form: "text" }));
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
         card.places = [{ index: total.index, field: null }, ...values.map(() => null)];
-        card.detail = { count: card.rows };
+        card.detail = { count: card.rows, first: total };
         // 一起改… deletes the rows.
         card.action = { type: "batch" };
         break;
@@ -399,7 +399,7 @@ function buildCheckupCards() {
     const lines = (list) => list.map(formatInteger);
     let sentence = "";
     switch (card.kind) {
-      case "suspectedTotal": sentence = formatCheckupTotalDetail(detail.count); break;
+      case "suspectedTotal": sentence = formatCheckupTotalDetail(detail.count, detail.first); break;
       case "duplicateRows": sentence = formatCheckupDuplicateDetail(detail.groups, detail.size, lines(detail.lines), detail.more); break;
       case "formulaError": sentence = formatCheckupFormulaDetail(detail.fields, detail.cells); break;
       case "conversion": sentence = formatCheckupConversionDetail(detail.parts); break;
@@ -587,21 +587,6 @@ function buildCheckupCheckedData(summary) {
   };
 }
 
-function renderCheckupOthers(summary) {
-  const findings = summary ? state.checkupOthers || [] : [];
-  dom.checkupOthers.classList.toggle("hidden", !findings.length);
-  // With nothing to fix there are no rows above to compare with.
-  dom.checkupOthersNote.textContent = findings.length && summary.rowCount ? formatCheckupOthersNote(summary.rowCount) : "";
-  dom.checkupOthersList.innerHTML = findings.map((finding, position) => {
-    const { title, note } = CHECKUP_FINDING_WORDS[finding.kind](finding);
-    return `<button type="button" class="checkup-finding" data-checkup-finding="${position}"><b class="checkup-finding-title">${escapeHtml(title)}</b>`
-      + `<span class="checkup-finding-note">${escapeHtml(note)}</span>`
-      + `<span class="checkup-finding-tag">${escapeHtml(Lpick(CHECKUP_FINDING_TAGS[CHECKUP_FINDING_TAG_OF[finding.kind]]))}</span>`
-      // Where it goes, in blue.
-      + `<span class="checkup-finding-go">${escapeHtml(Lpick(CHECKUP_FINDING_GO[CHECKUP_FINDING_TAG_OF[finding.kind] === "check" ? "check" : "fix"]))}</span></button>`;
-  }).join("");
-}
-
 function renderCheckupChecked(summary) {
   const data = summary && !summary.rowCount ? state.checkupChecked : null;
   const items = data ? formatCheckupCheckedItems(data) : [];
@@ -610,14 +595,6 @@ function renderCheckupChecked(summary) {
   dom.checkupCheckedList.innerHTML = items.map(([title, note]) => (
     `<li class="checkup-checked-item"><span class="checkup-check" aria-hidden="true"></span><b>${escapeHtml(title)}</b><span class="checkup-checked-note">${escapeHtml(note)}</span></li>`
   )).join("");
-}
-
-// A finding opens the bar of the 数据 module, at its places or its columns.
-function handleCheckupFindingClick(event) {
-  const button = event.target.closest("button[data-checkup-finding]");
-  if (!button) return;
-  const finding = (state.checkupOthers || [])[Number(button.dataset.checkupFinding)];
-  if (finding) openDataJump({ finding });
 }
 
 // ---- Card actions, the toast and 已处理 ----

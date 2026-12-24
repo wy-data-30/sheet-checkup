@@ -21,6 +21,7 @@ function ensureDomElementsPresent() {
     ["app/state.js", typeof resetAnalysisState],
     ["app/shell.js", typeof setImportBusy],
     ["app/checkup.js", typeof renderCheckup],
+    ["app/findings.js", typeof renderCheckupOthers],
     ["app/data-table.js", typeof renderDataArea],
     ["app/data-batch.js", typeof openDataBatch],
     ["app/data-changes.js", typeof moveDataStep],
@@ -144,7 +145,7 @@ dom.checkupHandled.addEventListener("click", handleCheckupHandledClick);
 // The bar's segments and the cards' actions.
 dom.checkupBar.addEventListener("click", handleCheckupClick);
 dom.checkupCards.addEventListener("click", handleCheckupClick);
-// 其他发现 go to the quality page; with nothing to fix, a way to the statistics.
+// 其他发现 open in place or go to the table; with nothing to fix, a way to the statistics.
 dom.checkupOthersList.addEventListener("click", handleCheckupFindingClick);
 dom.checkupOpenStats.addEventListener("click", () => showModule("statisticsSection"));
 

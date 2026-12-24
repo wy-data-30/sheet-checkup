@@ -465,14 +465,14 @@ test("v3.4.0 cards: the kinds in their order, only those with rows, with counts,
 
 test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in English", async () => {
   assert.deepEqual(checkupCards(await clickSampleButton(sampleOrdersFetchedText())), [
-    ["suspectedTotal", 1, 0, "44 合计 | 800 | 123440", "它被当成了一条普通数据，总和与平均值会偏大", "batch", "一起改…"],
+    ["suspectedTotal", 1, 0, "44 合计 | 800 | 123440", "数量、金额等于第 3–43 行之和（41 行），统计会重复算它", "batch", "一起改…"],
     ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "这两行内容完全相同", "batch", "一起改…"],
     ["placeholder", 2, 0, "16 — | 29 N/A", "「—」、N/A 常用来表示这一格是空的。第 29 行的 N/A 现在认不出是数字，改成空以后按空值算", "batch", "一起改…"],
     ["dateStyle", 5, 0, "2025/2/18 | 2025年4月16日", "第 12、19、25、36、39 行。其余 36 行写成 2025-01-03 这样", "batch", "一起改…"],
     ["lookAlike", 2, 0, "10 华南␣ | 32 华东␣", "「地区」后面多了空格，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
   ]);
   assert.deepEqual(checkupCards(await sampleOrdersEn()), [
-    ["suspectedTotal", 1, 0, "44 Total | 800 | 123440", "It counts as an ordinary row, so sums and averages come out too high", "batch", "Fix all…"],
+    ["suspectedTotal", 1, 0, "44 Total | 800 | 123440", "Quantity, Amount equal the sum of rows 3–43 (41 rows), so statistics count it twice", "batch", "Fix all…"],
     ["duplicateRows", 2, 0, "20 SO-1018 | 21 SO-1018", "These two rows are exactly the same", "batch", "Fix all…"],
     ["placeholder", 2, 0, "16 — | 29 N/A", "“—”, N/A usually mean the cell is blank. N/A in row 29 cannot be read as a number yet; once cleared it counts as blank", "batch", "Fix all…"],
     ["dateStyle", 5, 0, "02/18/2025 | Apr 16, 2025", "Rows 12, 19, 25, 36, 39. The other 36 rows look like 2025-01-03", "batch", "Fix all…"],
@@ -628,22 +628,22 @@ const checkedOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.che
 test("v3.4.0 also noticed: the findings in their order (F1), with their words in Chinese and in English", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   assert.deepEqual(findingsOf(orders), [
-    "idDuplicate: 「订单编号」有 1 个值重复出现 · 就是整行重复的第 20、21 行",
-    "blanks: 空值 6 个 · 都在第 44 行疑似合计行上",
-    "outliers: 「数量」「金额」各有 1 个偏大的值 · 都在疑似合计行上，不一定是错误"
+    "idDuplicate: 「订单编号」有 1 个值重复出现 · 就是整行重复的第 20、21 行，处理好就没有了",
+    "blanks: 空值 6 个 · 都在第 44 行疑似合计行上，处理好就没有了",
+    "outliers: 偏大的值 2 个 · 都在疑似合计行上，处理好就没有了"
   ]);
   assert.equal(textOf(orders, "checkupOthersNote"), "不计入上面的 12 行");
   assert.equal(orders.elements.get("checkupOthers").classList.contains("hidden"), false);
-  // Each row is a button with its tag: 编号重复, 空值, 值得核对.
-  assert.deepEqual([...checkupHtml(orders, "checkupOthersList").matchAll(/<span class="checkup-finding-tag">([^<]*)<\/span>/g)].map((match) => match[1]), ["编号重复", "空值", "值得核对"]);
-  assert.match(checkupHtml(orders, "checkupOthersList"), /^<button type="button" class="checkup-finding" data-checkup-finding="0"><b class="checkup-finding-title">「订单编号」有 1 个值重复出现<\/b><span class="checkup-finding-note">就是整行重复的第 20、21 行<\/span>/);
+  // Each row is a button that ends in the blue word: all three go with a card above.
+  assert.deepEqual([...checkupHtml(orders, "checkupOthersList").matchAll(/<span class="checkup-finding-go">([^<]*)<\/span>/g)].map((match) => match[1]), ["去看", "去看", "去看"]);
+  assert.match(checkupHtml(orders, "checkupOthersList"), /^<button type="button" class="checkup-finding" data-checkup-finding="0"><b class="checkup-finding-title">「订单编号」有 1 个值重复出现<\/b><span class="checkup-finding-note">就是整行重复的第 20、21 行，处理好就没有了<\/span>/);
   assert.deepEqual(findingsOf(await sampleOrdersEn()), [
-    "idDuplicate: 1 value repeats in “Order ID” · the duplicate rows 20, 21",
-    "blanks: 6 blank cells · all on the possible total row 44",
-    "outliers: 1 unusually high value each in “Quantity” and “Amount” · all on the possible total row, not necessarily wrong"
+    "idDuplicate: 1 value repeats in “Order ID” · the duplicate rows 20, 21; gone once you deal with them",
+    "blanks: 6 blank cells · all on the possible total row 44; gone once you deal with them",
+    "outliers: 2 unusually high values · all on the possible total row; gone once you deal with them"
   ]);
   assert.deepEqual(findingsOf(await importCheckupFixture("messy.csv")), [
-    "idDuplicate: 「订单号」有 12 个值重复出现 · 就是整行重复的第 2、22、42、46、73 行等",
+    "idDuplicate: 「订单号」有 12 个值重复出现 · 就是整行重复的第 2、22、42、46、73 行等，处理好就没有了",
     "emptyColumns: 「备注」整列为空 · 298 行都没有填，下面的空值不算它",
     "blanks: 空值 23 个 · 最多的是「品类」6 个，其次「数量」6 个",
     "maybe: 「金额」里有 4 个「-」 · 可能就是正常内容，也可能表示没有填",
@@ -651,7 +651,7 @@ test("v3.4.0 also noticed: the findings in their order (F1), with their words in
     "labelMismatch: 第 100、105、109、268、298 行写着合计或小计 · 数字和上面的行对不上，按普通数据算"
   ]);
   assert.deepEqual(findingsOf(await importCheckupFixture("messy-en.csv", "en")), [
-    "idDuplicate: 12 values repeat in “Order ID” · the duplicate rows 6, 34, 46, 49, 95 and more",
+    "idDuplicate: 12 values repeat in “Order ID” · the duplicate rows 6, 34, 46, 49, 95 and more; gone once you deal with them",
     "emptyColumns: “Notes” is blank in every row · none of the 298 rows has a value; not counted in the blanks below",
     "blanks: 23 blank cells · most in “Category” (6), then “Qty” (6)",
     "maybe: 4 cells in “Amount” say “-” · may be real content, or may mean blank",
@@ -712,10 +712,10 @@ test("v3.4.0 also noticed: rows left out of the analysis are in no finding", asy
   const before = findingsOf(orders);
   orders.evaluate('__keepTotals()');
   // The blanks and the high value were all on row 44.
-  assert.deepEqual(findingsOf(orders), ["idDuplicate: 「订单编号」有 1 个值重复出现 · 就是整行重复的第 20、21 行"]);
+  assert.deepEqual(findingsOf(orders), ["idDuplicate: 「订单编号」有 1 个值重复出现 · 就是整行重复的第 20、21 行，处理好就没有了"]);
   assert.equal(textOf(orders, "checkupOthersNote"), "不计入上面的 11 行");
   orders.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.deepEqual(findingsOf(orders), ["idDuplicate: 1 value repeats in “订单编号” · the duplicate rows 20, 21"]);
+  assert.deepEqual(findingsOf(orders), ["idDuplicate: 1 value repeats in “订单编号” · the duplicate rows 20, 21; gone once you deal with them"]);
   orders.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
   // Row 21 left out too: 订单编号 has no repeated value among the rows in analysis.
   orders.evaluate('__deleteRepeats()');
@@ -729,7 +729,7 @@ test("v3.4.0 also noticed: rows left out of the analysis are in no finding", asy
 });
 
 test("v3.4.0 also noticed: each finding goes to the data module (v3.5.1)", async () => {
-  const kinds = JSON.parse(createScriptContext().evaluate("JSON.stringify([Object.keys(CHECKUP_FINDING_NAMES), [...DATA_JUMP_COLUMN_KINDS], Object.keys(CHECKUP_FINDING_TAG_OF)])"));
+  const kinds = JSON.parse(createScriptContext().evaluate("JSON.stringify([Object.keys(CHECKUP_FINDING_NAMES), [...DATA_JUMP_COLUMN_KINDS], Object.keys(CHECKUP_FINDING_GO_OF)])"));
   assert.deepEqual(kinds.slice(0, 2), [["idDuplicate", "blanks", "maybe", "outliers", "labelMismatch"], ["emptyColumns", "constant", "numericLooking", "unitConflict"]]);
   assert.deepEqual([...kinds[2]].sort(), [...kinds[0], ...kinds[1]].sort(), "all nine kinds");
   const messy = await importCheckupFixture("messy.csv");
@@ -742,8 +742,8 @@ test("v3.4.0 also noticed: each finding goes to the data module (v3.5.1)", async
   assert.equal(messy.context.document.body.dataset.module, "dataSection");
   assert.equal(jumpBar(messy).kind, "「备注」整列为空");
   assert.match(repoFile("script.js"), /dom\.checkupOthersList\.addEventListener\("click", handleCheckupFindingClick\);/);
-  // Phones: two lines each, the tag left out.
-  assert.match(repoFile("style.css"), /@media \(max-width: 640px\) \{[\s\S]*?\.checkup-findings-list \.checkup-finding \{\s*flex-direction: column;/);
+  // Phones: the title and the note under each other, the blue word at their right.
+  assert.match(repoFile("style.css"), /@media \(max-width: 640px\) \{[\s\S]*?\.checkup-findings-list \.checkup-finding \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) auto;/);
 });
 
 test("v3.4.0 quality page: the note that it counts cells while the checkup counts rows is always there (R8 D)", async () => {
@@ -871,7 +871,7 @@ test("v3.4.0 also noticed: a field type change scans only that column, and the k
   countCheckupScans(scope);
   setFieldType(scope, "序号", "numeric");
   assert.deepEqual(checkupScans(scope).outlier, ["序号"]);
-  assert.deepEqual(findingsOf(scope).filter((line) => line.startsWith("outliers")), ["outliers: 「序号」「金额」各有 1 个偏大的值 · 按四分位距规则找出，不一定是错误"]);
+  assert.deepEqual(findingsOf(scope).filter((line) => line.startsWith("outliers")), ["outliers: 偏大的值 2 个 · 在 2 列里，不一定是错误"]);
   assert.equal(scope.evaluate("JSON.stringify(state.checkupOthers)"), freshFindings(scope));
   // Another column's type: no outlier column is read again.
   setFieldType(scope, "部门", "ignore");
@@ -1121,7 +1121,8 @@ test("v3.4.0 words: every checkup sentence in both languages: English without Ch
     switchLanguage(scope, "zh");
     assert.ok(zh.length > 2 && en.length === zh.length, `${name}: ${zh.length} / ${en.length}`);
     for (const text of en) {
-      const own = withoutQuoted(text);
+      // A total's columns are named without quotes, as in the statistics.
+      const own = withoutQuoted(text).replace(/^(Row \d+, for example: )?.+(?= equals? the sum of )/, "$1");
       assert.doesNotMatch(own, han, `${name} en: ${text}`);
       assert.doesNotMatch(own, /\bcategor(y|ies)\b|\bempty\b/i, `${name} en: ${text}`);
       assert.doesNotMatch(own, /n['’]t\b/i, `${name} en: ${text}`);
@@ -1136,7 +1137,7 @@ test("v3.4.0 words: every checkup sentence in both languages: English without Ch
   assert.ok(checked > 200, `checked ${checked}`);
 });
 
-test("v3.4.0 phone: the number and its words on one line, 导出体检报告 across the foot of the card, 需要处理's note under its title; wide 其他发现 rows keep the tag on one line", () => {
+test("v3.4.0 phone: the number and its words on one line, 导出体检报告 across the foot of the card, 需要处理's note under its title; wide 其他发现 rows keep the blue word on one line", () => {
   const css = repoFile("style.css");
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 390px)"));
   assert.match(phone, /\.checkup-panel \{\s*display: flex;\s*flex-direction: column;/);
@@ -1146,11 +1147,11 @@ test("v3.4.0 phone: the number and its words on one line, 导出体检报告 acr
   assert.match(phone, /\.checkup-total-number ~ \.checkup-total-label \{\s*white-space: nowrap;\s*\}/);
   assert.match(phone, /\.checkup-bar \{\s*order: 1;\s*\}\s*\.checkup-legend \{\s*order: 2;\s*\}\s*\.checkup-actions \{\s*order: 3;\s*width: 100%;/);
   assert.match(phone, /\.checkup-caption-aside \{\s*flex-basis: 100%;\s*margin-left: 0;\s*\}/);
-  // One block for wide screens (the one the field table already has), and the tag never wraps.
+  // One block for wide screens (the one the field table already has), and the blue word never wraps.
   assert.equal((css.match(/@media \(min-width: 641px\) \{/g) || []).length, 1);
   const wide = css.slice(css.indexOf("@media (min-width: 641px) {"));
   assert.match(wide, /^@media \(min-width: 641px\) \{[\s\S]*?\.checkup-findings-list \.checkup-finding \{\s*flex-wrap: nowrap;\s*\}\s*\.checkup-finding-title \{\s*flex: 0 1 auto;\s*min-width: 0;\s*\}\s*\.checkup-finding-note \{\s*flex: 1 1 0;\s*min-width: 0;\s*\}\s*\}/);
-  assert.match(cssRule(css, ".checkup-finding-tag"), /flex: none;[\s\S]*white-space: nowrap;/);
+  assert.match(cssRule(css, ".checkup-finding-go"), /flex: none;[\s\S]*white-space: nowrap;/);
 });
 
 // ---- The bar and the card arrow answer the mouse (H, boards orig-01…new-05) ----
@@ -1288,29 +1289,304 @@ test("v4.1.0 ①: a card's left button is 逐个改 (去改这一格 / 去看这
   assert.equal(v411CardButtons(many, "parseWarnings")[0][4], "去看");
 });
 
-test("v4.1.0 ①: every other finding ends in a blue 去处理 (去核对 for the ones worth checking)", async () => {
-  const seen = new Map();
+test("v4.1.0 ①: every other finding ends in a blue 去处理, 去核对 for the ones worth checking, 展开 for the ones that open and 去看 for the ones that go with a card (v4.4.0)", async () => {
+  const seen = new Set();
   for (const file of ["tests/fixtures/checkup/messy.csv", "tests/fixtures/checkup/messy-en.csv", "examples/sample-orders.csv", "tests/fixtures/field-inference-edge-cases.csv", "tests/fixtures/stage3/分区小计表.csv"]) {
     for (const language of ["zh", "en"]) {
       const scope = await importRepoFile(file, { language });
       const kinds = JSON.parse(scope.evaluate("JSON.stringify((state.checkupOthers || []).map((item) => item.kind))"));
       const html = checkupHtml(scope, "checkupOthersList");
-      const items = [...html.matchAll(/<button type="button" class="checkup-finding" data-checkup-finding="(\d+)">(.*?)<\/button>/g)];
+      const items = [...html.matchAll(/<button type="button" class="checkup-finding(?: is-fold)?" data-(?:checkup-finding|finding-toggle)="(\d+)"[^>]*>(.*?)<\/button>/g)];
       assert.equal(items.length, kinds.length, file);
       items.forEach(([, position, inner]) => {
-        const kind = kinds[Number(position)];
-        const tag = scope.evaluate(`CHECKUP_FINDING_TAG_OF.${kind}`);
-        const go = tag === "check" ? ["去核对", "Check"] : ["去处理", "Fix"];
-        assert.match(inner, /<span class="checkup-finding-tag">[^<]*<\/span><span class="checkup-finding-go">([^<]*)<\/span>$/);
-        assert.equal(inner.match(/<span class="checkup-finding-go">([^<]*)<\/span>$/)[1], go[language === "zh" ? 0 : 1], `${file} ${kind}`);
-        seen.set(kind, go[0]);
+        const finding = JSON.parse(scope.evaluate(`JSON.stringify(state.checkupOthers[${position}])`));
+        const go = finding.duplicateRows || finding.totalLines || finding.totalRows ? ["去看", "View"]
+          : ["idDuplicate", "outliers"].includes(finding.kind) || finding.fields?.length > 1 && finding.kind === "blanks" ? ["展开", "Expand"]
+            : ["blanks", "emptyColumns"].includes(finding.kind) ? ["去处理", "Fix"] : ["去核对", "Check"];
+        assert.equal(inner.match(/<\/span><span class="checkup-finding-go">([^<]*)<\/span>$/)[1], go[language === "zh" ? 0 : 1], `${file} ${finding.kind}`);
+        assert.doesNotMatch(inner, /checkup-finding-tag/);
+        seen.add(go[0]);
       });
     }
   }
-  assert.ok([...seen.values()].includes("去核对") && [...seen.values()].includes("去处理"), JSON.stringify([...seen]));
+  assert.deepEqual([...seen].sort(), ["去处理", "去核对", "去看", "展开"].sort());
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
   assert.match(cssRule(css, ".checkup-finding-go"), /color: var\(--primary\);/);
-  // The chevron is after the blue word now, not after the gray one.
+  // The chevron is after the blue word.
   assert.match(css, /\n\.checkup-finding-go::after \{/);
-  assert.doesNotMatch(css, /\n\.checkup-finding-tag::after \{/);
+  assert.doesNotMatch(css, /checkup-finding-tag/);
+});
+
+// ---- 其他发现 opens in place (v4.4.0) ----
+const findingAt = (scope, kind, field) => scope.evaluate(`state.checkupOthers.findIndex((item) => item.kind === ${JSON.stringify(kind)}${field === undefined ? "" : ` && item.field === ${JSON.stringify(field)}`})`);
+const clickIn = (scope, dataset) => scope.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: ${JSON.stringify(dataset)} }) } })`);
+const toggle = (scope, kind, field) => { const position = findingAt(scope, kind, field); clickIn(scope, { findingToggle: String(position) }); return position; };
+const readText = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#0*39;/g, "'").replace(/&quot;/g, "\"").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+// What is under an open finding: { lines: [text], foot: text }; null while it is closed.
+const openBody = (scope, position) => {
+  const html = checkupHtml(scope, "checkupOthersList");
+  const at = html.indexOf(`<div class="finding-body" id="findingBody${position}">`);
+  if (at < 0) return null;
+  const body = html.slice(at, html.indexOf("</ul>", at) + 5);
+  const rest = html.slice(at + body.length);
+  return { html: body, lines: [...body.matchAll(/<li [^>]*>(.*?)<\/li>/g)].map((match) => readText(match[1])), foot: rest.startsWith('<p class="finding-foot">') ? readText(rest.slice(0, rest.indexOf("</p>"))) : "" };
+};
+const openKinds = (scope) => [...checkupHtml(scope, "checkupOthersList").matchAll(/data-finding-toggle="(\d+)" aria-expanded="true"/g)].map((match) => scope.evaluate(`state.checkupOthers[${match[1]}].kind`));
+
+test("v4.4.0 ① findings: closed at first; blanks, high values and repeated IDs open in place, their figures those of the data, in Chinese and in English", async () => {
+  const messy = await importCheckupFixture("messy.csv");
+  assert.deepEqual(openKinds(messy), []);
+  assert.doesNotMatch(checkupHtml(messy, "checkupOthersList"), /finding-body|aria-controls/);
+  const blanks = toggle(messy, "blanks");
+  const body = openBody(messy, blanks);
+  assert.deepEqual(body.lines, ["品类 6 格，2.0% 去处理", "数量 6 格，2.0% 去处理", "日期 5 格，1.7% 去处理", "订单号 4 格，1.3% 去处理", "门店 1 格，0.3% 去处理", "金额 1 格，0.3% 去处理"]);
+  assert.equal(body.foot, "");
+  // The counts add up to the title's, counted again from the rows; the bar is the share of blank cells.
+  assert.deepEqual(JSON.parse(messy.evaluate(`JSON.stringify(["品类", "数量", "日期", "订单号", "门店", "金额"].map((field) => state.rows.filter((row) => !String(row[field] ?? "").trim()).length))`)), [6, 6, 5, 4, 1, 1]);
+  assert.deepEqual([...body.html.matchAll(/<span style="width: ([\d.]+)%">/g)].map((match) => match[1]), [6, 6, 5, 4, 1, 1].map((count) => (count / 298 * 100).toFixed(2)));
+  // The picture is hidden from a screen reader; the button names its column.
+  assert.match(body.html, /<span class="finding-bar" aria-hidden="true">/);
+  assert.match(body.html, /data-finding-go="2" data-column="3" aria-label="去处理：「品类」">去处理<\/button>/);
+  assert.match(checkupHtml(messy, "checkupOthersList"), /data-finding-toggle="2" aria-expanded="true" aria-controls="findingBody2">.*?<span class="checkup-finding-go">收起<\/span>/);
+  // Two at once.
+  const outliers = toggle(messy, "outliers");
+  assert.deepEqual(openKinds(messy), ["blanks", "outliers"]);
+  assert.deepEqual(openBody(messy, outliers).lines, ["金额 最小 11.03 一般不超过 1,330.61 最大 123,456.78 5 格 去核对"]);
+  const spots = [...openBody(messy, outliers).html.matchAll(/<i style="left: ([\d.]+)%">/g)].map((match) => Number(match[1]));
+  const high = JSON.parse(messy.evaluate("JSON.stringify(state.rows.map((row) => Number(String(row['金额']).replace(/[,¥￥]/g, ''))).filter((value) => value > 1330.62))"));
+  assert.equal(high.length, 5);
+  assert.deepEqual([...spots].sort((a, b) => a - b), high.map((value) => Number(((value - 11.03) / (123456.78 - 11.03) * 100).toFixed(1))).sort((a, b) => a - b));
+  // A second click closes it; the other stays.
+  toggle(messy, "blanks");
+  assert.deepEqual(openKinds(messy), ["outliers"]);
+  switchLanguage(messy, "en");
+  assert.deepEqual(openBody(messy, outliers).lines, ["金额 Min 11.03 Usually up to 1,330.61 Max 123,456.78 5 cells Check"]);
+  toggle(messy, "blanks");
+  assert.equal(openBody(messy, blanks).lines[0], "品类 6 cells, 2.0% Fix");
+  assert.match(checkupHtml(messy, "checkupOthersList"), /aria-label="Fix: “品类”"/);
+  // Repeated IDs: the value, its rows as buttons, whether the rows are the same.
+  const roster = await importStage3Fixture("花名册.xlsx");
+  const id = toggle(roster, "idDuplicate", "工号");
+  assert.deepEqual(openBody(roster, id).lines, ["E1012 第 13 、 14 、 25 行 其中 2 行整行一样"]);
+  assert.equal(openBody(roster, id).foot, "逐个去看");
+  switchLanguage(roster, "en");
+  assert.deepEqual([openBody(roster, id).lines, openBody(roster, id).foot], [["E1012 Rows 13 , 14 , 25 2 of the rows match"], "View one by one"]);
+});
+
+test("v4.4.0 ① findings: an open one stays open over a check, a type change, 不用改 and a language; another file or sheet closes it; one that goes and comes back does no harm", async () => {
+  const scope = await importCheckupFixture("messy.csv");
+  toggle(scope, "blanks");
+  toggle(scope, "outliers");
+  const both = ["blanks", "outliers"];
+  scope.evaluate('applyTableStep({ kind: "cells", source: "typed", rule: null, cells: [{ index: 0, field: "品类", before: state.rows[0]["品类"], after: "新的" }] })');
+  assert.deepEqual(openKinds(scope), both, "a change of the data");
+  scope.evaluate('changeFieldType("品类", "id")');
+  assert.deepEqual(openKinds(scope), both, "a type change");
+  scope.evaluate('keepPlaces("duplicateRows")');
+  assert.deepEqual(openKinds(scope), both, "不用改");
+  switchLanguage(scope, "en");
+  switchLanguage(scope, "zh");
+  assert.deepEqual(openKinds(scope), both, "a language");
+  // 金额 read as text has no high values; as a number again the finding is there, open as it was.
+  scope.evaluate('changeFieldType("金额", "category")');
+  assert.deepEqual([findingAt(scope, "outliers"), openKinds(scope)], [-1, ["blanks"]]);
+  scope.evaluate('changeFieldType("金额", "numeric")');
+  assert.deepEqual(openKinds(scope), both, "back again");
+  // A click on a finding that is no longer there does nothing.
+  clickIn(scope, { findingToggle: "99" });
+  clickIn(scope, { findingGo: "99", column: "1" });
+  assert.deepEqual([openKinds(scope), scope.context.document.body.dataset.module], [both, "overviewSection"]);
+  // The same file again starts closed.
+  scope.evaluate("commitTabularData(state.fields, state.baseRows, 'messy.csv', beginImport(), [], '', null, null, null, null, null)");
+  assert.equal(findingAt(scope, "blanks") >= 0, true);
+  assert.deepEqual([openKinds(scope), scope.evaluate("state.openFindings.size")], [[], 0]);
+  // Another sheet of the same workbook.
+  const book = await importRepoFile("tests/fixtures/stage3/花名册.xlsx", { language: "zh" });
+  toggle(book, "outliers");
+  assert.deepEqual(openKinds(book), ["outliers"]);
+  book.evaluate("resetAnalysisState()");
+  assert.equal(book.evaluate("state.openFindings.size"), 0);
+});
+
+test("v4.4.0 ① findings: names with quotes, brackets and of any length are written safely; the button's column is a place, not a name", async () => {
+  const names = ['a"b', "<b>x</b>", "it's & co", "长".repeat(120)];
+  const rows = Array.from({ length: 30 }, (_, index) => names.map((_, column) => (index < column ? "" : index === 29 ? 9000 : 100 + index)));
+  const scope = await importCsvFile(csvOfRows(names, rows), "names.csv");
+  const blanks = toggle(scope, "blanks");
+  const outliers = toggle(scope, "outliers");
+  const html = checkupHtml(scope, "checkupOthersList");
+  assert.doesNotMatch(html, /<b>x<\/b>|title="a"b"/);
+  assert.match(html, /title="a&quot;b">a&quot;b<\/b>/);
+  assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
+  assert.ok(openBody(scope, blanks).lines[0].startsWith("长".repeat(120)));
+  // Every button goes to its own column: the most blanks are in the last one.
+  for (const [position, kind] of [[blanks, "missing"], [outliers, "outlier"]]) {
+    const columns = [...openBody(scope, position).html.matchAll(/data-column="(\d)"/g)].map((match) => match[1]);
+    assert.deepEqual(columns, kind === "missing" ? ["3", "2", "1"] : ["0", "1", "2", "3"], kind);
+    clickIn(scope, { findingGo: String(position), column: "1" });
+    assert.deepEqual(jumpState(scope).category, { kind, field: "<b>x</b>" });
+    assert.ok(jumpState(scope).items.every((item) => item.field === "<b>x</b>"));
+    assert.equal(jumpState(scope).items.length, 1);
+    // The bar's first choice is still the whole finding.
+    scope.evaluate('selectDataJumpCategory("")');
+    assert.equal(jumpState(scope).items.length, kind === "missing" ? 6 : 4);
+    scope.evaluate('showModule("overviewSection")');
+  }
+});
+
+test("v4.4.0 ① findings: 65 columns of high values are one number in the title; opened, 8 lines and the names of the next three", async () => {
+  const names = Array.from({ length: 65 }, (_, index) => `q${index + 1}`);
+  const rows = Array.from({ length: 24 }, (_, index) => names.map((_, column) => (index === 23 || (column === 40 && index === 22) ? 5000 : index + column)));
+  const scope = await importCsvFile(csvOfRows(names, rows), "wide.csv");
+  assert.deepEqual(findingsOf(scope).filter((line) => line.startsWith("outliers")), ["outliers: 偏大的值 66 个 · 在 65 列里，不一定是错误"]);
+  const position = toggle(scope, "outliers");
+  const some = openBody(scope, position);
+  // The column with two first, then in the columns' order.
+  assert.deepEqual(some.lines.map((line) => line.split(" ")[0]), ["q41", "q1", "q2", "q3", "q4", "q5", "q6", "q7"]);
+  assert.equal(some.foot, "再看另外 57 列：q8、q9、q10…");
+  switchLanguage(scope, "en");
+  assert.equal(openBody(scope, position).foot, "57 more columns: q8, q9, q10…");
+  assert.ok(findingsOf(scope).includes("outliers: 66 unusually high values · in 65 columns, not necessarily wrong"));
+  clickIn(scope, { findingMore: String(position) });
+  assert.deepEqual([openBody(scope, position).lines.length, openBody(scope, position).foot], [65, ""]);
+  // Closed and opened again: 8 lines.
+  toggle(scope, "outliers");
+  toggle(scope, "outliers");
+  assert.equal(openBody(scope, position).lines.length, 8);
+  // One column more than the 8: named without an ellipsis.
+  const nine = await importCsvFile(csvOfRows(names.slice(0, 9), rows.map((row) => row.slice(0, 9))), "nine.csv");
+  assert.equal(openBody(nine, toggle(nine, "outliers")).foot, "再看另外 1 列：q9");
+  switchLanguage(nine, "en");
+  assert.equal(openBody(nine, findingAt(nine, "outliers")).foot, "1 more column: q9");
+});
+
+test("v4.4.0 ① findings: the range of a column has a place for every value: equal bounds, low values, both sides, percent, a unit, huge numbers", async () => {
+  const lines = async (name, cells) => {
+    const scope = await importCsvFile(csvOfRows([name, "组"], cells.map((cell, index) => [cell, `g${index % 3}`])), "range.csv");
+    const position = toggle(scope, "outliers");
+    const { html, lines: [line] } = openBody(scope, position);
+    assert.doesNotMatch(html, /NaN|Infinity|undefined|null/, name);
+    const [, left, width] = html.match(/left: min\(([\d.]+)%, 100% - 6px\); width: ([\d.]+)%/);
+    return { scope, position, line, usual: [Number(left), Number(width)], spots: [...html.matchAll(/<i style="left: ([\d.]+)%">/g)].map((match) => Number(match[1])) };
+  };
+  const base = Array.from({ length: 20 }, (_, index) => 100 + index);
+  // As titanic's parch: the middle half is one value, so both bounds are it.
+  const equal = await lines("亲属", [...Array(18).fill(0), 1, 1, 2, 6]);
+  assert.deepEqual([equal.line, equal.usual, equal.spots], ["亲属 最小 0 一般不超过 0 最大 6 4 格 去核对", [0, 0], [16.7, 33.3, 100]]);
+  const low = await lines("分数", [...base, -300]);
+  assert.match(low.line, /^分数 最小 -300 一般不低于 [\d.]+ 最大 119 1 格 去核对$/);
+  assert.equal(low.spots[0], 0);
+  assert.ok(low.usual[0] > 50 && low.usual[0] + low.usual[1] <= 100.1, String(low.usual));
+  const both = await lines("温度", [...base, -300, 900]);
+  assert.match(both.line, /^温度 最小 -300 一般 [\d.]+ 到 [\d.]+ 最大 900 2 格 去核对$/);
+  assert.deepEqual(both.spots, [0, 100]);
+  switchLanguage(both.scope, "en");
+  assert.match(openBody(both.scope, both.position).lines[0], /^温度 Min -300 Usually [\d.]+ to [\d.]+ Max 900 2 cells Check$/);
+  switchLanguage(low.scope, "en");
+  assert.match(openBody(low.scope, low.position).lines[0], /Usually [\d.]+ or more/);
+  // As the column reads its numbers.
+  assert.match((await lines("占比", [...base.map((value) => `${value / 10}%`), "95%"])).line, /^占比 最小 10% 一般不超过 [\d.]+% 最大 95% 1 格 去核对$/);
+  assert.match((await lines("重量", [...base.map((value) => `${value}kg`), "900kg"])).line, /^重量 最小 100 kg 一般不超过 [\d.]+ kg 最大 900 kg 1 格 去核对$/);
+  assert.match((await lines("重量(kg)", [...base.map((value) => `${value}kg`), "900kg"])).line, /^重量\(kg\) 最小 100 一般不超过 [\d.]+ 最大 900 1 格 去核对$/);
+  // The span of the two ends is beyond the greatest number.
+  const huge = JSON.parse(both.scope.evaluate("JSON.stringify([placeInRange(0, -1.7e308, 1.7e308), placeInRange(1.7e308, -1.7e308, 1.7e308), placeInRange(3, 3, 3)])"));
+  assert.deepEqual(huge, [50, 100, 0]);
+  // 5,000 places: as many dots as there are places 0.1% apart, and never more than 200.
+  const many = await lines("量", [...Array.from({ length: 1500 }, (_, index) => index % 10), ...Array.from({ length: 400 }, (_, index) => 1000 + index * 40)]);
+  assert.equal(many.spots.length, 200);
+  assert.equal(new Set(many.spots).size, 200);
+});
+
+test("v4.4.0 ① findings: repeated IDs have 8 values, then the kept 10, then how many are not listed; 6 rows a value; a row's button goes there; values kept with their rows are not listed", async () => {
+  const pairs = Array.from({ length: 14 }, (_, index) => [[`A${index}`, `x${index}`], [`A${index}`, `y${index}`]]).flat();
+  const single = Array.from({ length: 30 }, (_, index) => [`B${index}`, `z${index}`]);
+  const scope = await importCsvFile(csvOfRows(["编号", "名"], [...pairs, ...Array.from({ length: 6 }, (_, index) => ["A0", `w${index}`]), ...single]), "ids.csv");
+  const position = toggle(scope, "idDuplicate");
+  const some = openBody(scope, position);
+  assert.equal(some.lines.length, 8);
+  assert.deepEqual(some.lines[0], "A0 第 2 、 3 、 30 、 31 、 32 、 33 行等 别的列不一样");
+  assert.equal(some.foot, "再看另外 6 个 逐个去看");
+  clickIn(scope, { findingMore: String(position) });
+  assert.deepEqual([openBody(scope, position).lines.length, openBody(scope, position).foot], [10, "还有 4 个 逐个去看"]);
+  switchLanguage(scope, "en");
+  assert.equal(openBody(scope, position).foot, "4 more not listed View one by one");
+  toggle(scope, "idDuplicate"); toggle(scope, "idDuplicate");
+  assert.equal(openBody(scope, position).foot, "6 more values View one by one");
+  switchLanguage(scope, "zh");
+  // The button of row 31 goes there; 逐个去看 is the finding from its first place.
+  const row = openBody(scope, position).html.match(/data-row="(\d+)" aria-label="在数据表里看第 31 行"/)[1];
+  clickIn(scope, { findingGo: String(position), row });
+  assert.deepEqual([jumpState(scope).items[jumpState(scope).position], jumpBar(scope).kind], [{ index: 29, field: "编号" }, "编号重复"]);
+  scope.evaluate('showModule("overviewSection")');
+  assert.match(checkupHtml(scope, "checkupOthersList"), new RegExp(`class="finding-go finding-each" data-checkup-finding="${position}"`));
+  clickIn(scope, { checkupFinding: String(position) });
+  assert.deepEqual([jumpState(scope).position, jumpState(scope).items.length], [0, 34]);
+  // Whole rows: one group, two groups of the same value, none.
+  const rows = [["P1", "a"], ["P1", "a"], ["P2", "a"], ["P2", "a"], ["P2", "b"], ["P2", "b"], ["P3", "a"], ["P3", "b"], ...single];
+  const same = await importCsvFile(csvOfRows(["编号", "名"], rows), "same.csv");
+  const at = toggle(same, "idDuplicate");
+  const said = () => openBody(same, at).lines.map((line) => [line.split(" ")[0], line.split(" ").at(-1)]);
+  assert.deepEqual(new Map(said()), new Map([["P2", "行整行一样"], ["P1", "整行都一样"], ["P3", "别的列不一样"]]));
+  assert.match(openBody(same, at).lines[0], /^P2 第 4 、 5 、 6 、 7 行 其中 4 行整行一样$/);
+  // The rows of P1 kept as they are: the finding has a value less, and so has its list.
+  const before = same.evaluate(`state.checkupOthers[${at}].values`);
+  same.evaluate(`keepPlaces("duplicateRows")`);
+  const left = findingAt(same, "idDuplicate");
+  if (left >= 0) assert.equal(openBody(same, left).lines.length, same.evaluate(`state.checkupOthers[${left}].values`));
+  assert.ok(left < 0 || same.evaluate(`state.checkupOthers[${left}].values`) < before);
+});
+
+test("v4.4.0 ① findings: 处理好就没有了 is true: the three kinds that go with a card are gone when its rows are kept and when they are deleted; none of them opens", async () => {
+  for (const act of ["keepCheckupCard('suspectedTotal'); keepCheckupCard('duplicateRows')", "applyTableStep({ kind: 'deleteRows', rows: state.suspectedTotals.map((item) => item.index) }); __deleteRepeats()"]) {
+    const scope = await clickSampleButton(sampleOrdersFetchedText());
+    assert.equal(findingsOf(scope).filter((line) => line.endsWith("，处理好就没有了")).length, 3);
+    assert.doesNotMatch(checkupHtml(scope, "checkupOthersList"), /data-finding-toggle|finding-fold/);
+    scope.evaluate(act);
+    assert.deepEqual(findingsOf(scope), [], act);
+  }
+  // Not all on the total: it opens, and says nothing of the kind.
+  const partly = await importCsvFile(csvOfRows(["名", "数", "量"], [["甲", 10, ""], ["乙", "", 5], ["丙", 20, 6], ["丁", 30, 7]]), "partly.csv");
+  assert.equal(findingsOf(partly).some((line) => line.includes("处理好")), false);
+  assert.equal(openBody(partly, toggle(partly, "blanks")).lines.length, 2);
+  // Blanks of one column have nothing to compare: straight to the table.
+  const roster = await importStage3Fixture("花名册.xlsx");
+  assert.match(checkupHtml(roster, "checkupOthersList"), new RegExp(`<button type="button" class="checkup-finding" data-checkup-finding="${findingAt(roster, "blanks")}">.*?空值 2 个.*?<span class="checkup-finding-go">去处理</span></button>`));
+});
+
+test("v4.4.0 ① findings: 回到体检结果 flashes the finding, open or not, from the whole finding and from one column", async () => {
+  const scope = await importCheckupFixture("messy.csv");
+  // The first element the selector finds in the page as written.
+  scope.evaluate(`globalThis.__back = []; flashCheckupCard = (line) => __back.push(line.tag);
+    dom.checkupOthersList.querySelector = (selector) => { const at = dom.checkupOthersList.innerHTML.indexOf(selector.slice(1, -1)); if (at < 0) return null;
+      const html = dom.checkupOthersList.innerHTML; const start = html.lastIndexOf("<", at); return { tag: html.slice(start, html.indexOf(">", start) + 1), scrollIntoView() {}, focus() {} }; }`);
+  const back = () => { scope.evaluate("__back.length = 0; backFromDataJump()"); return JSON.parse(scope.evaluate("JSON.stringify(__back)")); };
+  const position = findingAt(scope, "blanks");
+  const whole = [`<div class="finding-fold" data-checkup-finding="${position}">`];
+  clickIn(scope, { checkupFinding: String(position) });
+  assert.deepEqual(back(), whole);
+  toggle(scope, "blanks");
+  clickIn(scope, { findingGo: String(position), column: "3" });
+  assert.deepEqual(back(), whole);
+  assert.deepEqual(openKinds(scope), ["blanks"], "still open");
+  // Repeated IDs: the whole finding, not its 逐个去看.
+  const roster = findingAt(scope, "idDuplicate");
+  clickIn(scope, { checkupFinding: String(roster) });
+  assert.deepEqual(back(), [`<button type="button" class="checkup-finding" data-checkup-finding="${roster}">`]);
+});
+
+test("v4.4.0 ① findings: closed, nothing is worked out for the pictures; a language or the page drawn again reads only what is open", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh", count: ["readOutlierRange", "listFindingItems"] });
+  assert.deepEqual(scope.calls(), { readOutlierRange: 0, listFindingItems: 0 });
+  toggle(scope, "blanks");
+  assert.deepEqual(scope.calls(), { readOutlierRange: 0, listFindingItems: 1 });
+  toggle(scope, "outliers");
+  assert.deepEqual(scope.calls(), { readOutlierRange: 1, listFindingItems: 2 });
+});
+
+test("v4.4.0 ① cards: several possible totals: one of them for example, in Chinese and in English", async () => {
+  const scope = await importStage3Fixture("分区小计表.csv");
+  const said = () => cardHtml(scope, "suspectedTotal").match(/<p class="checkup-detail">([^<]*)<\/p>/)[1];
+  assert.match(said(), /^像第 \d+ 行：.+等于.+之和（\d+ 行）。统计会重复算这些行$/);
+  switchLanguage(scope, "en");
+  assert.match(said(), /^Row \d+, for example: .+ equals? the sum of rows .+\. Statistics count these rows twice$/);
 });

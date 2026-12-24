@@ -1658,7 +1658,8 @@ button.sidebar-type::after {
 }
 
 .checkup-checked-item:first-child,
-.checkup-findings-list .checkup-finding:first-child {
+.checkup-findings-list .checkup-finding:first-child,
+.finding-fold:first-child {
   border-top: 0;
 }
 
@@ -1851,6 +1852,10 @@ button.sidebar-type::after {
   animation: checkup-finding-flash 1s ease-out;
 }
 
+.finding-fold.is-flash {
+  animation: checkup-finding-flash 1s ease-out;
+}
+
 @keyframes checkup-finding-flash {
   0%, 35% { box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
   100% { box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0); }
@@ -1866,24 +1871,13 @@ button.sidebar-type::after {
   font-weight: 600;
 }
 
-.checkup-finding-tag {
-  flex: none;
-  margin-left: auto;
-  color: var(--text-secondary);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-/* Where the finding goes, in blue, after the gray kind; the chevron is after it. */
+/* Where the finding goes, in blue, with a chevron after it. */
 .checkup-finding-go {
   flex: none;
+  margin-left: auto;
   color: var(--primary);
   font-size: 13px;
   white-space: nowrap;
-}
-
-.checkup-finding-tag + .checkup-finding-go {
-  margin-left: -6px;
 }
 
 .checkup-finding-go::after {
@@ -1895,6 +1889,176 @@ button.sidebar-type::after {
   border-right: 1.8px solid #c7c7cc;
   content: "";
   transform: rotate(45deg);
+}
+
+/* A finding that opens in place: the chevron points down, and up while it is open. */
+.checkup-finding.is-fold .checkup-finding-go::after {
+  margin-bottom: 3px;
+  transform: rotate(135deg);
+}
+
+.checkup-finding.is-fold[aria-expanded="true"] .checkup-finding-go::after {
+  margin-bottom: -1px;
+  transform: rotate(-45deg);
+}
+
+.finding-fold {
+  border-top: 1px solid rgba(28, 28, 30, 0.07);
+  scroll-margin-top: 72px;
+}
+
+.finding-body {
+  padding: 0 18px 10px;
+}
+
+.finding-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The name, the bar or the range, the count, the button. */
+.finding-line {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) 124px 64px;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  font-size: 13px;
+}
+
+.finding-line.is-range {
+  min-height: 56px;
+}
+
+.finding-line.is-id {
+  grid-template-columns: 148px minmax(0, 1fr) auto;
+}
+
+.finding-name {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finding-figure,
+.finding-rows {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.finding-value {
+  display: flex;
+  min-width: 0;
+}
+
+.finding-value .checkup-sample {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finding-bar {
+  display: block;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #ececf0;
+}
+
+.finding-bar span {
+  display: block;
+  min-width: 3px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--primary);
+}
+
+/* From the least to the greatest value: the usual part in blue, a dot per high or low value. */
+.finding-range,
+.finding-track {
+  display: block;
+}
+
+.finding-track {
+  position: relative;
+  height: 10px;
+  margin: 0 5px;
+  border-radius: 5px;
+  background: #ececf0;
+}
+
+.finding-usual {
+  position: absolute;
+  top: 0;
+  min-width: 6px;
+  height: 10px;
+  border-radius: 5px;
+  background: #a9cbf5;
+}
+
+.finding-track i {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 5px;
+  background: #d98324;
+  outline: 1px solid #fff;
+}
+
+.finding-range-words {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.checkup-findings-list .finding-go {
+  min-height: 32px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.finding-line > .finding-go {
+  justify-self: end;
+}
+
+.checkup-findings-list .finding-go:hover {
+  background: #f5f9ff;
+  color: var(--primary);
+}
+
+.finding-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.finding-foot .finding-go {
+  text-align: left;
+}
+
+.finding-foot .finding-go:first-child:not(.finding-each) {
+  margin-left: -6px;
+}
+
+.finding-foot .finding-each {
+  flex: none;
+  margin-left: auto;
 }
 
 /* The quality page counts cells, the checkup rows. */
@@ -3862,7 +4026,7 @@ td.cell-problem {
   }
 
   /* An 其他发现 row stays one line of three parts: the title and the note wrap
-     inside their own room, the tag keeps its line at the right (English notes are long). */
+     inside their own room, the blue word keeps its line at the right (English notes are long). */
   .checkup-findings-list .checkup-finding {
     flex-wrap: nowrap;
   }
@@ -4803,13 +4967,48 @@ select:focus-visible,
     margin-left: 0;
   }
 
+  /* The title and the note, the blue word at their right. */
   .checkup-findings-list .checkup-finding {
-    flex-direction: column;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
   }
 
-  .checkup-finding-tag {
-    display: none;
+  .checkup-findings-list .checkup-finding-note {
+    grid-column: 1;
+  }
+
+  .checkup-findings-list .checkup-finding-go {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  /* The name, the count and the button, the bar or the range under them. */
+  .finding-line,
+  .finding-line.is-range {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px 12px;
+    min-height: 0;
+    padding: 8px 0;
+  }
+
+  .finding-line .finding-bar,
+  .finding-line .finding-range {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .finding-line.is-id {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .finding-line.is-id .finding-rows {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .checkup-findings-list .finding-go {
+    min-height: 44px;
   }
 
   html {
@@ -5314,6 +5513,14 @@ select:focus-visible,
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  .finding-bar,
+  .finding-bar span,
+  .finding-track,
+  .finding-track * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5322,6 +5529,7 @@ select:focus-visible,
   .checkup-card.is-flash { animation: none; border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
   .data-table tr.is-flash td { animation: none; }
   .checkup-findings-list .checkup-finding.is-flash { animation: none; box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
+  .finding-fold.is-flash { animation: none; box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
 
   *,
   *::before,
