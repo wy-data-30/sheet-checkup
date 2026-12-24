@@ -189,6 +189,11 @@ function writeFieldTypeToast(notice) {
   writeCheckupToast(said("text"), "success", words.back ? { ofTypes: true, read: { label: said("back"), run: () => takeBackFieldTypes(notice) } } : {});
 }
 
+// The checkup's toast is about something newer now: what it said about types is not written there again.
+function dropCheckupTypeNotice() {
+  if (state.fieldTypeNotice && state.fieldTypeNotice.place === "checkup") state.fieldTypeNotice = null;
+}
+
 // 改回……: the type the column had when the change was made.
 function handleFieldTypeBackClick(event) {
   const notice = state.fieldTypeNotice;

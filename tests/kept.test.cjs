@@ -875,3 +875,139 @@ test("v4.3.0 (口径四) the report names at most 20 file rows of a kind, each o
   few.evaluate('keepPlaces("placeholder")');
   assert.deepEqual(keptSection(few), [`像是空值的写法 40 处（第 ${Array.from({ length: 20 }, (_, i) => i + 2).join("、")} 行）`]);
 });
+
+// ---- 一起改 on repeated rows beside kept total rows, and what 重新提醒 takes back ----
+
+const TWO_TOTALS = "月,额\n1月,2\n2月,3\n合计,5\n合计,5\n甲,7\n甲,7\n乙,1\n";
+// The panel of repeated rows: the rows it says, previews and deletes (file rows), and its count.
+const fixRepeated = (scope) => {
+  assert.equal(scope.evaluate('openDataBatch("duplicateRows", { module: "overviewSection", kind: "duplicateRows" })'), true);
+  const panel = v403(scope, "state.dataBatch.panel.rows.map((row) => [row.count, row.cells.map(({ index }) => checkupLineOf(index))])");
+  const going = v403(scope, "[...state.dataBatch.deleting].map(checkupLineOf).sort((a, b) => a - b)");
+  scope.evaluate("applyDataBatch()");
+  const deleted = v403(scope, "[...state.deletedRows].map(checkupLineOf).sort((a, b) => a - b)");
+  assert.deepEqual([panel, going], [[[deleted.length, deleted]], deleted]);
+  return deleted;
+};
+
+test("一起改 on repeated rows does not count a kept total row: one of two equal totals kept, the other is no extra row; of three, the second stays and the third goes", async () => {
+  const two = await open(TWO_TOTALS);
+  two.evaluate('keepPlaces("suspectedTotal", [{ index: 2, field: null }])');
+  assert.deepEqual(placesOf(two, "duplicateRows").map(([line]) => line), [6, 7]);
+  assert.deepEqual(fixRepeated(two), [7]);
+  assert.deepEqual(placesOf(two, "suspectedTotal").map(([line]) => line), [5], "the other total still waits on its own card");
+  undo(two);
+  two.evaluate("redoTableStep()");
+  assert.deepEqual(v403(two, "[...state.deletedRows].map(checkupLineOf)"), [7]);
+
+  const three = await open(TWO_TOTALS.replace("合计,5\n甲", "合计,5\n合计,5\n甲"));
+  three.evaluate('keepPlaces("suspectedTotal", [{ index: 2, field: null }])');
+  assert.deepEqual(placesOf(three, "duplicateRows").map(([line]) => line), [5, 6, 7, 8]);
+  assert.deepEqual(fixRepeated(three), [6, 8]);
+});
+
+test("一起改 on repeated rows without a kept total row is as ever: the first of each group stays; the only repeats being the kept total and its copy, there is nothing to fix", async () => {
+  assert.deepEqual(fixRepeated(await open(TWO_TOTALS)), [5, 7]);
+  const group = await open(TWO_TOTALS);
+  group.evaluate('keepPlaces("duplicateRows", [{ index: 5, field: null }])');
+  assert.deepEqual(fixRepeated(group), [5], "a kept group stays whole");
+  const only = await open(TWO_TOTALS.replace("甲,7\n甲,7", "甲,7"));
+  only.evaluate('keepPlaces("suspectedTotal", [{ index: 2, field: null }])');
+  assert.deepEqual([placesOf(only, "duplicateRows"), v403(only, 'computeRuleStep({ v: 1, kind: "deleteRepeated" }, createKeptCheck("duplicateRows")).rows')], [[], []]);
+});
+
+const quietNow = (scope, kind) => v403(scope, `(state.keptFound.places[${JSON.stringify(kind)}] || []).map(checkupLineOf)`);
+
+test("重新提醒 on the toast takes back the places and the contents of that click, whatever they hold now: one changed, then undone, is reported again", async () => {
+  const scope = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  keep(scope, "placeholder");
+  assert.equal(textOf(scope, "checkupToastText"), "“N/A”、“—”2 处不再提醒，表里还是原样");
+  change(scope, 26, "金额", "待定");
+  scope.evaluate("handleCheckupToastRemind()");
+  assert.equal(textOf(scope, "checkupToastText"), "像是空值的写法 1 处会重新提醒");
+  undo(scope);
+  assert.deepEqual([placesOf(scope, "placeholder"), quietNow(scope, "placeholder")], [[[29, "金额"], [16, "销售代表"]], []]);
+});
+
+test("重新提醒 on the toast when none of its places counts now: taken back all the same, and the toast says so in both languages", async () => {
+  const scope = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  keep(scope, "placeholder");
+  scope.evaluate(v404Change([{ index: 26, field: "金额", value: "1" }, { index: 13, field: "销售代表", value: "王" }]));
+  scope.evaluate("handleCheckupToastRemind()");
+  assert.deepEqual([textOf(scope, "checkupToastText"), isHidden(scope, "checkupToastRemind")], ["像是空值的写法 2 处已经改过，改回原来的内容时会重新提醒", true]);
+  switchLanguage(scope, "en");
+  assert.equal(textOf(scope, "checkupToastText"), "Values that may mean blank: 2 places changed since, listed again if the old content comes back");
+  undo(scope);
+  assert.deepEqual([placesOf(scope, "placeholder").length, quietNow(scope, "placeholder")], [2, []]);
+});
+
+test("重新提醒 leaves what another click kept: another content of the same cell, and another cell", async () => {
+  const scope = await open();
+  keep(scope, "placeholder");
+  change(scope, 1, "金额", "N/A ");
+  keep(scope, "placeholder");
+  // The second click is taken back while the cell holds a third content.
+  change(scope, 1, "金额", "20");
+  scope.evaluate("handleCheckupToastRemind()");
+  undo(scope);
+  assert.deepEqual([placesOf(scope, "placeholder"), quietNow(scope, "placeholder")], [[[3, "金额"]], []], "N/A with a space is reported");
+  undo(scope);
+  assert.deepEqual([placesOf(scope, "placeholder"), quietNow(scope, "placeholder")], [[], [3]], "N/A, kept by the first click, is not");
+});
+
+test("重新提醒 on the toast: a group of repeated rows with one row changed since, undone, is reported again whole", async () => {
+  const scope = await open();
+  keep(scope, "duplicateRows");
+  assert.deepEqual(quietNow(scope, "duplicateRows"), [8, 9]);
+  change(scope, 7, "金额", "71");
+  assert.deepEqual(quietNow(scope, "duplicateRows"), []);
+  scope.evaluate("handleCheckupToastRemind()");
+  undo(scope);
+  assert.deepEqual([placesOf(scope, "duplicateRows").map(([line]) => line), quietNow(scope, "duplicateRows")], [[8, 9], []]);
+});
+
+test("重新提醒 under the bar takes back the content kept there, not another one of the same cell", async () => {
+  const page = await v410Page({ text: ROWS, name: "t.csv" });
+  withFakeDataCells(page);
+  page.evaluate('openDataJump({ cardKind: "placeholder" }); keepDataJumpPlace()');
+  const [place] = v403(page, "state.dataJump.kept.places.map(({ index, field, content }) => [index, field, content])");
+  assert.deepEqual(place, [1, "金额", "N/A"]);
+  assert.equal(page.evaluate("remindDataJumpPlace()"), true);
+  assert.deepEqual(placesOf(page, "placeholder"), [[3, "金额"]]);
+});
+
+// A column of numbers with so many -- that it reads as text, and a second number column.
+const DASHES = `名,赔率,量\n${Array.from({ length: 30 }, (_, i) => `n${i},${i < 20 ? "--" : i},${i}`).join("\n")}\n`;
+
+test("after 按数字读, a new 不用改 or 重新提醒 on the checkup: the older sentence about types does not come back, whatever is drawn again", async () => {
+  const scope = await open(DASHES);
+  keep(scope, "placeholder");
+  scope.evaluate("handleCheckupToastRead()");
+  assert.ok(textOf(scope, "checkupToastText").startsWith("「赔率」"), textOf(scope, "checkupToastText"));
+  const said = textOf(scope, "checkupToastText");
+  // Nothing else done yet: the language and drawing again leave the sentence and its button.
+  switchLanguage(scope, "en");
+  switchLanguage(scope, "zh");
+  scope.evaluate("renderSidebar()");
+  assert.deepEqual([textOf(scope, "checkupToastText"), isHidden(scope, "checkupToastRead")], [said, false]);
+  change(scope, 25, "量", "abc");
+  keep(scope, "conversion");
+  const kept = textOf(scope, "checkupToastText");
+  assert.ok(kept.startsWith("认不出的数字或日期 1 处不再提醒"), kept);
+  scope.evaluate("renderSidebar()");
+  assert.deepEqual([textOf(scope, "checkupToastText"), isHidden(scope, "checkupToastRemind"), isHidden(scope, "checkupToastRead")], [kept, false, true]);
+  change(scope, 3, "名", "改");
+  switchLanguage(scope, "en");
+  switchLanguage(scope, "zh");
+  assert.notEqual(textOf(scope, "checkupToastText"), said);
+
+  // The same after 重新提醒 of 已处理.
+  const other = await open(DASHES);
+  keep(other, "placeholder");
+  other.evaluate("handleCheckupToastRead()");
+  other.evaluate('remindCheckupPlaces("placeholder")');
+  const reminded = textOf(other, "checkupToastText");
+  assert.ok(reminded.includes("会重新提醒"), reminded);
+  other.evaluate("renderSidebar()");
+  assert.deepEqual([textOf(other, "checkupToastText"), isHidden(other, "checkupToastRead")], [reminded, true]);
+});

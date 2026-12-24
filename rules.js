@@ -187,8 +187,9 @@ function replaceRuleText(text, find, replacement, matchCase) {
 
 // The cells one rule changes (value: the text after), or the rows it deletes, on the table as shown now.
 // What a rule says is all it reads (the cards, the quality layer and the scans are not read). cells only
-// lists real changes; a formula error cell made "" is one (its text is "" already, the error goes).
-function computeSingleRule(rule) {
+// lists real changes; a formula error cell made "" is one (its text is "" already, the error goes). isKept: as in
+// computeRuleStep(); only the repeated rows ask it here.
+function computeSingleRule(rule, isKept = null) {
   const rows = getCurrentTable().rows;
   const cells = [];
   const deleted = [];
@@ -236,8 +237,10 @@ function computeSingleRule(rule) {
       computeRuleDates(rule, rows).changed.forEach((cell) => cells.push(cell));
       break;
     case "deleteRepeated": {
+      // A row kept as it is (a kept total row, a kept group) is no first of its group: it does not make another one extra.
       const seen = new Set();
       forEachRuleRow(rows, (index, row) => {
+        if (isKept && isKept(index, null)) return;
         const key = buildExactRowKey(row, state.fields);
         if (seen.has(key)) deleted.push(index);
         else seen.add(key);
@@ -417,9 +420,10 @@ function listRuleTotalRows() {
 // before it changed is left to that one (the panels give each column and kind one rule). The cells are in
 // table order (row, then column), so a step's first cell (where undo and redo go) is its top-left one.
 // isKept: (index, field) → whether the user kept that cell (field null: that row) as it is, null for a step that
-// changes those too; the rule is worked as ever, then what is kept is taken out.
+// changes those too; the rule is worked as ever, then what is kept is taken out. Repeated rows are counted without the
+// kept rows.
 function computeRuleStep(rule, isKept = null) {
-  const result = computeRuleStepCells(rule);
+  const result = computeRuleStepCells(rule, isKept);
   result.cells = leaveKept(result.cells, isKept);
   if (isKept) result.rows = result.rows.filter((index) => !isKept(index, null));
   const position = new Map(state.fields.map((field, index) => [field, index]));
@@ -431,13 +435,13 @@ function leaveKept(cells, isKept) {
   return isKept ? cells.filter(({ index, field }) => !isKept(index, field)) : cells;
 }
 
-function computeRuleStepCells(rule) {
-  if (rule.kind !== "list") return computeSingleRule(rule);
+function computeRuleStepCells(rule, isKept) {
+  if (rule.kind !== "list") return computeSingleRule(rule, isKept);
   const cells = [];
   const rows = new Set();
   const taken = new Set();
   rule.rules.forEach((item) => {
-    const result = computeSingleRule(item);
+    const result = computeSingleRule(item, isKept);
     result.cells.forEach((cell) => {
       const key = `${cell.index}\u0000${cell.field}`;
       if (taken.has(key)) return;

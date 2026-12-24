@@ -175,24 +175,27 @@ function expandRepeatedRows(places) {
 }
 
 // 不用改: the places of a kind on its card now (places null), or those given ([{ index, field }], field null for a
-// whole row). Returns the places kept, or null: nothing to keep, or changes waited and were only checked now.
+// whole row). Returns the places kept, each with the content recorded (for remindPlaces()), or null: nothing to keep, or
+// changes waited and were only checked now.
 function keepPlaces(kind, places = null) {
   if (!recheckBeforeAction()) return null;
-  const kept = listPlacesToKeep(kind, places);
+  const kept = listPlacesToKeep(kind, places).map((place) => ({ ...place, content: readKeptContent(kind, place.index, place.field) }));
   if (!kept.length) return null;
-  kept.forEach(({ index, field }) => addKeptRecord(kind, index, field, readKeptContent(kind, index, field)));
+  kept.forEach(({ index, field, content }) => addKeptRecord(kind, index, field, content));
   refreshAfterKeeping(kind);
   return kept;
 }
 
-// 重新提醒: everything of a kind, also what does not count now (places null), or the places given.
+// 重新提醒: everything of a kind, also what does not count now (places null), or the places given: those keepPlaces()
+// returned with the content they had then, whatever they have now; a place without one, with the content it has now.
 function remindPlaces(kind, places = null) {
   if (!recheckBeforeAction()) return false;
   let changed = false;
   if (!places) changed = state.keptPlaces.delete(kind);
   else {
-    (kind === "duplicateRows" ? expandRepeatedRows(places) : places).forEach(({ index, field = null }) => {
-      if (removeKeptRecord(kind, index, field, readKeptContent(kind, index, field))) changed = true;
+    const now = places.filter(({ content }) => content === undefined);
+    [...places.filter(({ content }) => content !== undefined), ...(kind === "duplicateRows" ? expandRepeatedRows(now) : now)].forEach(({ index, field = null, content = readKeptContent(kind, index, field) }) => {
+      if (removeKeptRecord(kind, index, field, content)) changed = true;
     });
   }
   if (changed) refreshAfterKeeping(kind);

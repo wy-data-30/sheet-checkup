@@ -683,6 +683,7 @@ function keepCheckupCard(kind) {
   const keys = kind === "placeholder" ? listKeptSpellings(kept) : [];
   const words = () => formatKeptToast(kind, kept.length, { keys, total });
   const textFields = kind === "placeholder" ? describeKeptTextFields(kept) : null;
+  dropCheckupTypeNotice();
   writeCheckupToast(() => words().title, "success", {
     note: () => (textFields ? textFields.note() : words().note),
     remind: () => remindCheckupPlaces(kind, kept),
@@ -711,12 +712,14 @@ function describeKeptTextFields(places) {
 }
 
 // 重新提醒: the places of the toast, or (places null) everything of the kind. The card is back, and the focus goes to
-// its 不用改 when the pressed button is gone.
+// its 不用改 when the pressed button is gone. The places of the toast may all have changed since: the toast says so.
 function remindCheckupPlaces(kind, places = null) {
   const before = countKeptPlaces(kind);
   if (!remindPlaces(kind, places)) return false;
   const count = before - countKeptPlaces(kind);
+  dropCheckupTypeNotice();
   if (count) writeCheckupToast(() => formatRemindedToast(kind, count), "success");
+  else if (places) writeCheckupToast(() => formatRemindedLaterToast(kind, places.length), "success");
   else clearCheckupToast();
   document.getElementById(`checkupCard-${kind}`)?.querySelector?.('button[data-checkup-action="keep"]')?.focus?.({ preventScroll: true });
   return true;

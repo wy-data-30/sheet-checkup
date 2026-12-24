@@ -2149,6 +2149,14 @@ function formatRemindedToast(kind, count) {
   return kind === "suspectedTotal" ? words + L("，统计也重新算进来了", " and counted in the statistics again") : words;
 }
 
+// After 重新提醒, when every place it took back has another content now.
+function formatRemindedLaterToast(kind, count) {
+  return L(
+    `${Lpick(CHECKUP_KIND_NAMES[kind])} ${formatKeptCount(kind, count)}已经改过，改回原来的内容时会重新提醒`,
+    `${Lpick(CHECKUP_KIND_NAMES[kind])}: ${formatKeptCount(kind, count)} changed since, listed again if the old content comes back`
+  );
+}
+
 // 已处理: one line per kind with places kept now: 不用改：像是空值的写法 2 处.
 function formatKeptHandled(kind, count) {
   return {
