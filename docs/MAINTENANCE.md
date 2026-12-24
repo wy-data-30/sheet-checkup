@@ -32,9 +32,9 @@
 
 - `state.rows` 不得因改类型、统计或“不用改”被原地修改。
 - `includedRows` 只保存计入的行（不含删掉的行和留着的合计行），`exclusionSourceRows` 用于确认它属于当前这份 `state.rows`；一律经 `getIncludedRows()` 读。
-- 质量页和报告的质量部分一律经 `qualityOf()` 等 getter 读；`numericStats` 和 `qualityNumericStats` 可能是同一个数组，不要原地修改。
+- 体检、跳转条和报告的质量部分一律经 `qualityOf()` 等 getter 读；`numericStats` 和 `qualityNumericStats` 可能是同一个数组，不要原地修改。
 - “不用改”（v4.3.0，`kept.js`）按一处记、连同当时的内容，只在 `buildCheckupSummary()` 里查。新增一类卡片时，要在 `readKeptContent()` 里写明这一类比什么，并让它的一起改跳过留着的地方；“留着没有”当参数传进规则层，规则层不直接用 `kept.js`。
-- 凡是要说“这些数里还算着合计行”，只读 `listCountedTotalRows()`（v4.2.0），不要另写判断：统计页、体检结果和报告共用这一份名单。
+- 凡是要说“这些数里还算着合计行”，只读 `listCountedTotalRows()`（v4.2.0），不要另写判断：统计页、数据体检和报告共用这一份名单。
 
 ### 类型和转换
 
@@ -52,8 +52,10 @@
 - 异常值使用 `Q1 - 1.5 * IQR` 和 `Q3 + 1.5 * IQR`。
 - 标准差当前按总体标准差计算。
 - 极端有限数值通过缩放求和和直方图计算避免 `Infinity`；不要退回直接 `max - min` 或无保护求和。
-- 体检结果（v3.4.0，见 `docs/ARCHITECTURE.md`“体检结果（v3.4.0）”）不另写判断：`buildCheckupSummary()` 对 `listProblemCategories()` 的 8 类逐类取行，所以首屏的每一行都是质量页那一类计数背后的同一行。改任何一类问题的规则时，体检计数和卡片跟着变，`v3.4.0 checkup:` 几条测试的数字（示例 12、乱表 73 等）要同步核对。它只读缓存：日期写法、写法不一样、空值写法、认不出和偏大或偏小的逐行结果都在 `state.formatScans`，整行重复的分组在 `state.duplicateRowGroups`，编号重复的行在 `state.idDuplicateRowIndexes`；新的一类要读行时也放进这类按导入或按 profile 缓存的扫描里，不要在 `refreshCheckupSummary()`、卡片或其他发现里逐格扫（有调用次数护栏：体检计数不调 `forEachDateStyle()` / `buildExactRowKey()` / `totalRowLabel()`，卡片数据不调 `placeholderKey()` / `listProblemRows()`，点“不用改”时其他发现一列都不扫）。体检结果只存数字、行号和值，句子在显示时按语言现拼。
-- v3.4.1 起质量页、报告的质量部分、问题行和“导出这一类”、类型菜单里的“N 格认不出”都按计入的行；字段类型、疑似合计和整行重复的判断仍按整份文件（“找 / 算”，见 ARCHITECTURE“质量页跟随不计入分析（v3.4.1）”）。新增读质量结果的代码一律经 `qualityOf()` 等 getter，不直接读 `state.xxx`。
+- 数据体检（v3.4.0，见 `docs/ARCHITECTURE.md`“体检结果（v3.4.0）”和“合并体检页（v4.4.0）”）不另写判断：`buildCheckupSummary()` 对 `listProblemCategories()` 的 8 类逐类取行，所以首屏的每一行都是跳转条里那一类走到的同一行。改任何一类问题的规则时，体检计数和卡片跟着变，`v3.4.0 checkup:` 几条测试的数字（示例 12、乱表 73 等）要同步核对。它只读缓存：日期写法、写法不一样、空值写法、认不出和偏大或偏小的逐行结果都在 `state.formatScans`，整行重复的分组在 `state.duplicateRowGroups`，编号重复的行在 `state.idDuplicateRowIndexes`；新的一类要读行时也放进这类按导入或按 profile 缓存的扫描里，不要在 `refreshCheckupSummary()`、卡片或其他发现里逐格扫（有调用次数护栏：体检计数不调 `forEachDateStyle()` / `buildExactRowKey()` / `totalRowLabel()`，卡片数据不调 `placeholderKey()` / `listProblemRows()`，点“不用改”时其他发现一列都不扫）。体检只存数字、行号和值，句子在显示时按语言现拼。
+- v3.4.1 起体检、报告的质量部分、问题行和“导出这些行”（v4.4.0）、类型菜单里的“N 格认不出”都按计入的行；字段类型、疑似合计和整行重复的判断仍按整份文件（“找 / 算”，见 ARCHITECTURE“质量页跟随不计入分析（v3.4.1）”）。新增读质量结果的代码一律经 `qualityOf()` 等 getter，不直接读 `state.xxx`。
+- 跳转条的下拉框读 `state.problemCategories`。改刷新路径时，`refreshProblemCategories()` 要排在数据都算好以后、`renderDataJump()` 之前（v4.4.0；以前由 `renderQuality()` 写入）。
+- “其他发现”新增一种时，在 `app/findings.js` 里决定它展不展开（`isFindingFoldable()`），在 `format.js` 的 `CHECKUP_FINDING_GO_OF` 里写右边的字；处理好某张卡片就会没有的，要让 `isFindingOnCard()` 认得它。
 
 ### 导出安全
 
@@ -154,7 +156,7 @@ https://wy-data-30.github.io/sheet-checkup/
 
 ### CSV 行列错位或字段丢失
 
-检查 PapaParse 的 `errors`、`TooManyFields`、引号和表头。项目会拒绝可能丢失额外单元格的数据，不应把该错误降级为普通警告。报错和解析警告里的“第 N 行”是记事本里这条记录开始的行；质量页“读取时有疑问”一行的“查看”能列出每条警告和对应的行。分号、制表符或竖线分隔的文件被读成 1 列时，警告里会说表头里有哪种分隔符。
+检查 PapaParse 的 `errors`、`TooManyFields`、引号和表头。项目会拒绝可能丢失额外单元格的数据，不应把该错误降级为普通警告。报错和解析警告里的“第 N 行”是记事本里这条记录开始的行；“读取时有疑问”那张卡片的“去看”能逐处走到这些行；没有导入的行不在表里，只算在载入说明的总数里。分号、制表符或竖线分隔的文件被读成 1 列时，警告里会说表头里有哪种分隔符。
 
 表头上方有标题行时：第一次解析报出表头类错误（数据列多于表头、空表头下有数据、重复表头）后，会用 `findCsvHeaderBelowTitleRows()` 自动检测表头行，并从表头行切开文本重新解析一次；检测或重试失败时显示第一次的报错，如果第一个非空行像标题，报错后面会附加“第 N 行看起来像标题……”的提示。规则见 `docs/ARCHITECTURE.md` 的“表头行检测”。
 
@@ -165,7 +167,7 @@ https://wy-data-30.github.io/sheet-checkup/
 3. 表头默认是第一个非空行；它通不过表头校验时，会在前 10 行内自动跳过标题行、说明行和空行（见 `docs/ARCHITECTURE.md` 的“表头行检测”）。最终选定的表头必须是唯一、非空的文本表头；识别不出时显示原来的报错，第一个非空行像标题时附加删除标题行的提示。
 4. 多工作表问题重点检查 `pendingExcel`、`keptExcel`（换工作表，v3.2.1）和 `activeImportId` 是否仍有效。
 
-### 统计和质量页对不上
+### 统计和体检对不上
 
 1. 先看有没有留着的合计行和删掉的行：范围句是否带“（另有 N 行合计不算进来）”“（删掉 N 行）”。两边都按计入的行算（v3.4.1）。
 2. 新加的分析代码是否读 `getIncludedRows()`，质量结果是否经 `qualityOf()` 等 getter；不要直接读 `state.rows` 的计数，删掉的行在里面是空白替身（v4.1.0）。
