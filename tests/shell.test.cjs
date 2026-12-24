@@ -1600,3 +1600,12 @@ test("v4.2.0 print: the dot before a button goes with the button: 看前 10 种 
   assert.match(notice, /data-edit-undo="true"/);
   assert.equal(printed(notice).replace(/<[^>]+>/g, ""), "一起改了 3 格，都改成了空值");
 });
+
+test("v4.4.0 fix focus: the ring of a finding is drawn inside its list, which cuts what is outside", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(css, /\n\.checkup-findings-list \{[^}]*overflow: hidden;/);
+  const ring = css.match(/\n\.checkup-findings-list \.checkup-finding:focus-visible \{([^}]*)\}/)[1];
+  // As wide as the ring of every button.
+  const width = Number(css.match(/\nbutton:focus-visible,[^{]*\{\s*outline: (\d+)px/)[1]);
+  assert.ok(Number(ring.match(/outline-offset: (-?\d+)px/)[1]) <= -width);
+});

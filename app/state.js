@@ -86,6 +86,8 @@ const state = {
   // buildCheckupOtherData() (其他发现) and buildCheckupCheckedData() (查过的项目), made
   // with the checkup counts; figures only.
   checkupOthers: null,
+  // Whether 其他发现's 一起改… has anything to change (hasMaybeBatch()), made with checkupOthers.
+  maybeBatch: false,
   checkupChecked: null,
   // The findings open in place: findingKeyOf() → "some" (the first lines) or "all". Another table closes them.
   openFindings: new Map(),
@@ -434,6 +436,7 @@ function resetAnalysisState() {
   state.checkupSummary = null;
   state.checkupCards = null;
   state.checkupOthers = null;
+  state.maybeBatch = false;
   state.checkupChecked = null;
   state.openFindings = new Map();
   // A new import or another worksheet: the toast goes (it also clears state.checkupToast).

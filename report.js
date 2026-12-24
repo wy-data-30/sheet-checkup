@@ -951,7 +951,7 @@ function buildReportKept() {
 function getSuspectedTotalExtras() {
   if (!state.suspectedTotals.length) return null;
   return {
-    singleRow: state.suspectedTotals.filter((item) => item.matches.every((match) => match.rowCount === 1)).length,
+    singleRow: state.suspectedTotals.filter(isSingleRowTotal).length,
     // The labelled rows still checked, not every labelled row (dropped groups are values).
     labelRows: state.suspectedTotalLabelCount,
     checked: state.profiles.some((profile) => profile.typeKey === "numeric")

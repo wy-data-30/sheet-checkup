@@ -237,8 +237,11 @@ test("v4.3.0 (口径三 6; was v3.1.0: the two buttons): nothing on the page lea
 
 test("v3.1.0 report: the totals section of 分区小计表 names the totals that only equal the row above", async () => {
   const region = await importStage3Fixture("分区小计表.csv");
-  const single = "其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。";
+  const single = "其中 1 行只等于上面一行，可能不是合计行，先核对一下。";
   assert.ok(reportPart(region, "totals").text.includes(single));
+  // In English too; the page has no 查看 any more.
+  assert.equal(region.evaluate('(() => { setInterfaceLanguage("en"); const said = [formatSingleRowTotals(1), formatSingleRowTotals(2)].join("|"); setInterfaceLanguage("zh"); return said; })()'),
+    "1 of them equals only the row above and may not be a total row; check it first.|2 of them equal only the row above and may not be total rows; check them first.");
   region.evaluate('__keepTotals()');
   assert.ok(reportPart(region, "totals").text.includes(single));
   assert.ok(reportPart(region, "totals").text.includes("已点不用改：表里和导出都有，统计不算它。"));
@@ -257,7 +260,7 @@ test("v3.1.0 report: 另有 N 行 names the labelled rows whose numbers do not a
   assert.equal(tasks.evaluate("state.totalLabelRows.length"), 5);
   assert.equal(tasks.evaluate("state.suspectedTotals.length"), 2);
   assert.ok(reportPart(tasks, "totals").text.includes("另有 3 行也带这类字样，但数字对不上，没有列出。"));
-  assert.ok(reportPart(tasks, "totals").text.includes("其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。"));
+  assert.ok(reportPart(tasks, "totals").text.includes("其中 1 行只等于上面一行，可能不是合计行，先核对一下。"));
   tasks.evaluate('changeFieldType("工时", "ignore")');
   assert.equal(reportPart(tasks, "totals"), null);
   assert.equal(tasks.evaluate("formatUnmatchedTotalLabels(95, 0, false)"), "");
@@ -424,7 +427,7 @@ test("v3.1.0 report: a total whose columns match different ranges is not one tha
   assert.doesNotMatch(reportPart(mixed, "totals").text, /只等于上面一行/);
   // Control: with 金额 3, both columns of 合计 only equal 丙, and the sentence names it.
   const single = totalsOf([["甲", "10", "5"], ["乙", "20", "7"], ["小计", "30", "12"], ["丙", "40", "3"], ["合计", "40", "3"]]);
-  assert.ok(reportPart(single, "totals").text.includes("其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。"));
+  assert.ok(reportPart(single, "totals").text.includes("其中 1 行只等于上面一行，可能不是合计行，先核对一下。"));
 });
 
 const REPORT_EXCLUDED_KEYS = ["dataScale.keptTotalRows", "keptTotals", "quality.scope", "quality.suspectedTotalsKept", "quality.suspectedTotalExtras"];
@@ -513,7 +516,7 @@ test("v3.1.0 report: line numbers up to 20, then 等; none when a row has no lin
 
 test("v3.1.0 report: the totals section has its 只等于上面一行 and 另有 N 行 sentences", async () => {
   const region = await importStage3Fixture("分区小计表.csv");
-  const single = "其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。";
+  const single = "其中 1 行只等于上面一行，可能不是合计行，先核对一下。";
   const regionReport = reportOf(region);
   assert.ok(regionReport.html.includes(`<p>${single}</p>`));
   // Kept: the note that says so and still the same sentence.
@@ -525,7 +528,7 @@ test("v3.1.0 report: the totals section has its 只等于上面一行 and 另有
 
   const tasks = await importCsvFile(singleLabelTotalsCsv(), "single-labels.csv");
   const tasksReport = reportOf(tasks);
-  for (const sentence of ["另有 3 行也带这类字样，但数字对不上，没有列出。", "其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。"]) {
+  for (const sentence of ["另有 3 行也带这类字样，但数字对不上，没有列出。", "其中 1 行只等于上面一行，可能不是合计行，先核对一下。"]) {
     assert.ok(tasksReport.html.includes(`<p>${sentence}</p>`), sentence);
   }
   // The sample has neither.

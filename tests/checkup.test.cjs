@@ -1579,7 +1579,38 @@ test("v4.4.0 ① findings: closed, nothing is worked out for the pictures; a lan
 test("v4.4.0 ① cards: several possible totals: one of them for example, in Chinese and in English", async () => {
   const scope = await importStage3Fixture("分区小计表.csv");
   const said = () => cardHtml(scope, "suspectedTotal").match(/<p class="checkup-detail">([^<]*)<\/p>/)[1];
-  assert.match(said(), /^像第 \d+ 行：.+等于.+之和（\d+ 行）。统计会重复算这些行$/);
+  // One of the five only equals the row above it.
+  assert.match(said(), /^像第 \d+ 行：.+等于.+之和（\d+ 行）。统计会重复算这些行；其中 1 行只等于上面一行，先核对一下$/);
   switchLanguage(scope, "en");
-  assert.match(said(), /^Row \d+, for example: .+ equals? the sum of rows .+\. Statistics count these rows twice$/);
+  assert.match(said(), /^Row \d+, for example: .+ equals? the sum of rows .+\. Statistics count these rows twice; 1 of them equals only the row above, so check it first$/);
+});
+
+test("v4.4.0 fix cards: a possible total that only equals the row above is to be checked first; one kept is not counted", async () => {
+  const scope = await importCsvFile("名称,数量,金额\n甲,10,5\n乙,20,7\n小计,30,12\n丙,40,3\n小计,40,3\n丁,6,9\n小计,6,9\n", "one-row.csv");
+  const said = () => cardHtml(scope, "suspectedTotal").match(/<p class="checkup-detail">([^<]*)<\/p>/)[1];
+  const both = () => { const zh = said(); switchLanguage(scope, "en"); const en = said(); switchLanguage(scope, "zh"); return [zh, en]; };
+  assert.deepEqual(both(), [
+    "像第 4 行：数量、金额等于第 2–3 行之和（2 行）。统计会重复算这些行；其中 2 行只等于上面一行，先核对一下",
+    "Row 4, for example: 数量, 金额 equal the sum of rows 2–3 (2 rows). Statistics count these rows twice; 2 of them equal only the row above, so check them first"
+  ]);
+  scope.evaluate('keepPlaces("suspectedTotal", [{ index: 6, field: null }])');
+  assert.deepEqual(both(), [
+    "像第 4 行：数量、金额等于第 2–3 行之和（2 行）。统计会重复算这些行；其中 1 行只等于上面一行，先核对一下",
+    "Row 4, for example: 数量, 金额 equal the sum of rows 2–3 (2 rows). Statistics count these rows twice; 1 of them equals only the row above, so check it first"
+  ]);
+  // Only such a row left: that it counts twice is not said.
+  scope.evaluate('keepPlaces("suspectedTotal", [{ index: 2, field: null }])');
+  assert.deepEqual(both(), [
+    "数量、金额等于第 5 行（只有 1 行），也可能不是合计行，先核对一下",
+    "数量, 金额 equal row 5 (1 row only); it may not be a total row, so check it first"
+  ]);
+  // Only a real one left: as before.
+  scope.evaluate('remindPlaces("suspectedTotal"); keepPlaces("suspectedTotal", [{ index: 4, field: null }, { index: 6, field: null }])');
+  assert.deepEqual(both(), [
+    "数量、金额等于第 2–3 行之和（2 行），统计会重复算它",
+    "数量, 金额 equal the sum of rows 2–3 (2 rows), so statistics count it twice"
+  ]);
+  // One column adds up over several rows, the other over one: not such a row.
+  const mixed = await importCsvFile("名称,数量,金额\n甲,10,5\n乙,20,7\n小计,30,12\n丙,40,3\n合计,40,15\n", "mixed.csv");
+  assert.doesNotMatch(cardHtml(mixed, "suspectedTotal"), /只等于上面一行|也可能不是/);
 });

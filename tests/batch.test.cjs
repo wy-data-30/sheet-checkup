@@ -6,7 +6,7 @@ const {
   repoFile, standardizeCheckOf, standardizedCounts, standardizedCellCount, afterStandardize, standardizedCsv,
   standardizeRowsShown, commitGuardRows, sampleWithRowsOut, textOf, htmlText, isHidden, importCheckupFixture,
   importEveryCheckupFile, checkupClick, withFakeDataCells, v400Commit, v400Json, v403Open, v403, v405Line, v406Heads,
-  v410File, v410Wait, v410Page, V41D_TABLE, v41hPage, v41hPaste, csvOfRows
+  v410File, v410Wait, v410Page, V41D_TABLE, v41hPage, v41hPaste, csvOfRows, importRepoFile
 } = require("./helpers.cjs");
 
 
@@ -2212,4 +2212,33 @@ test("v4.4.0 ② maybe: the note says how many are on 认不出's card too, and 
   assert.equal(note(text), "可能就是正常内容，也可能表示没有填");
   const number = await v410Page({ text: csvOfRows(["名称", "金额"], Array.from({ length: 12 }, (_, index) => [`n${index}`, index === 4 ? "-" : index * 3])) });
   assert.equal(note(number), "可能就是正常内容，也可能表示没有填；上面“认不出”里也有");
+});
+
+test("v4.4.0 fix maybe: with nothing left for 一起改… the line is one button to the cells, and 重新提醒 brings the two buttons back", async () => {
+  const page = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
+  const position = page.evaluate('state.checkupOthers.findIndex((item) => item.kind === "maybe")');
+  const html = () => page.elements.get("checkupOthersList").innerHTML;
+  const pair = () => [html().includes(`<div class="checkup-finding is-pair" data-checkup-finding="${position}">`), html().includes("data-finding-batch")];
+  const lines = () => page.evaluate('buildBatchPanel("placeholder", null, createKeptCheck("placeholder"), "maybe").rows.length');
+  const whole = new RegExp(`<button type="button" class="checkup-finding" data-checkup-finding="${position}"><b class="checkup-finding-title">「金额」里有 4 个「-」</b>.*?<span class="checkup-finding-go">去核对</span></button>`);
+  assert.deepEqual([pair(), lines()], [[true, true], 1]);
+  // One of the four kept: three are left to change.
+  const first = page.evaluate('state.checkupSummary.kinds.find((item) => item.kind === "conversion").cells.find((cell) => cell.key === "-").index');
+  page.evaluate(`keepPlaces("conversion", [{ index: ${first}, field: "金额" }])`);
+  assert.deepEqual([pair(), lines()], [[true, true], 1]);
+  // All of the card.
+  page.evaluate('keepPlaces("conversion")');
+  assert.deepEqual([pair(), lines()], [[false, false], 0]);
+  assert.match(html(), whole);
+  page.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
+  assert.deepEqual(pair(), [false, false]);
+  page.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
+  // The line still goes to the four cells.
+  page.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "${position}" } }) } })`);
+  assert.deepEqual([page.context.document.body.dataset.module, page.evaluate("state.dataJump.items.length")], ["dataSection", 4]);
+  page.evaluate('remindPlaces("conversion")');
+  assert.deepEqual([pair(), lines()], [[true, true], 1]);
+  // Gone with the file.
+  page.evaluate("resetAnalysisState()");
+  assert.equal(page.evaluate("state.maybeBatch"), false);
 });

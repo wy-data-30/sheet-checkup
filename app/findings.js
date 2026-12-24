@@ -114,13 +114,20 @@ function buildMaybeFindingHtml(position, title, words) {
     + `${button("data-checkup-finding", Lpick(CHECKUP_FINDING_GO.check))}${button("data-finding-batch", Lpick(CHECKUP_FINDING_BATCH))}</span></div>`;
 }
 
+// Whether the panel of 一起改… on 像是空值的写法 that may be real has a line: every cell of it may be kept on 认不出's
+// card. Asked once a check (refreshCheckupSummary()), of the panel itself.
+function hasMaybeBatch() {
+  const listed = (state.checkupOthers || []).some((finding) => finding.kind === "maybe");
+  return listed && buildBatchPanel("placeholder", null, createKeptCheck("placeholder"), "maybe").rows.length > 0;
+}
+
 // One finding: a button that goes to the 数据 module, or one that opens it here. The first element with
 // data-checkup-finding is the whole of it (回到… flashes it).
 function buildFindingHtml(finding, position) {
   const { title, note } = describeFinding(finding);
   const words = `<b class="checkup-finding-title">${escapeHtml(title)}</b><span class="checkup-finding-note">${escapeHtml(note)}</span>`;
   const go = (name) => `<span class="checkup-finding-go">${escapeHtml(Lpick(CHECKUP_FINDING_GO[name]))}</span>`;
-  if (finding.kind === "maybe") return buildMaybeFindingHtml(position, title, words);
+  if (finding.kind === "maybe" && state.maybeBatch) return buildMaybeFindingHtml(position, title, words);
   if (!isFindingFoldable(finding)) {
     return `<button type="button" class="checkup-finding" data-checkup-finding="${position}">${words}${go(isFindingOnCard(finding) ? "view" : CHECKUP_FINDING_GO_OF[finding.kind])}</button>`;
   }

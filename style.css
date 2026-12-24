@@ -1848,6 +1848,12 @@ button.sidebar-type::after {
   color: var(--text);
 }
 
+/* Inside, all four sides: the list cuts what is outside it, its round corners too. */
+.checkup-findings-list .checkup-finding:focus-visible {
+  border-radius: var(--radius-card);
+  outline-offset: -3px;
+}
+
 .checkup-finding-title {
   font-size: 15px;
   font-weight: 600;

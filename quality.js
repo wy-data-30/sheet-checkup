@@ -456,6 +456,11 @@ function checkLabelledTotalRows(columns, rowCount, labelRows) {
   return new Map([...first, ...second]);
 }
 
+// A suspected total whose every match covers one row only: it may be an ordinary row.
+function isSingleRowTotal(item) {
+  return item.matches.every((match) => match.rowCount === 1);
+}
+
 // { totals, labelRowCount }: totals in row order as buildSuspectedTotalSummary() returns them;
 // labelIndexes are those rows, indexes into rows in row order: 写着合计但对不上 is them
 // without the totals. labelRowCount counts the labelled rows of the last check (the "另有 N 行" sentence leaves the

@@ -1399,10 +1399,10 @@ function formatSuspectedTotalKeptNote(count, listed) {
 function formatSingleRowTotals(count) {
   if (!count) return "";
   return L(
-    `其中 ${formatInteger(count)} 行只等于上面一行，可能不是合计行，先点“查看”确认。`,
+    `其中 ${formatInteger(count)} 行只等于上面一行，可能不是合计行，先核对一下。`,
     count === 1
-      ? "1 of them equals only the row above and may not be a total row; click “View” to check first."
-      : `${formatInteger(count)} of them equal only the row above and may not be total rows; click “View” to check first.`
+      ? "1 of them equals only the row above and may not be a total row; check it first."
+      : `${formatInteger(count)} of them equal only the row above and may not be total rows; check them first.`
   );
 }
 
@@ -1697,13 +1697,19 @@ function capitalizeFirst(text) {
   return text ? text[0].toUpperCase() + text.slice(1) : text;
 }
 
-// What the first row on the card adds up to, and what that does to the statistics.
-function formatCheckupTotalDetail(count, first) {
+// What the first row on the card adds up to, and what that does to the statistics. single: how many of the rows
+// only equal the row above (一起改… would delete a row that may be data).
+function formatCheckupTotalDetail(count, first, single) {
   const matches = formatSuspectedTotalMatches(first);
+  if (count === 1 && single) return L(`${matches}，也可能不是合计行，先核对一下`, `${matches}; it may not be a total row, so check it first`);
+  const check = !single ? "" : L(
+    `；其中 ${formatInteger(single)} 行只等于上面一行，先核对一下`,
+    single === 1 ? "; 1 of them equals only the row above, so check it first" : `; ${formatInteger(single)} of them equal only the row above, so check them first`
+  );
   if (count === 1) return L(`${matches}，统计会重复算它`, `${matches}, so statistics count it twice`);
   return L(
-    `像${first.line === null ? "其中一行" : `第 ${formatInteger(first.line)} 行`}：${matches}。统计会重复算这些行`,
-    `${first.line === null ? "One of them" : `Row ${formatInteger(first.line)}`}, for example: ${matches}. Statistics count these rows twice`
+    `像${first.line === null ? "其中一行" : `第 ${formatInteger(first.line)} 行`}：${matches}。统计会重复算这些行${check}`,
+    `${first.line === null ? "One of them" : `Row ${formatInteger(first.line)}`}, for example: ${matches}. Statistics count these rows twice${check}`
   );
 }
 

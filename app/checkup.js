@@ -184,7 +184,8 @@ function buildCheckupCardData(summary) {
         const values = (total.matches[0]?.fields || []).slice(0, 2).map((field) => ({ line: null, value: displayValue(row[field]), form: "text" }));
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
         card.places = [{ index: total.index, field: null }, ...values.map(() => null)];
-        card.detail = { count: card.rows, first: total };
+        const single = state.suspectedTotals.filter((entry) => rows.has(entry.index) && isSingleRowTotal(entry)).length;
+        card.detail = { count: card.rows, first: total, single };
         // 一起改… deletes the rows.
         card.action = { type: "batch" };
         break;
@@ -388,6 +389,7 @@ function refreshCheckupSummary() {
   state.keptFound = reader.found;
   state.checkupCards = buildCheckupCardData(state.checkupSummary);
   state.checkupOthers = state.checkupSummary ? buildCheckupOtherData() : null;
+  state.maybeBatch = hasMaybeBatch();
   state.checkupChecked = buildCheckupCheckedData(state.checkupSummary);
   refreshDataView();
 }
@@ -399,7 +401,7 @@ function buildCheckupCards() {
     const lines = (list) => list.map(formatInteger);
     let sentence = "";
     switch (card.kind) {
-      case "suspectedTotal": sentence = formatCheckupTotalDetail(detail.count, detail.first); break;
+      case "suspectedTotal": sentence = formatCheckupTotalDetail(detail.count, detail.first, detail.single); break;
       case "duplicateRows": sentence = formatCheckupDuplicateDetail(detail.groups, detail.size, lines(detail.lines), detail.more); break;
       case "formulaError": sentence = formatCheckupFormulaDetail(detail.fields, detail.cells); break;
       case "conversion": sentence = formatCheckupConversionDetail(detail.parts); break;
