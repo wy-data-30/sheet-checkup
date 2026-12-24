@@ -248,7 +248,7 @@ flowchart LR
 - 表头去 BOM、去首尾空格后必须唯一。
 - 空表头下存在数据时拒绝导入；完全空的尾列可忽略。
 - 空数据行被过滤，它们的行号也一起去掉；最终必须至少有一个字段和一行数据。
-- 非致命 PapaParse 问题全部保存到 `parseWarnings`，不设上限（10 万行全都少列时约 15 MB），每条 `{ row, code, message }`：`code` 保留 PapaParse 的 code，`message` 由 `formatCsvWarningMessage()` 按 code 生成中文（TooFewFields：“第 N 行只有 M 列（表头有 K 列），缺少的单元格按空值处理。”，M 从这一行解析出的对象自己数；InvalidQuotes：“第 N 行有不规范的引号（引号后面紧跟了其他字符），这一行可能被读错。”；没有行号时改用“有一条记录……”“有一处……”的说法）。状态栏写“读取时有 N 处疑问，涉及 M 行”，M 是非空行号去重后的个数，两个数都经 `formatInteger()`；报告的 `parseWarningCount` 是真实总数，明细仍截 50 条。
+- 非致命 PapaParse 问题全部保存到 `parseWarnings`，不设上限（10 万行全都少列时约 15 MB），每条 `{ row, code, message }`：`code` 保留 PapaParse 的 code，`message` 由 `formatCsvWarningMessage()` 按 code 生成中文（TooFewFields：“第 N 行只有 M 列（表头有 K 列），缺少的单元格当作空的。”，M 从这一行解析出的对象自己数；InvalidQuotes：“第 N 行有不规范的引号（引号后面紧跟了其他字符），这一行可能被读错。”；没有行号时改用“有一条记录……”“有一处……”的说法）。状态栏写“读取时有 N 处疑问，涉及 M 行”，M 是非空行号去重后的个数，两个数都经 `formatInteger()`；报告的 `parseWarningCount` 是真实总数，明细仍截 50 条。
 - 前三类表头错误（数据列多于表头、空表头下有数据、重复表头）会先尝试表头行检测，见下文。
 
 ### 表头行检测（v2.2.0）
@@ -697,7 +697,7 @@ Excel 公式算出错误的格，`sheet_to_json` 读成 `null` 或 `""`，导入
 - **存放**：导入结果带可选的 `formulaErrors`（与 `rows` 一一对应，每项 `{ 字段: 错误文字 }` 或 `null`，整份没有错误时不带），经 `commitTabularData()` 第 10 个参数写进 `state.sourceFormulaErrors`（WeakMap），错误对象用 `Object.create(null)`，防止 `__proto__` 这类字段名。`buildFormulaErrorSummary()` 汇总到 `state.formulaErrors = [{ field, count, byError, lines }]`，`lines` 最多 10 个（`ID_DUPLICATE_ROW_NUMBER_LIMIT`）。
 - **触发点**：只在导入时算；字段配置、确认和筛选都不改；`resetAnalysisState()` 清空。字段被忽略时仍列出，写“（字段已忽略）”。
 - **质量页**：静态小节 `#formulaErrorSection` 在“疑似合计 / 小计行”之后，每个字段一行和一个“查看”（每个字段是一个问题行类别），在 `renderQuality()` 提前 return 之前渲染，没有数值字段的表也显示。
-- **状态栏**：“发现 N 个公式错误单元格，已按空值处理，详情见“数据质量”。”，写在疑似合计那句之后。
+- **状态栏**：“发现 N 个公式错误单元格，已当作空的，详情见“数据质量”。”，写在疑似合计那句之后。
 - **不列出的**：数据中间或表尾整行都是错误值的行（当空行跳过或裁掉，行号跳过）；全部数据行都是错误（报“只有表头”）；表头上方的错误（当空行裁掉）；标题行旁边的错误格；表头行里的错误格（报“缺少表头”）；表头为空且整列只有错误值的列（`getExcelUsedColumnIndexes()` 去掉）。CSV 里的“#DIV/0!”是文字，按原来的规则算格式问题或疑似缺失值。
 
 ### 格式一致性（v2.9.0）
