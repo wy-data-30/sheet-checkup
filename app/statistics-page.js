@@ -232,7 +232,7 @@ function showStatisticsCard(field) {
 }
 
 // The clicks on the statistics page: a kind of column, 再显示 30 列, 看前 10 种 / 收起, a card's square, 改回……,
-// 去体检结果处理.
+// 去数据体检处理.
 function handleStatisticsClick(event) {
   const button = event.target.closest?.("button");
   if (!button || !button.dataset) return false;

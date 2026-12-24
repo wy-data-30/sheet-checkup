@@ -162,7 +162,7 @@ test("v4.3.0 (口径二 1) result 6: one of two repeated rows changed: no repeat
   assert.equal(scope.evaluate("state.duplicateRows"), 0);
   assert.deepEqual(placesOf(scope, "duplicateRows"), []);
   undo(scope);
-  assert.equal(scope.evaluate("state.duplicateRows"), 1, "the quality page's number is a fact as before");
+  assert.equal(scope.evaluate("state.duplicateRows"), 1, "the quality check's number is a fact as before");
   assert.deepEqual(placesOf(scope, "duplicateRows"), []);
 });
 
@@ -732,7 +732,7 @@ test("v4.3.0 (口径三 4) on a card's bar the list of kinds leaves out the plac
   choose("dateStyle");
   assert.deepEqual([textOf(page, "dataJumpMessage"), jump(page).at, page.evaluate("state.dataJump.category")], ["这一类剩下的你都说过不用改。", [3, "金额"], null]);
   assert.equal(page.elements.get("dataJumpCategory").value, "");
-  // The quality page's list of what is not a number has the three N/A too; those are on the other card.
+  // The quality check's list of what is not a number has the three N/A too; those are on the other card.
   choose("conversion");
   assert.deepEqual(v403(page, "state.dataJump.items.map((item) => item.index + 2)"), [3, 4, 5, 7, 8]);
   assert.equal(textOf(page, "dataJumpMessage"), "");
@@ -740,7 +740,7 @@ test("v4.3.0 (口径三 4) on a card's bar the list of kinds leaves out the plac
   assert.deepEqual([v403(page, "state.dataJump.items.map((item) => item.index + 2)"), page.evaluate("countKeptPlaces('placeholder')"), jump(page).at], [[4, 5, 7, 8], 1, [4, "金额"]]);
 });
 
-test("v4.3.0 (口径三 4) the quality page's bar lists every place: at a kept one no button but 你说过不用改; the bar goes past what is kept", async () => {
+test("v4.3.0 (口径三 4) the quality check's bar lists every place: at a kept one no button but 你说过不用改; the bar goes past what is kept", async () => {
   const page = await v410Page({ text: BATCH_ROWS });
   page.evaluate('openDataJump({ category: state.problemCategories.find((entry) => entry.kind === "placeholder"), index: 2 })');
   assert.deepEqual([isHidden(page, "dataJumpKeep"), textOf(page, "dataJumpNote")], [false, "待确认"]);

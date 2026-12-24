@@ -246,17 +246,15 @@ function setInterfaceLanguage(language) {
 
 // Everything the scripts wrote, written again in the current language from the
 // state, nothing computed again: the rows left out, the module, the statistics
-// page's choices, the problem-row viewer's category and page, the preview page and unapplied column drafts all stay. Order
+// page's choices, the preview page and unapplied column drafts all stay. Order
 // as the refresh paths.
 function rerenderForLanguage() {
-  // The messages on screen now: a render below may clear one (opening the problem rows again
-  // clears its export status), so they are all written back at the end.
+  // The messages on screen now: a render below may clear one, so they are all written back at the end.
   const messages = new Map(oneOffMessages);
   rewriteOneOffMessages();
   rewriteStatusMessage();
   rewriteLanguageTexts();
   if (!state.rows.length || !state.analysisCompletedAt) return;
-  const problemPage = state.problemView ? state.problemView.page : null;
 
   renderCheckup();
   renderAnalysisScope();
@@ -265,16 +263,11 @@ function rerenderForLanguage() {
   renderDataHowTo();
   renderDataArea();
   renderSidebar();
-  renderQuality();
+  refreshProblemCategories();
   // The bar's words only (its categories were listed again just now); no place is taken again.
   if (state.dataJump) state.dataJump.notes = null;
   renderDataJump();
   renderDataRecheck();
-  // renderQuality() lists the open category again (refreshProblemView()) and goes to page 1.
-  if (state.problemView && problemPage !== null) {
-    state.problemView.page = problemPage;
-    renderProblemView();
-  }
   redrawStatistics();
   updateExportButtons();
   // The messages the render functions above cleared or wrote over, back in the new language.

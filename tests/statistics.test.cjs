@@ -615,7 +615,7 @@ test("v4.2.0 ③ (spec 4.9): a column name in the sidebar: to its card on the st
   scope.evaluate("showModule = (id) => { __shown.push(id); }");
   scope.evaluate('changeFieldType("数0", "ignore")');
   click(0);
-  scope.evaluate('document.body.dataset.module = "qualitySection"');
+  scope.evaluate('document.body.dataset.module = "overviewSection"');
   click(1);
   scope.evaluate('document.body.dataset.module = "dataSection"');
   click(1);
@@ -667,7 +667,7 @@ test("v4.2.0 ③ (spec 4.2): the strip over the cards goes to its card in the ch
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   assert.equal(textOf(orders, "statisticsScope"), "42 行");
   const note = orders.elements.get("statisticsContainsNote").innerHTML;
-  assert.match(note, /^这些数里算进了 1 行像是合计的行、1 行重复的行。 <button type="button" class="text-button" data-checkup-target="suspectedTotal">去体检结果处理<\/button>$/);
+  assert.match(note, /^这些数里算进了 1 行像是合计的行、1 行重复的行。 <button type="button" class="text-button" data-checkup-target="suspectedTotal">去数据体检处理<\/button>$/);
   assert.equal(v423Click(orders, { checkupTarget: "suspectedTotal" }), true);
   assert.equal(orders.evaluate("document.body.dataset.module"), "overviewSection");
   orders.evaluate('__keepTotals()');
@@ -808,7 +808,7 @@ test("v4.2.0 review R1: the line over the statistics counts it too, and leads to
   assert.match(before, /^这些数里算进了 1 行像是合计的行、1 行重复的行。 .*data-checkup-target="suspectedTotal"/);
   scope.evaluate(V42R_DELETE_6);
   assert.equal(note(), before.replace("suspectedTotal", "labelMismatch"));
-  // 去体检结果处理: the line of 其他发现, lit up, with the focus.
+  // 去数据体检处理: the line of 其他发现, lit up, with the focus.
   scope.evaluate(`var __line = { scrolled: 0, focused: 0, offsetWidth: 0, classList: { add() {}, remove() {} }, scrollIntoView() { this.scrolled += 1; }, focus() { this.focused += 1; } };
     dom.checkupOthersList.querySelector = (selector) => { __selector = selector; return __line; }; var __selector = ""`);
   v423Click(scope, { checkupTarget: "labelMismatch" });

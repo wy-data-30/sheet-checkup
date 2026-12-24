@@ -88,16 +88,16 @@ const dataAreaState = (scope) => ({
   disabled: ["dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"].map((id) => scope.elements.get(id).disabled)
 });
 
-test("v3.5.0 data area: a 数据表 module in the navigation (v4.2.0: after 数据质量), the table in it and none on the first screen", () => {
+test("v3.5.0 data area: a 数据表 module in the navigation (v4.4.0: after 数据体检), the table in it and none on the first screen", () => {
   const html = indexHtmlSource();
   const hrefs = [...html.slice(html.indexOf('<nav id="moduleNav"'), html.indexOf("</nav>")).matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(hrefs, ["overviewSection", "qualitySection", "dataSection", "statisticsSection"]);
+  assert.deepEqual(hrefs, ["overviewSection", "dataSection", "statisticsSection"]);
   assert.match(html, /<a href="#dataSection">数据表<\/a>/);
   const script = repoFile("script.js");
-  assert.ok(script.includes('const MODULE_IDS = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];'));
-  // The module sits between the quality page and the statistics, as the navigation.
+  assert.ok(script.includes('const MODULE_IDS = ["overviewSection", "dataSection", "statisticsSection"];'));
+  // The module sits between the checkup and the statistics, as the navigation.
   const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"'));
-  assert.ok(html.indexOf('<section id="qualitySection"') < html.indexOf('<section id="dataSection"'));
+  assert.ok(html.indexOf('<section id="overviewSection"') < html.indexOf('<section id="dataSection"'));
   assertInOrder(data, [
     '<section id="dataSection" class="section-block">',
     '<h2 id="dataSectionTitle" tabindex="-1">数据表</h2>',
@@ -107,7 +107,7 @@ test("v3.5.0 data area: a 数据表 module in the navigation (v4.2.0: after 数�
     '<button id="dataFirstPage"', '<button id="dataPrevPage"', '<button id="dataNextPage"', '<button id="dataLastPage"'
   ]);
   // The first screen has no preview any more, and nothing of it is left on the page.
-  const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="qualitySection"'));
+  const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="dataSection"'));
   assert.doesNotMatch(overview, /<table|<details|数据预览/);
   assert.doesNotMatch(html, /previewTable|previewSize|previewPageInfo|preview-details|"preview\./);
   const ids = ["dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage"];
@@ -515,7 +515,7 @@ test("v3.5.0 jump: a quality category's places are its list's rows in row order,
   assert.equal(jumpBar(twice).note.split("第 3 行").length, 3, "both notes");
 });
 
-test("v3.5.0 jump: the select changes the category, everything on the card comes first; × closes, 回到体检结果 goes to the card and flashes it", async () => {
+test("v3.5.0 jump: the select changes the category, everything on the card comes first; × closes, 回到数据体检 goes to the card and flashes it", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
   openCard(scope, "conversion");
   const options = () => [...scope.elements.get("dataJumpCategory").innerHTML.matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map(([, value, selected, text]) => [value, Boolean(selected), text]);
@@ -617,7 +617,7 @@ test("v3.5.0 jump: the bar is static, bound and in both languages; its words use
   const html = indexHtmlSource();
   const data = html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"'));
   assertInOrder(data, ['<div class="data-toolbar">', '<div id="dataJumpBar" class="data-jump hidden" role="group" aria-label="逐处查看">', '<strong id="dataJumpKind"></strong>', '<select id="dataJumpCategory" aria-label="问题类别"></select>', '<span id="dataJumpField"></span>',
-    '<span id="dataJumpPosition" class="data-jump-position"></span>', '<span id="dataJumpNote" class="data-jump-note"></span>', ">‹ 上一处</button>", ">下一处 ›</button>", ">回到体检结果</button>", 'aria-label="关闭">×</button>',
+    '<span id="dataJumpPosition" class="data-jump-position"></span>', '<span id="dataJumpNote" class="data-jump-note"></span>', ">‹ 上一处</button>", ">下一处 ›</button>", ">回到数据体检</button>", 'aria-label="关闭">×</button>',
     '<p id="dataJumpMessage" class="data-jump-message" role="status"></p>', '<p id="dataJumpLive" class="visually-hidden" aria-live="polite"></p>', '<div id="dataTableWrap"']);
   const script = repoFile("script.js");
   for (const line of ['dom.dataJumpPrev.addEventListener("click", () => stepDataJump(-1));', 'dom.dataJumpNext.addEventListener("click", () => stepDataJump(1));', 'dom.dataJumpBack.addEventListener("click", backFromDataJump);', 'dom.dataJumpClose.addEventListener("click", closeDataJump);',
@@ -665,12 +665,12 @@ test("v3.5.0 entries: every card opens the data area with its own places: 查看
       const words = places === 1 ? (["suspectedTotal", "duplicateRows", "parseWarnings"].includes(kind) ? "去看这一行" : "去改这一格") : (kind === "parseWarnings" ? "去看" : "逐个改");
       assert.deepEqual(buttons, [...(type === "view" ? [main] : [["checkup-open-data", "open", kind, words], main]), ["checkup-open-data checkup-keep", "keep", kind, "不用改"]], `${file} ${kind}`);
       assert.ok(html.includes('<div class="checkup-card-foot">'));
-      const before = scope.evaluate("JSON.stringify([state.keptPlaces.size, state.editSteps.length, state.problemView])");
+      const before = scope.evaluate("JSON.stringify([state.keptPlaces.size, state.editSteps.length])");
       cardEntry(scope, { checkupAction: type === "view" ? "view" : "open", checkupKind: kind });
       const jump = jumpState(scope);
       assert.deepEqual([jump.cardKind, jump.category, jump.position, scope.evaluate("document.body.dataset.module")], [kind, null, 0, "dataSection"], `${file} ${kind}`);
       assert.equal(jump.items.length, scope.evaluate(`state.checkupSummary.kinds.find((item) => item.kind === "${kind}").cells.length`));
-      assert.equal(scope.evaluate("JSON.stringify([state.keptPlaces.size, state.editSteps.length, state.problemView])"), before, "nothing else done");
+      assert.equal(scope.evaluate("JSON.stringify([state.keptPlaces.size, state.editSteps.length])"), before, "nothing else done");
       scope.evaluate("closeDataJump(); showModule('overviewSection')");
     }
   }
@@ -720,31 +720,23 @@ test("v3.5.0 entries: a sample's row number opens that very cell or row, at its 
   assert.equal(jumpState(writing).position, pair);
 });
 
-test("v3.5.0 entries: a file row of the problem-row viewer opens the data area at that row with the viewer's category; the viewer stays as it was", async () => {
+test("v3.5.0 entries: every kind of problem opens in the table at any of its rows, with the kind chosen in the bar (v4.4.0: the quality page's list of rows is gone)", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
   const categories = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories)"));
+  assert.equal(categories.length, 17);
   for (const category of categories) {
-    scope.evaluate(`openProblemView(${JSON.stringify(category)})`);
-    const items = JSON.parse(scope.evaluate("JSON.stringify(state.problemView.list.items.slice(0, 50).map(({ index, line }) => [index, line]))"));
-    const html = scope.elements.get("problemRowsTable").innerHTML;
-    const buttons = [...html.matchAll(/<tr><td>(?:<button type="button" class="data-row-button" data-data-row="(\d+)" aria-label="在数据表里看第 (\d+) 行">(\d+)<\/button>|([^<]*))<\/td>/g)].map((match) => (match[1] === undefined ? ["plain", match[4]] : [Number(match[1]), Number(match[2]), Number(match[3])]));
-    assert.deepEqual(buttons, items.map(([index, line]) => (index === null ? ["plain", line === null ? "—" : String(line)] : [index, line, line])), category.kind);
-    const at = items.findIndex(([index], position) => position >= Math.floor(items.length / 2) && index !== null);
-    const view = scope.evaluate("JSON.stringify(state.problemView)");
-    scope.evaluate(`handleProblemRowClick({ target: { closest: () => ({ dataset: { dataRow: "${items[at][0]}" } }) } })`);
+    const items = JSON.parse(scope.evaluate(`JSON.stringify(listProblemRows(${JSON.stringify(category)}).items.map(({ index, line }) => [index, line]))`)).filter(([index]) => index !== null);
+    const [index, line] = items[Math.floor(items.length / 2)];
+    assert.equal(scope.evaluate(`openDataJump({ category: ${JSON.stringify(category)}, index: ${index} })`), true, category.kind);
     const jump = jumpState(scope);
-    assert.deepEqual([jump.cardKind, jump.category, jump.items[jump.position].index, scope.evaluate("document.body.dataset.module")], [null, { kind: category.kind, ...(category.field === undefined ? {} : { field: category.field }), ...(category.key === undefined ? {} : { key: category.key }) }, items[at][0], "dataSection"], category.kind);
-    assert.equal(scope.evaluate("JSON.stringify(state.problemView)"), view);
-    assert.equal(scope.elements.get("problemRowsTable").innerHTML, html);
+    assert.deepEqual([jump.cardKind, jump.category, jump.items[jump.position].index, scope.evaluate("document.body.dataset.module")], [null, { kind: category.kind, ...(category.field === undefined ? {} : { field: category.field }), ...(category.key === undefined ? {} : { key: category.key }) }, index, "dataSection"], category.kind);
+    assert.equal(scope.evaluate(`getSourceRowNumber(state.rows[${index}])`), line, category.kind);
+    assert.deepEqual([...new Set(jump.items.map((item) => item.index))].sort((a, b) => a - b), [...new Set(items.map(([at]) => at))].sort((a, b) => a - b), category.kind);
   }
-  // A reading issue without an imported row keeps its plain number; "—" is never a button.
-  const warnings = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "en" });
-  warnings.evaluate('state.parseWarnings = [{ ...state.parseWarnings[0], row: 99999 }, { ...state.parseWarnings[0], row: null }]; openProblemView({ kind: "parseWarnings" })');
-  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td>99999<\/td>/);
-  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td>—<\/td>/);
-  warnings.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /aria-label="Show row \d+ in the table">/);
-  assert.ok(repoFile("script.js").includes('dom.problemRowsTable.addEventListener("click", handleProblemRowClick);'));
+  // A reading issue without an imported row has no place in the table: a kind with nothing else does not open.
+  scope.evaluate("state.parseWarnings = [{ ...state.parseWarnings[0], row: 99999 }, { ...state.parseWarnings[0], row: null }]");
+  assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "parseWarnings" }).items.map(({ index, line }) => [index, line]))')), [[null, 99999], [null, null]]);
+  assert.equal(scope.evaluate('openDataJump({ category: { kind: "parseWarnings" } })'), false);
 });
 test("v3.5.0 entries: the places are in a light tint of their kind's color, with no less contrast than before; blue is only the current place", async () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
@@ -922,7 +914,7 @@ test("v3.5.1 findings: the bar has the finding's short name, a dot of no kind an
   assert.ok(css.indexOf("\n.sidebar-dot {") < css.indexOf('\n.sidebar-dot[data-kind="suspectedTotal"]'));
 });
 
-test("v3.5.1 findings: 回到体检结果 goes to the finding and flashes it, also from a category; to the top when it is gone", async () => {
+test("v3.5.1 findings: 回到数据体检 goes to the finding and flashes it, also from a category; to the top when it is gone", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
   scope.evaluate('globalThis.__back = []; flashCheckupCard = (line) => __back.push(line.id); dom.checkupOthersList.querySelector = (selector) => ({ id: selector, scrollIntoView(options) { __back.push(JSON.stringify(options)); } })');
   const back = () => { scope.evaluate("__back.length = 0; backFromDataJump()"); return JSON.parse(scope.evaluate("JSON.stringify([...__back, document.body.dataset.module])")); };
@@ -1130,7 +1122,7 @@ test("v3.5.1 columns: over columns the words the bar does not have take no room;
   assert.deepEqual([textOf(twice, "dataJumpField"), isHidden(twice, "dataJumpField"), isHidden(twice, "dataJumpPosition")], ["", false, false]);
 });
 
-test("v3.5.1 columns: 回到体检结果 goes to the finding and flashes it; × closes; pages keep the column marked", () => {
+test("v3.5.1 columns: 回到数据体检 goes to the finding and flashes it; × closes; pages keep the column marked", () => {
   const scope = commitWholeColumns();
   scope.evaluate('globalThis.__back = []; flashCheckupCard = (line) => __back.push(line.id); dom.checkupOthersList.querySelector = (selector) => ({ id: selector, scrollIntoView(options) { __back.push(JSON.stringify(options)); } })');
   const position = clickFinding(scope, "constant");
@@ -1248,7 +1240,7 @@ test("v4.1.0 ①b: the bar offers 删除这一行 on the rows more than a group 
   for (const [file, language, kept] of [["tests/fixtures/checkup/messy.csv", "zh", "（保留）"], ["examples/sample-orders.csv", "zh", "（保留）"], ["tests/fixtures/checkup/messy-en.csv", "en", "(kept)"]]) {
     const scope = await importRepoFile(file, { language });
     const button = scope.elements.get("dataJumpDeleteRow");
-    // From the card and from the quality page's category: every place, the button iff the note does not say kept.
+    // From the card and from the quality check's category: every place, the button iff the note does not say kept.
     const entries = [() => cardEntry(scope, { checkupAction: "open", checkupKind: "duplicateRows" }), () => scope.evaluate(`openDataJump({ category: state.problemCategories.find((entry) => entry.kind === "duplicateRows") })`)];
     for (const [way, enter] of entries.entries()) {
       scope.evaluate("closeDataJump()");
@@ -1271,7 +1263,7 @@ test("v4.1.0 ①b: the bar offers 删除这一行 on the rows more than a group 
           assert.equal(scope.evaluate("state.editPosition"), steps);
         } else offered += 1;
       }
-      // One kept row a group, the rest offered: as many as the quality page's 重复的行.
+      // One kept row a group, the rest offered: as many as the quality check's 重复的行.
       const groups = JSON.parse(scope.evaluate("JSON.stringify(listProblemRows({ kind: \"duplicateRows\" }))"));
       assert.deepEqual([keptRows, offered], [groups.groupCount, groups.count], `${file} ${way}`);
     }
@@ -1580,7 +1572,7 @@ test("v4.2.0 ⑤ style: the module uses the window's width; rows 42, lines of �
 });
 const v426Problems = (scope) => v403(scope, "[...state.checkupSummary.kindsOfRow.keys()].sort((a, b) => a - b)");
 
-test("v4.2.0 ⑥ (spec 8.1): the rows are the union of the checkup's kinds, the number of 体检结果; their order and file numbers as they were; off, the page is as before", async () => {
+test("v4.2.0 ⑥ (spec 8.1): the rows are the union of the checkup's kinds, the number of 数据体检; their order and file numbers as they were; off, the page is as before", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const before = orders.elements.get("dataTable").innerHTML;
   assert.equal(textOf(orders, "dataOnlyProblemsCount"), "12");
@@ -1826,7 +1818,7 @@ test("v4.2.0 ⑥ (spec 8.8): 跳到第 N 行, undo and redo, the change list and
   on();
   scope.evaluate("showTableStep(state.editSteps[0])");
   assert.deepEqual([now(), v425Cell(scope)], [left(12), [10, 1]]);
-  // The bar: a place of a row taken away by 收起改好的 and still in a category of the quality page.
+  // The bar: a place of a row taken away by 收起改好的 and still in a category of the quality check.
   on();
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [2] }); setDataView(state.dataView.rows.filter((index) => index !== 5)); openDataJump({ category: { kind: "conversion", field: "a" } })');
   assert.deepEqual(now(), left(7));

@@ -2,7 +2,7 @@
 const {
   APP_PAGE_FILES,
   test, assert, path, createScriptContext, XLSX, Papa, fs, crypto, indexHtmlSource, put, createExcelContext,
-  importXlsxSheet, readExampleCsv, BAD_AMOUNT_ROWS, commitRows, regExpText, assertInOrder, reportOf,
+  importXlsxSheet, readExampleCsv, BAD_AMOUNT_ROWS, commitRows, regExpText, assertInOrder, reportOf, reportPart,
   importStage3Fixture, importWorkbookFile, STORE_HEADER_NOTE, importCsvFile, idDuplicates, behaviorCsv, commitColumns,
   PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT, FLOOR_HINT_TEXT,
   ORDER_AMOUNT_CONVERSION_TEXT, captureDownloads, REPO_ROOT, repoFile, buildErrorWorkbook, subtotalsCsv,
@@ -279,7 +279,7 @@ test("CSV export still neutralizes -2200元 in a yuan column", () => {
   assert.equal(scope.evaluate("buildCsvTableContent(state.fields, state.rows.map((row) => [row.金额]))"), "金额\r\n'-2200元\r\n1200元\r\n800元");
 });
 
-test("reports carry number units, conversions and numeric-looking fields like the quality page", async () => {
+test("reports carry number units, conversions and numeric-looking fields like the quality check", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const { report, html } = reportOf(orders);
   assert.deepEqual(report.fieldTypes.map((field) => field.numberUnit), ["", "", "", "", "", "", "元", ""]);
@@ -330,8 +330,7 @@ test("number sections and unit labels escape field names in HTML", () => {
   const { html } = reportOf(scope);
   assert.ok(html.includes("<td>&lt;b&gt;重\n量&lt;/b&gt;|x（kg）</td><td>5</td>"));
   assert.ok(html.includes(`<li>${scope.evaluate(`escapeHtml(${JSON.stringify(`「${field}」：按"kg"读取了 5 个值（5kg、6kg、7kg）`)})`)}</li>`));
-  assert.ok(scope.elements.get("numberConversionDetails").innerHTML.includes("「&lt;b&gt;重\n量&lt;/b&gt;|x」"));
-  assert.ok(scope.elements.get("numericLookingDetails").innerHTML.includes("「-楼层」"));
+  assert.ok(reportPart(scope, "numericLooking").html.includes("「-楼层」"));
 });
 
 const EXPORT_CSV = "编号,金额,备注,说明,文件行号,=x\r\nR1,100,=1+1,s1,f1,a\r\nR2,,=cmd,s2,f2,b\r\nR3,-2200元,,s3,f3,c\r\nR4,-42,,s4,f4,d\r\n";
@@ -339,10 +338,10 @@ const EXPORT_CSV = "编号,金额,备注,说明,文件行号,=x\r\nR1,100,=1+1,s
 test("exporting a problem category writes its rows with file rows, notes and every field", async () => {
   const scope = await importCsvFile(EXPORT_CSV, "导出.csv");
   const downloads = captureDownloads(scope);
-  scope.evaluate('openProblemView({ kind: "missing", field: "备注" })');
-  scope.evaluate("exportProblemRows()");
-  scope.evaluate('openProblemView({ kind: "missing", field: "金额" })');
-  scope.evaluate("exportProblemRows()");
+  scope.evaluate('openDataJump({ category: { kind: "missing", field: "备注" } })');
+  scope.evaluate("exportDataJumpRows()");
+  scope.evaluate('openDataJump({ category: { kind: "missing", field: "金额" } })');
+  scope.evaluate("exportDataJumpRows()");
   const [remarks, amounts] = await downloads();
   const day = scope.evaluate("formatReportFileDate(new Date())");
   assert.deepEqual(remarks.bom, [0xef, 0xbb, 0xbf]);
@@ -356,35 +355,37 @@ test("exporting a problem category writes its rows with file rows, notes and eve
     "5,空值,R4,-42,,s4,f4,d"
   ].join("\r\n"));
   assert.equal(amounts.text.split("\r\n")[1], "3,空值,R2,,'=cmd,s2,f2,b");
-  assert.equal(scope.elements.get("problemRowsExportStatus").textContent, `已导出 1 条：导出_问题行_空值_金额_${day}.csv`);
-  assert.match(scope.elements.get("problemRowsExportStatus").className, /success/);
+  assert.equal(scope.elements.get("dataJumpMessage").textContent, `已导出 1 行：导出_问题行_空值_金额_${day}.csv`);
 });
 
-test("problem-row exports cover the whole category, not the current page", async () => {
+test("problem-row exports cover the whole category, not only the row the bar is on", async () => {
   const csv = `编号,备注\r\n${Array.from({ length: 120 }, (_, index) => `R${index + 1},${index % 2 ? "" : `说明${index}`}`).join("\r\n")}\r\n`;
   const scope = await importCsvFile(csv, "notes.csv");
   const downloads = captureDownloads(scope);
-  scope.evaluate('openProblemView({ kind: "missing", field: "备注" })');
-  scope.evaluate('goToProblemRowsPage("last")');
-  scope.evaluate("exportProblemRows()");
+  scope.evaluate('openDataJump({ category: { kind: "missing", field: "备注" } })');
+  scope.evaluate("stepDataJump(-1)");
+  scope.evaluate("exportDataJumpRows()");
   const [download] = await downloads();
   const lines = download.text.split("\r\n");
   assert.equal(lines.length, 61);
   assert.equal(lines[1], "3,空值,R2,");
   assert.equal(lines[60], "121,空值,R120,");
-  assert.equal(scope.elements.get("problemRowsExportStatus").textContent.startsWith("已导出 60 条："), true);
+  assert.equal(scope.elements.get("dataJumpMessage").textContent.startsWith("已导出 60 行："), true);
 });
 
-test("parse warnings without an imported row export with empty fields", async () => {
+test("parse warnings: the rows in the table are exported; one that was not imported stays in the list", async () => {
   const scope = await importCsvFile("a,b\n1,2\n\n \n3\n4,5\n", "warnings.csv");
   const downloads = captureDownloads(scope);
-  scope.evaluate('openProblemView({ kind: "parseWarnings" })');
-  scope.evaluate("exportProblemRows()");
+  scope.evaluate('openDataJump({ category: { kind: "parseWarnings" } })');
+  scope.evaluate("exportDataJumpRows()");
   const [download] = await downloads();
   assert.deepEqual(download.text.split("\r\n"), [
     "文件行号,说明,a,b",
-    "4,第 4 行只有 1 列（表头有 2 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）,,",
     "5,第 5 行只有 1 列（表头有 2 列），缺少的单元格当作空的。,3,"
+  ]);
+  // Row 4 was not imported: no row of the table for the bar to go through, but its line is still in the kind's list.
+  assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "parseWarnings" }).items.map((item) => [item.line, item.note]))')), [
+    [4, "第 4 行只有 1 列（表头有 2 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）"], [5, "第 5 行只有 1 列（表头有 2 列），缺少的单元格当作空的。"]
   ]);
   assert.equal(download.fileName, `warnings_问题行_读取有疑问_${scope.evaluate("formatReportFileDate(new Date())")}.csv`);
 });
@@ -420,29 +421,6 @@ test("guard: the shared CSV builder writes exactly what Papa.unparse writes", as
   assert.equal(written(sample, "getIncludedRows()"), expected(sample, "getIncludedRows()"));
 });
 
-test("the export button needs an open category and its status clears with the viewer", async () => {
-  const orders = await importStage3Fixture("订单表.csv");
-  const downloads = captureDownloads(orders);
-  orders.evaluate("exportProblemRows()");
-  assert.equal(orders.elements.get("problemRowsExportStatus").textContent, "请先打开一类问题行。");
-  assert.deepEqual(await downloads(), []);
-  orders.evaluate('openProblemView({ kind: "missing", field: "备注" })');
-  orders.evaluate("exportProblemRows()");
-  assert.match(orders.elements.get("problemRowsExportStatus").textContent, /^已导出 26 条：/);
-  orders.evaluate('openProblemView({ kind: "conversion", field: "金额" })');
-  assert.equal(orders.elements.get("problemRowsExportStatus").textContent, "");
-  orders.evaluate("exportProblemRows(); closeProblemView()");
-  assert.equal(orders.elements.get("problemRowsExportStatus").textContent, "");
-
-  const html = indexHtmlSource();
-  const section = html.slice(html.indexOf('id="problemRowsSection"'), html.indexOf('id="numberConversionSection"'));
-  assert.match(section, /<button id="problemRowsExport" class="secondary-button" type="button">导出这一类<\/button>/);
-  assert.match(section, /<p id="problemRowsExportStatus" class="inline-status" aria-live="polite"><\/p>/);
-  const { evaluate } = createScriptContext();
-  assert.equal(evaluate('["problemRowsExport", "problemRowsExportStatus"].every((id) => Object.keys(dom).includes(id))'), true);
-  assert.ok(fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8").includes('dom.problemRowsExport.addEventListener("click", exportProblemRows);'));
-});
-
 test("v2.8.0 report: sections and summary counts only when there is something, old snapshots without them", async () => {
   const store = await importStage3Fixture("门店报表.xlsx");
   const { report, html } = reportOf(store);
@@ -473,12 +451,10 @@ test("v2.8.0 report: sections and summary counts only when there is something, o
   assert.doesNotMatch(store.evaluate("buildHtmlReport(__old)"), /疑似合计|公式错误/);
 });
 
-test("v2.8.0 report: the note matches the page, at most 20 totals, the counts and overflow say how many there are", async () => {
-  const pageHtml = indexHtmlSource();
+test("v2.8.0 report: the note of the totals, at most 20 totals, the counts and overflow say how many there are", async () => {
   const exact = await importCsvFile(subtotalsCsv(20));
   const note = exact.evaluate("SUSPECTED_TOTAL_NOTE[0]");
   assert.equal(note, "这些行目前仍按普通数据参与统计，其中的数字会被重复计入求和、平均值和偏大或偏小的值的判断。");
-  assert.ok(pageHtml.includes(`<p class="section-note">${note}</p>`));
   const atLimit = reportOf(exact);
   assert.equal(atLimit.report.quality.suspectedTotals.length, 20);
   assert.ok(atLimit.html.includes(`<p>${note}</p>`));
@@ -520,12 +496,10 @@ test("v2.8.0 report: labels and fields are escaped for each output", async () =>
   assert.ok(errors.html.includes("<li>「&lt;i&gt;额」：1 个（#DIV/0! 1 个），第 3 行。</li>"));
 });
 
-test("v2.8.0 report: the formula error note matches the page and comes before the list, only with errors", async () => {
-  const pageHtml = indexHtmlSource();
+test("v2.8.0 report: the formula error note comes before the list, only with errors", async () => {
   const errors = await importStage3Fixture("公式错误.xlsx");
   const note = errors.evaluate("FORMULA_ERROR_NOTE[0]");
   assert.equal(note, "这些单元格的公式算出了错误，当作空的（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。");
-  assert.ok(pageHtml.includes(`<p class="section-note">${note}</p>`));
   const { html } = reportOf(errors);
   assert.ok(html.includes(`<h3>公式错误单元格</h3>\n    <p>${note}</p>\n    <ul class="summary-list"><li>「数量」`));
   const totalsOnly = reportOf(await importStage3Fixture("门店报表.xlsx"));
@@ -534,10 +508,8 @@ test("v2.8.0 report: the formula error note matches the page and comes before th
   assert.ok(!clean.html.includes(note));
 });
 
-test("v2.9.0 reports: the notes are the page's sentences", () => {
-  const html = indexHtmlSource();
+test("v2.9.0 reports: the note of 写法不一样 names the cells that only look empty", () => {
   const { evaluate } = createScriptContext();
-  for (const name of ["DATE_STYLE_NOTE", "CONSTANT_FIELD_NOTE", "LOOK_ALIKE_NOTE"]) assert.ok(html.includes(`<p class="section-note">${evaluate(`${name}[0]`)}</p>`), name);
   assert.match(evaluate("LOOK_ALIKE_NOTE[0]"), /只有不可见字符：格子看起来是空的/);
 });
 
@@ -1194,7 +1166,7 @@ test("v4.0.0 ⑧ (contract 27): the names of the cleaned table and the change li
 test("v4.0.0 ⑧ (R36): the problem rows leave the removed columns out; 统一写法 reads the edited table without its deleted rows and removed columns; nothing changed, the problem rows are as before", async () => {
   const before = await importCsvFile(V408_TABLE, "订单.csv");
   const plain = v408Downloads(before);
-  before.evaluate("openProblemView(state.problemCategories[0]); exportProblemRows()");
+  before.evaluate("openDataJump({ category: state.problemCategories[0] }); exportDataJumpRows()");
   const unchanged = (await plain()).map((file) => file.bytes.toString("utf8"));
   assert.equal(unchanged.length, 1);
   assert.ok(Papa.parse(unchanged[0].slice(1), { header: false }).data[0].includes("备注"));
@@ -1204,8 +1176,9 @@ test("v4.0.0 ⑧ (R36): the problem rows leave the removed columns out; 统一�
   scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
   scope.evaluate('__deleteRepeats()');
   const downloads = v408Downloads(scope);
-  scope.evaluate("openProblemView(state.problemCategories[0]); exportProblemRows()");
+  scope.evaluate("openDataJump({ category: state.problemCategories[0] }); exportDataJumpRows()");
   const [problems] = (await downloads()).map(v408Csv);
+  assert.match(textOf(scope, "dataJumpMessage"), /^已导出 \d+ 行：/);
   // The table after 统一写法: the deleted row is gone, the column removed too.
   const standardized = Papa.parse(standardizedCsv(scope), { header: false }).data;
   assert.deepEqual(standardized.map((row) => row[0]), ["编号", "2", "3", "3", "5", "6"]);
@@ -1215,7 +1188,6 @@ test("v4.0.0 ⑧ (R36): the problem rows leave the removed columns out; 统一�
   assert.equal(standardizeCheckOf(scope).some((count) => count.cells.some((cell) => cell.index === 0)), false);
   scope.evaluate("openDataStandardize()");
   assert.equal(scope.evaluate('state.dataBatch.panel.rows.some((row) => row.field === "备注")'), false);
-  assert.match(textOf(scope, "problemRowsExportStatus"), /^已导出 \d+ 条：/);
 });
 
 test("v4.0.0 ⑧: 导出改动清单 under the list exports it; with changes waiting each download checks them first and is not carried out, and its item says so", async () => {
@@ -1562,7 +1534,7 @@ test("v4.2.0 ④ (spec 6.3, 6.6): the export page, the box under 下载…, the 
     assert.doesNotMatch(code, new RegExp(`["'#]${id}["']|\\bdom\\.${id}\\b`), id);
   }
   assert.doesNotMatch(code + repoFile("style.css"), /[eE]xportConfirm|export-confirm|openCleanedExport|exportAnalysisReport|data-export-option/);
-  for (const id of ["dataChangeExport", "problemRowsExport", "leaveDialogExport"]) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ["dataChangeExport", "dataJumpExport", "leaveDialogExport"]) assert.ok(html.includes(`id="${id}"`), id);
   assert.deepEqual([...html.matchAll(/class="nav-new-analysis /g)].length, 1);
 });
 

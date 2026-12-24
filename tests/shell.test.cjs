@@ -5,7 +5,7 @@ const {
   statisticsText, readExampleCsv, commitRows, assertInOrder, reportOf, importStage3Fixture, importCsvFile,
   idDuplicates, placeholderEntries, STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, problemRowCheck, REPO_ROOT, repoFile,
   domKeys, setFieldType, standardizeCheckOf, standardizedCounts, standardizedCellCount, SAMPLE_ORDERS,
-  sampleOrdersLfText, sampleOrdersText, sampleOrdersHidden, sampleOrdersPills, sampleOrdersShownSections,
+  sampleOrdersLfText, sampleOrdersFigures, reportPart, reportHints,
   clickSampleButton, sampleOrdersFetchedText, sampleOrdersSnapshot, sampleOrdersLines, HAN_SPACE_HAN,
   findOldInterfaceWords, commitGuardRows, sidebarItems, cssRule, RENAME_REPO_URL, findOldProductWords, textOf,
   htmlText, isHidden, containsNotes, importCsvInLanguage, checkupClick, switchLanguage, v404Change, v410File,
@@ -113,23 +113,23 @@ test("v2.11.0 sample: the button fetches the new file and names the import after
   assert.equal(sampleOrdersSnapshot(clicked), sampleOrdersSnapshot(uploaded));
 });
 
-test("v2.11.0 sample: the status line, the six pills and every hint with its rows", async () => {
+test("v2.11.0 sample: the status line, the six figures and every hint with its rows", async () => {
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
   assert.equal(scope.elements.get("statusPanel").className, "status-panel success has-note");
   assert.equal(scope.elements.get("statusPanel").textContent,
-    "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“体检结果”里处理。");
+    "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“数据体检”里处理。");
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))")), [
     ["订单编号", "id"], ["下单日期", "date"], ["地区", "category"], ["品类", "category"], ["产品", "category"],
     ["客户类型", "category"], ["数量", "numeric"], ["金额", "numeric"], ["销售代表", "category"]
   ]);
-  assert.deepEqual(sampleOrdersPills(scope), ["空值总数：6", "重复行：1", "认不出的数字或日期：1 个值", "偏大或偏小的值：2 个字段", "编号重复：1 个字段", "像是空值的写法：2 个字段"]);
-  assert.deepEqual(sampleOrdersShownSections(scope), ["suspectedTotalSection", "numberConversionSection", "dateStyleSection", "lookAlikeSection"]);
-  assert.equal(sampleOrdersHidden(scope, "parseWarningSummary"), true);
-  assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "第 44 行「合计」：数量、金额等于第 3\u201343 行之和（41 行）。 查看");
-  assert.equal(sampleOrdersText(scope, "numberConversionDetails"), "「金额」：按\"元\"读取了 3 个值（5400元、900元、1050元）");
-  assert.equal(sampleOrdersText(scope, "dateStyleDetails"),
-    "「下单日期」：主写法是 文本 年-月-日 36 个（如 2025-01-03）；另有 5 行是别的写法：文本 年/月/日 3 个（如 2025/2/18）、文本 中文年月日 2 个（如 2025年4月16日）。 第 12 、 19 、 25 行等 查看");
-  assert.equal(sampleOrdersText(scope, "lookAlikeDetails"), "「地区」共 2 行：首尾空格 2 格（如「华南\u2423」）。 第 10 、 32 行 查看");
+  assert.equal(sampleOrdersFigures(scope), "6 1 1 2 1 2");
+  assert.deepEqual(reportHints(scope), ["totals", "units", "dateStyles", "lookAlikes"]);
+  assert.equal(scope.evaluate("state.parseWarnings.length"), 0);
+  assert.equal(reportPart(scope, "totals").lines.join(), "第 44 行「合计」：数量、金额等于第 3\u201343 行之和（41 行）。");
+  assert.equal(reportPart(scope, "units").lines.join().replace(/&quot;/g, "\""), "「金额」：按\"元\"读取了 3 个值（5400元、900元、1050元）");
+  assert.equal(reportPart(scope, "dateStyles").lines.join(),
+    "「下单日期」：主写法是 文本 年-月-日 36 个（如 2025-01-03）；另有 5 行是别的写法：文本 年/月/日 3 个（如 2025/2/18）、文本 中文年月日 2 个（如 2025年4月16日）。");
+  assert.equal(reportPart(scope, "lookAlikes").lines.join(), "「地区」共 2 行：首尾空格 2 格（如「华南\u2423」）。");
   assert.deepEqual(placeholderEntries(scope.evaluate), [["金额", "N/A", "common", 1, [29]], ["销售代表", "\u2014", "common", 1, [16]]]);
   assert.deepEqual(idDuplicates(scope.evaluate).map((item) => [item.field, item.values.map((value) => [value.value, value.count, value.rowNumbers])]), [["订单编号", [["SO-1018", 2, [20, 21]]]]]);
   const { names, mismatches } = problemRowCheck(scope);
@@ -147,7 +147,7 @@ test("v2.11.0 sample: the status line, the six pills and every hint with its row
 test("v2.11.0 sample: clearing every common placeholder moves the two values to missing and keeps the total", async () => {
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
   scope.evaluate("__clearCommonWritings()");
-  assert.deepEqual(sampleOrdersPills(scope), ["空值总数：8", "重复行：1", "认不出的数字或日期：0 个值", "偏大或偏小的值：2 个字段", "编号重复：1 个字段", "像是空值的写法：0 个字段"]);
+  assert.equal(sampleOrdersFigures(scope), "8 1 0 2 1 0");
   assert.equal(scope.evaluate("state.suspectedTotals.length"), 1);
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(["金额", "销售代表"].map((field) => getFieldProfile(field).missingCount))')), [1, 2]);
 });
@@ -188,22 +188,23 @@ function sampleOrdersVariant(keep) {
 }
 
 test("v2.11.0 sample: without its problems nothing is flagged, and each problem alone flags only itself", async () => {
-  const PILLS_ZERO = ["空值总数：0", "重复行：0", "认不出的数字或日期：0 个值", "偏大或偏小的值：0 个字段", "编号重复：0 个字段", "像是空值的写法：0 个字段"];
+  // Blanks, repeated rows, not recognized, columns with high or low values, with repeated IDs, with writings like a blank.
+  const NONE = "0 0 0 0 0 0";
   const cases = {
-    clean: { pills: PILLS_ZERO, sections: [], note: false, cells: 0 },
-    title: { pills: PILLS_ZERO, sections: [], note: true, cells: 0 },
-    total: { pills: ["空值总数：6", "重复行：0", "认不出的数字或日期：0 个值", "偏大或偏小的值：2 个字段", "编号重复：0 个字段", "像是空值的写法：0 个字段"], sections: ["suspectedTotalSection"], note: true, cells: 0 },
-    duplicate: { pills: ["空值总数：0", "重复行：1", "认不出的数字或日期：0 个值", "偏大或偏小的值：0 个字段", "编号重复：1 个字段", "像是空值的写法：0 个字段"], sections: [], note: false, cells: 0 },
-    na: { pills: ["空值总数：0", "重复行：0", "认不出的数字或日期：1 个值", "偏大或偏小的值：0 个字段", "编号重复：0 个字段", "像是空值的写法：1 个字段"], sections: [], note: false, cells: 1 },
-    dash: { pills: ["空值总数：0", "重复行：0", "认不出的数字或日期：0 个值", "偏大或偏小的值：0 个字段", "编号重复：0 个字段", "像是空值的写法：1 个字段"], sections: [], note: false, cells: 0 },
-    unit: { pills: PILLS_ZERO, sections: ["numberConversionSection"], note: false, cells: 3 },
-    date: { pills: PILLS_ZERO, sections: ["dateStyleSection"], note: false, cells: 5 },
-    space: { pills: PILLS_ZERO, sections: ["lookAlikeSection"], note: false, cells: 2 }
+    clean: { figures: NONE, sections: [], note: false, cells: 0 },
+    title: { figures: NONE, sections: [], note: true, cells: 0 },
+    total: { figures: "6 0 0 2 0 0", sections: ["totals"], note: true, cells: 0 },
+    duplicate: { figures: "0 1 0 0 1 0", sections: [], note: false, cells: 0 },
+    na: { figures: "0 0 1 0 0 1", sections: [], note: false, cells: 1 },
+    dash: { figures: "0 0 0 0 0 1", sections: [], note: false, cells: 0 },
+    unit: { figures: NONE, sections: ["units"], note: false, cells: 3 },
+    date: { figures: NONE, sections: ["dateStyles"], note: false, cells: 5 },
+    space: { figures: NONE, sections: ["lookAlikes"], note: false, cells: 2 }
   };
   for (const [name, expected] of Object.entries(cases)) {
     const scope = await importCsvFile(sampleOrdersVariant(name === "clean" ? null : name), SAMPLE_ORDERS);
-    assert.deepEqual(sampleOrdersPills(scope), expected.pills, name);
-    assert.deepEqual(sampleOrdersShownSections(scope), expected.sections, name);
+    assert.deepEqual(sampleOrdersFigures(scope), expected.figures, name);
+    assert.deepEqual(reportHints(scope), expected.sections, name);
     assert.equal(scope.elements.get("statusPanel").className.includes("has-note"), expected.note, name);
     assert.equal(scope.evaluate("state.placeholders.length"), ["na", "dash"].includes(name) ? 1 : 0, name);
     assert.equal(scope.evaluate("state.parseWarnings.length"), 0, name);
@@ -217,7 +218,7 @@ test("v2.11.0 sample: without its problems nothing is flagged, and each problem 
   for (const [name, fix] of Object.entries(SAMPLE_ORDERS_FIXES)) assert.notDeepEqual(fix(full), full, name);
   assert.equal(sampleOrdersVariant(null).split("\n").length, 1 + 40 + 1);
 });
-// The notes shared by the page and the reports: no space between two Chinese characters.
+// The notes of the reports: no space between two Chinese characters.
 // (the constants are [中文, English] pairs; [0] is the Chinese.)
 const SHARED_NOTE_NAMES = ["SUSPECTED_TOTAL_NOTE[0]", "FORMULA_ERROR_NOTE[0]", "DATE_STYLE_NOTE[0]", "CONSTANT_FIELD_NOTE[0]", "LOOK_ALIKE_NOTE[0]", "PLACEHOLDER_MAYBE_NOTE[0]", "PLACEHOLDER_DASH_NOTE[0]",
   // The totals note once they are left out, one row and several.
@@ -232,7 +233,7 @@ function findOldWordsInElements(scope, where, hits, prefix = "") {
   }
 }
 
-// Import → report → every problem-row category (name, aria label, file name, notes, viewer) →
+// Import → report → every problem-row category (name, file name, notes, the bar on it) →
 // 统一写法 → the common writings cleared → 统一写法 again, its step and the change list → the statistics' cards.
 function findOldWordsInImport(scope, name, hits) {
   findOldWordsInElements(scope, `${name} import`, hits);
@@ -242,13 +243,12 @@ function findOldWordsInImport(scope, name, hits) {
   categories.forEach((category, index) => {
     put(scope.context, "__oldWordsCategory", category);
     findOldInterfaceWords(`${name} category ${index}`, scope.evaluate("formatProblemCategoryLabel(__oldWordsCategory)"), hits);
-    findOldInterfaceWords(`${name} category ${index} aria`, scope.evaluate("formatProblemViewLabel(__oldWordsCategory)"), hits);
     findOldInterfaceWords(`${name} category ${index} file`, scope.evaluate("buildProblemRowsFileName(__oldWordsCategory, new Date(2026, 10, 12))"), hits);
     findOldInterfaceWords(`${name} category ${index} notes`, scope.evaluate("JSON.stringify(listProblemRows(__oldWordsCategory).items.map((item) => item.note))"), hits);
-    scope.evaluate("openProblemView(__oldWordsCategory)");
-    findOldWordsInElements(scope, `${name} category ${index} view`, hits, "problemRows");
+    scope.evaluate("openDataJump({ category: __oldWordsCategory })");
+    findOldWordsInElements(scope, `${name} category ${index} bar`, hits, "dataJump");
   });
-  scope.evaluate("openDataStandardize()");
+  scope.evaluate("closeDataJump(); openDataStandardize()");
   findOldWordsInElements(scope, `${name} standardize`, hits, "data");
   findOldInterfaceWords(`${name} file names`, scope.evaluate('buildCleanedFileName("csv", new Date(2026, 10, 12)) + buildCleanedFileName("changes", new Date(2026, 10, 12))'), hits);
   scope.evaluate("__clearCommonWritings()");
@@ -295,18 +295,15 @@ test("v2.12.0: old interface words no longer appear in pages, reports, file name
 });
 
 // Every one of these sentences must appear, word for word, under its
-// trigger. (这一类已经没有问题行。 is pinned by the problem row tests.)
+// trigger.
 test("v3.0.0 guard: every empty-state sentence still appears under its trigger", () => {
-  const html = (scope, id) => scope.elements.get(id).innerHTML;
-  const text = (scope, id) => scope.elements.get(id).textContent;
-
   // Only text columns: no numeric, date or ID field, no placeholder.
   const words = createScriptContext();
   commitGuardRows(words, ["名称", "备注"], Array.from({ length: 20 }, (_, index) => ({ 名称: ["甲", "乙", "丙"][index % 3], 备注: index % 2 ? "x" : "y" })), "words.csv");
   assert.deepEqual(JSON.parse(words.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["category", "category"]);
-  assert.match(html(words, "outlierTable"), /<td>未识别到数字列。<\/td>/);
-  assert.match(html(words, "idDuplicateDetails"), />未识别到编号列。</);
-  assert.match(html(words, "placeholderDetails"), />没有发现像是空值的写法。</);
+  assert.match(reportPart(words, "outliers").html, /未识别到数字列，暂无可用数值统计。/);
+  assert.match(reportPart(words, "ids").html, />未识别到编号列。</);
+  assert.match(reportPart(words, "writings").html, />没有发现像是空值的写法。</);
 
   // A column with nothing in it, and a text column read as dates, then as numbers: its card has that sentence only
   // (the charts' own sentences went with them).
@@ -350,7 +347,7 @@ test("v3.0.1 guard: the sample's report text is pinned, as imported and with the
 });
 
 // One module at a time.
-const MODULE_SECTION_IDS = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];
+const MODULE_SECTION_IDS = ["overviewSection", "dataSection", "statisticsSection"];
 
 // The fake page has no navigation links, history or scrolling, and its focus() does nothing:
 // this gives showModule() all three and records what it did.
@@ -425,25 +422,25 @@ test("v3.0.0 modules: hidden modules keep their layout (visibility, never displa
 test("v3.0.0 modules: showModule shows one module, marks one link, writes the hash, scrolls up and focuses its title", () => {
   const scope = createScriptContext();
   const record = withModuleNavigation(scope);
-  scope.evaluate('showModule("qualitySection")');
-  assert.deepEqual(record.shown(), ["qualitySection"]);
-  assert.deepEqual(record.inert(), MODULE_SECTION_IDS.filter((id) => id !== "qualitySection"));
+  scope.evaluate('showModule("dataSection")');
+  assert.deepEqual(record.shown(), ["dataSection"]);
+  assert.deepEqual(record.inert(), MODULE_SECTION_IDS.filter((id) => id !== "dataSection"));
   assert.deepEqual(record.hiddenClass(), []);
-  assert.deepEqual(record.current(), ["#qualitySection"]);
-  assert.deepEqual(record.urls, ["#qualitySection"]);
+  assert.deepEqual(record.current(), ["#dataSection"]);
+  assert.deepEqual(record.urls, ["#dataSection"]);
   assert.deepEqual(record.scrolls, [[{ top: 0, behavior: "instant" }]]);
-  assert.deepEqual(record.focused, ["qualitySection"]);
+  assert.deepEqual(record.focused, ["dataSection"]);
   // Not a module: nothing changes.
   record.clear();
   scope.evaluate('showModule("dropZone")');
-  assert.deepEqual(record.shown(), ["qualitySection"]);
+  assert.deepEqual(record.shown(), ["dataSection"]);
   assert.deepEqual([record.urls, record.scrolls, record.focused], [[], [], []]);
 });
 
 test("v3.0.0 modules: an import shows the overview, scrolls up and focuses its title; a reset goes back quietly", () => {
   const scope = createScriptContext();
   const record = withModuleNavigation(scope);
-  scope.evaluate('showModule("qualitySection")');
+  scope.evaluate('showModule("dataSection")');
   record.clear();
   commitGuardRows(scope, ["城市", "金额"], Array.from({ length: 12 }, (_, index) => ({ 城市: index % 2 ? "上海" : "北京", 金额: String(index) })), "cities.csv");
   assert.deepEqual(record.shown(), ["overviewSection"]);
@@ -461,14 +458,14 @@ test("v3.0.0 modules: an import shows the overview, scrolls up and focuses its t
 test("v3.0.0 modules: a type changed and cells cleared stay in the current module", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const record = withModuleNavigation(orders);
-  orders.evaluate('showModule("qualitySection")');
+  orders.evaluate('showModule("dataSection")');
   record.clear();
   orders.evaluate('changeFieldType("客户类型", "id")');
   assert.equal(orders.evaluate('getFieldProfile("客户类型").typeKey'), "id");
   orders.evaluate("__clearCommonWritings()");
   assert.ok(orders.evaluate("state.editSteps.length") > 0);
-  assert.deepEqual(record.shown(), ["qualitySection"]);
-  assert.deepEqual(record.current(), ["#qualitySection"]);
+  assert.deepEqual(record.shown(), ["dataSection"]);
+  assert.deepEqual(record.current(), ["#dataSection"]);
   assert.deepEqual([record.urls, record.scrolls], [[], []]);
   assert.ok(!record.focused.some((id) => MODULE_SECTION_IDS.includes(id)), JSON.stringify(record.focused));
 });
@@ -525,7 +522,7 @@ test("v3.0.0 shell: the analysis range is on the first screen and the statistics
   };
   assert.match(heading("overviewSection"), /<p id="globalFilterStatus" class="filter-scope" aria-live="polite">当前分析范围：<span id="globalFilterSummary">尚未加载数据<\/span><\/p>/);
   assert.match(heading("statisticsSection"), /<p class="filter-scope">按数据表里现在的样子算，<span id="statisticsScope">尚未加载数据<\/span><\/p>/);
-  ["qualitySection", "exportSection"].forEach((id) => assert.doesNotMatch(heading(id), /当前分析范围：/, id));
+  assert.doesNotMatch(heading("dataSection"), /当前分析范围：/);
   assert.doesNotMatch(html, /清除筛选/);
 });
 
@@ -742,8 +739,8 @@ test("v3.0.0 status note: on another module, setStatus marks warnings and errors
   const note = orders.elements.get("statusNote");
   const panel = orders.elements.get("statusPanel");
   assert.equal(note.dataset.tone, "success");
-  orders.evaluate('showModule("qualitySection")');
-  assert.equal(orders.context.document.body.dataset.module, "qualitySection");
+  orders.evaluate('showModule("dataSection")');
+  assert.equal(orders.context.document.body.dataset.module, "dataSection");
   orders.evaluate('setStatus("请先完成数据分析，再导出报告。", "warning")');
   assert.equal(note.dataset.tone, "warning");
   assert.equal(panel.className, "status-panel warning");
@@ -847,7 +844,7 @@ test("v3.0.0 upload page: an error shows between the title and the card; loading
 function withRenderCounts(scope) {
   scope.evaluate(`(() => {
     globalThis.__renderCalls = 0;
-    ["renderCheckup", "renderSidebar", "renderQuality", "renderStatistics", "refreshStatistics", "redrawStatistics"].forEach((name) => {
+    ["renderCheckup", "renderSidebar", "refreshProblemCategories", "renderStatistics", "refreshStatistics", "redrawStatistics"].forEach((name) => {
       const original = globalThis[name];
       globalThis[name] = function (...args) { __renderCalls += 1; return original.apply(this, args); };
     });
@@ -931,29 +928,6 @@ test("v3.0.0 way back: 换一个文件 and the entry are bound in script.js", ()
   assert.equal((script.match(/dom\.returnToAnalysis\.addEventListener\("click", returnToAnalysis\)/g) || []).length, 1);
 });
 
-test("v3.0.0 F3: empty tables and lists get the shared empty-state look by a class on their container; the sentences stay as they were", () => {
-  const words = createScriptContext();
-  commitGuardRows(words, ["名称", "备注"], Array.from({ length: 20 }, (_, index) => ({ 名称: ["甲", "乙", "丙"][index % 3], 备注: index % 2 ? "x" : "y" })), "words.csv");
-  const has = (id, name) => words.elements.get(id).classList.contains(name);
-  assert.equal(has("outlierTable", "is-empty-table"), true);
-  assert.equal(has("idDuplicateDetails", "is-empty"), true);
-  assert.equal(has("placeholderDetails", "is-empty"), true);
-  assert.match(words.elements.get("outlierTable").innerHTML, /<td>未识别到数字列。<\/td>/);
-  // With data the marks go.
-  // 订单ID is an ID by its name (two values repeat); 金额 has an N/A.
-  commitGuardRows(words, ["日期", "金额", "订单ID", "组"], Array.from({ length: 20 }, (_, index) => ({ 日期: `2025-01-${String(index + 1).padStart(2, "0")}`, 金额: index === 3 ? "N/A" : String(index), 订单ID: `K${index % 18}`, 组: index % 2 ? "A" : "B" })), "data.csv");
-  assert.deepEqual(JSON.parse(words.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["date", "numeric", "id", "category"]);
-  assert.equal(has("outlierTable", "is-empty-table"), false);
-  assert.equal(has("idDuplicateDetails", "is-empty"), false);
-  assert.equal(has("placeholderDetails", "is-empty"), false);
-  const css = repoFile("style.css");
-  const shared = css.match(/\n(\.empty-state,[^{]*)\{/);
-  assert.ok(shared, "one shared rule");
-  [".id-duplicate-details.is-empty .id-duplicate-note", ".placeholder-details.is-empty .placeholder-note"]
-    .forEach((selector) => assert.ok(shared[1].includes(selector), selector));
-  assert.match(css, /\.is-empty-table td \{/);
-});
-
 test("v3.0.0 dirty data: a truncated table cell shows its full text on hover", () => {
   const scope = createScriptContext();
   const cell = (scrollWidth, text) => ({ tagName: "TD", textContent: text, scrollWidth, clientWidth: 100, title: "" });
@@ -968,10 +942,8 @@ test("v3.0.0 dirty data: a truncated table cell shows its full text on hover", (
 
 test("v3.0.0 dirty data and phones: table cells are capped and cut; the upload sample rows wrap their reason below on phones", () => {
   const css = repoFile("style.css");
-  // The tables of raw cell values: the data area and the problem rows.
-  for (const selector of [".data-table td", "#problemRowsTable td"]) {
-    assert.match(cssRule(css, selector), /max-width: 30em;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/, selector);
-  }
+  // The table of raw cell values: the data area.
+  assert.match(cssRule(css, ".data-table td"), /max-width: 30em;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
   assert.match(css, /\.table-wrap :is\(td, th\):first-child \{[^}]*position: sticky;[^}]*left: 0;/);
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
   assert.match(phone, /\.sample-preview-table tr \{[^}]*display: grid;/);
@@ -981,8 +953,6 @@ test("v3.0.0 dirty data and phones: table cells are capped and cut; the upload s
   assert.match(phone, /\.sample-preview-table td\.sample-fix \{\s*grid-column: 4 \/ -1;/);
   // Where ten columns do not fit, the three extra ones go, never the last two.
   assert.match(css, /@media \(max-width: 1140px\) \{\s*\.sample-preview-table \{\s*min-width: 0;\s*\}\s*\.sample-preview-table \.col-extra \{\s*display: none;/);
-  // The quality page's two tables stack (only there).
-  assert.match(css, /#qualitySection \.two-column \{\s*grid-template-columns: 1fr;/);
   // The statistics' cards: three a row, fewer where one would be narrower than 300 px.
   assert.match(css, /\n\.statistics-cards \{[^}]*grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, max\(300px, \(100% - 28px\) \/ 3\)\), 1fr\)\);/);
 });
@@ -1043,7 +1013,7 @@ test("v3.0.0 look: modules sit on the grey page; their content blocks are white 
   });
 });
 
-test("v3.0.0 look: buttons 34 high (small 28), 44 on phones; the navigation is a segmented control; no hover on plain rows", () => {
+test("v3.0.0 look: buttons 34 high, 44 on phones; the navigation is a segmented control; no hover on plain rows", () => {
   const css = repoFile("style.css");
   const base = css.match(/\nbutton,\r?\n\.file-button,\r?\n\.secondary-button \{([^}]*)\}/)[1];
   assert.match(base, /min-height: 34px;/);
@@ -1054,65 +1024,22 @@ test("v3.0.0 look: buttons 34 high (small 28), 44 on phones; the navigation is a
   assert.match(secondary, /background: #fff;/);
   assert.match(secondary, /color: var\(--text\);/);
   assert.match(cssRule(css, ".text-button"), /border: 0;[\s\S]*background: transparent;[\s\S]*color: var\(--primary\);/);
-  assert.match(cssRule(css, ".problem-view-button"), /min-height: 28px;[\s\S]*border-radius: 8px;/);
   const nav = cssRule(css, ".module-nav");
   assert.match(nav, /background: rgba\(28, 28, 30, 0\.06\);/);
   assert.match(nav, /border-radius: 11px;/);
   assert.match(css, /\.module-nav a\[aria-current="page"\] \{[^}]*background: #fff;[^}]*font-weight: 600;/);
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 390px)"));
   assert.match(phone, /\s+button,\s+\.file-button,\s+\.secondary-button,\s+select,\s+input:not\(\[type="checkbox"\], \[type="radio"\], \[type="file"\]\) \{\s*min-height: 44px;/);
-  assert.match(phone, /\.problem-view-button,[^{]*\{\s*min-height: 44px;/);
   assert.doesNotMatch(css, /tbody tr:hover/);
   const th = cssRule(css, "th");
   assert.match(th, /background: #fafafb;/);
   assert.match(th, /font-size: 12px;/);
 });
 
-test("v3.0.0 look: quality tags are neutral (white, grey line, grey at 0), no amber, no dots; five subsection titles carry their category colour", () => {
+test("v3.0.0 look: the import message keeps its amber warning; no privacy badge and no style of it", () => {
   const css = repoFile("style.css");
-  const pill = cssRule(css, ".quality-pill");
-  assert.match(pill, /min-height: 24px;/);
-  assert.match(pill, /border: 1px solid rgba\(28, 28, 30, 0\.14\);/);
-  assert.match(pill, /border-radius: 6px;/);
-  assert.match(pill, /background: #fff;/);
-  assert.match(pill, /color: var\(--text\);/);
-  assert.match(pill, /font-weight: 600;/);
-  assert.match(cssRule(css, ".quality-pill.success"), /color: var\(--text-secondary\);[\s\S]*font-weight: 400;/);
-  assert.doesNotMatch(css, /\.quality-pill\.(?:warning|danger)/);
-  assert.doesNotMatch(css, /\.quality-pill[^{]*::before/);
-  // 认不出 above 0 (quality and statistics tables): the pink dot of the field table, no amber.
-  const warningCell = cssRule(css, ".cell-warning");
-  assert.doesNotMatch(warningCell, /--warning/);
-  assert.match(css, /\.cell-warning::before \{[^}]*background: #ff2d55;/);
-  // A problem cell in the problem rows: neutral grey and semibold.
-  const problemCell = cssRule(css, "td.cell-problem");
-  assert.doesNotMatch(problemCell, /--warning/);
-  assert.match(problemCell, /background: rgba\(28, 28, 30, 0\.06\);/);
-  assert.match(problemCell, /font-weight: 600;/);
-  // The import message keeps its amber warning.
   assert.match(cssRule(css, ".status-panel.warning"), /background: var\(--warning-soft\);/);
-  // No privacy badge and no style of it.
   assert.doesNotMatch(css, /\.privacy-badge/);
-  [["suspectedTotalSection", "#5856d6"], ["formulaErrorSection", "#c93400"], ["dateStyleSection", "#a86400"], ["lookAlikeSection", "#22973f"], ["placeholderSection", "#148a9e"]].forEach(([id, colour]) => {
-    assert.match(css, new RegExp(`#${id} \\{ --dot: ${colour}; \\}`), id);
-  });
-  assert.match(css, /:is\(#suspectedTotalSection, #formulaErrorSection, #dateStyleSection, #lookAlikeSection, #placeholderSection\) > \.subsection-title::before \{[^}]*background: var\(--dot\);/);
-  // The sections without a category colour have no dot.
-  ["numberConversionSection", "numericLookingSection", "constantFieldSection", "problemRowsSection"].forEach((id) => assert.doesNotMatch(css, new RegExp(`#${id} \\{ --dot`), id));
-});
-
-test("v3.0.0 look: the 空值检查 box shows about ten fields without scrolling; print lifts every height limit", () => {
-  const css = repoFile("style.css");
-  const compact = cssRule(css, ".table-wrap.compact");
-  const height = Number(compact.match(/max-height: (\d+)px;/)[1]);
-  // A header and ten rows of 42 px, and the two border pixels.
-  assert.ok(height >= 42 * 11 + 2, String(height));
-  assert.ok(height <= 600, String(height));
-  // Below 640 px no table box limits its height (二·9).
-  const phone = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 390px)"));
-  assert.match(phone, /\.table-wrap\.compact \{\s*max-height: none;/);
-  const print = css.match(/@media print \{([\s\S]*?)\n\}/)[1];
-  assert.match(print, /\.table-wrap\.compact \{\s*max-height: none !important;/);
 });
 
 // ---- The look of the page ----
@@ -1141,7 +1068,7 @@ test("v3.0.0 look2: the top bar has only the icon and the wordmark (no subtitle,
   assert.match(footerRule, /color: var\(--text-secondary\);/);
 });
 
-test("v3.0.0 look2: module titles are 17 px without a rule; the quality page carries a one-line aside next to the title", () => {
+test("v3.0.0 look2: module titles are 17 px without a rule; no aside next to any of them (v4.4.0)", () => {
   const html = indexHtmlSource();
   const css = repoFile("style.css");
   const heading = cssRule(css, ".section-heading");
@@ -1151,75 +1078,14 @@ test("v3.0.0 look2: module titles are 17 px without a rule; the quality page car
   assert.match(h2, /font-size: 17px;/);
   assert.match(h2, /font-weight: 600;/);
   assert.match(h2, /letter-spacing: 0;/);
-  const aside = cssRule(css, ".section-aside");
-  assert.match(aside, /font-size: 13px;/);
-  assert.match(aside, /color: var\(--text-secondary\);/);
-  assert.match(cssRule(css, ".section-title-line"), /align-items: baseline;/);
-  assert.match(cssRule(css, ".section-title-line"), /flex-wrap: wrap;/);
-  const asides = [
-    ["qualitySection", "qualitySectionTitle", "空值、重复和其他问题", "始终按导入的原始数据算"]
-  ];
-  // The quality page's aside has an id and a second one for while rows are left out (hidden
-  // until then; the two swap).
-  const QUALITY_ASIDE_KEPT = '<p class="section-aside hidden" id="qualityAsideKept">留着的合计行不算</p>\\s*'
-    // The two asides for a changed table, hidden while nothing is changed.
-    + '<p class="section-aside hidden" id="qualityAsideEdited">按“数据表”里改过的表算</p>\\s*'
-    + '<p class="section-aside hidden" id="qualityAsideEditedKept">按“数据表”里改过的表算，留着的合计行不算</p>\\s*';
-  for (const [section, id, title, text] of asides) {
-    const start = html.indexOf(`<section id="${section}"`);
-    const head = html.slice(html.indexOf('<div class="section-heading">', start));
-    const aside = section === "qualitySection" ? `<p class="section-aside" id="qualityAside">${text}</p>\\s*${QUALITY_ASIDE_KEPT}` : `<p class="section-aside">${text}</p>\\s*`;
-    assert.match(head, new RegExp(`^<div class="section-heading">\\s*<div class="section-title-line">\\s*<h2 id="${id}" tabindex="-1">${title}</h2>\\s*${aside}</div>\\s*</div>`), section);
-    // The old paragraph under the heading is gone.
-    assert.doesNotMatch(head, /^<div class="section-heading">[\s\S]*?<\/div>\s*<\/div>\s*<p class="section-note">/, section);
-  }
   assert.doesNotMatch(html, /系统已自动推断字段类型|本模块始终基于导入的原始数据计算|分类、数值和日期条件可以同时应用/);
-  assert.equal((html.match(/class="section-aside"/g) || []).length, 1);
+  assert.doesNotMatch(html + css, /section-aside|section-title-line/);
   assert.doesNotMatch(html, /不受筛选影响/);
   assert.equal((html.match(/class="filter-scope"/g) || []).length, 2);
 });
 
-test("v3.0.0 look2: the quality page is cards: three of their own, and one holding the seven note subsections", () => {
-  const html = indexHtmlSource();
-  const css = repoFile("style.css");
-  const quality = html.slice(html.indexOf('<section id="qualitySection"'), html.indexOf('<section id="statisticsSection"'));
-  const start = quality.indexOf('<div class="quality-notes">');
-  assert.ok(start > quality.indexOf('id="problemRowsSection"'), String(start));
-  const notes = quality.slice(start);
-  assertInOrder(notes, ['id="numberConversionSection"', 'id="numericLookingSection"', 'id="dateStyleSection"', 'id="constantFieldSection"', 'id="lookAlikeSection"', 'id="placeholderSection"', ">编号重复</h3>"]);
-  // Exactly those seven subsections inside it, and none of them before it.
-  assert.equal((notes.match(/<div (?:id="[^"]+" )?class="module-subsection[^"]*">/g) || []).length, 7);
-  assert.equal(quality.slice(0, start).includes('id="numberConversionSection"'), false);
-  const box = cssRule(css, ".quality-notes");
-  assert.match(box, /border: 1px solid var\(--card-border\);/);
-  assert.match(box, /border-radius: var\(--radius-card\);/);
-  assert.match(box, /background: #fff;/);
-  assert.doesNotMatch(box, /box-shadow/);
-  // The three cards of their own are styled by id, so their class lists stay as they were.
-  const card = css.match(/\n#suspectedTotalSection,\r?\n#formulaErrorSection,\r?\n#problemRowsSection \{([^}]*)\}/)[1];
-  assert.match(card, /padding: 18px 20px;/);
-  assert.match(card, /border: 1px solid var\(--card-border\);/);
-  assert.match(card, /border-radius: var\(--radius-card\);/);
-  assert.match(card, /background: #fff;/);
-  // A line only between two shown subsections: hidden ones leave no double line.
-  assert.match(css, /\.quality-notes > \.module-subsection:not\(\.hidden\) ~ \.module-subsection:not\(\.hidden\) \{\s*border-top: 1px solid var\(--card-border\);/);
-  assert.match(cssRule(css, ".quality-notes > .module-subsection"), /border-top: 0;/);
-});
-
-test("v3.0.0 look2: number columns of the two quality tables carry the num class; the report has none", async () => {
+test("v3.0.0 look2: the report's tables carry no class for number columns", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
-  const classesOf = (tableHtml) => [...tableHtml.matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
-    .map((row) => [...row[1].matchAll(/<t[hd](?: class="([^"]*)")?>/g)].map((cell) => (cell[1] || "").split(" ").includes("num")));
-  const expectRows = (id, pattern) => {
-    const rows = classesOf(orders.elements.get(id).innerHTML);
-    assert.ok(rows.length > 1, id);
-    rows.forEach((row) => assert.deepEqual(row, pattern, id));
-  };
-  expectRows("qualityTable", [false, false, true, true, true, false, false]);
-  expectRows("outlierTable", [false, true, true, true, false, false]);
-  // The warning colour still sits on the same cell.
-  assert.match(orders.elements.get("qualityTable").innerHTML, /<td class="num cell-warning">/);
-  assert.match(repoFile("style.css"), /\nth\.num,\r?\ntd\.num \{[^}]*text-align: right;/);
   const report = orders.evaluate("buildHtmlReport(buildReportData(new Date(2026, 0, 1)))");
   assert.doesNotMatch(report, /class="num/);
 });
@@ -1237,7 +1103,7 @@ test("v3.0.0 look2: subheadings inside modules are 15 px, weight 600 (the export
   assert.match(checkup[0][1], /font-weight: 600;/);
   const rules = found.filter(([selector]) => selector !== ".checkup-caption h3");
   const selectors = rules.map(([selector]) => selector);
-  assert.deepEqual(selectors, [".subsection-title", ".statistics-head h3", ".export-item h3"]);
+  assert.deepEqual(selectors, [".statistics-head h3", ".export-item h3"]);
   rules.forEach(([selector, body]) => {
     assert.match(body, /font-size: 15px;/, selector);
     assert.match(body, /font-weight: 600;/, selector);
@@ -1452,22 +1318,32 @@ test("v4.1.0 ①: the home page and the hidden title say what the page does now;
 test("v4.1.0 ①: the navigation, the modules and their order", async () => {
   const html = indexHtmlSource();
   const nav = [...html.slice(html.indexOf('id="moduleNav"'), html.indexOf("</nav>", html.indexOf('id="moduleNav"'))).matchAll(/<a[^>]* href="#(\w+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[1], match[2]]);
-  const order = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];
+  const order = ["overviewSection", "dataSection", "statisticsSection"];
   assert.deepEqual(nav.map(([id]) => id), order);
-  assert.deepEqual(nav.map(([, text]) => text), ["体检结果", "数据质量", "数据表", "统计"]);
+  assert.deepEqual(nav.map(([, text]) => text), ["数据体检", "数据表", "统计"]);
   const sections = [...html.matchAll(/<section id="(\w+Section)" class="section-block/g)].map((match) => match[1]);
   assert.deepEqual(sections, order);
   assert.ok(repoFile("script.js").includes(`const MODULE_IDS = ${JSON.stringify(order).replace(/","/g, '", "')};`));
 });
 
+test("v4.4.0: the page 数据质量 is gone; its old address opens the first page like any other", async () => {
+  const html = indexHtmlSource();
+  assert.doesNotMatch(html + ["script.js", "style.css"].map(repoFile).join("\n"), /qualitySection/);
+  // Nothing reads the address's #part, so #qualitySection cannot ask for a page that is not there.
+  assert.doesNotMatch(APP_SCRIPT_FILES.map(repoFile).join("\n"), /location\??\.hash|hashchange/);
+  const scope = await importCsvFile("名,额\r\nA,10\r\nB,\r\n");
+  scope.evaluate('showModule("qualitySection")');
+  assert.equal(scope.evaluate("document.body.dataset.module"), "overviewSection");
+});
+
 // ---- No button is printed, the row numbers are ----
-test("v4.1.0 ⑪c: print hides every button but the row numbers (data table, problem rows, card samples, the quality page's rows) and the findings, whose button is their text", () => {
+test("v4.1.0 ⑪c: print hides every button but the row numbers (the cards' samples, the findings' rows) and the findings, whose button is their text", () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
   const print = css.slice(css.indexOf("@media print {"), css.indexOf("@media (prefers-reduced-motion"));
   const rule = print.match(/\n  button((?::not\(\.[\w-]+\))+) \{\n    display: none !important;\n  \}/);
   assert.ok(rule, "the rule for every button");
   const kept = [...rule[1].matchAll(/:not\(\.([\w-]+)\)/g)].map((match) => match[1]);
-  assert.deepEqual(kept, ["problem-line-button", "data-row-button", "checkup-sample-line", "checkup-finding"]);
+  assert.deepEqual(kept, ["problem-line-button", "checkup-sample-line", "checkup-finding"]);
   // Nothing in print hides the kept ones, or the row cells of the data table (td, not buttons).
   for (const [, selectors] of print.matchAll(/([^{}]+)\{[^{}]*display: none !important;[^{}]*\}/g)) {
     for (const name of [...kept, "data-line", "data-row-line"]) {
@@ -1502,7 +1378,7 @@ const V420_GONE_IDS = [
 test("v4.2.0 ①: the filter and custom analysis pages are gone: none of their ids, functions or state", () => {
   const html = indexHtmlSource();
   assert.deepEqual([...html.matchAll(/<section id="(\w+)" class="section-block/g)].map((match) => match[1]),
-    ["overviewSection", "qualitySection", "dataSection", "statisticsSection"]);
+    ["overviewSection", "dataSection", "statisticsSection"]);
   const code = [...APP_PAGE_FILES, "edits.js", "rules.js", "importer.js", "report.js", "script.js", "quality.js", "stats.js", "format.js"].map(repoFile).join("\n");
   for (const id of V420_GONE_IDS) {
     assert.ok(!html.includes(`"${id}"`), id);
@@ -1620,16 +1496,16 @@ test("v4.2.0 ⑥b: the menus, the export panel and the floating 怎么操作 hav
 });
 
 // What the printed pages show, not only which buttons are hidden.
-test("v4.2.0 print: the cells of both tables of rows wrap and have no width limit, so the last columns are on the paper; the arrows beside the column names are not printed", () => {
+test("v4.2.0 print: the cells of the table wrap and have no width limit, so the last columns are on the paper; the arrows beside the column names are not printed", () => {
   const print = repoFile("style.css").replace(/\r\n/g, "\n").match(/@media print \{([\s\S]*?)\n\}/)[1].replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = [...print.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selectors: match[1].split(",").map((one) => one.trim()), body: match[2] }));
   // The last declaration of a property in the rules that name this selector exactly.
   const value = (selector, property) => rules.filter((rule) => rule.selectors.includes(selector)).flatMap((rule) => [...rule.body.matchAll(/([\w-]+):\s*([^;]+);/g)]).filter((match) => match[1] === property).map((match) => match[2]).pop();
-  for (const cell of ["#problemRowsTable th", "#problemRowsTable td", ".data-table th", ".data-table td", ".data-table tbody td"]) {
+  for (const cell of [".data-table th", ".data-table td", ".data-table tbody td"]) {
     const said = ["max-width", "height", "padding", "font-size", "overflow", "overflow-wrap", "white-space"].map((property) => value(cell, property));
     assert.deepEqual(said, ["none", "auto", "4px", "12px", "visible", "break-word", "normal"], cell);
   }
-  for (const box of ["#problemRowsTableWrap", ".data-table-wrap"]) assert.equal(value(box, "overflow"), "visible", box);
+  assert.equal(value(".data-table-wrap", "overflow"), "visible");
   // The row number stays on one line and does not stick to the side.
   for (const line of [".data-table .data-line", ".data-table .data-line-head"]) assert.deepEqual([value(line, "white-space"), value(line, "position")], ["nowrap", "static"], line);
   // The arrow on the screen is in this rule's ::after; in print the same selector has no content.

@@ -92,18 +92,55 @@ function commitRows(scope, fields, rows, fileName = "bad-values.csv") {
   scope.evaluate(`commitTabularData(__badFields, __badRows, ${JSON.stringify(fileName)}, beginImport())`);
 }
 
-function qualityPill(elements, label) {
-  return [...elements.get("qualitySummary").innerHTML.matchAll(/<span class="quality-pill ([^"]*)">([^<]*)<\/span>/g)]
-    .map((match) => ({ tone: match[1].trim(), text: match[2] }))
-    .find((pill) => pill.text.startsWith(label));
-}
+// What the quality checks count, from the counted rows: the figures the first screen and the report read.
+const qualityFigures = (scope) => JSON.parse(scope.evaluate(`JSON.stringify({
+  blanks: qualityOf("totalMissing"),
+  duplicateRows: qualityOf("duplicateRows"),
+  conversions: getQualityProfiles().reduce((sum, profile) => sum + profile.conversionFailureCount, 0),
+  outlierFields: getQualityNumericStats().filter((stat) => stat.outlierCount > 0).length,
+  idFields: countListedIdDuplicateFields(qualityOf("idDuplicates")),
+  writingFields: countPendingPlaceholderFields(qualityOf("placeholders"))
+})`));
 
-function qualityRow(elements, field) {
-  const row = [...elements.get("qualityTable").innerHTML.matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
-    .map((match) => [...match[1].matchAll(/<td( class="[^"]*")?>([^<]*)<\/td>/g)].map((cell) => ({ warning: /warning/.test(cell[1] || ""), text: cell[2] })))
-    .find((cells) => cells[0]?.text === field);
-  return row;
+// One part of the report's quality section, by its heading, in the page's language: null when the report has no such
+// part. lines and rows are its HTML (escaped as in the file); text is what a reader sees.
+const REPORT_PARTS = {
+  totals: ["疑似合计 / 小计行", "Possible total or subtotal rows"],
+  formulaErrors: ["公式错误单元格", "Cells with formula errors"],
+  blanks: ["各字段空值情况", "Blanks by column"],
+  units: ["按单位读取的数字", "Numbers read with a unit"],
+  numericLooking: ["像是数字的文本列", "Text columns that look numeric"],
+  dateStyles: ["日期写法混用", "Mixed date formats"],
+  constants: ["整列只有一个值", "Single-value columns"],
+  lookAlikes: ["同一个值，写法不一样", "Same value, written differently"],
+  writings: ["像是空值的写法", "Values that may mean blank"],
+  outliers: ["偏大或偏小的值", "Unusually high or low values"],
+  ids: ["编号重复", "Duplicate IDs"]
+};
+const readReport = (scope) => scope.evaluate("buildHtmlReport(buildReportData(new Date(2026, 9, 25)))");
+function reportPart(scope, key, report = readReport(scope)) {
+  const html = report.slice(report.search(/<h2>(?:数据质量报告|Data quality)<\/h2>/));
+  const start = REPORT_PARTS[key].map((title) => html.indexOf(`<h3>${title}</h3>`)).find((at) => at >= 0);
+  if (start === undefined) return null;
+  const body = html.slice(html.indexOf("</h3>", start) + 5);
+  const part = body.slice(0, body.search(/<h3>|<\/section>/));
+  const all = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
+  return {
+    html: part,
+    text: part.replace(/<[^>]+>/g, " ").replace(/&quot;/g, "\"").replace(/\s+/g, " ").trim(),
+    notes: all(part, /<p>([\s\S]*?)<\/p>/g),
+    lines: all(part, /<li>([\s\S]*?)<\/li>/g),
+    heads: all(part, /<th>([^<]*)<\/th>/g),
+    rows: all(part, /<tr>([\s\S]*?)<\/tr>/g).map((row) => all(row, /<td>([\s\S]*?)<\/td>/g)).filter((cells) => cells.length)
+  };
 }
+// The parts a report only has when there is something in them.
+const reportHints = (scope) => {
+  const report = readReport(scope);
+  return ["totals", "formulaErrors", "units", "numericLooking", "dateStyles", "constants", "lookAlikes"].filter((key) => reportPart(scope, key, report));
+};
+// The sentence under the report's quality heading about the rows its checks leave out, or null.
+const reportScope = (scope) => (readReport(scope).match(/<h2>(?:数据质量报告|Data quality)<\/h2>\s*<p>([^<]*)<\/p>/) || [])[1] ?? null;
 
 
 // A literal text inside a RegExp (the HTML assertions that took over from the Markdown ones).
@@ -224,7 +261,7 @@ const AMOUNT_WITH_NA = ["100", "200", "N/A", "约500", "300", "400"];
 const YEARS_WITH_DASHES = ["2020", "2021", "—", "—", "2022", "2023", "—"];
 const PLACEHOLDER_MAYBE_NOTE_TEXT = "「无」「暂无」「-」「/」「NA」也可能是有效值（例如“有/无”选项、北美地区），请确认这一列里它确实表示没有数据。";
 
-// Units in labels, the two number subsections of the quality page and reports.
+// Units in labels, the two number subsections of the quality check and reports.
 const UNIT_SECTION_COLUMNS = {
   重量: ["5kg", "500千克", "2kg", "1kg", "3kg", "4kg"],
   楼层: ["1", "2", "3", "B1", "B2", "4"],
@@ -249,7 +286,7 @@ async function importEveryQualityFile() {
 }
 
 // The rows behind each quality count (listProblemCategories / listProblemRows).
-// Checks every category against the figure the quality page shows, and the order:
+// Checks every category against the figure the quality check shows, and the order:
 // file order, or by group for the two duplicate kinds.
 const problemRowCheck = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((() => {
   const mismatches = [];
@@ -292,7 +329,7 @@ const problemRowCheck = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((()
       });
       expected = [...groups.values()].reduce((sum, rows) => sum + rows.length, 0);
     }
-    if (items.length !== expected) mismatches.push(name + ": listed " + items.length + ", quality page " + expected);
+    if (items.length !== expected) mismatches.push(name + ": listed " + items.length + ", quality check " + expected);
     if (category.kind === "duplicateRows" || category.kind === "idDuplicate") {
       const firsts = [];
       items.forEach((item, index) => {
@@ -418,12 +455,9 @@ const standardizeRowsShown = (scope) => [...scope.elements.get("dataBatchTable")
 const SAMPLE_ORDERS = "sample-orders.csv";
 const sampleOrdersLfText = () => fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS), "utf8").replace(/\r\n/g, "\n");
 
-// Strips tags so a test can compare what a section says.
-const sampleOrdersText = (scope, id) => scope.elements.get(id).innerHTML.replace(/<[^>]+>/g, " ").replace(/&quot;/g, "\"").replace(/\s+/g, " ").trim();
-const sampleOrdersHidden = (scope, id) => scope.elements.get(id).classList.contains("hidden");
-const sampleOrdersPills = (scope) => [...scope.elements.get("qualitySummary").innerHTML.matchAll(/<span class="quality-pill[^"]*">([^<]*)<\/span>/g)].map((match) => match[1]);
-const SAMPLE_ORDERS_HINT_SECTIONS = ["suspectedTotalSection", "formulaErrorSection", "numberConversionSection", "numericLookingSection", "dateStyleSection", "constantFieldSection", "lookAlikeSection"];
-const sampleOrdersShownSections = (scope) => SAMPLE_ORDERS_HINT_SECTIONS.filter((id) => !sampleOrdersHidden(scope, id));
+// The six figures of qualityFigures() in one line: blanks, repeated rows, values not recognized, columns with high or low
+// values, columns with repeated IDs, columns with writings that may mean blank.
+const sampleOrdersFigures = (scope) => Object.values(qualityFigures(scope)).join(" ");
 
 // Clicks the real "使用示例数据" handler of script.js. The fake DOM ignores addEventListener, so
 // the shared element prototype records the listeners while one context loads, then is restored.
@@ -468,10 +502,9 @@ const sampleOrdersFetchedText = () => new TextDecoder("utf-8").decode(fs.readFil
 // Everything a quality check shows for one import, for comparing two entries.
 const sampleOrdersSnapshot = (scope) => JSON.stringify({
   status: [scope.elements.get("statusPanel").textContent, scope.elements.get("statusPanel").className],
-  pills: sampleOrdersPills(scope),
-  sections: SAMPLE_ORDERS_HINT_SECTIONS.map((id) => [id, sampleOrdersHidden(scope, id)]),
-  details: ["suspectedTotalDetails", "formulaErrorDetails", "numberConversionDetails", "numericLookingDetails", "dateStyleDetails", "constantFieldDetails", "lookAlikeDetails",
-    "placeholderDetails", "idDuplicateDetails", "parseWarningSummary", "dataTable"].map((id) => [id, scope.elements.get(id).innerHTML]),
+  figures: qualityFigures(scope),
+  report: Object.keys(REPORT_PARTS).map((key) => [key, reportPart(scope, key)?.html ?? null]),
+  shown: ["checkupCards", "checkupOthersList", "dataTable"].map((id) => [id, scope.elements.get(id).innerHTML]),
   problems: problemRowCheck(scope),
   lines: JSON.parse(scope.evaluate("JSON.stringify(listProblemCategories().map((category) => listProblemRows(category).items.map((item) => item.line)))")),
   types: JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))"))
@@ -482,14 +515,15 @@ const sampleOrdersLines = () => sampleOrdersLfText().slice(1, -1).split("\n");
 // The interface terms were unified. None of the replaced words may come back on the
 // page, in reports, in problem-row names, aria labels, file names and notes, or in the 处理
 // column of the change list (problem-row notes and change-list actions are exported as text).
-// 数据概览, the first module's name before it became 体检结果.
+// 数据概览, 体检结果: the first module's earlier names (数据体检 now). 数据质量: the page gone in v4.4.0; the report's section
+// 数据质量报告 keeps its name.
 const OLD_INTERFACE_WORDS = ["缺失", "未填写", "疑似缺失值", "疑似值", "按缺失处理", "格式问题", "无法转换", "转换失败", "异常值", "数值异常",
-  "写法细节不同", "写法不同", "解析警告", "条警告", "编号列重复", "ID 重复", "ID重复", "常量列", "疑似数值列", "标准化", "可安全转换", "数据概览", "按空值处理", "不计入分析"];
+  "写法细节不同", "写法不同", "解析警告", "条警告", "编号列重复", "ID 重复", "ID重复", "常量列", "疑似数值列", "标准化", "可安全转换", "数据概览", "体检结果", "数据质量", "按空值处理", "不计入分析"];
 const HAN_SPACE_HAN = /\p{Script=Han} +\p{Script=Han}/u;
 
 function findOldInterfaceWords(where, text, hits) {
   for (const word of OLD_INTERFACE_WORDS) {
-    const at = String(text).indexOf(word);
+    const at = String(text).search(word === "数据质量" ? /数据质量(?!报告)/ : new RegExp(regExpText(word)));
     if (at >= 0) hits.push(`${where}: 「${word}」 in …${String(text).slice(Math.max(0, at - 20), at + word.length + 20)}…`);
   }
 }
@@ -1149,7 +1183,7 @@ module.exports = {
   test, assert, path, createScriptContext, XLSX, Papa, fs, crypto, DATA_I18N_ATTRIBUTE, stripI18nAttributes,
   indexHtmlSource, put, buildXlsxBuffer, createExcelContext, importXlsxSheet, openStatistics, statisticsCard,
   statisticsText, statisticsFacts, EXAMPLE_DIRS, listExampleCsvFiles, readExampleCsv, BAD_AMOUNT_ROWS, commitRows,
-  qualityPill, qualityRow, regExpText, assertInOrder, reportOf, STAGE3_FIXTURES, importStage3Fixture, importedSummary,
+  qualityFigures, reportPart, reportHints, reportScope, regExpText, assertInOrder, reportOf, STAGE3_FIXTURES, importStage3Fixture, importedSummary,
   importWorkbookFile, STORE_HEADER_NOTE, importCsvFile, idDuplicates, behaviorCsv, placeholderEntries,
   commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
   PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT, FLOOR_HINT_TEXT,
@@ -1157,8 +1191,7 @@ module.exports = {
   PREVIEW_CITIES, previewCsv, captureDownloads, REPO_ROOT, repoFile, domKeys, knownIssues, buildErrorWorkbook,
   formulaErrors, suspectedTotals, totalsCsv, subtotalsCsv, buildCellSheetBuffer, setFieldType, constantsOf,
   lookAlikesOf, standardizeCheckOf, standardizedCounts, standardizedCellCount, afterStandardize, standardizedCsv,
-  standardizeRowsShown, SAMPLE_ORDERS, sampleOrdersLfText, sampleOrdersText, sampleOrdersHidden, sampleOrdersPills,
-  SAMPLE_ORDERS_HINT_SECTIONS, sampleOrdersShownSections, clickSampleButton, sampleOrdersFetchedText,
+  standardizeRowsShown, SAMPLE_ORDERS, sampleOrdersLfText, sampleOrdersFigures, clickSampleButton, sampleOrdersFetchedText,
   sampleOrdersSnapshot, sampleOrdersLines, OLD_INTERFACE_WORDS, HAN_SPACE_HAN, findOldInterfaceWords, commitGuardRows,
   sidebarItems, cssRule, OLD_PRODUCT_WORDS, RENAME_REPO_URL, findOldProductWords, typeNotice, sampleWithRowsOut,
   rebuildKeepingTypes, textOf, htmlText, isHidden, taskTableCsv, CONTAINS_NOTE_IDS, containsNotes,

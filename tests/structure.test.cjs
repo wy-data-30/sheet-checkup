@@ -10,7 +10,7 @@ const { lex } = require("./i18n-guard.cjs");
 const readSources = () => Object.fromEntries(APP_SCRIPT_FILES.map((file) => [file, fs.readFileSync(path.join(__dirname, "..", file), "utf8")]));
 const pairs = (uses) => Object.entries(uses).flatMap(([file, names]) => names.map((name) => `${file} → ${name}`)).sort();
 
-// What a script uses from a later layer today, 116 names. A new one fails: move the code, or pass
+// What a script uses from a later layer today, 101 names. A new one fails: move the code, or pass
 // the value in. One that is gone fails too, until its name is taken out here: the list only gets shorter.
 const UPWARD_USES = {
   "profiling.js": [
@@ -29,21 +29,21 @@ const UPWARD_USES = {
   ],
   "app/state.js": [
     "clearCheckupToast", "clearDataArea", "clearExportStatuses", "clearSheetSwitches", "clearStatisticsCards",
-    "closeExportPanel", "closeFieldTypeMenu", "createStatisticsView", "hideProblemView", "renderCheckup",
-    "renderDataBatch", "renderNumberNoteSection", "renderRowNoteSection", "resetStatusNote", "showModule",
+    "closeExportPanel", "closeFieldTypeMenu", "createStatisticsView", "renderCheckup",
+    "renderDataBatch", "resetStatusNote", "showModule",
     "statusMessage", "syncSidebarToggle", "updateExportButtons", "writeLanguageText", "writeOneOffMessage"
   ],
   "edits.js": [
     "clearExportStatuses", "countTableChanges", "describeTableChanges", "refreshCheckupSummary",
     "refreshDataJump", "refreshFieldTypeMenu", "renderCheckupHandled", "renderDataArea",
-    "renderDataEditNotice", "renderDataJump", "renderDataRecheck", "renderQuality", "renderSidebar",
+    "renderDataEditNotice", "renderDataJump", "renderDataRecheck", "renderSidebar",
     "setDataRecheckMessage", "setDataViewMessage", "updateExportButtons"
   ],
   "app/refresh.js": [
     "IMPORT_LIMITS", "clearDataGoTo", "clearDataJump", "clearExportStatuses", "createStatisticsView",
-    "flashCheckupCard", "hasCleanIdField", "isCurrentImport", "refreshCheckupSummary",
+    "flashCheckupCard", "isCurrentImport", "refreshCheckupSummary",
     "refreshDataJump", "refreshStatistics", "renderCheckup", "renderDataArea", "renderDataBatch", "renderDataJump",
-    "renderQuality", "renderSidebar", "showError", "showImportStatus", "showModule",
+    "renderSidebar", "showError", "showImportStatus", "showModule",
     "showResultsWorkspace", "updateExportButtons"
   ],
   "importer.js": [
@@ -53,7 +53,7 @@ const UPWARD_USES = {
   ],
   "report.js": [
     "countTableChanges", "describeCheckedTableChanges", "describeDataCellOriginal",
-    "getSuspectedTotalExtras", "isNarrowSheet", "listQualityScopeRows", "makeOthersInert", "setDataRecheckMessage",
+    "isNarrowSheet", "makeOthersInert", "setDataRecheckMessage",
     "writeOneOffMessage"
   ],
   "app/shell.js": [
@@ -69,7 +69,7 @@ const UPWARD_USES = {
     "showModule"
   ]
 };
-const UPWARD_USE_COUNT = 109;
+const UPWARD_USE_COUNT = 101;
 
 test("v4.2.1 layers: every script is in one layer, and nothing new uses a later layer", () => {
   assert.deepEqual(LAYERS.flatMap(([, files]) => files).sort(), [...APP_SCRIPT_FILES].sort());
@@ -86,10 +86,10 @@ test("v4.2.1 layers: written wrong on purpose, a use of a later layer is caught;
     const before = pairs(listUpwardUses(sources, lex));
     return pairs(listUpwardUses({ ...sources, [file]: `${sources[file]}\n${code}\n` }, lex)).filter((item) => !before.includes(item));
   };
-  assert.deepEqual(added("parsing.js", "function __a() { renderQuality(); }"), ["parsing.js → renderQuality"]);
+  assert.deepEqual(added("parsing.js", "function __a() { renderCheckup(); }"), ["parsing.js → renderCheckup"]);
   assert.deepEqual(added("stats.js", "const __a = () => [...listProblemDataRows()];"), ["stats.js → listProblemDataRows"]);
   assert.deepEqual(added("rules.js", "function __a() { return `${dom.results}`; }"), ["rules.js → dom"]);
-  assert.deepEqual(added("parsing.js", 'function __a(x) { return { renderQuality: x.renderQuality, b: "renderQuality" }; } // renderQuality()'), []);
+  assert.deepEqual(added("parsing.js", 'function __a(x) { return { renderCheckup: x.renderCheckup, b: "renderCheckup" }; } // renderCheckup()'), []);
   // An earlier layer is free to use.
   assert.deepEqual(added("app/status.js", "function __a() { return toNumber(state.rows.length); }"), []);
 });

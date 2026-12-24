@@ -12,8 +12,8 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 
 - `index.html` 定义页面结构，并从仓库内的 `vendor/` 目录加载 PapaParse 和 SheetJS。
 - `style.css` 提供桌面端与移动端样式。
-- 浏览器端逻辑按职责分在 24 个普通 `<script>` 文件里（经典脚本，共享同一个全局作用域，没有打包器或模块系统），加载顺序和职责见下方“应用脚本”表。
-- 启动自检：`script.js` 一开始就调用 `ensureDomElementsPresent()`。它先用 `typeof` 检查 `script.js` 以外的 23 个应用脚本各一个代表函数（如 `toNumber`、`commitTabularData`、`applyTableStep`），缺失说明缓存里的旧 `index.html` 只加载了 `script.js`，或某个文件没有加载成功；脚本齐全时再检查 `dom` 映射中的元素是否都存在，缺失说明缓存里的旧 `index.html` 缺少新元素。任一项缺失，就在页面顶部插入内联样式的“页面已更新，请刷新后再使用。”提示条和“刷新页面”按钮，并抛出列出缺失文件或键名的错误，阻止 `script.js` 后续代码执行，因此不会绑定任何业务事件；全部齐全时什么都不做。`index.html` 引用 `style.css?v=<版本>`，全部 23 个应用脚本也都带 `?v=<版本>`，发版时随版本号一起更新，以减少新旧文件混用。
+- 浏览器端逻辑按职责分在 23 个普通 `<script>` 文件里（经典脚本，共享同一个全局作用域，没有打包器或模块系统），加载顺序和职责见下方“应用脚本”表。
+- 启动自检：`script.js` 一开始就调用 `ensureDomElementsPresent()`。它先用 `typeof` 检查 `script.js` 以外的 22 个应用脚本各一个代表函数（如 `toNumber`、`commitTabularData`、`applyTableStep`），缺失说明缓存里的旧 `index.html` 只加载了 `script.js`，或某个文件没有加载成功；脚本齐全时再检查 `dom` 映射中的元素是否都存在，缺失说明缓存里的旧 `index.html` 缺少新元素。任一项缺失，就在页面顶部插入内联样式的“页面已更新，请刷新后再使用。”提示条和“刷新页面”按钮，并抛出列出缺失文件或键名的错误，阻止 `script.js` 后续代码执行，因此不会绑定任何业务事件；全部齐全时什么都不做。`index.html` 引用 `style.css?v=<版本>`，全部 23 个应用脚本也都带 `?v=<版本>`，发版时随版本号一起更新，以减少新旧文件混用。
 - CSV、Excel、检查、修改、统计和报告生成均在浏览器本地完成。
 - 当前导入上限由 `IMPORT_LIMITS` 统一控制：25 MB、100,000 行数据、200 列。
 
@@ -30,25 +30,24 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 | 5 | `quality.js` | 数据质量：类型转换失败计数与样例、精确重复行判断和多出来的行（`findRepeatedRowIndexes()`）、编号重复、像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法混用、整列只有一个值、“同一个值，写法不一样”的汇总、缺失率等级、质量页使用的原始数据数值统计，以及每类质量计数背后的问题行列表。 |
 | 6 | `app/state.js` | 应用状态：`state`（全部字段）、`dom`（页面元素）和换文件时的清空 `resetAnalysisState()`。新字段在这里定义，也在这里清空。 |
 | 7 | `app/shell.js` | 外壳：换文件前的提醒、拖文件、界面语言、侧栏、换工作表的列表。 |
-| 8 | `app/checkup.js` | 体检结果页：大数字和比例条、卡片、其他发现的数、查过的项目、已处理、提示条。 |
-| 9 | `app/findings.js` | 体检结果页的其他发现：每条一行，能展开的在原地展开成横条、范围图或列表。 |
+| 8 | `app/checkup.js` | 数据体检页：大数字和比例条、卡片、其他发现的数、查过的项目、已处理、提示条。 |
+| 9 | `app/findings.js` | 数据体检页的其他发现：每条一行，能展开的在原地展开成横条、范围图或列表。 |
 | 10 | `app/data-table.js` | 数据表：表格和分页、只看有问题的行、选格、改格、复制粘贴。 |
 | 11 | `app/data-batch.js` | 数据表：一起改、查找替换、统一写法、填充的面板。 |
 | 12 | `app/data-changes.js` | 数据表：撤销和重做、改动列表、行菜单、列菜单。 |
 | 13 | `app/data-jump.js` | 数据表：逐处跳转条、等待重新体检的提示、表格高度、怎么操作。 |
 | 14 | `app/field-types.js` | 改类型：`changeFieldType()` 和类型菜单（侧栏、列名菜单、统计卡片共用）。 |
 | 15 | `app/refresh.js` | 刷新路径：导入提交 `commitTabularData()`、改类型后的重建、点“不用改”和“重新提醒”以后的 `refreshAfterKeeping()`；计入的行 `getIncludedRows()`。改数据那条在 `edits.js`。 |
-| 16 | `app/quality-page.js` | 数据质量页和问题行查看区。 |
-| 17 | `app/statistics-page.js` | 统计页：一列一张卡片，拼 HTML；读数在 `stats.js`。 |
-| 18 | `app/status.js` | 一次性的提示和状态栏。 |
-| 19 | `edits.js` | 改数据（v4.0.0）：导入的原样 `state.baseRows` 和改过的表 `state.rows`、一步改动、撤销 / 重做（唯一的入口 `applyTableStep()` / `undoTableStep()` / `redoTableStep()`）、第 6 条刷新路径 `recheckEditedTable()`、大表攒着改、唯一的读入口 `getCurrentTable()`、去掉的列、内容指纹。见“改数据（v4.0.0）”。 |
-| 20 | `kept.js` | 不用改（v4.3.0）：用户点过“不用改”的地方 `state.keptPlaces`（哪一类、哪一处、当时的内容）和留着的合计行 `state.keptTotals`，体检计数时查它，`keepPlaces()` / `remindPlaces()` 记下和收回。只读 `state.rows`，不改任何格。见“一套改法（v4.3.0）”。 |
-| 21 | `rules.js` | 批量处理（v4.1.0）：规则（纯 JSON）的校验和重算 `computeRuleStep()`、一起改 / 查找替换 / 统一写法 / 填充面板的数据、自洽检查、一步大小的判断、剪贴板的读写。只算，不改 `state`。见“批量处理（v4.1.0）”。 |
-| 22 | `importer.js` | 文件导入：CSV / Excel 的读取、编码识别、解析、表头保护、导入上限校验和导入并发保护，还原 Excel 日期格式下的文本和布尔单元格，读出 Excel 的公式错误单元格，记下日期单元格，最后交给 commitTabularData() 提交。 |
-| 23 | `report.js` | 报告与导出：报告快照、HTML 报告生成、处理后 CSV 导出、问题行 CSV 导出、整理好的表（CSV / xlsx）和改动清单（v4.0.0）、顶栏的导出面板（v4.2.0）、导出门禁、文件名和下载。 |
-| 24 | `script.js` | 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。 |
+| 16 | `app/statistics-page.js` | 统计页：一列一张卡片，拼 HTML；读数在 `stats.js`。 |
+| 17 | `app/status.js` | 一次性的提示和状态栏。 |
+| 18 | `edits.js` | 改数据（v4.0.0）：导入的原样 `state.baseRows` 和改过的表 `state.rows`、一步改动、撤销 / 重做（唯一的入口 `applyTableStep()` / `undoTableStep()` / `redoTableStep()`）、第 6 条刷新路径 `recheckEditedTable()`、大表攒着改、唯一的读入口 `getCurrentTable()`、去掉的列、内容指纹。见“改数据（v4.0.0）”。 |
+| 19 | `kept.js` | 不用改（v4.3.0）：用户点过“不用改”的地方 `state.keptPlaces`（哪一类、哪一处、当时的内容）和留着的合计行 `state.keptTotals`，体检计数时查它，`keepPlaces()` / `remindPlaces()` 记下和收回。只读 `state.rows`，不改任何格。见“一套改法（v4.3.0）”。 |
+| 20 | `rules.js` | 批量处理（v4.1.0）：规则（纯 JSON）的校验和重算 `computeRuleStep()`、一起改 / 查找替换 / 统一写法 / 填充面板的数据、自洽检查、一步大小的判断、剪贴板的读写。只算，不改 `state`。见“批量处理（v4.1.0）”。 |
+| 21 | `importer.js` | 文件导入：CSV / Excel 的读取、编码识别、解析、表头保护、导入上限校验和导入并发保护，还原 Excel 日期格式下的文本和布尔单元格，读出 Excel 的公式错误单元格，记下日期单元格，最后交给 commitTabularData() 提交。 |
+| 22 | `report.js` | 报告与导出：报告快照、HTML 报告生成、处理后 CSV 导出、问题行 CSV 导出、整理好的表（CSV / xlsx）和改动清单（v4.0.0）、顶栏的导出面板（v4.2.0）、导出门禁、文件名和下载。 |
+| 23 | `script.js` | 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。 |
 
-- 所有加载时立即执行的代码（启动自检、导航设置和全部事件绑定）只放在最后的 `script.js`。唯一的例外是 v3.2.0 `index.html` `<head>` 里定语言的内联脚本，边界见“界面语言（v3.2.0）”。其余 23 个文件只声明函数和常量，加载时唯一的 DOM 操作是 `app/state.js` 构造 `dom` 映射时调用 `getElementById()`。
+- 所有加载时立即执行的代码（启动自检、导航设置和全部事件绑定）只放在最后的 `script.js`。唯一的例外是 v3.2.0 `index.html` `<head>` 里定语言的内联脚本，边界见“界面语言（v3.2.0）”。其余 22 个文件只声明函数和常量，加载时唯一的 DOM 操作是 `app/state.js` 构造 `dom` 映射时调用 `getElementById()`。
 - `parsing.js`、`profiling.js`、`format.js`、`stats.js`、`quality.js` 是纯逻辑层，不直接访问 DOM 或第三方全局对象；但其中部分函数会在调用时读取 `state`（例如经由 `getFieldProfile()`）和 `getIncludedRows()`（定义在 `app/refresh.js`），所以还不是纯函数，见“代码分层（v4.2.1）”。
 - 经典脚本共享全局作用域：重复的顶层 `const` / `let` 会让后加载的整个文件无法执行，重复的函数声明会静默覆盖前一个。`tests/core.test.cjs` 会检查全部应用脚本的顶层名字不重复。
 

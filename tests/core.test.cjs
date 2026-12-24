@@ -181,7 +181,6 @@ assert.deepEqual(APP_SCRIPT_FILES, [
   "app/data-jump.js",
   "app/field-types.js",
   "app/refresh.js",
-  "app/quality-page.js",
   "app/statistics-page.js",
   "app/status.js",
   "edits.js",
@@ -227,13 +226,12 @@ assert.match(source, /fetch\(`examples\/\$\{sampleName\}`\)/);
 assert.match(source, /const sampleName = L\("sample-orders\.csv", "sample-orders-en\.csv"\);/);
 const resultSectionOrder = [
   "overviewSection",
-  "qualitySection",
   "statisticsSection"
 ].map((id) => htmlSource.indexOf(`id="${id}"`));
 assert.equal(resultSectionOrder.every((position, index) => position >= 0 && (!index || position > resultSectionOrder[index - 1])), true);
 // No phone select; one navigation, a link for each module.
 assert.doesNotMatch(htmlSource, /id="mobileSectionNav"/);
-assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|data|quality|statistics)Section"/g) || []).length, 4);
+assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|data|quality|statistics)Section"/g) || []).length, 3);
 assert.match(htmlSource, /id="globalFilterSummary"/);
 assert.doesNotMatch(htmlSource, /exportSection/);
 assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);

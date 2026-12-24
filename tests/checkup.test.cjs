@@ -1,9 +1,9 @@
-// 体检结果页：计数、卡片、其他发现、已处理。
+// 数据体检页：计数、卡片、其他发现、已处理。
 const {
   test, assert, path, createScriptContext, fs, crypto, indexHtmlSource, put, listExampleCsvFiles, readExampleCsv,
   assertInOrder, importStage3Fixture, importWorkbookFile, importCsvFile, STAGE3_IMPORT_FILES, repoFile,
   buildErrorWorkbook, setFieldType, clickSampleButton, sampleOrdersFetchedText, sidebarItems, cssRule,
-  sampleWithRowsOut, rebuildKeepingTypes, textOf, htmlText, isHidden, importCsvInLanguage, csvOfRows,
+  sampleWithRowsOut, rebuildKeepingTypes, textOf, htmlText, isHidden, reportPart, importCsvInLanguage, csvOfRows,
   NORMAL_TOTAL_TABLES, CHECKUP_FIXTURES, importCheckupFixture, checkupOf, sampleOrdersEn, CHECKUP_KIND_ORDER,
   importEveryCheckupFile, checkupHtml, checkupClick, findingsOf, switchLanguage, withoutQuoted,
   importRepoFile, jumpState, jumpBar, JUMP_FILES, cardHtml
@@ -59,11 +59,10 @@ test("v3.4.0 sidebar dots: one per kind in its fields, in the cards' order; dupl
 
 test("v3.0.0 overview: no data preview on the first screen; the table sits in the data module (v3.5.0)", () => {
   const html = indexHtmlSource();
-  const overview = html.slice(html.indexOf('id="overviewSection"'), html.indexOf('id="qualitySection"'));
+  const overview = html.slice(html.indexOf('id="overviewSection"'), html.indexOf('id="dataSection"'));
   assert.doesNotMatch(overview, /preview|数据预览|<details|<table/);
   assertInOrder(html, [
     '<section id="overviewSection" class="section-block">',
-    '<section id="qualitySection" class="section-block">',
     '<section id="dataSection" class="section-block">',
     '<h2 id="dataSectionTitle" tabindex="-1">数据表</h2>',
     '<table id="dataTable" class="data-table" aria-label="数据表，按 Esc 再按 Tab 离开表格"></table>',
@@ -111,7 +110,7 @@ test("v3.4.0 checkup: N and rows per kind on four tables", async () => {
 
 test("v3.4.0 checkup: a cell counts once (a pending N/A that fails conversion is a placeholder only)", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  // The quality page counts the N/A of 金额 as a value it cannot read ...
+  // The quality check counts the N/A of 金额 as a value it cannot read ...
   assert.equal(orders.evaluate('getFieldProfile("金额").conversionFailureCount'), 1);
   assert.deepEqual(JSON.parse(orders.evaluate('JSON.stringify(listProblemRows({ kind: "conversion", field: "金额" }).items.map((item) => item.line))')), [29]);
   // ... and the checkup counts that cell as a placeholder, not also as one it cannot read.
@@ -187,7 +186,7 @@ test("v3.4.0 checkup: the bar adds up, every row in one segment", async () => {
   assert.equal(checkupOf(messyEn).segments, "duplicateRows 22, conversion 18, placeholder 10, dateStyle 10, lookAlike 8, multi 7, clean 223");
 });
 
-test("v3.4.0 checkup: card order and K, and every row is a row the quality page lists", async () => {
+test("v3.4.0 checkup: card order and K, and every row is a row the quality check lists", async () => {
   const scopes = await importEveryCheckupFile();
   for (const [name, scope] of scopes) {
     const kinds = checkupCounts(scope).map(([kind]) => kind);
@@ -285,7 +284,7 @@ test("v3.4.0 checkup: made on commit, rebuild and rows left out", async () => {
   assert.equal(conversionRows(), 22);
   setFieldType(messy, "日期", "category");
   assert.equal(messy.evaluate('state.checkupSummary.kinds.find((item) => item.kind === "conversion")?.fields.join()'), "金额");
-  // As a number, 日期 fails other rows than as a date: the cells the quality page lists now.
+  // As a number, 日期 fails other rows than as a date: the cells the quality check lists now.
   setFieldType(messy, "日期", "numeric");
   const numericRows = JSON.parse(messy.evaluate('JSON.stringify(state.checkupSummary.kinds.find((item) => item.kind === "conversion").cells.filter((cell) => cell.field === "日期").map((cell) => cell.index))'));
   assert.deepEqual(numericRows, JSON.parse(messy.evaluate('JSON.stringify(listProblemRows({ kind: "conversion", field: "日期" }).items.map((item) => item.index).filter((index) => !(state.placeholders.some((entry) => entry.field === "日期" && entry.tier === "common" && entry.key === placeholderKey(state.rows[index]["日期"])))))')));
@@ -384,10 +383,10 @@ test("v3.4.0 first screen: the number of rows that need attention, the bar and i
   assert.equal(checkupHtml(orders, "checkupTotal") + checkupHtml(orders, "checkupBar") + checkupHtml(orders, "checkupLegend"), "");
 });
 
-test("v3.4.0 first screen: 体检结果 in the navigation and the title, the range line only when it narrows, no preview (v3.5.0: the data module)", async () => {
+test("v3.4.0 first screen: 数据体检 (v4.4.0; 体检结果 before) in the navigation and the title, the range line only when it narrows, no preview (v3.5.0: the data module)", async () => {
   const html = indexHtmlSource();
-  assert.match(html, /<a class="active" href="#overviewSection" aria-current="page">体检结果<\/a>/);
-  assert.match(html, /<h2 id="overviewSectionTitle" tabindex="-1">体检结果<\/h2>/);
+  assert.match(html, /<a class="active" href="#overviewSection" aria-current="page">数据体检<\/a>/);
+  assert.match(html, /<h2 id="overviewSectionTitle" tabindex="-1">数据体检<\/h2>/);
   assert.doesNotMatch(html, /数据概览|数据规模与预览/);
   // The title is for screen readers only: the same rule as .visually-hidden.
   const css = repoFile("style.css");
@@ -395,7 +394,7 @@ test("v3.4.0 first screen: 体检结果 in the navigation and the title, the ran
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   assert.doesNotMatch(html, /overviewCards|metric-grid/);
   // No preview here; the data module after it has the table, with every row and column.
-  const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="qualitySection"'));
+  const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="dataSection"'));
   assert.doesNotMatch(overview, /preview|数据预览|<details|<table/);
   assert.match(html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"')), /<table id="dataTable" class="data-table" aria-label="数据表，按 Esc 再按 Tab 离开表格"><\/table>/);
   const tableSize = (scope) => [(checkupHtml(scope, "dataTable").match(/<tr/g) || []).length - 1, (checkupHtml(scope, "dataTable").match(/<th/g) || []).length - 1 - 1];
@@ -521,14 +520,12 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   assert.match(checkupHtml(messy, "checkupCards"), /<button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="duplicateRows" aria-label="一起改：整行重复">一起改…<\/button>/);
   checkupClick(messy, { checkupAction: "open", checkupKind: "conversion" });
   assert.equal(messy.context.document.body.dataset.module, "dataSection");
-  // Everything on the card, 22 cells (14 of 金额); the quality page's viewer is not opened. It would
-  // list 23 values of 金额 (the 9 pending N/A too), so the button names no number; over two columns
-  // it says so.
-  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length, state.problemView])")), ["conversion", null, 22, null]);
-  messy.evaluate('openProblemView({ kind: "conversion", field: "金额" })');
-  assert.match(textOf(messy, "problemRowsSummary"), /^共 23 个值/);
-  messy.evaluate("hideProblemView()");
-  // One column whose viewer lists the card's rows: the number; one whose viewer lists more: the name only.
+  // Everything on the card, 22 cells (14 of 金额); over two columns. The
+  // kind of 金额 alone has 23 values (the 9 pending N/A too), so the button names no number.
+  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length])")), ["conversion", null, 22]);
+  assert.equal(messy.evaluate('openDataJump({ category: { kind: "conversion", field: "金额" } })'), true);
+  assert.equal(messy.evaluate("state.dataJump.items.length"), 23);
+  // One column whose kind lists the card's rows: the number; one whose kind lists more: the name only.
   const one = await importCsvFile("编号,金额\r\n1,10\r\n2,x\r\n3,30\r\n4,40\r\n5,50\r\n6,60\r\n", "one.csv");
   assert.deepEqual(checkupCards(one).map((card) => [card[0], card[6]]), [["conversion", "一起改…"]]);
   assert.match(checkupHtml(one, "checkupCards"), /data-checkup-action="open" data-checkup-kind="conversion" aria-label="[^"]*">去改这一格<\/button>/);
@@ -539,7 +536,7 @@ test("v3.4.0 cards: 查看 opens the data area on the card's places (v3.5.0; R12
   assert.deepEqual(checkupCards(more).map((card) => card[6]), ["Fix all…", "Fix all…"]);
   assert.deepEqual([...checkupHtml(more, "checkupCards").matchAll(/data-checkup-action="open" data-checkup-kind="(\w+)" aria-label="[^"]*">([^<]*)<\/button>/g)].map((match) => match[2]), ["Fix cell", "Fix cell"]);
   checkupClick(messy, { checkupAction: "view", checkupKind: "parseWarnings" });
-  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length, state.problemView])")), ["parseWarnings", null, 1, null]);
+  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.category, state.dataJump.items.length])")), ["parseWarnings", null, 1]);
   // The duplicate rows deleted: N counts the rows left.
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   orders.evaluate('__deleteRepeats()');
@@ -680,20 +677,21 @@ test("v3.4.0 also noticed: the findings in their order (F1), with their words in
   assert.deepEqual(findingsOf(units).filter((line) => line.startsWith("unitConflict")), ["unitConflict: 「重量」里有几种单位 · kg、斤，没有按单位读取"]);
 });
 
-test("v3.4.0 also noticed: labelled rows that do not add up (R7), and the quality page names them when no total matches", async () => {
+test("v3.4.0 also noticed: labelled rows that do not add up (R7) are a finding, also when no total matches", async () => {
   const messy = await importCheckupFixture("messy.csv");
   assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify(state.suspectedTotalLabelIndexes.map((index) => getSourceRowNumber(state.rows[index])))")), [100, 105, 109, 268, 298]);
   assert.equal(messy.evaluate("state.suspectedTotals.length"), 0);
-  // The section shows with the existing sentence alone, no 查看.
-  assert.equal(isHidden(messy, "suspectedTotalSection"), false);
-  assert.equal(htmlText(messy, "suspectedTotalDetails"), "另有 5 行也带这类字样，但数字对不上，没有列出。");
-  assert.equal(messy.elements.get("suspectedTotalDetails").innerHTML, '<p class="row-note-footer">另有 5 行也带这类字样，但数字对不上，没有列出。</p>');
+  // The first screen has the finding, the five rows its places; the report has no section for them.
+  assert.deepEqual(findingsOf(messy).filter((line) => line.startsWith("labelMismatch")).length, 1);
+  assert.equal(messy.evaluate('openDataJump({ finding: { kind: "labelMismatch" } })'), true);
+  assert.deepEqual(JSON.parse(messy.evaluate("JSON.stringify(state.dataJump.items.map((item) => getSourceRowNumber(state.rows[item.index])))")), [100, 105, 109, 268, 298]);
+  assert.equal(reportPart(messy, "totals"), null);
   // The seven tables whose labels are values: no labelled row is left, so nothing is said.
   for (const [name, make] of Object.entries(NORMAL_TOTAL_TABLES)) {
     const scope = await importCsvFile(make(), `${name}.csv`);
     assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.suspectedTotalLabelIndexes)")), [], name);
     assert.equal(findingsOf(scope).some((line) => line.startsWith("labelMismatch")), false, name);
-    assert.equal(isHidden(scope, "suspectedTotalSection"), true, name);
+    assert.equal(reportPart(scope, "totals"), null, name);
   }
   // More than five: the first five, then 等; a total that adds up is not among them.
   const rows = [["甲", 10], ["乙", 20], ["合计", 30], ["A小计", 999], ["B小计", 998], ["C小计", 997], ["D小计", 996], ["E小计", 995], ["F小计", 994], ["丙", 5], ["丁", 6], ["戊", 7]];
@@ -744,13 +742,6 @@ test("v3.4.0 also noticed: each finding goes to the data module (v3.5.1)", async
   assert.match(repoFile("script.js"), /dom\.checkupOthersList\.addEventListener\("click", handleCheckupFindingClick\);/);
   // Phones: the title and the note under each other, the blue word at their right.
   assert.match(repoFile("style.css"), /@media \(max-width: 640px\) \{[\s\S]*?\.checkup-findings-list \.checkup-finding \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) auto;/);
-});
-
-test("v3.4.0 quality page: the note that it counts cells while the checkup counts rows is always there (R8 D)", async () => {
-  assert.match(indexHtmlSource(), /<p id="qualityCountNote" class="quality-count-note">这里多数按格数算；体检结果的“需要处理”按行数算，同一行有几处问题只算一次。<\/p>\s*<p id="qualityScopeNote"/);
-  const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
-  assert.equal(english["quality.countNote"], "Most counts here are cells; “Need attention” in Checkup counts rows, each row once.");
-  assert.doesNotMatch(cssRule(repoFile("style.css"), ".quality-count-note"), /display: none/);
 });
 
 const CLEAN_TABLE_CSV = "姓名,入职日期,月薪\r\n张一,2023-03-13,8000\r\n张二,2023-04-02,8100\r\n张三,2023-05-20,8200\r\n张四,2023-06-11,8300\r\n张五,2023-07-08,8400\r\n";
@@ -1045,7 +1036,7 @@ test("v3.4.0 handled (v4.3.0 口径三 2 和 3): 不用改 on the cards, N 12 �
 
 test("v3.4.0 toast: role=status, the focus goes from the card that is gone to its button, it goes with another module or file while 已处理 stays", async () => {
   assert.match(indexHtmlSource(), /<div id="checkupToast" class="checkup-toast is-empty">\s*<div class="checkup-toast-words">\s*<p id="checkupToastText" class="checkup-toast-text" role="status"><\/p>\s*<p id="checkupToastNote" class="checkup-toast-note" role="status"><\/p>\s*<\/div>\s*<div class="checkup-toast-buttons">\s*<button id="checkupToastRead" class="checkup-toast-button hidden" type="button"><\/button>\s*<button id="checkupToastRemind" class="checkup-toast-button hidden" type="button">重新提醒<\/button>\s*<\/div>\s*<\/div>\s*<div id="checkupPanel"/);
-  assert.match(indexHtmlSource(), /<\/section>\s*<section id="checkupHandledSection" class="checkup-handled hidden" aria-labelledby="checkupHandledTitle">\s*<div class="checkup-caption">\s*<h3 id="checkupHandledTitle">已处理<\/h3>\s*<\/div>\s*<ul id="checkupHandled" class="checkup-handled-list"><\/ul>\s*<\/section>\s*<section id="checkupChecked"/);
+  assert.match(indexHtmlSource(), /<div id="checkupOthersList"[^>]*><\/div>\s*<\/section>\s*<section id="checkupHandledSection" class="checkup-handled hidden" aria-labelledby="checkupHandledTitle">\s*<div class="checkup-caption">\s*<h3 id="checkupHandledTitle">已处理<\/h3>\s*<\/div>\s*<ul id="checkupHandled" class="checkup-handled-list"><\/ul>\s*<\/section>\s*<\/section>\s*<section id="dataSection"/);
   const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
   assert.deepEqual([english["checkup.handled"], english["checkup.remind"]], ["Handled", "Remind me again"]);
   const script = repoFile("script.js");
@@ -1059,7 +1050,7 @@ test("v3.4.0 toast: role=status, the focus goes from the card that is gone to it
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__focused)")), ["checkupToastRemind", "checkupToastRemind", "card"]);
   // Another module: the toast goes, 已处理 stays; coming back shows no toast.
   assert.notEqual(textOf(orders, "checkupToastText"), "");
-  orders.evaluate('showModule("qualitySection")');
+  orders.evaluate('showModule("statisticsSection")');
   assert.deepEqual(toastOf(orders), NO_TOAST);
   assert.equal(orders.elements.get("checkupToast").classList.contains("is-empty"), true);
   assert.equal(orders.evaluate("state.checkupToast"), null);
@@ -1555,7 +1546,7 @@ test("v4.4.0 ① findings: 处理好就没有了 is true: the three kinds that g
   assert.match(checkupHtml(roster, "checkupOthersList"), new RegExp(`<button type="button" class="checkup-finding" data-checkup-finding="${findingAt(roster, "blanks")}">.*?空值 2 个.*?<span class="checkup-finding-go">去处理</span></button>`));
 });
 
-test("v4.4.0 ① findings: 回到体检结果 flashes the finding, open or not, from the whole finding and from one column", async () => {
+test("v4.4.0 ① findings: 回到数据体检 flashes the finding, open or not, from the whole finding and from one column", async () => {
   const scope = await importCheckupFixture("messy.csv");
   // The first element the selector finds in the page as written.
   scope.evaluate(`globalThis.__back = []; flashCheckupCard = (line) => __back.push(line.tag);

@@ -203,6 +203,8 @@ function isBatchRowDeleting(row) {
   return row.type === "deleteRepeated" || row.type === "deleteTotals";
 }
 
+const QUALITY_LINE_LIMIT = 3;
+
 // The first file rows of a panel row's cells, each a button to its cell (a whole row: its first column).
 function buildDataBatchLinesHtml(cells, shown) {
   const buttons = cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {

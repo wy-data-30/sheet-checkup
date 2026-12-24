@@ -17,13 +17,6 @@ function rewriteOneOffMessages() {
   oneOffMessages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
 }
 
-function emptyTable(message) {
-  return `
-    <thead><tr><th>${L("提示", "Note")}</th></tr></thead>
-    <tbody><tr><td>${escapeHtml(message)}</td></tr></tbody>
-  `;
-}
-
 // The import message from state.importStatus, in the current language: after the import, back
 // from 换一个文件 (script.js) and after a language switch.
 function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, headerDetection, suspectedTotals, formulaErrors }) {

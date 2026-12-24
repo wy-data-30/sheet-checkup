@@ -1058,7 +1058,7 @@ test("v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column: en-f
   assert.ok(scope.evaluate('Boolean(applyTableStep({ kind: "dropField", field: "Margin" }))'));
   assert.deepEqual(card(), []);
   assert.equal(scope.evaluate('state.checkupSummary.kinds.some((item) => item.kind === "formulaError")'), false);
-  // The quality page still lists them (the page is about the whole table; only the cards changed).
+  // The quality check still lists them (the page is about the whole table; only the cards changed).
   assert.ok(scope.evaluate('listProblemCategories().some((category) => category.kind === "formulaError" && category.field === "Margin")'));
   assert.ok(scope.evaluate("undoTableStep()"));
   assert.deepEqual(card().length, 4);
@@ -1080,10 +1080,6 @@ test("v4.1.0 ③ (spec 2.1, U1): the cards of placeholders, formula errors and t
       }
       assert.doesNotMatch(cards, /按空值处理|Treat as blank|data-checkup-action="treat"/);
     }
-    // Nor does the quality page: its line of a writing has only 查看.
-    const lines = page.elements.get("placeholderDetails").innerHTML;
-    assert.match(lines, /data-problem-index/);
-    assert.doesNotMatch(lines, /按空值处理|Treat|data-placeholder/i);
   }
 });
 

@@ -81,6 +81,13 @@ function dataJumpFindingCategories(finding) {
   }
 }
 
+// Kinds whose rows have one cell to point at: the field of the category.
+const HIGHLIGHTED_PROBLEM_KINDS = new Set(["missing", "conversion", "outlier", "placeholder", "idDuplicate", "formulaError", "dateStyle", "lookAlike"]);
+
+function isSameProblemCategory(a, b) {
+  return a.kind === b.kind && a.field === b.field && a.key === b.key;
+}
+
 // The rows a category's quality list has (listProblemRows()), with the cell that list points at. A
 // whole row is one place, however many entries it has.
 function listDataJumpCategoryItems(category) {
@@ -291,7 +298,7 @@ function dataJumpKind(jump) {
   return jump.finding ? jump.finding.kind : jump.cardKind;
 }
 
-// The note the problem-row viewer has for a place (the group of a repeated row, why a row was read with
+// The note a category's list has for a place (the group of a repeated row, why a row was read with
 // a question): from the category's own list, listed once per category and language, when shown.
 function dataJumpNote(jump, item) {
   const listed = jump.finding ? dataJumpFindingCategories(findDataJumpFinding(jump)) : state.problemCategories.filter((entry) => entry.kind === jump.cardKind);
@@ -354,7 +361,7 @@ function exportDataJumpRows() {
   }
 }
 
-// The bar itself, in the current language; with no place left only 回到体检结果 and × stay.
+// The bar itself, in the current language; with no place left only 回到数据体检 and × stay.
 function renderDataJump() {
   const jump = state.dataJump;
   // Folded away (not closed) while the 一起改 panel is open.
@@ -487,7 +494,7 @@ function selectDataJumpCategory(value) {
   if (listDataJumpCategoryItems(category).length) setDataJumpMessage(() => Lpick(DATA_JUMP_ALL_KEPT));
 }
 
-// 回到体检结果: the first screen, at the kind's card or the finding, flashing; at its top when that is
+// 回到数据体检: the first screen, at the kind's card or the finding, flashing; at its top when that is
 // not there.
 function backFromDataJump() {
   const jump = state.dataJump;

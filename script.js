@@ -1,7 +1,7 @@
 // 启动入口（最后加载）：启动自检、页面导航和全部事件绑定。所有加载时立即执行的代码都只放在这里。
 
 // The modules in page order. Declared before the load-time calls below use it.
-const MODULE_IDS = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];
+const MODULE_IDS = ["overviewSection", "dataSection", "statisticsSection"];
 
 ensureDomElementsPresent();
 
@@ -28,7 +28,6 @@ function ensureDomElementsPresent() {
     ["app/data-jump.js", typeof openDataJump],
     ["app/field-types.js", typeof changeFieldType],
     ["app/refresh.js", typeof commitTabularData],
-    ["app/quality-page.js", typeof renderQuality],
     ["app/statistics-page.js", typeof renderStatistics],
     ["app/status.js", typeof setStatus],
     ["edits.js", typeof applyTableStep],
@@ -362,34 +361,10 @@ window.addEventListener("resize", handleFieldTypeMenuResize);
 window.addEventListener("scroll", placeFieldTypeMenu, { capture: true, passive: true });
 
 
-dom.qualitySection.addEventListener("click", handleProblemViewClick);
-
-
 // The statistics page: the kinds, the cards, their squares, the way to the checkup.
 dom.statisticsSection.addEventListener("click", handleStatisticsClick);
 
-dom.qualitySection.addEventListener("click", toggleSectionNote);
-
-// The notes with a 展开 button (more than one sentence) show their first line until opened.
-document.querySelectorAll(".note-toggle").forEach((button) => button.previousElementSibling.classList.add("is-clamped"));
-
 dom.results.addEventListener("mouseover", showTruncatedCellTitle);
-
-dom.problemRowsCategory.addEventListener("change", () => selectProblemCategory(dom.problemRowsCategory.value));
-
-dom.problemRowsTable.addEventListener("click", handleProblemRowClick);
-
-dom.problemRowsClose.addEventListener("click", closeProblemView);
-
-dom.problemRowsExport.addEventListener("click", exportProblemRows);
-
-dom.problemRowsFirstPage.addEventListener("click", () => goToProblemRowsPage("first"));
-
-dom.problemRowsPrevPage.addEventListener("click", () => goToProblemRowsPage("prev"));
-
-dom.problemRowsNextPage.addEventListener("click", () => goToProblemRowsPage("next"));
-
-dom.problemRowsLastPage.addEventListener("click", () => goToProblemRowsPage("last"));
 
 updateExportButtons();
 
