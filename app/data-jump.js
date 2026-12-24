@@ -309,6 +309,51 @@ function dataJumpNote(jump, item) {
   return jump.notes.get(id).get(item.index) || "";
 }
 
+// ---- 导出这些行 ----
+// The finding kinds whose places are a quality category's, by that category's kind.
+const DATA_JUMP_EXPORT_KINDS = Object.freeze({ blanks: "missing", maybe: "placeholder", outliers: "outlier" });
+
+// The rows the bar goes through, each once, in the table's order: { items: [{ index, line, note }], category }, as
+// the CSV and its name take them (buildProblemRowsCsvContent(), buildProblemRowsFileName()). The note is the bar's
+// own; with places in several columns each has its column's name. The name has the column, and the writing of
+// 像是空值的写法, only when there is one.
+function listDataJumpExport(jump) {
+  const kind = dataJumpKind(jump);
+  const fields = new Set(jump.items.map((item) => item.field));
+  const keys = new Set();
+  const rows = getDisplayRows(state.rows);
+  const notes = new Map();
+  jump.items.forEach((item) => {
+    if (kind === "maybe" || kind === "placeholder") keys.add(placeholderKey(rows[item.index][item.field]));
+    const said = kind === "labelMismatch" ? Lpick(CHECKUP_FINDING_NAMES.labelMismatch) : dataJumpNote(jump, item);
+    if (!notes.has(item.index)) notes.set(item.index, []);
+    notes.get(item.index).push(fields.size > 1 && item.field !== null ? formatExportedPlace(item.field, said) : said);
+  });
+  const single = fields.size === 1;
+  return {
+    items: [...notes].map(([index, said]) => ({ index, line: getSourceRowNumber(rows[index]), note: said.join(Lpick(EXPORTED_PLACE_SEPARATOR)) })),
+    category: { kind: DATA_JUMP_EXPORT_KINDS[kind] || kind, field: jump.category?.field ?? (single ? [...fields][0] : null), key: jump.category?.key ?? (single && keys.size === 1 ? [...keys][0] : null) }
+  };
+}
+
+// 导出这些行: a CSV of the rows to send to whoever knows; not an export of the cleaned table, so the question before
+// another file is asked as before. Changes waiting are checked first, as before every export.
+function exportDataJumpRows() {
+  finishDataCellEdit();
+  if (!recheckBeforeAction()) return;
+  const jump = state.dataJump;
+  if (!jump || !jump.items.length || !canExportProcessedData()) return;
+  try {
+    const list = listDataJumpExport(jump);
+    const fileName = buildProblemRowsFileName(list.category, new Date());
+    downloadUtf8TextFile(buildProblemRowsCsvContent(list, listCleanedFields()), fileName, "text/csv;charset=utf-8");
+    const count = list.items.length;
+    setDataJumpMessage(() => formatRowsExported(count, fileName));
+  } catch (error) {
+    setDataJumpMessage(() => formatExportFailed(error), "error");
+  }
+}
+
 // The bar itself, in the current language; with no place left only 回到体检结果 and × stay.
 function renderDataJump() {
   const jump = state.dataJump;
@@ -339,6 +384,8 @@ function renderDataJump() {
   dom.dataJumpDeleteRow.textContent = offersDelete ? Lpick(DATA_JUMP_DELETE_ROW) : "";
   const offersKeep = Boolean(item) && getDataJumpKeepKind(jump) !== null;
   dom.dataJumpKeep.classList.toggle("hidden", !offersKeep);
+  // Over columns there are no rows to send.
+  dom.dataJumpExport.classList.toggle("hidden", !item);
   renderDataJumpKept(folded ? null : jump);
   if (jump) [dom.dataJumpPrev.textContent, dom.dataJumpNext.textContent] = Lpick(jump.columns ? DATA_JUMP_COLUMN_STEPS : DATA_JUMP_STEPS);
   const chosen = jump && jump.category ? state.problemCategories.findIndex((entry) => isSameProblemCategory(entry, jump.category)) : -1;

@@ -327,6 +327,7 @@ window.addEventListener("pointerdown", handleDataColumnMenuOutside);
 
 dom.dataJumpDropColumn.addEventListener("click", dropDataJumpColumn);
 dom.dataJumpDeleteRow.addEventListener("click", deleteDataJumpRow);
+dom.dataJumpExport.addEventListener("click", exportDataJumpRows);
 
 // 重新体检 on the strip.
 dom.dataRecheckButton.addEventListener("click", handleDataRecheckClick);

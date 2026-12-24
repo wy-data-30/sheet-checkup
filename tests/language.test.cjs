@@ -65,7 +65,7 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // It may change only with a change of the page made on purpose: put that change back in the page and prove the rest is byte for byte
   // the same first, then change the hash. What each change was is in this file's git history.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "e163233a5a4e92702fe3fd6151345c4fbddc1ab44d1c73b93af50481036aee25");
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "576bde3c2534f2e642f9b8417749fca44b141c2d02cdbaf43e86af903e044616");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -939,18 +939,18 @@ test("v3.2.0 report.js: English file names use the label words of the plan; the 
   // The report's name as the others'.
   assert.deepEqual([names.zh.cleaned, names.zh.changes, names.zh.xlsx, names.zh.report],
     ["orders_整理好的表_20261025.csv", "orders_改动清单_20261025.csv", "orders_整理好的表_20261025.xlsx", "orders_体检报告_20261025.html"]);
-  const words = { missing: "blank", conversion: "unrecognized", outlier: "high-or-low", duplicateRows: "duplicate-rows", idDuplicate: "duplicate-ids", placeholder: "blank-like", parseWarnings: "reading-issues", suspectedTotal: "possible-totals", formulaError: "formula-errors", dateStyle: "mixed-date-formats", lookAlike: "variants" };
+  const words = { missing: "blank", conversion: "unrecognized", outlier: "high-or-low", duplicateRows: "duplicate-rows", idDuplicate: "duplicate-ids", placeholder: "blank-like", parseWarnings: "reading-issues", suspectedTotal: "possible-totals", formulaError: "formula-errors", dateStyle: "mixed-date-formats", lookAlike: "variants", labelMismatch: "labelled-totals" };
   names.en.problems.forEach(([kind, name], index) => {
     assert.ok(name.startsWith(`orders_problem-rows_${words[kind]}`) && name.endsWith("_20261025.csv"), name);
     // The same name with the Chinese labels in their place.
     const zhName = names.zh.problems[index][1];
     assert.equal(name.replace(`_problem-rows_${words[kind]}`, ""), zhName.replace(/_问题行_[^_]+/, ""), `${name} / ${zhName}`);
   });
-  // The eleven words, each a pair.
+  // The twelve words, each a pair.
   const scope = createScriptContext({ language: "en" });
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.fromEntries(Object.entries(PROBLEM_KIND_FILE_NAMES).map(([kind, pair]) => [kind, pair[1]])))")), words);
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.values(PROBLEM_KIND_FILE_NAMES).map((pair) => pair[0]))")),
-    ["空值", "认不出", "偏大或偏小", "整行重复", "编号重复", "像是空值的写法", "读取有疑问", "疑似合计", "公式错误", "日期写法", "写法不一样"]);
+    ["空值", "认不出", "偏大或偏小", "整行重复", "编号重复", "像是空值的写法", "读取有疑问", "疑似合计", "公式错误", "日期写法", "写法不一样", "写着合计"]);
 });
 
 test("v3.2.0 report.js: long English names keep their label words (R1)", async () => {

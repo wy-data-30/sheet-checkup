@@ -116,7 +116,8 @@ const PROBLEM_KIND_FILE_NAMES = Object.freeze({
   suspectedTotal: Lp("疑似合计", "possible-totals"),
   formulaError: Lp("公式错误", "formula-errors"),
   dateStyle: Lp("日期写法", "mixed-date-formats"),
-  lookAlike: Lp("写法不一样", "variants")
+  lookAlike: Lp("写法不一样", "variants"),
+  labelMismatch: Lp("写着合计", "labelled-totals")
 });
 
 // <原文件名>_问题行_<类别>[_<字段>][_<写法>]_<yyyymmdd>.csv (English <name>_problem-rows_<kind>…);

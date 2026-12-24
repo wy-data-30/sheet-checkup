@@ -178,6 +178,7 @@ const I18N_EN = Object.freeze({
   "data.jumpRemind": "Remind me again",
   "data.jumpPrev": "‹ Previous",
   "data.jumpNext": "Next ›",
+  "data.jumpExport": "Export rows",
   "data.jumpBack": "Back to Checkup",
   "data.jumpClose": "Close",
   "data.batchCancel": "Cancel",
@@ -611,6 +612,17 @@ const CHECKUP_FINDING_NAMES = Object.freeze({
   outliers: Lp("偏大或偏小", "Unusually high or low"),
   labelMismatch: Lp("写着合计或小计", "Labelled as totals")
 });
+// One place in the note of an exported row whose places are in several columns: 「日期」空值.
+function formatExportedPlace(field, note) {
+  return L(`「${field}」${note}`, `“${field}”: ${note}`);
+}
+
+function formatRowsExported(count, fileName) {
+  return L(`已导出 ${formatInteger(count)} 行：${fileName}`, `Exported ${enCount(count, "row", "rows")}: ${fileName}`);
+}
+
+const EXPORTED_PLACE_SEPARATOR = Lp("；", "; ");
+
 // The bar's two buttons, and over the columns of a finding about whole columns.
 const DATA_JUMP_STEPS = Lp(["‹ 上一处", "下一处 ›"], ["‹ Previous", "Next ›"]);
 const DATA_JUMP_COLUMN_STEPS = Lp(["‹ 上一列", "下一列 ›"], ["‹ Previous", "Next ›"]);

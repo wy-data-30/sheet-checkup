@@ -317,6 +317,7 @@ const dom = {
   dataRecheckMessage: document.getElementById("dataRecheckMessage"),
   dataJumpDropColumn: document.getElementById("dataJumpDropColumn"),
   dataJumpDeleteRow: document.getElementById("dataJumpDeleteRow"),
+  dataJumpExport: document.getElementById("dataJumpExport"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
   dataJumpKind: document.getElementById("dataJumpKind"),

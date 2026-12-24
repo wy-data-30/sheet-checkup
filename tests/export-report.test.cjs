@@ -9,7 +9,7 @@ const {
   standardizeCheckOf, standardizedCsv, clickSampleButton, sampleOrdersFetchedText, sampleWithRowsOut, textOf,
   OLD_STANDARDIZED_NAME, reportScenario, v321ImportSheet, switchLanguage, importRepoFile, v341LayerTables,
   v400Commit, v400Json, v403, v404Change, v407Open, V407_RECHECKED, v408Downloads, v408Sheet, v408Frame, V408_TABLE,
-  v410File, v41iPage, v42rSample, V42R_DELETE_6
+  v410File, v41iPage, v42rSample, V42R_DELETE_6, openCard, clickFinding, importCheckupFixture, v407Frame
 } = require("./helpers.cjs");
 
 
@@ -2051,4 +2051,137 @@ test("the note of the open panel: one column, several, in both languages, for Ex
   exportNote(scope);
   scope.evaluate("writeCleanedXlsx(buildCleanedTable())");
   assert.equal(reads(), 0, "the same table");
+});
+
+// ---- 导出这些行 on the bar (v4.4.0) ----
+const barExport = async (scope, downloads) => {
+  scope.evaluate("exportDataJumpRows()");
+  const all = await downloads();
+  const last = all[all.length - 1];
+  return { ...last, lines: last.text.split("\r\n"), count: all.length };
+};
+const barRows = (scope) => JSON.parse(scope.evaluate("JSON.stringify([...new Set(state.dataJump.items.map((item) => item.index))].map((index) => checkupLineOf(index)))"));
+const exportHidden = (scope) => scope.elements.get("dataJumpExport").classList.contains("hidden");
+const BAR_EXPORT_CSV = "订单号,日期,金额,备注\r\nA1,2026-01-01,100,\"北京,朝阳\"\r\n,,200,\"两行\n文字\"\r\nA3,2026-01-03,,=1+1\r\nA4,2026-01-04,400,\r\nA5,2026-01-05,500,ok\r\n";
+
+test("v4.4.0 ③ export: a finding, one kind of the select and a card each write the rows the bar goes through, once a row, in order, with their notes", async () => {
+  const scope = await importCsvFile(BAR_EXPORT_CSV, "名单.csv");
+  const downloads = captureDownloads(scope);
+  const day = scope.evaluate("formatReportFileDate(new Date())");
+  // The whole finding: 4 blanks in 3 rows, each with its column's name.
+  clickFinding(scope, "blanks");
+  assert.equal(exportHidden(scope), false);
+  const whole = await barExport(scope, downloads);
+  assert.deepEqual(whole.bom, [0xef, 0xbb, 0xbf]);
+  assert.equal(whole.fileName, `名单_问题行_空值_${day}.csv`);
+  assert.equal(whole.text, [
+    "文件行号,说明,订单号,日期,金额,备注",
+    "3,「订单号」空值；「日期」空值,,,200,\"两行\n文字\"",
+    "5,「金额」空值,A3,2026-01-03,,'=1+1",
+    "6,「备注」空值,A4,2026-01-04,400,"
+  ].join("\r\n"));
+  assert.equal(textOf(scope, "dataJumpMessage"), `已导出 3 行：名单_问题行_空值_${day}.csv`);
+  assert.equal(scope.evaluate("state.dataJump.items.length"), 4);
+  // One kind chosen in the select: its column in the name, the note as ever; the sentence before goes.
+  const amount = scope.evaluate('state.problemCategories.findIndex((item) => item.kind === "missing" && item.field === "金额")');
+  scope.evaluate(`selectDataJumpCategory("${amount}")`);
+  assert.equal(textOf(scope, "dataJumpMessage"), "");
+  const one = await barExport(scope, downloads);
+  assert.deepEqual([one.fileName, one.lines.slice(1)], [`名单_问题行_空值_金额_${day}.csv`, ["5,空值,A3,2026-01-03,,'=1+1"]]);
+  // A removed column is not written; the export is not one of the cleaned table.
+  scope.evaluate('selectDataJumpCategory("")');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
+  const dropped = await barExport(scope, downloads);
+  assert.equal(dropped.lines[0], "文件行号,说明,订单号,日期,金额");
+  assert.equal(scope.evaluate("hasUnexportedChanges()"), true);
+  switchLanguage(scope, "en");
+  assert.equal(textOf(scope, "dataJumpMessage"), `Exported ${dropped.lines.length - 1} rows: ${dropped.fileName}`);
+  const english = await barExport(scope, downloads);
+  assert.equal(english.lines[1].startsWith("3,“订单号”: Blank; “日期”: Blank,"), true, english.lines[1]);
+  assert.equal(english.fileName, `名单_problem-rows_blank_${day}.csv`);
+});
+
+test("v4.4.0 ③ export: from a card the places kept are not in it; over whole columns, or with nothing left, no button", async () => {
+  const scope = await importCsvFile(`编号,金额\n${Array.from({ length: 24 }, (_, at) => `R${at},${at === 3 ? "面议" : at === 7 ? "没填" : at === 9 ? "待定价" : 100 + at}`).join("\n")}\n`, "a.csv");
+  const downloads = captureDownloads(scope);
+  openCard(scope, "conversion");
+  const before = await barExport(scope, downloads);
+  assert.deepEqual(before.lines.slice(1), ["5,认不出是数字,R3,面议", "9,认不出是数字,R7,没填", "11,认不出是数字,R9,待定价"]);
+  scope.evaluate("keepDataJumpPlace()");
+  const kept = await barExport(scope, downloads);
+  assert.deepEqual(kept.lines.slice(1), before.lines.slice(2));
+  assert.match(textOf(scope, "dataJumpMessage"), /^已导出 2 行：a_问题行_认不出_金额_\d{8}\.csv$/);
+  scope.evaluate("keepDataJumpPlace(); keepDataJumpPlace()");
+  assert.deepEqual([scope.evaluate("state.dataJump.items.length"), exportHidden(scope)], [0, true]);
+  const count = (await downloads()).length;
+  scope.evaluate("exportDataJumpRows()");
+  assert.equal((await downloads()).length, count);
+  const columns = await importCsvFile("a,b,c\n1,,x\n2,,x\n3,,x\n", "b.csv");
+  const none = captureDownloads(columns);
+  for (const kind of ["emptyColumns", "constant"]) {
+    clickFinding(columns, kind);
+    assert.equal(exportHidden(columns), true, kind);
+    columns.evaluate("exportDataJumpRows()");
+  }
+  assert.equal((await none()).length, 0);
+});
+
+test("v4.4.0 ③ export: rows labelled as totals, repeated rows and values that may be real have their own names and notes", async () => {
+  const scope = await importCsvFile("区域,金额\n甲,无\n乙,10\n合计,999\n丙,20\n丁,30\n戊,40\n己,50\n庚,60\n乙,10\n", "店.csv");
+  const downloads = captureDownloads(scope);
+  const day = scope.evaluate("formatReportFileDate(new Date())");
+  clickFinding(scope, "labelMismatch");
+  const label = await barExport(scope, downloads);
+  assert.deepEqual([label.fileName, label.lines.slice(1)], [`店_问题行_写着合计_${day}.csv`, ["4,写着合计或小计,合计,999"]]);
+  clickFinding(scope, "maybe");
+  const maybe = await barExport(scope, downloads);
+  assert.deepEqual([maybe.fileName, maybe.lines.slice(1)], [`店_问题行_像是空值的写法_金额_无_${day}.csv`, ["2,待确认,甲,无"]]);
+  openCard(scope, "duplicateRows");
+  const repeated = await barExport(scope, downloads);
+  assert.equal(repeated.fileName, `店_问题行_整行重复_${day}.csv`);
+  assert.deepEqual(repeated.lines.slice(1), ["3,第 1 组（保留）,乙,10", "10,第 1 组,乙,10"]);
+});
+
+test("v4.4.0 ③ export: every bar of the fixtures writes as many rows as it counts, none without a note; a kind's file is the one its list writes", async () => {
+  for (const file of ["messy.csv", "messy-en.csv"]) {
+    const scope = await importCheckupFixture(file);
+    const wrong = JSON.parse(scope.evaluate(`(() => {
+      const out = [];
+      const check = (name, jump) => {
+        const list = listDataJumpExport(jump);
+        const rows = [...new Set(jump.items.map((item) => item.index))];
+        if (list.items.length !== jump.rowCount || JSON.stringify(list.items.map((item) => item.index)) !== JSON.stringify(rows)) out.push([name, "rows", list.items.length, jump.rowCount]);
+        if (rows.some((row, at) => at && row <= rows[at - 1])) out.push([name, "order"]);
+        list.items.forEach((item) => { if (!item.note || /(^|；)「[^」]*」(；|$)/.test(item.note)) out.push([name, "note", item.index, item.note]); });
+        return list;
+      };
+      state.checkupSummary.kinds.forEach(({ kind }) => { if (openDataJump({ cardKind: kind })) check(kind, state.dataJump); });
+      state.checkupOthers.forEach((finding) => { if (openDataJump({ finding }) && !state.dataJump.columns) check(finding.kind, state.dataJump); });
+      state.problemCategories.forEach((category) => {
+        if (!openDataJump({ category })) return;
+        const name = JSON.stringify(category);
+        const list = check(name, state.dataJump);
+        const own = listProblemRows(category).items;
+        if (buildProblemRowsFileName(list.category) !== buildProblemRowsFileName(category)) out.push([name, "file", buildProblemRowsFileName(list.category)]);
+        if (own.length === list.items.length && own.every((item, at) => !at || item.index > own[at - 1].index)
+          && buildProblemRowsCsvContent(list, state.fields) !== buildProblemRowsCsvContent({ items: own }, state.fields)) out.push([name, "content"]);
+      });
+      return JSON.stringify(out);
+    })()`));
+    assert.deepEqual(wrong, [], file);
+  }
+});
+
+test("v4.4.0 ③ export: changes waiting are checked first, and this press writes nothing", async () => {
+  const scope = await v407Open();
+  const downloads = captureDownloads(scope);
+  assert.equal(scope.evaluate('openDataJump({ cardKind: "duplicateRows" })'), true);
+  scope.evaluate(v404Change([{ index: 2, field: "b", value: "w1" }]));
+  assert.equal(scope.evaluate("Boolean(state.recheckPending)"), true);
+  scope.evaluate("exportDataJumpRows()");
+  await v407Frame();
+  assert.deepEqual([(await downloads()).length, scope.evaluate("state.recheckPending"), scope.evaluate("dom.dataRecheckMessage.textContent")], [0, null, V407_RECHECKED]);
+  assert.equal(scope.evaluate('openDataJump({ category: state.problemCategories[0] })'), true);
+  scope.evaluate("exportDataJumpRows()");
+  assert.equal((await downloads()).length, 1);
 });
