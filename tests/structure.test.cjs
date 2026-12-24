@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { APP_SCRIPT_FILES } = require("./test-context.cjs");
-const { LAYERS, listUpwardUses } = require("./layer-guard.cjs");
+const { LAYERS, listUpwardUses, listStateReaders } = require("./layer-guard.cjs");
 const { lex } = require("./i18n-guard.cjs");
 
 const readSources = () => Object.fromEntries(APP_SCRIPT_FILES.map((file) => [file, fs.readFileSync(path.join(__dirname, "..", file), "utf8")]));
@@ -90,6 +90,52 @@ test("v4.2.1 layers: written wrong on purpose, a use of a later layer is caught;
   assert.deepEqual(added("parsing.js", 'function __a(x) { return { renderCheckup: x.renderCheckup, b: "renderCheckup" }; } // renderCheckup()'), []);
   // An earlier layer is free to use.
   assert.deepEqual(added("app/status.js", "function __a() { return toNumber(state.rows.length); }"), []);
+});
+
+// The functions of the rules layer that read state themselves, 59 of them. A rule gets what it reads as parameters, so it
+// can be asked about any table; these do not yet. A new one fails: pass the value in. One that is gone is taken out here.
+const STATE_READERS = {
+  "profiling.js": [
+    "getActiveProfiles", "getFieldProfile", "getProfilesByType"
+  ],
+  "stats.js": [
+    "readNumberColumn"
+  ],
+  "quality.js": [
+    "buildCheckupSummary", "buildQualityDateStyles", "buildQualityIdDuplicates", "buildQualityLayer",
+    "buildQualityPlaceholders", "buildQualityProfile", "buildQualityWritings", "checkupConversionRows",
+    "checkupLookAlikeRows", "checkupOutlierRows", "checkupPlaceholderCells", "countFieldConversionFailures",
+    "getFieldConversionFailureSamples", "getQualityLayer", "getQualityLayerCache", "getQualityLookAlikeRows",
+    "getQualityNumericStats", "getQualityProfiles", "getQualityRowCount", "getQualityWritings",
+    "isDateCellText", "listConversionFailureRows", "listDateStyleRows", "listDuplicateRowGroups",
+    "listFormulaErrorRows", "listIdDuplicateRows", "listLookAlikeRows", "listMissingRows", "listOutlierRows",
+    "listParseWarningRows", "listPlaceholderRows", "listProblemCategories", "listSuspectedTotalRows",
+    "problemRowItem", "readOutlierRange", "sameCountedWritings", "scanCheckupOutlierRows",
+    "splitExcludedRows"
+  ],
+  "rules.js": [
+    "buildBatchConversionRows", "buildBatchDateRows", "buildBatchPanel", "buildBatchPlaceholderRows",
+    "buildBatchRule", "buildBatchWritingRows", "buildPasteCells", "computeRuleStep", "computeSingleRule",
+    "forEachRuleRow", "isLiveRuleField", "listRuleFields", "listRuleStepCells", "listRuleTotalRows",
+    "ruleDateStyleOf", "ruleFormulaErrorOf", "sortBatchRows"
+  ]
+};
+const STATE_READER_COUNT = 59;
+
+test("v4.4.1 layers: no new rule reads state itself", () => {
+  const now = pairs(listStateReaders(readSources(), lex));
+  const listed = pairs(STATE_READERS);
+  assert.deepEqual(now.filter((item) => !listed.includes(item)), [], "a new rule reads state: pass the value in, do not add it to the list");
+  assert.deepEqual(listed.filter((item) => !now.includes(item)), [], "no longer reads state: take it out of STATE_READERS and lower STATE_READER_COUNT");
+  assert.equal(listed.length, STATE_READER_COUNT);
+});
+
+test("v4.4.1 layers: written wrong on purpose, a new rule that reads state is caught; a parameter, a comment and a text are not", () => {
+  const sources = readSources();
+  const before = pairs(listStateReaders(sources, lex));
+  const added = (code) => pairs(listStateReaders({ ...sources, "quality.js": `${sources["quality.js"]}\n${code}\n` }, lex)).filter((item) => !before.includes(item));
+  assert.deepEqual(added("function __a() { return `${state.rows.length}`; }"), ["quality.js → __a"]);
+  assert.deepEqual(added('function __a(rows, x) { return [rows, x.state.y, "state.rows"]; } // state.rows'), []);
 });
 
 test("v4.2.1 tests: every test file is in npm run test:regression", () => {

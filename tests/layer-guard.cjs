@@ -42,4 +42,16 @@ function listUpwardUses(sources, lex) {
   return uses;
 }
 
-module.exports = { LAYERS, listUpwardUses };
+// { "stats.js": ["readNumberColumn", …] }: the top-level functions of the rules layer that read state.… themselves,
+// sorted.
+function listStateReaders(sources, lex) {
+  const readers = {};
+  LAYERS[0][1].forEach((file) => {
+    const tokens = lex(sources[file]).filter((token) => token.type !== "comment");
+    const found = new Set(tokens.filter((token, index) => token.type === "ident" && token.value === "state" && tokens[index + 1]?.value === "." && tokens[index - 1]?.value !== ".").map((token) => token.decl.replace(/^function /, "")));
+    if (found.size) readers[file] = [...found].sort();
+  });
+  return readers;
+}
+
+module.exports = { LAYERS, listUpwardUses, listStateReaders };
