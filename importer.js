@@ -87,7 +87,7 @@ async function parseExcelFile(file) {
     if (!isCurrentImport(importId)) return;
     setStatus(L(`正在解析 ${file.name} ...`, `Reading ${file.name} ...`));
     validateExcelFileSignature(buffer, file.name);
-    // v3.2.1: the names first (bookSheets parses no cell), then only the sheet to analyze. A single
+    // The names first (bookSheets parses no cell), then only the sheet to analyze. A single
     // sheet is read this way too, so every Excel import reads the file twice.
     const sheetNames = readExcelSheetNames(buffer);
     if (!sheetNames.length) throw languageError(Lp("Excel 文件中没有可读取的工作表。", "The Excel file has no worksheet to read."));
@@ -105,7 +105,7 @@ async function parseExcelFile(file) {
 
 const EXCEL_MALFORMED_ERROR = Lp("Excel 文件格式异常或文件已损坏，无法解析。请确认文件是有效的 XLSX 或 XLS 文件。", "The Excel file is malformed or damaged and cannot be read. Make sure it is a valid XLSX or XLS file.");
 
-// v3.2.1: the worksheet names alone. bookSheets stops after the workbook part, so a large file shows
+// The worksheet names alone. bookSheets stops after the workbook part, so a large file shows
 // its list of worksheets without parsing a cell.
 function readExcelSheetNames(buffer) {
   let names;
@@ -117,7 +117,7 @@ function readExcelSheetNames(buffer) {
   return Array.isArray(names) ? names.filter(Boolean) : [];
 }
 
-// v3.2.1: one worksheet of the file's bytes, read and checked the way an import reads it; every
+// One worksheet of the file's bytes, read and checked the way an import reads it; every
 // Excel import uses it. Throws a languageError on an empty sheet and on every check of
 // readExcelSheetTable(); changes nothing in the state. cellNF keeps each cell's number format
 // string (cell.z) for format hints; sheets: parses that sheet only (SheetJS 0.20.3 still parses
@@ -136,7 +136,7 @@ function readExcelSheet(buffer, sheetName) {
   return readExcelSheetTable(worksheet, sheetName);
 }
 
-// v3.2.1 换一个工作表: another sheet of the file under analysis, read and checked first. Only a sheet
+// 换一个工作表: another sheet of the file under analysis, read and checked first. Only a sheet
 // that passes starts a new import (beginImport() resets the analysis and the kept bytes, so they
 // are held here and given back by importExcelSheet()); the result is what uploading the file and
 // choosing that sheet gives. A sheet that fails leaves the analysis as it is, the error under the
@@ -207,7 +207,7 @@ async function analyzeSelectedExcelSheet() {
     return;
   }
 
-  // v3.2.1: reading the chosen sheet is the long task now; say so first and let the page draw it.
+  // Reading the chosen sheet is the long task now; say so first and let the page draw it.
   setImportBusy(true);
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", () => formatSheetReading(sheetName));
   await yieldToBrowser();
@@ -232,7 +232,7 @@ async function analyzeSelectedExcelSheet() {
 }
 
 // table: what readExcelSheet() returned. kept: { bytes, fileName, sheetNames } of the file, kept
-// for 换一个工作表 when it has more than one worksheet (v3.2.1); null otherwise.
+// for 换一个工作表 when it has more than one worksheet; null otherwise.
 function importExcelSheet(table, fileName, sheetName, importId, kept = null) {
   if (!isCurrentImport(importId)) return;
   const { fields, rows, rowNumbers, numberFormatHints, headerDetection = null, formulaErrors = null, dateCells = null } = table;
@@ -240,7 +240,7 @@ function importExcelSheet(table, fileName, sheetName, importId, kept = null) {
   state.pendingExcel = null;
   // Before the commit: what it draws may show the worksheets, and a commit that fails resets it.
   state.keptExcel = kept && kept.sheetNames.length > 1 ? kept : null;
-  // v3.2.1: the list's message (“正在读取并分析…”) goes with the list.
+  // The list's message (“正在读取并分析…”) goes with the list.
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
   dom.sheetSelectionPanel.classList.add("hidden");
   setStatus(L(`正在分析 ${fileName} · ${sheetName} ...`, `Analyzing ${fileName} · ${sheetName} ...`));
@@ -319,7 +319,7 @@ const EXCEL_ERROR_CODES = Object.freeze({ 0: "#NULL!", 7: "#DIV/0!", 15: "#VALUE
 const EXCEL_ERROR_TEXT_PATTERN = /^#[A-Z0-9/_!?]+$/;
 const EXCEL_UNKNOWN_ERROR_TEXT = "#WTF?";
 
-// v3.2.0 (R3): what an error cell holds when neither its text nor its code is known. It is data,
+// What an error cell holds when neither its text nor its code is known. It is data,
 // shown as it is in both languages (no translation), like the error texts themselves.
 const FORMULA_ERROR_FALLBACK = "#错误";
 
@@ -650,7 +650,7 @@ function findCsvHeaderBelowTitleRows(text) {
   const lineNumbers = lineNumbersAtOffsets(text, starts);
   const lineNumberAt = (index) => lineNumbers[index] ?? 1;
   const firstIndex = Math.max(0, rows.findIndex((row) => countNonEmptyCells(row) > 0));
-  // v3.2.0 commit 11: a function, so a language switch writes the hint again.
+  // A function, so a language switch writes the hint again.
   const titleRow = detection.attempted ? lineNumberAt(firstIndex) : null;
   const titleHint = () => (titleRow === null ? "" : formatTitleRowFallbackHint(titleRow));
   if (detection.status !== "skipped" || !detection.headerIndex) return { headerDetection: null, titleHint };
@@ -787,7 +787,7 @@ function csvHasMoreDataRecordsThan(text, meta, limit) {
 // text). Returns the error to show now (with the title hint when skipping was
 // tried), or "" when the re-parse took over; a failed re-parse then shows that same
 // first error, built only then through retry.firstError().
-// The error to show: a function (v3.2.0 commit 11: written again after a language switch), or ""
+// The error to show: a function (written again after a language switch), or ""
 // when the re-parse below the title rows took over. The re-parse's first error is kept per
 // language: making it reads the file again (its row number).
 function retryCsvBelowTitleRows(source, sourceName, importId, message) {
@@ -847,7 +847,7 @@ function isCurrentImport(importId) {
   return importId === state.activeImportId;
 }
 
-// message: an Lp() pair (v3.2.0 commit 11: the error can be written again after a switch).
+// message: an Lp() pair (the error can be written again after a switch).
 function assertRuntimeDependency(globalName, message) {
   if (!window[globalName]) throw languageError(message);
 }
@@ -949,7 +949,7 @@ function handleParsedData(results, sourceName, importId, source = null) {
   const lineOffset = retry?.lineOffset || 0;
   // A failed re-parse below skipped title rows shows the first parse's error.
   // message may be a function, called only when its text is shown (and again after a language
-  // switch, v3.2.0 commit 11).
+  // switch).
   const fail = (message) => showError(retry ? () => retry.firstError() : message, importId);
   const failHeader = (message) => {
     const error = retryCsvBelowTitleRows(source, sourceName, importId, message);
@@ -1053,7 +1053,7 @@ function handleParsedData(results, sourceName, importId, source = null) {
   const parseWarnings = warningErrors.map((error) => {
     const row = parseErrorLineNumber(error, recordLines, lineOffset);
     const shortRow = error.code === "TooFewFields" && Number.isInteger(error.row) ? sourceRows[error.row] : null;
-    // v3.2.0 (R9): the code and its figures, not a sentence; formatParseWarning() writes it in the
+    // The code and its figures, not a sentence; formatParseWarning() writes it in the
     // language it is shown in. PapaParse's own (English) message is kept for codes without one.
     return {
       row,
@@ -1066,7 +1066,7 @@ function handleParsedData(results, sourceName, importId, source = null) {
 }
 
 // The text of a kept parse warning ({ row, code, params, sourceMessage }) in the current language.
-// A warning saved with its text (before v3.2.0) keeps it.
+// A warning that carries its text keeps it.
 function formatParseWarning(warning) {
   if (typeof warning.message === "string") return warning.message;
   return formatCsvWarningMessage(warning.code, warning.params || {})

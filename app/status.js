@@ -1,6 +1,6 @@
 // 一次性的提示和状态栏。
 
-// v3.2.0: a one-off message (the outcome of a click) keeps the function that wrote it, so a
+// A one-off message (the outcome of a click) keeps the function that wrote it, so a
 // language switch can write it again in the other language (rewriteOneOffMessages()). message
 // is a text or a function returning one; an empty text forgets the element.
 const oneOffMessages = new Map();
@@ -32,7 +32,7 @@ function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, head
     message,
     tone: warningCount ? "warning" : "success",
     hasNote: notes.length > 0,
-    // v3.4.0: a reading warning is one note more, so N is what “看说明” opens.
+    // A reading warning is one note more, so N is what “看说明” opens.
     summary: notes.length || warningCount ? formatStatusNoteSummary(sourceDisplayName, notes.length + (warningCount ? 1 : 0)) : ""
   };
 }
@@ -42,12 +42,12 @@ function showImportStatus(status, { again = false } = {}) {
   const { tone, hasNote, summary } = buildImportStatus(status);
   setStatus(() => `${again ? Lpick(IMPORT_STATUS_AGAIN) : ""}${buildImportStatus(status).message}`, tone, hasNote, () => buildImportStatus(status).summary);
   dom.statusNoteSummary.textContent = summary;
-  // v3.4.0: the import message starts folded to its summary, a warning too; #statusPanel keeps its
+  // The import message starts folded to its summary, a warning too; #statusPanel keeps its
   // text, classes and role (a screen reader still reads it).
   if (summary) foldStatusNote();
 }
 
-// v3.2.0 commit 11: the status bar's message (and the folded summary of an import) as functions,
+// The status bar's message (and the folded summary of an import) as functions,
 // so a language switch writes them again (rewriteStatusMessage()); null when the bar is empty.
 let statusMessage = null;
 
@@ -84,8 +84,8 @@ function setStatus(message, tone = "", hasNote = false, summary = null) {
   dom.statusPanel.setAttribute("role", tone === "error" ? "alert" : "status");
   dom.statusPanel.setAttribute("aria-busy", String(!tone));
   setImportBusy(!tone);
-  // Only a success with notes can fold (v3.0.0); every new message starts unfolded, and
-  // showImportStatus() folds the import message (v3.4.0, a warning too). The kind
+  // Only a success with notes can fold; every new message starts unfolded, and
+  // showImportStatus() folds the import message (a warning too). The kind
   // of message is marked on #statusNote: style.css keeps successes to the first module, while
   // warnings and errors (the report export's among them) show on every module.
   resetStatusNote();
@@ -93,7 +93,7 @@ function setStatus(message, tone = "", hasNote = false, summary = null) {
   dom.statusNote.dataset.tone = tone || "loading";
 }
 
-// The fold of the import message (v3.0.0) lives on #statusNote, never on #statusPanel: its
+// The fold of the import message lives on #statusNote, never on #statusPanel: its
 // text, classes and role stay as setStatus() wrote them, and a folded message is only moved
 // out of sight (style.css), so screen readers still have it.
 function resetStatusNote() {
