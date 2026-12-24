@@ -1,8 +1,8 @@
-// 批量处理的规则（v4.1.0 ②b）：一步的 source 和 rule（纯 JSON，{ v: 1, kind, … }）、applyTableStep() 用的校验、
+// 批量处理的规则：一步的 source 和 rule（纯 JSON，{ v: 1, kind, … }）、applyTableStep() 用的校验、
 // 每一种规则在“这一步之前的表”上的重算（computeRuleStep()，只读 getCurrentTable() 的显示值、用户的设置和导入时
 // 固定的东西，返回 { cells, rows }，不改 state）、一起改各类面板的数据（从当前的检查结果做出面板的行、处数、
-// 建议值、默认勾不勾和说明；处数和要改的格都由规则算出），以及粘贴的剪贴板解析。范围（U2）：删掉的行不改，
-// 去掉的列拒绝，不计入分析的行照改；粘贴按位置，删掉的行照填。
+// 建议值、默认勾不勾和说明；处数和要改的格都由规则算出），以及粘贴的剪贴板解析。范围：删掉的行不改，
+// 去掉的列拒绝，不进统计的合计行照改；粘贴按位置，删掉的行照填。
 
 const RULE_VERSION = 1;
 const RULE_SOURCES = Object.freeze(["typed", "paste", "batch", "replace", "standardize", "fill"]);
@@ -16,7 +16,7 @@ const RULE_KIND_KEYS = Object.freeze({
   deleteRepeated: [],
   deleteTotals: [],
   replace: ["fields", "find", "with", "whole", "matchCase"],
-  standardize: ["fields", "cleared"],
+  standardize: ["fields"],
   fillDown: ["field"],
   list: ["rules"]
 });
@@ -85,8 +85,7 @@ function isValidSingleRule(rule) {
       return (rule.fields === null || (Array.isArray(rule.fields) && rule.fields.length > 0 && rule.fields.every(isLiveRuleField) && new Set(rule.fields).size === rule.fields.length))
         && isRuleText(rule.find) && rule.find !== "" && isRuleText(rule.with) && typeof rule.whole === "boolean" && typeof rule.matchCase === "boolean";
     case "standardize":
-      return (rule.fields === null || (Array.isArray(rule.fields) && rule.fields.length > 0 && rule.fields.every(isLiveRuleField) && new Set(rule.fields).size === rule.fields.length))
-        && Array.isArray(rule.cleared) && rule.cleared.every((item) => Array.isArray(item) && item.length === 2 && state.fields.includes(item[0]) && Array.isArray(item[1]) && item[1].every((key) => placeholderTier(key) !== ""));
+      return (rule.fields === null || (Array.isArray(rule.fields) && rule.fields.length > 0 && rule.fields.every(isLiveRuleField) && new Set(rule.fields).size === rule.fields.length));
     case "fillDown":
       return isLiveRuleField(rule.field);
     default:
@@ -94,7 +93,7 @@ function isValidSingleRule(rule) {
   }
 }
 
-// The check applyTableStep() makes first (spec 6.1): typed and paste carry no rule; any other source a
+// The check applyTableStep() makes first: typed and paste carry no rule; any other source a
 // rule of its own kinds, plain JSON, every field there and not removed; a rule that deletes rows only on
 // deleteRows, one that changes cells only on cells.
 function validateStepRule(input) {
@@ -120,7 +119,7 @@ function ruleCellText(value) {
   return value === null || value === undefined ? "" : String(value);
 }
 
-// Calls visit(index, row) for every row of the table as shown but the deleted ones (U2).
+// Calls visit(index, row) for every row of the table as shown but the deleted ones.
 function forEachRuleRow(rows, visit) {
   for (let index = 0; index < rows.length; index += 1) {
     if (!state.deletedRows.has(index)) visit(index, rows[index]);
@@ -137,8 +136,8 @@ function ruleFormulaErrorOf(row, field) {
   return (errors && errors[field]) || "";
 }
 
-// The date style of a shown cell: an Excel date cell first (contract 22), or a text written as one on
-// export in such a column (U3, the same isDateCellText() as forEachDateStyle()), else dateStyleOf().
+// The date style of a shown cell: an Excel date cell first, or a text written as one on
+// export in such a column (the same isDateCellText() as forEachDateStyle()), else dateStyleOf().
 function ruleDateStyleOf(row, field, value, strategy) {
   if (state.sourceDateCells.get(row)?.[field] || isDateCellText(field, value)) return DATE_STYLE_EXCEL_CELL;
   return dateStyleOf(value, strategy);
@@ -166,7 +165,7 @@ function formatRuleDate(date, to, pad) {
 }
 
 // Literal replacement of every piece (left to right, not overlapping); without matchCase the pieces compare
-// by toLowerCase() (no full-width folding). Nothing is expanded: $& and $1 are text (R20).
+// by toLowerCase() (no full-width folding). Nothing is expanded: $& and $1 are text.
 function replaceRuleText(text, find, replacement, matchCase) {
   if (matchCase) return text.split(find).join(replacement);
   const wanted = find.toLowerCase();
@@ -188,8 +187,9 @@ function replaceRuleText(text, find, replacement, matchCase) {
 
 // The cells one rule changes (value: the text after), or the rows it deletes, on the table as shown now.
 // What a rule says is all it reads (the cards, the quality layer and the scans are not read). cells only
-// lists real changes; a formula error cell made "" is one (its text is "" already, the error goes).
-function computeSingleRule(rule) {
+// lists real changes; a formula error cell made "" is one (its text is "" already, the error goes). isKept: as in
+// computeRuleStep(); only the repeated rows ask it here.
+function computeSingleRule(rule, isKept = null) {
   const rows = getCurrentTable().rows;
   const cells = [];
   const deleted = [];
@@ -237,8 +237,10 @@ function computeSingleRule(rule) {
       computeRuleDates(rule, rows).changed.forEach((cell) => cells.push(cell));
       break;
     case "deleteRepeated": {
+      // A row kept as it is (a kept total row, a kept group) is no first of its group: it does not make another one extra.
       const seen = new Set();
       forEachRuleRow(rows, (index, row) => {
+        if (isKept && isKept(index, null)) return;
         const key = buildExactRowKey(row, state.fields);
         if (seen.has(key)) deleted.push(index);
         else seen.add(key);
@@ -262,15 +264,13 @@ function computeSingleRule(rule) {
       break;
     }
     case "standardize": {
-      // The spellings the rule says were treated as blank, not the settings now.
-      const cleared = new Map(rule.cleared);
-      buildStandardizeCheck(listRuleFields(rule.fields), (field) => cleared.get(field) || []).forEach((count) => count.cells.forEach((cell) => cells.push(cell)));
+      buildStandardizeCheck(listRuleFields(rule.fields)).forEach((count) => count.cells.forEach((cell) => cells.push(cell)));
       break;
     }
     case "fillDown": {
       let above = null;
       forEachRuleRow(rows, (index, row) => {
-        // A formula error cell is no blank and no cell above (R19): the search goes on upwards.
+        // A formula error cell is no blank and no cell above: the search goes on upwards.
         if (ruleFormulaErrorOf(row, rule.field)) return;
         const value = row[rule.field];
         if (isMissing(value)) {
@@ -314,12 +314,12 @@ function computeRuleDates(rule, rows) {
   return { changed, kept };
 }
 
-// ---- 统一写法（spec 2.5；v2.10.0 起的单格规则在 parsing.js）----
+// ---- 统一写法（单格规则在 parsing.js）----
 const STANDARDIZE_SAMPLE_LIMIT = 3;
 
 // "mixed" when the cells the field reads as numbers (percent and scientific ones too) carry
 // two or more currency signs, "single" for one, "" for none. Each distinct text is read once.
-function findCurrencyMode(rows, profile, confirmedKeys) {
+function findCurrencyMode(rows, profile) {
   const parse = getNumberParser(profile.numberStrategy);
   const fullwidth = Boolean(profile.numberStrategy && profile.numberStrategy.fullwidth);
   const currencies = new Set();
@@ -328,7 +328,7 @@ function findCurrencyMode(rows, profile, confirmedKeys) {
     const value = rows[index][profile.field];
     if (typeof value !== "string" || seen.has(value)) continue;
     seen.add(value);
-    if (!CURRENCY_SYMBOL_PATTERN.test(value) || isMissingOrConfirmed(value, confirmedKeys) || parse(value) === null) continue;
+    if (!CURRENCY_SYMBOL_PATTERN.test(value) || isMissing(value) || parse(value) === null) continue;
     const text = value.trim();
     currencies.add(currencyOfNumberText(fullwidth ? toHalfwidthNumberText(text) : text));
     if (currencies.size > 1) return "mixed";
@@ -338,39 +338,38 @@ function findCurrencyMode(rows, profile, confirmedKeys) {
 
 // The one-cell rule of a field, taken once outside the row loop: { kind, currencyMode, standardize }.
 // A field read by year is not rewritten as dates; its cells follow the text rule.
-function buildStandardizeRule(profile, rows, confirmedKeys) {
+function buildStandardizeRule(profile, rows) {
   const typeKey = profile ? profile.typeKey : "ignore";
   if (typeKey === "ignore") return { kind: "ignored", currencyMode: "", standardize: null };
   if (typeKey === "date") {
     if (profile.dateStrategy.granularity === "year") {
-      return { kind: "year", currencyMode: "", standardize: (value) => standardizeTextCell(value, confirmedKeys) };
+      return { kind: "year", currencyMode: "", standardize: standardizeTextCell };
     }
-    return { kind: "date", currencyMode: "", standardize: (value) => standardizeDateCell(value, profile.dateStrategy, confirmedKeys) };
+    return { kind: "date", currencyMode: "", standardize: (value) => standardizeDateCell(value, profile.dateStrategy) };
   }
   if (typeKey === "numeric") {
-    const currencyMode = findCurrencyMode(rows, profile, confirmedKeys);
-    return { kind: "number", currencyMode, standardize: (value) => standardizeNumberCell(value, profile.numberStrategy, confirmedKeys, currencyMode) };
+    const currencyMode = findCurrencyMode(rows, profile);
+    return { kind: "number", currencyMode, standardize: (value) => standardizeNumberCell(value, profile.numberStrategy, currencyMode) };
   }
-  return { kind: "text", currencyMode: "", standardize: (value) => standardizeTextCell(value, confirmedKeys) };
+  return { kind: "text", currencyMode: "", standardize: standardizeTextCell };
 }
 
-// What 统一写法 does to each of fields on the table as shown, its deleted rows aside (U2). keysOf(field): the
-// spellings treated as blank, cleared. One entry per field, in the order given: { field, kind, currencyMode,
-// unit, date, number, placeholder, trim (the cells changed, by what is done to them), kept (those left as
+// What 统一写法 does to each of fields on the table as shown, its deleted rows aside. One entry per field, in the order given: { field, kind, currencyMode,
+// unit, date, number, trim (the cells changed, by what is done to them), kept (those left as
 // written), keptByAction, keptSamples, orderHint, cells: [{ index, field, value }] }. The panel's figures and
 // the step's cells are both read from here. orderHint: a date field read in dmy / mdy order whose texts after
 // it no longer give that order to buildDateStrategy(), and some of which a second import would then not read.
-function buildStandardizeCheck(fields, keysOf) {
+function buildStandardizeCheck(fields) {
   const rows = getCurrentTable().rows;
   const live = [];
   forEachRuleRow(rows, (index, row) => live.push(row));
   return fields.map((field) => {
     const profile = getFieldProfile(field);
-    const one = buildStandardizeRule(profile, live, keysOf(field));
+    const one = buildStandardizeRule(profile, live);
     const count = {
       field, kind: one.kind, currencyMode: one.currencyMode,
       unit: one.kind === "number" ? profile.numberStrategy.unit || "" : "",
-      date: 0, number: 0, placeholder: 0, trim: 0, kept: 0, keptByAction: {}, keptSamples: [], orderHint: false, cells: []
+      date: 0, number: 0, trim: 0, kept: 0, keptByAction: {}, keptSamples: [], orderHint: false, cells: []
     };
     if (!one.standardize) return count;
     const ordered = one.kind === "date" && ["dmy", "mdy"].includes(profile.dateStrategy.order) ? [] : null;
@@ -407,7 +406,7 @@ function buildStandardizeCheck(fields, keysOf) {
 }
 
 // The suspected totals of the table as shown, its deleted rows blank (as the checks read it): the rows
-// whose total matches its details, as listExclusionCandidates() gives them after a check.
+// whose total matches its details.
 function listRuleTotalRows() {
   const shown = getCurrentTable().rows;
   const checked = state.recheckPending ? shown.map((row, index) => (state.deletedRows.has(index) ? buildCheckedRow(index) : row)) : state.rows;
@@ -420,20 +419,29 @@ function listRuleTotalRows() {
 // changes on the table as shown now. A list works each rule on the same table, in order; a cell a rule
 // before it changed is left to that one (the panels give each column and kind one rule). The cells are in
 // table order (row, then column), so a step's first cell (where undo and redo go) is its top-left one.
-function computeRuleStep(rule) {
-  const result = computeRuleStepCells(rule);
+// isKept: (index, field) → whether the user kept that cell (field null: that row) as it is, null for a step that
+// changes those too; the rule is worked as ever, then what is kept is taken out. Repeated rows are counted without the
+// kept rows.
+function computeRuleStep(rule, isKept = null) {
+  const result = computeRuleStepCells(rule, isKept);
+  result.cells = leaveKept(result.cells, isKept);
+  if (isKept) result.rows = result.rows.filter((index) => !isKept(index, null));
   const position = new Map(state.fields.map((field, index) => [field, index]));
   result.cells.sort((a, b) => a.index - b.index || position.get(a.field) - position.get(b.field));
   return result;
 }
 
-function computeRuleStepCells(rule) {
-  if (rule.kind !== "list") return computeSingleRule(rule);
+function leaveKept(cells, isKept) {
+  return isKept ? cells.filter(({ index, field }) => !isKept(index, field)) : cells;
+}
+
+function computeRuleStepCells(rule, isKept) {
+  if (rule.kind !== "list") return computeSingleRule(rule, isKept);
   const cells = [];
   const rows = new Set();
   const taken = new Set();
   rule.rules.forEach((item) => {
-    const result = computeSingleRule(item);
+    const result = computeSingleRule(item, isKept);
     result.cells.forEach((cell) => {
       const key = `${cell.index}\u0000${cell.field}`;
       if (taken.has(key)) return;
@@ -446,22 +454,22 @@ function computeRuleStepCells(rule) {
 }
 
 // The applyTableStep() input of a rule: the cells or rows computeRuleStep() gives, with the source and the
-// rule itself (a copy).
-function buildRuleStepInput(source, rule) {
+// rule itself (a copy). isKept: as in computeRuleStep(); the rule does not say what was left out.
+function buildRuleStepInput(source, rule, isKept = null) {
   const copy = JSON.parse(JSON.stringify(rule));
-  const result = computeRuleStep(copy);
+  const result = computeRuleStep(copy, isKept);
   const deletes = (copy.kind === "list" ? copy.rules : [copy]).some((item) => RULE_ROW_KINDS.has(item.kind));
   return deletes ? { kind: "deleteRows", source, rule: copy, rows: result.rows } : { kind: "cells", source, rule: copy, cells: result.cells };
 }
 
 // The cells of a step as computeRuleStep() lists them ({ index, field, value }: the text after), for the
-// self-consistency check (spec 6.2).
+// self-consistency check.
 function listRuleStepCells(step) {
   return (step.cells || []).map(({ index, field, after }) => ({ index, field, value: after === undefined ? ruleCellText(state.baseRows[index][field]) : after }));
 }
 
-// Spec 6.2: the rule of a step, worked again on the table before it (call it before the step), gives
-// exactly its cells or rows. computed: computeRuleStep(step.rule) before the step.
+// The rule of a step, worked again on the table before it (call it before the step), gives
+// exactly its cells or rows, without those kept then. computed: computeRuleStep(step.rule, isKept) before the step.
 function isRuleStepConsistent(step, computed) {
   const key = (cell) => `${cell.index}\u0000${cell.field}\u0000${cell.value}`;
   const want = computed.cells.map(key).sort();
@@ -470,31 +478,32 @@ function isRuleStepConsistent(step, computed) {
   return JSON.stringify(want) === JSON.stringify(got) && rows(computed.rows) === rows(step.rows || []);
 }
 
-// ---- 一起改的面板（spec 2.2）：只做数据，界面在 ③ ----
+// ---- 一起改的面板：只做数据，界面在 app/data-batch.js ----
 // A panel is { kind, rows, notes }. A row: { id, field, type, count, cells: [{ index, field }] (what it
 // changes ticked, by the rule alone), to (the suggestion), checked (the default), note (a code or ""), …
-// per type }; notes are codes with their figures (contract 26: no sentence kept). explained: the cells the
+// per type }; notes are codes with their figures (no sentence kept). explained: the cells the
 // panel says it leaves with the defaults (kept: { index, field, reason }). Call it on a checked table
-// (recheckBeforeAction() first, R16).
+// (recheckBeforeAction() first). isKept: as in computeRuleStep(): what is kept is in no row, and a row with
+// nothing else is not there.
 
-function batchRuleCells(rule) {
-  return computeSingleRule({ v: RULE_VERSION, ...rule }).cells.map(({ index, field }) => ({ index, field }));
+function batchRuleCells(rule, isKept = null) {
+  return leaveKept(computeSingleRule({ v: RULE_VERSION, ...rule }).cells, isKept).map(({ index, field }) => ({ index, field }));
 }
 
-function buildBatchPlaceholderRows() {
+function buildBatchPlaceholderRows(isKept) {
   return state.placeholders.filter((entry) => !entry.fieldIgnored && !state.droppedFields.has(entry.field)).map((entry) => {
-    const cells = batchRuleCells({ kind: "placeholder", field: entry.field, keys: [{ key: entry.key, to: "" }] });
-    const note = entry.confirmed ? "confirmed" : entry.tier === "maybe" ? "maybe" : "";
+    const cells = batchRuleCells({ kind: "placeholder", field: entry.field, keys: [{ key: entry.key, to: "" }] }, isKept);
+    const note = entry.tier === "maybe" ? "maybe" : "";
     return { id: `placeholder|${entry.field}|${entry.key}`, type: "placeholder", field: entry.field, key: entry.key, tier: entry.tier, count: cells.length, cells, to: "", checked: note === "", note };
   }).filter((row) => row.count > 0);
 }
 
-function buildBatchFormulaErrorRows() {
+function buildBatchFormulaErrorRows(isKept) {
   const rows = getCurrentTable().rows;
   const found = new Map();
   listRuleFields(null).forEach((field) => forEachRuleRow(rows, (index, row) => {
     const error = ruleFormulaErrorOf(row, field);
-    if (!error) return;
+    if (!error || (isKept && isKept(index, field))) return;
     const id = `formulaError|${field}|${error}`;
     if (!found.has(id)) found.set(id, { id, type: "formulaError", field, error, count: 0, cells: [], to: "", checked: true, note: "" });
     const item = found.get(id);
@@ -506,7 +515,7 @@ function buildBatchFormulaErrorRows() {
 
 // 认不出的数字或日期: every text of a number or date column its reading fails, by count; never ticked.
 // A placeholder spelling suggests blank; a text with one number in a number column suggests that number.
-function buildBatchConversionRows(notes) {
+function buildBatchConversionRows(notes, isKept) {
   const rows = getCurrentTable().rows;
   return state.profiles.filter((profile) => (profile.typeKey === "numeric" || profile.typeKey === "date") && !state.droppedFields.has(profile.field)).flatMap((profile) => {
     const fails = getProfileConversionCheck(profile, profile.typeKey);
@@ -514,7 +523,7 @@ function buildBatchConversionRows(notes) {
     const byText = new Map();
     forEachRuleRow(rows, (index, row) => {
       const value = row[field];
-      if (isMissingOrConfirmed(value, profile.confirmedKeys) || !fails(value)) return;
+      if (isMissing(value) || !fails(value) || (isKept && isKept(index, field))) return;
       const text = ruleCellText(value);
       if (!byText.has(text)) byText.set(text, []);
       byText.get(text).push({ index, field });
@@ -535,15 +544,15 @@ const BATCH_SCATTERED_TEXTS = 20;
 
 // 同一个值，写法不一样: per column one row for the ends, one for the cells of nothing but invisible
 // characters, one per group of the counted rows' writings (to its main writing; its options are the group's
-// own writings, the suggested one first; a tie suggests the tied one that appears first, R14, tied: those).
+// own writings, the suggested one first; a tie suggests the tied one that appears first, tied: those).
 // A trim row keeps every cell trimming changes (ends); listBatchRowCells() leaves the other ticked rows theirs.
-function buildBatchWritingRows() {
+function buildBatchWritingRows(isKept) {
   const rows = getCurrentTable().rows;
   return state.profiles.filter((profile) => isLookAlikeField(profile) && !state.droppedFields.has(profile.field)).flatMap((profile) => {
     const field = profile.field;
     const out = [];
-    const trim = batchRuleCells({ kind: "writings", field, trim: true, invisible: false, pairs: [] });
-    const invisible = batchRuleCells({ kind: "writings", field, trim: false, invisible: true, pairs: [] });
+    const trim = batchRuleCells({ kind: "writings", field, trim: true, invisible: false, pairs: [] }, isKept);
+    const invisible = batchRuleCells({ kind: "writings", field, trim: false, invisible: true, pairs: [] }, isKept);
     const invisibleKeys = new Set(invisible.map((cell) => cell.index));
     const trimOnly = trim.filter((cell) => !invisibleKeys.has(cell.index));
     const writings = getQualityWritings(field);
@@ -559,7 +568,7 @@ function buildBatchWritingRows() {
       const to = tied[0];
       const texts = group.variants.map((variant) => variant.text);
       const options = [...tied, ...texts.filter((text) => !tied.includes(text))];
-      const cells = listBatchGroupCells(field, texts, to);
+      const cells = listBatchGroupCells(field, texts, to, isKept);
       return { id: `writings|${field}|${texts.join("\u0000")}`, type: "group", field, texts, options, tied, count: cells.length, cells, to, checked: true, note: main === null ? "tie" : "" };
     }).filter((row) => row.count > 0);
     const groupKeys = new Set(groupRows.flatMap((row) => row.cells.map((cell) => cell.index)));
@@ -572,23 +581,23 @@ function buildBatchWritingRows() {
 
 // The cells a group of writings changes with to as its one writing (a cell of nothing but invisible
 // characters has a row of its own).
-function listBatchGroupCells(field, texts, to) {
+function listBatchGroupCells(field, texts, to, isKept) {
   const rows = getCurrentTable().rows;
   const pairs = texts.filter((text) => text !== to).map((text) => [text, to]);
-  return batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }).filter((cell) => rows[cell.index][field].replace(RULE_INVISIBLE, "").trim() !== "");
+  return batchRuleCells({ kind: "writings", field, trim: false, invisible: false, pairs }, isKept).filter((cell) => rows[cell.index][field].replace(RULE_INVISIBLE, "").trim() !== "");
 }
 
-// v4.1.0 ⑥: 统一写法, a row per column with something to change, kept as written or worth a note (count 0: it
+// 统一写法, a row per column with something to change, kept as written or worth a note (count 0: it
 // cannot be ticked). field: that column alone. notes: the columns read as ignored, left as they are.
 function buildBatchStandardizeRows(field, notes) {
-  const counts = buildStandardizeCheck(listRuleFields(field === null ? null : [field]), getConfirmedPlaceholderKeys);
+  const counts = buildStandardizeCheck(listRuleFields(field === null ? null : [field]));
   const ignored = counts.filter((count) => count.kind === "ignored").length;
   if (ignored) notes.push({ code: "ignored", count: ignored });
   return counts.filter((count) => count.kind !== "ignored" && (count.kind === "year" || count.orderHint || count.kept || count.cells.length))
     .map((count) => ({ ...count, id: `standardize|${count.field}`, type: "standardize", count: count.cells.length, first: 0, to: "", checked: count.cells.length > 0, note: "" }));
 }
 
-// v4.1.0 ⑥: 空格用上面一格填上, one row: the blanks filled; notes: the blanks at the top, with no cell above.
+// 空格用上面一格填上, one row: the blanks filled; notes: the blanks at the top, with no cell above.
 function buildBatchFillRows(field, notes) {
   const cells = batchRuleCells({ kind: "fillDown", field });
   let blanks = 0;
@@ -605,7 +614,7 @@ function countWritingCells(field, text) {
   return count;
 }
 
-// The share of a main writing's cells written with zeros (R11): only cells with a month or day below 10
+// The share of a main writing's cells written with zeros: only cells with a month or day below 10
 // tell; more padded than not, or as many, pads.
 function isRulePaddedMain(rows, field, mainKey, strategy) {
   let padded = 0;
@@ -623,14 +632,14 @@ function isRulePaddedMain(rows, field, mainKey, strategy) {
   return padded >= plain;
 }
 
-// 日期写法混用 (spec 2.2, V5): the main writing of the counted rows (as the card); one row per other style.
+// 日期写法混用: the main writing of the counted rows (as the card); one row per other style.
 // A main writing that cannot be written makes every date of the column YYYY-MM-DD, the main writing's too, in
-// one row (type "allDates", appendix D 12-12: a style of it left unticked would stay the column's main writing
-// and put the dates changed on the card). One more row for the cells with a time (not ticked, R12): it is
+// one row (type "allDates": a style of it left unticked would stay the column's main writing
+// and put the dates changed on the card). One more row for the cells with a time (not ticked): it is
 // dropTime of the rule, so it changes the timed cells of the styles ticked (styles: the style of each of its
 // cells). A row whose cells all have a time stays (0 cells, timedOnly), so ticking the time row reaches them.
 // from: the styles a row stands for; sample: a text of it now and after.
-function buildBatchDateRows(notes, kept) {
+function buildBatchDateRows(notes, kept, isKept) {
   const rows = getCurrentTable().rows;
   return qualityOf("dateStyles").filter((entry) => !state.droppedFields.has(entry.field)).flatMap((entry) => {
     const field = entry.field;
@@ -649,9 +658,10 @@ function buildBatchDateRows(notes, kept) {
     if (!writable) notes.push({ code: "allIso", field, mainKey: entry.mainKey, sample: mainSample, after: isoSample });
     const makeRow = (type, styleKeys) => {
       const result = computeRuleDates({ field, from: styleKeys, to, pad, dropTime: false }, rows);
+      const changed = leaveKept(result.changed, isKept);
       result.kept.filter((cell) => cell.reason !== "time").forEach((cell) => kept.push(cell));
-      const cells = result.changed.map(({ index }) => ({ index, field }));
-      const sample = type === "allDates" ? { before: mainSample, after: isoSample } : cells.length ? { before: ruleCellText(rows[cells[0].index][field]), after: result.changed[0].value } : null;
+      const cells = changed.map(({ index }) => ({ index, field }));
+      const sample = type === "allDates" ? { before: mainSample, after: isoSample } : cells.length ? { before: ruleCellText(rows[cells[0].index][field]), after: changed[0].value } : null;
       return { id: `dates|${field}|${type === "allDates" ? "all" : styleKeys[0]}`, type, field, from: styleKeys, count: cells.length, cells, sample, to, pad, checked: true, note: "" };
     };
     const out = writable ? from.map((style) => ({ ...makeRow("style", [style]), style })) : [makeRow("allDates", from)];
@@ -661,7 +671,7 @@ function buildBatchDateRows(notes, kept) {
     const withTimes = computeRuleDates({ field, from, to, pad, dropTime: true }, rows);
     // A timed cell that would not read back (or is written so already) is kept for that reason.
     withTimes.kept.forEach((cell) => kept.push(cell));
-    withTimes.changed.forEach((cell) => {
+    leaveKept(withTimes.changed, isKept).forEach((cell) => {
       const style = ruleDateStyleOf(rows[cell.index], field, rows[cell.index][field], strategy);
       if (style === DATE_STYLE_EXCEL_CELL || !dateTextHasTime(ruleCellText(rows[cell.index][field]).trim())) return;
       timed.push({ index: cell.index, field });
@@ -683,43 +693,43 @@ function buildBatchDateRows(notes, kept) {
   });
 }
 
-// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). v4.1.0 ⑥: or
+// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). Or
 // a tool of the 数据 module: standardize (field: that column, null all), fillDown and replace (field: the column
 // of its menu). The panel of replace has no rows: its boxes make the rule (choices.replace: { find, with, all,
-// whole, matchCase }).
-function buildBatchPanel(kind, field = null) {
+// whole, matchCase }). isKept: what 一起改 leaves alone (createKeptCheck()), null for the tools.
+function buildBatchPanel(kind, field = null, isKept = null) {
   const notes = [];
   const kept = [];
   let rows;
   switch (kind) {
-    case "placeholder": rows = buildBatchPlaceholderRows(); break;
-    case "formulaError": rows = buildBatchFormulaErrorRows(); break;
-    case "conversion": rows = buildBatchConversionRows(notes); break;
-    case "lookAlike": rows = buildBatchWritingRows(); break;
-    case "dateStyle": rows = buildBatchDateRows(notes, kept); break;
+    case "placeholder": rows = buildBatchPlaceholderRows(isKept); break;
+    case "formulaError": rows = buildBatchFormulaErrorRows(isKept); break;
+    case "conversion": rows = buildBatchConversionRows(notes, isKept); break;
+    case "lookAlike": rows = buildBatchWritingRows(isKept); break;
+    case "dateStyle": rows = buildBatchDateRows(notes, kept, isKept); break;
     case "standardize": rows = buildBatchStandardizeRows(field, notes); break;
     case "fillDown": rows = buildBatchFillRows(field, notes); break;
     case "replace": rows = []; break;
     case "duplicateRows": {
-      const deleted = computeSingleRule({ v: RULE_VERSION, kind: "deleteRepeated" }).rows;
+      const deleted = computeRuleStep({ v: RULE_VERSION, kind: "deleteRepeated" }, isKept).rows;
       const gone = new Set(deleted);
       (state.duplicateRowGroups || []).forEach((group) => group.forEach((index) => { if (!gone.has(index)) kept.push({ index, field: null, reason: "kept" }); }));
       rows = deleted.length ? [{ id: "deleteRepeated", type: "deleteRepeated", field: null, count: deleted.length, cells: deleted.map((index) => ({ index, field: null })), to: "", checked: true, note: "" }] : [];
       break;
     }
     case "suspectedTotal": {
-      const deleted = listRuleTotalRows();
+      const deleted = computeRuleStep({ v: RULE_VERSION, kind: "deleteTotals" }, isKept).rows;
       rows = deleted.length ? [{ id: "deleteTotals", type: "deleteTotals", field: null, count: deleted.length, cells: deleted.map((index) => ({ index, field: null })), to: "", checked: true, note: "" }] : [];
       break;
     }
     default:
       return null;
   }
-  // v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column, so none is left to explain here.
-  return { kind, field, rows: sortBatchRows(rows), notes, kept };
+  // A card counts no cell of a removed column, so none is left to explain here.
+  return { kind, field, rows: sortBatchRows(rows), notes, kept, isKept };
 }
 
-// v4.1.0 ④: the order of every panel's rows, whatever the column: ticked by default first, then by cells,
+// The order of every panel's rows, whatever the column: ticked by default first, then by cells,
 // then the first to appear in the file (the same row: the column on the left first).
 function sortBatchRows(rows) {
   const first = (row) => (row.cells.length ? row.cells[0].index : row.first);
@@ -743,11 +753,11 @@ function buildBatchRule(panel, choices = {}) {
   if (!ticked.length) return null;
   if (panel.kind === "fillDown") return { v: RULE_VERSION, kind: "fillDown", field: panel.field };
   if (panel.kind === "standardize") {
-    // One rule for the columns ticked, in the table's order, with what each has treated as blank now.
+    // One rule for the columns ticked, in the table's order.
     const names = new Set(ticked.filter((item) => item.row.count).map((item) => item.row.field));
     const fields = state.fields.filter((field) => names.has(field));
     if (!fields.length) return null;
-    return { v: RULE_VERSION, kind: "standardize", fields, cleared: fields.map((field) => [field, [...getConfirmedPlaceholderKeys(field)]]).filter(([, keys]) => keys.length) };
+    return { v: RULE_VERSION, kind: "standardize", fields };
   }
   const byField = new Map();
   ticked.forEach((item) => {
@@ -822,11 +832,11 @@ function getBatchGroupTo(row, choices = {}) {
 }
 
 // The cells a panel row changes (ticked) with these choices: a group's by the writing chosen; the ends but
-// the cells a ticked group, or the ticked invisible row, of the column changes (a cell is one change, spec 6.1).
+// the cells a ticked group, or the ticked invisible row, of the column changes (a cell is one change).
 function listBatchRowCells(panel, row, choices = {}) {
   if (row.type === "group") {
     const to = getBatchGroupTo(row, choices);
-    return to === row.to ? row.cells : listBatchGroupCells(row.field, row.texts, to);
+    return to === row.to ? row.cells : listBatchGroupCells(row.field, row.texts, to, panel.isKept);
   }
   if (row.type !== "trim") return row.cells;
   const taken = new Set();
@@ -848,7 +858,7 @@ function countBatchChoice(panel, choices = {}) {
   }, 0);
 }
 
-// The cells a panel leaves with these choices and why (spec 6.2's two checks): the cells of the rows not
+// The cells a panel leaves with these choices and why (what the checks of a step compare): the cells of the rows not
 // ticked ("unticked", or the row's own note such as "time"; a ticked time row's cells of a style not ticked,
 // "unticked"), the cells it keeps (kept), and for a ticked group of writings the cells already in the writing
 // it changes to ("already": a tie's card lists them, and the panel's tie note counts them).
@@ -889,8 +899,8 @@ function listBatchExplained(panel, choices = {}) {
   return out;
 }
 
-// ---- 一步的大小（spec 6.3, appendix D 1）----
-// One judgment for every batch entry (一起改, and later 查找替换, 统一写法, 粘贴, 空格填充): a step of more
+// ---- 一步的大小----
+// One judgment for every batch entry (一起改, 查找替换, 统一写法, 粘贴, 空格填充): a step of more
 // than STEP_ASK_CELLS cells (or rows) asks first; more than STEP_MAX_CELLS is refused. "ok" / "ask" / "refuse".
 const STEP_ASK_CELLS = 200000;
 const STEP_MAX_CELLS = 3000000;
@@ -900,7 +910,7 @@ function judgeStepSize(count) {
   return count > STEP_ASK_CELLS ? "ask" : "ok";
 }
 
-// ---- 粘贴（spec 4）----
+// ---- 粘贴----
 
 // Excel / WPS clipboard text → rows of cells: tabs between cells, line breaks between rows, one line break
 // at the end taken off; a cell starting with a quote is quoted when a quote closes it right before a tab,

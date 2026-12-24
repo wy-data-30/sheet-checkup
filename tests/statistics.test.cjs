@@ -8,7 +8,7 @@ const {
 } = require("./helpers.cjs");
 
 
-// v2.6.1: numericStats and qualityNumericStats share one array while no row is filtered out.
+// numericStats and qualityNumericStats share one array while no row is filtered out.
 
 const STATS_REUSE_COLUMNS = {
   类别: ["甲", "乙", "甲", "乙", "甲", "乙"],
@@ -73,13 +73,13 @@ test("v3.0.0 statistics: each value of a text card has a bar as long as its shar
   assert.match(html, /<h3 id="statisticsColumn2" title="地区">地区<\/h3>/);
 });
 
-// ---- v4.2.0 ②: how a column is read changes in one click ----
+// ---- How a column is read changes in one click ----
 
 // A total (row 8) of 数量 and 金额, a repeated row (row 3), one cell of 金额 no number.
 const V422_TABLE = "名称,数量,金额\n甲,1,10\n甲,1,10\n乙,2,20\n丙,3,30\n丁,4,40\n戊,5,50\n合计,16,160\n";
 const v422Type = (scope, field) => scope.evaluate(`getFieldProfile("${field}").typeKey`);
 // Everything that counts rows, and the cleaned table as it is written.
-const v422State = (scope) => v403(scope, "[state.excludedRows, getIncludedRows().length, state.numericStats, state.categoryStats, state.qualityNumericStats, state.duplicateRows, state.checkupSummary, state.suspectedTotals, buildCleanedTable().rows]");
+const v422State = (scope) => v403(scope, "[state.keptTotals, getIncludedRows().length, state.numericStats, state.categoryStats, state.qualityNumericStats, state.duplicateRows, state.checkupSummary, state.suspectedTotals, buildCleanedTable().rows]");
 const v422Back = (scope) => {
   put(scope.context, "__back", { target: { closest: (selector) => (selector === "button[data-type-back]" ? {} : null) } });
   return scope.evaluate("handleFieldTypeBackClick(__back)");
@@ -94,12 +94,12 @@ const v422Choose = (scope, field, typeKey, place = "sidebar") => {
 test("v4.2.0 ② (spec 3.3): a total left out, its column read as text and back: the same rows left out, figures and cleaned table, by 改回……, by the menu, and with undo and redo between", async () => {
   for (const way of ["back", "menu", "undo"]) {
     const scope = await importCsvFile(V422_TABLE, "t.csv");
-    scope.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
+    scope.evaluate('__keepTotals(); __deleteRepeats()');
     const before = v422State(scope);
-    assert.deepEqual([before[0].suspectedTotal, before[1]], [[6], 5], way);
+    assert.deepEqual([before[0], before[1]], [[6], 5], way);
     for (const field of ["数量", "金额"]) assert.equal(v422Choose(scope, field, "category"), true);
-    // No column adds up: the row is no total any more and counts.
-    assert.deepEqual([v403(scope, "state.excludedRows.suspectedTotal"), v403(scope, "state.suspectedTotals.length"), v403(scope, "getIncludedRows().length")], [[], 0, 6], way);
+    // No column adds up: no suspected total any more, but the one the user kept stays kept.
+    assert.deepEqual([v403(scope, "state.keptTotals"), v403(scope, "state.suspectedTotals.length"), v403(scope, "getIncludedRows().length")], [[6], 0, 5], way);
     assert.match(typeNotice(scope), /「金额」改成按文字读了，已经重新检查。/);
     if (way === "undo") {
       scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 3, field: "名称", value: "x" }] }); undoTableStep(); redoTableStep(); undoTableStep()');
@@ -108,7 +108,7 @@ test("v4.2.0 ② (spec 3.3): a total left out, its column read as text and back:
     if (way === "back") {
       assert.equal(v422Back(scope), true);
       assert.equal(v422Type(scope, "金额"), "numeric");
-      assert.match(typeNotice(scope), /又被认作疑似合计行，你之前选了不计入，所以没有计入分析/);
+      assert.doesNotMatch(typeNotice(scope), /合计行/);
       scope.evaluate('changeFieldType("数量", "numeric")');
     } else for (const field of ["数量", "金额"]) assert.equal(v422Choose(scope, field, "numeric"), true);
     assert.deepEqual(v422State(scope), before, way);
@@ -379,7 +379,7 @@ test("v4.2.0 ② (spec 3.10): the old names of the types are in no text of the p
   }
 });
 
-// ---- v4.2.0 ③: one statistics page with a card per column ----
+// ---- One statistics page with a card per column ----
 
 // The kinds and the amount of cards of the page, and what is under them.
 const v423Columns = (scope) => [...openStatistics(scope).matchAll(/data-statistics-column="(\d+)"/g)].map((match) => Number(match[1]));
@@ -424,11 +424,11 @@ test("v4.2.0 ③ (spec 4.4): the total without the total rows is added up again,
   const totals = v403(regions, `readNumberColumn(${JSON.stringify(field)}).totals.length`);
   assert.ok(totals > 1);
   assert.ok(statisticsText(regions, field).includes(`算进了 ${totals} 行像是合计的行，去掉后是 `));
-  // Left out: no sentence, and the total is the one without them.
+  // Kept (不用改): how many are not counted, and the total is the one without them.
   const without = v403(regions, `formatFieldNumber(${JSON.stringify(field)}, readNumberColumn(${JSON.stringify(field)}).sumWithoutTotals)`);
-  regions.evaluate('setRowExclusion("suspectedTotal", true)');
+  regions.evaluate('__keepTotals()');
   assert.doesNotMatch(statisticsText(regions, field), /算进了/);
-  assert.ok(statisticsText(regions, field).includes(`合计 ${without} 平均`));
+  assert.ok(statisticsText(regions, field).includes(`合计 ${without} 没算 ${totals} 行合计 平均`));
   // A total row without a number in the column: no sentence on that card.
   const gap = await importCsvFile("名称,数,量\n甲,1,1\n乙,2,2\n丙,3,3\n合计,6,\n", "t.csv");
   assert.deepEqual(["数", "量"].map((name) => /算进了/.test(statisticsText(gap, name))), [true, false]);
@@ -629,8 +629,8 @@ test("v4.2.0 ③ (spec 4.12): the cards are drawn only while their page shows: e
   assert.deepEqual([cards(), v403(scope, "state.statisticsStale")], ["", true]);
   assert.equal(total(), "320");
   const paths = [
-    ["left out", 'setRowExclusion("suspectedTotal", true)', "160"],
-    ["counted again", 'setRowExclusion("suspectedTotal", false)', "320"],
+    ["left out", '__keepTotals()', "160"],
+    ["counted again", '__remindTotals()', "320"],
     ["an edit", 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "金额", value: "11" }] })', "321"],
     ["undo", "undoTableStep()", "320"], ["redo", "redoTableStep()", "321"],
     ["a row deleted", 'applyTableStep({ kind: "deleteRows", rows: [1] })', "311"],
@@ -670,11 +670,11 @@ test("v4.2.0 ③ (spec 4.2): the strip over the cards goes to its card in the ch
   assert.match(note, /^这些数里算进了 1 行像是合计的行、1 行重复的行。 <button type="button" class="text-button" data-checkup-target="suspectedTotal">去体检结果处理<\/button>$/);
   assert.equal(v423Click(orders, { checkupTarget: "suspectedTotal" }), true);
   assert.equal(orders.evaluate("document.body.dataset.module"), "overviewSection");
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  orders.evaluate('__keepTotals()');
   assert.match(orders.elements.get("statisticsContainsNote").innerHTML, /^这些数里算进了 1 行重复的行。 .*data-checkup-target="duplicateRows"/);
-  orders.evaluate('setRowExclusion("duplicateRows", true)');
+  orders.evaluate('__deleteRepeats()');
   assert.equal(isHidden(orders, "statisticsContainsNote"), true);
-  assert.equal(textOf(orders, "statisticsScope"), "40 行（另有 2 行不计入分析）");
+  assert.equal(textOf(orders, "statisticsScope"), "40 行（删掉 1 行，另有 1 行合计不算进来）");
 });
 
 test("v4.2.0 ③ (decision): a card's square is the third way to a type: the same menu, the sentence on this page, and 改回…… there", async () => {
@@ -720,7 +720,7 @@ test("v4.2.0 ③ (spec 5): the report has the number columns with their totals a
   assert.equal(section("数字列统计"), "数字列统计 字段 有效数量 认不出 合计 平均值 中位数 最小值 最大值 数量 42 0 1,600 38.1 8.5 1 800 金额（元） 41 1 246,880 6,021.46 2,880 480 123,440 这些数里算进了 1 行像是合计的行（第 44 行）。");
   assert.equal(section("日期列"), "日期列 字段 有日期的格数 最早 最晚 下单日期 41 2025-01-03 2025-06-30");
   assert.doesNotMatch(html, /<img|data:image|<canvas/);
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
+  orders.evaluate('__keepTotals()');
   assert.doesNotMatch(reportOf(orders).html, /这些数里算进了/);
   // No date column: no section; the name of a column is text.
   const plain = commitColumns({ "<i>名</i>": ["a", "b"], 量: ["1", "2"] });
@@ -763,7 +763,7 @@ test("v4.2.0 ③ (decision): 筛选, 自定义分析, 字段配置, 图表 and �
   assert.match(texts('<button aria-label="清除筛选">x</button>'), OLD);
   for (const name of ["sample-orders.csv", "sample-data.csv"]) {
     const scope = await importCsvFile(readExampleCsv(name), name);
-    for (const code of ["", 'setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)', 'applyTableStep({ kind: "deleteRows", rows: [0] })']) {
+    for (const code of ["", '__keepTotals(); __deleteRepeats()', 'applyTableStep({ kind: "deleteRows", rows: [0] })']) {
       if (code) scope.evaluate(code);
       for (const language of ["zh", "en"]) {
         switchLanguage(scope, language);
@@ -850,10 +850,10 @@ test("v4.2.0 review R8: an open menu of the types is drawn again after every che
     agrees("an undo");
     scope.evaluate("redoTableStep()");
     agrees("a redo");
-    scope.evaluate('setRowExclusion("duplicateRows", true)');
+    scope.evaluate('__deleteRepeats()');
     agrees("rows left out");
-    scope.evaluate('setCheckupConfirmations({ "量": ["-"] }, 1, true)');
-    agrees("treated as blank");
+    scope.evaluate('__clearWriting("量", "-")');
+    agrees("cells cleared");
     switchLanguage(scope, "en");
     assert.deepEqual(now().slice(0, 2), [true, "id"], `${place}: English`);
     assert.match(scope.evaluate("__html"), /Number/);

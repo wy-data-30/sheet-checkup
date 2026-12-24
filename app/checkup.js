@@ -1,7 +1,7 @@
 // 体检结果页：大数字和比例条、卡片、其他发现、查过的项目、已处理、提示条。
 
-// v3.4.0: the checkup's big number, its bar and the legend, drawn from state.checkupSummary (made on
-// commit, rebuild and rows left out). The bar has one segment per kind
+// The checkup's big number, its bar and the legend, drawn from state.checkupSummary (made on
+// commit, rebuild and 不用改). The bar has one segment per kind
 // of the rows of that kind alone, one for the rows of two or more kinds, then the rows with no
 // problem; each at least 6 px wide (style.css), so widths follow the rows only roughly.
 function renderCheckup() {
@@ -21,7 +21,7 @@ function renderCheckup() {
     ? `<span class="checkup-total-number">${formatInteger(summary.rowCount)}</span> <span class="checkup-total-label">${escapeHtml(formatCheckupTotalLabel(summary.rowCount))}</span>`
     : (() => {
       // Nothing needs attention: board orig-04's line, without the bar and the legend.
-      const clean = formatCheckupClean(summary.total);
+      const clean = formatCheckupClean(summary.total, countAllKeptPlaces());
       return `<span class="checkup-clean-icon" aria-hidden="true"></span><span class="checkup-clean"><span class="checkup-total-label">${escapeHtml(clean.title)}</span><span class="checkup-clean-note">${escapeHtml(clean.note)}</span></span>`;
     })();
   dom.checkupLegend.classList.toggle("hidden", !summary.rowCount);
@@ -41,7 +41,7 @@ function renderCheckup() {
   renderCheckupOthers(summary);
 }
 
-// v3.4.0 commit 4: the icons of the cards (16 px strokes, as on the boards).
+// The icons of the cards (16 px strokes, as on the boards).
 const CHECKUP_ICON_PATHS = Object.freeze({
   suspectedTotal: '<path d="M12 3H4l4.5 5L4 13h8"/>',
   duplicateRows: '<path d="M3 6.5h7v7H3zM6 6.5V3h7v7h-3"/>',
@@ -76,7 +76,7 @@ function checkupFieldsByCount(cells) {
   return [...byField.entries()].map(([field, list]) => ({ field, cells: list })).sort((a, b) => b.cells.length - a.cells.length);
 }
 
-// 查看 (R12, v3.4.0 commit 4): it opens the first field's category (the kind's, without fields).
+// 查看: it opens the first field's category (the kind's, without fields).
 // The button names a number only when the viewer lists exactly the card's rows there:
 // 查看这一行 / 查看这 N 行; otherwise only the field (查看「金额」), or, over several fields,
 // 查看「利润率」等 4 列. Kinds without fields whose viewer lists other rows: 查看这些行.
@@ -95,7 +95,7 @@ function checkupViewAction(kind, cells, rowCount) {
 // that the viewer lists too, or the lists the summary keeps. Only the kinds with a 查看 card.
 function checkupViewedRowCount(category, cardRows) {
   const scans = state.formatScans;
-  // v3.4.1: the viewer lists the rows in analysis only, so the rows left out add nothing.
+  // The viewer lists the rows in analysis only, so the rows left out add nothing.
   const excluded = getQualityLayer() ? [] : [...getExcludedIndexSet()];
   switch (category.kind) {
     case "suspectedTotal": return state.suspectedTotals.filter((item) => !isQualityExcluded(item.index)).length;
@@ -160,15 +160,15 @@ function checkupKeysInRowOrder(cells, runs) {
 }
 
 // What each card shows, made with the checkup counts (refreshCheckupSummary(): commit, rebuild,
-// rows left out or brought back, placeholders treated as blank or not) and kept in
+// 不用改 and 重新提醒) and kept in
 // state.checkupCards: only figures, file rows and cell values, no sentence, so a language
 // switch only writes the words again (buildCheckupCards()). samples: [{ line, value, form }], form
 // "text" (as is), "visible" (formatVisibleText() when written) or "columns" (value is a count).
-// v3.5.0: places, one per sample: { index, field } (field null for a whole row) where the sample's row
+// Places, one per sample: { index, field } (field null for a whole row) where the sample's row
 // number is shown, so it can open the 数据 module there, else null.
 function buildCheckupCardData(summary) {
   if (!summary) return null;
-  // v4.1.0 ②a: the cells as the page shows them (the samples are of counted rows: the same objects).
+  // The cells as the page shows them (the samples are of counted rows: the same objects).
   const shown = getDisplayRows(state.rows);
   return summary.kinds.map((item) => {
     const card = { kind: item.kind, rows: item.rows.length, others: item.otherKindRows, affects: item.affectsStatistics, samples: [], places: [], detail: null, action: null };
@@ -185,7 +185,7 @@ function buildCheckupCardData(summary) {
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
         card.places = [{ index: total.index, field: null }, ...values.map(() => null)];
         card.detail = { count: card.rows };
-        // v4.1.0 ⑤ (V4): 一起改… deletes the rows; 不计入分析 is on the quality page and the bar's strip.
+        // 一起改… deletes the rows.
         card.action = { type: "batch" };
         break;
       }
@@ -204,7 +204,7 @@ function buildCheckupCardData(summary) {
         card.samples = byRow.slice(0, 3).map((cell) => ({ line: checkupLineOf(cell.index), value: state.sourceFormulaErrors.get(shown[cell.index])?.[cell.field] || "", form: "text" }));
         card.places = placesOf(byRow.slice(0, 3));
         card.detail = { fields: item.fields, cells: item.cells.length };
-        // v4.1.0 ③ (spec 2.1): 逐个改 on the left, 一起改… on the right.
+        // 逐个改 on the left, 一起改… on the right.
         card.action = { type: "batch" };
         break;
       }
@@ -251,7 +251,7 @@ function buildCheckupCardData(summary) {
         const sampleCells = first(runs, 2);
         card.samples = sampleCells.map((cell) => text(cell.index, cell.field));
         card.places = placesOf(sampleCells);
-        // A pending common spelling never reads as a number or a date (contract 17), so in a numeric
+        // A pending common spelling never reads as a number or a date, so in a numeric
         // or a date column every one of its cells fails the column's type.
         const failingRuns = runs.filter((run) => {
           const profile = getFieldProfile(run.field);
@@ -276,13 +276,15 @@ function buildCheckupCardData(summary) {
           };
         }
         card.detail = { keys: checkupKeysInRowOrder(cells, runs), failing };
-        // v4.1.0 ③ (V3): 一起改… really blanks them; 按空值处理 stays on the quality page only.
+        // 一起改… really blanks them.
         card.action = { type: "batch" };
         break;
       }
       case "dateStyle": {
         const [first, ...rest] = item.fields.map((field) => qualityOf("dateStyles").find((entry) => entry.field === field));
-        card.samples = first.styles.slice(1, 3).map((style) => ({ line: null, value: style.sample, form: "text" }));
+        // With some of the kind kept (不用改), the samples come from the cells still on the card.
+        const samples = countKeptPlaces("dateStyle") ? readRemainingDateSamples(item, first, shown) : first.styles.slice(1, 3).map((style) => style.sample);
+        card.samples = samples.map((value) => ({ line: null, value, form: "text" }));
         card.places = card.samples.map(() => null);
         card.detail = {
           ...checkupLines(item.cells.filter((cell) => cell.field === first.field).map((cell) => cell.index), CHECKUP_LINE_LIMIT),
@@ -290,7 +292,7 @@ function buildCheckupCardData(summary) {
           mainSample: first.styles[0].sample,
           others: rest.map((entry) => ({ field: entry.field, count: item.cells.filter((cell) => cell.field === entry.field).length }))
         };
-        // v4.1.0 ④ (spec 2.2): the column's dates in one writing, in the 一起改 panel.
+        // The column's dates in one writing, in the 一起改 panel.
         card.action = { type: "batch" };
         break;
       }
@@ -298,6 +300,7 @@ function buildCheckupCardData(summary) {
         card.samples = item.cells.slice(0, 2).map((cell) => ({ line: checkupLineOf(cell.index), value: shown[cell.index][cell.field], form: "visible" }));
         card.places = placesOf(item.cells.slice(0, 2));
         const parts = item.fields.map((field) => {
+          if (countKeptPlaces("lookAlike")) return readRemainingLookAlike(item, field, shown);
           const summaryOfField = qualityOf("lookAlikes").find((entry) => entry.field === field);
           const group = summaryOfField.groups[0];
           if (group) {
@@ -308,9 +311,7 @@ function buildCheckupCardData(summary) {
           }
           if (summaryOfField.edgeSpaceCount) {
             const edges = item.cells.filter((cell) => cell.field === field).map((cell) => shown[cell.index][field]).filter((value) => typeof value === "string" && hasEdgeWhitespace(value));
-            const start = edges.some((value) => value !== value.trimStart());
-            const end = edges.some((value) => value !== value.trimEnd());
-            return { field, issue: start && end ? "edgeBoth" : start ? "edgeStart" : "edgeEnd", example: "" };
+            return { field, issue: edgeSpaceIssue(edges), example: "" };
           }
           return { field, issue: "invisibleOnly", example: "" };
         });
@@ -337,13 +338,57 @@ function buildCheckupCardData(summary) {
   });
 }
 
-// The checkup counts and the cards' figures, together (v3.4.0 commit 4).
+// Which end of some texts has the extra spaces.
+function edgeSpaceIssue(texts) {
+  const start = texts.some((value) => value !== value.trimStart());
+  const end = texts.some((value) => value !== value.trimEnd());
+  return start && end ? "edgeBoth" : start ? "edgeStart" : "edgeEnd";
+}
+
+// While some places of a kind are kept: the first cell on the card of each writing that is not the main one, in the
+// order of the column's writings, at most two.
+function readRemainingDateSamples(item, dateStyle, shown) {
+  const { field } = dateStyle;
+  const { indexes, keys } = state.formatScans.dateStyleRows.get(field);
+  const onCard = new Set(item.cells.filter((cell) => cell.field === field).map((cell) => cell.index));
+  const samples = new Map();
+  indexes.forEach((index, position) => {
+    if (onCard.has(index) && !samples.has(keys[position])) samples.set(keys[position], displayValue(shown[index][field]));
+  });
+  return dateStyle.styles.map((style) => samples.get(style.key)).filter((sample) => sample !== undefined).slice(0, 2);
+}
+
+// The same for 写法不一样: what is wrong in a column, from the cells on the card only: the first group with one of them
+// written another way than its main writing, else their spaces, else cells of nothing but invisible characters.
+function readRemainingLookAlike(item, field, shown) {
+  const { groups, groupOf } = getQualityWritings(field);
+  const texts = item.cells.filter((cell) => cell.field === field).map((cell) => String(shown[cell.index][field] ?? ""));
+  let found = null;
+  texts.forEach((text) => {
+    const writing = text.trim();
+    const position = groupOf.get(writing);
+    if (position === undefined || lookAlikeMainText(groups[position]) === writing) return;
+    if (!found || position < found.position) found = { position, writing };
+  });
+  if (found) {
+    const group = groups[found.position];
+    // Against the main writing; a group without one, against its other most frequent writing.
+    const against = lookAlikeMainText(group) ?? group.variants.find((variant) => variant.text !== found.writing).text;
+    return { field, issue: lookAlikeReasons([against, found.writing])[0], example: found.writing };
+  }
+  const edges = texts.filter(hasEdgeWhitespace);
+  return { field, issue: edges.length ? edgeSpaceIssue(edges) : "invisibleOnly", example: "" };
+}
+
+// The checkup counts and the cards' figures, together. The kept places (kept.js) are left out while
+// they are counted, and what was left out is noted in state.keptFound.
 function refreshCheckupSummary() {
-  state.checkupSummary = buildCheckupSummary();
+  const reader = createKeptReader();
+  state.checkupSummary = buildCheckupSummary(reader);
+  state.keptFound = reader.found;
   state.checkupCards = buildCheckupCardData(state.checkupSummary);
   state.checkupOthers = state.checkupSummary ? buildCheckupOtherData() : null;
   state.checkupChecked = buildCheckupCheckedData(state.checkupSummary);
-  state.checkupHandled = state.checkupSummary ? buildCheckupHandledData() : null;
   refreshDataView();
 }
 
@@ -367,7 +412,7 @@ function buildCheckupCards() {
     const action = card.action;
     let label = "";
     if (action.type === "batch") label = Lpick(CHECKUP_BATCH_ACTION);
-    // v4.1.0 ① (spec 1.1): a card whose action is to go to its places says 逐个改 (or its one place).
+    // A card whose action is to go to its places says 逐个改 (or its one place).
     else label = formatCheckupOneByOne(card.kind, checkupHasOnePlace(card.kind));
     const samples = card.samples.map((sample) => ({
       line: sample.line,
@@ -377,7 +422,7 @@ function buildCheckupCards() {
   });
 }
 
-// v4.1.0 ①: whether a card's kind has a single place (a cell, or a row), from the checkup's cells.
+// Whether a card's kind has a single place (a cell, or a row), from the checkup's cells.
 function checkupHasOnePlace(kind) {
   return state.checkupSummary?.kinds.find((item) => item.kind === kind)?.cells.length === 1;
 }
@@ -398,7 +443,7 @@ function renderCheckupCards(summary) {
     )).join("");
     const action = card.action;
     const one = checkupHasOnePlace(card.kind);
-    const label = action.type === "view" ? ` aria-label="${escapeHtml(formatCheckupOneByOneLabel(card.kind, one))}"` : action.type === "batch" ? ` aria-label="${escapeHtml(formatCheckupBatchLabel(card.kind))}"` : "";
+    const label = escapeHtml(action.type === "view" ? formatCheckupOneByOneLabel(card.kind, one) : formatCheckupBatchLabel(card.kind));
     return `<article id="checkupCard-${card.kind}" class="checkup-card" data-kind="${card.kind}">`
       + '<div class="checkup-card-body">'
       + `<div class="checkup-card-head"><span class="checkup-card-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${CHECKUP_ICON_PATHS[card.kind]}</svg></span>`
@@ -409,23 +454,24 @@ function renderCheckupCards(summary) {
       + `<p class="checkup-detail">${escapeHtml(card.detail)}</p>`
       + (card.others ? `<p class="checkup-others">${escapeHtml(formatCheckupOthers(card.others))}</p>` : "")
       + "</div>"
-      // v3.5.0: a card whose own action is something else has a 查看 of its own, to the left (v4.1.0 ①: 逐个改).
-      + (action.type === "view" ? "" : `<div class="checkup-card-foot"><button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${card.kind}" aria-label="${escapeHtml(formatCheckupOneByOneLabel(card.kind, one))}">${escapeHtml(formatCheckupOneByOne(card.kind, one))}</button>`)
-      + `<button class="checkup-action" type="button" data-checkup-action="${action.type}" data-checkup-kind="${card.kind}"${label}>${escapeHtml(action.label)}</button>`
-      + (action.type === "view" ? "" : "</div>")
+      // 逐个改 | 一起改… | 不用改; a card with nothing to change together: 去看 | 不用改.
+      + '<div class="checkup-card-foot">'
+      + (action.type === "view" ? "" : `<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${card.kind}" aria-label="${escapeHtml(formatCheckupOneByOneLabel(card.kind, one))}">${escapeHtml(formatCheckupOneByOne(card.kind, one))}</button>`)
+      + `<button class="checkup-action" type="button" data-checkup-action="${action.type}" data-checkup-kind="${card.kind}" aria-label="${label}">${escapeHtml(action.label)}</button>`
+      + `<button class="checkup-open-data checkup-keep" type="button" data-checkup-action="keep" data-checkup-kind="${card.kind}" aria-label="${escapeHtml(formatCheckupKeepLabel(card.kind))}">${escapeHtml(Lpick(CHECKUP_KEEP_ACTION))}</button></div>`
       + "</article>";
   }).join("");
 }
 
-// ---- v3.4.0 commit 5: 其他发现 (F, C3) and 查过的项目 (R21) ----
+// ---- 其他发现 and 查过的项目 ----
 const CHECKUP_FINDING_LINE_LIMIT = 5;
 
-// 其他发现: what the quality page found on every row that the checkup does not count, in the order
-// of F1; only figures, file rows and values (the words are written when drawn). Made with the
+// 其他发现: what the quality page found on every row that the checkup does not count, in a fixed
+// order; only figures, file rows and values (the words are written when drawn). Made with the
 // checkup counts (refreshCheckupSummary()), so a language switch reads no row. It scans
 // no column: the ID rows come with state.idDuplicates and the outlier rows are kept per profile
-// (checkupOutlierRows()). v3.4.1: the findings count the rows in analysis (the quality layer), so the
-// rows left out are in none of them and no finding says they are left out (v3.4.0's half sentence, C3).
+// (checkupOutlierRows()). The findings count the rows in analysis (the quality layer), so the
+// rows not counted are in none of them. The duplicate IDs of rows in kept groups of repeated rows are left out.
 function buildCheckupOtherData() {
   const rows = state.rows;
   const qualityProfiles = getQualityProfiles();
@@ -435,11 +481,13 @@ function buildCheckupOtherData() {
   // 编号重复: per ID field, its duplicate values' rows; "就是整行重复的…" when they are all duplicate rows.
   const duplicateRowSet = new Set((state.duplicateRowGroups || []).flat());
   qualityOf("idDuplicates").filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0).forEach((item) => {
-    const sorted = qualityOf("idDuplicateRowIndexes").get(item.field) || [];
+    const reported = listReportedIdRows(item.field);
+    if (reported && !reported.values) return;
+    const sorted = reported ? reported.rows : qualityOf("idDuplicateRowIndexes").get(item.field) || [];
     findings.push({
       kind: "idDuplicate",
       field: item.field,
-      values: item.duplicateValueCount,
+      values: reported ? reported.values : item.duplicateValueCount,
       duplicateRows: sorted.length > 0 && sorted.every((index) => duplicateRowSet.has(index)),
       ...checkupLines(sorted, CHECKUP_FINDING_LINE_LIMIT)
     });
@@ -455,7 +503,7 @@ function buildCheckupOtherData() {
       let cells = 0;
       const withBlanks = [];
       indexes.forEach((index) => {
-        const count = blankProfiles.filter((profile) => isMissingOrConfirmed(rows[index][profile.field], profile.confirmedKeys)).length;
+        const count = blankProfiles.filter((profile) => isMissing(rows[index][profile.field])).length;
         cells += count;
         if (count) withBlanks.push(index);
       });
@@ -471,8 +519,8 @@ function buildCheckupOtherData() {
       top
     });
   }
-  // “无 / -” (the second tier of placeholder spellings, not treated as blank, columns not ignored).
-  const maybe = qualityOf("placeholders").filter((entry) => entry.count > 0 && entry.tier !== "common" && !entry.confirmed && !entry.fieldIgnored);
+  // “无 / -” (the second tier of placeholder spellings, columns not ignored).
+  const maybe = qualityOf("placeholders").filter((entry) => entry.tier !== "common" && !entry.fieldIgnored);
   if (maybe.length) {
     findings.push({
       kind: "maybe",
@@ -504,10 +552,11 @@ function buildCheckupOtherData() {
       totalRows: unique.every((index) => totalSet.has(index)) ? unique.length : 0
     });
   }
-  // 写着合计但对不上 (R7): the labelled rows of the last check that are not suspected totals.
+  // 写着合计但对不上: the labelled rows of the last check that are not suspected totals.
   const unmatched = listUnmatchedTotalRows();
   if (unmatched.length) {
-    findings.push({ kind: "labelMismatch", count: unmatched.length, indexes: unmatched, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT) });
+    const kept = unmatched.filter((index) => state.keptTotals.includes(index)).length;
+    findings.push({ kind: "labelMismatch", count: unmatched.length, indexes: unmatched, ...checkupLines(unmatched, CHECKUP_FINDING_LINE_LIMIT), ...(kept ? { kept } : {}) });
   }
   if (qualityOf("constantFields").length) {
     findings.push({ kind: "constant", fields: qualityOf("constantFields").map((item) => ({ field: item.field, value: item.value, missingCount: item.missingCount })) });
@@ -520,18 +569,19 @@ function buildCheckupOtherData() {
   return findings;
 }
 
-// 查过的项目 (R21), only when nothing needs attention: the counted rows left out, the number
+// 查过的项目, only when nothing needs attention: the kinds with kept places, the number
 // columns and the date columns with their one writing (the scans the date styles keep).
 function buildCheckupCheckedData(summary) {
   if (!summary || summary.rowCount) return null;
   const active = state.profiles.filter((profile) => profile.typeKey !== "ignore");
   return {
-    excluded: countExcludedRows(),
+    kept: Object.keys(state.keptFound?.places || {}),
+    unread: active.some((profile) => (profile.typeKey === "numeric" || profile.typeKey === "date") && Boolean(state.keptFound?.blankFields.has(profile.field))),
     deleted: countDeletedRows(),
     numeric: active.filter((profile) => profile.typeKey === "numeric").length,
     dates: active.filter((profile) => profile.typeKey === "date").map((profile) => ({
       field: profile.field,
-      // v4.1.0 ②a (spec 6.4): the counted rows' sample, through the getter (contract 25).
+      // The counted rows' sample, through the getter.
       sample: state.formatScans.dateStyles.get(profile.field)?.[0]?.sample ?? displayValue(getQualityProfile(profile.field)?.sampleValues?.[0] ?? "")
     }))
   };
@@ -540,28 +590,29 @@ function buildCheckupCheckedData(summary) {
 function renderCheckupOthers(summary) {
   const findings = summary ? state.checkupOthers || [] : [];
   dom.checkupOthers.classList.toggle("hidden", !findings.length);
-  // D6: with nothing to fix there are no rows above to compare with.
+  // With nothing to fix there are no rows above to compare with.
   dom.checkupOthersNote.textContent = findings.length && summary.rowCount ? formatCheckupOthersNote(summary.rowCount) : "";
   dom.checkupOthersList.innerHTML = findings.map((finding, position) => {
     const { title, note } = CHECKUP_FINDING_WORDS[finding.kind](finding);
     return `<button type="button" class="checkup-finding" data-checkup-finding="${position}"><b class="checkup-finding-title">${escapeHtml(title)}</b>`
       + `<span class="checkup-finding-note">${escapeHtml(note)}</span>`
       + `<span class="checkup-finding-tag">${escapeHtml(Lpick(CHECKUP_FINDING_TAGS[CHECKUP_FINDING_TAG_OF[finding.kind]]))}</span>`
-      // v4.1.0 ① (spec 1.1): where it goes, in blue.
+      // Where it goes, in blue.
       + `<span class="checkup-finding-go">${escapeHtml(Lpick(CHECKUP_FINDING_GO[CHECKUP_FINDING_TAG_OF[finding.kind] === "check" ? "check" : "fix"]))}</span></button>`;
   }).join("");
 }
 
 function renderCheckupChecked(summary) {
   const data = summary && !summary.rowCount ? state.checkupChecked : null;
-  dom.checkupChecked.classList.toggle("hidden", !data);
+  const items = data ? formatCheckupCheckedItems(data) : [];
+  dom.checkupChecked.classList.toggle("hidden", !items.length);
   dom.checkupOpenStats.classList.toggle("hidden", !data);
-  dom.checkupCheckedList.innerHTML = data ? formatCheckupCheckedItems(data).map(([title, note]) => (
+  dom.checkupCheckedList.innerHTML = items.map(([title, note]) => (
     `<li class="checkup-checked-item"><span class="checkup-check" aria-hidden="true"></span><b>${escapeHtml(title)}</b><span class="checkup-checked-note">${escapeHtml(note)}</span></li>`
-  )).join("") : "";
+  )).join("");
 }
 
-// v3.5.1: a finding opens the bar of the 数据 module, at its places or its columns.
+// A finding opens the bar of the 数据 module, at its places or its columns.
 function handleCheckupFindingClick(event) {
   const button = event.target.closest("button[data-checkup-finding]");
   if (!button) return;
@@ -569,84 +620,41 @@ function handleCheckupFindingClick(event) {
   if (finding) openDataJump({ finding });
 }
 
-// ---- v3.4.0 commit 6: card actions, the toast and 已处理 (G) ----
-// Facts of rows left out of one kind, for the toast and 已处理: { count, lines, more } (the first
-// five file rows), and for duplicate rows the groups they come from and, with one group, its kept row.
-function checkupExclusionFacts(kind, indexes) {
-  const sorted = [...indexes].sort((a, b) => a - b);
-  const facts = { count: sorted.length, ...checkupLines(sorted, CHECKUP_FINDING_LINE_LIMIT), groups: 0, kept: null };
-  if (kind === "duplicateRows") {
-    const out = new Set(sorted);
-    const groups = (state.duplicateRowGroups || []).filter((group) => group.some((index) => out.has(index)));
-    facts.groups = groups.length;
-    if (groups.length === 1) facts.kept = checkupLineOf(groups[0][0]);
-  }
-  return facts;
+// ---- Card actions, the toast and 已处理 ----
+// All the places kept now.
+function countAllKeptPlaces() {
+  return CHECKUP_KINDS.reduce((sum, kind) => sum + countKeptPlaces(kind), 0);
 }
 
-// The rows of a kind left out now (as setRowExclusion() reads them).
-function getExcludedRowsOf(kind) {
-  return state.exclusionSourceRows === state.rows ? state.excludedRows[kind] : [];
-}
-
-// 已处理: the rows left out (per kind) and the cells treated as blank (every confirmed spelling: their
-// cells come from the kept placeholder scans, one field and key after another), or null when nothing
-// is. Made with the checkup counts, so a language switch reads no row.
-function buildCheckupHandledData() {
-  const data = { suspectedTotal: null, duplicateRows: null, placeholder: null };
-  ["suspectedTotal", "duplicateRows"].forEach((kind) => {
-    const indexes = getExcludedRowsOf(kind);
-    if (indexes.length) data[kind] = checkupExclusionFacts(kind, indexes);
-  });
-  // v3.4.1: the cells of the rows in analysis (a spelling only the left-out rows hold has count 0).
-  const confirmed = qualityOf("placeholders").filter((entry) => entry.confirmed && entry.count);
-  if (confirmed.length) {
-    // Each spelling once, by its first row (ties: the order of the quality page's list).
-    const firsts = new Map();
-    confirmed.forEach((entry) => {
-      const cells = checkupPlaceholderCells(entry.field, state.formatScans);
-      const indexes = cells.indexes.filter((index, position) => cells.keys[position] === entry.key);
-      const known = firsts.get(entry.key);
-      if (known) known.indexes.push(...indexes);
-      else firsts.set(entry.key, { key: entry.key, indexes });
-    });
-    const keys = [...firsts.values()].map((item) => ({ key: item.key, indexes: item.indexes.sort((a, b) => a - b) }))
-      .sort((a, b) => (a.indexes[0] ?? Infinity) - (b.indexes[0] ?? Infinity));
-    data.placeholder = {
-      count: confirmed.reduce((sum, entry) => sum + entry.count, 0),
-      keys: keys.slice(0, 3).map((item) => ({ key: item.key, ...checkupLines(item.indexes, 3) })),
-      moreKeys: keys.length > 3
-    };
-  }
-  return data.suspectedTotal || data.duplicateRows || data.placeholder ? data : null;
-}
-
+// 已处理: the changes of the table, then one line per kind with places kept now.
 function renderCheckupHandled(summary) {
-  const items = summary && state.checkupHandled ? formatCheckupHandledItems(state.checkupHandled) : [];
-  // ⑨ (spec 5.3): the 数据 module's changes on top, with 查看改动; none without a change.
+  const items = summary ? CHECKUP_KINDS.filter(countKeptPlaces).map((kind) => ({ kind, ...formatKeptHandled(kind, countKeptPlaces(kind)) })) : [];
+  // The 数据 module's changes on top, with 查看改动; none without a change.
   const changes = summary && state.rows.length ? describeCheckedTableChanges() : { count: 0 };
   dom.checkupHandledSection.classList.toggle("hidden", !items.length && !changes.count);
   const changesItem = changes.count
     ? `<li class="checkup-handled-item"><span class="checkup-check" aria-hidden="true"></span><span class="checkup-handled-text"><b>${escapeHtml(formatCheckupTableChanges(changes))}</b></span>`
       + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-changes="open">${escapeHtml(Lpick(CHECKUP_SEE_CHANGES))}</button></li>`
     : "";
-  dom.checkupHandled.innerHTML = changesItem + items.map((item) => {
-    const label = item.kind === "placeholder" ? formatCheckupTreatUndoLabel(state.checkupHandled.placeholder.count) : exclusionUndoLabel(item.kind);
-    return `<li class="checkup-handled-item"><span class="checkup-check" aria-hidden="true"></span><span class="checkup-handled-text"><b>${escapeHtml(item.title)}</b><span class="checkup-handled-note">${escapeHtml(item.note)}</span></span>`
-      + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-undo="${item.kind}" aria-label="${escapeHtml(label)}">${escapeHtml(L("撤销", "Undo"))}</button></li>`;
-  }).join("");
+  dom.checkupHandled.innerHTML = changesItem + items.map((item) => (
+    `<li class="checkup-handled-item"><span class="checkup-check" aria-hidden="true"></span><span class="checkup-handled-text"><b>${escapeHtml(item.title)}</b><span class="checkup-handled-note">${escapeHtml(item.note)}</span></span>`
+      + `<button type="button" class="secondary-button checkup-handled-undo" data-checkup-remind="${item.kind}" aria-label="${escapeHtml(formatCheckupRemindLabel(item.kind))}">${escapeHtml(Lpick(CHECKUP_REMIND_ACTION))}</button></li>`
+  )).join("");
 }
 
-// The toast (G3): only the last first-screen operation, with 撤销 when it changed something (undo is
-// the operation that takes it back). role="status" on its text; the focus stays where it was (R16).
-// A language switch writes it again (a one-off message). Empty: it folds away.
-function writeCheckupToast(message, tone = "", undo = null) {
+// The toast: only the last first-screen operation. note: a second, smaller line; remind: what 重新提醒 does; read:
+// { label (a function), run } of the button that reads a column another way. role="status" on its texts. A language
+// switch writes it again. Empty: it folds away.
+function writeCheckupToast(message, tone = "", { note = "", remind = null, read = null, ofTypes = false } = {}) {
   writeOneOffMessage(dom.checkupToastText, "checkup-toast-text", message, tone);
   const shown = Boolean(dom.checkupToastText.textContent);
-  state.checkupToast = shown && undo ? { undo } : null;
+  writeOneOffMessage(dom.checkupToastNote, "checkup-toast-note", shown ? note : "");
+  state.checkupToast = shown && (remind || read) ? { remind, read, ofTypes } : null;
   dom.checkupToast.classList.toggle("is-empty", !shown);
   dom.checkupToast.dataset.tone = shown ? tone : "";
-  dom.checkupToastUndo.classList.toggle("hidden", !state.checkupToast);
+  dom.checkupToastRemind.classList.toggle("hidden", !state.checkupToast || !remind);
+  dom.checkupToastRead.classList.toggle("hidden", !state.checkupToast || !read);
+  writeLanguageText(dom.checkupToastRead, state.checkupToast && read ? read.label : "");
 }
 
 // A new import, another worksheet or another module: the toast goes; 已处理 stays (it is state).
@@ -654,70 +662,93 @@ function clearCheckupToast() {
   writeCheckupToast("");
 }
 
-function undoCheckupToast() {
+function handleCheckupToastRemind() {
   const toast = state.checkupToast;
-  if (toast) toast.undo();
+  if (toast && toast.remind) toast.remind();
 }
 
-// 不计入分析 / 撤销 from the first screen: setRowExclusion() with the toast for its refusal.
-function setCheckupExclusion(kind, on) {
-  const before = state.checkupSummary ? state.checkupSummary.rowCount : 0;
-  const leftOutBefore = getExcludedRowsOf(kind);
-  const refuse = (message, tone) => writeCheckupToast(message, tone);
-  if (!setRowExclusion(kind, on, refuse)) return false;
-  const facts = checkupExclusionFacts(kind, on ? getExcludedRowsOf(kind) : leftOutBefore);
-  const after = state.checkupSummary ? state.checkupSummary.rowCount : 0;
-  writeCheckupToast(() => `${formatCheckupExclusionToast(kind, facts, on)}${L("", " ")}${formatCheckupRowsChange(before, after)}`, "success", () => setCheckupExclusion(kind, !on));
+function handleCheckupToastRead() {
+  const toast = state.checkupToast;
+  if (toast && toast.read) toast.read.run();
+}
+
+// 不用改 on a card: every place on it. The card goes, so the focus moves to the toast, which says what happened and
+// takes it back.
+function keepCheckupCard(kind) {
+  const totals = kind === "suspectedTotal" ? new Map(state.totalLabelRows.map((item) => [item.index, item.label])) : null;
+  const kept = keepPlaces(kind);
+  if (!kept) return false;
+  const [first] = kept;
+  const total = totals ? { line: checkupLineOf(first.index), label: totals.get(first.index) || "" } : null;
+  const keys = kind === "placeholder" ? listKeptSpellings(kept) : [];
+  const words = () => formatKeptToast(kind, kept.length, { keys, total });
+  const textFields = kind === "placeholder" ? describeKeptTextFields(kept) : null;
+  dropCheckupTypeNotice();
+  writeCheckupToast(() => words().title, "success", {
+    note: () => (textFields ? textFields.note() : words().note),
+    remind: () => remindCheckupPlaces(kind, kept),
+    read: textFields
+  });
+  focusCheckupToast(dom.checkupToastRemind);
   return true;
 }
 
-// Confirmed placeholder keys per field, copied.
-function copyPlaceholderConfirmations() {
-  return Object.fromEntries(Object.entries(state.placeholderConfirmations).map(([field, keys]) => [field, [...keys]]));
+function listKeptSpellings(places) {
+  return [...new Set(places.map(({ key }) => key))];
 }
 
-// The cells treated as blank now (every confirmed spelling).
-function countTreatedCells() {
-  return qualityOf("placeholders").filter((entry) => entry.confirmed).reduce((sum, entry) => sum + entry.count, 0);
+// The columns that read as text because of the spellings just kept: the toast's gray words and its button, or null.
+function describeKeptTextFields(places) {
+  const types = findKeptTextFields(places);
+  if (!types.size) return null;
+  const [first] = types.keys();
+  const keys = listKeptSpellings(places.filter(({ field }) => field === first));
+  const kinds = [...new Set(types.values())];
+  return {
+    note: () => formatKeptTextFields(first, types.size, keys, kinds),
+    label: () => formatKeptReadAs(types.size, kinds),
+    run: () => (types.size === 1 ? changeFieldType(first, types.get(first), { place: "checkup" }) : changeFieldTypes(types, { place: "checkup" }))
+  };
 }
 
-// The confirmations become target (field -> keys) from the first screen: updatePlaceholderConfirmations()
-// with the toast, no focus moved. on: cells were treated as blank (count of them), or no longer.
-// The toast's 撤销 sets the confirmations back. The quality page's message stays as it was.
-function setCheckupConfirmations(target, count, on) {
-  const before = state.checkupSummary ? state.checkupSummary.rowCount : 0;
-  const previous = copyPlaceholderConfirmations();
-  const message = () => `${formatCheckupTreatToast(count, on)}${L("", " ")}${formatCheckupRowsChange(before, state.checkupSummary ? state.checkupSummary.rowCount : 0)}`;
-  const setMessage = (text, tone) => writeCheckupToast(text, tone, tone === "success" ? () => setCheckupConfirmations(previous, count, !on) : null);
-  const keysByField = Object.create(null);
-  new Set([...Object.keys(previous), ...Object.keys(target)]).forEach((field) => {
-    keysByField[field] = target[field] ? [...target[field]] : [];
-  });
-  return updatePlaceholderConfirmations(keysByField, message, { setMessage, focus: false });
+// 重新提醒: the places of the toast, or (places null) everything of the kind. The card is back, and the focus goes to
+// its 不用改 when the pressed button is gone. The places of the toast may all have changed since: the toast says so.
+function remindCheckupPlaces(kind, places = null) {
+  const before = countKeptPlaces(kind);
+  if (!remindPlaces(kind, places)) return false;
+  const count = before - countKeptPlaces(kind);
+  dropCheckupTypeNotice();
+  if (count) writeCheckupToast(() => formatRemindedToast(kind, count), "success");
+  else if (places) writeCheckupToast(() => formatRemindedLaterToast(kind, places.length), "success");
+  else clearCheckupToast();
+  document.getElementById(`checkupCard-${kind}`)?.querySelector?.('button[data-checkup-action="keep"]')?.focus?.({ preventScroll: true });
+  return true;
 }
 
-// 已处理's 撤销 (bound in script.js).
+function focusCheckupToast(button) {
+  button.focus?.({ preventScroll: true });
+  dom.checkupToast.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+}
+
+// 已处理's 重新提醒 and 查看改动 (bound in script.js).
 function handleCheckupHandledClick(event) {
-  const button = event.target.closest("button[data-checkup-undo], button[data-checkup-changes]");
+  const button = event.target.closest("button[data-checkup-remind], button[data-checkup-changes]");
   if (!button) return;
-  // ⑨: 查看改动 (the first line's button).
   if (button.dataset.checkupChanges !== undefined) {
     openDataChangesFromCheckup();
     return;
   }
-  const kind = button.dataset.checkupUndo;
-  if (kind === "placeholder") setCheckupConfirmations({}, countTreatedCells(), false);
-  else setCheckupExclusion(kind, false);
+  remindCheckupPlaces(button.dataset.checkupRemind);
 }
 
-// ⑨: 查看改动 opens the 数据 module with the list of the changes open.
+// 查看改动 opens the 数据 module with the list of the changes open.
 function openDataChangesFromCheckup() {
   showModule("dataSection");
   if (document.body.dataset.module !== "dataSection") return;
   toggleDataChangeList(true);
 }
 
-// v3.4.1: the card a segment leads to flashes for a second (.is-flash, style.css). The class is
+// The card a segment leads to flashes for a second (.is-flash, style.css). The class is
 // taken off and read back first, so a second click starts the animation again; a timer takes it off
 // (with reduced motion there is no animation to end); a click before it ends clears it. The focus
 // stays where it was. The pending timer is kept on the function (no load-time state).
@@ -758,7 +789,7 @@ function handleCheckupClick(event) {
   if (!button || !state.checkupSummary) return;
   const card = buildCheckupCards().find((item) => item.kind === button.dataset.checkupKind);
   if (!card) return;
-  // v3.5.0: a sample's row number and the second 查看 open the 数据 module, as 查看 does.
+  // A sample's row number and the second 查看 open the 数据 module, as 查看 does.
   if (button.dataset.checkupAction === "sample") {
     const place = state.checkupCards.find((item) => item.kind === card.kind)?.places[Number(button.dataset.checkupSample)];
     if (place) openDataJump({ cardKind: card.kind, index: place.index, field: place.field });
@@ -768,12 +799,16 @@ function handleCheckupClick(event) {
     openDataJump({ cardKind: card.kind });
     return;
   }
+  if (button.dataset.checkupAction === "keep") {
+    keepCheckupCard(card.kind);
+    return;
+  }
   switch (card.action.type) {
     case "view":
       openDataJump({ cardKind: card.kind });
       break;
     case "batch":
-      // v4.1.0 ③: the 一起改 panel over the 数据 table; 取消 and Esc come back to this button.
+      // The 一起改 panel over the 数据 table; 取消 and Esc come back to this button.
       openDataBatch(card.kind, { module: "overviewSection", kind: card.kind });
       break;
     default:
@@ -781,7 +816,7 @@ function handleCheckupClick(event) {
   }
 }
 
-// v3.0.0: a quality subsection's note shows its first line; 展开 / 收起 shows the rest. The text
+// A quality subsection's note shows its first line; 展开 / 收起 shows the rest. The text
 // is all in the page either way.
 function toggleSectionNote(event) {
   const button = event.target.closest(".note-toggle");
@@ -792,7 +827,7 @@ function toggleSectionNote(event) {
   button.textContent = expand ? L("收起", "Collapse") : L("展开", "Expand");
 }
 
-// v3.0.0 dirty data: table cells are capped and cut (style.css); hovering one that is cut shows
+// Long texts: table cells are capped and cut (style.css); hovering one that is cut shows
 // its full text. Added on hover, so the tables' HTML stays as it was.
 function showTruncatedCellTitle(event) {
   const cell = event.target.closest(".table-wrap td, .table-wrap th");

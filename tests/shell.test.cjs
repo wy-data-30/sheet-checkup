@@ -117,7 +117,7 @@ test("v2.11.0 sample: the status line, the six pills and every hint with its row
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
   assert.equal(scope.elements.get("statusPanel").className, "status-panel success has-note");
   assert.equal(scope.elements.get("statusPanel").textContent,
-    "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“数据质量”里设为不计入分析。");
+    "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“体检结果”里处理。");
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))")), [
     ["订单编号", "id"], ["下单日期", "date"], ["地区", "category"], ["品类", "category"], ["产品", "category"],
     ["客户类型", "category"], ["数量", "numeric"], ["金额", "numeric"], ["销售代表", "category"]
@@ -125,7 +125,7 @@ test("v2.11.0 sample: the status line, the six pills and every hint with its row
   assert.deepEqual(sampleOrdersPills(scope), ["空值总数：6", "重复行：1", "认不出的数字或日期：1 个值", "偏大或偏小的值：2 个字段", "编号重复：1 个字段", "像是空值的写法：2 个字段"]);
   assert.deepEqual(sampleOrdersShownSections(scope), ["suspectedTotalSection", "numberConversionSection", "dateStyleSection", "lookAlikeSection"]);
   assert.equal(sampleOrdersHidden(scope, "parseWarningSummary"), true);
-  assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "第 44 行「合计」：数量、金额等于第 3\u201343 行之和（41 行）。 查看 不计入分析");
+  assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "第 44 行「合计」：数量、金额等于第 3\u201343 行之和（41 行）。 查看");
   assert.equal(sampleOrdersText(scope, "numberConversionDetails"), "「金额」：按\"元\"读取了 3 个值（5400元、900元、1050元）");
   assert.equal(sampleOrdersText(scope, "dateStyleDetails"),
     "「下单日期」：主写法是 文本 年-月-日 36 个（如 2025-01-03）；另有 5 行是别的写法：文本 年/月/日 3 个（如 2025/2/18）、文本 中文年月日 2 个（如 2025年4月16日）。 第 12 、 19 、 25 行等 查看");
@@ -144,27 +144,27 @@ test("v2.11.0 sample: the status line, the six pills and every hint with its row
   ]);
 });
 
-test("v2.11.0 sample: confirming every common placeholder moves the two values to missing and keeps the total", async () => {
+test("v2.11.0 sample: clearing every common placeholder moves the two values to missing and keeps the total", async () => {
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
-  scope.evaluate("confirmAllCommonPlaceholders()");
+  scope.evaluate("__clearCommonWritings()");
   assert.deepEqual(sampleOrdersPills(scope), ["空值总数：8", "重复行：1", "认不出的数字或日期：0 个值", "偏大或偏小的值：2 个字段", "编号重复：1 个字段", "像是空值的写法：0 个字段"]);
   assert.equal(scope.evaluate("state.suspectedTotals.length"), 1);
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(["金额", "销售代表"].map((field) => getFieldProfile(field).missingCount))')), [1, 2]);
 });
 
-test("v2.11.0 sample: the standardized check counts 11 cells, 12 after confirming", async () => {
+test("v2.11.0 sample: the standardized check counts 11 cells, 10 once the common writings are cleared", async () => {
   const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
   const changed = (counts) => Object.fromEntries(Object.entries(counts).filter(([, [, ...numbers]]) => numbers.some(Boolean)));
   assert.deepEqual(changed(standardizedCounts(scope)), {
-    下单日期: ["date", 5, 0, 0, 0, 0], 地区: ["text", 0, 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 0, 1]
+    下单日期: ["date", 5, 0, 0, 0], 地区: ["text", 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 1]
   });
   assert.equal(standardizedCellCount(scope), 11);
   assert.equal(standardizeCheckOf(scope).some((count) => count.orderHint), false);
-  scope.evaluate("confirmAllCommonPlaceholders()");
+  scope.evaluate("__clearCommonWritings()");
   assert.deepEqual(changed(standardizedCounts(scope)), {
-    下单日期: ["date", 5, 0, 0, 0, 0], 地区: ["text", 0, 0, 0, 2, 0], 金额: ["number", 0, 3, 1, 0, 0], 销售代表: ["text", 0, 0, 1, 0, 0]
+    下单日期: ["date", 5, 0, 0, 0], 地区: ["text", 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 0]
   });
-  assert.equal(standardizedCellCount(scope), 12);
+  assert.equal(standardizedCellCount(scope), 10);
 });
 
 // The sample without its problems, built here (no clean file is committed): the hints only show
@@ -218,10 +218,10 @@ test("v2.11.0 sample: without its problems nothing is flagged, and each problem 
   assert.equal(sampleOrdersVariant(null).split("\n").length, 1 + 40 + 1);
 });
 // The notes shared by the page and the reports: no space between two Chinese characters.
-// (v3.2.0: the constants are [中文, English] pairs; [0] is the Chinese.)
+// (the constants are [中文, English] pairs; [0] is the Chinese.)
 const SHARED_NOTE_NAMES = ["SUSPECTED_TOTAL_NOTE[0]", "FORMULA_ERROR_NOTE[0]", "DATE_STYLE_NOTE[0]", "CONSTANT_FIELD_NOTE[0]", "LOOK_ALIKE_NOTE[0]", "PLACEHOLDER_MAYBE_NOTE[0]", "PLACEHOLDER_DASH_NOTE[0]",
-  // v3.1.0: the totals note once they are left out, one row and several.
-  "formatSuspectedTotalExcludedNote(1)", "formatSuspectedTotalExcludedNote(5)"];
+  // The totals note once they are left out, one row and several.
+  "formatSuspectedTotalKeptNote(1, 1)", "formatSuspectedTotalKeptNote(2, 5)"];
 
 function findOldWordsInElements(scope, where, hits, prefix = "") {
   for (const [id, element] of scope.elements) {
@@ -233,7 +233,7 @@ function findOldWordsInElements(scope, where, hits, prefix = "") {
 }
 
 // Import → report → every problem-row category (name, aria label, file name, notes, viewer) →
-// 统一写法 → confirm all → 统一写法 again, its step and the change list → the statistics' cards.
+// 统一写法 → the common writings cleared → 统一写法 again, its step and the change list → the statistics' cards.
 function findOldWordsInImport(scope, name, hits) {
   findOldWordsInElements(scope, `${name} import`, hits);
   const first = reportOf(scope);
@@ -251,21 +251,21 @@ function findOldWordsInImport(scope, name, hits) {
   scope.evaluate("openDataStandardize()");
   findOldWordsInElements(scope, `${name} standardize`, hits, "data");
   findOldInterfaceWords(`${name} file names`, scope.evaluate('buildCleanedFileName("csv", new Date(2026, 10, 12)) + buildCleanedFileName("changes", new Date(2026, 10, 12))'), hits);
-  scope.evaluate("confirmAllCommonPlaceholders()");
-  // Opened again: the cells of a confirmed placeholder are cleared only after a confirmation; then the step, its
+  scope.evaluate("__clearCommonWritings()");
+  // Opened again; then the step, its
   // line over the table, the list of changes and the change list's words.
   scope.evaluate("openDataStandardize()");
-  findOldWordsInElements(scope, `${name} confirmed`, hits);
+  findOldWordsInElements(scope, `${name} cleared`, hits);
   if (scope.evaluate("Boolean(applyDataBatch())")) {
     scope.evaluate("toggleDataChangeList(true)");
     findOldWordsInElements(scope, `${name} standardized`, hits, "data");
     findOldInterfaceWords(`${name} change list`, scope.evaluate("JSON.stringify(listEditChanges())"), hits);
     scope.evaluate("undoTableStep()");
   }
-  const confirmed = reportOf(scope);
-  findOldInterfaceWords(`${name} confirmed html report`, confirmed.html, hits);
+  const cleared = reportOf(scope);
+  findOldInterfaceWords(`${name} cleared html report`, cleared.html, hits);
 
-  // The statistics' cards (v4.2.0 ③), with the placeholders confirmed.
+  // The statistics' cards, with the common writings cleared.
   const cards = openStatistics(scope);
   findOldInterfaceWords(`${name} statistics`, cards, hits);
   return cards.split("<article ").length - 1;
@@ -294,8 +294,8 @@ test("v2.12.0: old interface words no longer appear in pages, reports, file name
   assert.deepEqual(hits.slice(0, 20), [], `${hits.length} hits`);
 });
 
-// v3.0.0 F3 restyles these sentences; every one must still appear, word for word, under its
-// trigger. (这一类已经没有问题行。 is pinned by the contract 19 tests.)
+// Every one of these sentences must appear, word for word, under its
+// trigger. (这一类已经没有问题行。 is pinned by the problem row tests.)
 test("v3.0.0 guard: every empty-state sentence still appears under its trigger", () => {
   const html = (scope, id) => scope.elements.get(id).innerHTML;
   const text = (scope, id) => scope.elements.get(id).textContent;
@@ -309,7 +309,7 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
   assert.match(html(words, "placeholderDetails"), />没有发现像是空值的写法。</);
 
   // A column with nothing in it, and a text column read as dates, then as numbers: its card has that sentence only
-  // (v4.2.0 ③; the charts' own sentences went with them).
+  // (the charts' own sentences went with them).
   const blank = createScriptContext();
   commitGuardRows(blank, ["金额", "备注"], Array.from({ length: 30 }, (_, index) => ({ 金额: String(100 + index * 10), 备注: "" })), "blank.csv");
   assert.deepEqual(JSON.parse(blank.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["numeric", "category"]);
@@ -324,23 +324,11 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
   assert.equal(htmlText(words, "statisticsCards"), words.evaluate("STATISTICS_LABELS.noCards[0]"));
 });
 
-// The report text of the sample (as imported, then with the total and the repeated row left out), times and version
-// blanked, is the v2.12.0 text with only the name changed: neither the v3.0.0 shell nor the
-// v3.0.1 rename touches any other word. v3.0.1 renamed the product and the report title; the
-// new hash was taken by replacing just those words in the old text and comparing byte for byte.
-// v3.2.2 only changed the repository URL in the footer to sheet-checkup; the new value is the old
-// text (e32ff801…21421) with just that one replacement, compared byte for byte. v4.1.1 renamed the
-// product to Unmess in both languages; the repository stays sheet-checkup: the value is the old text
-// (937a0034…2f5f2) with only the title, the heading and the name in the footer's link replaced, byte for byte;
-// then with one space more, 由 Unmess in the footer (18cdeb23…ab5b). v4.2.0 ① took out 筛选条件, 自定义分组分析结果 and the
-// card 筛除行数, put the sentence of the rows left out at the end of 数据规模 and changed three sentences that named
-// filters and breakdowns: v4.1.1's reports with just that are the new ones byte for byte (396 reports, 22 tables × 9
-// states × 2 languages). v4.2.0 ② changed only the names of the types and of the columns by type, and the two sentences
-// that named the column settings page (528 reports, 22 tables × 12 states × 2 languages, byte for byte with those replaced). The two states here are now as imported and with both kinds of rows left out.
-// v4.2.0 ③ took out 日期趋势摘要, 当前图表, 自动分析结论 and the column 标准差, put in the column 合计, the sentence of the
-// total rows under it and the section 日期列, and named the section 数字列统计: the same 528 reports, byte for byte without those.
-const GUARD_REPORT_SHA256 = "86cbc07fa0bcb6dc5b414f995aca455bfa68dda7f9fa16d30c2786fa29afefc0";
-test("v3.0.1 guard: the sample's report text is pinned, as imported and with rows left out", async () => {
+// The report text of the sample, as imported, then with the total kept and the repeated row deleted, times and version blanked.
+// It may change only with a change of the report made on purpose: put that change back in the text and prove the rest is byte for byte
+// the same first (many files, states and both languages, not this sample alone), then change the hash.
+const GUARD_REPORT_SHA256 = "f984a6a93ce355f12d43c3ef912d8743dc866ca63f8e79e47d262d957c45c79e";
+test("v3.0.1 guard: the sample's report text is pinned, as imported and with the total kept and the repeated row deleted", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
   const texts = [];
@@ -354,14 +342,14 @@ test("v3.0.1 guard: the sample's report text is pinned, as imported and with row
     texts.push(orders.evaluate("buildHtmlReport(__guardReport)"));
   };
   snapshot();
-  orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
+  orders.evaluate('__keepTotals(); __deleteRepeats()');
   snapshot();
   const normalized = texts.join("\n----\n").split(version).join("VERSION");
   assert.ok(normalized.includes("VERSION"));
   assert.equal(crypto.createHash("sha256").update(normalized).digest("hex"), GUARD_REPORT_SHA256);
 });
 
-// v3.0.0 commit 1: one module at a time.
+// One module at a time.
 const MODULE_SECTION_IDS = ["overviewSection", "qualitySection", "dataSection", "statisticsSection"];
 
 // The fake page has no navigation links, history or scrolling, and its focus() does nothing:
@@ -470,28 +458,28 @@ test("v3.0.0 modules: an import shows the overview, scrolls up and focuses its t
   assert.deepEqual([record.urls, record.scrolls, record.focused], [[], [], []]);
 });
 
-test("v3.0.0 modules: field configuration and placeholder confirmations stay in the current module", async () => {
+test("v3.0.0 modules: a type changed and cells cleared stay in the current module", async () => {
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   const record = withModuleNavigation(orders);
   orders.evaluate('showModule("qualitySection")');
   record.clear();
   orders.evaluate('changeFieldType("客户类型", "id")');
   assert.equal(orders.evaluate('getFieldProfile("客户类型").typeKey'), "id");
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  assert.ok(orders.evaluate("Object.keys(state.placeholderConfirmations).length") > 0);
+  orders.evaluate("__clearCommonWritings()");
+  assert.ok(orders.evaluate("state.editSteps.length") > 0);
   assert.deepEqual(record.shown(), ["qualitySection"]);
   assert.deepEqual(record.current(), ["#qualitySection"]);
   assert.deepEqual([record.urls, record.scrolls], [[], []]);
   assert.ok(!record.focused.some((id) => MODULE_SECTION_IDS.includes(id)), JSON.stringify(record.focused));
 });
 
-// v3.0.0 commit 2: top bar and sidebar.
+// Top bar and sidebar.
 test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 导出 (v4.2.0: 换一个文件 only in the sidebar); no section labels", () => {
   const html = indexHtmlSource();
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
   assertInOrder(header, ['<button id="sidebarToggle"', '<svg class="brand-wordmark"', '<nav id="moduleNav"', '<button id="exportOpen"']);
   assert.match(header, /<button id="sidebarToggle" class="[^"]*" type="button" aria-controls="appSidebar" aria-expanded="false" aria-label="文件和字段">/);
-  // v3.0.0 look2: no privacy badge in the top bar. Outside the export panel (whose foot says how
+  // No privacy badge in the top bar. Outside the export panel (whose foot says how
   // exporting works) the page states it twice: under the upload title and at the foot of the sidebar.
   assert.doesNotMatch(header, /数据仅在浏览器本地处理|换一个文件/);
   const exportStart = html.indexOf('<div id="exportPanel"');
@@ -499,7 +487,7 @@ test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 
   const outsideExport = html.slice(0, exportStart) + html.slice(html.indexOf('<div id="leaveDialog"', exportStart));
   assert.doesNotMatch(outsideExport.replace(/<p class="sidebar-privacy">[^<]*<\/p>|<p class="product-description">(?:<span[^>]*>[^<]*<\/span>)+<\/p>/g, ""), /不会上传|不会离开|仅在浏览器本地|本地处理/);
   assert.deepEqual(outsideExport.match(/<p class="[^"]+">[^<]*(?:不会上传|不会离开)[^<]*<\/p>/g), ['<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。</p>']);
-  // v4.1.1: under the upload title, 这台电脑 with a mouse and 这台设备 on a touch screen (style.css shows one).
+  // Under the upload title, 这台电脑 with a mouse and 这台设备 on a touch screen (style.css shows one).
   assert.ok(outsideExport.includes('<p class="product-description"><span class="say-mouse">查出问题，改好，导出干净的表。不用安装，表格不会离开这台电脑。</span><span class="say-touch">查出问题，改好，导出干净的表。不用安装，表格不会离开这台设备。</span></p>'));
   assert.doesNotMatch(html, /class="header-cta"|上传文件<\/a>|上传新文件/);
   assert.doesNotMatch(html, /class="section-label"/);
@@ -523,7 +511,6 @@ test("v3.0.0 shell: the sidebar's static parts, and the one 换一个文件 insi
     '<ul id="sidebarFieldList"',
     "当前状态",
     '<div id="sidebarHeaderRow" class="hidden"><dt>表头</dt>',
-    '<div id="sidebarPlaceholderRow" class="hidden"><dt>已按空值处理</dt>',
     "表格只在这台电脑的浏览器里处理，不会上传。"
   ]);
   assert.match(html, /<div id="sidebarBackdrop" class="sidebar-backdrop" hidden><\/div>/);
@@ -547,10 +534,10 @@ test("v3.0.0 shell: the statistics' range follows #globalFilterSummary; with no 
   const scopeText = () => orders.elements.get("statisticsScope").textContent;
   assert.equal(scopeText(), "42 行");
   const summary = () => orders.elements.get("globalFilterSummary").textContent;
-  orders.evaluate('setRowExclusion("suspectedTotal", true)');
-  assert.equal(summary(), "41 行（另有 1 行不计入分析）");
+  orders.evaluate('__keepTotals()');
+  assert.equal(summary(), "41 行（另有 1 行合计不算进来）");
   assert.equal(scopeText(), summary());
-  orders.evaluate('setRowExclusion("suspectedTotal", false)');
+  orders.evaluate('__remindTotals()');
   assert.equal(summary(), "全部 42 行");
   assert.equal(scopeText(), "42 行");
 });
@@ -577,21 +564,15 @@ test("v3.0.0 shell: the sidebar lists the file, its size and every field with it
   ]);
   assert.equal(hidden("sidebarHeaderRow"), false);
   assert.equal(text("sidebarHeaderValue"), "第 2 行");
-  assert.equal(hidden("sidebarPlaceholderRow"), true);
 
-  // Confirmations count entries; an ignored field greys out with a dash for its mark.
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(hidden("sidebarPlaceholderRow"), false);
-  assert.equal(text("sidebarPlaceholderValue"), "2 处");
+  // An ignored field greys out with a dash for its mark.
   orders.evaluate('changeFieldType("销售代表", "ignore")');
   assert.deepEqual(sidebarItems(orders).at(-1), ["sidebar-field is-ignored", "销售代表", "–", "销售代表", "", []]);
-  assert.equal(text("sidebarPlaceholderValue"), "2 处");
 
   orders.evaluate("resetAnalysisState()");
-  ["sourceName", "topbarFileName", "sidebarFileSize", "sidebarFieldCount", "sidebarHeaderValue", "sidebarPlaceholderValue"].forEach((id) => assert.equal(text(id), "", id));
+  ["sourceName", "topbarFileName", "sidebarFileSize", "sidebarFieldCount", "sidebarHeaderValue"].forEach((id) => assert.equal(text(id), "", id));
   assert.equal(orders.elements.get("sidebarFieldList").innerHTML, "");
   assert.equal(hidden("sidebarHeaderRow"), true);
-  assert.equal(hidden("sidebarPlaceholderRow"), true);
 });
 
 test("v3.0.0 shell: an Excel sheet joins the file name; a header in row 1 shows no header row; field names are escaped", () => {
@@ -659,7 +640,7 @@ test("v3.0.0 shell: the sidebar controls are bound once each in script.js", () =
   ].forEach((pattern) => assert.equal((script.match(new RegExp(pattern.source, "g")) || []).length, 1, pattern.source));
 });
 
-// v3.0.0 commit 3: the import message with notes can fold to one line. #statusPanel itself
+// The import message with notes can fold to one line. #statusPanel itself
 // keeps its text, classes and role: the fold lives on the wrapper #statusNote.
 test("v3.0.0 status note: a wrapper around the unchanged #statusPanel, folded by CSS that keeps the text for screen readers", () => {
   const html = indexHtmlSource();
@@ -701,7 +682,7 @@ test("v3.0.0 status note: a success with notes folds to 〈file〉已载入，�
   assert.equal(before.className, "status-panel success has-note");
   assert.match(before.text, /^sample-orders\.csv 已成功载入，分析结果已生成。表头在第 2 行/);
   assert.equal(note.classList.contains("can-collapse"), true);
-  // v3.4.0: the import message starts folded; one click opens what it says.
+  // The import message starts folded; one click opens what it says.
   assert.equal(note.classList.contains("is-collapsed"), true);
   assert.equal(toggle.textContent, "看说明");
   assert.equal(orders.elements.get("statusNoteSummary").textContent, "sample-orders.csv 已载入，有 2 条说明");
@@ -780,7 +761,7 @@ test("v3.0.0 status note: on another module, setStatus marks warnings and errors
   assert.equal(panel.className, "status-panel error");
 });
 
-// v3.0.0 commit 4: the upload page and the way back to the last analysis.
+// The upload page and the way back to the last analysis.
 test("v3.0.0 upload page: the new title, the drop area and the encoding line; the old intro is gone", () => {
   const html = indexHtmlSource();
   const hero = html.slice(html.indexOf('<div class="upload-hero">'), html.indexOf('<div id="statusNote"'));
@@ -799,14 +780,14 @@ test("v3.0.0 upload page: the new title, the drop area and the encoding line; th
     "<span>CSV 文件编码</span>",
     '<select id="fileEncoding">'
   ]);
-  // v4.1.1: the sample's button and file are beside the sample rows, not in the card.
+  // The sample's button and file are beside the sample rows, not in the card.
   assert.doesNotMatch(hero, /loadSample|下载示例 CSV|upload-drop|upload-buttons/);
   // The visually hidden file input stays right before its label (focus ring, style.css).
   assert.match(hero, /<input id="csvFile" type="file"[^>]*>\s*<label class="file-button" for="csvFile">/);
   assert.doesNotMatch(html, /class="eyebrow"|浏览器端 CSV \/ Excel 数据分析工具|快速看懂你的数据|product-capabilities|主要功能|上传数据文件<\/h2>|拖放文件到此处/);
 });
 
-// The six rows of examples/sample-orders.csv shown on the upload page, as they are in the file. v4.1.1: seven
+// The six rows of examples/sample-orders.csv shown on the upload page, as they are in the file. Seven
 // of its nine fields (without 客户类型 and 销售代表).
 const SAMPLE_PREVIEW_FIELDS = ["订单编号", "下单日期", "地区", "品类", "产品", "数量", "金额"];
 test("v3.0.0 upload page: the sample table shows rows 10, 12, 20, 21, 29 and 44 of sample-orders.csv with their marks", () => {
@@ -994,7 +975,7 @@ test("v3.0.0 dirty data and phones: table cells are capped and cut; the upload s
   assert.match(css, /\.table-wrap :is\(td, th\):first-child \{[^}]*position: sticky;[^}]*left: 0;/);
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
   assert.match(phone, /\.sample-preview-table tr \{[^}]*display: grid;/);
-  // v4.1.1: the second line of a row: what is found, then what it can become; without the two headings.
+  // The second line of a row: what is found, then what it can become; without the two headings.
   assert.match(phone, /\.sample-preview-table th:nth-last-child\(-n \+ 2\) \{\s*display: none;/);
   assert.match(phone, /\.sample-preview-table td\.mark-note \{\s*grid-column: 2 \/ 4;/);
   assert.match(phone, /\.sample-preview-table td\.sample-fix \{\s*grid-column: 4 \/ -1;/);
@@ -1018,8 +999,8 @@ test("v3.0.0 look: the colour tokens, the system font stack, seven font sizes an
   assert.ok(family.indexOf('"Segoe UI"') >= 0 && family.indexOf('"Segoe UI"') < family.indexOf('"Microsoft YaHei"'), family);
   const sizes = new Set([...css.matchAll(/font-size: ([^;]+);/g)].map((match) => match[1]));
   sizes.forEach((size) => assert.ok(["12px", "13px", "15px", "17px", "22px", "28px", "clamp(28px, 4vw, 40px)", "52px", "40px"].includes(size), size));
-  // v3.4.0: 52 px once, in the rule of the checkup's big number; 40 px once, the same number on
-  // phones (commit 8, the user's choice), inside the phone block.
+  // 52 px once, in the rule of the checkup's big number; 40 px once, the same number on
+  // phones (the user's choice), inside the phone block.
   assert.equal((css.match(/font-size: 52px;/g) || []).length, 1);
   assert.match(cssRule(css, ".checkup-total-number"), /font-size: 52px;/);
   assert.equal((css.match(/font-size: 40px;/g) || []).length, 1);
@@ -1080,7 +1061,7 @@ test("v3.0.0 look: buttons 34 high (small 28), 44 on phones; the navigation is a
   assert.match(css, /\.module-nav a\[aria-current="page"\] \{[^}]*background: #fff;[^}]*font-weight: 600;/);
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 390px)"));
   assert.match(phone, /\s+button,\s+\.file-button,\s+\.secondary-button,\s+select,\s+input:not\(\[type="checkbox"\], \[type="radio"\], \[type="file"\]\) \{\s*min-height: 44px;/);
-  assert.match(phone, /\.problem-view-button,[^{]*\.placeholder-button,[^{]*\{\s*min-height: 44px;/);
+  assert.match(phone, /\.problem-view-button,[^{]*\{\s*min-height: 44px;/);
   assert.doesNotMatch(css, /tbody tr:hover/);
   const th = cssRule(css, "th");
   assert.match(th, /background: #fafafb;/);
@@ -1110,7 +1091,7 @@ test("v3.0.0 look: quality tags are neutral (white, grey line, grey at 0), no am
   assert.match(problemCell, /font-weight: 600;/);
   // The import message keeps its amber warning.
   assert.match(cssRule(css, ".status-panel.warning"), /background: var\(--warning-soft\);/);
-  // v3.0.0 look2: the privacy badge and its styles are gone.
+  // No privacy badge and no style of it.
   assert.doesNotMatch(css, /\.privacy-badge/);
   [["suspectedTotalSection", "#5856d6"], ["formulaErrorSection", "#c93400"], ["dateStyleSection", "#a86400"], ["lookAlikeSection", "#22973f"], ["placeholderSection", "#148a9e"]].forEach(([id, colour]) => {
     assert.match(css, new RegExp(`#${id} \\{ --dot: ${colour}; \\}`), id);
@@ -1118,12 +1099,6 @@ test("v3.0.0 look: quality tags are neutral (white, grey line, grey at 0), no am
   assert.match(css, /:is\(#suspectedTotalSection, #formulaErrorSection, #dateStyleSection, #lookAlikeSection, #placeholderSection\) > \.subsection-title::before \{[^}]*background: var\(--dot\);/);
   // The sections without a category colour have no dot.
   ["numberConversionSection", "numericLookingSection", "constantFieldSection", "problemRowsSection"].forEach((id) => assert.doesNotMatch(css, new RegExp(`#${id} \\{ --dot`), id));
-});
-
-test("v3.0.0 look: one blue button per group, by id only; the class names stay", () => {
-  const css = repoFile("style.css");
-  // 按空值处理 on each line looks secondary; 常见写法全部按空值处理 stays blue.
-  assert.match(css, /#placeholderDetails \.placeholder-item > \.placeholder-button:not\(\.secondary-button, :disabled\) \{[^}]*background: #fff;[^}]*color: var\(--text\);/);
 });
 
 test("v3.0.0 look: the 空值检查 box shows about ten fields without scrolling; print lifts every height limit", () => {
@@ -1140,12 +1115,12 @@ test("v3.0.0 look: the 空值检查 box shows about ten fields without scrolling
   assert.match(print, /\.table-wrap\.compact \{\s*max-height: none !important;/);
 });
 
-// v3.0.0 look, second pass (impl-v3.0.0-look2): fewer template touches. Items 1–7 of that file.
+// ---- The look of the page ----
 test("v3.0.0 look2: the top bar has only the icon and the wordmark (no subtitle, no privacy badge); the footer only the GitHub link", () => {
   const html = indexHtmlSource();
   const css = repoFile("style.css");
   const header = html.slice(html.indexOf('<header class="app-header">'), html.indexOf("</header>", html.indexOf('<header class="app-header">')));
-  // v4.1.1: the icon and the name as shapes; the link's label and the wordmark's say the name.
+  // The icon and the name as shapes; the link's label and the wordmark's say the name.
   assert.match(header, /<svg class="brand-icon" viewBox="0 0 16 16" aria-hidden="true">/);
   assert.match(header, /<svg class="brand-wordmark" viewBox="-20 -790 4004 880" role="img" aria-label="Unmess">/);
   assert.doesNotMatch(header, /<strong>/);
@@ -1184,16 +1159,16 @@ test("v3.0.0 look2: module titles are 17 px without a rule; the quality page car
   const asides = [
     ["qualitySection", "qualitySectionTitle", "空值、重复和其他问题", "始终按导入的原始数据算"]
   ];
-  // v3.4.1: the quality page's aside has an id and a second one for while rows are left out (hidden
-  // until then; the two swap, see the v3.4.1 quality page test).
-  const QUALITY_ASIDE_EXCLUDED = '<p class="section-aside hidden" id="qualityAsideExcluded">按计入分析的行算</p>\\s*'
-    // v4.1.0 ①: the two asides for a changed table, hidden while nothing is changed.
+  // The quality page's aside has an id and a second one for while rows are left out (hidden
+  // until then; the two swap).
+  const QUALITY_ASIDE_KEPT = '<p class="section-aside hidden" id="qualityAsideKept">留着的合计行不算</p>\\s*'
+    // The two asides for a changed table, hidden while nothing is changed.
     + '<p class="section-aside hidden" id="qualityAsideEdited">按“数据表”里改过的表算</p>\\s*'
-    + '<p class="section-aside hidden" id="qualityAsideEditedExcluded">按“数据表”里改过的表、计入分析的行算</p>\\s*';
+    + '<p class="section-aside hidden" id="qualityAsideEditedKept">按“数据表”里改过的表算，留着的合计行不算</p>\\s*';
   for (const [section, id, title, text] of asides) {
     const start = html.indexOf(`<section id="${section}"`);
     const head = html.slice(html.indexOf('<div class="section-heading">', start));
-    const aside = section === "qualitySection" ? `<p class="section-aside" id="qualityAside">${text}</p>\\s*${QUALITY_ASIDE_EXCLUDED}` : `<p class="section-aside">${text}</p>\\s*`;
+    const aside = section === "qualitySection" ? `<p class="section-aside" id="qualityAside">${text}</p>\\s*${QUALITY_ASIDE_KEPT}` : `<p class="section-aside">${text}</p>\\s*`;
     assert.match(head, new RegExp(`^<div class="section-heading">\\s*<div class="section-title-line">\\s*<h2 id="${id}" tabindex="-1">${title}</h2>\\s*${aside}</div>\\s*</div>`), section);
     // The old paragraph under the heading is gone.
     assert.doesNotMatch(head, /^<div class="section-heading">[\s\S]*?<\/div>\s*<\/div>\s*<p class="section-note">/, section);
@@ -1254,7 +1229,7 @@ test("v3.0.0 look2: subheadings inside modules are 15 px, weight 600 (the export
   const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .map((match) => [match[1].trim().replace(/\s+/g, " "), match[2]])
     .filter(([selector, body]) => /(?:^|[ ,])(?:[^ ,]* )?h3$|\.subsection-title$/.test(selector) && /font-size:/.test(body));
-  // v3.4.0 (E3): the checkup's 需要处理 (and later 其他发现, 已处理) is the one exception, 17 px / 600;
+  // The checkup's 需要处理 (and later 其他发现, 已处理) is the one exception, 17 px / 600;
   // its cards' titles are h4 (15 px / 600).
   const checkup = found.filter(([selector]) => selector === ".checkup-caption h3");
   assert.equal(checkup.length, 1);
@@ -1320,7 +1295,7 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
     ...JSON.parse(orders.evaluate("JSON.stringify(state.problemCategories.map((category) => buildProblemRowsFileName(category, new Date(2026, 10, 15))))"))
   ];
   assert.ok(names.length > 6);
-  // v3.1.0: 21 names, the deduplicated export is gone; v3.2.0: 20, the Markdown report is gone; v4.2.0: 19, the rows in analysis are gone. v4.1.0 ⑥: the cleaned table and its change list in place of the standardized two.
+  // 19 names, the cleaned table and its change list among them.
   assert.equal(names.length, 19);
   for (const name of names) {
     assert.ok(name.startsWith("sample-orders"), name);
@@ -1330,7 +1305,7 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   assert.deepEqual(hits.slice(0, 20), [], `${hits.length} hits`);
 });
 
-// ---- v4.1.1 ④: a file dragged over the page ----
+// ---- A file dragged over the page ----
 test("v4.1.1 drag: on the home page a file can be let go anywhere; only the drop area changes while it is over the page", async () => {
   const page = await v410Page();
   page.evaluate("showUploadPage()");
@@ -1365,8 +1340,8 @@ test("v4.1.1 drag: while the dialog asks about changes not exported, the page be
   assert.equal(page.evaluate("state.sourceFileName"), "表一.csv");
 });
 
-// One drop reaches both handlers on the window, in the order script.js adds them. v4.1.0 already had the fault:
-// the drop that opened the dialog went on to handleDialogFileDrag(), which took it for a second file.
+// One drop reaches both handlers on the window, in the order script.js adds them:
+// the drop that opens the dialog must not go on to handleDialogFileDrag() as a second file.
 test("v4.1.1 drag: the drop that opens the dialog does not say 先处理上面的对话框; the next one does", async () => {
   const page = await v410Page();
   page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }]));
@@ -1485,7 +1460,7 @@ test("v4.1.0 ①: the navigation, the modules and their order", async () => {
   assert.ok(repoFile("script.js").includes(`const MODULE_IDS = ${JSON.stringify(order).replace(/","/g, '", "')};`));
 });
 
-// ---- v4.1.0 ⑪c: no button is printed, the row numbers are ----
+// ---- No button is printed, the row numbers are ----
 test("v4.1.0 ⑪c: print hides every button but the row numbers (data table, problem rows, card samples, the quality page's rows) and the findings, whose button is their text", () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
   const print = css.slice(css.indexOf("@media print {"), css.indexOf("@media (prefers-reduced-motion"));
@@ -1507,7 +1482,7 @@ test("v4.1.0 ⑪c: print hides every button but the row numbers (data table, pro
 });
 
 
-// ---- v4.2.0 ①: the filter and custom analysis pages are gone ----
+// ---- The filter and custom analysis pages are gone ----
 
 const V420_GONE_IDS = [
   "sidebarFilterSummary", "globalClearFilters", "checkupOpenCharts", "overviewCards", "filterSection",
@@ -1544,13 +1519,13 @@ test("v4.2.0 ①: the scope line and the notes of what the results hold follow e
   const said = () => [textOf(orders, "globalFilterSummary"), ...containsNotes(orders).map(Boolean)];
   // As imported: the line of this file, and the notes that the results hold a total and a repeated row.
   assert.deepEqual(said(), ["全部 42 行", true]);
-  orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(said(), ["40 行（另有 2 行不计入分析）", false]);
-  // A type change that clears the total: its row counts again, and both say so.
+  orders.evaluate('__keepTotals(); __deleteRepeats()');
+  assert.deepEqual(said(), ["40 行（删掉 1 行，另有 1 行合计不算进来）", false]);
+  // A type change after which nothing is a suspected total: the kept one stays kept.
   orders.evaluate('["数量", "金额"].forEach((field) => changeFieldType(field, "ignore"))');
   assert.equal(orders.evaluate("state.suspectedTotals.length"), 0);
-  assert.deepEqual(said(), ["41 行（另有 1 行不计入分析）", false]);
-  orders.evaluate('setRowExclusion("duplicateRows", false); applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.deepEqual(said(), ["40 行（删掉 1 行，另有 1 行合计不算进来）", false]);
+  orders.evaluate('__remindTotals(); undoTableStep(); applyTableStep({ kind: "deleteRows", rows: [0] })');
   assert.deepEqual(said(), ["41 行（删掉 1 行）", true]);
   switchLanguage(orders, "en");
   assert.deepEqual(said(), ["41 rows (1 deleted)", true]);
@@ -1570,11 +1545,11 @@ test("v4.2.0 ①: the report says the rows left out at the end of the data scale
     return (sections[0].match(/<p>([^<]*)<\/p>\s*<\/section>/) || [null, null])[1];
   });
   assert.deepEqual(size(), [null, null]);
-  orders.evaluate('setRowExclusion("suspectedTotal", true); setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(size(), ["不计入分析：疑似合计行 1 行（第 44 行）、重复的行 1 行（第 21 行）。", "Excluded from analysis: 1 possible total row (row 44), 1 duplicate row (row 21)."]);
+  orders.evaluate('__keepTotals(); __deleteRepeats()');
+  assert.deepEqual(size(), ["留着的合计行 1 行（第 44 行）：表里有，统计没算。", "1 total row kept as is (row 44): in the table, not counted in the statistics."]);
 });
 
-// ---- v4.2.0 ⑥b: four small fixes ----
+// ---- Four small fixes ----
 
 // A declaration as it applies to a selector of its own or in a list, the last one written winning; scope: the CSS to
 // read (a media query's inside, or the sheet without any).
@@ -1616,7 +1591,7 @@ test("v4.2.0 ⑥b: 当前状态 shows only with a line under it", async () => {
   const html = indexHtmlSource();
   const section = html.match(/<div class="sidebar-section">\s*<h3 class="sidebar-subtitle">当前状态<\/h3>\s*<dl class="sidebar-status">([\s\S]*?)<\/dl>\s*<\/div>/);
   const lines = [...section[1].matchAll(/<div id="(\w+)" class="hidden">/g)].map((match) => match[1]);
-  assert.deepEqual([lines, section[1].match(/<div\b/g).length], [["sidebarHeaderRow", "sidebarPlaceholderRow", "sidebarTypesRow", "sidebarChangesRow"], 4]);
+  assert.deepEqual([lines, section[1].match(/<div\b/g).length], [["sidebarHeaderRow", "sidebarTypesRow", "sidebarChangesRow"], 3]);
   const shown = (scope) => lines.filter((id) => !isHidden(scope, id));
   const csv = fs.readFileSync(path.join(__dirname, "fixtures", "stage3", "分区小计表.csv"), "utf8");
   const scope = await importCsvFile(csv, "分区小计表.csv");
@@ -1644,7 +1619,7 @@ test("v4.2.0 ⑥b: the menus, the export panel and the floating 怎么操作 hav
   assert.match(css, /\n  --card-border: rgba\(28, 28, 30, 0\.07\);\n/);
 });
 
-// v4.2.0, found by the release checklist: what the printed pages showed. The scripts had only looked for buttons.
+// What the printed pages show, not only which buttons are hidden.
 test("v4.2.0 print: the cells of both tables of rows wrap and have no width limit, so the last columns are on the paper; the arrows beside the column names are not printed", () => {
   const print = repoFile("style.css").replace(/\r\n/g, "\n").match(/@media print \{([\s\S]*?)\n\}/)[1].replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = [...print.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selectors: match[1].split(",").map((one) => one.trim()), body: match[2] }));

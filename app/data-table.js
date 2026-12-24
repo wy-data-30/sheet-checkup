@@ -30,7 +30,7 @@ function setPagerButtons(buttons, page, pageCount) {
 
 // Table HTML of one page of rows: the file row ("—" when the row has none), an
 // optional note column, then every field as displayed and escaped. entries:
-// [{ row, line, note, highlightField, place }]; with a place (v3.5.0) the file row is a button that opens the
+// [{ row, line, note, highlightField, place }]; with a place the file row is a button that opens the
 // 数据 module there; a null row (a parse warning without an
 // imported row) leaves the field cells empty, and the highlightField cell gets
 // class "cell-problem". Pure: no DOM, no state.
@@ -52,27 +52,33 @@ function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
   `;
 }
 
-// ---- v3.5.0: the 数据 module (口径 A, B1–B5) ----
+// ---- The 数据 module ----
 // The rows the 数据 module shows: every row of the file, in file order, the rows left out too. The one
-// place it reads rows from (v4.0.0 will return the edited table here).
+// place it reads rows from (the edited table, getCurrentTable()).
 function getDataAreaRows() {
   return getCurrentTable().rows;
 }
 
 // One cell of the 数据 table: data-row is the index into state.rows, data-col the field's position in
-// state.fields (never the field's name, which may hold quotes). The value as displayed everywhere.
-// mark: the classes of a place of the open bar, or "". was (v4.0.0 ③): the text the cell had at import
+// state.fields (never the field's name, which may hold quotes). The value as displayed everywhere; error: the
+// formula error of a cell that still has one, shown in gray (state.rows has it blank, the export writes it).
+// mark: the classes of a place of the open bar, or "". was: the text the cell had at import
 // when it was changed (a formula error's with its note), else undefined: a small blue triangle and
 // “原来是：…” (a blank one “（空值）”) on hover.
-// v4.1.0 ③: preview, while the 一起改 panel is open: { now (what it shows now), after } for a cell it changes:
+// Preview, while the 一起改 panel is open: { now (what it shows now), after } for a cell it changes:
 // the text now struck through in gray, then the text after in blue (a blank “（空值）”).
-function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "", was = undefined, preview = undefined) {
+function buildDataAreaCellHtml(rowIndex, colIndex, value, mark = "", was = undefined, preview = undefined, error = "") {
   const classes = [mark, was === undefined ? "" : "is-edited", preview === undefined ? "" : "is-batch-preview"].filter(Boolean).join(" ");
   const title = was === undefined ? "" : ` title="${escapeHtml(formatDataCellWas(was))}"`;
   const content = preview === undefined
-    ? escapeHtml(displayValue(value))
+    ? error ? `<span class="data-formula-error">${escapeHtml(error)}</span>` : escapeHtml(displayValue(value))
     : `<s class="data-batch-was">${escapeHtml(preview.now)}</s><span class="data-batch-to">${escapeHtml(preview.after === "" ? Lpick(DATA_BATCH_BLANK) : preview.after)}</span>`;
   return `<td data-row="${rowIndex}" data-col="${colIndex}"${classes ? ` class="${classes}"` : ""}${title}>${content}</td>`;
+}
+
+// The text a cell of the 数据 table shows: its formula error, or its value.
+function getDataCellText(row, field) {
+  return ruleFormulaErrorOf(row, field) || displayValue(row[field]);
 }
 
 // What a changed cell had at import, for its title: the text, “（空值）” for a blank, the error of a
@@ -84,7 +90,7 @@ function describeDataCellOriginal(index, field) {
   return { text: original === null || original === undefined ? "" : String(original), formulaError: false };
 }
 
-// ---- v4.2.0 ⑥ (spec 8): 只看有问题的行 ----
+// ---- 只看有问题的行 ----
 // The rows listed are those of the checkup's 8 kinds (state.checkupSummary.kindsOfRow, the rows 体检结果 counts),
 // in table order. They only get more while it is on: a row repaired stays, marked 已改好, until 收起改好的 or the
 // next time it is turned on. Everything that goes by rows asks the next three functions; a cell's data-row is
@@ -139,15 +145,19 @@ function refreshDataView() {
   if (more.length) setDataView([...state.dataView.rows, ...more].sort((a, b) => a - b));
 }
 
-// The rows listed that have no problem any more: not the deleted ones nor those left out, which have their
+// The rows listed that have no problem any more, those the user kept too: not the deleted ones, which have their
 // own mark.
 function listFixedDataRows() {
   const rows = listDataViewRows();
   if (!rows || !state.checkupSummary) return [];
   const { kindsOfRow } = state.checkupSummary;
-  const excluded = getExcludedIndexSet();
   const table = getCurrentTable();
-  return rows.filter((index) => !kindsOfRow.has(index) && !excluded.has(index) && !table.isDeleted(index));
+  return rows.filter((index) => !kindsOfRow.has(index) && !table.isDeleted(index));
+}
+
+// Whether the user kept something in a row (不用改).
+function isKeptDataRow(index) {
+  return Boolean(state.keptFound && state.keptFound.rows.has(index));
 }
 
 // The kind of the problem of each cell of some rows, for its color: index → { row (a whole row's kind, or
@@ -212,8 +222,9 @@ function collapseFixedDataRows() {
   finishDataCellEdit();
   const fixed = new Set(listFixedDataRows());
   const rows = state.dataView.rows.filter((index) => !fixed.has(index));
+  const done = [...fixed].some(isKeptDataRow) ? DATA_VIEW_DONE_KEPT : DATA_VIEW_DONE;
   if (rows.length) showDataView(rows);
-  else showDataView(null, () => Lpick(DATA_VIEW_DONE));
+  else showDataView(null, () => Lpick(done));
   (state.dataView ? dom.dataTableWrap : dom.dataOnlyProblems.disabled ? dom.dataTableWrap : dom.dataOnlyProblems).focus?.({ preventScroll: true });
 }
 
@@ -230,17 +241,19 @@ function renderDataView() {
   dom.dataOnlyProblems.disabled = !state.dataView && !count;
   dom.dataOnlyProblems.setAttribute("aria-pressed", String(Boolean(state.dataView)));
   const shown = Boolean(state.dataView) && !state.dataJump && !state.dataBatch;
-  const fixed = shown ? listFixedDataRows().length : 0;
+  const fixedRows = shown ? listFixedDataRows() : [];
+  const fixed = fixedRows.length;
+  const kept = fixedRows.some(isKeptDataRow);
   const kinds = shown && summary ? summary.kinds : [];
   dom.dataViewLegend.classList.toggle("hidden", !kinds.length && !fixed);
   dom.dataViewKinds.innerHTML = kinds.map(({ kind, cells }) => `<span><span class="sidebar-dot" data-kind="${kind}" aria-hidden="true"></span>${escapeHtml(Lpick(CHECKUP_KIND_NAMES[kind]))} ${formatInteger(cells.length)}</span>`).join("");
-  dom.dataViewFixed.textContent = fixed ? formatDataViewFixed(fixed) : "";
-  dom.dataViewCollapse.textContent = fixed ? Lpick(DATA_VIEW_COLLAPSE) : "";
+  dom.dataViewFixed.textContent = fixed ? formatDataViewFixed(fixed, kept) : "";
+  dom.dataViewCollapse.textContent = fixed ? Lpick(kept ? DATA_VIEW_COLLAPSE_KEPT : DATA_VIEW_COLLAPSE) : "";
   dom.dataViewCollapse.classList.toggle("hidden", !fixed);
 }
 
-// One page of the file's rows, state.dataPage clamped. A row left out of the analysis stays in its
-// place, gray (is-excluded) with 不计入 in its row cell. The words are picked once per draw.
+// One page of the file's rows, state.dataPage clamped. A total row the user kept has 不进统计 in
+// its row cell; it looks like the others, as it is exported like them. The words are picked once per draw.
 function renderDataArea() {
   const rows = getDataAreaRows();
   const view = listDataViewRows();
@@ -248,27 +261,26 @@ function renderDataArea() {
   const { page, pageCount, start, end } = getRowPage(listed, state.dataPage);
   state.dataPage = page;
   const excluded = getExcludedIndexSet();
-  // ⑤: a deleted row is said and drawn as deleted, never as left out (a row both deleted and left out is
-  // deleted, spec 3.2).
+  // A deleted row is said and drawn as deleted, never as a kept total.
   const table = getCurrentTable();
   let deletedCount = 0;
-  let excludedCount = 0;
+  let totalCount = 0;
   excluded.forEach((index) => {
-    if (!table.isDeleted(index)) excludedCount += 1;
+    if (!table.isDeleted(index)) totalCount += 1;
   });
   for (let index = 0; index < rows.length; index += 1) {
     if (table.isDeleted(index)) deletedCount += 1;
   }
   [dom.dataGoToBefore.textContent, dom.dataGoToAfter.textContent] = Lpick(DATA_GO_TO_WORDS);
-  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length, deletedCount, excludedCount, view ? listed : null);
+  dom.dataPageInfo.textContent = formatDataPageInfo(page, pageCount, rows.length, deletedCount, totalCount, view ? listed : null);
   setPagerButtons([dom.dataFirstPage, dom.dataPrevPage, dom.dataNextPage, dom.dataLastPage], page, pageCount);
   const fields = state.fields;
-  const tag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_EXCLUDED_TAG))}</span>`;
-  const deletedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
-  const goingTag = `<span class="data-excluded-tag data-batch-going">${escapeHtml(Lpick(DATA_BATCH_GOING_TAG))}</span>`;
-  const droppedTag = `<span class="data-excluded-tag">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>`;
+  const notCountedTag = `<span class="data-row-tag">${escapeHtml(Lpick(DATA_AREA_NOT_COUNTED_TAG))}</span>`;
+  const deletedTag = `<span class="data-row-tag">${escapeHtml(Lpick(DATA_AREA_DELETED_TAG))}</span>`;
+  const goingTag = `<span class="data-row-tag data-batch-going">${escapeHtml(Lpick(DATA_BATCH_GOING_TAG))}</span>`;
+  const droppedTag = `<span class="data-row-tag">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>`;
   const body = [];
-  // v4.1.0 ③: while the 一起改 panel is open the bar folds away, and its places are not marked; the cells
+  // While the 一起改 panel is open the bar folds away, and its places are not marked; the cells
   // the panel changes show the change.
   const batch = getOpenDataBatch();
   const jump = batch ? null : state.dataJump;
@@ -278,50 +290,51 @@ function renderDataArea() {
   // The kind picks the color of the places (style.css), the dot's of the bar and the card.
   dom.dataTable.dataset.kind = jump ? dataJumpKind(jump) : "";
   const dropped = new Set(fields.filter((field) => table.isDropped(field)));
-  // v4.2.0 ⑥: the rows of the page; with 只看有问题的行 each problem in its kind's color, a repaired row 已改好.
+  // The rows of the page; with 只看有问题的行 each problem in its kind's color, a repaired row 已改好.
   const pageRows = view ? view.slice(start, end) : Array.from({ length: Math.min(end, rows.length) - start }, (_, offset) => start + offset);
   renderDataView();
   const marks = view && !batch && !jump ? buildDataViewMarks(pageRows) : null;
   const fixed = view ? new Set(listFixedDataRows()) : null;
-  const fixedTag = `<span class="data-excluded-tag data-fixed-tag">${escapeHtml(Lpick(DATA_AREA_FIXED_TAG))}</span>`;
+  const fixedTag = `<span class="data-row-tag data-fixed-tag">${escapeHtml(Lpick(DATA_AREA_FIXED_TAG))}</span>`;
+  const keptTag = `<span class="data-row-tag">${escapeHtml(Lpick(DATA_AREA_KEPT_TAG))}</span>`;
   for (const index of pageRows) {
     const row = rows[index];
     const mark = marks ? marks.get(index) : null;
     const line = getSourceRowNumber(row);
     const isDeleted = table.isDeleted(index);
-    const isExcluded = !isDeleted && excluded.has(index);
+    const isNotCounted = !isDeleted && excluded.has(index);
     // The open bar's places: whole rows (null) or fields; the place it is on has an outline.
     const marked = jump ? jump.marks.get(index) : undefined;
     const isCurrent = Boolean(current) && current.index === index;
-    // v4.1.0 ⑤: a row the open panel would delete.
+    // A row the open panel would delete.
     const isGoing = Boolean(batch) && batch.deleting.has(index);
-    const classes = [isDeleted ? "is-deleted" : "", isExcluded ? "is-excluded" : "", isGoing ? "is-batch-deleting" : "", mark && mark.row ? `is-view-row is-view-${mark.row}` : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
+    const classes = [isDeleted ? "is-deleted" : "", isGoing ? "is-batch-deleting" : "", mark && mark.row ? `is-view-row is-view-${mark.row}` : "", marked === null ? "is-problem-row" : "", marked === null && isCurrent ? "is-current-row" : ""].filter(Boolean).join(" ");
     const placeOf = (field) => (field === currentColumn ? "is-problem-column" : marked && marked.has(field) ? `is-problem${isCurrent && current.field === field ? " is-current" : ""}` : "");
-    // ⑥: a removed column's cells are striped (is-dropped) and cannot be changed.
+    // A removed column's cells are striped (is-dropped) and cannot be changed.
     const viewKindOf = (field) => (mark ? mark.cells.get(field) : undefined);
     const markOf = (field) => [placeOf(field), viewKindOf(field) ? `is-view-cell is-view-${viewKindOf(field)}` : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
-    // v4.0.0 ③: a changed cell says what it was.
+    // A changed cell says what it was.
     const edited = state.cellEdits.get(index);
     const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
-    // A formula error cell shows blank; its preview strikes through its error.
+    // The preview of a formula error cell strikes through its error.
     const changes = batch ? batch.preview.get(index) : undefined;
     const previewOf = (field) => {
       if (!changes || !changes.has(field)) return undefined;
       const error = state.sourceFormulaErrors.get(row)?.[field];
-      // v4.1.0 ④: the panel of writings shows the spaces and characters that cannot be seen.
-      // ⑥: so do the tools (spaces found, trimmed or written by a replacement).
+      // The panel of writings shows the spaces and characters that cannot be seen.
+      // So do the tools (spaces found, trimmed or written by a replacement).
       const visible = batch.kind === "lookAlike" || isDataTool(batch.kind);
       return { now: error ? String(error) : visible && !isMissing(row[field]) ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: isDataTool(batch.kind) ? formatVisibleText(changes.get(field)) : changes.get(field) };
     };
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isExcluded ? tag : fixed && fixed.has(index) ? fixedTag : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field))).join("")}</tr>`);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isNotCounted ? notCountedTag : fixed && fixed.has(index) ? (isKeptDataRow(index) ? keptTag : fixedTag) : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field), ruleFormulaErrorOf(row, field))).join("")}</tr>`);
   }
-  // v4.0.0 ③: the selected cell's input (and an open editor) leave with the old cells; they come back
+  // The selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
   const focused = document.activeElement;
   const hadFocus = Boolean(focused) && (focused === dom.dataCellInput || focused === dom.dataCellEditor);
   dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => {
     const classes = [field === currentColumn ? "is-current-column" : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
-    // ⑨: a removed column's struck-through name and 已去掉 by it, like 已删除 by a deleted row's number.
+    // A removed column's struck-through name and 已去掉 by it, like 已删除 by a deleted row's number.
     return dropped.has(field)
       ? `<th class="${classes}"><span class="data-dropped-name">${escapeHtml(field)}</span>${droppedTag}</th>`
       : `<th${classes ? ` class="${classes}"` : ""}>${escapeHtml(field)}</th>`;
@@ -329,7 +342,7 @@ function renderDataArea() {
   paintDataCellSelection({ focus: hadFocus });
   renderDataEditNotice();
   renderDataEditBar();
-  // ⑤: the row cells open the row's menu; an open menu follows its row (drawn again, or closed when the
+  // The row cells open the row's menu; an open menu follows its row (drawn again, or closed when the
   // row is not on this page).
   markDataLineCells();
   if (state.dataRowMenu !== null) {
@@ -338,7 +351,7 @@ function renderDataArea() {
       placeDataRowMenu();
     } else closeDataRowMenu({ focus: false, keep: true });
   }
-  // ⑥: the column names open the column's menu; an open one follows its column.
+  // The column names open the column's menu; an open one follows its column.
   markDataHeadCells();
   if (state.dataColumnMenu !== null) {
     if (getDataHeadCell(state.dataColumnMenu)) {
@@ -349,14 +362,14 @@ function renderDataArea() {
 }
 
 function goToDataPage(action) {
-  // v4.0.0 ③: another page keeps an open editor's text.
+  // Another page keeps an open editor's text.
   finishDataCellEdit();
   const { page, pageCount } = getRowPage((listDataViewRows() || getDataAreaRows()).length, state.dataPage);
   state.dataPage = movePage(action, page, pageCount);
   renderDataArea();
 }
 
-// 跳到第 N 行 (口径 B6): the file row in the box. Found, its page opens, the row goes to the middle,
+// 跳到第 N 行: the file row in the box. Found, its page opens, the row goes to the middle,
 // flashes for a second (as a card does) and its row cell takes the focus; not found, a sentence says
 // so, or asks for a row number. An empty box: nothing happens.
 function goToDataRow() {
@@ -403,11 +416,11 @@ function clearDataGoTo() {
   setDataGoToMessage("");
 }
 
-// ---- v4.0.0 ③: changing cells in the 数据 module (spec 5.1, R23, R27, R31) ----
+// ---- Changing cells in the 数据 module ----
 // state.dataCell: the selected cell { row, col } (row: index into state.rows, col: the field's
 // position), or null. state.dataCellEdit: the open editor { row, col, field, start }, or null. The
 // selected cell holds #dataCellInput, an input no one sees that takes the keys and an IME's
-// composition (R27); typing there opens #dataCellEditor in the cell.
+// composition; typing there opens #dataCellEditor in the cell.
 
 function getDataCellElement(row, col) {
   return dom.dataTable.querySelector?.(`td[data-row="${row}"][data-col="${col}"]`) || null;
@@ -445,7 +458,7 @@ function paintDataCellSelection({ focus = false } = {}) {
   dom.dataCellHolder.append?.(dom.dataCellEditor);
   cell.append?.(dom.dataCellInput);
   const row = getDataAreaRows()[at.row];
-  dom.dataCellInput.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(row), state.fields[at.col], displayValue(row[state.fields[at.col]])));
+  dom.dataCellInput.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(row), state.fields[at.col], getDataCellText(row, state.fields[at.col])));
   if (focus) dom.dataCellInput.focus?.({ preventScroll: true });
 }
 
@@ -467,7 +480,7 @@ function selectDataCell(row, col, { focus = true } = {}) {
   cell.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
 }
 
-// v4.2.0 ⑤ (spec 7.5): the cell Tab (1) or Shift+Tab (-1) goes to: the next one in the row, then in the next
+// The cell Tab (1) or Shift+Tab (-1) goes to: the next one in the row, then in the next
 // row; null past the table's last cell and before its first.
 function nextDataCell(at, step) {
   const columns = state.fields.length;
@@ -492,7 +505,7 @@ function dropDataCell() {
   paintDataCellSelection();
 }
 
-// Esc on the selected cell (spec 7.6): an open question or menu first, else the cell is left and the table's
+// Esc on the selected cell: an open question or menu first, else the cell is left and the table's
 // box takes the focus: the next Tab goes on after the table, Shift+Tab before it.
 function leaveDataCell() {
   if (state.dataEditNotice && state.dataEditNotice.ask) {
@@ -517,7 +530,7 @@ function handleDataTableWrapKeydown(event) {
   return true;
 }
 
-// ← from the first column (spec 7.6): the row's number, on its page and in view, has the focus; no cell is selected.
+// ← from the first column: the row's number, on its page and in view, has the focus; no cell is selected.
 function focusDataLine(row) {
   selectDataCell(row, 0, { focus: false });
   const at = state.dataCell;
@@ -579,7 +592,7 @@ function cancelDataCellEdit() {
 
 // The editor's text as a change, then where the selection goes. how: "enter", "tab", "shifttab" or
 // "blur" (another cell clicked, a page, a module or the language changed: the text is kept). Text equal
-// to what the cell had is no step; ③b: a box of lines gives \r\n and \r as \n, so both are compared
+// to what the cell had is no step; a box of lines gives \r\n and \r as \n, so both are compared
 // with \n (a change is written with \n, as the export writes every line break). Returns the step or null.
 function commitDataCellEdit(how = "blur") {
   const edit = state.dataCellEdit;
@@ -600,7 +613,7 @@ function commitDataCellEdit(how = "blur") {
   return step;
 }
 
-// Enter (spec 5.1, R31): with a bar over places, to the first place after the cell (the cell's own
+// Enter: with a bar over places, to the first place after the cell (the cell's own
 // place, still a problem, stays in the list behind); else, or with none after it, to the next row.
 function moveAfterDataCellEdit(row, col) {
   const jump = state.dataJump;
@@ -641,7 +654,7 @@ function setDataEditMessage(message, tone = "") {
   writeOneOffMessage(dom.dataEditMessage, "data-edit-message", message, tone);
 }
 
-// An IME is composing: Enter picks a word, Tab and Esc are its own (R23).
+// An IME is composing: Enter picks a word, Tab and Esc are its own.
 function isComposingKey(event) {
   return Boolean(event.isComposing) || event.keyCode === 229;
 }
@@ -650,7 +663,7 @@ function isComposingKey(event) {
 function handleDataCellInputKeydown(event) {
   const at = state.dataCell;
   if (!at || state.dataCellEdit || isComposingKey(event) || event.ctrlKey || event.metaKey) return false;
-  // v4.2.0 ⑤: Alt+↓ opens the column's menu, as Excel does; closed, the focus is back on the cell.
+  // Alt+↓ opens the column's menu, as Excel does; closed, the focus is back on the cell.
   if (event.altKey) {
     if (event.key !== "ArrowDown") return false;
     event.preventDefault();
@@ -697,7 +710,7 @@ function handleDataCellInputKeydown(event) {
 }
 
 // What reached the input (typed, or what a composition ended with): the editor opens with it.
-// v4.1.0 ⑦ (spec 4): Ctrl / ⌘+C on the selected cell copies its text (a formula error its error text), written
+// Ctrl / ⌘+C on the selected cell copies its text (a formula error its error text), written
 // by formatClipboardCell(). The text is kept: pasted back here it has its own line breaks, not the clipboard's.
 function handleDataCellCopy(event) {
   const at = state.dataCell;
@@ -711,7 +724,7 @@ function handleDataCellCopy(event) {
   return true;
 }
 
-// v4.1.0 ⑦ (spec 4): Ctrl / ⌘+V on the selected cell: the cells copied in Excel or WPS go right and down from
+// Ctrl / ⌘+V on the selected cell: the cells copied in Excel or WPS go right and down from
 // it, one step (source paste, no rule). In the editor, and while an IME composes, the paste is the browser's.
 // An empty clipboard (or one without text) does nothing.
 function handleDataCellPaste(event) {
@@ -752,7 +765,7 @@ function pasteDataCells(row, col, grid) {
   return applyDataPaste(ask);
 }
 
-// v4.2.0 ⑥ (spec 8.6): the rows pasted into are counted by their places in the table; one that is not shown
+// The rows pasted into are counted by their places in the table; one that is not shown
 // among them: nothing is pasted, and it says so.
 function isDataPasteHidden(cells) {
   if (!state.dataView || cells.every((cell) => state.dataView.positions.has(cell.index))) return false;
@@ -801,7 +814,7 @@ function takeDataCellInput(text) {
 function handleDataCellEditorKeydown(event) {
   if (!state.dataCellEdit || isComposingKey(event)) return false;
   if (event.key === "Enter" && event.altKey) {
-    // R49: a line break in the cell (any box).
+    // A line break in the cell (any box).
     event.preventDefault();
     const editor = dom.dataCellEditor;
     if (editor.setRangeText) editor.setRangeText("\n", editor.selectionStart, editor.selectionEnd, "end");
@@ -815,7 +828,7 @@ function handleDataCellEditorKeydown(event) {
     return true;
   }
   if (event.key === "Tab") {
-    // v4.2.0 ⑤: at the table's last (first) cell the change is done and the key is the browser's.
+    // At the table's last (first) cell the change is done and the key is the browser's.
     const step = event.shiftKey ? -1 : 1;
     const inside = Boolean(nextDataCell(state.dataCellEdit, step));
     if (inside) event.preventDefault();
@@ -834,7 +847,7 @@ function handleDataCellEditorKeydown(event) {
 // A press on a cell (pointerdown, before any blur): an open editor elsewhere is done, the cell selected.
 function handleDataTablePointerDown(event) {
   if (event.target.closest?.("#dataCellEditor")) return;
-  // ⑤: a press on a row cell while the editor is open: the row is taken now (the draw that ends the edit
+  // A press on a row cell while the editor is open: the row is taken now (the draw that ends the edit
   // takes the cell away before its click), the change is done, then the row's menu opens as always.
   state.dataRowMenuTaken = false;
   const line = event.target.closest?.("td.data-line");
@@ -845,12 +858,12 @@ function handleDataTablePointerDown(event) {
     if (index !== null && pressDataRow(index, event)) state.dataRowMenuTaken = true;
     return;
   }
-  // v4.1.0 ⑤: Shift or Ctrl on a row number chooses rows, it selects no text.
+  // Shift or Ctrl on a row number chooses rows, it selects no text.
   if (line && (event.shiftKey || event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     return;
   }
-  // ⑥: the same for a column name.
+  // The same for a column name.
   state.dataColumnMenuTaken = false;
   const head = event.target.closest?.(DATA_HEAD_SELECTOR);
   if (head && state.dataCellEdit) {
@@ -878,28 +891,29 @@ function handleDataCellEditorBlur() {
   if (state.dataCellEdit && dom.dataCellEditor.isConnected !== false) commitDataCellEdit("blur");
 }
 
-// R31: 上一处 / 下一处 pressed while the editor is open: the change is done and the bar stays at the
-// place it is at after it; the click that follows takes no further step (stepDataJump()).
-function handleDataJumpStepPointerDown() {
+// 上一处 / 下一处 or 不用改 pressed while the editor is open: the change is done and the bar stays at the
+// place it is at after it; the click that follows takes no further step (stepDataJump()), and keeps nothing when
+// the cell did change (keepDataJumpPlace()).
+function handleDataJumpStepPointerDown(event) {
   if (!state.dataCellEdit) return;
-  commitDataCellEdit("blur");
-  state.dataJumpStepTaken = true;
+  const step = commitDataCellEdit("blur");
+  state.dataJumpStepTaken = event?.currentTarget !== dom.dataJumpKeep || Boolean(step);
 }
 
-// v4.0.0 ③ (spec 5.3): the line over the table says what the last change did: a column read another
-// way now; rows left out again (D2) with 仍要计入; after 仍要计入, the rows counted again.
+// The line over the table says what the last change did: a column read another
+// way now.
 function renderDataEditNotice() {
   const notice = state.dataEditNotice;
-  // v4.2.0 ②: a type changed from this table.
+  // A type changed from this table.
   const parts = [buildFieldTypeNoticeHtml("data")].filter(Boolean);
-  // v4.1.0 ⑦: a paste over 200,000 cells asks here first.
+  // A paste over 200,000 cells asks here first.
   if (notice && notice.ask) {
     const [yes, no] = Lpick(DATA_PASTE_ASK_BUTTONS);
     parts.push(`<span>${escapeHtml(formatDataPasteAsk(notice.ask.cells.length))}</span> <button type="button" class="secondary-button" data-paste-ask="yes">${escapeHtml(yes)}</button> <button type="button" class="secondary-button" data-paste-ask="no">${escapeHtml(no)}</button>`);
   }
-  // v4.1.0 ②a (spec 6.6): after deleting or restoring rows the sentence says so first (the stand-ins keep the file rows).
+  // After deleting or restoring rows the sentence says so first (the stand-ins keep the file rows).
   const cause = notice && notice.cause ? { ...notice.cause, lines: notice.cause.rows.map((index) => getSourceRowNumber(state.rows[index])) } : null;
-  // v4.1.0 ③ (R17): after the 一起改 panel's step, what it did, with 撤销 while it is the last step.
+  // After the 一起改 panel's step, what it did, with 撤销 while it is the last step.
   if (notice && notice.done) {
     const last = state.editSteps[state.editPosition - 1];
     const undo = last && last.id === notice.done.step ? `<span class="screen-only"> · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button></span>` : "";
@@ -908,23 +922,13 @@ function renderDataEditNotice() {
     parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
-  if (notice && notice.countedTotals?.length) parts.push(`<span>${escapeHtml(formatTotalsCountedAgain(notice.countedTotals.map((index) => getSourceRowNumber(state.rows[index]))))}</span>`);
-  if (notice && notice.again) {
-    ["suspectedTotal", "duplicateRows"].forEach((kind) => {
-      const rows = state.excludedAgain && state.excludedAgain[kind];
-      if (!rows || !rows.length) return;
-      const lines = rows.map((index) => getSourceRowNumber(state.rows[index]));
-      parts.push(`<span>${escapeHtml(formatExcludedAgain(kind, lines))}</span> <button type="button" class="secondary-button row-exclusion-button" data-exclusion-kind="${kind}" data-exclusion-again="true">${escapeHtml(L("仍要计入", "Count them anyway"))}</button>`);
-    });
-  }
-  if (notice && notice.counted) parts.push(`<span>${escapeHtml(formatCountedAgain(notice.counted))}</span>`);
   dom.dataEditNotice.innerHTML = parts.join(" ");
   dom.dataEditNotice.classList.toggle("hidden", !parts.length);
 }
 
-// 仍要计入 on the line over the table: the rows of the kind counted again, said on the same line.
+// The buttons on the line over the table.
 function handleDataEditNoticeClick(event) {
-  // v4.1.0 ③: 撤销 after the 一起改 panel's step.
+  // 撤销 after the 一起改 panel's step.
   // The button's own mark, not only the selector: a button of the line is one or the other.
   const back = event.target.closest?.("button[data-type-back]");
   if (back && back.dataset && back.dataset.typeBack) {
@@ -941,14 +945,4 @@ function handleDataEditNoticeClick(event) {
     answerDataPaste(asked.dataset.pasteAsk === "yes");
     return;
   }
-  const button = event.target.closest?.("button[data-exclusion-again]");
-  if (!button) return;
-  const kind = button.dataset.exclusionKind;
-  const done = countExcludedAgainAnyway(kind, (message, tone) => {
-    if (tone === "warning") setDataEditMessage(message, tone);
-  });
-  if (!done) return;
-  // countExcludedAgainAnyway() wrote the rows counted again into state.dataEditNotice.
-  renderDataEditNotice();
-  dom.dataTableWrap.focus?.();
 }

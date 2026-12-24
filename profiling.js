@@ -1,8 +1,8 @@
 // 字段识别：根据取值判断字段类型（编号 / 日期 / 数字 / 文字），生成字段 profile，并提供按字段读取 profile 的工具。
 
-// v3.2.0: [中文, English] per type, read with fieldTypeLabel() (format.js). Getters, because Lp()
+// [中文, English] per type, read with fieldTypeLabel() (format.js). Getters, because Lp()
 // comes with format.js, which loads after this file. profile.type and inferredType keep the
-// Chinese name ([0]): the report snapshot and the v2.8.1 guard read them as data.
+// Chinese name ([0]): the report snapshot and the guard of tests/fixtures/v2.8.1-guard.json read them as data.
 const FIELD_TYPE_LABELS = Object.freeze({
   get numeric() { return Lp("数字", "Number"); },
   get category() { return Lp("文字", "Text"); },
@@ -11,13 +11,14 @@ const FIELD_TYPE_LABELS = Object.freeze({
   get ignore() { return Lp("不检查", "Not checked"); }
 });
 
-// confirmedKeys: placeholder keys of this field that count as missing.
-// v4.0.0 (D4): fixedDateOrder, the order a date column had at import ("dmy", "mdy", "none", "conflict"),
+// blankKeys: placeholder keys whose cells are read as blank, for what the column would be with them blank
+// (estimateProfileWithBlanks()); none for a column's own profile.
+// fixedDateOrder, the order a date column had at import ("dmy", "mdy", "none", "conflict"),
 // is kept instead of the evidence of the rows now; "" (the import, a column that was no date column)
 // infers it as before.
-function buildColumnProfile(field, rows, numberFormatHint = "", confirmedKeys = [], fixedDateOrder = "") {
+function buildColumnProfile(field, rows, numberFormatHint = "", blankKeys = [], fixedDateOrder = "") {
   const values = rows.map((row) => row[field]);
-  const nonMissingValues = values.filter((value) => !isMissingOrConfirmed(value, confirmedKeys));
+  const nonMissingValues = values.filter((value) => !isMissingOrBlanked(value, blankKeys));
   const total = rows.length;
   const nonMissingCount = nonMissingValues.length;
   const uniqueValues = new Set(nonMissingValues.map((value) => normalizeValue(value)));
@@ -103,8 +104,6 @@ function buildColumnProfile(field, rows, numberFormatHint = "", confirmedKeys = 
     },
     numericFormat,
     sampleValues,
-    // The placeholder keys this profile counted as missing.
-    confirmedKeys: [...confirmedKeys],
     conversionFailuresByType,
     conversionFailureSamplesByType,
     conversionFailureCount: conversionFailuresByType[typeKey] || 0,
@@ -128,7 +127,7 @@ function inferFieldTypeKey(field, { nonMissingCount, uniqueCount, numericCount, 
 // The check behind conversionFailuresByType[typeKey] of a profile: (value) => true
 // when the value fails, read with the profile's number strategy (numeric) or date
 // strategy (date), as buildColumnProfile() reads them. It applies to the values the
-// profile counts as non-missing (see profile.confirmedKeys). null for other types.
+// profile counts as non-missing. null for other types.
 function getProfileConversionCheck(profile, typeKey) {
   if (typeKey === "numeric") {
     const parseNumber = getNumberParser(profile.numberStrategy);
@@ -190,7 +189,7 @@ function getDateGranularity(field) {
   return getFieldProfile(field)?.dateStrategy?.granularity || "day";
 }
 
-// v3.3.0: the word yes on its own (start, end, whitespace or punctuation around it), as in a
+// The word yes on its own (start, end, whitespace or punctuation around it), as in a
 // survey header "Returning customer: Yes or No"; "Yesterday" and "Eyes" do not count.
 const ID_NAME_YES_WORD = /(^|[\s\p{P}])yes($|[\s\p{P}])/iu;
 
@@ -199,7 +198,7 @@ function isIdFieldName(field) {
   return /^(?:序号|行号|行序号|index|idx|no\.|row no\.?|#)$/i.test(name)
     || /[\u4e00-\u9fff]\s*id$/i.test(name)
     || /(^|[_\-\s])(id|uuid|guid|code|key)([_\-\s]|$)/i.test(name)
-    // v3.3.0: "number" / "no" only as the last word ("Order Number", "Invoice No."): in
+    // "number" / "no" only as the last word ("Order Number", "Invoice No."): in
     // "Number of …", "No Show" or "no_previous" they are counts and answers, not IDs. A name
     // with the word yes ("Smoker Yes No") is a yes/no question, so its last no is an answer.
     || (/(^|[_\-\s])(number|no\.?)$/i.test(name) && !ID_NAME_YES_WORD.test(name))
@@ -238,7 +237,7 @@ function buildDateStrategy(field, values, fixedOrder = "") {
   if (dmyEvidence && mdyEvidence) order = "conflict";
   else if (dmyEvidence) order = "dmy";
   else if (mdyEvidence) order = "mdy";
-  // v4.0.0 (D4): the order of the import, kept; the evidence still counts the rows now. Marked only
+  // The order of the import, kept; the evidence still counts the rows now. Marked only
   // when it differs from the one the values now give: a value read the other way round is evidence
   // for that order, so where none is, the strategy (and every date read with it) is as before.
   const keptOrder = Boolean(fixedOrder) && fixedOrder !== order;

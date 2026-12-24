@@ -12,7 +12,7 @@
 8. 更新 README 或 `docs/` 中受影响的行为说明（两份 README 一起改）。
 9. 新增或修改显示给用户的文字时中英文一起写（v3.2.0）：脚本里写 `L(中文, 英文)`，常量写 `Lp(中文, 英文)`、用 `Lpick()` 读，带数量的英文用 `enCount()`；`index.html` 的中文加 `data-i18n` / `data-i18n-attr`，英文写进 `format.js` 的 `I18N_EN`。英文按 `docs/ARCHITECTURE.md`“界面语言（v3.2.0）”的术语表和句子规则写，保留中文里的每个数字。不要把会随语言变的文字存进 `state` 或拿来当键：存数据或生成函数，显示时现拼。检测规则里必须保留的中文（如合计标签、单位、空值写法清单）写进静态护栏白名单（`tests/i18n-guard.cjs` 的 `I18N_WHITELIST`，登记“文件 + 声明名 + 字面量个数”），改了个数要同步。改完在英文界面走一遍（`docs/RELEASE_CHECKLIST.md` 第 7 节），无汉字护栏会扫英文示例和英文夹具的全部输出。
 
-浏览器逻辑按职责分在 22 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
+浏览器逻辑按职责分在 23 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
 
 - 新代码放进职责对应的文件；小改动应遵循现有函数边界，不要仅为代码风格进行大范围搬动。
 - 前面的层不用后面的层（见 `docs/ARCHITECTURE.md`“代码分层（v4.2.1）”），`tests/structure.test.cjs` 会拦新加的。
@@ -28,11 +28,12 @@
 - `commitTabularData()` 是 CSV 和 Excel 的共同提交入口，负责建立所有派生状态。它的第 9 个参数 `rowNumbers` 与 `rows` 一一对应；新增生成行对象的导入路径时要同时产出文件行号，不要往行对象里加字段（行号存在 `state.sourceRowNumbers`，经 `getSourceRowNumber()` 读取）。
 - 修改这些函数必须覆盖空文件、多次上传、多工作表和运行时依赖失败。
 
-### 原始数据与计入分析的行
+### 原始数据与计入的行
 
-- `state.rows` 不得因改类型、统计或不计入分析被原地修改。
-- `includedRows` 只保存计入分析的行，`exclusionSourceRows` 用于确认它属于当前这份 `state.rows`；一律经 `getIncludedRows()` 读。
+- `state.rows` 不得因改类型、统计或“不用改”被原地修改。
+- `includedRows` 只保存计入的行（不含删掉的行和留着的合计行），`exclusionSourceRows` 用于确认它属于当前这份 `state.rows`；一律经 `getIncludedRows()` 读。
 - 质量页和报告的质量部分一律经 `qualityOf()` 等 getter 读；`numericStats` 和 `qualityNumericStats` 可能是同一个数组，不要原地修改。
+- “不用改”（v4.3.0，`kept.js`）按一处记、连同当时的内容，只在 `buildCheckupSummary()` 里查。新增一类卡片时，要在 `readKeptContent()` 里写明这一类比什么，并让它的一起改跳过留着的地方；“留着没有”当参数传进规则层，规则层不直接用 `kept.js`。
 - 凡是要说“这些数里还算着合计行”，只读 `listCountedTotalRows()`（v4.2.0），不要另写判断：统计页、体检结果和报告共用这一份名单。
 
 ### 类型和转换
@@ -51,8 +52,8 @@
 - 异常值使用 `Q1 - 1.5 * IQR` 和 `Q3 + 1.5 * IQR`。
 - 标准差当前按总体标准差计算。
 - 极端有限数值通过缩放求和和直方图计算避免 `Infinity`；不要退回直接 `max - min` 或无保护求和。
-- 体检结果（v3.4.0，见 `docs/ARCHITECTURE.md`“体检结果（v3.4.0）”）不另写判断：`buildCheckupSummary()` 对 `listProblemCategories()` 的 8 类逐类取行，所以首屏的每一行都是质量页那一类计数背后的同一行。改任何一类问题的规则时，体检计数和卡片跟着变，`v3.4.0 checkup:` 几条测试的数字（示例 12、乱表 73 等）要同步核对。它只读缓存：日期写法、写法不一样、空值写法、认不出和偏大或偏小的逐行结果都在 `state.formatScans`，整行重复的分组在 `state.duplicateRowGroups`，编号重复的行在 `state.idDuplicateRowIndexes`；新的一类要读行时也放进这类按导入或按 profile 缓存的扫描里，不要在 `refreshCheckupSummary()`、卡片或其他发现里逐格扫（有调用次数护栏：体检计数不调 `forEachDateStyle()` / `buildExactRowKey()` / `totalRowLabel()`，卡片数据不调 `placeholderKey()` / `listProblemRows()`，不计入分析时其他发现一列都不扫）。体检结果只存数字、行号和值，句子在显示时按语言现拼。
-- v3.4.1 起质量页、报告的质量部分、问题行和“导出这一类”、类型菜单里的“N 格认不出”都按计入分析的行；字段类型、疑似合计和整行重复的判断仍按整份文件（“找 / 算”，见 ARCHITECTURE“质量页跟随不计入分析（v3.4.1）”）。新增读质量结果的代码一律经 `qualityOf()` 等 getter，不直接读 `state.xxx`。
+- 体检结果（v3.4.0，见 `docs/ARCHITECTURE.md`“体检结果（v3.4.0）”）不另写判断：`buildCheckupSummary()` 对 `listProblemCategories()` 的 8 类逐类取行，所以首屏的每一行都是质量页那一类计数背后的同一行。改任何一类问题的规则时，体检计数和卡片跟着变，`v3.4.0 checkup:` 几条测试的数字（示例 12、乱表 73 等）要同步核对。它只读缓存：日期写法、写法不一样、空值写法、认不出和偏大或偏小的逐行结果都在 `state.formatScans`，整行重复的分组在 `state.duplicateRowGroups`，编号重复的行在 `state.idDuplicateRowIndexes`；新的一类要读行时也放进这类按导入或按 profile 缓存的扫描里，不要在 `refreshCheckupSummary()`、卡片或其他发现里逐格扫（有调用次数护栏：体检计数不调 `forEachDateStyle()` / `buildExactRowKey()` / `totalRowLabel()`，卡片数据不调 `placeholderKey()` / `listProblemRows()`，点“不用改”时其他发现一列都不扫）。体检结果只存数字、行号和值，句子在显示时按语言现拼。
+- v3.4.1 起质量页、报告的质量部分、问题行和“导出这一类”、类型菜单里的“N 格认不出”都按计入的行；字段类型、疑似合计和整行重复的判断仍按整份文件（“找 / 算”，见 ARCHITECTURE“质量页跟随不计入分析（v3.4.1）”）。新增读质量结果的代码一律经 `qualityOf()` 等 getter，不直接读 `state.xxx`。
 
 ### 导出安全
 
@@ -108,7 +109,7 @@
 项目不需要构建产物，发布目录就是仓库根目录。必须保持：
 
 - 入口为根目录 `index.html`。
-- `style.css`、22 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
+- `style.css`、23 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
 - 不添加本地绝对路径、开发服务器代理或后端 API 依赖。
 - `vendor/` 下两个库文件随仓库发布、线上返回 200，且 SRI 与内容一致；根目录保留 `.nojekyll`，`.gitattributes` 保持 `vendor/** -text` 和 `tests/fixtures/stage3/** -text`，避免换行转换改变文件字节。
 
@@ -138,7 +139,7 @@ https://wy-data-30.github.io/sheet-checkup/
 
 1. 查看浏览器控制台是否有语法错误或 DOM ID 为 `null`。
 2. 在 Network 面板检查 `vendor/` 下两个库文件是否为 200，以及控制台是否出现 SRI（integrity）拒绝；若本地出现 SRI 拒绝，检查文件是否被换行转换改成了 CRLF。
-3. 确认 22 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
+3. 确认 23 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
 4. 逐个文件运行 `node --check`，再运行 `npm run test:regression`。`node --check a.js b.js` 只检查第一个文件，因此要用循环：
 
    ```bash
@@ -166,7 +167,7 @@ https://wy-data-30.github.io/sheet-checkup/
 
 ### 统计和质量页对不上
 
-1. 先看有没有不计入分析的行和删掉的行：范围句是否带“（另有 N 行不计入分析）”“（删掉 N 行）”。两边都按计入的行算（v3.4.1）。
+1. 先看有没有留着的合计行和删掉的行：范围句是否带“（另有 N 行合计不算进来）”“（删掉 N 行）”。两边都按计入的行算（v3.4.1）。
 2. 新加的分析代码是否读 `getIncludedRows()`，质量结果是否经 `qualityOf()` 等 getter；不要直接读 `state.rows` 的计数，删掉的行在里面是空白替身（v4.1.0）。
 3. 是否意外修改了行对象或 `state.rows` 数组。
 4. 合计行原来设成不计入、现在又算进来：改数据以后它和上面的行对不上时会这样（契约 25），数据表上面、统计页和导出面板都会说；要排除就删掉那一行。

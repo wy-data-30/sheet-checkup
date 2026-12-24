@@ -1,16 +1,16 @@
 // 数据表（二）：一起改、查找替换、统一写法、填充的面板。
 
-// ---- v4.1.0 ③: the 一起改 panel (spec 2.1, 2.2, 6.3) ----
+// ---- The 一起改 panel ----
 // state.dataBatch: { kind (a card's kind), panel (buildBatchPanel()), choices (row id → { checked, to }),
 // all (every row shown, not only the first BATCH_PANEL_ROW_LIMIT), version / summary / rows (the table, the
 // check and the import it was made on: another one closes it), opener ({ module, kind }: what opened it, for
 // the focus when it closes), input (the step the ticks make, buildRuleStepInput(), or null), preview (index →
-// field → the text after), deleting (v4.1.0 ⑤: the rows a panel of duplicates or totals deletes, a Set), count
-// (cells, or rows), excludedCount (those in rows left out of the analysis), size
+// field → the text after), deleting (the rows a panel of duplicates or totals deletes, a Set), count
+// (cells, or rows), excludedCount (the cells in kept total rows, which only the tools change), size
 // (judgeStepSize()), asking }. The panel's numbers, the preview and the step pressed are one computation
 // (computeDataBatch()); the rows and the rule come from rules.js, the page writes no judgment of its own.
 const BATCH_PANEL_ROW_LIMIT = 20;
-// v4.1.0 ⑥: the same panel is the tools' of the 数据 module (spec 2.5, 3, 5): 统一写法 (from its button, every
+// The same panel is the tools' of the 数据 module: 统一写法 (from its button, every
 // column; from a column's menu, that column), 查找替换 and 空格用上面一格填上 (from a column's menu). kind → the
 // source of their step. opener: { module: "dataSection", field (null: the button) }. 查找替换 keeps its boxes in
 // choices.replace; looking: typed on a large table, the search waits for a pause (REPLACE_PAUSE_CELLS,
@@ -35,7 +35,7 @@ function getOpenDataBatch() {
 }
 
 // 一起改… on a card (opener: { module, kind }). While changes
-// wait they are checked first and the panel opens on the checked table (R16).
+// wait they are checked first and the panel opens on the checked table.
 function openDataBatch(kind, opener) {
   const tool = isDataTool(kind);
   if (!state.rows.length) return false;
@@ -47,7 +47,7 @@ function openDataBatch(kind, opener) {
   }
   finishDataCellEdit();
   setDataEditMessage("");
-  const panel = buildBatchPanel(kind, tool ? opener.field : null);
+  const panel = buildBatchPanel(kind, tool ? opener.field : null, tool ? null : createKeptCheck(kind));
   if (!panel || (!tool && !panel.rows.length)) {
     writeCheckupToast(() => Lpick(DATA_BATCH_NOTHING), "warning");
     return false;
@@ -56,7 +56,7 @@ function openDataBatch(kind, opener) {
   if (kind === "replace") openDataReplaceBoxes();
   computeDataBatch();
   // The table opens at the page of the first cell to change, or of the first row to delete.
-  // v4.2.0 ⑥ (spec 8.7): the first of those shown, else the page stays.
+  // The first of those shown, else the page stays.
   state.dataPage = findDataBatchPage(state.dataBatch) ?? state.dataPage;
   showModule("dataSection");
   if (document.body.dataset.module !== "dataSection") {
@@ -127,7 +127,7 @@ function lookDataReplace(batch, form) {
 function computeDataBatch() {
   const batch = state.dataBatch;
   const rule = buildBatchRule(batch.panel, batch.choices);
-  batch.input = rule ? buildRuleStepInput(isDataTool(batch.kind) ? DATA_TOOL_SOURCES[batch.kind] : "batch", rule) : null;
+  batch.input = rule ? buildRuleStepInput(isDataTool(batch.kind) ? DATA_TOOL_SOURCES[batch.kind] : "batch", rule, batch.panel.isKept) : null;
   const cells = batch.input && batch.input.cells ? batch.input.cells : [];
   const excluded = getExcludedIndexSet();
   batch.preview = new Map();
@@ -142,16 +142,13 @@ function computeDataBatch() {
     if (excluded.has(index)) batch.excludedCount += 1;
   });
   batch.deleting = new Set(batch.input && batch.input.rows ? batch.input.rows : []);
-  batch.deleting.forEach((index) => {
-    if (excluded.has(index)) batch.excludedCount += 1;
-  });
   batch.count = cells.length || batch.deleting.size;
   batch.size = judgeStepSize(batch.count);
   batch.asking = false;
 }
 
 // What a panel row's cells are written as now: a formula error's error, a text not read (spaces shown), the
-// placeholder spellings of its cells (up to 3, in row order); v4.1.0 ④: a date like its cells, a group's
+// placeholder spellings of its cells (up to 3, in row order); a date like its cells, a group's
 // writings but the one chosen, the ends by a sample.
 function describeDataBatchWriting(batch, row, shown) {
   switch (row.type) {
@@ -164,7 +161,9 @@ function describeDataBatchWriting(batch, row, shown) {
     case "invisible": return Lpick(DATA_BATCH_INVISIBLE);
     case "group": {
       const to = getBatchGroupTo(row, batch.choices);
-      return row.texts.filter((text) => text !== to).map(formatVisibleText).join(Lpick(LIST_SEPARATOR));
+      // A writing whose cells are all kept is not one this row changes.
+      const left = batch.panel.isKept && new Set(listBatchRowCells(batch.panel, row, batch.choices).map((cell) => shown[cell.index][row.field].trim()));
+      return row.texts.filter((text) => text !== to && (!left || left.has(text))).map(formatVisibleText).join(Lpick(LIST_SEPARATOR));
     }
     default: break;
   }
@@ -199,7 +198,7 @@ function buildDataBatchToHtml(batch, row, position, label) {
   }
 }
 
-// v4.1.0 ⑤: the rows a panel row stands for are deleted whole (duplicates, totals).
+// The rows a panel row stands for are deleted whole (duplicates, totals).
 function isBatchRowDeleting(row) {
   return row.type === "deleteRepeated" || row.type === "deleteTotals";
 }
@@ -310,7 +309,7 @@ function renderDataBatch() {
 // The sentence under the panel.
 function describeDataBatchSummary(batch, deletes) {
   if (batch.looking) return Lpick(DATA_REPLACE_LOOKING);
-  if (deletes) return formatDataBatchDeleteSummary(batch.count, batch.excludedCount);
+  if (deletes) return formatDataBatchDeleteSummary(batch.count);
   if (batch.asking) return formatStepSizeAsk(batch.count);
   if (batch.size === "refuse") return formatStepSizeRefused(batch.count);
   if (batch.kind === "replace") {
@@ -399,8 +398,8 @@ function showAllDataBatch() {
 }
 
 // 改这 N 格: more than 200,000 cells asks first (confirmed: 确定 was pressed); over the limit nothing is done.
-// The step is the one the panel computed (spec 6.2: the cells it said are the cells it changes). Then the panel
-// closes and the line over the table says what was done, with 撤销 (R17).
+// The step is the one the panel computed (the cells it said are the cells it changes). Then the panel
+// closes and the line over the table says what was done, with 撤销.
 function applyDataBatch({ confirmed = false } = {}) {
   const batch = getOpenDataBatch();
   if (!batch || !batch.input || !batch.count || batch.size === "refuse" || batch.looking) return null;
@@ -413,9 +412,8 @@ function applyDataBatch({ confirmed = false } = {}) {
   const input = batch.input;
   const values = new Set((input.cells || []).map((cell) => cell.value));
   const to = values.size === 1 ? [...values][0] : null;
-  // v4.1.0 ④ (R12): the dates with a time it leaves, of the counted rows (as the card counts them).
-  const excluded = getExcludedIndexSet();
-  const timeLeft = batch.panel.rows.filter((row) => row.type === "time").reduce((sum, row) => sum + row.cells.filter((cell) => !excluded.has(cell.index) && !batch.preview.get(cell.index)?.has(cell.field)).length, 0);
+  // The dates with a time it leaves (as the card counts them: the panel has no kept one).
+  const timeLeft = batch.panel.rows.filter((row) => row.type === "time").reduce((sum, row) => sum + row.cells.filter((cell) => !batch.preview.get(cell.index)?.has(cell.field)).length, 0);
   state.dataBatch = null;
   const step = applyTableStep(input);
   if (!step) {
@@ -452,7 +450,7 @@ function closeDataBatch({ focus = false } = {}) {
   renderDataJump();
   if (!focus) return;
   if (isDataTool(batch.kind)) {
-    // v4.1.0 ⑥: back to the column's name, or to 统一写法….
+    // Back to the column's name, or to 统一写法….
     if (batch.opener.field !== null && state.dataColumnMenuCell) {
       focusDataColumnOpener(state.fields.indexOf(batch.opener.field));
       return;

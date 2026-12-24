@@ -4,20 +4,20 @@ const {
   test, assert, createScriptContext, XLSX, Papa, indexHtmlSource, put, readExampleCsv, assertInOrder,
   importStage3Fixture, importWorkbookFile, importCsvFile, STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, captureDownloads,
   repoFile, standardizeCheckOf, standardizedCounts, standardizedCellCount, afterStandardize, standardizedCsv,
-  standardizeRowsShown, commitGuardRows, sampleWithExclusions, textOf, htmlText, isHidden, importCheckupFixture,
+  standardizeRowsShown, commitGuardRows, sampleWithRowsOut, textOf, htmlText, isHidden, importCheckupFixture,
   importEveryCheckupFile, checkupClick, withFakeDataCells, v400Commit, v400Json, v403Open, v403, v405Line, v406Heads,
   v410File, v410Wait, v410Page, V41D_TABLE, v41hPage, v41hPaste
 } = require("./helpers.cjs");
 
 
-// v2.10.0: the one-cell rules on every imported cell of the fixtures and examples.
+// The one-cell rules on every imported cell of the fixtures and examples.
 test("v2.10.0 guard: the one-cell rules never need the safety net on the fixtures and examples", async () => {
   const files = [...STAGE3_IMPORT_FILES.map((name) => ["stage3", name]), ...EXAMPLE_CSV_FILES.map((name) => ["example", name])];
   let total = 0;
   for (const [kind, name] of files) {
     const scope = kind === "stage3" ? await importStage3Fixture(name) : await importCsvFile(readExampleCsv(name), name);
-    for (const step of ["import", "confirmed"]) {
-      if (step === "confirmed") scope.evaluate("confirmAllCommonPlaceholders()");
+    for (const step of ["import", "cleared"]) {
+      if (step === "cleared") scope.evaluate("__clearCommonWritings()");
       const result = JSON.parse(scope.evaluate(`JSON.stringify((() => {
         let checked = 0;
         const bad = [];
@@ -26,8 +26,8 @@ test("v2.10.0 guard: the one-cell rules never need the safety net on the fixture
           state.rows.forEach((row) => {
             const value = row[profile.field];
             const cell = profile.typeKey === "numeric"
-              ? standardizeNumberCell(value, profile.numberStrategy, profile.confirmedKeys, "")
-              : standardizeDateCell(value, profile.dateStrategy, profile.confirmedKeys);
+              ? standardizeNumberCell(value, profile.numberStrategy, "")
+              : standardizeDateCell(value, profile.dateStrategy);
             checked += 1;
             if (cell.action === "keptUnsafe") bad.push([profile.field, value]);
             if (cell.action === "number") {
@@ -46,7 +46,7 @@ test("v2.10.0 guard: the one-cell rules never need the safety net on the fixture
   assert.ok(total > 5000, `cells checked: ${total}`);
 });
 
-// v2.10.0: the standardized check. Only computed when asked for (v4.1.0 ⑥: 统一写法… and a column's menu); nothing else changes.
+// The standardized check. Only computed when asked for (统一写法… and a column's menu); nothing else changes.
 const STANDARDIZE_CSV = [
   "编号,日期,金额,区域,年份,备注",
   "E01,2024/5/6,100元,华东,2019, a ",
@@ -84,15 +84,15 @@ test("v2.10.0 the constructed table: types, counts per field and kinds, a year f
   ]);
   assert.equal(scope.evaluate("state.dataBatch"), null);
   assert.deepEqual(standardizedCounts(scope), {
-    编号: ["text", 0, 0, 0, 0, 0],
-    日期: ["date", 8, 0, 0, 0, 2],
-    金额: ["number", 0, 5, 0, 1, 1],
-    区域: ["text", 0, 0, 0, 2, 0],
-    年份: ["year", 0, 0, 0, 1, 0],
-    备注: ["text", 0, 0, 0, 1, 0]
+    编号: ["text", 0, 0, 0, 0],
+    日期: ["date", 8, 0, 0, 2],
+    金额: ["number", 0, 5, 1, 1],
+    区域: ["text", 0, 0, 2, 0],
+    年份: ["year", 0, 0, 1, 0],
+    备注: ["text", 0, 0, 1, 0]
   });
   const check = standardizeCheckOf(scope);
-  assert.deepEqual(["date", "number", "placeholder", "trim", "kept"].map((key) => check.reduce((sum, count) => sum + count[key], 0)), [8, 5, 0, 5, 3]);
+  assert.deepEqual(["date", "number", "trim", "kept"].map((key) => check.reduce((sum, count) => sum + count[key], 0)), [8, 5, 5, 3]);
   assert.deepEqual(check.map((count) => count.cells.length), [0, 8, 6, 2, 1, 1]);
   // A year field: the year texts are not rewritten as dates, only trimmed.
   const rows = standardizedCellRows(scope);
@@ -103,31 +103,12 @@ test("v2.10.0 the constructed table: types, counts per field and kinds, a year f
   });
 });
 
-test("v2.10.0 confirmed placeholders become empty in every field but an ignored one", async () => {
-  const scope = await importCsvFile(STANDARDIZE_CSV, "标准化.csv");
-  scope.evaluate('updatePlaceholderConfirmations({ 金额: ["N/A"], 区域: ["N/A"], 年份: ["—"], 备注: ["N/A"] }, "x")');
-  scope.evaluate('changeFieldType("备注", "ignore")');
-  assert.deepEqual(standardizedCounts(scope), {
-    编号: ["text", 0, 0, 0, 0, 0],
-    日期: ["date", 8, 0, 0, 0, 2],
-    金额: ["number", 0, 5, 1, 1, 0],
-    区域: ["text", 0, 0, 1, 2, 0],
-    年份: ["year", 0, 0, 1, 1, 0],
-    备注: ["ignored", 0, 0, 0, 0, 0]
-  });
-  const rows = standardizedCellRows(scope);
-  assert.deepEqual(rows[0], ["E01", "2024-05-06", "100", "华东", "2019", " a "]);
-  assert.deepEqual(rows[3], ["E04", "待定", "", "华东", "2022", "N/A"]);
-  assert.deepEqual(rows[5], ["E06", "2024-05-10", "400", "", "", "f"]);
-  assert.deepEqual(rows[7], ["E08", "2024-05-11", "12", "华南", "2020", "=1+1"]);
-});
-
 test("v2.10.0 currency: one sign is dropped, two or more keep every cell with a sign", async () => {
   const column = (values) => ["价格,门店", ...values.map((value, index) => `"${value}",S${index}`)].join("\r\n");
   const single = await importCsvFile(column(["$12", "13", "$1,400", "15", "16"]), "single.csv");
   const yen = await importCsvFile(column(["¥12", "￥13", "14", "15", "16"]), "yen.csv");
   const mixed = await importCsvFile(column(["$12", "￥13", "1,400", "15", "16"]), "mixed.csv");
-  // D15: a percent cell's sign counts too, though the cell itself is never rewritten.
+  // A percent cell's sign counts too, though the cell itself is never rewritten.
   const percent = await importCsvFile(column(["$50%", "￥12", "13", "14", "15"]), "percent.csv");
   [single, yen, mixed, percent].forEach((scope) => {
     assert.equal(scope.evaluate('getFieldProfile("价格").typeKey'), "numeric");
@@ -143,16 +124,15 @@ test("v2.10.0 currency: one sign is dropped, two or more keep every cell with a 
   assert.deepEqual(standardizeCheckOf(mixed).map((count) => count.currencyMode), ["mixed", ""]);
 });
 
-test("v2.10.0 guard: the check never runs on import, field configuration or confirmations", async () => {
+test("v2.10.0 guard: the check never runs on import or when a type or the table changes", async () => {
   const scope = await importCsvFile(STANDARDIZE_CSV, "标准化.csv");
   scope.evaluate("var __standardizeCalls = 0; const __buildStandardizeCheck = buildStandardizeCheck; buildStandardizeCheck = (...args) => { __standardizeCalls += 1; return __buildStandardizeCheck(...args); }");
   const calls = () => scope.evaluate("__standardizeCalls");
   put(scope.context, "__csvAgain", csvFileFor(STANDARDIZE_CSV, "again.csv"));
   await scope.evaluate("parseDataFile(__csvAgain)");
   scope.evaluate('changeFieldType("备注", "ignore")');
-  scope.evaluate('updatePlaceholderConfirmations({ 金额: ["N/A"] }, "x")');
   scope.evaluate("restoreAutomaticFieldTypes()");
-  // v4.1.0 ⑥: nor when the table is changed, the 数据 module opened or a tool of a column's menu other than it.
+  // Nor when the table is changed, the 数据 module opened or a tool of a column's menu other than it.
   scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "区域", value: "x" }] }); showModule("dataSection")');
   scope.evaluate('openDataBatch("replace", { module: "dataSection", field: "区域" }); closeDataBatch()');
   assert.equal(calls(), 0);
@@ -160,8 +140,8 @@ test("v2.10.0 guard: the check never runs on import, field configuration or conf
   assert.ok(calls() > 0);
 });
 
-test("v2.10.0 import, commit, field configuration, confirmations, a change and reset drop the check", async () => {
-  // v4.1.0 ⑥: the check is the panel of 统一写法; the same events, and a change of the table, close it.
+test("v2.10.0 import, commit, a type changed, a change, an undo and reset drop the check", async () => {
+  // The check is the panel of 统一写法; the same events, and a change of the table, close it.
   const scope = await importCsvFile(STANDARDIZE_CSV, "标准化.csv");
   const check = () => {
     scope.evaluate("openDataStandardize()");
@@ -177,10 +157,10 @@ test("v2.10.0 import, commit, field configuration, confirmations, a change and r
   scope.evaluate("restoreAutomaticFieldTypes()");
   dropped("restore");
   check();
-  scope.evaluate('confirmPlaceholder("金额", "N/A")');
-  dropped("confirm");
+  scope.evaluate('__clearWriting("金额", "N/A")');
+  dropped("cells cleared");
   check();
-  scope.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
+  scope.evaluate('undoTableStep()');
   dropped("undo");
   check();
   scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "区域", value: "x" }] })');
@@ -243,11 +223,11 @@ test("v2.10.0 all fixtures and examples: rows and exports unchanged, counts = li
     assert.equal(scope.evaluate("JSON.stringify(state.rows)"), before, name);
     assert.equal(exports(), existing, name);
     const check = standardizeCheckOf(scope);
-    assert.ok(check.every((count) => count.date + count.number + count.placeholder + count.trim === count.cells.length && count.kept === Object.values(count.keptByAction).reduce((sum, n) => sum + n, 0)), name);
+    assert.ok(check.every((count) => count.date + count.number + count.trim === count.cells.length && count.kept === Object.values(count.keptByAction).reduce((sum, n) => sum + n, 0)), name);
     assert.equal(check.some((count) => count.orderHint), false, name);
     totals[name] = standardizedCellCount(scope);
     const types = (target) => target.evaluate("JSON.stringify(state.profiles.map((p) => [p.field, p.typeKey]))");
-    // 整理好的表 writes a formula error as its text (v4.0.0 ⑧; the old export left the cell blank): those columns
+    // 整理好的表 writes a formula error as its text (not a blank): those columns
     // are compared with the cleaned table without 统一写法, read back.
     const plain = scope.evaluate("state.formulaErrors.length") ? await importCsvFile(scope.evaluate("buildCleanedCsvContent(buildCleanedTable())"), `${name}.csv`) : scope;
     const own = types(plain);
@@ -255,9 +235,9 @@ test("v2.10.0 all fixtures and examples: rows and exports unchanged, counts = li
     assert.equal(scope.evaluate("JSON.stringify(state.rows)"), before, `${name} undone`);
     const again = await importCsvFile(text, `${name}.csv`);
     assert.equal(types(again), own, name);
-    // v4.1.0 ⑥: every line of the file ends in CRLF, and after the step there is nothing more to change.
+    // Every line of the file ends in CRLF, and after the step there is nothing more to change.
     assert.ok(!/[^\r]\n/.test(text), `${name} CRLF`);
-    assert.equal(afterStandardize(scope, "buildStandardizeCheck(state.fields, getConfirmedPlaceholderKeys).reduce((sum, count) => sum + count.cells.length, 0)"), 0, `${name} twice`);
+    assert.equal(afterStandardize(scope, "buildStandardizeCheck(state.fields).reduce((sum, count) => sum + count.cells.length, 0)"), 0, `${name} twice`);
   }
   assert.deepEqual(totals, {
     "en-formula-errors.xlsx": 0, "en-issues.csv": 20, "en-subtotal.csv": 0, "公式错误.xlsx": 0, "写法不一致.csv": 13, "分区小计表.csv": 14, "成绩表-标题无逗号.csv": 3, "成绩表.csv": 3, "花名册.xlsx": 8, "订单表.csv": 36, "门店报表.xlsx": 0,
@@ -287,7 +267,7 @@ test("v2.10.0 the check table: changed fields, kept samples, notes and the total
   assert.deepEqual(standardizeHeads(scope), ["勾选", "列", "会改哪些格", "处数", "保持原样", "在哪些行"]);
   assert.deepEqual(standardizeRowsShown(scope), [
     [true, "日期", "日期 8 格", "8", "2 格（带时间 1、读不成日期 1）|如「2024-05-08 10:30」、「待定」", "第 2、6、8 行等"],
-    [true, "金额", "数字 5 格、首尾空格 1 格|单位「元」不再写在格子里，列名还是「金额」", "6", "1 格（像是空值，没确认 1）|如「N/A」", "第 2、3、4 行等"],
+    [true, "金额", "数字 5 格、首尾空格 1 格|单位「元」不再写在格子里，列名还是「金额」", "6", "1 格（像是空值 1）|如「N/A」", "第 2、3、4 行等"],
     [true, "区域", "首尾空格 2 格", "2", "—", "第 3、4 行"],
     [true, "备注", "首尾空格 1 格", "1", "—", "第 2 行"],
     [true, "年份", "首尾空格 1 格|按年份读取，不改写日期", "1", "—", "第 5 行"]
@@ -341,8 +321,8 @@ test("v2.10.0 the panel follows the check: everything that drops it hides and em
   scope.evaluate('changeFieldType("备注", "ignore")');
   hidden("field configuration");
   shown("again");
-  scope.evaluate('confirmPlaceholder("金额", "N/A")');
-  hidden("confirm");
+  scope.evaluate('__clearWriting("金额", "N/A")');
+  hidden("cells cleared");
   shown("again");
   scope.evaluate('commitTabularData(state.fields, state.rows.map((row) => ({ ...row })), "again.csv", state.activeImportId)');
   hidden("commit");
@@ -360,7 +340,7 @@ test("v2.10.0 the page: 统一写法… on the 数据 module's first line, bound
   assert.equal((script.match(/dom\.dataStandardize\.addEventListener\("click", openDataStandardize\)/g) || []).length, 1);
 });
 
-// v2.10.0: the standardized download and its change list. v4.1.0 ⑥: the same table is 整理好的表 after the step, the
+// The standardized download and its change list. The same table is 整理好的表 after the step, the
 // same cells are in its 改动清单.
 const STANDARDIZE_CHANGE_LINES = [
   ["2", "日期", "2024/5/6", "2024-05-06"],
@@ -423,7 +403,7 @@ test("v2.10.0 the two downloads: every row standardized, every changed cell list
 });
 
 test("v2.10.0 file names: the stem is sanitized, the date and the label stay", async () => {
-  // v4.1.0 ⑥: 写法统一's two files are gone; the same rule names the cleaned table and its change list.
+  // One rule names the cleaned table and its change list.
   const scope = await importCsvFile(STANDARDIZE_CSV, "a:b|c.csv");
   assert.equal(scope.evaluate('buildCleanedFileName("csv", new Date(2026, 10, 7))'), "a-b-c_整理好的表_20261107.csv");
   assert.equal(scope.evaluate('buildCleanedFileName("changes", new Date(2026, 10, 7))'), "a-b-c_改动清单_20261107.csv");
@@ -454,10 +434,10 @@ test("v2.10.0 the downloads never guess a file row", async () => {
   assert.deepEqual(lines.find((line) => line[1] === "日期"), ["—", "日期", "2024/5/6", "2024-05-06"]);
 });
 
-// ---- v4.1.0 ②b: rules.js (spec 6.1–6.3, 2.2, 2.4, 2.5, 3, 4, 5; no screen yet) ----
+// ---- rules.js (no screen yet) ----
 
 // In a scope: one card's panel with its defaults ("default") or every row ticked ("all"), as one step:
-// spec 6.2's self-consistency (the rule worked again on the table before = the step), the card's cells
+// consistent (the rule worked again on the table before = the step), the card's cells
 // before ⊆ changed ∪ explained, and what is left of the card after is all explained. The step is undone.
 const V41B_PRELUDE = `globalThis.__v41bCard = function (kind, mode) {
   const key = (cell) => cell.index + "|" + cell.field;
@@ -505,7 +485,8 @@ const v41bIds = (n) => Array.from({ length: n }, (_, i) => `R${String(i + 1).pad
 
 test("v4.1.0 ②b (spec 6.1): rules.js loads after edits.js; a step carries the source and rule it is given, typed and null by default", async () => {
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
-  assert.equal(APP_SCRIPT_FILES[APP_SCRIPT_FILES.indexOf("edits.js") + 1], "rules.js");
+  // kept.js between them.
+  assert.deepEqual(APP_SCRIPT_FILES.slice(APP_SCRIPT_FILES.indexOf("edits.js") + 1, APP_SCRIPT_FILES.indexOf("edits.js") + 3), ["kept.js", "rules.js"]);
   const scope = createScriptContext();
   v400Commit(scope, ["a", "b"], [{ a: "x", b: "1" }, { a: "y", b: "2" }, { a: "x", b: "3" }]);
   const typed = v400Json(scope, 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "a", value: "z" }] })');
@@ -636,19 +617,21 @@ test("v4.1.0 ②b (spec 5, R19): 空格用上面一格填上 skips the deleted r
   assert.deepEqual(v41bRule(scope, { v: 1, kind: "fillDown", field: "x" }).cells, []);
 });
 
-test("v4.1.0 ②b (spec 2.5, R18): 统一写法 is buildStandardizeRule()'s one-cell rule over the rows not deleted, clearing the spellings the rule says were treated as blank", async () => {
+test("v4.1.0 ②b (spec 2.5, R18): 统一写法 is buildStandardizeRule()'s one-cell rule over the rows not deleted", async () => {
   const text = "日期,金额,门店\n2025/03/05,\"1,200\",东城 \n2025-03-06,300元,N/A\n2025/3/7 10:30,40,西城\n2025-03-08,50,N/A\n";
   const scope = await importCsvFile(text, "s.csv");
-  const fields = (rule) => v41bRule(scope, { v: 1, kind: "standardize", fields: null, cleared: [], ...rule }).cells.map((cell) => [cell.index, cell.field, cell.value]);
+  const fields = (rule) => v41bRule(scope, { v: 1, kind: "standardize", fields: null, ...rule }).cells.map((cell) => [cell.index, cell.field, cell.value]);
   const plain = fields({});
   assert.deepEqual(plain.filter((cell) => cell[1] === "门店"), [[0, "门店", "东城"]]);
   assert.ok(plain.some((cell) => cell[1] === "日期" && cell[2] === "2025-03-05"));
   assert.ok(!plain.some((cell) => cell[0] === 2 && cell[1] === "日期"), "a time is kept");
-  assert.deepEqual(fields({ fields: ["门店"], cleared: [["门店", ["N/A"]]] }), [[0, "门店", "东城"], [1, "门店", ""], [3, "门店", ""]]);
-  // The cells the old export's check (v2.10.0, taken out in ⑥) wrote into its file, one by one, worked out on bc42d49 (⑤).
-  const exported = [[0, "日期", "2025-03-05"], [0, "金额", "1200"], [0, "门店", "东城"], [1, "金额", "300"], [1, "门店", ""], [3, "门店", ""]];
-  const mine = fields({ cleared: [["门店", ["N/A"]]] }).sort((a, b) => a[0] - b[0] || ["日期", "金额", "门店"].indexOf(a[1]) - ["日期", "金额", "门店"].indexOf(b[1]));
+  assert.deepEqual(fields({ fields: ["门店"] }), [[0, "门店", "东城"]]);
+  // Every cell it changes, one by one; the two N/A stay as written.
+  const exported = [[0, "日期", "2025-03-05"], [0, "金额", "1200"], [0, "门店", "东城"], [1, "金额", "300"]];
+  const mine = fields({}).sort((a, b) => a[0] - b[0] || ["日期", "金额", "门店"].indexOf(a[1]) - ["日期", "金额", "门店"].indexOf(b[1]));
   assert.deepEqual(mine, exported);
+  // A key a rule does not have (cleared) makes it no rule.
+  assert.deepEqual(v400Json(scope, '[{}, { cleared: [] }, { cleared: [["门店", ["N/A"]]] }].map((more) => isValidSingleRule({ v: 1, kind: "standardize", fields: null, ...more }))'), [true, false, false]);
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
   assert.ok(!fields({}).some((cell) => cell[0] === 0), "a deleted row is left");
 });
@@ -710,7 +693,7 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
     const { scope, panel } = await one("c01-tie.csv", [["编号", "产品", "数量"], ...v41bIds(14).map((id, i) => [id, products[i], String(i + 1)])], "lookAlike");
     const group = panel.rows.find((row) => row.type === "group");
     assert.deepEqual([group.options, group.to, group.note, group.count], [["SKU-001", "sku-001"], "SKU-001", "tie", 3]);
-    // v4.1.0 ④: the tie is said on its row, for the writing chosen (how many are written so already), not over the panel.
+    // The tie is said on its row, for the writing chosen (how many are written so already), not over the panel.
     assert.deepEqual([group.tied, panel.notes], [["SKU-001", "sku-001"], []]);
     assert.deepEqual(v400Json(scope, '["SKU-001", "sku-001"].map((text) => countWritingCells("产品", text))'), [3, 3]);
     assert.deepEqual(apply(scope, "lookAlike"), { cells: [[3, "SKU-001"], [5, "SKU-001"], [7, "SKU-001"]], left: 0 });
@@ -742,7 +725,7 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
     const time = panel.rows.find((row) => row.type === "time");
     assert.deepEqual(apply(scope, "dateStyle", { [time.id]: { checked: true } }), { cells: [[11, "2025-03-10"], [12, "2025-03-11"], [13, "2025-03-12"], [14, "2025-03-13"]], left: 0 });
   }
-  // c05 and c07: the main writing (日/月/年) cannot be written: every date of the column becomes YYYY-MM-DD, read in the column's order (D4).
+  // c05 and c07: the main writing (日/月/年) cannot be written: every date of the column becomes YYYY-MM-DD, read in the column's order.
   for (const [name, dates, ymd] of [
     ["c05-dmy-main.csv", ["05/03/2025", "06/03/2025", "25/03/2025", "07/03/2025", "08/03/2025", "09/03/2025", "10/03/2025", "11/03/2025", "12/03/2025", "2025-03-13", "2025-03-14", "2025-03-15", "13/03/2025", "14/03/2025"], 11],
     ["c07-d4.csv", ["03/04/2025", "04/04/2025", "25/04/2025", "05/04/2025", "06/04/2025", "07/04/2025", "08/04/2025", "09/04/2025", "10/04/2025", "11/04/2025", "2025-04-12", "2025-04-13", "12/04/2025", "01/04/2025"], 12]
@@ -794,30 +777,31 @@ test("v4.1.0 ②b (spec 2.2): the cases of the review (c01–c05, c07–c10) as 
 test("v4.1.0 ②b (U2): a batch step changes the rows left out too, so the repeated row left out stays repeated (messy.csv row 153); the deletes take the rows left out", async () => {
   const scope = await importCheckupFixture("messy.csv");
   scope.evaluate(V41B_PRELUDE);
-  scope.evaluate('setRowExclusion("duplicateRows", true)');
-  const left = v400Json(scope, "state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index]))");
+  scope.evaluate('__leaveOut(listRepeatedRowIndexes())');
+  const left = v400Json(scope, "state.keptTotals.map((index) => getSourceRowNumber(state.rows[index]))");
   assert.ok(left.includes(153), JSON.stringify(left));
   const result = v400Json(scope, '__v41bCard("lookAlike", "default")');
   assert.deepEqual([result.consistent, result.unexplained, result.notCovered], [true, [], []]);
   const step = v400Json(scope, '(() => { const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(buildBatchPanel("lookAlike")))); return step.cells.map((cell) => getSourceRowNumber(state.rows[cell.index])); })()');
   assert.ok(step.includes(153), "the row left out is changed with its group's first row");
-  assert.deepEqual(v400Json(scope, "state.excludedRows.duplicateRows.map((index) => getSourceRowNumber(state.rows[index]))"), left, "still repeated, still left out");
+  assert.deepEqual(v400Json(scope, "listRepeatedRowIndexes().map((index) => getSourceRowNumber(state.rows[index]))"), left, "still repeated");
   assert.equal(v400Json(scope, 'buildCheckupSummary().kinds.some((item) => item.kind === "lookAlike")'), false);
   scope.evaluate("undoTableStep()");
   // The deletes: every repeated row past its group's first, every matching total, those left out included.
-  const orders = await sampleWithExclusions();
-  const excluded = v400Json(orders, "state.excludedRows");
-  assert.ok(excluded.duplicateRows.length > 0 && excluded.suspectedTotal.length > 0);
+  const orders = await sampleWithRowsOut({ duplicates: false });
+  const kept = v400Json(orders, "state.keptTotals");
+  assert.ok(kept.length > 0);
   const repeated = v400Json(orders, 'computeRuleStep({ v: 1, kind: "deleteRepeated" }).rows');
   const totals = v400Json(orders, 'computeRuleStep({ v: 1, kind: "deleteTotals" }).rows');
-  assert.deepEqual(repeated, v400Json(orders, "listExclusionCandidates('duplicateRows')"));
-  assert.deepEqual(totals, v400Json(orders, "listExclusionCandidates('suspectedTotal')").sort((a, b) => a - b));
-  assert.ok(excluded.duplicateRows.every((index) => repeated.includes(index)) && excluded.suspectedTotal.every((index) => totals.includes(index)));
+  assert.deepEqual(repeated, v400Json(orders, "listRepeatedRowIndexes()"));
+  assert.deepEqual(totals, v400Json(orders, "state.suspectedTotals.map((item) => item.index)").sort((a, b) => a - b));
+  assert.ok(repeated.length > 0 && kept.every((index) => totals.includes(index)));
   const step2 = v400Json(orders, 'applyTableStep(buildRuleStepInput("batch", { v: 1, kind: "list", rules: [{ v: 1, kind: "deleteRepeated" }, { v: 1, kind: "deleteTotals" }] }))');
   assert.deepEqual([step2.kind, step2.source, step2.rows], ["deleteRows", "batch", [...new Set([...repeated, ...totals])].sort((a, b) => a - b)]);
-  // Undone, what the user left out is left out again (v4.0.0 3.1).
+  assert.deepEqual(v400Json(orders, "state.keptTotals"), []);
+  // Undone, the total the user kept is kept again.
   orders.evaluate("undoTableStep()");
-  assert.deepEqual(v400Json(orders, "state.excludedRows"), excluded);
+  assert.deepEqual(v400Json(orders, "state.keptTotals"), kept);
 });
 
 test("v4.1.0 ②b (R16): while changes wait, a rule works on the table as shown (the waiting changes in it); after 重新体检 the panel is the checked table's", async () => {
@@ -849,10 +833,10 @@ test("v4.1.0 ②b (spec 2.2, R12): a style whose cells all have a time keeps its
 test("v4.1.0 ②b: the cells of a rule step are in table order (row, then column), whatever the rule's own order; undo selects the first", async () => {
   const scope = await importCsvFile(v41bCsv([["日期", "门店"], ["2025/03/05", "东城 "], ["2025-03-06", " 西城"], ["2025/3/7", "南城"]]), "order.csv");
   const order = (rule) => v400Json(scope, `computeRuleStep(${JSON.stringify(rule)}).cells.map((cell) => [cell.index, cell.field])`);
-  assert.deepEqual(order({ v: 1, kind: "standardize", fields: null, cleared: [] }), [[0, "日期"], [0, "门店"], [1, "门店"], [2, "日期"]]);
+  assert.deepEqual(order({ v: 1, kind: "standardize", fields: null }), [[0, "日期"], [0, "门店"], [1, "门店"], [2, "日期"]]);
   assert.deepEqual(order({ v: 1, kind: "list", rules: [{ v: 1, kind: "replace", fields: ["门店"], find: "城", with: "x", whole: false, matchCase: true }, { v: 1, kind: "replace", fields: ["日期"], find: "2025", with: "y", whole: false, matchCase: true }] }),
     [[0, "日期"], [0, "门店"], [1, "日期"], [1, "门店"], [2, "日期"], [2, "门店"]]);
-  const step = v400Json(scope, 'applyTableStep(buildRuleStepInput("standardize", { v: 1, kind: "standardize", fields: null, cleared: [] }))');
+  const step = v400Json(scope, 'applyTableStep(buildRuleStepInput("standardize", { v: 1, kind: "standardize", fields: null }))');
   assert.deepEqual(step.cells.map((cell) => [cell.index, cell.field]), [[0, "日期"], [0, "门店"], [1, "门店"], [2, "日期"]]);
 });
 
@@ -872,7 +856,7 @@ test("v4.1.0 ②b (spec 6.2, U2): a card's cells in a removed column are explain
       assert.ok(scope.evaluate(`Boolean(applyTableStep({ kind: "dropField", field: ${JSON.stringify(field)} }))`), `${name} ${kind}: drop ${field}`);
       if (scope.evaluate("Boolean(state.recheckPending)")) scope.evaluate("recheckPendingChanges()");
       const left = JSON.parse(scope.evaluate(`JSON.stringify((buildCheckupSummary().kinds.find((item) => item.kind === ${JSON.stringify(kind)}) || { cells: [] }).cells.filter((cell) => cell.field === ${JSON.stringify(field)}).length)`));
-      // v4.1.0 ③ (appendix D 3): the card counts no cell of the removed column, so the panel has none to explain.
+      // The card counts no cell of the removed column, so the panel has none to explain.
       if (left) dropped.push(`${name} ${kind}`);
       const reasons = JSON.parse(scope.evaluate(`JSON.stringify((() => { const panel = buildBatchPanel(${JSON.stringify(kind)}); return panel ? listBatchExplained(panel).filter((cell) => cell.field === ${JSON.stringify(field)}).map((cell) => cell.reason) : []; })())`));
       assert.deepEqual(reasons.filter((reason) => reason === "dropped"), [], `${name} ${kind}: nothing is said to be in a removed column`);
@@ -891,8 +875,8 @@ test("v4.1.0 ②b (spec 6.2, U2): a card's cells in a removed column are explain
       assert.equal(scope.evaluate("state.editPosition"), position);
     }
   }
-  // v4.1.0 ③ (appendix D 3): no card keeps a cell of a removed column (before ③ the formula errors of
-  // en-formula-errors.xlsx and 公式错误.xlsx did).
+  // No card keeps a cell of a removed column (tried with the formula errors of
+  // en-formula-errors.xlsx and 公式错误.xlsx).
   assert.deepEqual(dropped.sort(), [], "the cards that keep cells of a removed column");
   assert.ok(runs >= 20, String(runs));
 });
@@ -970,7 +954,7 @@ test("v4.1.0 ②b (v4.0.0 behaviour kept): a step of several cells of one row gi
   const kept = JSON.stringify([["金额", "20"]]);
   assert.equal(all.evaluate(edits), sequential, "the step");
   assert.equal(held(), JSON.stringify([true, true, kept]), "the copy kept while changes wait, after the step");
-  // Undone, the table is as at the last check: nothing waits (R33 ⑥); the object kept is as it was.
+  // Undone, the table is as at the last check: nothing waits; the object kept is as it was.
   assert.ok(all.evaluate("undoTableStep()"));
   assert.equal(all.evaluate(edits), first, "undone");
   assert.equal(held(), JSON.stringify([null, true, kept]), "after the undo");
@@ -981,7 +965,7 @@ test("v4.1.0 ②b (v4.0.0 behaviour kept): a step of several cells of one row gi
   assert.equal(held(), JSON.stringify([true, true, kept]), "after the redo");
 });
 
-// v4.1.0 ②c (spec 6.9, U3): an Excel date column: date cells (2025-03-01 on, one a day) with texts in given rows
+// An Excel date column: date cells (2025-03-01 on, one a day) with texts in given rows
 // (by the cell's row in the sheet, 2 = the first row of data).
 function v41cDateBook(count, texts, sheet = "日期") {
   const aoa = [["编号", "日期", "金额"]];
@@ -1006,15 +990,15 @@ test("v4.1.0 ②c (spec 6.9, U3; review c06): in an Excel date column a YYYY-MM-
   // The panel: the main writing cannot be written, so every style to YYYY-MM-DD; the text one is no row of its own.
   scope.evaluate(V41B_PRELUDE);
   const panel = v400Json(scope, 'buildBatchPanel("dateStyle")');
-  // v4.1.0 ④: one row for the column (the date cells are written so already: 1 cell changes).
+  // One row for the column (the date cells are written so already: 1 cell changes).
   assert.deepEqual(panel.rows.map((row) => [row.type, [...row.from].sort(), row.to, row.count, row.checked]), [["allDates", ["excelCell", "ymdSlash"], "iso", 1, true]]);
-  // A dates rule changes the other text; the card is gone (before U3 the YYYY-MM-DD text stayed on it).
+  // A dates rule changes the other text; the card is gone, the YYYY-MM-DD text too.
   const done = v400Json(scope, `(() => { const panel = buildBatchPanel("dateStyle"); const step = applyTableStep(buildRuleStepInput("batch", buildBatchRule(panel, {}))); if (state.recheckPending) recheckPendingChanges(); return { cells: step.cells.map((cell) => [getSourceRowNumber(getCurrentTable().rows[cell.index]), cell.field, cell.after]), styles: state.dateStyles.length, card: JSON.parse(${V41C_CARD}) }; })()`);
   assert.deepEqual(done, { cells: [[12, "日期", "2025-03-11"]], styles: 0, card: [] });
 });
 
 test("v4.1.0 ②c (U3): YYYY-MM-DD texts mixed with other writings in a date column: only the others are reported, however many the texts", async () => {
-  // 5 date cells, 6 YYYY-MM-DD texts, 3 others: before U3 the texts were the main writing (6) and the date cells were reported.
+  // 5 date cells, 6 YYYY-MM-DD texts, 3 others: the texts are of the date cells' writing, so the 3 are reported.
   const texts = { 3: "2025-03-02", 5: "2025-03-04", 7: "2025-03-06", 9: "2025-03-08", 11: "2025-03-10", 13: "2025-03-12", 4: "2025/3/3", 8: "2025年3月7日", 12: "2025.03.11" };
   const scope = await importWorkbookFile(v41cDateBook(14, texts), "mixed.xlsx");
   const styles = JSON.parse(scope.evaluate(V41C_STYLES));
@@ -1080,7 +1064,7 @@ test("v4.1.0 ③ (appendix D 3): a card counts no cell of a removed column: en-f
   assert.deepEqual(card().length, 4);
 });
 
-test("v4.1.0 ③ (spec 2.1, U1, V3): the cards of placeholders, formula errors and texts not read say 逐个改 and 一起改… (no number); 按空值处理 is on the quality page only; both languages", async () => {
+test("v4.1.0 ③ (spec 2.1, U1): the cards of placeholders, formula errors and texts not read say 逐个改 and 一起改… (no number); no 按空值处理 on any page; both languages", async () => {
   for (const language of ["zh", "en"]) {
     const page = await v410Page({ text: V41D_TABLE, language });
     const formula = await importStage3Fixture("en-formula-errors.xlsx", language);
@@ -1089,15 +1073,17 @@ test("v4.1.0 ③ (spec 2.1, U1, V3): the cards of placeholders, formula errors a
       for (const kind of kinds) {
         const card = cards.slice(cards.indexOf(`<article id="checkupCard-${kind}"`), cards.indexOf("</article>", cards.indexOf(`<article id="checkupCard-${kind}"`)));
         const name = scope.evaluate(`Lpick(CHECKUP_KIND_NAMES[${JSON.stringify(kind)}])`);
-        assert.match(card, new RegExp(`<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix one by one" : "逐个改"}</button>`), `${language} ${kind}`);
+        assert.match(card, new RegExp(`<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix each" : "逐个改"}</button>`), `${language} ${kind}`);
         const batch = card.match(/<button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="(\w+)" aria-label="([^"]*)">([^<]*)<\/button>/);
         assert.ok(batch, `${language} ${kind}: ${card}`);
         assert.deepEqual(batch.slice(1), [kind, language === "en" ? `Fix all: ${name}` : `一起改：${name}`, language === "en" ? "Fix all…" : "一起改…"]);
       }
       assert.doesNotMatch(cards, /按空值处理|Treat as blank|data-checkup-action="treat"/);
     }
-    // The quality page keeps its own 按空值处理 for the common spellings.
-    assert.match(page.elements.get("placeholderDetails").innerHTML, language === "en" ? /Treat/ : /按空值处理/);
+    // Nor does the quality page: its line of a writing has only 查看.
+    const lines = page.elements.get("placeholderDetails").innerHTML;
+    assert.match(lines, /data-problem-index/);
+    assert.doesNotMatch(lines, /按空值处理|Treat|data-placeholder/i);
   }
 });
 
@@ -1239,14 +1225,14 @@ test("v4.1.0 ③ (spec 6.3, appendix D 1): one judgment of a step's size: more t
   assert.deepEqual([textOf(page, "dataBatchSummary"), v41dPanel(page).disabled], ["将改 2 格，算一步，可以撤销。", false]);
 });
 
-test("v4.1.0 ③ (spec 2.1, U2): cells in rows left out of the analysis are changed too, and the sentence says how many", async () => {
-  const text = ["订单,金额,备注", "A1,10,NULL", "A2,20,好", "A2,20,好", "A3,N/A,x", "A3,N/A,x", "A4,30,好", "A5,40,好", "A6,50,好"].join("\n") + "\n";
+test("v4.3.0 (口径二 6) 一起改 leaves the cells of a kept total row alone, in the panel, its sentence and the step", async () => {
+  const text = ["订单,金额,备注", "A1,10,NULL", "A2,20,好", "A3,30,x", "A4,N/A,x", "A5,40,好", "A6,50,好", "合计,150,NULL"].join("\n") + "\n";
   const page = await v410Page({ text });
-  assert.ok(page.evaluate('setRowExclusion("duplicateRows", true)'));
+  assert.ok(page.evaluate('__keepTotals()'));
   checkupClick(page, { checkupAction: "batch", checkupKind: "placeholder" });
-  assert.equal(v41dPanel(page).summary, "将改 3 格（其中 1 格在不计入分析的行里），算一步，可以撤销。");
+  assert.equal(v41dPanel(page).summary, "将改 2 格，算一步，可以撤销。");
   page.fire("dataBatchApply", "click");
-  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => [cell.index, cell.field])"), [[0, "备注"], [3, "金额"], [4, "金额"]]);
+  assert.deepEqual(v400Json(page, "state.editSteps[0].cells.map((cell) => [cell.index, cell.field])"), [[0, "备注"], [3, "金额"]]);
 });
 
 test("v4.1.0 ③ (spec 2.2): texts not read that vary a lot: a sentence over the panel; the first 20 rows, then 另有 N 种，点开全部", async () => {
@@ -1299,7 +1285,7 @@ test("v4.1.0 ③ (spec 5): the panel is not printed; a preview prints as the tab
   assert.match(print, /\.data-table td\.is-batch-preview \.data-batch-to \{\s*display: none !important;/);
 });
 
-// ---- v4.1.0 ④: the 一起改 panel for 日期写法混用 and 写法不一样, the order of a panel's rows, the narrow panel (spec 2.2) ----
+// ---- The 一起改 panel for 日期写法混用 and 写法不一样, the order of a panel's rows, the narrow panel ----
 
 // The panel's rows as drawn, whatever their 改成 is: [ticked, column, written as (and note), cells, change to, rows].
 // 改成: the box's text, a list's choices with the one chosen in 【】, or the words.
@@ -1500,7 +1486,7 @@ test("v4.1.0 ④ (spec 2.2, 2.5): 日期写法混用 and 写法不一样 have �
     const page = await importCheckupFixture("messy.csv", language);
     const cards = page.elements.get("checkupCards").innerHTML;
     for (const kind of ["dateStyle", "lookAlike"]) {
-      assert.match(cards, new RegExp(`data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix one by one" : "逐个改"}</button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="${kind}" aria-label="[^"]+">${language === "en" ? "Fix all…" : "一起改…"}</button>`), `${language} ${kind}`);
+      assert.match(cards, new RegExp(`data-checkup-action="open" data-checkup-kind="${kind}"[^>]*>${language === "en" ? "Fix each" : "逐个改"}</button><button class="checkup-action" type="button" data-checkup-action="batch" data-checkup-kind="${kind}" aria-label="[^"]+">${language === "en" ? "Fix all…" : "一起改…"}</button>`), `${language} ${kind}`);
     }
     assert.doesNotMatch(cards, /data-checkup-action="standardize"|写法统一的表|standardized table/);
   }
@@ -1522,7 +1508,7 @@ test("v4.1.0 ④ (12-13): in a narrow panel 在哪些行 goes under 原来的写
   assert.match(block, /\.data-batch-table tbody \{[^}]*min-width: 0;/);
 });
 
-// ---- v4.1.0 ⑤: 整行重复 and 疑似合计 deleted from the card, several rows chosen (spec 2.4, 1.3, V4, V12) ----
+// ---- 整行重复 and 疑似合计 deleted from the card, several rows chosen ----
 // The rows of a panel that deletes rows: [ticked, what it deletes, the rows' numbers].
 const v41fRows = (page) => [...page.elements.get("dataBatchTable").innerHTML.matchAll(/<tr><td><input type="checkbox" data-batch-check="\d+"( checked)?[^>]*><\/td><td>([^<]*)<\/td><td>(.*?)<\/td><\/tr>/g)].map((match) => [Boolean(match[1]), match[2], match[3].replace(/<[^>]+>/g, "").replace(/ /g, "").trim()]);
 // The table's rows drawn as to be deleted: [row, tag].
@@ -1531,17 +1517,16 @@ const V41F_DUP = "订单,店,金额\n" + ["1,东,10", "2,西,20", "1,东,10", "3
 const V41F_TOTALS = "名称,金额\n" + ["a,1", "b,2", "小计,3", "c,4", "d,5", "小计,9", "合计,12"].join("\n") + "\n";
 const v41fCard = (page, kind) => v400Json(page, `state.checkupCards.filter((card) => card.kind === ${JSON.stringify(kind)}).map((card) => card.action)`);
 
-test("v4.1.0 ⑤ (V4): the duplicate and total cards have 逐个改 and 一起改… only; 不计入分析 stays on the quality page and the bar's strip", async () => {
+test("v4.1.0 ⑤ (V4): the duplicate and total cards have 逐个改, 一起改… and 不用改, and nothing about leaving rows out (v4.3.0)", async () => {
   for (const [text, kind] of [[V41F_DUP, "duplicateRows"], [V41F_TOTALS, "suspectedTotal"]]) for (const language of ["zh", "en"]) {
     const page = await v410Page({ text, language });
     assert.deepEqual(v41fCard(page, kind), [{ type: "batch" }]);
     const html = page.elements.get("checkupCards").innerHTML;
     assert.match(html, new RegExp(`data-checkup-action="batch" data-checkup-kind="${kind}"[^>]*>${language === "zh" ? "一起改…" : "Fix all…"}<`));
-    assert.doesNotMatch(html, /不计入分析<|Exclude th/);
-    checkupClick(page, { checkupAction: "open", checkupKind: kind });
-    assert.equal(isHidden(page, "dataJumpExclusion"), false);
-    assert.match(page.elements.get("dataJumpExclusionAction").innerHTML, new RegExp(`data-exclusion-kind="${kind}" data-exclusion-on="true"`));
-    assert.ok(page.evaluate(`exclusionToggleButton("${kind}", false)`).includes(`data-exclusion-kind="${kind}"`));
+    assert.match(html, new RegExp(`data-checkup-action="keep" data-checkup-kind="${kind}"[^>]*>${language === "zh" ? "不用改" : "Keep as is"}<`));
+    assert.doesNotMatch(html, /不计入分析|Exclude/);
+    checkupClick(page, { checkupAction: "keep", checkupKind: kind });
+    assert.deepEqual(v41fCard(page, kind), []);
   }
 });
 
@@ -1561,10 +1546,7 @@ test("v4.1.0 ⑤ (spec 2.4): 一起改 of the duplicates: one row (每组留第�
   assert.deepEqual([isHidden(page, "dataBatch"), v41fGoing(page), v41fCard(page, "duplicateRows")], [true, [], []]);
   page.fire("dataEditNotice", "click", { target: { closest: (selector) => (selector === "button[data-edit-undo]" ? { dataset: { editUndo: "true" } } : null) } });
   assert.equal(page.evaluate("state.rows.every((row, index) => row === state.baseRows[index]) && state.deletedRows.size === 0"), true);
-  // Rows left out of the analysis are extra rows too: deleted, and said.
-  page.evaluate('setRowExclusion("duplicateRows", true); state.checkupSummary; buildBatchPanel("duplicateRows")');
-  assert.deepEqual(v400Json(page, 'buildBatchPanel("duplicateRows").rows.map((row) => row.count)'), [3]);
-  assert.equal(page.evaluate("formatDataBatchDeleteSummary(12, 2)"), "将删除 12 行（其中 2 行本来就不计入分析），算一步，可以撤销。");
+  assert.equal(page.evaluate("formatDataBatchDeleteSummary(12)"), "将删除 12 行，算一步，可以撤销。");
 });
 
 test("v4.1.0 ⑤ (spec 2.4): 一起改 of the totals names the rows; English", async () => {
@@ -1584,16 +1566,16 @@ test("v4.1.0 ⑤ (spec 2.4): 一起改 of the totals names the rows; English", a
   assert.deepEqual([page.evaluate("formatDataBatchDeleteTotals(1, [44])"), page.evaluate("formatDataBatchDeleteTotals(1, [null])"), page.evaluate("formatDataBatchDeleteTotals(12, Array.from({ length: 12 }, (_, i) => i + 1))")], ["删除这 1 行（第 44 行）", "删除这 1 行", "删除这 12 行（第 1、2、3、4、5、6、7、8、9、10 行等）"]);
 });
 
-test("v4.1.0 ⑤: rows to delete that are left out of the analysis already are said in the panel's sentence", async () => {
+test("v4.3.0 (口径二 6) 一起改 of the duplicates deletes no kept total row, though two of them are alike", async () => {
   const page = await v410Page({ text: "店,额\n甲,10\n甲,10\n乙,20\n丙,30\n合计,70\n合计,70" });
-  page.evaluate('setRowExclusion("suspectedTotal", true)');
+  page.evaluate('__keepTotals()');
   const left = v400Json(page, "[...getExcludedIndexSet()].sort((a, b) => a - b)");
   v41eOpen(page, "duplicateRows");
   const going = v400Json(page, "[...state.dataBatch.deleting].sort((a, b) => a - b)");
-  assert.deepEqual([going, going.filter((index) => left.includes(index))], [[1, 5], [5]]);
-  assert.equal(v41dPanel(page).summary, "将删除 2 行（其中 1 行本来就不计入分析），算一步，可以撤销。");
+  assert.deepEqual([going, going.filter((index) => left.includes(index))], [[1], []]);
+  assert.equal(v41dPanel(page).summary, "将删除 1 行，算一步，可以撤销。");
   page.evaluate('setInterfaceLanguage("en")');
-  assert.equal(v41dPanel(page).summary, "Will delete 2 rows (1 of them already excluded from analysis) in one step. You can undo it.");
+  assert.equal(v41dPanel(page).summary, "Will delete 1 row in one step. You can undo it.");
 });
 
 test("v4.1.0 ⑤: the table opens at the page of the first row to delete", async () => {
@@ -1724,7 +1706,7 @@ test("v4.1.0 ⑤: the rows chosen are marked in the table; a press on a row cell
   assert.match(repoFile("script.js").toString("utf8"), /dom\.dataRowMenuRestore\.addEventListener\("click", \(\) => applyDataRowMenu\(\{ restore: true \}\)\);/);
 });
 
-// ---- v4.1.0 ⑥: 查找替换, 统一写法 and 空格用上面一格填上 in the 数据 module (spec 2.5, 3, 5) ----
+// ---- 查找替换, 统一写法 and 空格用上面一格填上 in the 数据 module ----
 
 const V41G_TABLE = [
   "编号,门店,日期,金额,备注",
@@ -1790,7 +1772,7 @@ test("v4.1.0 ⑥ (spec 5): ↑ ↓ Home End go through the menu's items and roun
 test("v4.1.0 ⑥ (spec 3): 查找替换 opens on its column with empty boxes; nothing to find, nothing to press; the cells found at once, the first five and the table's preview; one step of source replace, undone as one", async () => {
   const page = await v41gPage();
   v41gTool(page, "门店", "Replace");
-  assert.deepEqual(v41dPanel(page), { open: true, title: "查找替换", notes: "删掉的行不找；不计入分析的行也会换。", summary: "先写要查找的字。", apply: "替换这 0 格", disabled: true });
+  assert.deepEqual(v41dPanel(page), { open: true, title: "查找替换", notes: "删掉的行不找；不进统计的合计行也会换。", summary: "先写要查找的字。", apply: "替换这 0 格", disabled: true });
   assert.deepEqual([isHidden(page, "dataReplace"), page.elements.get("dataBatchTable").innerHTML, isHidden(page, "dataBatchSamples")], [false, "", true]);
   assert.match(page.elements.get("dataReplaceScope").innerHTML, /<option value="one" selected>「门店」这一列<\/option><option value="all">所有列<\/option>/);
   assert.equal(page.elements.get("dataReplaceWith").placeholder, "空着就是删掉这一段");
@@ -1839,15 +1821,15 @@ test("v4.1.0 ⑥ (spec 3): every column, 整格相同才换 and 区分大小写;
 });
 
 test("v4.1.0 ⑥ (spec 3, U2): deleted rows are not searched; rows left out are replaced and counted in the sentence; the texts are escaped", async () => {
-  const page = await v41gPage({ text: "编号,名\nA1,a<b>\nA2,a<b>\nA2,a<b>\nA3,a<b>\nA4,c\n" });
-  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] }); setRowExclusion("duplicateRows", true)');
+  const page = await v41gPage({ text: "编号,名,数\nA1,a<b>,1\nA2,a<b>,2\nA3,a<b>,3\nA4,c,4\n合计,a<b>,10\n" });
+  page.evaluate('__keepTotals(); applyTableStep({ kind: "deleteRows", rows: [0] })');
   v41gTool(page, "名", "Replace");
   v41gType(page, { find: "<b>", to: "<i>" });
-  assert.equal(v41dPanel(page).summary, "找到 3 格（其中 1 格在不计入分析的行里），替换算一步，可以撤销。");
+  assert.equal(v41dPanel(page).summary, "找到 3 格（其中 1 格在不进统计的合计行里），替换算一步，可以撤销。");
   for (const id of ["dataBatchSamples", "dataTable"]) assert.doesNotMatch(page.elements.get(id).innerHTML, /<b>|<i>/, id);
   assert.equal(v41gSamples(page)[0][2], "第 3 行「名」a&lt;b&gt; → a&lt;i&gt;");
   page.fire("dataBatchApply", "click");
-  assert.deepEqual(v400Json(page, 'getCurrentTable().rows.map((row) => row["名"])'), ["a<b>", "a<i>", "a<i>", "a<i>", "c"]);
+  assert.deepEqual(v400Json(page, 'getCurrentTable().rows.map((row) => row["名"])'), ["a<b>", "a<i>", "a<i>", "c", "a<i>"]);
 });
 
 test("v4.1.0 ⑥: a search goes to the page of the first cell found when the page shown has none, and stays when it has one; an example goes to its cell", async () => {
@@ -1899,22 +1881,21 @@ test("v4.1.0 ⑥ (contract 26): a switch of the language writes the tools' panel
   assert.deepEqual([standardizeRowsShown(page).map((row) => [row[0], row[1]]), v41dPanel(page).title], [[[false, "金额"], [true, "门店"], [true, "日期"]], "统一写法"]);
 });
 
-test("v4.1.0 ⑥ (spec 2.5): 统一写法 makes one step of the columns ticked: the rule names them in the table's order, with what each treats as blank; a column alone from its menu", async () => {
-  const page = await v41gPage({ text: "金额,店,日期,记\n10,东 ,2025/3/1,a\n20,N/A,2025-03-02,b\nN/A,西,2025-03-03,c\n30,西,2025-03-04,d\n40,西,2025-03-05,e\n50,西,2025-03-06,f\n" });
-  page.evaluate("confirmAllCommonPlaceholders()");
+test("v4.1.0 ⑥ (spec 2.5): 统一写法 makes one step of the columns ticked: the rule names them in the table's order; a column alone from its menu", async () => {
+  const page = await v41gPage({ text: "金额,店,日期,记\n\"1,000\",东 ,2025/3/1,a\n20,N/A,2025-03-02,b\nN/A,西,2025-03-03,c\n30,西,2025-03-04,d\n40,西,2025-03-05,e\n50,西,2025-03-06,f\n" });
   page.evaluate('showModule("dataSection")');
   page.fire("dataStandardize", "click");
-  assert.deepEqual(standardizeRowsShown(page).map((row) => [row[0], row[1], row[2], row[5]]), [[true, "店", "首尾空格 1 格、清空 1 格", "第 2、3 行"], [true, "日期", "日期 1 格", "第 2 行"], [true, "金额", "清空 1 格", "第 4 行"]]);
-  v41dTick(page, 1, false);
-  assert.deepEqual([v41dPanel(page).summary, v41dPreview(page).length], ["将改 3 格，算一步，可以撤销。", 3]);
+  assert.deepEqual(standardizeRowsShown(page).map((row) => [row[0], row[1], row[2], row[5]]), [[true, "金额", "数字 1 格", "第 2 行"], [true, "店", "首尾空格 1 格", "第 2 行"], [true, "日期", "日期 1 格", "第 2 行"]]);
+  v41dTick(page, 2, false);
+  assert.deepEqual([v41dPanel(page).summary, v41dPreview(page).length], ["将改 2 格，算一步，可以撤销。", 2]);
   page.fire("dataBatchApply", "click");
   const step = v400Json(page, "state.editSteps[0]");
-  assert.deepEqual([step.source, step.rule], ["standardize", { v: 1, kind: "standardize", fields: ["金额", "店"], cleared: [["金额", ["N/A"]], ["店", ["N/A"]]] }]);
-  assert.deepEqual(step.cells.map((cell) => [cell.index, cell.field, cell.after]), [[0, "店", "东"], [1, "店", ""], [2, "金额", ""]]);
+  assert.deepEqual([step.source, step.rule], ["standardize", { v: 1, kind: "standardize", fields: ["金额", "店"] }]);
+  assert.deepEqual(step.cells.map((cell) => [cell.index, cell.field, cell.after]), [[0, "金额", "1000"], [0, "店", "东"]]);
   v41gTool(page, "日期", "Standardize");
   assert.deepEqual(standardizeRowsShown(page).map((row) => row[1]), ["日期"]);
   page.fire("dataBatchApply", "click");
-  assert.deepEqual(v400Json(page, "state.editSteps[1].rule"), { v: 1, kind: "standardize", fields: ["日期"], cleared: [] });
+  assert.deepEqual(v400Json(page, "state.editSteps[1].rule"), { v: 1, kind: "standardize", fields: ["日期"] });
   assert.equal(htmlText(page, "dataEditNotice"), "统一写法改了 1 格 · 撤销");
 });
 

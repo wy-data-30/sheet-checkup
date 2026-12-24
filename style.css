@@ -125,7 +125,7 @@ svg {
   padding: 0 16px;
 }
 
-/* v3.0.0: the toggle, the navigation, 导出 and the phone file name belong to the
+/* The toggle, the navigation, 导出 and the phone file name belong to the
    workspace; the upload page shows only the brand and the privacy note. */
 body:not(.has-results) .sidebar-toggle,
 .module-nav,
@@ -216,7 +216,7 @@ body.has-results .export-open {
   font-weight: 600;
 }
 
-/* v3.4.0: the checkup's module title is for screen readers only (the boards show none). */
+/* The checkup's module title is for screen readers only (the boards show none). */
 .visually-hidden,
 #overviewSectionTitle {
   position: absolute;
@@ -236,7 +236,7 @@ body.has-results .export-open {
   text-decoration: none;
 }
 
-/* v4.1.1: the small drawing of the icon (made for 16-24 px) and the word as shapes (Rubik 700, OFL;
+/* The small drawing of the icon (made for 16-24 px) and the word as shapes (Rubik 700, OFL;
    no font is loaded). The last s is the blue, tilted one. */
 .brand-icon {
   flex: none;
@@ -251,7 +251,7 @@ body.has-results .export-open {
   fill: var(--text);
 }
 
-/* v3.2.0 commit 9: when the module links do not fit beside the brand (body.nav-wrap, set by
+/* When the module links do not fit beside the brand (body.nav-wrap, set by
    updateNavFit() from the real widths), the navigation takes a second row, as on a phone; the
    brand and 导出 stay in the first. overflow-x: auto of .module-nav stays as a fallback. */
 body.has-results.nav-wrap .header-inner {
@@ -268,7 +268,7 @@ body.has-results.nav-wrap .module-nav {
   margin: 0;
 }
 
-/* v3.2.0: the language switch, a small secondary button. The upload page shows it in the top bar;
+/* The language switch, a small secondary button. The upload page shows it in the top bar;
    after an import it sits at the foot of the sidebar, under the privacy sentence. */
 .language-switch {
   font-size: 13px;
@@ -284,7 +284,7 @@ body.has-results .header-actions .language-switch {
   align-self: flex-start;
 }
 
-/* v3.2.0: an English page stays hidden until script.js has switched the Chinese text (the inline
+/* An English page stays hidden until script.js has switched the Chinese text (the inline
    script in <head> sets data-lang-pending). If script.js never gets there (a file missing, the
    startup check stopping, an error), the page shows itself after 3 s anyway: no blank page. */
 html[data-lang-pending] body {
@@ -313,8 +313,8 @@ html[data-lang-pending] body {
   flex: 1 0 auto;
 }
 
-/* v3.0.0 upload page: one column of title, upload card, status and sample rows. An error
-   moves between the title and the card; loading text stays below the card. v4.1.1: 1200 px wide with
+/* The upload page: one column of title, upload card, status and sample rows. An error
+   moves between the title and the card; loading text stays below the card. 1200 px wide with
    its side padding (the footer too), every part as wide as the page. */
 body:not(.has-results) .app-shell {
   display: flex;
@@ -387,7 +387,7 @@ body.has-results .sample-preview {
   margin-top: 16px;
 }
 
-/* v3.2.1 (R9): a long file or worksheet name wraps (at any character: a file name may have no
+/* A long file or worksheet name wraps (at any character: a file name may have no
    space) instead of making the page scroll sideways; a short name stays on one line, as before.
    Two classes, so the buttons' own white-space: nowrap (later in this file) does not win. */
 .upload-hero .return-to-analysis {
@@ -397,7 +397,7 @@ body.has-results .sample-preview {
   white-space: normal;
 }
 
-/* v3.2.1: 换一个工作表 next to 回到「…」的分析 (below it when there is no room), its list under both.
+/* 换一个工作表 next to 回到「…」的分析 (below it when there is no room), its list under both.
    Without either button the row is no box, so the page lays out as before. */
 .return-row {
   display: flex;
@@ -419,7 +419,7 @@ body.has-results .sample-preview {
   margin-top: 8px;
 }
 
-/* v4.1.1: the dashed border is the card's own (no box in a box). */
+/* The dashed border is the card's own (no box in a box). */
 .upload-panel {
   display: flex;
   min-width: 0;
@@ -562,19 +562,6 @@ button:hover,
   color: var(--text);
 }
 
-/* One blue button per group (二·7), by id only: the markup and its classes stay. 按空值处理 on
-   each line looks secondary (常见写法全部按空值处理 stays blue). */
-#placeholderDetails .placeholder-item > .placeholder-button:not(.secondary-button, :disabled) {
-  border-color: rgba(28, 28, 30, 0.14);
-  background: #fff;
-  color: var(--text);
-}
-
-#placeholderDetails .placeholder-item > .placeholder-button:not(.secondary-button, :disabled):hover {
-  border-color: rgba(28, 28, 30, 0.24);
-  background: #f6f6f9;
-}
-
 button:disabled,
 select:disabled {
   border-color: transparent;
@@ -606,7 +593,7 @@ body.is-loading .file-button {
   outline-offset: 2px;
 }
 
-/* v4.1.1: what can be opened and the CSV encoding on one line at the foot of the card. */
+/* What can be opened and the CSV encoding on one line at the foot of the card. */
 .upload-footer {
   display: flex;
   flex-wrap: wrap;
@@ -702,7 +689,7 @@ body.is-loading .file-button {
   white-space: nowrap;
 }
 
-/* v4.1.0 ① (spec 1.5): what it can be fixed to. */
+/* What it can be fixed to. */
 .sample-preview-table td.sample-fix {
   color: var(--primary);
   white-space: nowrap;
@@ -722,7 +709,7 @@ body.is-loading .file-button {
   color: var(--text-secondary);
 }
 
-/* v4.1.1: where ten columns do not fit, 品类, 产品 and 数量 go first, so the two columns that say what is
+/* Where ten columns do not fit, 品类, 产品 and 数量 go first, so the two columns that say what is
    found and what it can become stay in view. */
 @media (max-width: 1140px) {
   .sample-preview-table {
@@ -880,7 +867,7 @@ body.has-results #statusPanel.success:not(.has-note) {
   display: none;
 }
 
-/* v3.0.0: a success with notes is a light grey bar that can fold to one line. The fold is
+/* A success with notes is a light grey bar that can fold to one line. The fold is
    on #statusNote; the folded message is only moved out of sight, so screen readers keep it.
    In the workspace a success shows on the first module only; warnings and errors (#statusNote
    data-tone, set by setStatus()) show on every module. */
@@ -987,7 +974,7 @@ body.has-results:not([data-module="overviewSection"]) #statusNote[data-tone="suc
   display: none;
 }
 
-/* v3.0.0 sidebar: the file, its fields and the current state. Open by default from 1100 px
+/* The sidebar: the file, its fields and the current state. Open by default from 1100 px
    (beside the content), closed below 1100 px (it then covers the content). body carries
    sidebar-open / sidebar-closed once the user has chosen. */
 .app-sidebar {
@@ -1047,7 +1034,7 @@ body.has-results .app-sidebar {
   align-self: flex-start;
 }
 
-/* v3.2.1 换一个工作表: the line under the file name, the button (next to 换一个文件 on phones)
+/* 换一个工作表: the line under the file name, the button (next to 换一个文件 on phones)
    and its list. */
 .sheet-line {
   margin: 2px 0 0;
@@ -1073,7 +1060,7 @@ body.has-results .app-sidebar {
   padding-right: 10px;
 }
 
-/* R12: the arrow never shrinks (in a narrow button flex-shrink took it to 0 px). */
+/* The arrow never shrinks (in a narrow button flex-shrink took it to 0 px). */
 .sheet-switch-toggle svg {
   flex: none;
   width: 16px;
@@ -1245,7 +1232,7 @@ body.has-results .app-sidebar {
   font-weight: 600;
 }
 
-/* v4.2.0 ②: the square is a button that changes how the column is read. */
+/* The square is a button that changes how the column is read. */
 button.sidebar-type {
   position: relative;
   min-height: 0;
@@ -1286,7 +1273,7 @@ button.sidebar-type::after {
   display: none;
 }
 
-/* v4.2.0 ③: the name goes to its column. */
+/* The name goes to its column. */
 .sidebar-field-name {
   display: block;
   overflow: hidden;
@@ -1350,7 +1337,7 @@ button.sidebar-type::after {
   opacity: 0.6;
 }
 
-/* v3.4.0 commit 7 (H): the checkup's dots at the end of a field, one per kind, in the cards'
+/* The checkup's dots at the end of a field, one per kind, in the cards'
    colours. The name keeps the room left (it is cut with an ellipsis), the dots never shrink. */
 .sidebar-dots {
   display: inline-flex;
@@ -1405,7 +1392,7 @@ button.sidebar-type::after {
   display: none;
 }
 
-/* v4.2.0 ⑥b: 当前状态 has no line: no title either. */
+/* 当前状态 has no line: no title either. */
 .sidebar-section:has(> .sidebar-status):not(:has(> .sidebar-status > div:not(.hidden))) {
   display: none;
 }
@@ -1471,7 +1458,7 @@ button.sidebar-type::after {
   }
 }
 
-/* v3.0.0 content: one column up to 920 px (screen only: print uses the page width); the
+/* The content: one column up to 920 px (screen only: print uses the page width); the
    import message above it lines up with it. */
 @media screen {
   body.has-results .results,
@@ -1482,7 +1469,7 @@ button.sidebar-type::after {
   }
 }
 
-/* 当前分析范围 by four module titles (v3.0.0). */
+/* 当前分析范围 by four module titles. */
 .filter-scope {
   flex: 0 1 auto;
   min-width: 0;
@@ -1492,7 +1479,7 @@ button.sidebar-type::after {
   text-align: right;
 }
 
-/* v3.1.0 (v3.2.0 commit 10: a bar of its own): under the module's heading, a white bar like the
+/* A bar of its own: under the module's heading, a white bar like the
    page's other cards saying what the current analysis still contains; the sentence on the left
    (13 / 400), 去数据质量处理 on the right (13 / 600). */
 .analysis-contains-note {
@@ -1518,7 +1505,7 @@ button.sidebar-type::after {
   font-weight: 600;
 }
 
-/* v3.0.0: a module is not a card: its title and notes sit on the grey page, and the blocks of
+/* A module is not a card: its title and notes sit on the grey page, and the blocks of
    content inside it (tables, the statistics' cards)
    are the white cards. Containers that hold such cards are not cards themselves. */
 .section-block {
@@ -1536,7 +1523,7 @@ button.sidebar-type::after {
   background: #fff;
 }
 
-/* v3.0.0: one module at a time. A hidden module stays laid out at the stage's width, so a
+/* One module at a time. A hidden module stays laid out at the stage's width, so a
    printout has its layout ready; clip (not hidden) keeps sticky
    elements inside the modules working and stops a long hidden module from lengthening
    the page. */
@@ -1590,8 +1577,8 @@ button.sidebar-type::after {
   line-height: 1.7;
 }
 
-/* v3.4.0: the checkup's first card: the rows that need attention (52 px, the one size outside the
-   v3.0.0 list), the bar and its legend. Kind colours as the boards (the date styles #A86400, not
+/* The checkup's first card: the rows that need attention (52 px, the one size outside the
+   usual list), the bar and its legend. Kind colours as the boards (the date styles #A86400, not
    the boards' inline #007AFF, which their own CSS overrides). */
 .checkup-panel {
   margin-bottom: 30px;
@@ -1608,7 +1595,7 @@ button.sidebar-type::after {
   gap: 12px;
 }
 
-/* v3.4.0 commit 5: at least 220 px for the words; narrower, the buttons go to the next line. */
+/* At least 220 px for the words; narrower, the buttons go to the next line. */
 .checkup-total {
   display: flex;
   flex: 1 1 220px;
@@ -1633,7 +1620,7 @@ button.sidebar-type::after {
   line-height: 30px;
 }
 
-/* v3.4.0 commit 5: 查看统计, on the right. */
+/* 查看统计, on the right. */
 .checkup-actions {
   display: flex;
   flex: none;
@@ -1643,7 +1630,7 @@ button.sidebar-type::after {
   margin-left: auto;
 }
 
-/* 查过的项目 (R21) and 其他发现: white cards of rows, as on board orig-04 and the new boards. */
+/* 查过的项目 and 其他发现: white cards of rows, as on board orig-04 and the new boards. */
 .checkup-checked,
 .checkup-findings {
   margin-bottom: 22px;
@@ -1709,7 +1696,7 @@ button.sidebar-type::after {
   transform: rotate(45deg);
 }
 
-/* v3.4.0 commit 6: the toast (G3), a dark bar above the panel as on board new-02. Folded away when
+/* The toast, a dark bar above the panel as on board new-02. Folded away when
    empty but kept in the page, so its role="status" text is there before anything is written. */
 .checkup-toast {
   display: flex;
@@ -1745,16 +1732,38 @@ button.sidebar-type::after {
   color: var(--text);
 }
 
-.checkup-toast-text {
+.checkup-toast-words {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.checkup-toast-text,
+.checkup-toast-note {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
 }
 
-.checkup-toast-undo {
+.checkup-toast-text {
+  font-weight: 600;
+}
+
+.checkup-toast-note {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.checkup-toast-note:empty {
+  display: none;
+}
+
+.checkup-toast-buttons {
+  display: flex;
   flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checkup-toast-button {
   padding: 4px 12px;
   border: 0;
   border-radius: 999px;
@@ -1765,7 +1774,7 @@ button.sidebar-type::after {
   cursor: pointer;
 }
 
-/* 已处理 (G4): rows like 查过的项目, each with its 撤销 at the end. */
+/* 已处理: rows like 查过的项目, each with its button at the end. */
 .checkup-handled {
   margin-bottom: 22px;
 }
@@ -1837,7 +1846,7 @@ button.sidebar-type::after {
   scroll-margin-top: 72px;
 }
 
-/* v3.5.1: 回到体检结果 flashes the finding (inside: the list cuts what is outside it). */
+/* 回到体检结果 flashes the finding (inside: the list cuts what is outside it). */
 .checkup-findings-list .checkup-finding.is-flash {
   animation: checkup-finding-flash 1s ease-out;
 }
@@ -1865,7 +1874,7 @@ button.sidebar-type::after {
   white-space: nowrap;
 }
 
-/* v4.1.0 ① (spec 1.1): where the finding goes, in blue, after the gray kind; the chevron is after it. */
+/* Where the finding goes, in blue, after the gray kind; the chevron is after it. */
 .checkup-finding-go {
   flex: none;
   color: var(--primary);
@@ -1888,7 +1897,7 @@ button.sidebar-type::after {
   transform: rotate(45deg);
 }
 
-/* R8 D: the quality page counts cells, the checkup rows. */
+/* The quality page counts cells, the checkup rows. */
 .quality-count-note {
   margin: 0 0 8px;
   color: var(--text-secondary);
@@ -1943,7 +1952,7 @@ button.sidebar-type::after {
   cursor: pointer;
 }
 
-/* v3.4.1 (boards: .sg:hover): a coloured or dark segment darkens and grows under the mouse; the
+/* As the boards' .sg:hover: a coloured or dark segment darkens and grows under the mouse; the
    grey one stays as it is. 12 px grows to 18 px, still clear of the number above and the legend. */
 .checkup-segment:not([data-kind="clean"]):hover {
   filter: brightness(0.9);
@@ -2019,7 +2028,7 @@ button.sidebar-type::after {
   font-size: 13px;
 }
 
-/* v3.4.0 commit 4: 需要处理 and its cards: three columns, two under 1100 px, one on phones. */
+/* 需要处理 and its cards: three columns, two under 1100 px, one on phones. */
 .checkup-caption {
   display: flex;
   flex-wrap: wrap;
@@ -2064,7 +2073,7 @@ button.sidebar-type::after {
   scroll-margin-top: 72px;
 }
 
-/* v3.4.1: the card a segment of the bar leads to flashes for a second (an outline: cards have no
+/* The card a segment of the bar leads to flashes for a second (an outline: cards have no
    shadow). app/checkup.js adds .is-flash and takes it off after a second. */
 .checkup-card.is-flash {
   animation: checkup-card-flash 1s ease-out;
@@ -2203,23 +2212,21 @@ button.sidebar-type::after {
 }
 
 .checkup-cards .checkup-action {
-  justify-content: flex-start;
-  gap: 6px;
+  justify-content: center;
   width: 100%;
   min-height: 44px;
-  padding: 0 14px 0 18px;
+  padding: 0 12px;
   border: 0;
-  border-top: 1px solid rgba(28, 28, 30, 0.07);
   border-radius: 0;
   background: transparent;
   color: var(--primary);
   font-size: 13px;
   font-weight: 600;
-  text-align: left;
+  text-align: center;
   white-space: normal;
 }
 
-/* v3.5.0: a card's second button (查看, to the left) and the row numbers that open the 数据 module. */
+/* A card's buttons (逐个改, 一起改…, 不用改) and the row numbers that open the 数据 module. */
 .checkup-card-foot {
   display: flex;
   border-top: 1px solid rgba(28, 28, 30, 0.07);
@@ -2227,15 +2234,18 @@ button.sidebar-type::after {
 
 .checkup-cards .checkup-card-foot .checkup-action {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
-  border-top: 0;
+}
+
+.checkup-cards .checkup-card-foot button + button {
   border-left: 1px solid rgba(28, 28, 30, 0.07);
 }
 
 .checkup-cards .checkup-open-data {
   flex: none;
   min-height: 44px;
-  padding: 0 16px 0 18px;
+  padding: 0 14px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -2290,33 +2300,16 @@ button.sidebar-type::after {
   color: var(--primary);
 }
 
-.checkup-cards .checkup-action::after {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-left: auto;
-  border-top: 1.8px solid currentColor;
-  border-right: 1.8px solid currentColor;
-  content: "";
-  transform: rotate(45deg);
-  transition: transform 0.18s ease;
-}
-
-/* v3.4.1 (boards: .go:hover svg): the arrow moves 3 px to the right, then turns as before. */
-.checkup-cards .checkup-action:hover::after {
-  transform: translateX(3px) rotate(45deg);
-}
-
 @media (max-width: 1099px) {
   .checkup-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-/* v3.5.0: the 数据 module. The table scrolls both ways inside its own box, so the header row (every
+/* The 数据 module. The table scrolls both ways inside its own box, so the header row (every
    th is sticky at the top) and the row column (the first cell of a .table-wrap row is sticky at the
    left) stay put; both have opaque backgrounds. */
-/* v4.2.0 ⑤: the module is as wide as the window beside the sidebar. */
+/* The module is as wide as the window beside the sidebar. */
 @media screen {
   body.has-results[data-module="dataSection"] .app-shell {
     width: 100%;
@@ -2359,7 +2352,7 @@ button.sidebar-type::after {
   display: flow-root;
 }
 
-/* v4.2.0 ⑥: 只看有问题的行 with its number, pressed in blue; the line over the table. */
+/* 只看有问题的行 with its number, pressed in blue; the line over the table. */
 .data-only-problems {
   gap: 8px;
 }
@@ -2460,7 +2453,7 @@ button.sidebar-type::after {
   color: var(--text-secondary);
 }
 
-/* v4.0.0 ④: undo, redo and the changes at the right; the list under them. */
+/* Undo, redo and the changes at the right; the list under them. */
 .data-edit-bar {
   display: flex;
   flex-wrap: wrap;
@@ -2538,13 +2531,13 @@ button.sidebar-type::after {
   font-size: 13px;
 }
 
-/* v4.0.0 ⑧: 导出改动清单 under the list's sentence. */
+/* 导出改动清单 under the list's sentence. */
 .data-change-export {
   display: block;
   margin: 0 8px 2px;
 }
 
-/* v3.5.0 commit 3: the bar from one place of a kind to the next. */
+/* The bar from one place of a kind to the next. */
 .data-jump {
   display: flex;
   flex-wrap: wrap;
@@ -2597,6 +2590,26 @@ button.sidebar-type::after {
   font-size: 13px;
 }
 
+/* The place just kept as it is, with 重新提醒. */
+.data-jump-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.data-jump-kept.hidden {
+  display: none;
+}
+
+.data-jump-kept p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .data-jump-message {
   margin: 0 0 12px;
   font-size: 13px;
@@ -2606,7 +2619,7 @@ button.sidebar-type::after {
   display: none;
 }
 
-/* v4.2.0 ⑤ (spec 7): the table and 怎么操作 have one height, set by sizeDataTable(): 42 + 84 × k. The box's
+/* The table and 怎么操作 have one height, set by sizeDataTable(): 42 + 84 × k. The box's
    hairline is in the head's 42 px, so the rows are at 42 + 42 × n under the box's top; a line of 怎么操作
    is as high as two rows. */
 .data-table-area {
@@ -2747,19 +2760,13 @@ button.sidebar-type::after {
   white-space: nowrap;
 }
 
-/* ③b: the row column takes only the width it needs (an auto table gives its spare width by the
-   columns' content, and 不计入 made this one the widest): sticky on the left, it never covers the cells. */
+/* The row column takes only the width it needs (an auto table gives its spare width by the
+   columns' content, and a mark by the number made this one the widest): sticky on the left, it never covers the cells. */
 .data-table .data-line,
 .data-table .data-line-head {
   width: 1%;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-/* A row left out of the analysis: gray, the row cell too (it covers the cells under it). */
-.data-table tr.is-excluded td {
-  background: #f2f2f4;
-  color: var(--text-secondary);
 }
 
 /* The open bar's places, the cells or rows of its kind: a light tint of the kind's color (the dot's,
@@ -2780,7 +2787,7 @@ button.sidebar-type::after {
   background: var(--data-tint);
 }
 
-/* v4.2.0 ⑥ (spec 8.2): 只看有问题的行: each problem in its card's color, the bar's tints; a cell's text in a darker
+/* 只看有问题的行: each problem in its card's color, the bar's tints; a cell's text in a darker
    shade of it (4.5:1 on the tint). */
 .data-table .is-view-suspectedTotal { --data-tint: #eeeefb; }
 .data-table .is-view-duplicateRows { --data-tint: #f6ecfb; }
@@ -2801,12 +2808,12 @@ button.sidebar-type::after {
   font-weight: 600;
 }
 
-.data-table .data-excluded-tag.data-fixed-tag {
+.data-table .data-row-tag.data-fixed-tag {
   background: #e4f3e8;
   color: #17702d;
 }
 
-/* v3.5.1: the column a bar over columns is on. */
+/* The column a bar over columns is on. */
 .data-table td.is-problem-column {
   background: var(--data-tint);
 }
@@ -2833,8 +2840,8 @@ button.sidebar-type::after {
   100% { box-shadow: inset 0 0 0 100px rgba(0, 104, 224, 0); }
 }
 
-/* v4.0.0 ③: the selected cell, a changed cell's small blue triangle (top right), the editor in its
-   cell and the input no one sees that takes the keys there (R27). */
+/* The selected cell, a changed cell's small blue triangle (top right), the editor in its
+   cell and the input no one sees that takes the keys there. */
 .data-table td.is-selected {
   position: relative;
   outline: 2px solid var(--primary);
@@ -2844,6 +2851,11 @@ button.sidebar-type::after {
 .data-table tbody td.is-edited {
   background-image: linear-gradient(225deg, var(--primary) 6px, transparent 6px);
   background-repeat: no-repeat;
+}
+
+/* A formula error is no value of the table: gray, whatever the color of its cell. */
+.data-table .data-formula-error {
+  color: var(--text-secondary);
 }
 
 .data-cell-input {
@@ -2887,7 +2899,7 @@ button.sidebar-type::after {
   line-height: 20px;
 }
 
-/* v4.1.0 ③ (spec 2.1): the 一起改 panel, where the bar is and the same white card; its preview in the
+/* The 一起改 panel, where the bar is and the same white card; its preview in the
    table: the text now struck through in gray, the text after in blue. */
 .data-batch {
   margin: 0 0 12px;
@@ -2958,7 +2970,7 @@ button.sidebar-type::after {
   min-height: 28px;
 }
 
-/* v4.1.0 ④: a narrow panel (a phone): the tick, the writing (under its column's name), the cells and 改成
+/* A narrow panel (a phone): the tick, the writing (under its column's name), the cells and 改成
    share the first line, 在哪些行 goes under the writing; nothing is scrolled sideways to reach 改成. */
 @container (max-width: 639px) {
   .data-batch-table,
@@ -3001,7 +3013,7 @@ button.sidebar-type::after {
     clip-path: inset(50%);
   }
 
-  /* v4.1.0 ⑤: a panel that deletes rows has no 处数 and 改成. */
+  /* A panel that deletes rows has no 处数 and 改成. */
   .data-batch-table.is-rows tr {
     grid-template-columns: 24px minmax(0, 1fr);
     grid-template-areas:
@@ -3054,7 +3066,7 @@ button.sidebar-type::after {
   }
 }
 
-/* v4.1.0 ⑥: 查找替换's boxes and the first cells a tool changes. */
+/* 查找替换's boxes and the first cells a tool changes. */
 .data-replace {
   display: grid;
   grid-template-columns: max-content minmax(0, 320px);
@@ -3142,7 +3154,7 @@ button.sidebar-type::after {
   color: var(--primary);
 }
 
-/* v4.1.0 ⑤: a row the panel would delete, and the rows chosen by their numbers. */
+/* A row the panel would delete, and the rows chosen by their numbers. */
 .data-table tr.is-batch-deleting td:not(.data-line) {
   color: var(--text-secondary);
   text-decoration: line-through;
@@ -3157,7 +3169,7 @@ button.sidebar-type::after {
   color: var(--primary);
 }
 
-/* ⑦: the strip while changes wait, and the sentence after a check a press started. */
+/* The strip while changes wait, and the sentence after a check a press started. */
 .data-recheck {
   display: flex;
   flex-wrap: wrap;
@@ -3178,7 +3190,7 @@ button.sidebar-type::after {
   margin-bottom: 12px;
 }
 
-/* ③b: the line of the editor's keys is in the pager row under the table: empty, it takes no room;
+/* The line of the editor's keys is in the pager row under the table: empty, it takes no room;
    shown, only what is under the table moves, never the table. */
 .data-edit-message {
   margin: 0;
@@ -3190,7 +3202,7 @@ button.sidebar-type::after {
   display: none;
 }
 
-.data-table .data-excluded-tag {
+.data-table .data-row-tag {
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: 6px;
@@ -3200,7 +3212,7 @@ button.sidebar-type::after {
   font-weight: 600;
 }
 
-/* v4.0.0 ⑤: a deleted row stays in its place, gray and its cells struck through (the row cell keeps
+/* A deleted row stays in its place, gray and its cells struck through (the row cell keeps
    its number and 已删除 readable); a row cell opens the row's menu. */
 .data-table tr.is-deleted td {
   background: #f2f2f4;
@@ -3220,7 +3232,7 @@ button.sidebar-type::after {
   outline-offset: -2px;
 }
 
-/* v4.1.0 ① (spec 1.3): a row number shows it opens a menu when pointed at or focused; a column name
+/* A row number shows it opens a menu when pointed at or focused; a column name
    always does. Not read out (the cells say so already). */
 .data-table tbody td.data-line:hover::after,
 .data-table tbody td.data-line:focus-visible::after {
@@ -3236,7 +3248,7 @@ button.sidebar-type::after {
   font-size: 12px;
 }
 
-/* v4.0.0 ⑥: a removed column stays in its place, its cells striped light gray, its name struck through;
+/* A removed column stays in its place, its cells striped light gray, its name struck through;
    a column name opens the column's menu (the same look as the row menu). */
 .data-table td.is-dropped {
   background: repeating-linear-gradient(135deg, #f6f6f8 0, #f6f6f8 6px, #ececf0 6px, #ececf0 12px);
@@ -3247,7 +3259,7 @@ button.sidebar-type::after {
   color: var(--text-secondary);
 }
 
-/* v4.0.0 ⑨: the name alone is struck through; 已去掉 stands by it. */
+/* The name alone is struck through; 已去掉 stands by it. */
 .data-table th.is-dropped .data-dropped-name {
   text-decoration: line-through;
 }
@@ -3261,7 +3273,7 @@ button.sidebar-type::after {
   outline-offset: -2px;
 }
 
-/* The row menu, beside its row cell (placeDataRowMenu(), v4.1.0 ⑪), and the column menu, under its column
+/* The row menu, beside its row cell (placeDataRowMenu()), and the column menu, under its column
    name; as the change list looks. */
 .data-row-menu {
   position: absolute;
@@ -3289,7 +3301,7 @@ button.sidebar-type::after {
   text-align: left;
 }
 
-/* v4.2.0 ②: 按什么读： and the type, › at the end. */
+/* 按什么读： and the type, › at the end. */
 .data-row-menu-type {
   display: flex;
   justify-content: space-between;
@@ -3358,12 +3370,12 @@ button.sidebar-type::after {
   border-top: 0;
 }
 
-/* v3.4.0: the checkup's heading holds only the range line; hidden, it takes no room. */
+/* The checkup's heading holds only the range line; hidden, it takes no room. */
 #overviewSection .section-heading:has(> #globalFilterStatus.hidden) {
   margin-bottom: 0;
 }
 
-/* v3.4.0: on the checkup the folded preview is a card of its own, without the subsection rule. */
+/* On the checkup the folded preview is a card of its own, without the subsection rule. */
 #overviewSection .module-subsection {
   margin-top: 0;
   padding-top: 0;
@@ -3482,7 +3494,7 @@ tbody tr:last-child td {
   border-bottom: 0;
 }
 
-/* v3.0.0 look2: number columns of the quality tables (app/quality-page.js adds the class). */
+/* Number columns of the quality tables (app/quality-page.js adds the class). */
 th.num,
 td.num {
   text-align: right;
@@ -3495,7 +3507,7 @@ td.num {
   gap: 16px;
 }
 
-/* v3.0.0: in the 920 px column the quality page's two tables stack, each full width, so the
+/* In the 920 px column the quality page's two tables stack, each full width, so the
    空值检查 table keeps its 查看 column in view. */
 #qualitySection .two-column {
   grid-template-columns: 1fr;
@@ -3583,53 +3595,16 @@ td .problem-view-button + .problem-view-button {
   line-height: 1.7;
 }
 
-/* v3.1.0: 不计入分析 / 撤销, the size of 查看, with a gap after it. */
-.row-exclusion-button {
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  vertical-align: middle;
-}
-
-.problem-view-button + .row-exclusion-button {
-  margin-left: 8px;
-}
-
-/* Once the totals are left out, the static note gives way to #suspectedTotalExcludedNote. */
-#suspectedTotalSection.is-excluded > p.section-note:not([id]) {
+/* With kept totals, the static note gives way to #suspectedTotalKeptNote. */
+#suspectedTotalSection.is-kept > p.section-note:not([id]) {
   display: none;
-}
-
-.quality-scope-note,
-.duplicate-exclusion-line {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
 }
 
 /* 8 px above the pills, as above the note itself. */
 .quality-scope-note {
-  margin-bottom: 8px;
-}
-
-/* The same 16 px below the line as below the pills, so the totals card does not touch it. */
-.duplicate-exclusion {
-  margin-bottom: 16px;
-}
-
-.exclusion-message {
-  margin: 6px 0 0;
+  margin: 8px 0;
   font-size: 13px;
   line-height: 1.7;
-}
-
-.exclusion-message:empty {
-  display: none;
-}
-
-.exclusion-message.warning {
-  color: var(--warning);
 }
 
 /* These subsections sit above the two tables, which have no top margin of their own. */
@@ -3664,7 +3639,7 @@ td .problem-view-button + .problem-view-button {
   font-size: 13px;
 }
 
-/* v3.0.0 look2: the quality page is cards. Suspected totals, formula errors and the problem
+/* The quality page is cards. Suspected totals, formula errors and the problem
    rows are a card each; the seven note subsections share one, a line between two shown ones. */
 #suspectedTotalSection,
 #formulaErrorSection,
@@ -3745,29 +3720,6 @@ td .problem-view-button + .problem-view-button {
   font-size: 13px;
 }
 
-/* v3.4.1: the strip above the problem rows of 疑似合计 / 整行重复, with 不计入分析 or 撤销 on the right. */
-.problem-rows-exclusion {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  background: #f5f9ff;
-  font-size: 13px;
-}
-
-.problem-rows-exclusion p {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-}
-
-.problem-rows-exclusion .row-exclusion-button {
-  flex: none;
-}
-
 td.cell-problem {
   background: rgba(28, 28, 30, 0.06);
   color: var(--text);
@@ -3824,14 +3776,6 @@ td.cell-problem {
   margin-top: 6px;
 }
 
-.placeholder-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
 .placeholder-list {
   margin: 0;
   padding: 0;
@@ -3860,12 +3804,7 @@ td.cell-problem {
   line-height: 1.7;
 }
 
-.placeholder-item.confirmed .placeholder-text {
-  color: var(--text-secondary);
-}
-
-.placeholder-note,
-.placeholder-field-summary {
+.placeholder-note {
   margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
@@ -3883,37 +3822,6 @@ td.cell-problem {
   border-radius: var(--radius-sm);
   background: var(--warning-soft);
   color: var(--warning);
-}
-
-.placeholder-field-summary {
-  padding-bottom: 10px;
-}
-
-.placeholder-button {
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.placeholder-message {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.placeholder-message:empty {
-  display: none;
-}
-
-.placeholder-message.warning {
-  color: var(--warning);
-  font-weight: 600;
-}
-
-.placeholder-message.success {
-  color: var(--success);
-  font-weight: 600;
 }
 
 .text-button {
@@ -3937,7 +3845,7 @@ td.cell-problem {
 }
 
 @media (min-width: 641px) {
-  /* v3.5.0: the bar is one row when everything fits; else the note and the buttons go to a second one
+  /* The bar is one row when everything fits; else the note and the buttons go to a second one
      (the note leaves the buttons their room there). Next to the card's name the select only has to
      show 这张卡片的全部. */
   .data-jump .data-jump-note {
@@ -3953,7 +3861,7 @@ td.cell-problem {
     width: 190px;
   }
 
-  /* v3.4.0 commit 8: an 其他发现 row stays one line of three parts: the title and the note wrap
+  /* An 其他发现 row stays one line of three parts: the title and the note wrap
      inside their own room, the tag keeps its line at the right (English notes are long). */
   .checkup-findings-list .checkup-finding {
     flex-wrap: nowrap;
@@ -3987,7 +3895,7 @@ td.cell-problem {
   vertical-align: 0.1em;
 }
 
-/* v4.2.0 ③: the statistics page: up to three cards a row, none narrower than 300 px. Wider than the
+/* The statistics page: up to three cards a row, none narrower than 300 px. Wider than the
    other pages, whose one column ends at 920 px. */
 @media screen {
   body.has-results[data-module="statisticsSection"] .results {
@@ -4377,7 +4285,7 @@ select:hover {
   border-color: rgba(28, 28, 30, 0.32);
 }
 
-/* v3.0.0 F3: one look for every empty state; the sentences are unchanged. The ID duplicate
+/* One look for every empty state; the sentences are unchanged. The ID duplicate
    and placeholder notes are empty states only when their container is marked is-empty. */
 .empty-state,
 .id-duplicate-details.is-empty .id-duplicate-note,
@@ -4398,7 +4306,7 @@ select:hover {
   text-align: center;
 }
 
-/* v4.2.0 ④ (spec 六): the export panel under 导出: the three files one under another, 下载 at the right of
+/* The export panel under 导出: the three files one under another, 下载 at the right of
    each; a sheet from the bottom of a narrow window (.is-sheet), with a title and a close button. */
 .export-panel {
   position: fixed;
@@ -4613,7 +4521,7 @@ select:hover {
   display: none !important;
 }
 
-/* v4.2.0 ②: the five ways to read a column, by the square of the sidebar or beside the column menu
+/* The five ways to read a column, by the square of the sidebar or beside the column menu
    (placeFieldTypeMenu()); below 700 px a sheet from the bottom over a dark page. */
 .field-type-menu {
   position: fixed;
@@ -4628,7 +4536,7 @@ select:hover {
   background: var(--panel);
 }
 
-/* v4.2.0 ⑥b: what lies over the page without a shadow has a stronger border than the cards under it (so has the
+/* What lies over the page without a shadow has a stronger border than the cards under it (so has the
    floating 怎么操作, at its own rule). */
 .data-row-menu,
 .export-panel,
@@ -4757,7 +4665,7 @@ select:hover {
   font-size: 17px;
 }
 
-/* v4.0.0 ⑩: the dialog before another file replaces changes not exported, over the whole page (the
+/* The dialog before another file replaces changes not exported, over the whole page (the
    rest of the page inert while it is open). */
 .leave-dialog {
   position: fixed;
@@ -4844,10 +4752,10 @@ select:focus-visible,
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* v3.4.0 commit 8 (board orig-07): the number and its words on one line, then the bar and the
+  /* As board orig-07: the number and its words on one line, then the bar and the
      legend, and the button (查看统计) across the foot of the card. The headline's box gives
      way (display: contents) so its two parts can sit apart; the number is 40 px on phones (the
-     user chose 40 over the existing clamp(28px, 4vw, 40px); 52 and 40 are the two v3.4.0 sizes). */
+     user chose 40 over the h1's clamp(28px, 4vw, 40px); 52 and 40 are the headline's two sizes). */
   .checkup-panel {
     display: flex;
     flex-direction: column;
@@ -4912,7 +4820,7 @@ select:focus-visible,
     gap: 10px;
   }
 
-  /* v3.0.0 phone workspace: the toggle and the file name on the first row, the navigation
+  /* The workspace on a phone: the toggle and the file name on the first row, the navigation
      on the second, its four links across the whole width. */
   body.has-results .header-inner {
     flex-wrap: wrap;
@@ -4965,7 +4873,7 @@ select:focus-visible,
     z-index: 59;
   }
 
-  /* v3.2.1: 换一个工作表 and 换一个文件 side by side, only while the first is shown (without it
+  /* 换一个工作表 and 换一个文件 side by side, only while the first is shown (without it
      the row is display: contents and 换一个文件 must stay as it was). */
   body.has-results .sidebar-file-actions {
     flex-wrap: nowrap;
@@ -4976,14 +4884,14 @@ select:focus-visible,
     min-width: 0;
   }
 
-  /* R12: half the panel is too narrow for “Change worksheet” and its arrow on one line; the words
+  /* Half the panel is too narrow for “Change worksheet” and its arrow on one line; the words
      wrap instead of pushing the arrow out. */
   .sidebar-file-actions > .sheet-switch-toggle {
     text-align: center;
     white-space: normal;
   }
 
-  /* R6: the phone sidebar scrolls as a whole; the list does not scroll inside it. */
+  /* The phone sidebar scrolls as a whole; the list does not scroll inside it. */
   .sheet-switch-list {
     max-height: none;
   }
@@ -5019,10 +4927,8 @@ select:focus-visible,
   .text-button,
   .note-toggle,
   .problem-view-button,
-  .row-exclusion-button,
   .analysis-contains-note .text-button,
   .quality-summary .problem-view-button,
-  .placeholder-button,
   .row-pager-buttons button,
   .problem-rows-heading button,
   .sidebar-section-toggle,
@@ -5034,7 +4940,7 @@ select:focus-visible,
     width: 44px;
   }
 
-  /* v4.2.0 ⑤ (spec 7.8): the table's name and 统一写法… on one line; 怎么操作, ↶ and ↷ on the next. */
+  /* The table's name and 统一写法… on one line; 怎么操作, ↶ and ↷ on the next. */
   .data-toolbar h2 {
     margin-right: auto;
   }
@@ -5145,7 +5051,7 @@ select:focus-visible,
     min-height: 44px;
   }
 
-  /* The sheet choice stacks (in v2.12.0 it made a 390 px page scroll sideways by 54 px). */
+  /* The sheet choice stacks (on one line it makes a 390 px page scroll sideways). */
   .sheet-selection-panel {
     grid-template-columns: 1fr;
   }
@@ -5285,13 +5191,14 @@ select:focus-visible,
     display: none !important;
   }
 
-  /* v4.1.0 ① (spec 5): the buttons of the data area, the cards and the quality page are not printed;
+  /* The buttons of the data area, the cards and the quality page are not printed;
      the row numbers (buttons too) are. */
   .data-toolbar button,
   .data-change-list,
   .data-how-to,
   .data-go-to,
   .data-recheck,
+  .data-jump-kept,
   .data-jump,
   .data-batch,
   .data-row-menu,
@@ -5299,18 +5206,17 @@ select:focus-visible,
   .checkup-card-foot,
   .checkup-action,
   .checkup-finding-go,
-  .problem-view-button,
-  .row-exclusion-button {
+  .problem-view-button {
     display: none !important;
   }
 
-  /* v4.1.0 ⑪c: no button at all, so a new one is not printed either; kept are the row numbers (the quality
+  /* No button at all, so a new one is not printed either; kept are the row numbers (the quality
      page's rows, the problem rows, the cards' samples) and 其他发现, whose button is the finding's text. */
   button:not(.problem-line-button):not(.data-row-button):not(.checkup-sample-line):not(.checkup-finding) {
     display: none !important;
   }
 
-  /* v4.1.0 ③: a preview of the 一起改 panel prints as the table is. */
+  /* A preview of the 一起改 panel prints as the table is. */
   .data-table td.is-batch-preview .data-batch-to {
     display: none !important;
   }
@@ -5348,7 +5254,7 @@ select:focus-visible,
     break-inside: avoid;
   }
 
-  /* v3.5.0: the 数据 table scrolls in its own box on screen; the printout has the whole page of rows. */
+  /* The 数据 table scrolls in its own box on screen; the printout has the whole page of rows. */
   .data-table-area {
     display: block;
     height: auto !important;
@@ -5362,7 +5268,7 @@ select:focus-visible,
     overflow: visible;
   }
 
-  /* v4.2.0: smaller cells that wrap, so the last columns are on the paper (A4 upright: about 12 columns, more when the words are short). */
+  /* Smaller cells that wrap, so the last columns are on the paper (A4 upright: about 12 columns, more when the words are short). */
   #problemRowsTable th,
   #problemRowsTable td,
   .data-table th,
@@ -5391,7 +5297,7 @@ select:focus-visible,
     content: none;
   }
 
-  /* v4.2.0: a button that is not printed, with the dot before it. */
+  /* A button that is not printed, with the dot before it. */
   .screen-only {
     display: none !important;
   }
@@ -5411,10 +5317,9 @@ select:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* v3.4.1: no growing segment, no moving arrow and no fading ring; the ring shows for the second instead. */
+  /* No growing segment and no fading ring; the ring shows for the second instead. */
   .checkup-segment:not([data-kind="clean"]):hover { transform: none; }
   .checkup-card.is-flash { animation: none; border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
-  .checkup-cards .checkup-action:hover::after { transform: rotate(45deg); }
   .data-table tr.is-flash td { animation: none; }
   .checkup-findings-list .checkup-finding.is-flash { animation: none; box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
 

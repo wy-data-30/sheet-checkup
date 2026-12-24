@@ -2,7 +2,7 @@
 const {
   test, assert, path, createScriptContext, fs, indexHtmlSource, put, statisticsCard, statisticsText, readExampleCsv,
   commitRows, qualityPill, qualityRow, assertInOrder, importStage3Fixture, importWorkbookFile, importCsvFile,
-  idDuplicates, behaviorCsv, placeholderConfirmations, placeholderMessage, commitColumns, AMOUNT_WITH_NA,
+  idDuplicates, behaviorCsv, commitColumns,
   YEARS_WITH_DASHES, PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT,
   FLOOR_HINT_TEXT, ORDER_AMOUNT_CONVERSION_TEXT, importEveryQualityFile, problemRowCheck, PREVIEW_CITIES, repoFile,
   knownIssues, buildErrorWorkbook, totalsCsv, subtotalsCsv, setFieldType, lookAlikesOf, clickSampleButton,
@@ -93,102 +93,73 @@ test("the quality page has a static placeholder subsection before the ID duplica
   const quality = html.slice(html.indexOf('id="qualitySection"'), html.indexOf('id="statisticsSection"'));
   const placeholderSection = quality.slice(quality.indexOf('<h3 class="subsection-title">像是空值的写法</h3>'), quality.indexOf('<h3 class="subsection-title">编号重复</h3>'));
   assertInOrder(quality, ['<h3 class="subsection-title">像是空值的写法</h3>', '<h3 class="subsection-title">编号重复</h3>']);
-  assert.ok(placeholderSection.includes("这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10 和编号重复检查。原始数据、“数据表”里显示的值和导出的 CSV 不变。"));
-  // The message sits outside the container that renderPlaceholderDetails() rewrites.
+  assert.ok(placeholderSection.includes("这些写法常被用来表示“没有数据”。现在照原文算，不算空值。常见的几种可以在体检结果里一起改成空，也可以点“不用改”。"));
   assert.match(placeholderSection, /<div id="placeholderDetails" class="placeholder-details"><\/div>/);
-  assert.match(placeholderSection, /<p id="placeholderMessage" class="placeholder-message" role="status" tabindex="-1"><\/p>/);
+  assert.doesNotMatch(html, /按空值处理/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate('["placeholderDetails", "placeholderMessage"].every((id) => Object.keys(dom).includes(id))'), true);
-  assert.match(fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8"), /dom\.placeholderDetails\.addEventListener\("click", handlePlaceholderClick\);/);
+  assert.equal(evaluate('Object.keys(dom).includes("placeholderDetails")'), true);
 });
 
-test("the placeholder pill counts fields with unconfirmed keys after the ID duplicate pill", async () => {
+test("the placeholder pill counts the fields that hold a writing after the ID duplicate pill", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   assert.deepEqual(qualityPill(orders.elements, "像是空值的写法"), { tone: "warning", text: "像是空值的写法：4 个字段" });
-  orders.evaluate('confirmPlaceholder("金额", "N/A")');
+  orders.evaluate('__clearWriting("金额", "N/A")');
   assert.deepEqual(qualityPill(orders.elements, "像是空值的写法"), { tone: "warning", text: "像是空值的写法：3 个字段" });
-  orders.evaluate("confirmAllCommonPlaceholders()");
+  orders.evaluate("__clearCommonWritings()");
   assert.deepEqual(qualityPill(orders.elements, "像是空值的写法"), { tone: "success", text: "像是空值的写法：0 个字段" });
   const grades = await importStage3Fixture("成绩表.csv");
   assert.deepEqual(qualityPill(grades.elements, "像是空值的写法"), { tone: "success", text: "像是空值的写法：0 个字段" });
 });
 
-test("placeholder details show each key with its rows and effect, one button each and a whole-field line", async () => {
+test("placeholder details show each key with where it is and how many, and only 查看", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const html = placeholderDetails(orders);
-  for (const text of [
-    "「下单日期」：「—」1 个（第 17 行）。按空值处理后，空值 0 → 1，类型仍为日期。",
-    "「数量」：「—」1 个（第 12 行）。按空值处理后，空值 0 → 1，类型仍为数字。",
-    "「金额」：「N/A」1 个（第 15 行）。按空值处理后，空值 0 → 1，类型仍为数字。",
-    "「备注」：「N/A」1 个（第 29 行）。按空值处理后，空值 26 → 27，类型仍为文字。",
-    "「备注」：「—」1 个（第 30 行）。按空值处理后，空值 26 → 27，类型仍为文字。",
-    "「备注」全部按空值处理后：空值 26 → 28，类型仍为文字。"
-  ]) assert.ok(html.includes(text), text);
-  assert.deepEqual([...html.matchAll(/data-placeholder-index="(\d+)"[^>]*>按空值处理</g)].map((match) => match[1]), ["0", "1", "2", "3", "4"]);
-  assert.ok(html.includes("常见写法全部按空值处理（5 处）"));
-  assert.doesNotMatch(html, /按空值处理后类型会变/);
-  assert.doesNotMatch(html, /也可能是有效值/);
+  assert.deepEqual([...html.matchAll(/<p class="placeholder-text">([^<]*)<\/p>/g)].map((match) => match[1]), [
+    "「下单日期」：「—」1 个（第 17 行）。", "「数量」：「—」1 个（第 12 行）。", "「金额」：「N/A」1 个（第 15 行）。", "「备注」：「N/A」1 个（第 29 行）。", "「备注」：「—」1 个（第 30 行）。"
+  ]);
+  // Each opens its own rows; no other button.
+  const buttons = [...html.matchAll(/<button [^>]*>([^<]*)<\/button>/g)];
+  assert.deepEqual(buttons.map((match) => match[1]), Array(5).fill("查看"));
+  const categories = JSON.parse(orders.evaluate("JSON.stringify(state.problemCategories)"));
+  assert.deepEqual(buttons.map((match) => { const { kind, field, key } = categories[Number(match[0].match(/data-problem-index="(\d+)"/)[1])]; return [kind, field, key]; }),
+    [["placeholder", "下单日期", "—"], ["placeholder", "数量", "—"], ["placeholder", "金额", "N/A"], ["placeholder", "备注", "N/A"], ["placeholder", "备注", "—"]]);
+  assert.doesNotMatch(html, /按空值处理|也可能是有效值/);
 
   const grades = await importStage3Fixture("成绩表.csv");
   assert.ok(placeholderDetails(grades).includes("没有发现像是空值的写法。"));
 });
 
-test("placeholder details name raw texts, maybe-valid keys, type changes and missing row numbers", () => {
+test("placeholder details name raw texts, maybe-valid keys and missing row numbers", () => {
   const amount = commitColumns({ 金额: ["100", "200", "N/A", "约500", "300", "400", "500"], 年份: YEARS_WITH_DASHES });
   const amountHtml = placeholderDetails(amount);
-  assert.ok(amountHtml.includes("「金额」：「N/A」1 个（行号：—）。按空值处理后，空值 0 → 1，「金额」会识别为数字（现在是文字）。"));
-  assert.ok(amountHtml.includes("「年份」：「—」3 个（行号：—）。按空值处理后，空值 0 → 3，「年份」会识别为日期（现在是文字）。"));
-  assert.ok(amountHtml.includes("常见写法全部按空值处理（2 处）"));
-  assert.ok(amountHtml.includes("按空值处理后类型会变：「金额」「年份」"));
+  assert.ok(amountHtml.includes("「金额」：「N/A」1 个（行号：—）。"));
+  assert.ok(amountHtml.includes("「年份」：「—」3 个（行号：—）。"));
 
   const raw = commitColumns({ 备注: ["Ｎ／Ａ", "－－", "好", "N/A", " N/A "] });
   const rawHtml = placeholderDetails(raw);
-  assert.ok(rawHtml.includes("「备注」：「N/A」（原文：Ｎ／Ａ、N/A）3 个（行号：—）。按空值处理后，空值 0 → 3，类型仍为文字。"));
-  assert.ok(rawHtml.includes("「备注」：「--」（原文：－－）1 个（行号：—）。按空值处理后，空值 0 → 1，类型仍为文字。"));
-  assert.ok(rawHtml.includes("「备注」全部按空值处理后：空值 0 → 4，类型仍为文字。"));
+  assert.ok(rawHtml.includes("「备注」：「N/A」（原文：Ｎ／Ａ、N/A）3 个（行号：—）。"));
+  assert.ok(rawHtml.includes("「备注」：「--」（原文：－－）1 个（行号：—）。"));
 
   const maybe = commitColumns({ 是否会员: ["有", "无", "有", "无", "有", "有"], 金额: ["1,200", "-", " - ", "3,400", "560", "(200)"] });
   const maybeHtml = placeholderDetails(maybe);
-  assert.ok(maybeHtml.includes("「是否会员」：「无」2 个（行号：—）。按空值处理后，空值 0 → 2，类型仍为文字。"));
+  assert.ok(maybeHtml.includes("「是否会员」：「无」2 个（行号：—）。"));
   assert.equal(maybeHtml.split(PLACEHOLDER_MAYBE_NOTE_TEXT).length - 1, 2);
   assert.ok(maybeHtml.includes(`${PLACEHOLDER_MAYBE_NOTE_TEXT}在会计格式里，「-」通常表示 0。`));
   assert.equal(maybeHtml.split("在会计格式里").length - 1, 1);
-  // No common key, so no confirm-all button.
-  assert.doesNotMatch(maybeHtml, /常见写法全部按空值处理/);
 
   const escaped = commitColumns({ "<b>x</b>": ["N/A", "1", "2"] });
   assert.ok(placeholderDetails(escaped).includes("「&lt;b&gt;x&lt;/b&gt;」：「N/A」1 个"));
   assert.doesNotMatch(placeholderDetails(escaped), /<b>x<\/b>/);
 });
 
-test("confirmed keys show an undo button, ignored fields are marked, and more than ten rows end with 等", async () => {
+test("cleared writings and those of a column not checked are not listed, and more than ten rows end with 等", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('confirmPlaceholder("金额", "N/A"); confirmPlaceholder("备注", "N/A")');
+  orders.evaluate('__clearWriting("金额", "N/A")');
   orders.evaluate('changeFieldType("备注", "ignore")');
-  const html = placeholderDetails(orders);
-  assert.ok(html.includes("「金额」：「N/A」已按空值处理（1 个）。"));
-  assert.ok(html.includes("「备注」（这一列不检查）：「N/A」已按空值处理（1 个）。"));
-  assert.deepEqual([...html.matchAll(/data-placeholder-index="(\d+)"[^>]*>撤销</g)].map((match) => match[1]), ["2", "3"]);
-  assert.ok(html.includes("常见写法全部按空值处理（2 处）"));
+  assert.deepEqual([...placeholderDetails(orders).matchAll(/<p class="placeholder-text">([^<]*)<\/p>/g)].map((match) => match[1]), ["「下单日期」：「—」1 个（第 17 行）。", "「数量」：「—」1 个（第 12 行）。"]);
 
   const many = await importCsvFile(`编号,备注\r\n${Array.from({ length: 12 }, (_, index) => `A${index},N/A`).join("\r\n")}\r\nA99,好\r\n`);
   assert.ok(placeholderDetails(many).includes("「备注」：「N/A」12 个（第 2、3、4、5、6、7、8、9、10、11 行等）。"));
-});
-
-test("placeholder buttons confirm, undo and confirm all through one delegated click handler", async () => {
-  const orders = await importStage3Fixture("订单表.csv");
-  const click = (dataset) => {
-    put(orders.context, "__placeholderButton", dataset ? { dataset } : null);
-    orders.evaluate("handlePlaceholderClick({ target: { closest: () => __placeholderButton } })");
-  };
-  click(null);
-  assert.deepEqual(placeholderConfirmations(orders.evaluate), {});
-  click({ placeholderIndex: "2" });
-  assert.deepEqual(placeholderConfirmations(orders.evaluate), { 金额: ["N/A"] });
-  click({ placeholderIndex: "2" });
-  assert.deepEqual(placeholderConfirmations(orders.evaluate), {});
-  click({ placeholderAll: "" });
-  assert.equal(orders.evaluate("state.placeholders.every((entry) => entry.confirmed)"), true);
 });
 
 test("field labels add the unit unless the name already ends with it", () => {
@@ -271,7 +242,7 @@ test("the quality page renders the number subsections even without numeric field
 
 test("every problem-row list matches its quality count on the stage3 fixtures and examples", async () => {
   const scopes = await importEveryQualityFile();
-  // v3.3.0: 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
+  // 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
   assert.equal(scopes.length, 19);
   for (const [fileName, scope] of scopes) {
     const { names, mismatches } = problemRowCheck(scope);
@@ -295,31 +266,29 @@ test("every problem-row list matches its quality count on the stage3 fixtures an
   assert.deepEqual(names("sample-user-behavior.csv").filter((name) => name.startsWith("idDuplicate")), ["idDuplicate / 事件ID = 4"]);
 });
 
-test("problem-row lists follow confirmations, manual types, ignored fields and undo", async () => {
+test("problem-row lists follow cells cleared, manual types, ignored fields and undo", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const check = () => {
     const result = problemRowCheck(orders);
     assert.deepEqual(result.mismatches, []);
     return result.names;
   };
-  orders.evaluate("confirmAllCommonPlaceholders()");
+  orders.evaluate("__clearCommonWritings()");
   assert.deepEqual(check().filter((name) => !name.startsWith("placeholder")), [
     "missing / 下单日期 = 1", "missing / 数量 = 1", "missing / 金额 = 1", "missing / 备注 = 28",
     "outlier / 数量 = 1", "outlier / 金额 = 1", "idDuplicate / 订单号 = 2"
   ]);
-  const confirmedNotes = JSON.parse(orders.evaluate('JSON.stringify(listProblemRows({ kind: "placeholder", field: "金额", key: "N/A" }).items.map((item) => [item.line, item.note]))'));
-  assert.deepEqual(confirmedNotes, [[15, "已按空值处理"]]);
+  assert.equal(orders.evaluate('listProblemRows({ kind: "placeholder", field: "金额", key: "N/A" })'), null);
 
   // 客户名称 becomes a mostly repeated ID field; 备注 is ignored but keeps its missing values.
   orders.evaluate('changeFieldType("金额", "category"); changeFieldType("客户名称", "id"); changeFieldType("备注", "ignore")');
   const ignored = check();
   assert.ok(ignored.includes("missing / 备注 = 28"));
   assert.ok(!ignored.some((name) => name.startsWith("outlier / 金额") || name.startsWith("idDuplicate / 客户名称")));
-  assert.ok(ignored.includes("placeholder / 备注 / N/A = 1"));
 
   orders.evaluate('changeFieldType("金额", "numeric"); changeFieldType("数量", "date")');
   assert.ok(check().includes("conversion / 数量 = 29"));
-  orders.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
+  orders.evaluate('undoTableStep()');
   const undone = check();
   assert.ok(undone.includes("conversion / 金额 = 1"));
   assert.ok(!undone.includes("missing / 金额 = 1"));
@@ -364,10 +333,10 @@ test("duplicate-row lists mark the kept first row of each group", async () => {
 
 test("missing, conversion and outlier lists explain each row", async () => {
   const scope = await importCsvFile("金额,备注\r\n10,a\r\n12,N/A\r\n,b\r\n11,c\r\n待定,d\r\n13,e\r\n9,f\r\n10,g\r\n11,h\r\n12,i\r\n500,j\r\n");
-  scope.evaluate('confirmPlaceholder("备注", "N/A")');
+  scope.evaluate('__clearWriting("备注", "N/A")');
   const notes = (category) => JSON.parse(scope.evaluate(`JSON.stringify(listProblemRows(${JSON.stringify(category)}).items.map((item) => [item.line, item.note]))`));
   assert.deepEqual(notes({ kind: "missing", field: "金额" }), [[4, "空值"]]);
-  assert.deepEqual(notes({ kind: "missing", field: "备注" }), [[3, "已按空值处理"]]);
+  assert.deepEqual(notes({ kind: "missing", field: "备注" }), [[3, "空值"]]);
   assert.deepEqual(notes({ kind: "conversion", field: "金额" }), [[6, "认不出是数字"]]);
   const bounds = JSON.parse(scope.evaluate('JSON.stringify(getQualityNumericStats().find((stat) => stat.field === "金额"))'));
   assert.deepEqual(notes({ kind: "outlier", field: "金额" }), [[12, `高于上界 ${scope.evaluate(`formatFieldNumber("金额", ${bounds.upperBound})`)}`]]);
@@ -379,8 +348,8 @@ test("parse-warning lists show rows that were imported and say when there is non
   const scope = await importCsvFile("a,b\n1,2\n\n \n3\n4,5\n");
   const items = JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "parseWarnings" }).items)'));
   assert.deepEqual(items.map(({ index, line }) => [index, line]), [[null, 4], [1, 5]]);
-  assert.equal(items[0].note, "第 4 行只有 1 列（表头有 2 列），缺少的单元格按空值处理。（这一行没有可分析的数据，未导入）");
-  assert.equal(items[1].note, "第 5 行只有 1 列（表头有 2 列），缺少的单元格按空值处理。");
+  assert.equal(items[0].note, "第 4 行只有 1 列（表头有 2 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）");
+  assert.equal(items[1].note, "第 5 行只有 1 列（表头有 2 列），缺少的单元格当作空的。");
   assert.deepEqual(problemRowCheck(scope).mismatches, []);
 
   const oneColumn = await importCsvFile("a;b\n1;2\n3\n5;6\n");
@@ -393,7 +362,7 @@ test("parse-warning lists show rows that were imported and say when there is non
   assert.equal(clean.evaluate('listProblemCategories().some((category) => category.kind === "parseWarnings")'), false);
 });
 
-// v2.6.0: the problem-row viewer on the quality page.
+// The problem-row viewer on the quality page.
 const PROBLEM_ENTRY_CONTAINERS = ["qualitySummary", "parseWarningSummary", "qualityTable", "outlierTable", "idDuplicateDetails", "placeholderDetails", "dateStyleDetails", "lookAlikeDetails"];
 // Every "查看" button: its container, data-problem-index, aria-label and other data attributes.
 const problemButtons = (scope) => PROBLEM_ENTRY_CONTAINERS.flatMap((id) => [...scope.elements.get(id).innerHTML.matchAll(/<button\b[^>]*\bdata-problem-index="(\d+)"[^>]*>/g)]
@@ -548,7 +517,7 @@ test("opening the viewer moves focus to its title, and closing hides it", async 
   assert.equal(orders.elements.get("problemRowsCategory").innerHTML, "");
 });
 
-// v3.0.0: 查看 scrolls the viewer to the top of the screen (the title alone only scrolled
+// 查看 scrolls the viewer to the top of the screen (the title alone only scrolled
 // into view, landing at the bottom); switching category, paging and re-listing never scroll.
 test("v3.0.0: 查看 scrolls the problem rows section to the top; category, paging and re-listing do not", async () => {
   const csv = `金额,备注\r\n${Array.from({ length: 120 }, (_, index) => `${index},${index % 2 ? "" : index % 4 ? "N/A" : `说明${index}`}`).join("\r\n")}\r\n`;
@@ -578,36 +547,34 @@ test("v3.0.0: 查看 scrolls the problem rows section to the top; category, pagi
   assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
   scope.evaluate('goToProblemRowsPage("first")');
   scope.evaluate("refreshProblemView()");
-  scope.evaluate('confirmPlaceholder("备注", "N/A")');
+  scope.evaluate('__clearWriting("备注", "N/A")');
   assert.equal(viewerState(scope).summary, "共 90 行，第 1 / 2 页");
   assert.equal(scrolls.length, 1);
   assert.equal(focuses.length, 1);
 });
 
-test("the viewer finds its category again after field configuration, confirmation and undo", async () => {
+test("the viewer finds its category again after a type changed, cells cleared and an undo", async () => {
   const csv = `金额,备注\r\n${Array.from({ length: 120 }, (_, index) => `${index},${index % 2 ? "" : index % 4 ? "N/A" : `说明${index}`}`).join("\r\n")}\r\n`;
   const scope = await importCsvFile(csv, "refind.csv");
   scope.evaluate('openProblemView({ kind: "missing", field: "备注" })');
   scope.evaluate('goToProblemRowsPage("next")');
   assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
 
-  // Confirming N/A keeps the category with more rows, back on page 1.
-  scope.evaluate('confirmPlaceholder("备注", "N/A")');
-  assert.equal(viewerState(scope).summary, "共 90 行，第 1 / 2 页");
+  // N/A cleared: the category with more rows, on the page it was.
+  scope.evaluate('__clearWriting("备注", "N/A")');
+  assert.equal(viewerState(scope).summary, "共 90 行，第 2 / 2 页");
   assert.equal(viewerState(scope).hidden, false);
-  scope.evaluate('goToProblemRowsPage("next")');
-  scope.evaluate('undoPlaceholderConfirmation("备注", "N/A")');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 1 / 2 页");
+  scope.evaluate('undoTableStep()');
+  assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
 
   // Ignoring the field keeps its missing rows; a field configuration rebuild goes back to page 1.
-  scope.evaluate('goToProblemRowsPage("next")');
   scope.evaluate('changeFieldType("备注", "ignore")');
   assert.equal(viewerState(scope).summary, "共 60 行，第 1 / 2 页");
 
   // A category that is gone closes the viewer with a note.
   const orders = await importStage3Fixture("订单表.csv");
   orders.evaluate('openProblemView({ kind: "conversion", field: "金额" })');
-  orders.evaluate('confirmPlaceholder("金额", "N/A")');
+  orders.evaluate('__clearWriting("金额", "N/A")');
   assert.equal(viewerState(orders).hidden, true);
   assert.equal(viewerState(orders).message, "这一类已经没有问题行。");
   orders.evaluate('openProblemView({ kind: "outlier", field: "金额" })');
@@ -664,8 +631,6 @@ test("the problem-row viewer is static in index.html, in the dom map and bound i
   for (const [id, action] of [["problemRowsFirstPage", "first"], ["problemRowsPrevPage", "prev"], ["problemRowsNextPage", "next"], ["problemRowsLastPage", "last"]]) {
     assert.ok(script.includes(`dom.${id}.addEventListener("click", () => goToProblemRowsPage("${action}"));`), id);
   }
-  // The placeholder buttons keep their own handler, untouched.
-  assert.ok(script.includes('dom.placeholderDetails.addEventListener("click", handlePlaceholderClick);'));
 });
 
 test("without numeric fields the viewer still lists its category again or closes", async () => {
@@ -678,11 +643,10 @@ test("without numeric fields the viewer still lists its category again or closes
   scope.evaluate('goToProblemRowsPage("next")');
   assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
 
-  scope.evaluate('confirmPlaceholder("备注", "N/A")');
-  assert.equal(viewerState(scope).summary, "共 90 行，第 1 / 2 页");
-  scope.evaluate('goToProblemRowsPage("next")');
-  scope.evaluate('undoPlaceholderConfirmation("备注", "N/A")');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 1 / 2 页");
+  scope.evaluate('__clearWriting("备注", "N/A")');
+  assert.equal(viewerState(scope).summary, "共 90 行，第 2 / 2 页");
+  scope.evaluate('undoTableStep()');
+  assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
 
   // Ignoring 备注 drops its pending N/A entry, so that category closes with the note.
   scope.evaluate('openProblemView({ kind: "placeholder", field: "备注", key: "N/A" })');
@@ -707,7 +671,7 @@ test("closing the viewer gives focus back to the 查看 button that opened it", 
   orders.evaluate("closeProblemView()");
   assert.equal(orders.evaluate("document.activeElement === __opener"), true);
 
-  // The opener was rendered away (a confirmation re-renders the quality page): the new
+  // The opener was rendered away (a change re-renders the quality page): the new
   // button of the same category takes the focus.
   const stale = fakeButton(0);
   put(orders.context, "__opener", stale);
@@ -745,27 +709,27 @@ test("v2.8.0 page: both subsections are static, after the warnings and before th
   assert.equal(positions.every((position) => position >= 0), true);
   assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
   assert.match(html, /<p class="section-note">这些行目前仍按普通数据参与统计，其中的数字会被重复计入求和、平均值和偏大或偏小的值的判断。<\/p>/);
-  assert.match(html, /<p class="section-note">这些单元格的公式算出了错误，按空值处理（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。<\/p>/);
+  assert.match(html, /<p class="section-note">这些单元格的公式算出了错误，当作空的（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。<\/p>/);
 });
 
 test("v2.8.0 status: the sentences follow the header note, on the warning branch too, one row or many", async () => {
   const region = await importStage3Fixture("分区小计表.csv");
-  assert.equal(region.elements.get("statusPanel").textContent, "分区小计表.csv 已成功载入，分析结果已生成。发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“数据质量”里设为不计入分析。");
+  assert.equal(region.elements.get("statusPanel").textContent, "分区小计表.csv 已成功载入，分析结果已生成。发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“体检结果”里处理。");
   const errors = await importStage3Fixture("公式错误.xlsx");
-  assert.equal(errors.elements.get("statusPanel").textContent, "公式错误.xlsx · 公式错误 已成功载入，分析结果已生成。发现 7 个公式错误单元格，已按空值处理，详情见“数据质量”。");
+  assert.equal(errors.elements.get("statusPanel").textContent, "公式错误.xlsx · 公式错误 已成功载入，分析结果已生成。发现 7 个公式错误单元格，已当作空的，详情见“数据质量”。");
   const warned = await importCsvFile("名,额\r\nA,10\r\nB\r\nC,20\r\n合计,30\r\n");
-  assert.equal(warned.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 5 行「合计」疑似合计行，可以在“数据质量”里设为不计入分析。");
+  assert.equal(warned.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 5 行「合计」疑似合计行，可以在“体检结果”里处理。");
   const many = await importCsvFile(subtotalsCsv(7));
-  assert.match(many.elements.get("statusPanel").textContent, /发现 7 行疑似合计 \/ 小计（第 3、5、7、9、11 行等），可以在“数据质量”里设为不计入分析/);
+  assert.match(many.elements.get("statusPanel").textContent, /发现 7 行疑似合计 \/ 小计（第 3、5、7、9、11 行等），可以在“体检结果”里处理/);
   const five = await importCsvFile(subtotalsCsv(5));
-  assert.match(five.elements.get("statusPanel").textContent, /发现 5 行疑似合计 \/ 小计（第 3、5、7、9、11 行），可以在“数据质量”里设为不计入分析/);
+  assert.match(five.elements.get("statusPanel").textContent, /发现 5 行疑似合计 \/ 小计（第 3、5、7、9、11 行），可以在“体检结果”里处理/);
   const { context, evaluate, elements } = createScriptContext();
   put(context, "__rows", [{ 名: "A", 额: "10" }, { 名: "合计", 额: "10" }]);
   evaluate('commitTabularData(["名", "额"], __rows, "x.csv", beginImport())');
   assert.match(elements.get("statusPanel").textContent, /有一行「合计」疑似合计行/);
   put(context, "__manyRows", [{ 名: "A", 额: "10" }, { 名: "A小计", 额: "10" }, { 名: "B", 额: "20" }, { 名: "B小计", 额: "20" }]);
   evaluate('commitTabularData(["名", "额"], __manyRows, "x.csv", beginImport())');
-  assert.match(elements.get("statusPanel").textContent, /发现 2 行疑似合计 \/ 小计，可以在“数据质量”里设为不计入分析/);
+  assert.match(elements.get("statusPanel").textContent, /发现 2 行疑似合计 \/ 小计，可以在“体检结果”里处理/);
   const clean = await importCsvFile("名,额\r\nA,10\r\nB,20\r\n");
   assert.doesNotMatch(clean.elements.get("statusPanel").textContent, /疑似合计|公式错误/);
 });
@@ -881,12 +845,12 @@ test("v2.8.0 page: the sentences for row ranges, many columns and missing row nu
   assert.equal(error(base), "「额」：2 个（#N/A 2 个），第 3、4 行。");
   assert.equal(error({ ...base, lines: [null, null] }), "「额」：2 个（#N/A 2 个），行号：—。");
   assert.equal(error({ ...base, count: 12, byError: { "#N/A": 12 } }), "「额」：12 个（#N/A 12 个），第 3、4 行等。");
-  assert.equal(evaluate('formatFormulaErrorStatus([{ count: 1000 }, { count: 500 }])'), "发现 1,500 个公式错误单元格，已按空值处理，详情见“数据质量”。");
+  assert.equal(evaluate('formatFormulaErrorStatus([{ count: 1000 }, { count: 500 }])'), "发现 1,500 个公式错误单元格，已当作空的，详情见“数据质量”。");
   assert.equal(evaluate("formatFormulaErrorStatus([])"), "");
   assert.equal(evaluate("formatSuspectedTotalStatus([])"), "");
 });
 
-test("v2.8.0 problem rows: nine kinds in order, and a confirmed placeholder keeps its own note", () => {
+test("v2.8.0 problem rows: nine kinds in order, and a cleared cell is a blank", () => {
   const { context, evaluate } = createScriptContext();
   const amounts = [10, 11, 12, 10, 11, 12, 10, 11, 12, 1000];
   const rows = amounts.map((amount, index) => ({ 订单ID: `P${index}`, 名: `A${index}`, 额: String(amount), 备注: "好" }));
@@ -902,8 +866,8 @@ test("v2.8.0 problem rows: nine kinds in order, and a confirmed placeholder keep
   evaluate('commitTabularData(["订单ID", "名", "额", "备注"], __rows, "x.xlsx", beginImport(), __warnings, "", null, null, null, __errors)');
   const kinds = JSON.parse(evaluate("JSON.stringify(state.problemCategories.map((item) => item.kind))"));
   assert.deepEqual(kinds.filter((kind, index) => kind !== kinds[index - 1]), ["missing", "formulaError", "conversion", "outlier", "duplicateRows", "suspectedTotal", "idDuplicate", "placeholder", "parseWarnings"]);
-  evaluate('confirmPlaceholder("备注", "N/A")');
-  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(listProblemRows({ kind: "missing", field: "备注" }).items.map((item) => item.note))')), ["已按空值处理", "空值", "公式错误 #REF!"]);
+  evaluate('__clearWriting("备注", "N/A")');
+  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(listProblemRows({ kind: "missing", field: "备注" }).items.map((item) => item.note))')), ["空值", "空值", "公式错误 #REF!"]);
 });
 
 test("v2.8.0 page: labels and field names are escaped", async () => {
@@ -937,7 +901,7 @@ test("v2.8.0 page: formula errors show without numeric fields, the totals sectio
   assert.equal(sectionItems(totals, "suspectedTotalDetails").length, 1);
 });
 
-test("v2.8.0 page: the sections follow field configuration and confirmations, the status bar stays", async () => {
+test("v2.8.0 page: the sections follow the types and the cells changed, the status bar stays", async () => {
   const store = await importStage3Fixture("门店报表.xlsx");
   const status = store.elements.get("statusPanel").textContent;
   store.evaluate('changeFieldType("销售额", "category")');
@@ -946,9 +910,9 @@ test("v2.8.0 page: the sections follow field configuration and confirmations, th
 
   const placeholder = await importCsvFile(totalsCsv([["名", "额"], ["A", 10], ["B", "N/A"], ["C", "N/A"], ["D", 20], ["合计", 30]]));
   assert.equal(placeholder.elements.get("suspectedTotalSection").classList.contains("hidden"), true);
-  placeholder.evaluate('confirmPlaceholder("额", "N/A")');
+  placeholder.evaluate('__clearWriting("额", "N/A")');
   assert.equal(placeholder.elements.get("suspectedTotalSection").classList.contains("hidden"), false);
-  placeholder.evaluate('undoPlaceholderConfirmation("额", "N/A")');
+  placeholder.evaluate('undoTableStep()');
   assert.equal(placeholder.elements.get("suspectedTotalSection").classList.contains("hidden"), true);
 });
 
@@ -1024,7 +988,7 @@ test("v2.9.0 problem rows: the rows of the date styles", async () => {
 test("v2.9.0 problem rows: look-alike rows go group by group, then the others", async () => {
   const writing = await importStage3Fixture("写法不一致.csv");
   assert.deepEqual(problemLinesOf(writing, "lookAlike", "商品编号"), [2, 3, 5]);
-  // v3.4.0: only the counted cells; the main writing's rows (区域 line 2 「华东」, 18 「HD」,
+  // Only the counted cells; the main writing's rows (区域 line 2 「华东」, 18 「HD」,
   // 22 「上海 浦东」; 客户 line 2 「ABC公司」) are not listed, unless the cell has edge spaces.
   assert.deepEqual(problemLinesOf(writing, "lookAlike", "区域"), [5, 6, 7, 20, 21, 24]);
   assert.deepEqual(problemLinesOf(writing, "lookAlike", "客户"), [8, 9]);
@@ -1057,9 +1021,9 @@ test("v2.9.0 problem rows: look-alike rows go group by group, then the others", 
   assert.deepEqual(JSON.parse(alone.evaluate('JSON.stringify(state.problemCategories.filter((item) => item.kind === "lookAlike"))')), [{ kind: "lookAlike", field: "备注", count: 1, unit: "row" }]);
 });
 
-// v3.4.0 (A): a look-alike group's main writing is its most frequent trimmed writing and is not
+// A look-alike group's main writing is its most frequent trimmed writing and is not
 // counted; a tie leaves the group without one and every writing counts. Edge spaces and cells of
-// nothing but invisible characters count as before, the main writing's cells with edge spaces too.
+// nothing but invisible characters count, the main writing's cells with edge spaces too.
 const MAIN_WRITING_CSV = "部门,序\r\nSales,1\r\nsales,2\r\nSales,3\r\nHR,4\r\nhr,5\r\nSales ,6\r\nSales,7\r\n\u200B,8\r\n财务,9\r\n";
 
 test("v3.4.0 look-alike: the main writing is not counted, a tie counts the whole group, and the list is the count", async () => {
@@ -1189,7 +1153,7 @@ test("v3.0.0 quality: only notes of more than one sentence keep their paragraph 
   const quality = html.slice(html.indexOf('<section id="qualitySection"'), html.indexOf('<section id="statisticsSection"'));
   const notes = [...quality.matchAll(/<p class="section-note">([^<]*)<\/p>(\s*<button type="button" class="text-button note-toggle" aria-expanded="false">展开<\/button>)?/g)];
   const sentences = notes.map((match) => (match[1].match(/。/g) || []).length);
-  // v3.0.0 look2: the module's own one-sentence note became the aside next to the title.
+  // The module's one-sentence note is the aside next to the title.
   assert.deepEqual(sentences, [1, 2, 1, 2, 3, 3]);
   // A single sentence shows whole and has no button.
   assert.deepEqual(notes.map((match) => Boolean(match[2])), sentences.map((count) => count > 1));
@@ -1217,85 +1181,20 @@ test("v3.0.0 quality: 展开 / 收起 opens the note before it and says so", () 
   scope.evaluate("toggleSectionNote(__otherEvent)");
 });
 
-// ---- v3.1.0 commit 1: what treating a value as empty changed ----
+// ---- What treating a value as empty changed ----
 // The messages say the counts before and after, that no row went, and why the statistics
 // stay.
 
-const ID_WITH_NA = ["N/A", "N/A", "N/A", ...Array.from({ length: 11 }, (_, index) => `D${100 + index}`)];
-
-test("v3.1.0 empty values: a numeric field says the counts, that no row went and that the statistics stay", async () => {
-  const orders = await clickSampleButton(sampleOrdersFetchedText());
-  orders.evaluate('confirmPlaceholder("金额", "N/A")');
-  assert.equal(placeholderMessage(orders), "已把「金额」的 1 个「N/A」按空值处理：空值 0 → 1，认不出 1 → 0。只是把这 1 格当作空，这一行没有删，其他字段照常参与分析，所以行数还是 42。平均值等统计不变，因为「N/A」本来就没有算进去。");
-  orders.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
-  assert.equal(placeholderMessage(orders), "已撤销「金额」的「N/A」：空值 1 → 0，认不出 0 → 1。这 1 格重新按原来的文字处理，行数还是 42。");
-});
-
-test("v3.1.0 empty values: a date field says the trend by date stays, not the average", async () => {
-  const dates = await importStage3Fixture("订单表.csv");
-  dates.evaluate('confirmPlaceholder("下单日期", "—")');
-  assert.equal(placeholderMessage(dates), "已把「下单日期」的 1 个「—」按空值处理：空值 0 → 1，认不出 1 → 0。只是把这 1 格当作空，这一行没有删，其他字段照常参与分析，所以行数还是 30。日期的统计不变，因为「—」本来就没有算进去。");
-  assert.doesNotMatch(placeholderMessage(dates), /平均值/);
-});
-
-test("v3.1.0 empty values: a category field loses the class, and the count is every cell the spelling covers", async () => {
-  const orders = await clickSampleButton(sampleOrdersFetchedText());
-  orders.evaluate('confirmPlaceholder("销售代表", "—")');
-  assert.equal(placeholderMessage(orders), "已把「销售代表」的 1 个「—」按空值处理：空值 1 → 2，文字统计里不再有「—」这一类。只是把这 1 格当作空，这一行没有删，其他字段照常参与分析，所以行数还是 42。");
-  orders.evaluate('undoPlaceholderConfirmation("销售代表", "—")');
-  assert.equal(placeholderMessage(orders), "已撤销「销售代表」的「—」：空值 2 → 1，文字统计里重新有「—」这一类。这 1 格重新按原来的文字处理，行数还是 42。");
-  const mixed = await importStage3Fixture("写法不一致.csv");
-  mixed.evaluate('confirmPlaceholder("客户", "N/A")');
-  assert.equal(placeholderMessage(mixed), "已把「客户」的 2 个「N/A」按空值处理：空值 1 → 3，文字统计里不再有「N/A」这一类。只是把这 2 格当作空，这些行没有删，其他字段照常参与分析，所以行数还是 24。");
-});
-
-test("v3.1.0 empty values: an ID field says the duplicate list, a changed type says the type, an ignored field says why", () => {
-  const ids = commitColumns({ 订单ID: ID_WITH_NA, 金额: ID_WITH_NA.map((_, index) => String(10 + index)) });
-  ids.evaluate('confirmPlaceholder("订单ID", "N/A")');
-  assert.equal(placeholderMessage(ids), "已把「订单ID」的 3 个「N/A」按空值处理：空值 0 → 3，编号重复里不再列出「N/A」。只是把这 3 格当作空，这些行没有删，其他字段照常参与分析，所以行数还是 14。");
-  ids.evaluate('undoPlaceholderConfirmation("订单ID", "N/A")');
-  assert.equal(placeholderMessage(ids), "已撤销「订单ID」的「N/A」：空值 3 → 0，编号重复里重新列出「N/A」。这 3 格重新按原来的文字处理，行数还是 14。");
-
-  const amounts = commitColumns({ 金额: AMOUNT_WITH_NA });
-  amounts.evaluate('confirmPlaceholder("金额", "N/A")');
-  assert.equal(placeholderMessage(amounts), "已把「金额」的 1 个「N/A」按空值处理：空值 0 → 1，认不出 0 → 1。只是把这 1 格当作空，这一行没有删，其他字段照常参与分析，所以行数还是 6。「金额」现在识别为数字（原来是文字）。");
-  amounts.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
-  assert.equal(placeholderMessage(amounts), "已撤销「金额」的「N/A」：空值 1 → 0，认不出 1 → 0。这 1 格重新按原来的文字处理，行数还是 6。「金额」现在识别为文字（原来是数字）。");
-
-  const notes = commitColumns({ 备注: ["N/A", "N/A", "甲", "乙", "丙", "丁"], 金额: ["1", "2", "3", "4", "5", "6"] });
-  notes.evaluate('confirmPlaceholder("备注", "N/A"); changeFieldType("备注", "ignore")');
-  assert.equal(notes.evaluate('undoPlaceholderConfirmation("备注", "N/A")'), true);
-  assert.equal(placeholderMessage(notes), "已撤销「备注」的「N/A」。「备注」这一列不检查，撤销只影响以后改回其他类型时的结果。");
-});
-
-test("v3.1.0 empty values: treating every common spelling as empty names them, type changes first", async () => {
-  const orders = await clickSampleButton(sampleOrdersFetchedText());
-  orders.evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(placeholderMessage(orders), "已把 2 处常见写法按空值处理（「金额」的「N/A」、「销售代表」的「—」）。只是把这些格当作空，行都没有删，所以行数还是 42。");
-  // 说明 comes first in the table but keeps its type, so it is named after the two that change.
-  const scope = commitColumns({
-    说明: ["N/A", "甲", "乙", "丙", "丁", "戊", "己"],
-    年份: YEARS_WITH_DASHES,
-    金额: ["100", "200", "N/A", "约500", "300", "400", "500"]
-  });
-  scope.evaluate("confirmAllCommonPlaceholders()");
-  assert.equal(placeholderMessage(scope), "已把 3 处常见写法按空值处理（「年份」的「—」、「金额」的「N/A」、「说明」的「N/A」）。「年份」现在识别为日期（原来是文字）；「金额」现在识别为数字（原来是文字）。只是把这些格当作空，行都没有删，所以行数还是 7。");
-});
-
-test("v3.1.0 a rebuild's message says what it did and nothing about filters", async () => {
+test("v3.1.0 a type changed says what it did", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   orders.evaluate('changeFieldType("销售代表", "id")');
-  // v4.2.0 ②: the sentence under the sidebar's list, with 改回…….
+  // The sentence under the sidebar's list, with 改回…….
   assert.equal(typeNotice(orders), "「销售代表」改成按编号读了，已经重新检查。改回文字");
   orders.evaluate("restoreAutomaticFieldTypes()");
   assert.equal(typeNotice(orders), "1 列改回了自动认出来的类型，已经重新检查。");
-  orders.evaluate('confirmPlaceholder("金额", "N/A")');
-  assert.match(placeholderMessage(orders), /所以行数还是 42。平均值等统计不变，因为「N\/A」本来就没有算进去。$/);
-  orders.evaluate('undoPlaceholderConfirmation("金额", "N/A")');
-  assert.doesNotMatch(placeholderMessage(orders), /筛选/);
 });
 
-const v411Aside = (scope) => ["qualityAside", "qualityAsideExcluded", "qualityAsideEdited", "qualityAsideEditedExcluded"].filter((id) => !scope.elements.get(id).classList.contains("hidden"));
+const v411Aside = (scope) => ["qualityAside", "qualityAsideKept", "qualityAsideEdited", "qualityAsideEditedKept"].filter((id) => !scope.elements.get(id).classList.contains("hidden"));
 const v411ReportScope = (scope) => {
   const html = scope.evaluate("buildHtmlReport(buildReportData())");
   return [...html.matchAll(/<p>(数据质量部分[^<]*|The data quality part[^<]*)<\/p>/g)].map((match) => match[1]);
@@ -1303,38 +1202,38 @@ const v411ReportScope = (scope) => {
 
 test("v4.1.0 ①: the quality page says it counts the changed table once there is a change; without one, the words of v4.0.0; the report has no such sentence", async () => {
   const html = indexHtmlSource();
-  assert.match(html, /<p class="section-aside" id="qualityAside">始终按导入的原始数据算<\/p><p class="section-aside hidden" id="qualityAsideExcluded">按计入分析的行算<\/p><p class="section-aside hidden" id="qualityAsideEdited">按“数据表”里改过的表算<\/p><p class="section-aside hidden" id="qualityAsideEditedExcluded">按“数据表”里改过的表、计入分析的行算<\/p>/);
+  assert.match(html, /<p class="section-aside" id="qualityAside">始终按导入的原始数据算<\/p><p class="section-aside hidden" id="qualityAsideKept">留着的合计行不算<\/p><p class="section-aside hidden" id="qualityAsideEdited">按“数据表”里改过的表算<\/p><p class="section-aside hidden" id="qualityAsideEditedKept">按“数据表”里改过的表算，留着的合计行不算<\/p>/);
   const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
   orders.evaluate("showModule('qualitySection')");
   // 1. Nothing changed, nothing left out.
   assert.deepEqual(v411Aside(orders), ["qualityAside"]);
   assert.deepEqual(v411ReportScope(orders), []);
-  // 2. Rows left out only.
-  orders.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideExcluded"]);
+  // 2. A total kept only.
+  orders.evaluate('__keepTotals()');
+  assert.deepEqual(v411Aside(orders), ["qualityAsideKept"]);
   assert.deepEqual(v411ReportScope(orders), []);
   // 3. Both.
   orders.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "地区", value: "华北" }] })');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideEditedExcluded"]);
+  assert.deepEqual(v411Aside(orders), ["qualityAsideEditedKept"]);
   assert.deepEqual(v411ReportScope(orders), []);
-  // 4. A change only; undone, the words of v4.0.0 again.
-  orders.evaluate('setRowExclusion("duplicateRows", false)');
+  // 4. A change only; undone, the sentence of the file alone again.
+  orders.evaluate('__remindTotals()');
   assert.deepEqual(v411Aside(orders), ["qualityAsideEdited"]);
   assert.deepEqual(v411ReportScope(orders), []);
   orders.evaluate("undoTableStep()");
   assert.deepEqual(v411Aside(orders), ["qualityAside"]);
   assert.deepEqual(v411ReportScope(orders), []);
-  // A deleted row is a change, and it is left out of the checks too.
+  // A deleted row is a change like the others (only kept totals have their own words).
   orders.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideEditedExcluded"]);
+  assert.deepEqual(v411Aside(orders), ["qualityAsideEdited"]);
   // English.
   const english = await importCsvInLanguage(readExampleCsv("sample-orders-en.csv"), "sample-orders-en.csv", "en");
   english.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "Region", value: "North" }] })');
   assert.deepEqual(v411ReportScope(english), []);
-  english.evaluate('setRowExclusion("duplicateRows", true)');
+  english.evaluate('__keepTotals(); __deleteRepeats()');
   assert.deepEqual(v411ReportScope(english), []);
-  const words = JSON.parse(english.evaluate('JSON.stringify([I18N_EN["quality.asideEdited"], I18N_EN["quality.asideEditedExcluded"]])'));
-  assert.deepEqual(words, ["Based on the table as changed in Table", "Based on the table as changed in Table, rows in analysis only"]);
+  const words = JSON.parse(english.evaluate('JSON.stringify([I18N_EN["quality.asideEdited"], I18N_EN["quality.asideEditedKept"]])'));
+  assert.deepEqual(words, ["Based on the table as changed in Table", "Based on the table as changed in Table, kept total rows not counted"]);
 });
 
 // The 在哪些行 of a quality table or line: [file rows shown, more, the category index, the rows' indexes].
@@ -1436,7 +1335,7 @@ test("v4.1.0 ①: the rows of a quality line are read from what the import keeps
     return result;
   };
   compare("whole file");
-  scope.evaluate(`["suspectedTotal", "duplicateRows"].forEach((kind) => handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: kind, exclusionOn: "true" } }) } }))`);
+  scope.evaluate("__deleteRepeats()");
   const excluded = JSON.parse(scope.evaluate("JSON.stringify([...getQualityLayer().excluded])"));
   assert.ok(excluded.length > 0);
   compare("rows left out").forEach(([kind, field, got]) => got.indexes.forEach((index) => assert.equal(excluded.includes(index), false, `${kind} ${field}`)));
@@ -1448,7 +1347,7 @@ test("v4.1.0 ①: the rows of a quality line are read from what the import keeps
   const table = await importCsvFile(lines.join("\r\n") + "\r\n", "first-rows.csv");
   const firstOf = (kind, field) => JSON.parse(table.evaluate(`JSON.stringify(listProblemFirstRows({ kind: "${kind}", field: "${field}" }, 3))`));
   assert.deepEqual([firstOf("dateStyle", "日期"), firstOf("outlier", "金额")], [{ indexes: [0, 1, 28], more: true }, { indexes: [0, 1, 28], more: true }]);
-  table.evaluate(`handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "duplicateRows", exclusionOn: "true" } }) } })`);
+  table.evaluate("__deleteRepeats()");
   assert.deepEqual(JSON.parse(table.evaluate("JSON.stringify([...getQualityLayer().excluded])")), [1]);
   assert.deepEqual([firstOf("dateStyle", "日期"), firstOf("outlier", "金额")], [{ indexes: [0, 28, 29], more: true }, { indexes: [0, 28, 29], more: true }]);
   assert.match(table.elements.get("outlierTable").innerHTML, /<td class="problem-lines">第 <button[^>]*data-data-row="0"[^>]*>2<\/button>、<button[^>]*data-data-row="28"[^>]*>30<\/button>、<button[^>]*data-data-row="29"[^>]*>31<\/button> 行等<\/td>/);

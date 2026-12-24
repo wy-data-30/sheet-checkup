@@ -440,7 +440,7 @@ const GRADE_HEADER_NOTE = "表头在第 2 行，已跳过上方 1 行：「初�
 
 test("the status bar names the header row and the skipped title rows", async () => {
   const store = await importStage3Fixture("门店报表.xlsx");
-  assert.equal(store.elements.get("statusPanel").textContent, `门店报表.xlsx · 销售汇总 已成功载入，分析结果已生成。${STORE_HEADER_NOTE}第 33 行「合计」疑似合计行，可以在“数据质量”里设为不计入分析。`);
+  assert.equal(store.elements.get("statusPanel").textContent, `门店报表.xlsx · 销售汇总 已成功载入，分析结果已生成。${STORE_HEADER_NOTE}第 33 行「合计」疑似合计行，可以在“体检结果”里处理。`);
   assert.deepEqual(JSON.parse(store.evaluate("JSON.stringify(state.headerDetection)")), {
     headerRowNumber: 4,
     skippedRows: [
@@ -490,7 +490,7 @@ test("the title hint appears in the sheet selection panel for multi-sheet workbo
     { name: "数据", rows: [["成绩单"], ["姓名"], ["学生1", 61], ["学生2", 75], ["学生3", 82], ["学生4", 90], ["学生5", 68]] }
   ]));
   scope.elements.get("excelSheetSelect").value = "数据";
-  // v3.2.1: the sheet is read after the list says so.
+  // The sheet is read after the list says so.
   const reading = scope.evaluate("analyzeSelectedExcelSheet()");
   assert.equal(scope.elements.get("sheetSelectionMessage").textContent, "正在读取并分析工作表「数据」...");
   await reading;
@@ -612,7 +612,7 @@ test("CSV edge files keep their errors and parse warnings", () => {
     ["a,b\r\n", "status-panel error", "CSV 中没有可分析的数据。请确认文件包含表头和至少一行数据。", []],
     ["", "status-panel error", "CSV 中没有可分析的数据。请确认文件包含表头和至少一行数据。", []],
     ["a,b\r\n1\r\n", "status-panel warning", "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。", [
-      { row: 2, code: "TooFewFields", message: "第 2 行只有 1 列（表头有 2 列），缺少的单元格按空值处理。" }
+      { row: 2, code: "TooFewFields", message: "第 2 行只有 1 列（表头有 2 列），缺少的单元格当作空的。" }
     ]],
     ["a,b\r\n1,2,3\r\n", "status-panel error", "CSV 第 2 行的数据列多于表头，继续分析会丢失额外单元格。请补全表头或修正该行后重试。", []]
   ];
@@ -621,7 +621,7 @@ test("CSV edge files keep their errors and parse warnings", () => {
     const panel = scope.elements.get("statusPanel");
     assert.equal(panel.className, className, JSON.stringify(text));
     assert.equal(panel.textContent, status, JSON.stringify(text));
-    // v3.2.0: stored as code and figures; the text is written by formatParseWarning().
+    // Stored as code and figures; the text is written by formatParseWarning().
     assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.parseWarnings.map((warning) => ({ row: warning.row, code: warning.code, message: formatParseWarning(warning) })))")), warnings, JSON.stringify(text));
   }
 });
@@ -731,12 +731,12 @@ test("a shown extra-cell error adds one line pass after the main parse and heade
   assert.deepEqual(extra.papaOptions().map((options) => options.header), [true, false, false]);
 });
 
-// v3.2.0: the text of a warning is written by formatParseWarning() from its code and figures.
+// The text of a warning is written by formatParseWarning() from its code and figures.
 const codedWarnings = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.parseWarnings.map((warning) => [warning.row, warning.code, formatParseWarning(warning)]))"));
 
 test("imported CSV warnings carry Chinese messages and keep their codes", async () => {
   const short = await importCsvFile("a,b,c\n1,2,3\n4\n5,6,7\n");
-  assert.deepEqual(codedWarnings(short), [[3, "TooFewFields", "第 3 行只有 1 列（表头有 3 列），缺少的单元格按空值处理。"]]);
+  assert.deepEqual(codedWarnings(short), [[3, "TooFewFields", "第 3 行只有 1 列（表头有 3 列），缺少的单元格当作空的。"]]);
   const quote = await importCsvFile("a,b\n1,2\n\"x\"y\",3\n4,5\n");
   assert.deepEqual(codedWarnings(quote), [[3, "InvalidQuotes", "第 3 行有不规范的引号（引号后面紧跟了其他字符），这一行可能被读错。"]]);
 
@@ -748,7 +748,7 @@ test("imported CSV warnings carry Chinese messages and keep their codes", async 
     data: [{ a: "1", b: "2", c: "3" }, { a: "4" }]
   }, "no-source.csv", beginImport())`);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(state.parseWarnings.map((warning) => ({ row: warning.row, code: warning.code, message: formatParseWarning(warning) })))")), [
-    { row: null, code: "TooFewFields", message: "有一条记录的列数少于表头（只有 1 列，表头有 3 列），缺少的单元格按空值处理。" }
+    { row: null, code: "TooFewFields", message: "有一条记录的列数少于表头（只有 1 列，表头有 3 列），缺少的单元格当作空的。" }
   ]);
 });
 
@@ -945,7 +945,7 @@ test("v2.8.0 state: a later commit and resetAnalysisState() clear the formula er
   assert.equal(again.evaluate("state.formulaErrors.length"), 0);
 });
 
-// v2.8.1: SheetJS applies a date number format to text and boolean cells under
+// SheetJS applies a date number format to text and boolean cells under
 // sheet_to_json(raw: true), so the importer gives them their own value back. These sheets
 // are built cell by cell, with shared strings as Excel stores them.
 const DATE_FORMAT = "yyyy-mm-dd";
@@ -1291,7 +1291,7 @@ test("v3.2.1 commit 1: an unexpected error while the chosen sheet is committed e
   assert.equal(scope.evaluate("state.rows.length"), 0);
 });
 
-// ---- v3.2.1 commit 1b: the check after the frame in the sheet list ----
+// ---- The check after the frame in the sheet list ----
 
 // A multi-sheet file waiting in the list, with yieldToBrowser() held until release() is called.
 async function v321HeldSheetList(sheets) {
@@ -1370,22 +1370,25 @@ test("v3.2.1 commit 1b: an import done while a readable sheet waits for its fram
 });
 const V321_FIXED_TIME = "new Date(2026, 10, 23, 12, 0, 0)";
 
-// Everything a user could set on an analysis: blanks, both exclusions, a filter, a column type, a
+// Everything a user could set on an analysis: cells cleared, places kept, a filter, a column type, a
 // breakdown, the panel of 统一写法 and an open category of problem rows.
 function v321ApplyScenario(scope) {
-  scope.evaluate("confirmAllCommonPlaceholders()");
-  scope.evaluate(`["suspectedTotal", "duplicateRows"].forEach((kind) => handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: kind, exclusionOn: "true" } }) } }))`);
+  scope.evaluate("__clearCommonWritings()");
+  // Every card left, then the total and the repeated rows are kept as they are (不用改).
+  scope.evaluate("state.checkupSummary.kinds.map((item) => item.kind).forEach((kind) => keepPlaces(kind))");
   scope.evaluate('changeFieldType("Rep", "ignore")');
   scope.evaluate("openDataStandardize()");
   scope.evaluate("openProblemView(state.problemCategories[0])");
+  // The cells cleared count as exported: the question before a switch has its own tests.
+  scope.evaluate("state.exportedFingerprint = buildContentFingerprint()");
   // Every one of them took: the comparison below can tell a switch that kept any of them.
   const set = JSON.parse(scope.evaluate(`JSON.stringify({
-    placeholders: Object.keys(state.placeholderConfirmations).length,
-    excluded: state.excludedRows.suspectedTotal.length + state.excludedRows.duplicateRows.length,
+    steps: state.editSteps.length,
+    kept: [state.keptTotals.length, state.keptPlaces.has("duplicateRows")],
     types: Object.keys(state.manualFieldTypes).length,
     batch: Boolean(state.dataBatch), problems: Boolean(state.problemView)
   })`));
-  assert.deepEqual(set, { placeholders: 1, excluded: 2, types: 1, batch: true, problems: true });
+  assert.deepEqual(set, { steps: 1, kept: [1, true], types: 1, batch: true, problems: true });
 }
 
 // What the page shows of an analysis: the report (time fixed), the status bar, the sidebar, the
@@ -1401,7 +1404,7 @@ function v321Snapshot(scope) {
     fields: state.fields, rows: state.rows.length, types: state.profiles.map((profile) => profile.typeKey), typeNotice: state.fieldTypeNotice, typesRow: dom.sidebarTypesRow.classList.contains("hidden"),
     module: document.body.dataset.module ?? null,
     // The one-off messages of the old analysis (and the switch's own) must be gone as after an import.
-    messages: ["sidebarSheetMessage", "uploadSheetMessage", "placeholderMessage", "problemRowsMessage", "duplicateExclusionMessage", "suspectedTotalMessage", "dataBatchSummary", "dataEditMessage", "cleanedExportStatus", "changesExportStatus", "reportExportStatus"].map((id) => [id, document.getElementById(id).textContent])
+    messages: ["sidebarSheetMessage", "uploadSheetMessage", "problemRowsMessage", "checkupToastText", "checkupToastNote", "dataBatchSummary", "dataEditMessage", "cleanedExportStatus", "changesExportStatus", "reportExportStatus"].map((id) => [id, document.getElementById(id).textContent])
   })`));
 }
 
@@ -1419,18 +1422,18 @@ test("v3.2.1 commit 2: switching worksheets gives exactly what importing the fil
   }
 });
 
-test("v3.2.1 commit 2: a switch clears the rows left out, the blanks, the column types and the rest", async () => {
+test("v3.2.1 commit 2: a switch clears what was kept as is, the changes, the column types and the rest", async () => {
   const { scope } = await v321ImportSheet("Orders");
   v321ApplyScenario(scope);
   await scope.evaluate('switchExcelSheet("Second", "sidebar")');
   const after = JSON.parse(scope.evaluate(`JSON.stringify({
-    excluded: state.excludedRows, placeholders: state.placeholderConfirmations,
+    kept: [state.keptPlaces.size, state.keptTotals, state.keptFound && Object.keys(state.keptFound.places)], steps: state.editSteps,
     types: state.manualFieldTypes, readAs: state.profiles.map((profile) => profile.typeKey), inferred: state.profiles.map((profile) => profile.inferredTypeKey),
     problems: state.problemView, batch: state.dataBatch,
     module: document.body.dataset.module, dataPage: state.dataPage
   })`));
-  assert.deepEqual(after.excluded, { suspectedTotal: [], duplicateRows: [] });
-  assert.deepEqual(after.placeholders, {});
+  assert.deepEqual(after.kept, [0, [], []]);
+  assert.deepEqual(after.steps, []);
   assert.deepEqual(after.types, {});
   assert.deepEqual(after.readAs, after.inferred);
   assert.equal(after.problems, null);
@@ -1579,7 +1582,7 @@ test("v3.2.1 commit 2: an unexpected error while the other sheet is committed en
   assert.equal(scope.evaluate("state.keptExcel"), null);
 });
 
-// ---- v3.2.1 commit 3: the worksheet list in the sidebar ----
+// ---- The worksheet list in the sidebar ----
 
 // The fake page has no getAttribute / querySelector and records no focus; these give every fake
 // element (they share one prototype) what the worksheet list needs, for one action:
@@ -1756,19 +1759,19 @@ test("v3.2.1 commit 3: the sidebar's markup: the note above the list, every text
   assertInOrder(sidebar, ['<p id="sourceName"', '<p id="sidebarSheetLine"', '<p id="sidebarFileSize"', '<div class="sidebar-file-actions">', '<button id="sidebarSheetToggle"', 'class="nav-new-analysis secondary-button sidebar-new-analysis"', '<div id="sidebarSheetPanel"', '<p class="sheet-switch-note"', '<ul id="sidebarSheetList"', '<p id="sidebarSheetMessage"']);
   assert.match(sidebar, /<button id="sidebarSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="sidebarSheetPanel"><span>换一个工作表<\/span><svg [^>]*aria-hidden="true">/);
   assert.ok(sidebar.includes('<ul id="sidebarSheetList" class="sheet-switch-list" aria-label="本文件的工作表"></ul>'));
-  assert.ok(sidebar.includes('<p class="sheet-switch-note">换表会重新分析那张表，现在的不计入分析、按空值处理和改过的字段类型都不会保留。</p>'));
+  assert.ok(sidebar.includes('<p class="sheet-switch-note">换表会重新分析那张表，现在的改动、“不用改”和改过的字段类型都不会保留。</p>'));
   assert.ok(sidebar.includes('<p id="sidebarSheetMessage" class="sheet-switch-message" role="status" aria-live="polite"></p>'));
   const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
   assert.equal(english["sheetSwitch.toggle"], "Change worksheet");
   assert.equal(english["sheetSwitch.list"], "Worksheets in this file");
-  assert.equal(english["sheetSwitch.note"], "Switching analyzes that worksheet from scratch: excluded rows, cells treated as blank and column types you changed here are not kept.");
-  // R6: on phones the list does not scroll inside the scrolling sidebar.
+  assert.equal(english["sheetSwitch.note"], "Switching analyzes that worksheet from scratch: your changes, what you kept as is and the column types you changed here are not kept.");
+  // On phones the list does not scroll inside the scrolling sidebar.
   const css = repoFile("style.css");
   const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
   assert.match(phone.slice(0, phone.indexOf("\n}\n")), /\.sheet-switch-list \{\s*max-height: none;/);
 });
 
-// ---- v3.2.1 commit 4: the way back to the analysis follows the language (R8) ----
+// ---- The way back to the analysis follows the language ----
 
 test("v3.2.1 commit 4: 回到「…」的分析 on the upload page is written again in the other language, and back byte for byte", async () => {
   for (const [file, name] of [["csv", "orders.csv"], ["xlsx", "book.xlsx · Orders"]]) {
@@ -1804,7 +1807,7 @@ test("v3.2.1 commit 4: an upload page opened in English names the way back in En
   assert.equal(textOf(scope, "returnToAnalysis"), "回到「orders.csv」的分析");
 });
 
-// ---- v3.2.1 commit 5: long names wrap in the way back to the analysis (R9) ----
+// ---- Long names wrap in the way back to the analysis ----
 
 // The fake page has no layout: the browser check (no sideways scroll at 390 / 640 / 768 with long
 // names, short names as before) is in the commit's notes; this pins the rule that makes it so.
@@ -1823,7 +1826,7 @@ test("v3.2.1 commit 5: 回到「…」的分析 may wrap, at any character, and 
   assert.doesNotMatch(rule, /font-(?:size|weight)/);
 });
 
-// ---- v3.2.1 commit 6: the worksheet list on the upload page ----
+// ---- The worksheet list on the upload page ----
 
 const v321ReportHash = (scope) => crypto.createHash("sha256").update(scope.evaluate(`buildHtmlReport(buildReportData(${V321_FIXED_TIME}))`)).digest("hex");
 const v321UploadSwitch = (scope) => ({
@@ -1898,12 +1901,12 @@ test("v3.2.1 commit 6: a failed switch on the upload page stays there; the way b
     assert.deepEqual(v321UploadSwitch(scope), { toggleHidden: false, expanded: "true", panelHidden: false });
     assert.equal(scope.evaluate("document.body.classList.contains('is-loading')"), false);
     assert.equal(scope.elements.get("csvFile").disabled, false);
-    // The way back: the same sheet, the same module, the same report; the list's error is gone.
+    // The way back (after a change its message starts with 读文件时：): the same sheet, the same module, the same report; the list's error is gone.
     scope.evaluate("returnToAnalysis()");
     assert.equal(scope.evaluate("document.body.classList.contains('has-results')"), true);
     assert.equal(scope.evaluate("state.sourceSheetName"), "Orders");
     assert.equal(v321ReportHash(scope), hash);
-    assert.deepEqual(v321WithoutSheetMessages(v321Snapshot(scope)), v321WithoutSheetMessages(before));
+    assert.deepEqual(v321WithoutSheetMessages(v321Snapshot(scope)), v321WithoutSheetMessages({ ...before, status: `读文件时：${before.status}` }));
     assert.equal(textOf(scope, "uploadSheetMessage"), "");
     assert.equal(scope.evaluate("oneOffMessages.has(dom.uploadSheetMessage)"), false);
     assert.deepEqual(v321UploadSwitch(scope), { toggleHidden: true, expanded: "false", panelHidden: true });
@@ -1928,7 +1931,7 @@ test("v3.2.1 commit 6: the upload page's markup is the sidebar's, next to 回到
   const html = indexHtmlSource();
   const hero = html.slice(html.indexOf('<div class="upload-hero">'), html.indexOf('<div class="workspace-intro">'));
   const sidebar = html.slice(html.indexOf('<aside id="appSidebar"'), html.indexOf("</aside>"));
-  // (v4.1.1: from the row on; the title's line before it is a <div> too.)
+  // (from the row on; the title's line before it is a <div> too.)
   assertInOrder(hero.slice(hero.indexOf('<div class="return-row">')), ['<div class="return-row">', '<button id="returnToAnalysis"', '<button id="uploadSheetToggle"', "</div>", '<div id="uploadSheetPanel"']);
   // (Indentation between the tags differs: the upload page's is two levels deeper.)
   const part = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)) + end.length).replace(/>\s+</g, "><");

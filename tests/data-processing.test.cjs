@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const englishDateCorpus = require("./fixtures/english-date-corpus.cjs");
 
-// v3.2.0: index.html as the tests compare it, without the data-i18n* attributes that carry the
+// index.html as the tests compare it, without the data-i18n* attributes that carry the
 // English keys, so the Chinese text and markup read as before. Tests read index.html only this way.
 const DATA_I18N_ATTRIBUTE = /\s+data-i18n[\w-]*="[^"]*"/g;
 const stripI18nAttributes = (html) => html.replace(DATA_I18N_ATTRIBUTE, "");
@@ -233,14 +233,14 @@ test("English dates keep the correct calendar day in profiling", () => {
   assert.deepEqual(idsWrittenOn(evaluate, "date", "2025-01-01"), [1]);
 });
 
-test("public current version markers agree on v4.2.1", () => {
+test("public current version markers agree on v4.3.0", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.2.1");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.2\.1/);
-  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.2\.1/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.3.0");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.3\.0/);
+  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.3\.0/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate("buildReportData().version"), "v4.2.1");
-  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.2.1");
+  assert.equal(evaluate("buildReportData().version"), "v4.3.0");
+  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.3.0");
 
   // index.html cache-busting parameters must follow package.json.
   const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -510,8 +510,8 @@ test("ID names cover row-number headers and Chinese names ending in ID", () => {
     "Number of employees", "number_of_items", "no_previous", "No Show", "Number Sold"]) {
     assert.equal(isIdName(name), false, name);
   }
-  // v3.3.0 (the other half of deferred finding 6 of v2.1.3): number and no count only as the last
-  // word, so "Number of employees" is a count now. id, uuid, guid, code and key are unchanged.
+  // number and no count only as the last
+  // word, so "Number of employees" is a count. id, uuid, guid, code and key count anywhere.
   assert.equal(isIdName("Key metric"), true);
 
   context.__countRows = Array.from({ length: 12 }, (_, index) => ({ 学号数量: String(index + 1) }));
@@ -621,7 +621,7 @@ test("duplicate row detection compares every original field value exactly", () =
   installDataset(context, evaluate, rows, ["name", "score"]);
 
   assert.equal(evaluate('countDuplicateRows(state.rows, state.fields)'), 1);
-  // v3.1.0: the repeated rows past the first of each group, by index; the first one stays.
+  // The repeated rows past the first of each group, by index; the first one stays.
   assert.deepEqual(JSON.parse(evaluate('JSON.stringify(findRepeatedRowIndexes(state.rows, state.fields))')), [1]);
   assert.equal(evaluate('findRepeatedRowIndexes(state.rows, state.fields).includes(0)'), false);
   assert.equal(evaluate('state.rows.length'), 5);
@@ -932,10 +932,10 @@ test("the header note lists at most two skipped rows and adds 等 for more", () 
 test("CSV parse warnings read in Chinese by code, with and without a line", () => {
   const { evaluate } = createScriptContext();
   const message = (code, details) => evaluate(`formatCsvWarningMessage(${JSON.stringify(code)}, ${JSON.stringify(details)})`);
-  assert.equal(message("TooFewFields", { line: 3, cellCount: 1, headerCount: 3 }), "第 3 行只有 1 列（表头有 3 列），缺少的单元格按空值处理。");
-  assert.equal(message("TooFewFields", { line: 3, cellCount: null, headerCount: 3 }), "第 3 行的列数少于表头，缺少的单元格按空值处理。");
-  assert.equal(message("TooFewFields", { line: null, cellCount: 1, headerCount: 3 }), "有一条记录的列数少于表头（只有 1 列，表头有 3 列），缺少的单元格按空值处理。");
-  assert.equal(message("TooFewFields", { line: null, cellCount: null, headerCount: 3 }), "有一条记录的列数少于表头，缺少的单元格按空值处理。");
+  assert.equal(message("TooFewFields", { line: 3, cellCount: 1, headerCount: 3 }), "第 3 行只有 1 列（表头有 3 列），缺少的单元格当作空的。");
+  assert.equal(message("TooFewFields", { line: 3, cellCount: null, headerCount: 3 }), "第 3 行的列数少于表头，缺少的单元格当作空的。");
+  assert.equal(message("TooFewFields", { line: null, cellCount: 1, headerCount: 3 }), "有一条记录的列数少于表头（只有 1 列，表头有 3 列），缺少的单元格当作空的。");
+  assert.equal(message("TooFewFields", { line: null, cellCount: null, headerCount: 3 }), "有一条记录的列数少于表头，缺少的单元格当作空的。");
   assert.equal(message("InvalidQuotes", { line: 7 }), "第 7 行有不规范的引号（引号后面紧跟了其他字符），这一行可能被读错。");
   assert.equal(message("InvalidQuotes", { line: null }), "有一处不规范的引号（引号后面紧跟了其他字符），所在的记录可能被读错。");
   assert.equal(message("UndetectableDelimiter", { separator: ";" }), "整份文件只读出 1 列，但表头里有分号（；）。如果原文件是用分号分隔的，请另存为逗号分隔的 CSV 后重新上传。");
@@ -1080,7 +1080,7 @@ test("the placeholder list has a common tier and a maybe-valid tier", () => {
   assert.equal(evaluate('placeholderTier("无")'), "maybe");
   assert.equal(evaluate('placeholderTier("NA")'), "maybe");
   assert.equal(evaluate('placeholderTier("缺考")'), "");
-  // v3.3.0: None is an answer in some columns ("damage: None"), so it moved to the maybe tier.
+  // None is an answer in some columns ("damage: None"), so it moved to the maybe tier.
   assert.equal(evaluate('placeholderTier("None")'), "maybe");
   assert.equal(evaluate('placeholderTier("na")'), "");
 });
@@ -1121,13 +1121,12 @@ test("placeholder summaries list each field and key with tier, raw texts and fir
     const profiles = fields.map((field) => buildColumnProfile(field, rows));
     profiles[1].typeKey = "ignore";
     const rowNumber = new Map(rows.map((row, index) => [row, index === 4 ? null : index + 2]));
-    return buildPlaceholderSummary(rows, fields, profiles, { 金额: ["—"], 备注: ["无"] }, (row) => rowNumber.get(row) ?? null);
+    return buildPlaceholderSummary(rows, fields, profiles, (row) => rowNumber.get(row) ?? null);
   })())`));
   assert.deepEqual(summary, [
-    { field: "金额", key: "N/A", tier: "common", count: 13, rawValues: ["N/A", "Ｎ／Ａ"], rowNumbers: [3, 4, 5, 8, 9, 10, 11, 12, 13, 14], confirmed: false, fieldIgnored: false },
-    { field: "金额", key: "—", tier: "common", count: 1, rawValues: ["—"], rowNumbers: [null], confirmed: true, fieldIgnored: false },
-    // An ignored field shows only the keys confirmed before it was ignored.
-    { field: "备注", key: "无", tier: "maybe", count: 1, rawValues: ["无"], rowNumbers: [3], confirmed: true, fieldIgnored: true }
+    { field: "金额", key: "N/A", tier: "common", count: 13, rawValues: ["N/A", "Ｎ／Ａ"], rowNumbers: [3, 4, 5, 8, 9, 10, 11, 12, 13, 14], fieldIgnored: false },
+    { field: "金额", key: "—", tier: "common", count: 1, rawValues: ["—"], rowNumbers: [null], fieldIgnored: false }
+    // 备注 is not checked: nothing of it is listed.
   ]);
 });
 
@@ -1163,9 +1162,9 @@ test("placeholders never change the date strategy of a field without a year name
   ]);
 });
 
-// v2.6.1 fast paths of isMissing() and toPlainNumber().
+// The fast paths of isMissing() and toPlainNumber().
 
-// The v2.6.0 body of isMissing(), the reference for the fast path.
+// isMissing() without its fast path, the reference for the fast path.
 const legacyIsMissing = (value) => value === null || value === undefined || String(value).trim() === "";
 
 test("isMissing() agrees with trim() for every UTF-16 code unit alone, at either end and inside", () => {
@@ -1244,7 +1243,7 @@ test("ordinary text and digit strings are read without calling trim() twice", ()
   assert.ok(trimCalls() > before);
 });
 
-// v2.6.1: the statistics table takes its median from the values it has already sorted.
+// The statistics table takes its median from the values it has already sorted.
 
 test("the statistics table's median is right for unsorted and overflowing values", () => {
   const { context, evaluate } = createScriptContext();
@@ -1255,7 +1254,7 @@ test("the statistics table's median is right for unsorted and overflowing values
   assert.deepEqual(stats.map((item) => [item.field, item.median]), [["乱序", 35], ["巨大", 1.7e308]]);
 });
 
-// v2.10.0: one-cell rules of 统一写法 (parsing.js; before v4.1.0 ⑥ of the standardized export). Invisible characters are
+// One-cell rules of 统一写法 (parsing.js). Invisible characters are
 // written as escapes only.
 function standardizeCases(expression, cases) {
   const { context, evaluate } = createScriptContext();
@@ -1269,45 +1268,44 @@ test("v2.10.0 standardizeDateCell: the boundary table", () => {
   const dmy = { ...STANDARDIZE_NONE, order: "dmy" };
   const mdy = { ...STANDARDIZE_NONE, order: "mdy" };
   const cases = [
-    ["2024-05-06", STANDARDIZE_NONE, [], "2024-05-06", ""],
-    ["2024-5-6", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024/05/06", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024.5.6", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024年5月6日", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024年5月6", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024 年 5 月 6 日", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["2024-05-06 10:30", STANDARDIZE_NONE, [], "2024-05-06 10:30", "keptTime"],
-    ["2024-05-06T10:30:00Z", STANDARDIZE_NONE, [], "2024-05-06T10:30:00Z", "keptTime"],
-    ["2024年5月6日 10:30", STANDARDIZE_NONE, [], "2024年5月6日 10:30", "keptTime"],
-    ["06/05/2024", dmy, [], "2024-05-06", "date"],
-    ["06/05/2024", mdy, [], "2024-06-05", "date"],
-    ["06/05/2024", STANDARDIZE_NONE, [], "06/05/2024", "keptDateOrder"],
-    ["06/05/2024", { ...STANDARDIZE_NONE, order: "conflict" }, [], "06/05/2024", "keptDateOrder"],
-    ["06/06/2024", STANDARDIZE_NONE, [], "2024-06-06", "date"],
-    ["13/05/2024", STANDARDIZE_NONE, [], "2024-05-13", "date"],
-    ["Mon, 6 May 2024", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["Tue, 6 May 2024", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    ["May 6, 2024 10:30 AM", STANDARDIZE_NONE, [], "May 6, 2024 10:30 AM", "keptTime"],
-    ["May 6, 2024 GMT", STANDARDIZE_NONE, [], "May 6, 2024 GMT", "keptTime"],
-    // D3: already YYYY-MM-DD, only the edge whitespace goes.
-    [" 2024-05-06 ", STANDARDIZE_NONE, [], "2024-05-06", "trim"],
-    ["\u30002024/5/6\u00A0", STANDARDIZE_NONE, [], "2024-05-06", "date"],
-    // D4: every kept cell stays exactly as written, edge whitespace included.
-    [" 2024-05-06 10:30 ", STANDARDIZE_NONE, [], " 2024-05-06 10:30 ", "keptTime"],
-    [" 06/05/2024 ", STANDARDIZE_NONE, [], " 06/05/2024 ", "keptDateOrder"],
-    [" 2024-02-30 ", STANDARDIZE_NONE, [], " 2024-02-30 ", "keptDateUnreadable"],
-    ["31/02/2024", STANDARDIZE_NONE, [], "31/02/2024", "keptDateUnreadable"],
-    ["待定", STANDARDIZE_NONE, [], "待定", "keptDateUnreadable"],
-    ["N/A", STANDARDIZE_NONE, [], "N/A", "keptPendingPlaceholder"],
-    [" N/A ", STANDARDIZE_NONE, [], " N/A ", "keptPendingPlaceholder"],
-    [" N/A ", STANDARDIZE_NONE, ["N/A"], "", "placeholder"],
-    // D2: a blank cell becomes empty.
-    ["   ", STANDARDIZE_NONE, [], "", "trim"],
-    ["", STANDARDIZE_NONE, [], "", ""]
+    ["2024-05-06", STANDARDIZE_NONE, "2024-05-06", ""],
+    ["2024-5-6", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024/05/06", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024.5.6", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024年5月6日", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024年5月6", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024 年 5 月 6 日", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["2024-05-06 10:30", STANDARDIZE_NONE, "2024-05-06 10:30", "keptTime"],
+    ["2024-05-06T10:30:00Z", STANDARDIZE_NONE, "2024-05-06T10:30:00Z", "keptTime"],
+    ["2024年5月6日 10:30", STANDARDIZE_NONE, "2024年5月6日 10:30", "keptTime"],
+    ["06/05/2024", dmy, "2024-05-06", "date"],
+    ["06/05/2024", mdy, "2024-06-05", "date"],
+    ["06/05/2024", STANDARDIZE_NONE, "06/05/2024", "keptDateOrder"],
+    ["06/05/2024", { ...STANDARDIZE_NONE, order: "conflict" }, "06/05/2024", "keptDateOrder"],
+    ["06/06/2024", STANDARDIZE_NONE, "2024-06-06", "date"],
+    ["13/05/2024", STANDARDIZE_NONE, "2024-05-13", "date"],
+    ["Mon, 6 May 2024", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["Tue, 6 May 2024", STANDARDIZE_NONE, "2024-05-06", "date"],
+    ["May 6, 2024 10:30 AM", STANDARDIZE_NONE, "May 6, 2024 10:30 AM", "keptTime"],
+    ["May 6, 2024 GMT", STANDARDIZE_NONE, "May 6, 2024 GMT", "keptTime"],
+    // Already YYYY-MM-DD, only the edge whitespace goes.
+    [" 2024-05-06 ", STANDARDIZE_NONE, "2024-05-06", "trim"],
+    ["\u30002024/5/6\u00A0", STANDARDIZE_NONE, "2024-05-06", "date"],
+    // Every kept cell stays exactly as written, edge whitespace included.
+    [" 2024-05-06 10:30 ", STANDARDIZE_NONE, " 2024-05-06 10:30 ", "keptTime"],
+    [" 06/05/2024 ", STANDARDIZE_NONE, " 06/05/2024 ", "keptDateOrder"],
+    [" 2024-02-30 ", STANDARDIZE_NONE, " 2024-02-30 ", "keptDateUnreadable"],
+    ["31/02/2024", STANDARDIZE_NONE, "31/02/2024", "keptDateUnreadable"],
+    ["待定", STANDARDIZE_NONE, "待定", "keptDateUnreadable"],
+    ["N/A", STANDARDIZE_NONE, "N/A", "keptPendingPlaceholder"],
+    [" N/A ", STANDARDIZE_NONE, " N/A ", "keptPendingPlaceholder"],
+    // A blank cell becomes empty.
+    ["   ", STANDARDIZE_NONE, "", "trim"],
+    ["", STANDARDIZE_NONE, "", ""]
   ];
-  const results = standardizeCases("standardizeDateCell(args[0], args[1], args[2])", cases);
+  const results = standardizeCases("standardizeDateCell(args[0], args[1])", cases);
   results.forEach((result, index) => {
-    const [value, , , exported, action] = cases[index];
+    const [value, , exported, action] = cases[index];
     assert.deepEqual(result, { value: exported, action }, JSON.stringify(value));
   });
 });
@@ -1320,7 +1318,7 @@ test("v2.10.0 standardizeNumberCell: the boundary table, as text and never throu
   const cases = [
     ["2200", plain, "2200", ""], ["007", plain, "007", ""], ["1.50", plain, "1.50", ""], ["-0", plain, "-0", ""],
     ["12345678901234567890", plain, "12345678901234567890", ""],
-    // D3: a plain number with edge whitespace is only trimmed.
+    // A plain number with edge whitespace is only trimmed.
     [" 2200 ", plain, "2200", "trim"], ["\u3000007\u00A0", plain, "007", "trim"],
     ["2200元", yuan, "2200", "number"], ["2,200元", yuan, "2200", "number"], ["-2200元", yuan, "-2200", "number"],
     ["+2200", plain, "2200", "number"], [".5", plain, "0.5", "number"], ["-.5", plain, "-0.5", "number"], ["5.", plain, "5", "number"],
@@ -1331,63 +1329,62 @@ test("v2.10.0 standardizeNumberCell: the boundary table, as text and never throu
     ["1.234560万", wan, "12345.60", "number"], ["123456789012万", wan, "1234567890120000", "number"],
     ["￥2200", plain, "2200", "number"], ["¥2,200", plain, "2200", "number"], ["$12", plain, "12", "number"], ["-$12", plain, "-12", "number"], ["12$", plain, "12", "number"],
     ["(200)", plain, "-200", "number"], ["(1,200.5)", plain, "-1200.5", "number"], ["(-200)", plain, "-200", "number"],
-    // D7: a rewrite that reads as zero drops its "-".
+    // A rewrite that reads as zero drops its "-".
     ["(0)", plain, "0", "number"], ["(0.00)", plain, "0.00", "number"], ["-0,000", plain, "0000", "number"], ["+0", plain, "0", "number"], ["-0万", wan, "0", "number"],
     ["50%", plain, "50%", "keptPercent"], ["(5%)", plain, "(5%)", "keptPercent"], ["１２％", full, "１２％", "keptPercent"],
     ["1e3", plain, "1e3", "keptScientific"], ["1E-3", plain, "1E-3", "keptScientific"],
     ["缺考", plain, "缺考", "keptNumberUnreadable"], ["2200元", plain, "2200元", "keptNumberUnreadable"], ["1.2万", plain, "1.2万", "keptNumberUnreadable"],
     ["N/A", plain, "N/A", "keptPendingPlaceholder"], ["—", plain, "—", "keptPendingPlaceholder"],
-    // D4: kept cells keep their edge whitespace.
+    // Kept cells keep their edge whitespace.
     [" 缺考 ", plain, " 缺考 ", "keptNumberUnreadable"], [" 50% ", plain, " 50% ", "keptPercent"], [" 1e3 ", plain, " 1e3 ", "keptScientific"], [" N/A ", plain, " N/A ", "keptPendingPlaceholder"],
-    // D2: a blank cell becomes empty.
+    // A blank cell becomes empty.
     ["\u3000", plain, "", "trim"], ["", plain, "", ""]
   ];
-  const results = standardizeCases("(() => { const r = standardizeNumberCell(args[0], args[1], [], ''); const a = toPlainNumber(r.value); const b = toNumber(args[0], args[1]); return { ...r, same: Object.is(a, b) || (a === 0 && b === 0) }; })()", cases);
+  const results = standardizeCases("(() => { const r = standardizeNumberCell(args[0], args[1], ''); const a = toPlainNumber(r.value); const b = toNumber(args[0], args[1]); return { ...r, same: Object.is(a, b) || (a === 0 && b === 0) }; })()", cases);
   results.forEach((result, index) => {
     const [value, , exported, action] = cases[index];
     assert.equal(result.value, exported, JSON.stringify(value));
     assert.equal(result.action, action, JSON.stringify(value));
     if (action === "number" || action === "trim") assert.equal(result.same, true, JSON.stringify(value));
   });
-  const mixed = standardizeCases("standardizeNumberCell(args[0], {}, [], 'mixed')", [["$12"], ["￥12"], [" $12 "], ["12"], ["1,200"]]);
+  const mixed = standardizeCases("standardizeNumberCell(args[0], {}, 'mixed')", [["$12"], ["￥12"], [" $12 "], ["12"], ["1,200"]]);
   assert.deepEqual(mixed, [
     { value: "$12", action: "keptCurrencyMix" }, { value: "￥12", action: "keptCurrencyMix" }, { value: " $12 ", action: "keptCurrencyMix" },
     { value: "12", action: "" }, { value: "1200", action: "number" }
   ]);
-  assert.deepEqual(standardizeCases("standardizeNumberCell(args[0], {}, ['N/A'], '')", [["N/A"], [" N/A "]]), [{ value: "", action: "placeholder" }, { value: "", action: "placeholder" }]);
 });
 
 test("v2.10.0 standardizeNumberCell: the safety net keeps a rewrite that would read as another number", () => {
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, [], ""))'), JSON.stringify({ value: "2200", action: "number" }));
+  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, ""))'), JSON.stringify({ value: "2200", action: "number" }));
   // The parser now reads 2,200 as 2201: the plain text 2200 would not read back the same.
   evaluate('var __realToNumber = toNumber; toNumber = (value, strategy) => (value === "2,200" ? 2201 : __realToNumber(value, strategy))');
-  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, [], ""))'), JSON.stringify({ value: "2,200", action: "keptUnsafe" }));
-  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("1,500", {}, [], ""))'), JSON.stringify({ value: "1500", action: "number" }));
+  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("2,200", {}, ""))'), JSON.stringify({ value: "2,200", action: "keptUnsafe" }));
+  assert.equal(evaluate('JSON.stringify(standardizeNumberCell("1,500", {}, ""))'), JSON.stringify({ value: "1500", action: "number" }));
   assert.equal(evaluate("formatDataStandardizeKept({ kept: 1, keptByAction: { keptUnsafe: 1 } })"), "1 格（不能安全改写 1）");
 });
 
 test("v2.10.0 standardizeTextCell: edge whitespace goes, invisible characters and look-alikes stay", () => {
   const cases = [
-    [" 华东 ", [], "华东", "trim"], ["\u3000华东", [], "华东", "trim"], ["华东\u00A0", [], "华东", "trim"], ["\uFEFF华东", [], "华东", "trim"],
-    ["   ", [], "", "trim"], ["\u3000", [], "", "trim"], ["\u200B华东", [], "\u200B华东", ""], ["\u200B", [], "\u200B", ""],
-    ["ＨＤ", [], "ＨＤ", ""], ["N/A", [], "N/A", ""], [" N/A ", [], "N/A", "trim"], [" N/A ", ["N/A"], "", "placeholder"], ["", [], "", ""]
+    [" 华东 ", "华东", "trim"], ["\u3000华东", "华东", "trim"], ["华东\u00A0", "华东", "trim"], ["\uFEFF华东", "华东", "trim"],
+    ["   ", "", "trim"], ["\u3000", "", "trim"], ["\u200B华东", "\u200B华东", ""], ["\u200B", "\u200B", ""],
+    ["ＨＤ", "ＨＤ", ""], ["N/A", "N/A", ""], [" N/A ", "N/A", "trim"], ["", "", ""]
   ];
-  const results = standardizeCases("standardizeTextCell(args[0], args[1])", cases);
+  const results = standardizeCases("standardizeTextCell(args[0])", cases);
   results.forEach((result, index) => {
-    const [value, , exported, action] = cases[index];
+    const [value, exported, action] = cases[index];
     assert.deepEqual(result, { value: exported, action }, JSON.stringify(value));
   });
 });
 
 test("v2.10.0 the action texts", () => {
-  // v4.1.0 ⑥: the words of the panel of 统一写法: what is done to the cells changed, why the others are kept.
+  // The words of the panel of 统一写法: what is done to the cells changed, why the others are kept.
   const { context, evaluate } = createScriptContext();
-  context.__actions = ["date", "number", "placeholder", "trim", "keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"];
+  context.__actions = ["date", "number", "trim", "keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"];
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(__actions.map((action) => Lpick(DATA_STANDARDIZE_PARTS[action] || DATA_STANDARDIZE_KEPT[action])))")), [
-    "日期", "数字", "清空", "首尾空格", "带时间", "百分号", "科学计数法", "货币符号不一致", "像是空值，没确认", "读不成日期", "日月顺序不确定", "读不成数字", "不能安全改写"
+    "日期", "数字", "首尾空格", "带时间", "百分号", "科学计数法", "货币符号不一致", "像是空值", "读不成日期", "日月顺序不确定", "读不成数字", "不能安全改写"
   ]);
-  assert.deepEqual(JSON.parse(evaluate("JSON.stringify([Object.keys(DATA_STANDARDIZE_PARTS), Object.keys(DATA_STANDARDIZE_KEPT)])")), [["date", "number", "trim", "placeholder"], context.__actions.slice(4)]);
+  assert.deepEqual(JSON.parse(evaluate("JSON.stringify([Object.keys(DATA_STANDARDIZE_PARTS), Object.keys(DATA_STANDARDIZE_KEPT)])")), [["date", "number", "trim"], context.__actions.slice(3)]);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(STANDARDIZE_KEPT_ACTIONS)")), context.__actions.filter((action) => action.startsWith("kept")));
 });
 
@@ -1401,7 +1398,7 @@ test("v2.10.0 guard: a rewritten date reads as the same day, an unread one stays
   const bad = JSON.parse(evaluate(`JSON.stringify(["none", "dmy", "mdy", "conflict"].flatMap((order) => __values.flatMap((value) => {
     const strategy = { order, allowYearOnly: false, granularity: "day" };
     const before = toDate(value, strategy);
-    const result = standardizeDateCell(value, strategy, []);
+    const result = standardizeDateCell(value, strategy);
     if (!before) return result.value === value ? [] : [["unread changed", value, order]];
     const clock = /\\d:\\d\\d|\\dT\\d|GMT$/.test(value.trim());
     if (clock !== (result.action === "keptTime")) return [["time", value, order, result.action]];
@@ -1422,7 +1419,7 @@ test("v2.10.0 guard: every rewritten number reads back as the field parser's num
   const { context, evaluate } = createScriptContext();
   context.__values = values;
   const bad = JSON.parse(evaluate(`JSON.stringify([{}, { unit: "元" }, { allowMagnitude: true }, { fullwidth: true }].flatMap((strategy) => __values.flatMap((value) => {
-    const result = standardizeNumberCell(value, strategy, [], "");
+    const result = standardizeNumberCell(value, strategy, "");
     if (result.action === "keptUnsafe") return [["safety net", value]];
     if (result.action === "number") {
       const after = toPlainNumber(result.value);
@@ -1436,7 +1433,7 @@ test("v2.10.0 guard: every rewritten number reads back as the field parser's num
   assert.deepEqual(bad, []);
 });
 
-// v3.3.0 ①: the three date matchers use patterns built once at load, not a new RegExp per call
+// The three date matchers use patterns built once at load, not a new RegExp per call
 // (toDate() runs them for every date-like cell). The counter is checked on a RegExp built here.
 test("v3.3.0 date matchers build no RegExp per call and match as before", () => {
   const { evaluate } = createScriptContext();
@@ -1474,7 +1471,7 @@ test("v3.3.0 date matchers build no RegExp per call and match as before", () => 
   ]);
 });
 
-// ---- v3.3.0 ③: None and new spellings that may mean blank ----
+// ---- None and new spellings that may mean blank ----
 test("v3.3.0 placeholders: the new maybe-tier writings, full-width forms included; look-alikes that are not on the list", () => {
   const { context, evaluate } = createScriptContext();
   const key = (value) => {
@@ -1496,7 +1493,7 @@ test("v3.3.0 placeholders: the new maybe-tier writings, full-width forms include
   for (const value of ["na", "NONE.", "Nones", "(blank)", "Missing", "nil", "??", "TBD?", "n/a.", "N.A", "Unknown value"]) {
     assert.equal(key(value), "", value);
   }
-  // "常见写法全部按空值处理" covers the common tier only, which no longer holds any None.
+  // 一起改… clears the common tier only, which no longer holds any None.
   assert.equal(evaluate("PLACEHOLDER_VALUES.common.some((key) => key.toLowerCase() === 'none')"), false);
 });
 
@@ -1530,8 +1527,8 @@ test("v3.3.0 placeholders: the cell length limit follows the longest writing (14
   assert.deepEqual(calls, { ascii: ["", "UNKNOWN", "n.a.", "?", ""], asciiCalls: 0, wide: ["?", "暂无"], wideCalls: 2 });
 });
 
-// The maybe-tier note of 3594fba, written out here: a column whose maybe writings are all among
-// the five of v2.4.0 keeps it byte for byte in both languages.
+// The maybe-tier note, written out here: a column whose maybe writings are all among
+// its five keeps it byte for byte in both languages.
 function oldPlaceholderNotes(keys, language) {
   const maybe = keys.filter((key) => ["无", "暂无", "-", "/", "NA"].includes(key));
   if (!maybe.length) return "";
@@ -1600,7 +1597,7 @@ test("v3.3.0 placeholders: a writing that comes twice is named once, in both lan
   assert.equal(note(en, ["-", "Unknown", "-"]), "“-”, “Unknown” may also be real values (for example a yes/no answer; or an option of its own); make sure that in this column they mean there is no data. In accounting formats, “-” usually means 0.");
 });
 
-// ---- v3.3.0 ④: number and no count as IDs only as the last word ----
+// ---- Number and no count as IDs only as the last word ----
 test("v3.3.0 ID names: a column of counts 0-9 is numeric unless number / no is its last word", () => {
   const { context, evaluate } = createScriptContext();
   const counts = [12, 7, 30, 15, 22, 9, 41, 3, 18, 26, 11, 5, 33, 14, 8, 20].map((n) => String(n % 10));
@@ -1636,7 +1633,7 @@ test("v3.3.0 ID names: a survey header with the word yes is a question, so its l
   for (const name of ["Yes code", "yes_id", "Yes Key"]) assert.equal(view(name)[0], true, name);
 });
 
-// ---- v3.3.0 ⑤: English units and currency codes ----
+// ---- English units and currency codes ----
 // [value, number read with the column's own strategy, the strategy's unit]
 const readWithOwnStrategy = (evaluate, value) => JSON.parse(evaluate(`JSON.stringify((() => {
   const value = ${JSON.stringify(value)};
@@ -1684,7 +1681,7 @@ test("v3.3.0 units: two units in a column read none; a currency sign beside its 
 
 test("v3.3.0 units: the standardized table writes English units as plain numbers; only the number decides scientific notation", () => {
   const { evaluate } = createScriptContext();
-  const cell = (value, column = [value, value]) => JSON.parse(evaluate(`JSON.stringify((() => { const s = buildNumberStrategy(${JSON.stringify(column)}); const r = standardizeNumberCell(${JSON.stringify(value)}, s, [], ""); return [r.value, r.action]; })())`));
+  const cell = (value, column = [value, value]) => JSON.parse(evaluate(`JSON.stringify((() => { const s = buildNumberStrategy(${JSON.stringify(column)}); const r = standardizeNumberCell(${JSON.stringify(value)}, s, ""); return [r.value, r.action]; })())`));
   for (const [value, expected] of [["200 EUR", "200"], ["2 years", "2"], ["10 miles", "10"], ["5 pieces", "5"], ["6 feet", "6"], ["3 weeks", "3"], ["1 minute", "1"], ["USD 1,050.50", "1050.50"], ["US$200", "200"], ["5 lbs.", "5"], ["1.2万 USD", "12000"]]) {
     assert.deepEqual(cell(value), [expected, "number"], value);
   }
@@ -1711,7 +1708,7 @@ test("v3.3.0 units: a text column says nothing about units it read, only about a
   assert.deepEqual(lines("重", kg), ["numeric", ["「重」：按\"kg\"读取了 12 个值（1kg、2kg、3kg）"]]);
 });
 
-// ---- v3.3.0 ⑥: accounting dashes and brackets after a currency sign ----
+// ---- Accounting dashes and brackets after a currency sign ----
 test("v3.3.0 accounting: a dash after a currency sign is zero; brackets after it are negative; a lone dash is not a number", () => {
   const { context, evaluate } = createScriptContext();
   const read = (values) => {
@@ -1734,7 +1731,7 @@ test("v3.3.0 accounting: the standardized table writes $- as 0 and $(1,200.00) a
   const values = [" $-   ", "$ -", "\u20ac-", "$(1,200.00)", "$( 5 )", "$(0)", "$(0.50)", "\u20ac(12.5)", "($1,200.00)", "$900"];
   context.__values = values;
   const cells = JSON.parse(evaluate(`JSON.stringify(__values.map((value) => {
-    const result = standardizeNumberCell(value, buildNumberStrategy(__values), [], "");
+    const result = standardizeNumberCell(value, buildNumberStrategy(__values), "");
     return [result.value, result.action, toPlainNumber(result.value) === toPlainNumber(value) || (toPlainNumber(result.value) === 0 && toPlainNumber(value) === 0)];
   }))`));
   assert.deepEqual(cells, [
@@ -1743,10 +1740,10 @@ test("v3.3.0 accounting: the standardized table writes $- as 0 and $(1,200.00) a
     ["-1200.00", "number", true], ["900", "number", true]
   ]);
   // A lone dash stays as written (a placeholder that is not confirmed).
-  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(standardizeNumberCell("-", buildNumberStrategy(["-", "5"]), [], ""))')), { value: "-", action: "keptPendingPlaceholder" });
+  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(standardizeNumberCell("-", buildNumberStrategy(["-", "5"]), ""))')), { value: "-", action: "keptPendingPlaceholder" });
 });
 
-// ---- v3.3.0 ⑦: 12-hour clock and ordinal days ----
+// ---- 12-hour clock and ordinal days ----
 // [toDate with mdy, dateStyleOf with mdy, dateTextHasTime, standardizeDateCell with mdy]
 const readDate = (evaluate, value) => JSON.parse(evaluate(`JSON.stringify((() => {
   const value = ${JSON.stringify(value)};
@@ -1763,7 +1760,7 @@ test("v3.3.0 dates: a 12-hour clock after a space, hours 1-12; the date is kept 
     ["3/5/2025 2:30pm", "2025-03-05", "mdy"], ["3/5/2025 12:00 AM", "2025-03-05", "mdy"], ["3/5/2025 12:59 am", "2025-03-05", "mdy"], ["3/5/2025 9:05 A.M.", "2025-03-05", "mdy"],
     ["2025-03-05 2:30 PM", "2025-03-05", "ymdDash"], ["2025/3/5 11:59:59 PM", "2025-03-05", "ymdSlash"], ["2025年3月5日 2:30 PM", "2025-03-05", "chinese"]
   ]) assert.deepEqual(readDate(evaluate, value), [date, style, true, `${value} / keptTime`], value);
-  // Hours outside 1-12 with AM / PM, a broken clock, and (R5) a 12-hour clock after T are not dates.
+  // Hours outside 1-12 with AM / PM, a broken clock, and a 12-hour clock after T are not dates.
   for (const value of ["3/5/2025 0:30 AM", "3/5/2025 13:30 PM", "3/5/2025 2:60 PM", "3/5/2025 2:30 XM", "3/5/2025 2:30 PMM", "3/5/2025 2:30 P", "3/5/2025 2:30 A", "3/5/2025 2:30 P.", "2025-03-05T2:30 PM", "2025-03-05T02:30 PM"]) {
     assert.deepEqual(readDate(evaluate, value).slice(0, 2), [null, null], value);
   }
@@ -1794,7 +1791,7 @@ test("v3.3.0 dates: neither a 12-hour clock nor an ordinal is a new date style",
   assert.equal(style("5th March 2025"), style("6 March 2025"));
 });
 
-// ---- v3.3.0 ⑧: two-digit years ----
+// ---- Two-digit years ----
 const dateIn = (evaluate, value, order) => evaluate(`(() => { const d = toDate(${JSON.stringify(value)}, { order: ${JSON.stringify(order)} }); return d ? d.toISOString().slice(0, 10) : null; })()`);
 
 test("v3.3.0 two-digit years: slashes and Excel's d-mmm-yy only; 00-29 are 2000-2029, 30-99 are 1930-1999", () => {
@@ -1840,13 +1837,14 @@ test("v3.3.0 two-digit years: a style of their own (R1); the standardized table 
 
 test("v3.3.0 accounting: CSV export does not quote $- or $(1,200.00), and keeps a negative as it was", () => {
   const { evaluate } = createScriptContext();
-  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(["$-", "$(1,200.00)", "-$1,200.00", "-5", "-", "=1+1"].map(sanitizeCsvExportValue))')), ["$-", "$(1,200.00)", "-$1,200.00", "-5", "'-", "'=1+1"]);
+  // A lone - is written as it is.
+  assert.deepEqual(JSON.parse(evaluate('JSON.stringify(["$-", "$(1,200.00)", "-$1,200.00", "-5", "-", "=1+1"].map(sanitizeCsvExportValue))')), ["$-", "$(1,200.00)", "-$1,200.00", "-5", "-", "'=1+1"]);
 });
 
-// v4.1.0 ②a (spec 6.4, D3 乙): two guards over the page and export scripts. state.rows is the table the
+// Two guards over the page and export scripts. state.rows is the table the
 // checks read (a deleted row is a blank stand-in there); what the page shows and exports reads
-// getCurrentTable() or getDisplayRows(), and the quality figures the getters (contract 25).
-// "app/": the files of app/ as one text (app.js until v4.2.1).
+// getCurrentTable() or getDisplayRows(), and the quality figures the getters.
+// "app/": the files of app/ as one text.
 const V410_GUARD_FILES = ["app/", "edits.js", "report.js", "format.js", "script.js"];
 
 // Each top-level function or const of a script, by name, with its text.
@@ -1876,12 +1874,14 @@ const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) =>
 const V410_ROW_READS = {
   "app/": [
     // The file row of a row.
-    "buildFieldTypeNoticeHtml", "buildNumberCardHtml", "buildRebuildMessage", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice", "renderExclusionStrip",
+    "buildNumberCardHtml", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice",
+    // What a kept total row (never a deleted one) says in a number column, beside the sum of the checked table.
+    "buildLeftTotalsHtml",
     // Counting the checks: formula errors of the rows left out (no layer).
     "checkupViewedRowCount"
   ],
-  "edits.js": ["showExcludedAgain"],
-  "report.js": ["buildReportExclusions", "buildReportTotalsCounted"],
+  "edits.js": [],
+  "report.js": ["buildReportKept", "buildReportKeptTotals", "buildReportTotalsCounted"],
   "format.js": [],
   "script.js": []
 };
@@ -1905,7 +1905,7 @@ const V410_PROFILE_READS = {
     // Types, order, number readings, column counts and the user's types.
     "buildCheckupCheckedData", "buildCheckupOtherData", "getSuspectedTotalExtras", "listFieldTypeChanges", "listManualFieldTypes", "listStatisticsProfiles", "renderSidebar", "renderSuspectedTotalDetails",
     // Working them out.
-    "commitTabularData", "rebuildConfirmedFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState", "updatePlaceholderConfirmations"
+    "commitTabularData", "rebuildFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState"
   ],
   "edits.js": ["initEditState", "recheckEditedTable"],
   // The date columns; whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).

@@ -11,7 +11,7 @@ const Papa = require(path.join(__dirname, "..", "vendor", "papaparse-5.4.1.min.j
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 
-// v3.2.0: index.html as the tests compare it, without the data-i18n* attributes that carry the
+// index.html as the tests compare it, without the data-i18n* attributes that carry the
 // English keys, so the Chinese text and markup read as before. Tests read index.html only this way.
 const DATA_I18N_ATTRIBUTE = /\s+data-i18n[\w-]*="[^"]*"/g;
 const stripI18nAttributes = (html) => html.replace(DATA_I18N_ATTRIBUTE, "");
@@ -67,7 +67,7 @@ const statisticsText = (scope, field) => statisticsCard(scope, field).replace(/^
 const statisticsFacts = (scope, field) => Object.fromEntries([...statisticsCard(scope, field).matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((match) => [match[1], match[2]]));
 
 // The bundled examples: sample-orders.csv stays in examples/ (the "use sample data" button
-// loads it, v2.11.0), the other six, sample-data.csv among them, live in tests/fixtures/examples/.
+// loads it), the other six, sample-data.csv among them, live in tests/fixtures/examples/.
 // Every reader goes through these two helpers, so a file in either directory is found and listed once.
 const EXAMPLE_DIRS = [path.join(__dirname, "..", "examples"), path.join(__dirname, "fixtures", "examples")];
 
@@ -106,10 +106,10 @@ function qualityRow(elements, field) {
 }
 
 
-// A literal text inside a RegExp (v3.2.0: the HTML assertions that took over from the Markdown ones).
+// A literal text inside a RegExp (the HTML assertions that took over from the Markdown ones).
 const regExpText = (text) => String(text).replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
-// Every marker is in the text, each one after the one before (v2.12.0): a bare
+// Every marker is in the text, each one after the one before: a bare
 // indexOf(a) < indexOf(b) also passes when a is missing.
 function assertInOrder(text, markers) {
   const positions = markers.map((marker) => text.indexOf(marker));
@@ -212,11 +212,6 @@ const behaviorCsv = () => readExampleCsv("sample-user-behavior.csv");
 // Placeholder missing values (stage 3 item 3): candidates from the original rows.
 const placeholderEntries = (evaluate) => JSON.parse(evaluate("JSON.stringify(state.placeholders.map(({ field, key, tier, count, rowNumbers }) => [field, key, tier, count, rowNumbers]))"));
 
-// Confirming placeholders (stage 3 item 3): the field's profile, analysis and
-// quality treat the confirmed key as missing; the original rows never change.
-const placeholderConfirmations = (evaluate) => JSON.parse(evaluate("JSON.stringify(state.placeholderConfirmations)"));
-const placeholderMessage = (scope) => scope.elements.get("placeholderMessage").textContent;
-
 function commitColumns(columns, fileName = "placeholders.csv") {
   const scope = createScriptContext();
   const fields = Object.keys(columns);
@@ -240,7 +235,7 @@ const SALES_CONVERSION_TEXT = "「销量」：按万/亿换算了 2 个值；1 �
 const FLOOR_HINT_TEXT = "「楼层」：去掉空值和像是空值的写法后，6 个值里有 4 个能读成数字（66.7%），其余的如 B1、B2。如果这一列应该是数字，请修正这些值，或把这一列改成按数字读。";
 const ORDER_AMOUNT_CONVERSION_TEXT = "「金额」：按\"元\"读取了 2 个值（2200元、3500元）";
 
-// v2.6.0: the checks behind the quality counts, shared with the problem-row lists.
+// The checks behind the quality counts, shared with the problem-row lists.
 const STAGE3_IMPORT_FILES = fs.readdirSync(STAGE3_FIXTURES).filter((fileName) => /\.(csv|xlsx)$/.test(fileName)).sort();
 const EXAMPLE_CSV_FILES = listExampleCsvFiles();
 
@@ -253,7 +248,7 @@ async function importEveryQualityFile() {
   return scopes;
 }
 
-// v2.6.0: the rows behind each quality count (listProblemCategories / listProblemRows).
+// The rows behind each quality count (listProblemCategories / listProblemRows).
 // Checks every category against the figure the quality page shows, and the order:
 // file order, or by group for the two duplicate kinds.
 const problemRowCheck = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((() => {
@@ -317,12 +312,12 @@ const problemRowCheck = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((()
   return { names, mismatches };
 })())`));
 
-// v2.6.0 (v3.5.0: the data area, over the whole file): pages of rows, 50 at a time, with the
+// The data area, over the whole file: pages of rows, 50 at a time, with the
 // file row of each row in front.
 const PREVIEW_CITIES = ["上海", "北京", "广州"];
 const previewCsv = () => `编号,城市\r\n${Array.from({ length: 120 }, (_, index) => `R${index + 1},${PREVIEW_CITIES[index % 3]}`).join("\r\n")}\r\n`;
 
-// v2.6.0: "导出这一类" writes the whole open category as CSV through the existing
+// "导出这一类" writes the whole open category as CSV through the existing
 // download path (BOM, formula neutralizing, file name sanitizing).
 function captureDownloads(scope) {
   const downloads = [];
@@ -343,17 +338,17 @@ function captureDownloads(scope) {
   }));
 }
 
-// v2.6.1: the category chart starts on the first concentrated category field.
+// The category chart starts on the first concentrated category field.
 
 // ---------------------------------------------------------------------------------------
-// v2.7.0: removals and the two chart conclusions.
+// Removals and the two chart conclusions.
 // ---------------------------------------------------------------------------------------
 const REPO_ROOT = path.join(__dirname, "..");
 
 const repoFile = (name) => fs.readFileSync(path.join(REPO_ROOT, name), "utf8");
 const domKeys = (scope) => JSON.parse(scope.evaluate("JSON.stringify(Object.keys(dom))"));
 
-// v2.8.0: suspected total rows and Excel formula errors. Hints only: every existing result stays.
+// Suspected total rows and Excel formula errors. Hints only: every existing result stays.
 const knownIssues = JSON.parse(fs.readFileSync(path.join(STAGE3_FIXTURES, "known-issues.json"), "utf8"));
 
 // A workbook from an array of rows where { e: code } is an error cell. origin moves the table away from A1.
@@ -387,13 +382,13 @@ const constantsOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.c
 
 const lookAlikesOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.lookAlikes)"));
 
-// v4.1.0 ⑥: the check of the old 写法统一的表 is the panel of 统一写法 and its step. What it finds for every column
+// The check of the old 写法统一的表 is the panel of 统一写法 and its step. What it finds for every column
 // (the old counts, field by field); the cells it lists (changed and kept); the table after the step, through
 // the panel's own button, then undone.
-const standardizeCheckOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(buildStandardizeCheck(state.fields, getConfirmedPlaceholderKeys))"));
+const standardizeCheckOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(buildStandardizeCheck(state.fields))"));
 
 function standardizedCounts(scope) {
-  return Object.fromEntries(standardizeCheckOf(scope).map((count) => [count.field, [count.kind, count.date, count.number, count.placeholder, count.trim, count.kept]]));
+  return Object.fromEntries(standardizeCheckOf(scope).map((count) => [count.field, [count.kind, count.date, count.number, count.trim, count.kept]]));
 }
 
 const standardizedCellCount = (scope) => standardizeCheckOf(scope).reduce((sum, count) => sum + count.cells.length + count.kept, 0);
@@ -411,14 +406,14 @@ function afterStandardize(scope, expression) {
 }
 const standardizedCsv = (scope) => afterStandardize(scope, "buildCleanedCsvContent(buildCleanedTable())");
 
-// v2.10.0: the check table on the page. v4.1.0 ⑥: the panel of 统一写法 over the 数据 table, a row per column: what
+// The check table on the page. The panel of 统一写法 over the 数据 table, a row per column: what
 // changes, the cells, those kept as written and why, the rows.
 // [ticked (null: cannot be), column, what changes (and its notes after "|"), cells, kept (and samples after "|"), rows].
 const standardizeRowsShown = (scope) => [...scope.elements.get("dataBatchTable").innerHTML.matchAll(/<tr><td><input type="checkbox" data-batch-check="\d+"( checked)?( disabled)? aria-label="[^"]*"><\/td><td>(.*?)<\/td><td>(.*?)<\/td><td class="data-batch-count">([^<]*)<\/td><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/g)]
   .map(([, checked, disabled, ...cells]) => [disabled ? null : Boolean(checked), ...cells.slice(0, 4).map((cell) => cell.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/^\||\|$/g, "")), cells[4].replace(/<[^>]+>/g, "").trim()]);
 
 // ---------------------------------------------------------------------------------------
-// v2.11.0: the file the sample button loads (examples/sample-orders.csv).
+// The file the sample button loads (examples/sample-orders.csv).
 // ---------------------------------------------------------------------------------------
 const SAMPLE_ORDERS = "sample-orders.csv";
 const sampleOrdersLfText = () => fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS), "utf8").replace(/\r\n/g, "\n");
@@ -484,12 +479,12 @@ const sampleOrdersSnapshot = (scope) => JSON.stringify({
 
 const sampleOrdersLines = () => sampleOrdersLfText().slice(1, -1).split("\n");
 
-// v2.12.0: the interface terms were unified. None of the replaced words may come back on the
+// The interface terms were unified. None of the replaced words may come back on the
 // page, in reports, in problem-row names, aria labels, file names and notes, or in the 处理
 // column of the change list (problem-row notes and change-list actions are exported as text).
-// v3.4.0 (R18): 数据概览, the first module's name before it became 体检结果.
+// 数据概览, the first module's name before it became 体检结果.
 const OLD_INTERFACE_WORDS = ["缺失", "未填写", "疑似缺失值", "疑似值", "按缺失处理", "格式问题", "无法转换", "转换失败", "异常值", "数值异常",
-  "写法细节不同", "写法不同", "解析警告", "条警告", "编号列重复", "ID 重复", "ID重复", "常量列", "疑似数值列", "标准化", "可安全转换", "数据概览"];
+  "写法细节不同", "写法不同", "解析警告", "条警告", "编号列重复", "ID 重复", "ID重复", "常量列", "疑似数值列", "标准化", "可安全转换", "数据概览", "按空值处理", "不计入分析"];
 const HAN_SPACE_HAN = /\p{Script=Han} +\p{Script=Han}/u;
 
 function findOldInterfaceWords(where, text, hits) {
@@ -499,8 +494,7 @@ function findOldInterfaceWords(where, text, hits) {
   }
 }
 
-// v3.0.0 guards (commit 0). They pass on v2.12.0: they pin what the new shell must leave as it
-// is, so the later commits cannot change it unnoticed.
+// Guards of what the shell must leave as it is, so a later change cannot touch it unnoticed.
 
 function commitGuardRows(scope, fields, rows, fileName) {
   put(scope.context, "__guardFields", fields);
@@ -508,11 +502,11 @@ function commitGuardRows(scope, fields, rows, fileName) {
   scope.evaluate(`commitTabularData(__guardFields, __guardRows, ${JSON.stringify(fileName)}, beginImport())`);
 }
 
-// v3.4.0 commit 7: the last column is the aria-labels of the checkup dots (H), [] without any.
+// The last column is the aria-labels of the checkup dots (H), [] without any.
 const sidebarItems = (scope) => [...scope.elements.get("sidebarFieldList").innerHTML.matchAll(/<li class="([^"]*)" title="([^"]*)"><(?:span class="sidebar-type"|button type="button" class="sidebar-type"[^>]*)>([^<]*)<\/(?:span|button)><button type="button" class="sidebar-field-name" data-name-column="\d+">([^<]*)<\/button>(?:<span class="sidebar-unit">([^<]*)<\/span>)?(?:<span class="sidebar-dots">((?:<span class="sidebar-dot" data-kind="[^"]+" role="img" title="[^"]*" aria-label="[^"]*"><\/span>)+)<\/span>)?<\/li>/g)]
   .map((match) => [match[1], match[2], match[3], match[4], match[5] || "", [...(match[6] || "").matchAll(/aria-label="([^"]*)"/g)].map((dot) => dot[1])]);
 
-// v3.0.0 commit 7b: the look (section 二·7, 二·11). Styles only: these read style.css.
+// The look (section 二·7, 二·11). Styles only: these read style.css.
 const cssRule = (css, selector) => {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // A rule of its own: not the last selector of a list ("a,\n b {").
@@ -521,7 +515,7 @@ const cssRule = (css, selector) => {
   return match[1];
 };
 
-// v3.0.1: the product was called 表格体检; since v4.1.1 it is Unmess in both languages. The old names, the old subtitle and the old report title
+// The product is Unmess in both languages; it was called 表格体检. The old names, the old subtitle and the old report title
 // never come back on the page (source without comments, title, aria labels, every element after
 // importing the sample), in either report, or in an export file name; the new texts are exact.
 // The old words are joined from parts so that this file is not a hit when the repository is
@@ -540,13 +534,13 @@ function findOldProductWords(where, text, hits) {
   }
 }
 
-// v4.2.0 ②: the sentence of the last type change under the sidebar's list, with its button.
+// The sentence of the last type change under the sidebar's list, with its button.
 const typeNotice = (scope) => htmlText(scope, "sidebarTypeNotice").replace(/\s+(?=改回|Back to)/, "");
 
-async function sampleWithExclusions({ totals = true, duplicates = true } = {}) {
+async function sampleWithRowsOut({ totals = true, duplicates = true } = {}) {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  if (totals) orders.evaluate('setRowExclusion("suspectedTotal", true)');
-  if (duplicates) orders.evaluate('setRowExclusion("duplicateRows", true)');
+  if (totals) orders.evaluate('__keepTotals()');
+  if (duplicates) orders.evaluate('__deleteRepeats()');
   return orders;
 }
 
@@ -555,14 +549,11 @@ function rebuildKeepingTypes(scope) {
   scope.evaluate('changeFieldType("销售代表", "id"); changeFieldType("销售代表", "category")');
 }
 
-// ---- v3.1.0 commit 3: the buttons and what the page says about rows left out ----
-
-const exclusionClick = (scope, kind, on) => scope.evaluate(`handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "${kind}", exclusionOn: "${on}" } }) } })`);
 const textOf = (scope, id) => scope.elements.get(id).textContent;
 const htmlText = (scope, id) => scope.elements.get(id).innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const isHidden = (scope, id) => scope.elements.get(id).classList.contains("hidden");
 
-// A normal task table: names sometimes end in 汇总, hours are 2, 4 or 8 (review section 5).
+// A normal task table: names sometimes end in 汇总, hours are 2, 4 or 8.
 function taskTableCsv() {
   let seed = 20261115;
   const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
@@ -580,22 +571,22 @@ function taskTableCsv() {
 const CONTAINS_NOTE_IDS = ["statisticsContainsNote"];
 const containsNotes = (scope) => CONTAINS_NOTE_IDS.map((id) => (isHidden(scope, id) ? null : htmlText(scope, id)));
 
-// v4.1.0 ⑥: the standardized table and its change list are gone. Their names stay here as the longest labels of
+// The standardized table and its change list are gone. Their names stay here as the longest labels of
 // the one rule (buildLabeledFileName() and its source parts), so what those versions pinned stays pinned.
 const OLD_STANDARDIZED_NAME = `((kind, now, truncatedTo = 0) => {
   const labels = kind === "changes" ? [L("写法统一改动清单", "standardized-changes"), ...(truncatedTo ? [L("前" + truncatedTo + "条", "first-" + truncatedTo)] : [])] : [L("写法统一", "standardized")];
   return buildLabeledFileName([...getSourceFileNameParts("data"), ...labels.map((text) => ({ text, cut: false }))]) + "_" + formatReportFileDate(now) + ".csv";
 })`;
 
-// ---- v3.2.0 commit 4: the language skeleton and the static guard ----
+// ---- The language skeleton and the static guard ----
 const i18nGuard = require("./i18n-guard.cjs");
 const ENGLISH_BAD = /[\p{Script=Han}\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/u;
 
-// ---- v3.2.0 commit 6: the sentences of app.js in English ----
+// ---- The sentences of app.js in English ----
 // A table with English names and values that reaches most of app.js: an ID column with a repeated
 // ID, a repeated row, N/A, a total row, a short row (a reading issue), two date formats, "east" next
 // to "East", a value with a trailing space, a blank region and regions whose order depends on the
-// sort key ("(A)", "Z", blank; R3).
+// sort key ("(A)", "Z", blank).
 function englishScenarioCsv() {
   const regions = ["East", "(A)", "Z", "North"];
   const rows = Array.from({ length: 16 }, (_, index) => ({
@@ -632,23 +623,23 @@ function elementTexts(scope) {
   return out;
 }
 
-// ---- v3.2.0 commit 8: the report, file names and CSV columns in English ----
+// ---- The report, file names and CSV columns in English ----
 // The scenario's steps that reach every part of the report: values like blanks pending, the
 // repeated row left out (and the panel of 统一写法, open: no part of it).
 async function reportScenario(language, csv = englishScenarioCsv(), fileName = "orders.csv") {
   const scope = await importCsvInLanguage(csv, fileName, language);
   const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
   if (fields.includes("Region")) {
-    scope.evaluate('setRowExclusion("duplicateRows", true)');
+    scope.evaluate('__deleteRepeats()');
   }
   scope.evaluate("openDataStandardize()");
   // The analysis time is the clock of the import: the same for both languages, or the two reports
-  // differ by a second now and then (commit 11 found the number comparison flaky).
+  // differ by a second now and then (comparing the numbers then fails at random).
   scope.evaluate('state.analysisCompletedAt = new Date("2026-10-25T08:00:00.000Z")');
   return scope;
 }
 
-// ---- v3.2.1 commit 1: read one worksheet at a time ----
+// ---- Read one worksheet at a time ----
 
 // Puts a counting XLSX into the context: every XLSX.read call's options, in order.
 function countXlsxReads(scope) {
@@ -676,7 +667,7 @@ function putWorkbookFile(scope, buffer, fileName) {
 
 const V321_GOOD_ROWS = [["编号", "金额"], ["A-1", 10], ["A-2", 20], ["A-3", 30]];
 
-// ---- v3.2.1 commit 2: keep a multi-sheet file and switch worksheets ----
+// ---- Keep a multi-sheet file and switch worksheets ----
 
 // The English scenario's orders as a worksheet (text cells, as the CSV reads them), a second sheet
 // with other orders, and sheets that fail.
@@ -707,8 +698,8 @@ async function v321ImportSheet(sheetName, { buffer = v321ScenarioBook(), languag
   return { scope, reads };
 }
 
-// ---- v3.3.0 ②: English subtotal labels and label groups that mostly do not add up ----
-// The tables below are built by the generators of the v3.3.0 review (totals.cjs), seeded, so
+// ---- English subtotal labels and label groups that mostly do not add up ----
+// The tables below are built by a seeded generator (not in the repository), so
 // their rows are fixed. A label group is a field and a normalized label; a group of two or more
 // rows of which fewer than half add up is dropped and everything is checked again without it.
 const seededPick = (seed) => {
@@ -718,7 +709,7 @@ const seededPick = (seed) => {
 };
 const csvOfRows = (header, rows) => [header.join(","), ...rows.map((row) => row.map((value) => (/[",\n]/.test(String(value)) ? `"${String(value).replace(/"/g, '""')}"` : value)).join(","))].join("\n") + "\n";
 
-// Seven ordinary tables whose labels are values, not totals (the review's false positives).
+// Seven ordinary tables whose labels are values, not totals: nothing of them may be flagged.
 const NORMAL_TOTAL_TABLES = {
   metric: () => { const { random, pick } = seededPick(12345); return csvOfRows(["Date", "Metric", "Value"], Array.from({ length: 300 }, (_, i) => [`2025-01-${String(1 + (i % 28)).padStart(2, "0")}`, pick(["Order Total", "Tax Total", "Shipping", "Discount"]), 1 + Math.floor(random() * 9)])); },
   timesheet: () => { const { pick } = seededPick(12345); return csvOfRows(["Employee", "Task", "Hours"], Array.from({ length: 300 }, () => [pick(["Ann", "Bo", "Cy", "Di"]), pick(["Weekly Total", "Client call", "Reporting", "Admin", "Review"]), pick([2, 4, 8])])); },
@@ -729,9 +720,9 @@ const NORMAL_TOTAL_TABLES = {
   statusZh: () => { const { random, pick } = seededPick(12345); return csvOfRows(["单号", "状态", "数量"], Array.from({ length: 300 }, (_, i) => [`D${1000 + i}`, pick(["已汇总", "未汇总", "汇总", "待处理"]), 1 + Math.floor(random() * 9)])); }
 };
 
-// ---- v3.4.0 commit 2: the checkup counts (buildCheckupSummary()) ----
+// ---- The checkup counts (buildCheckupSummary()) ----
 // tests/fixtures/checkup/ (not stage3: no directory-wide guard reads it) holds the two messy
-// tables of the v3.4.0 boards, copied byte for byte; their generator is not in the repository.
+// tables of the design boards, copied byte for byte; their generator is not in the repository.
 const CHECKUP_FIXTURES = path.join(__dirname, "fixtures", "checkup");
 
 async function importCheckupFixture(fileName, language) {
@@ -768,11 +759,11 @@ async function importEveryCheckupFile() {
   return scopes;
 }
 
-// ---- v3.4.0 commit 3: the first screen is the checkup ----
+// ---- The first screen is the checkup ----
 const checkupHtml = (scope, id) => scope.elements.get(id).innerHTML;
 const checkupClick = (scope, dataset, segment = false) => scope.evaluate(`handleCheckupClick({ target: { closest: (selector) => (selector === ".checkup-segment") === ${segment} ? { dataset: ${JSON.stringify(dataset)} } : null } })`);
 
-// ---- v3.4.0 commit 5: 其他发现 (F, C3, R7, R8 D) and 查过的项目 (R21) ----
+// ---- 其他发现 and 查过的项目 ----
 const findingsOf = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((state.checkupOthers || []).map((finding) => {
   const words = CHECKUP_FINDING_WORDS[finding.kind](finding);
   return finding.kind + ": " + words.title + " · " + words.note;
@@ -781,14 +772,11 @@ const switchLanguage = (scope, language) => scope.evaluate(`setInterfaceLanguage
 // The user's own text inside quotes (field names, values) is not ours to check.
 const withoutQuoted = (text) => text.replace(/「[^」]*」/g, "「」").replace(/“[^”]*”/g, "“”");
 
-const viewerStrip = (scope) => [isHidden(scope, "problemRowsExclusion"), textOf(scope, "problemRowsExclusionText"), htmlText(scope, "problemRowsExclusionAction")];
-const viewerStripClick = (scope, kind, on) => scope.evaluate(`handleExclusionClick({ target: { closest: () => ({ dataset: { exclusionKind: "${kind}", exclusionOn: "${on}", exclusionPlace: "viewer" } }) } })`);
-
-// ---- v3.4.1 commit 1: keep the blank-spelling previews (A4) ----
+// ---- Keep the blank-spelling previews ----
 
 // Imports a file of the repository through parseDataFile() (real Papa / SheetJS); names: global
 // functions counted from before the import (they call each other through the global object).
-// Commit 2 added: sheet (one worksheet of a workbook, read as the sheet panel's 分析所选工作表 reads
+// Also sheet (one worksheet of a workbook, read as the sheet panel's 分析所选工作表 reads
 // it) and bytes (a table made in the test, relPath then only names it).
 async function importRepoFile(relPath, { language, count = [], sheet, bytes: given } = {}) {
   const scope = createExcelContext(language === undefined ? {} : { language });
@@ -889,12 +877,12 @@ function v341LayerTables() {
   ];
   return [...files, ...sheets, ...made];
 }
-// ---- v3.5.0 commit 2: 跳到第 N 行 (口径 B6) ----
+// ---- 跳到第 N 行 ----
 // A table the fake page can look into: querySelector() reads the cell from the table's HTML.
 function withFakeDataCells(scope) {
   put(scope.context, "__cells", { log: [], made: new Map(), parent: new Map(), focused: null, label: null });
   scope.evaluate('dom.dataJumpBar.scrollIntoView = (options) => { __cells.log.push("bar scroll " + JSON.stringify(options)); }');
-  // v4.0.0 ③: where the input and the editor are put, which of them has the focus and the input's
+  // Where the input and the editor are put, which of them has the focus and the input's
   // aria-label are kept apart from the log, so the log is as before.
   scope.evaluate(`dom.dataCellHolder.append = (...nodes) => nodes.forEach((node) => __cells.parent.set(node, "holder"));
     dom.dataCellInput.focus = () => { __cells.focused = "dataCellInput"; };
@@ -916,7 +904,7 @@ function withFakeDataCells(scope) {
   }`);
   return () => { const log = [...scope.context.__cells.log]; scope.context.__cells.log.length = 0; return log; };
 }
-// ---- v3.5.0 commit 3: from one place of a kind to the next (口径 C, E) ----
+// ---- From one place of a kind to the next ----
 const jumpState = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.dataJump && { cardKind: state.dataJump.cardKind, category: state.dataJump.category, items: state.dataJump.items, rowCount: state.dataJump.rowCount, position: state.dataJump.position })"));
 const openCard = (scope, kind, at = {}) => scope.evaluate(`openDataJump(${JSON.stringify({ cardKind: kind, ...at })})`);
 const jumpBar = (scope) => ({
@@ -926,13 +914,13 @@ const jumpBar = (scope) => ({
 const JUMP_FILES = ["tests/fixtures/checkup/messy.csv", "tests/fixtures/checkup/messy-en.csv", "examples/sample-orders.csv", "examples/sample-orders-en.csv", "tests/fixtures/stage3/写法不一致.csv", "tests/fixtures/stage3/公式错误.xlsx", "tests/fixtures/field-inference-edge-cases.csv", "tests/fixtures/stage3/分区小计表.csv"];
 const cardHtml = (scope, kind) => { const html = checkupHtml(scope, "checkupCards"); const at = html.indexOf(`<article id="checkupCard-${kind}"`); return html.slice(at, html.indexOf("</article>", at)); };
 
-// ---- v3.5.1 commit 2: the findings with places open the bar of the data module (口径 B) ----
+// ---- The findings with places open the bar of the data module ----
 const clickFinding = (scope, kind) => {
   const position = scope.evaluate(`state.checkupOthers.findIndex((item) => item.kind === ${JSON.stringify(kind)})`);
   scope.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "${position}" } }) } })`);
   return position;
 };
-// ---- v3.5.1 commit 3: the findings about whole columns (口径 B2) ----
+// ---- The findings about whole columns ----
 // Every kind of whole-column finding: 备注 and 附注 blank, 来源 and 币种 of one value, 评分 mostly numbers, 重量 and 长度 of several units.
 const COLUMN_FIELDS = ["名称", "来源", "备注", "评分", "重量", "币种", "长度", "附注"];
 const wholeColumnRows = (count = 60) => Array.from({ length: count }, (_, index) => ({
@@ -961,7 +949,7 @@ const markedColumn = (scope) => {
   };
 };
 
-// ---- v4.0.0 ①a: the editing layer (edits.js); no refresh path yet ----
+// ---- The editing layer (edits.js); no refresh path yet ----
 
 function v400Commit(scope, fields, rows, { rowNumbers = null, formulaErrors = null, dateCells = null, warnings = [] } = {}) {
   put(scope.context, "__v400Args", [fields, rows, "t.csv", null, warnings, "", null, null, rowNumbers, formulaErrors, dateCells]);
@@ -972,7 +960,7 @@ function v400Json(scope, expression) {
   return JSON.parse(scope.evaluate(`JSON.stringify(${expression})`));
 }
 
-// ---- v4.0.0 ③: changing a cell in the 数据 module ----
+// ---- Changing a cell in the 数据 module ----
 const V403_TABLE = "a,b\n1,x\n2, y \n3,\n4,\"p\nq\"\n5,v";
 const v403Key = (key, more = {}) => ({ key, preventDefault() {}, ...more });
 // A table, the 数据 module, the cell selected (fake cells: the input and the editor have a place).
@@ -1002,7 +990,7 @@ async function v407Open(text = V407_TABLE, cell = [0, 1]) {
 const v407Frame = () => new Promise((resolve) => setTimeout(resolve, 20));
 const V407_RECHECKED = "刚才的改动已经重新体检，数字可能变了，请再确认一次。";
 
-// ---- v4.0.0 ⑧: the cleaned table, the change list, the export page (spec 6; D6, R8, R29, R36, R42, R43) ----
+// ---- The cleaned table, the change list, the export page ----
 // Downloads with their raw bytes (an xlsx has no BOM): [{ fileName, type, bytes }].
 function v408Downloads(scope) {
   const downloads = [];
@@ -1028,7 +1016,7 @@ function v408Sheet(bytes) {
 const v408Frame = () => new Promise((resolve) => setTimeout(resolve, 20));
 const V408_TABLE = "编号,金额,日期,备注,城市\n1,300,2025-01-03,a,上海\n2,12.5,2025-01-04,b,北京\n3,40,2025-01-05,,上海\n3,40,2025-01-05,,上海\n5,合计,,,\n6,7,2025-01-08,c,广州\n";
 
-// ---- v4.0.0 ⑩ (spec 5.5; R9, R34, R35): changes not exported, before another file or leaving the page ----
+// ---- Changes not exported, before another file or leaving the page ----
 
 const V410_TABLE = "编号,金额,城市\n1,10,上海\n2,20,北京\n3,30,上海\n3,30,上海\n5,N/A,广州\n6,50,北京\n";
 const v410File = (name, text, size) => {
@@ -1076,7 +1064,7 @@ async function v410Page({ language, text = V410_TABLE, name = "表一.csv" } = {
   return { ...scope, fire, downloads, dialog, listeners };
 }
 
-// v4.1.1: a file let go on the home page (it opens there only, anywhere on it): the one handler, as script.js
+// A file let go on the home page (it opens there only, anywhere on it): the one handler, as script.js
 // registers it on the window. types as a browser gives them while dragging; the files come with the drop.
 function v411Drag(page, type, { files = [], types = ["Files"], relatedTarget = null } = {}) {
   const event = { type, relatedTarget, prevented: 0, preventDefault() { event.prevented += 1; }, dataTransfer: { types, files: type === "drop" ? files : [], dropEffect: "copy" } };
@@ -1089,7 +1077,7 @@ const v411Drop = (page, file) => {
   return v411Drag(page, "drop", { files: [file] });
 };
 
-// ---- v4.1.0 ③: the 一起改 panel for placeholders, formula errors and texts not read (spec 2.1, 2.2, 6.3, appendix D) ----
+// ---- The 一起改 panel for placeholders, formula errors and texts not read ----
 
 // 20 orders: 金额 is numeric (16 numbers) with N/A, "n/a " (common), "-" (maybe) and 约300 (not read); 备注 has NULL.
 const V41D_TABLE = [
@@ -1098,7 +1086,7 @@ const V41D_TABLE = [
   ...Array.from({ length: 13 }, (_, i) => `A${String(i + 8).padStart(2, "0")},${(i + 4) * 10},${["上海", "北京", "广州"][i % 3]},好`)
 ].join("\n") + "\n";
 
-// ---- v4.1.0 ⑦: cells pasted from Excel or WPS, a cell copied (spec 4) ----
+// ---- Cells pasted from Excel or WPS, a cell copied ----
 
 const V41H_TABLE = "a,b,c,d\n1,x,10,p\n2,y,20,q\n3,z,30,r\n4,w,40,s\n5,v,50,t\n";
 async function v41hPage({ text = V41H_TABLE, language, cell = [1, 1] } = {}) {
@@ -1114,7 +1102,7 @@ const v41hPaste = (page, text, more = {}) => {
   return stopped;
 };
 
-// ---- v4.1.0 ⑧: the three files; v4.2.0 ④: in the export panel, without the box under 下载… ----
+// ---- The three files; in the export panel, without the box under 下载… ----
 
 async function v41iPage(options = {}) {
   const page = await v410Page({ text: V408_TABLE, name: "订单.csv", ...options });
@@ -1129,9 +1117,9 @@ const v423Card = (values, field = "值", type = "") => {
   return { scope, text: statisticsText(scope, field), read: (code) => v403(scope, code) };
 };
 
-// ---- v4.2.0 ⑥: 只看有问题的行 ----
+// ---- 只看有问题的行 ----
 
-const v426Table = (scope) => [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr(?: class="([^"]*)")?><td class="data-line">([^<]*)(?:<span class="data-excluded-tag(?: data-fixed-tag)?">([^<]*)<\/span>)?<\/td><td data-row="(\d+)"/g)].map(([, , line, tag, index]) => [Number(index), line, tag || ""]);
+const v426Table = (scope) => [...scope.elements.get("dataTable").innerHTML.matchAll(/<tr(?: class="([^"]*)")?><td class="data-line">([^<]*)(?:<span class="data-row-tag(?: data-fixed-tag)?">([^<]*)<\/span>)?<\/td><td data-row="(\d+)"/g)].map(([, , line, tag, index]) => [Number(index), line, tag || ""]);
 const v426Rows = (scope) => v426Table(scope).map(([index]) => index);
 const v426On = (scope) => scope.evaluate("Boolean(state.dataView)");
 async function v426Open(text = null) {
@@ -1146,7 +1134,7 @@ async function v426Open(text = null) {
 // Rows 2, 5, 8 … (index % 3 === 2) of 30 have a number not read, once a is read as numbers (v426Open()).
 const V426_TEXT = "a,b\n" + Array.from({ length: 30 }, (_, index) => `${index % 3 === 2 ? "约" + index : index},x${index}`).join("\n");
 
-// ---- v4.2.0: the eight findings of the review ----
+// ---- The totals still counted, the export panel, 只看有问题的行 and the menu of the types ----
 
 // The sample with file row 6 deleted: the total row 44 is no longer the sum of the rows above.
 async function v42rSample(language = "zh") {
@@ -1163,7 +1151,7 @@ module.exports = {
   statisticsText, statisticsFacts, EXAMPLE_DIRS, listExampleCsvFiles, readExampleCsv, BAD_AMOUNT_ROWS, commitRows,
   qualityPill, qualityRow, regExpText, assertInOrder, reportOf, STAGE3_FIXTURES, importStage3Fixture, importedSummary,
   importWorkbookFile, STORE_HEADER_NOTE, importCsvFile, idDuplicates, behaviorCsv, placeholderEntries,
-  placeholderConfirmations, placeholderMessage, commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
+  commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
   PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT, FLOOR_HINT_TEXT,
   ORDER_AMOUNT_CONVERSION_TEXT, STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, importEveryQualityFile, problemRowCheck,
   PREVIEW_CITIES, previewCsv, captureDownloads, REPO_ROOT, repoFile, domKeys, knownIssues, buildErrorWorkbook,
@@ -1172,13 +1160,13 @@ module.exports = {
   standardizeRowsShown, SAMPLE_ORDERS, sampleOrdersLfText, sampleOrdersText, sampleOrdersHidden, sampleOrdersPills,
   SAMPLE_ORDERS_HINT_SECTIONS, sampleOrdersShownSections, clickSampleButton, sampleOrdersFetchedText,
   sampleOrdersSnapshot, sampleOrdersLines, OLD_INTERFACE_WORDS, HAN_SPACE_HAN, findOldInterfaceWords, commitGuardRows,
-  sidebarItems, cssRule, OLD_PRODUCT_WORDS, RENAME_REPO_URL, findOldProductWords, typeNotice, sampleWithExclusions,
-  rebuildKeepingTypes, exclusionClick, textOf, htmlText, isHidden, taskTableCsv, CONTAINS_NOTE_IDS, containsNotes,
+  sidebarItems, cssRule, OLD_PRODUCT_WORDS, RENAME_REPO_URL, findOldProductWords, typeNotice, sampleWithRowsOut,
+  rebuildKeepingTypes, textOf, htmlText, isHidden, taskTableCsv, CONTAINS_NOTE_IDS, containsNotes,
   OLD_STANDARDIZED_NAME, i18nGuard, ENGLISH_BAD, englishScenarioCsv, importCsvInLanguage, elementTexts,
   reportScenario, countXlsxReads, putWorkbookFile, V321_GOOD_ROWS, v321ScenarioRows, v321ScenarioBook,
   v321ImportSheet, seededPick, csvOfRows, NORMAL_TOTAL_TABLES, CHECKUP_FIXTURES, importCheckupFixture, checkupOf,
   sampleOrdersEn, CHECKUP_KIND_ORDER, importEveryCheckupFile, checkupHtml, checkupClick, findingsOf, switchLanguage,
-  withoutQuoted, viewerStrip, viewerStripClick, importRepoFile, v341SyntheticTables, v341CrossTables,
+  withoutQuoted, importRepoFile, v341SyntheticTables, v341CrossTables,
   V341_SYNTHETIC_PICK, v341LayerTables, withFakeDataCells, jumpState, openCard, jumpBar, JUMP_FILES, cardHtml,
   clickFinding, COLUMN_FIELDS, wholeColumnRows, commitWholeColumns, columnJump, markedColumn, v400Commit, v400Json,
   V403_TABLE, v403Key, v403Open, v403, v403Steps, v404Change, v405Line, v406Heads, V407_TABLE, v407Open, v407Frame,

@@ -1,7 +1,7 @@
 // 单元格值的缺失判断与解析：像是空值的写法清单，合计 / 小计行的标签，日期的写法，首尾空格和“同一个值，写法不一样”，把原始文本安全地转换为数值（可按字段的数字策略读取单位、万/亿和全角数字）和日历日期（按书写的日历日，不受时区影响），以及统一写法时单个单元格的标准写法。
 
-// v3.3.0: a 12-hour clock with AM / PM ("2:30 PM", "12:05:09 a.m.", hours 1-12) after a space,
-// never after T (R5); or the 24-hour clock after a space or T, with an optional zone.
+// A 12-hour clock with AM / PM ("2:30 PM", "12:05:09 a.m.", hours 1-12) after a space,
+// never after T; or the 24-hour clock after a space or T, with an optional zone.
 const DATE_TIME_SUFFIX_PATTERN = "(?: (?:0?[1-9]|1[0-2]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d{1,9})?)?\\s?[AaPp]\\.?[Mm]\\.?|[ T](?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d{1,9})?)?(?:Z|[+-](?:[01]\\d|2[0-3])(?::?[0-5]\\d)?)?)?";
 
 function isYearOnlyDateValue(value, strategy = {}) {
@@ -30,9 +30,8 @@ function displayValue(value) {
   return isMissing(value) ? "" : String(value).trim();
 }
 
-// Cell texts often used for "no data". They stay ordinary values until the user
-// confirms them per field and key. "common" keys can be confirmed together;
-// "maybe" keys are also real answers in some columns (有/无, 北美 NA; v3.3.0: None as an
+// Cell texts often used for "no data". They are ordinary values, read as written; the checkup
+// asks about the "common" keys. "maybe" keys are also real answers in some columns (有/无, 北美 NA; None as an
 // answer such as "damage: None", Unknown as a category, TBD as a status, ? as "not sure",
 // n.a. as "not applicable").
 const PLACEHOLDER_VALUES = Object.freeze({
@@ -49,7 +48,7 @@ const PLACEHOLDER_TIER_BY_KEY = new Map([
 // result, so a cell longer than two UTF-16 units per key character cannot match.
 const PLACEHOLDER_MAX_CELL_LENGTH = 2 * Math.max(...[...PLACEHOLDER_TIER_BY_KEY.keys()].map((key) => key.length));
 
-// v3.3.0: NFKC never changes a pure ASCII text, so those cells skip it (the limit grew to 14
+// NFKC never changes a pure ASCII text, so those cells skip it (the limit is 14
 // with Unknown, and ID-like cells such as "ORDER-LONG-1" now fall within it).
 const PLACEHOLDER_NON_ASCII = /[^\x00-\x7F]/;
 
@@ -67,20 +66,14 @@ function placeholderTier(key) {
   return PLACEHOLDER_TIER_BY_KEY.get(key) || "";
 }
 
-// Missing for analysis and quality: isMissing(), or a placeholder key confirmed
-// for the value's field (confirmedKeys, empty when none).
-function isMissingOrConfirmed(value, confirmedKeys) {
-  return isMissing(value) || (confirmedKeys.length > 0 && confirmedKeys.includes(placeholderKey(value)));
-}
-
-// normalizeValue() / displayValue() for analysis: "" also for a confirmed placeholder.
-function analysisValue(value, confirmedKeys) {
-  return isMissingOrConfirmed(value, confirmedKeys) ? "" : String(value).trim();
+// Whether a value is blank, or would be with the cells of these placeholder keys blank (buildColumnProfile()).
+function isMissingOrBlanked(value, blankKeys) {
+  return isMissing(value) || (blankKeys.length > 0 && blankKeys.includes(placeholderKey(value)));
 }
 
 // Whole-cell labels of a total or subtotal row, simplified and traditional. A Chinese
 // keyword may follow a prefix of at most 12 characters ("上海小计"); a Latin label is the
-// whole cell, or (v3.3.0) Total / Subtotal / Sub-total / Totals after a prefix of 1–40
+// whole cell, or Total / Subtotal / Sub-total / Totals after a prefix of 1–40
 // characters and a space, hyphen, en dash or colon, as Excel's Subtotal command writes it
 // ("East Total", "East - Subtotal"). A word first ("Total East") is not a label: it reads
 // like a name ("Total Card, Inc.") or a column ("Total Units").
@@ -122,11 +115,11 @@ function isDateObject(value) {
 }
 
 // The three date matchers capture the time suffix as their last group ("" without one);
-// the groups before it are unchanged. v3.3.0: the patterns are built once (they were built on
-// every call); none has the g or y flag, so match() never depends on lastIndex.
+// the groups before it are unchanged. The patterns are built once, not on
+// every call; none has the g or y flag, so match() never depends on lastIndex.
 const YEAR_FIRST_DATE_PATTERN = new RegExp(`^(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(${DATE_TIME_SUFFIX_PATTERN})$`);
 const DAY_OR_MONTH_FIRST_DATE_PATTERN = new RegExp(`^(\\d{1,2})([-/.])(\\d{1,2})\\2(\\d{4}|\\d{2})(${DATE_TIME_SUFFIX_PATTERN})$`);
-// v3.3.0: Excel's d-mmm-yy ("5-Mar-25"), the one English date with a two-digit year.
+// Excel's d-mmm-yy ("5-Mar-25"), the one English date with a two-digit year.
 const EXCEL_SHORT_DATE_PATTERN = /^\d{1,2}-[a-z]{3,9}-\d{2}(?:\s|$)/i;
 const CHINESE_DATE_PATTERN = new RegExp(`^(\\d{4})\\s*年\\s*(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*日?(${DATE_TIME_SUFFIX_PATTERN})$`);
 
@@ -136,11 +129,11 @@ function matchYearFirstDate(raw) {
 
 function matchDayOrMonthFirstDate(raw) {
   const match = raw.match(DAY_OR_MONTH_FIRST_DATE_PATTERN);
-  // v3.3.0: a two-digit year only after slashes (3/5/25): "1.13.22" is a version number.
+  // A two-digit year only after slashes (3/5/25): "1.13.22" is a version number.
   return match && match[4].length === 2 && match[2] !== "/" ? null : match;
 }
 
-// v3.3.0: a two-digit year as Excel reads it: 00-29 are 2000-2029, 30-99 are 1930-1999.
+// A two-digit year as Excel reads it: 00-29 are 2000-2029, 30-99 are 1930-1999.
 function fullYearOf(text) {
   const year = Number(text);
   return String(text).length === 2 ? (year < 30 ? 2000 + year : 1900 + year) : year;
@@ -167,7 +160,7 @@ const FULLWIDTH_NUMBER_CHARS = Object.freeze({
 // any case and compare in lower case. No "g": 4G / 5G and 8G / 16G are not grams.
 const NUMBER_UNITS = Object.freeze(["千克", "公斤", "小时", "分钟", "元", "克", "斤", "吨", "件", "个", "箱", "台", "人", "次", "秒", "天", "米", "岁", "kg", "cm", "mm", "km"]);
 
-// v3.3.0: English units, each spelling with the unit it reads as (singular, plural and
+// English units, each spelling with the unit it reads as (singular, plural and
 // abbreviation are one unit, named as below). Whole words of two letters or more only: no
 // g, m, h, s, d, k, in or mi. Currency codes may also come first (USD 200, US$200). Currencies
 // are never converted: 5,400 USD and $900 in one column are one kind of money.
@@ -184,7 +177,7 @@ const escapeNumberUnitText = (unit) => unit.replace(/[$]/g, "\\$");
 // Longer spellings first, so "hours" is not read as "hour" plus "s".
 const NUMBER_UNIT_SPELLINGS = [...NUMBER_UNITS, ...Object.keys(ENGLISH_NUMBER_UNITS)].sort((a, b) => b.length - a.length);
 
-// An optional currency code in front (v3.3.0), sign, a plain or comma-grouped number,
+// An optional currency code in front, sign, a plain or comma-grouped number,
 // 万 / 亿 right after it, then optional space, a unit and (English units only) a dot.
 const NUMBER_WITH_UNIT_PATTERN = new RegExp(`^(?:(${Object.keys(ENGLISH_CURRENCY_PREFIXES).map(escapeNumberUnitText).join("|")})\\s*)?([+-]?(?:\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?|\\.\\d+))(万|亿)?(?:\\s*(${NUMBER_UNIT_SPELLINGS.join("|")})\\.?)?$`, "i");
 
@@ -235,7 +228,7 @@ function hasNumberStrategySwitch(strategy) {
   return Boolean(strategy && (strategy.unit || strategy.allowMagnitude || strategy.fullwidth));
 }
 
-// Without a strategy, or with one that has no switch, the plain parser (v2.4.0).
+// Without a strategy, or with one that has no switch, the plain parser.
 function toNumber(value, strategy) {
   return hasNumberStrategySwitch(strategy) ? toNumberWithStrategy(value, strategy) : toPlainNumber(value);
 }
@@ -287,7 +280,7 @@ function toPlainNumber(value) {
     const validPrefix = beforeCurrency === "" || /^[+-]$/.test(beforeCurrency);
     const validSuffix = afterCurrency === "";
     if (!validPrefix && !validSuffix) return null;
-    // v3.3.0: Excel's accounting format writes zero as "$-" and a negative as "$(1,200.00)".
+    // Excel's accounting format writes zero as "$-" and a negative as "$(1,200.00)".
     if (!isAccountingNegative && !isPercent && beforeCurrency === "") {
       if (afterCurrency === "-") return 0;
       const inner = afterCurrency.match(/^\((.*)\)$/);
@@ -355,7 +348,7 @@ function toDate(value, strategy = {}) {
     const first = Number(dayOrMonthFirst[1]);
     const second = Number(dayOrMonthFirst[3]);
     const year = fullYearOf(dayOrMonthFirst[4]);
-    // v4.0.0 (D4): under an order kept from the import (buildDateStrategy() marks it keptOrder only
+    // Under an order kept from the import (buildDateStrategy() marks it keptOrder only
     // when the values now would infer another), a date the other way round is not read. Unmarked, as
     // ever, a part over 12 decides.
     if (first > 12) return strategy.keptOrder && strategy.order === "mdy" ? null : buildUtcDate(year, second, first);
@@ -378,7 +371,7 @@ function parseEnglishCalendarDate(raw) {
 // zone was written (both are syntax only and never move the day).
 function readEnglishCalendarDate(raw) {
   let text = raw.replace(/^(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?),?\s+/i, "");
-  // v3.3.0: an ordinal day ("5th", "1st", "22nd") reads as its number when the suffix fits it
+  // An ordinal day ("5th", "1st", "22nd") reads as its number when the suffix fits it
   // (1st, 2nd, 3rd, 11th-13th, 21st …); "1th" or "11st" stays as written and is not a date.
   text = text.replace(/\b(\d{1,2})(st|nd|rd|th)(?=$|[\s,./-])/i, (whole, day, suffix) => {
     const n = Number(day);
@@ -416,7 +409,7 @@ function readEnglishCalendarDate(raw) {
   const yearFirst = !monthFirst && /^\d{4}$/.test(parts[1]);
   const year = yearFirst ? parts[1] : parts[3];
   const day = monthFirst ? parts[2] : yearFirst ? parts[3] : parts[1];
-  // v3.3.0: a two-digit year only in Excel's d-mmm-yy ("5-Mar-25"); "Jan 1, 25" stays unread.
+  // A two-digit year only in Excel's d-mmm-yy ("5-Mar-25"); "Jan 1, 25" stays unread.
   const excelShort = EXCEL_SHORT_DATE_PATTERN.test(raw.trim());
   if (!(/^\d{4}$/.test(year) || (excelShort && /^\d{2}$/.test(year))) || !/^\d{1,2}$/.test(day)) return null;
   const calendarDate = buildUtcDate(fullYearOf(year), month, Number(day));
@@ -455,7 +448,7 @@ function dateStyleOf(value, strategy = {}) {
   const yearFirst = matchYearFirstDate(raw);
   if (yearFirst) return DATE_STYLE_BY_SEPARATOR[yearFirst[2]];
   const dayOrMonthFirst = matchDayOrMonthFirstDate(raw);
-  // v3.3.0 (R1): a two-digit year is a style of its own, whatever the order (3/5/25, 5-Mar-25).
+  // A two-digit year is a style of its own, whatever the order (3/5/25, 5-Mar-25).
   if (!dayOrMonthFirst) return EXCEL_SHORT_DATE_PATTERN.test(raw) ? "twoDigitYear" : "english";
   if (dayOrMonthFirst[4].length === 2) return "twoDigitYear";
   const first = Number(dayOrMonthFirst[1]);
@@ -511,7 +504,7 @@ function buildUtcDate(year, month, day) {
   return parsed;
 }
 
-// 统一写法 (v2.10.0; since v4.1.0 ⑥ a step of the 数据 module): one cell at a time, { value, action }. action ""
+// 统一写法 (a step of the 数据 module): one cell at a time, { value, action }. action ""
 // means the cell is as it should be; a kept action leaves the cell exactly as written, edge whitespace included.
 const STANDARDIZE_KEPT_ACTIONS = Object.freeze(["keptTime", "keptPercent", "keptScientific", "keptCurrencyMix", "keptPendingPlaceholder", "keptDateUnreadable", "keptDateOrder", "keptNumberUnreadable", "keptUnsafe"]);
 const PLAIN_NUMBER_TEXT_PATTERN = /^-?\d+(?:\.\d+)?$/;
@@ -530,12 +523,11 @@ function unchangedCell(value) {
   return { value, action: "" };
 }
 
-// What every non-ignored field does first: a blank cell becomes "" (trim), a confirmed
-// placeholder becomes "" (placeholder). null leaves the cell to the field's own rule.
-function standardizeCommonCell(value, confirmedKeys) {
+// What every non-ignored field does first: a blank cell becomes "" (trim). null leaves the cell to the
+// field's own rule.
+function standardizeCommonCell(value) {
   if (value === null || value === undefined || value === "") return unchangedCell(value);
   if (isMissing(value)) return { value: "", action: "trim" };
-  if (confirmedKeys.length && confirmedKeys.includes(placeholderKey(value))) return { value: "", action: "placeholder" };
   return null;
 }
 
@@ -550,8 +542,8 @@ function isUnorderedDayMonthDate(raw, strategy) {
 }
 
 // A date cell as YYYY-MM-DD when toDate() reads it without a time.
-function standardizeDateCell(value, strategy = {}, confirmedKeys = []) {
-  const common = standardizeCommonCell(value, confirmedKeys);
+function standardizeDateCell(value, strategy = {}) {
+  const common = standardizeCommonCell(value);
   if (common) return common;
   if (typeof value !== "string") {
     const date = toDate(value, strategy);
@@ -587,7 +579,7 @@ function plainNumberTextOf(text) {
   if (currencyIndex >= 0) {
     const before = numericText.slice(0, currencyIndex).trim();
     const after = numericText.slice(currencyIndex + 1).trim();
-    // v3.3.0: "$-" is zero, "$(1,200.00)" negative, as toPlainNumber() reads them.
+    // "$-" is zero, "$(1,200.00)" negative, as toPlainNumber() reads them.
     if (!isAccountingNegative && before === "" && after === "-") return "0";
     const inner = !isAccountingNegative && before === "" ? after.match(/^\((.*)\)$/) : null;
     if (inner) innerNegative = true;
@@ -612,8 +604,8 @@ function shiftDecimalText(numberText, places) {
 
 // A number cell as a plain number, by text only. currencyMode "mixed": the field holds two or
 // more currency signs, so a cell with one is kept. A rewrite that reads as zero drops its "-".
-function standardizeNumberCell(value, strategy, confirmedKeys = [], currencyMode = "") {
-  const common = standardizeCommonCell(value, confirmedKeys);
+function standardizeNumberCell(value, strategy, currencyMode = "") {
+  const common = standardizeCommonCell(value);
   if (common) return common;
   if (typeof value !== "string") return unchangedCell(value);
   if (placeholderKey(value)) return { value, action: "keptPendingPlaceholder" };
@@ -623,7 +615,7 @@ function standardizeNumberCell(value, strategy, confirmedKeys = [], currencyMode
   if (PLAIN_NUMBER_TEXT_PATTERN.test(raw)) return raw === value ? unchangedCell(value) : { value: raw, action: "trim" };
   const text = strategy && strategy.fullwidth ? toHalfwidthNumberText(raw) : raw;
   if (/%/.test(text)) return { value, action: "keptPercent" };
-  // v3.3.0: only the number decides: the e of "200 EUR", "2 years" or "10 miles" is the unit's.
+  // Only the number decides: the e of "200 EUR", "2 years" or "10 miles" is the unit's.
   const unitMatch = toPlainNumber(text) === null ? matchNumberWithUnit(text) : null;
   if (/[eE]/.test(unitMatch ? unitMatch.numberText : text)) return { value, action: "keptScientific" };
   if (currencyMode === "mixed" && CURRENCY_SYMBOL_PATTERN.test(text)) return { value, action: "keptCurrencyMix" };
@@ -643,8 +635,8 @@ function standardizeNumberCell(value, strategy, confirmedKeys = [], currencyMode
 }
 
 // A category or ID cell (and a year field's cell): edge whitespace goes.
-function standardizeTextCell(value, confirmedKeys = []) {
-  const common = standardizeCommonCell(value, confirmedKeys);
+function standardizeTextCell(value) {
+  const common = standardizeCommonCell(value);
   if (common) return common;
   if (typeof value !== "string" || !hasEdgeWhitespace(value)) return unchangedCell(value);
   return { value: value.trim(), action: "trim" };

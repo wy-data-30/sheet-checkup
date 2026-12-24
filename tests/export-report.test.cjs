@@ -6,8 +6,8 @@ const {
   importStage3Fixture, importWorkbookFile, STORE_HEADER_NOTE, importCsvFile, idDuplicates, behaviorCsv, commitColumns,
   PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT, FLOOR_HINT_TEXT,
   ORDER_AMOUNT_CONVERSION_TEXT, captureDownloads, REPO_ROOT, repoFile, buildErrorWorkbook, subtotalsCsv,
-  standardizeCheckOf, standardizedCsv, clickSampleButton, sampleOrdersFetchedText, sampleWithExclusions, textOf,
-  htmlText, OLD_STANDARDIZED_NAME, reportScenario, v321ImportSheet, switchLanguage, importRepoFile, v341LayerTables,
+  standardizeCheckOf, standardizedCsv, clickSampleButton, sampleOrdersFetchedText, sampleWithRowsOut, textOf,
+  OLD_STANDARDIZED_NAME, reportScenario, v321ImportSheet, switchLanguage, importRepoFile, v341LayerTables,
   v400Commit, v400Json, v403, v404Change, v407Open, V407_RECHECKED, v408Downloads, v408Sheet, v408Frame, V408_TABLE,
   v410File, v41iPage, v42rSample, V42R_DELETE_6
 } = require("./helpers.cjs");
@@ -26,7 +26,7 @@ test("reports carry unconvertible counts and escaped samples", () => {
   put(scope.context, "__report", report);
   const html = scope.evaluate("buildHtmlReport(__report)");
   assert.match(html.split("数字列统计")[1], /<th>有效数量<\/th><th>认不出<\/th>/);
-  // The whole header row, in order (the Markdown report pinned it until v3.2.0).
+  // The whole header row, in order.
   assert.match(html.split("数字列统计")[1], /<th>字段<\/th><th>有效数量<\/th><th>认不出<\/th><th>合计<\/th><th>平均值<\/th><th>中位数<\/th><th>最小值<\/th><th>最大值<\/th><\/tr>/);
   assert.match(html.split("数字列统计")[1], /<td>金额<\/td><td>12<\/td><td>3<\/td>/);
   assert.match(html, /<td>3（&lt;b&gt;x&lt;\/b&gt;\|y、待定、约500）<\/td>/);
@@ -41,7 +41,7 @@ test("reports carry unconvertible counts and escaped samples", () => {
   put(scope.context, "__legacy", legacy);
   const normalized = JSON.parse(scope.evaluate("JSON.stringify(normalizeReportSnapshot(__legacy))"));
   assert.equal(normalized.numericStats[0].invalidCount, 0);
-  // A snapshot of before v4.2.0 has no sum.
+  // An older snapshot has no sum.
   assert.equal(normalized.numericStats[0].sum, "—");
   assert.deepEqual(normalized.fieldTypes[0].conversionFailureSamples, []);
   assert.doesNotThrow(() => scope.evaluate("buildHtmlReport(__legacy)"));
@@ -226,41 +226,38 @@ test("legacy report snapshots without ID duplicates leave the section out", () =
   assert.ok(html.includes("<td>金额</td><td>1</td><td>1</td><td>9</td>"));
 });
 
-test("reports list confirmed and pending placeholders after the missing values and count pending fields", async () => {
+test("reports list the placeholders after the missing values and count their fields", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   const before = reportOf(orders);
-  assert.deepEqual(before.report.quality.placeholders.confirmed, []);
-  assert.deepEqual(before.report.quality.placeholders.pending[2], { field: "金额", key: "N/A", tier: "common", rawValues: ["N/A"], count: 1, rowNumbers: [15], effect: "按空值处理后，空值 0 → 1，类型仍为数字" });
+  assert.deepEqual(before.report.quality.placeholders.pending[2], { field: "金额", key: "N/A", tier: "common", rawValues: ["N/A"], count: 1, rowNumbers: [15] });
   assert.equal(before.report.quality.placeholders.pending.length, 5);
   assert.ok(before.html.includes("；编号重复：<strong>1</strong> 个字段；像是空值的写法：<strong>4</strong> 个字段。</p>"));
   const htmlSection = before.html.slice(before.html.indexOf("<h3>像是空值的写法</h3>"), before.html.indexOf("<h3>偏大或偏小的值</h3>"));
   assertInOrder(before.html, ["<h3>各字段空值情况</h3>", "<h3>像是空值的写法</h3>"]);
-  assert.match(htmlSection, /<th>字段<\/th><th>写法<\/th><th>档位<\/th><th>出现次数<\/th><th>文件行号<\/th><th>按空值处理后的影响<\/th>/);
-  assert.ok(htmlSection.includes("<td>金额</td><td>「N/A」</td><td>常见</td><td>1</td><td>15</td><td>按空值处理后，空值 0 → 1，类型仍为数字</td>"));
+  assert.match(htmlSection, /<th>字段<\/th><th>写法<\/th><th>档位<\/th><th>出现次数<\/th><th>文件行号<\/th><\/tr>/);
+  assert.ok(htmlSection.includes("<td>金额</td><td>「N/A」</td><td>常见</td><td>1</td><td>15</td></tr>"));
   assertInOrder(before.html, ["<h3>像是空值的写法</h3>", "<h3>偏大或偏小的值</h3>"]);
 
-  orders.evaluate('confirmPlaceholder("金额", "N/A"); confirmPlaceholder("备注", "N/A")');
+  orders.evaluate('__clearWriting("金额", "N/A"); __clearWriting("备注", "N/A")');
   orders.evaluate('changeFieldType("备注", "ignore")');
   const after = reportOf(orders);
-  assert.deepEqual(after.report.quality.placeholders.confirmed, [
-    { field: "金额", key: "N/A", rawValues: ["N/A"], count: 1, fieldIgnored: false },
-    { field: "备注", key: "N/A", rawValues: ["N/A"], count: 1, fieldIgnored: true }
-  ]);
   assert.ok(after.html.includes("；像是空值的写法：<strong>2</strong> 个字段。</p>"));
-  assert.ok(after.html.includes("<td>金额</td><td>「N/A」</td><td>1</td><td>已按空值处理</td>"));
-  assert.ok(after.html.includes("<td>备注</td><td>「N/A」</td><td>1</td><td>已按空值处理（这一列不检查）</td>"));
+  // Cleared cells are blanks, and a column not checked lists none.
+  assert.deepEqual(after.report.quality.placeholders, { pending: after.report.quality.placeholders.pending });
+  assert.deepEqual(after.report.quality.placeholders.pending.map((entry) => entry.field), ["下单日期", "数量"]);
+  assert.doesNotMatch(before.html + after.html, /按空值处理/);
 });
 
 test("report placeholder summaries appear only with candidates, and legacy snapshots leave the section out", async () => {
   for (const scope of [await importStage3Fixture("花名册.xlsx"), await importStage3Fixture("成绩表.csv"), await importCsvFile(behaviorCsv(), "sample-user-behavior.csv")]) {
     const { report, html } = reportOf(scope);
-    assert.deepEqual(report.quality.placeholders, { confirmed: [], pending: [] });
+    assert.deepEqual(report.quality.placeholders, { pending: [] });
     assert.doesNotMatch(html, /像是空值的写法：/);
     assert.ok(html.includes("<p>没有发现像是空值的写法。</p>"));
   }
   const scope = createScriptContext();
   assert.equal(scope.evaluate("normalizeReportSnapshot({}).quality.placeholders"), null);
-  assert.equal(scope.evaluate("normalizeReportSnapshot({ quality: { placeholders: { confirmed: [] } } }).quality.placeholders"), null);
+  assert.equal(scope.evaluate("normalizeReportSnapshot({ quality: { placeholders: {} } }).quality.placeholders"), null);
   put(scope.context, "__legacyPlaceholders", { quality: { totalMissing: 1, duplicateRows: 0, parseWarningCount: 0 } });
   assert.doesNotMatch(scope.evaluate("buildHtmlReport(__legacyPlaceholders)"), /<h3>像是空值的写法<\/h3>|；像是空值的写法：/);
 });
@@ -386,8 +383,8 @@ test("parse warnings without an imported row export with empty fields", async ()
   const [download] = await downloads();
   assert.deepEqual(download.text.split("\r\n"), [
     "文件行号,说明,a,b",
-    "4,第 4 行只有 1 列（表头有 2 列），缺少的单元格按空值处理。（这一行没有可分析的数据，未导入）,,",
-    "5,第 5 行只有 1 列（表头有 2 列），缺少的单元格按空值处理。,3,"
+    "4,第 4 行只有 1 列（表头有 2 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）,,",
+    "5,第 5 行只有 1 列（表头有 2 列），缺少的单元格当作空的。,3,"
   ]);
   assert.equal(download.fileName, `warnings_问题行_读取有疑问_${scope.evaluate("formatReportFileDate(new Date())")}.csv`);
 });
@@ -417,8 +414,8 @@ test("guard: the shared CSV builder writes exactly what Papa.unparse writes", as
   const expected = (scope, rows) => scope.evaluate(`window.Papa.unparse({ fields: state.fields.map(sanitizeCsvExportValue), data: ${rows}.map((row) => state.fields.map((field) => (Object.prototype.hasOwnProperty.call(row, field) && row[field] !== null && row[field] !== undefined ? sanitizeCsvExportValue(row[field]) : ""))) }, { header: true, newline: "\\r\\n", skipEmptyLines: false })`);
   const written = (scope, rows) => scope.evaluate(`buildCsvTableContent(state.fields, ${rows}.map((row) => state.fields.map((field) => row[field])))`);
   assert.equal(written(orders, "state.rows"), expected(orders, "state.rows"));
-  // v3.1.0: with rows left out, the 40 counted rows, still byte for byte the old way.
-  const sample = await sampleWithExclusions();
+  // With rows left out, the 40 counted rows, still byte for byte the old way.
+  const sample = await sampleWithRowsOut();
   assert.equal(sample.evaluate("getIncludedRows().length"), 40);
   assert.equal(written(sample, "getIncludedRows()"), expected(sample, "getIncludedRows()"));
 });
@@ -527,7 +524,7 @@ test("v2.8.0 report: the formula error note matches the page and comes before th
   const pageHtml = indexHtmlSource();
   const errors = await importStage3Fixture("公式错误.xlsx");
   const note = errors.evaluate("FORMULA_ERROR_NOTE[0]");
-  assert.equal(note, "这些单元格的公式算出了错误，按空值处理（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。");
+  assert.equal(note, "这些单元格的公式算出了错误，当作空的（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。");
   assert.ok(pageHtml.includes(`<p class="section-note">${note}</p>`));
   const { html } = reportOf(errors);
   assert.ok(html.includes(`<h3>公式错误单元格</h3>\n    <p>${note}</p>\n    <ul class="summary-list"><li>「数量」`));
@@ -624,7 +621,7 @@ test("v3.1.0 export: the page never says 去重后 or 导出筛选后 CSV again"
   const html = indexHtmlSource().replace(/<!--[\s\S]*?-->/g, "");
   for (const word of words) assert.ok(!html.includes(word), word);
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  orders.evaluate('setRowExclusion("suspectedTotal", true); exportCleanedTable("csv")');
+  orders.evaluate('__keepTotals(); exportCleanedTable("csv")');
   for (const [id, element] of orders.elements) {
     for (const word of words) {
       assert.ok(!String(element.textContent).includes(word) && !String(element.innerHTML).includes(word), `${id}: ${word}`);
@@ -632,11 +629,9 @@ test("v3.1.0 export: the page never says 去重后 or 导出筛选后 CSV again"
   }
 });
 
-// v3.2.0 (R1): long original names. The file name before the date was cut at 80 characters as a
-// whole, so a long original name cut off the labels: the standardized table and the change list
-// got the same name, _前N条 went missing, and problem-row files of different categories or columns
-// got the same name. Now the original name (and the user's column and writing) is cut, the labels
-// never; a name that fitted in 80 is byte for byte the same as before.
+// Long original names. The original name (and the user's column and writing) is cut, the labels never:
+// cut at 80 characters as a whole, two files would get the same name and _前N条 would go missing.
+// A name that fits in 80 is what one sanitize over the whole gives.
 const LONG_NAME_EN71 = "Quarterly Regional Sales Orders Export for the North America Team v2 Q3";
 const LONG_NAME_ZH = (count) => "华东区上半年销售订单明细表".repeat(8).slice(0, count);
 const FILE_NAME_DATE = new Date(2026, 10, 21);
@@ -701,7 +696,7 @@ test("v3.2.0 long file names: the labels stay, so no two exports of one file get
   assert.equal(labeled([{ text: "S".repeat(10), cut: true }, { text: "L".repeat(90), cut: false }]), `S_${"L".repeat(90)}`);
   assert.equal(labeled([{ text: `${"a".repeat(74)} b`, cut: true }, { text: "写法统一", cut: false }]), `${"a".repeat(74)}_写法统一`);
   assert.equal(labeled([{ text: "表".repeat(81), cut: true }]), "表".repeat(80));
-  // One character over: before, the column lost its last character; now the original name does.
+  // One character over: the original name loses its last character, the column none.
   const over = await longNameExports("B".repeat(69));
   const missing = over.problemRows.find((item) => item.category.kind === "missing" && item.category.field === "下单日期");
   assert.equal(missing.joined.length, 81);
@@ -718,7 +713,7 @@ test("v3.2.0 long file names: every name that fitted in 80 characters is byte fo
       assert.equal(name, `${oldCutFileName(joined)}_20261121.csv`, joined);
       same += 1;
     }
-    // v4.1.0 ⑧: the report's name keeps its label by the rule above (体检报告 is as long as 写法统一).
+    // The report's name keeps its label by the rule above (体检报告 is as long as 写法统一).
     assert.equal(files.report, files.data.name.replace("_写法统一_20261121.csv", "_体检报告_20261121.html"));
   }
   // The boundary: 68 + "_问题行_空值_下单日期" is exactly 80 and stays as it was.
@@ -763,12 +758,12 @@ test("v3.2.0 long file names: 80 and 79 characters with a space before a label a
   assert.equal(checked, 12);
 });
 
-// ---- v3.2.1 commit 7: export names carry the worksheet (R2, R2b) ----
+// ---- Export names carry the worksheet (R2b) ----
 
 const V321_NAME_TIME = "new Date(2026, 10, 23, 14, 30, 5)";
 // The five exports (the changes list also with its first-N cut, the problem rows with and without
 // a column and a writing): [report, cleaned table, standardized, changes, changes cut, problem rows, duplicate rows].
-// v4.1.0 ⑥: the three standardized names are made by the one naming rule here (OLD_STANDARDIZED_NAME).
+// The three standardized names are made by the one naming rule here (OLD_STANDARDIZED_NAME).
 const V321_EXPORT_NAMES = `[
   buildReportFileName("html", ${V321_NAME_TIME}),
   buildCleanedFileName("csv", ${V321_NAME_TIME}),
@@ -836,7 +831,7 @@ test("v3.2.1 commit 7 (T8): a 70-character file name and a 30-character workshee
   const sheet = "表".repeat(30);
   const zh = v321ExportNames(scope, file, sheet, [sheet, "另一张"], "zh");
   const en = v321ExportNames(scope, file, sheet, [sheet, "另一张"], "en");
-  // The file name makes room for the worksheet and the label (v4.1.0 ⑧: the report has one too).
+  // The file name makes room for the worksheet and the label (the report has one too).
   assert.equal(zh[0], `${"名".repeat(44)}_${sheet}_体检报告_20261123.html`);
   assert.equal(en[0], `${"名".repeat(34)}_${sheet}_checkup-report_20261123.html`);
   assert.equal(zh[1], `${"名".repeat(43)}_${sheet}_整理好的表_20261123.csv`);
@@ -864,7 +859,7 @@ test("v3.2.1 commit 7 (R2b): the worksheet part is trimmed; a worksheet of space
   }
 });
 
-// R2: a CSV and a single-sheet Excel file keep 7b6e091's names byte for byte, over awkward names:
+// A CSV and a single-sheet Excel file keep 7b6e091's names byte for byte, over awkward names:
 // spaces around, a name of spaces, unsafe characters, 70–90 characters (the report and the data
 // export cut at 80, the others shorten the name), a space or an emoji at the 80th place, emoji,
 // combining marks, a bidi control, a tab. (Built from code points: no invisible character here.)
@@ -875,7 +870,7 @@ const V321_AWKWARD_STEMS = [
   String.fromCodePoint(0xE9).repeat(50), `${String.fromCodePoint(0x202E)}rtl`, `tab${String.fromCharCode(9)}here`
 ];
 // JSON.stringify([[file, language, the seven names], …]) over the 21 names × .csv/.xlsx/.xls × zh/en,
-// computed by running these same calls on `git archive 7b6e091` (v3.2.0).
+// computed by running these same calls on `git archive 7b6e091`.
 const V321_7B6E091_NAMES_SHA256 = "8fbe080ede4364964e6afcc56d3045c2debdb9df16aae4076b0b97b0c1c4671a";
 
 test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export names byte for byte, over 21 awkward names", () => {
@@ -887,7 +882,7 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
         const names = v321ExportNames(scope, stem + ext, ext === ".csv" ? "" : "表一", null, language);
         // The report and the data export: 7b6e091's one sanitize-and-cut of the original name.
         const base = (stem + ext).split(/[\\/]/).pop().replace(/\.(?:csv|xlsx|xls)$/i, "");
-        // v4.1.0 ⑧: the report is named as the others (_体检报告 / _checkup-report). Its name is checked against the
+        // The report is named as the others (_体检报告 / _checkup-report). Its name is checked against the
         // one of the cut rule with a label as long (zh) or by the rule itself (en); the hash below keeps
         // 7b6e091's report name in its place, so the six others stay pinned byte for byte.
         all.push([stem + ext, language, [`${oldCutFileName(base || "data-report")}-20261123-143005.html`, `${oldCutFileName(base || "data")}_${language === "zh" ? "当前分析" : "in-analysis"}_20261123.csv`, ...names.slice(2)]]);
@@ -898,7 +893,7 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
           if (whole.length <= 80) assert.equal(names[0], `${whole}_20261123.html`, JSON.stringify(stem + ext));
           else assert.ok(cut.length <= 80 && cut.length >= 78 && cut.endsWith("_checkup-report") && whole.startsWith(cut.slice(0, -"_checkup-report".length)), names[0]);
         }
-        // v4.2.0: the export of the rows in analysis is gone; its old name keeps its place in the hash the same way.
+        // The export of the rows in analysis is gone; its old name keeps its place in the hash the same way.
       }
     }
   }
@@ -907,8 +902,8 @@ test("v3.2.1 commit 7 (R2): a CSV and a single-sheet file keep 7b6e091's export 
   assert.equal(crypto.createHash("sha256").update(JSON.stringify(all)).digest("hex"), V321_7B6E091_NAMES_SHA256);
 });
 
-// v3.2.2: the repository is called sheet-checkup, and v4.1.1, which renamed the product to Unmess, kept
-// that: the address is in links already sent out. The page, both reports and package.json point to it
+// The repository is called sheet-checkup, though the product is Unmess, and keeps
+// that name: the address is in links already sent out. The page, both reports and package.json point to it
 // only; the old repository name is joined from parts so that this file is not a hit when the repository
 // is searched for it, and the name without a repository (404) must not come back.
 test("v4.1.1 repository: the page and both reports link to sheet-checkup only", async () => {
@@ -925,7 +920,7 @@ test("v4.1.1 repository: the page and both reports link to sheet-checkup only", 
   assert.equal(JSON.parse(repoFile("package.json")).name, "sheet-checkup");
 });
 
-// v4.1.1 ②: the tab's icon and the phone's home screen icon. Before, the page had none and the browser asked
+// The tab's icon and the phone's home screen icon. Before, the page had none and the browser asked
 // for /favicon.ico (404). Relative addresses without ?v=, so a release stays the same number of places.
 test("v4.1.1 icons: the three <link>s point to files in assets/icons of the stated kind and size", () => {
   const html = indexHtmlSource();
@@ -955,11 +950,11 @@ const v408Status = (scope, file = "cleaned") => [scope.elements.get(`${file}Expo
 // The page's cleaned table, as the exports read it.
 const v408Table = (scope) => JSON.parse(scope.evaluate("JSON.stringify((() => { const t = buildCleanedTable(); return { fields: t.fields, cells: t.cells, blankRows: t.blankRows }; })())"));
 
-test("v4.0.0 ⑧ (spec 6.1, R42): the cleaned table is the edited table without the deleted rows, the rows left out and the removed columns; a row with every cell blank is not written", async () => {
+test("v4.0.0 ⑧ (spec 6.1, R42): the cleaned table is the edited table without the deleted rows and the removed columns; a row with every cell blank is not written", async () => {
   const scope = await importCsvFile(V408_TABLE, "订单.csv");
   scope.evaluate(v404Change([{ index: 0, field: "金额", value: "1,234.50" }]));
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
-  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  scope.evaluate('__deleteRepeats()');
   scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
   // Every cell of row 6 but the removed column cleared: blank, not written.
   scope.evaluate(v404Change([{ index: 5, field: "编号", value: "" }, { index: 5, field: "金额", value: "" }, { index: 5, field: "日期", value: "" }, { index: 5, field: "城市", value: " " }]));
@@ -968,15 +963,15 @@ test("v4.0.0 ⑧ (spec 6.1, R42): the cleaned table is the edited table without 
     cells: [["1", "1,234.50", "2025-01-03", "上海"], ["3", "40", "2025-01-05", "上海"], ["5", "合计", "", ""]],
     blankRows: 1
   });
-  assert.equal(textOf(scope, "cleanedExportCount"), "3 行 × 4 列，删掉了 1 行，不计入分析 1 行，全空的 1 行没有写出");
+  assert.equal(textOf(scope, "cleanedExportCount"), "3 行 × 4 列，删掉了 2 行，全空的 1 行没有写出");
   switchLanguage(scope, "en");
-  assert.equal(textOf(scope, "cleanedExportCount"), "3 rows × 4 columns, 1 row deleted, 1 row excluded from analysis, 1 row with every cell blank not written");
-  // Nothing changed; only rows left out; one column removed and every other one too: no column, a gray button.
+  assert.equal(textOf(scope, "cleanedExportCount"), "3 rows × 4 columns, 2 rows deleted, 1 row with every cell blank not written");
+  // Nothing changed; only repeated rows deleted; one column removed and every other one too: no column, a gray button.
   const fresh = await importCsvFile(V408_TABLE, "订单.csv");
   assert.equal(textOf(fresh, "cleanedExportCount"), "6 行 × 5 列");
-  fresh.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.equal(textOf(fresh, "cleanedExportCount"), "5 行 × 5 列，不计入分析 1 行");
-  assert.equal(fresh.evaluate("formatCleanedExportSize({ count: 1200, columns: 1, deleted: 2, excluded: 0, blank: 2 })"), "1,200 行 × 1 列，删掉了 2 行，全空的 2 行没有写出");
+  fresh.evaluate('__deleteRepeats()');
+  assert.equal(textOf(fresh, "cleanedExportCount"), "5 行 × 5 列，删掉了 1 行");
+  assert.equal(fresh.evaluate("formatCleanedExportSize({ count: 1200, columns: 1, deleted: 2, blank: 2 })"), "1,200 行 × 1 列，删掉了 2 行，全空的 2 行没有写出");
   assert.equal(fresh.evaluate("dom.exportCleaned.disabled"), false);
   for (const field of ["编号", "金额", "日期", "备注", "城市"]) fresh.evaluate(`applyTableStep({ kind: "dropField", field: ${JSON.stringify(field)} })`);
   assert.deepEqual(v403(fresh, "[dom.exportCleaned.disabled, dom.cleanedExportCount.textContent]"), [true, "每一列都去掉了，没有可以导出的列。"]);
@@ -1026,7 +1021,6 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
     "A11,-0.5,1kg,2025-07-08,r",
     "A12,12,1kg,2025-07-09,q"
   ].join("\n"), "数.csv");
-  scope.evaluate('confirmPlaceholder("金额", placeholderKey("N/A"))');
   assert.deepEqual(v403(scope, '["金额", "重量", "日期", "说明"].map((f) => getFieldProfile(f).typeKey)'), ["numeric", "numeric", "date", "category"]);
   const downloads = v408Downloads(scope);
   scope.evaluate('exportCleanedTable("xlsx")');
@@ -1043,12 +1037,12 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
   assert.deepEqual(at(1), [["B", "s", "金额", null], ["C", "s", "重量", null], ["D", "s", "日期", null], ["E", "s", "说明", null]]);
   assert.deepEqual(at(2), [["B", "n", 300, null], ["C", "n", 10, '0"kg"'], ["D", "n", 45839, "yyyy-mm-dd"], ["E", "s", "2025-07-01", null]]);
   assert.deepEqual(at(3), [["B", "n", 1234.5, "#,##0.00"], ["C", "n", 2.5, '0.0"kg"'], ["D", "n", 61, "yyyy-mm-dd"], ["E", "s", "x", null]]);
-  // 1900-02-28 is before 1900-03-01: text (R8); a blank cell is not written.
+  // 1900-02-28 is before 1900-03-01: text; a blank cell is not written.
   assert.deepEqual(at(4), [["B", "n", 0.15, "0%"], ["C", "n", 1, '0"kg"'], ["D", "s", "1900-02-28", null]]);
   assert.deepEqual(at(5), [["B", "n", 0.1, "0.00"], ["C", "n", 3, '0"kg"'], ["D", "s", "2025/7/1", null], ["E", "s", "y", null]]);
   assert.deepEqual(at(6), [["B", "n", 1200, '"$"#,##0'], ["C", "n", 4, '0"kg"'], ["D", "n", 45840, "yyyy-mm-dd"], ["E", "s", "z", null]]);
   assert.deepEqual(at(7), [["B", "n", -1200, "0;(0)"], ["C", "n", 5, '0"kg"'], ["D", "n", 45841, "yyyy-mm-dd"], ["E", "s", "w", null]]);
-  // 万 and an exponent: the number, General; N/A treated as blank and 约300: text.
+  // 万 and an exponent: the number, General; N/A and 约300: text.
   assert.deepEqual(at(8).slice(0, 1), [["B", "n", 15000, null]]);
   assert.deepEqual(at(9).slice(0, 1), [["B", "s", "N/A", null]]);
   assert.deepEqual(at(10).slice(0, 1), [["B", "n", 1500, null]]);
@@ -1139,27 +1133,27 @@ test("v4.0.0 ⑧ (R29): from 2,000,000 cells or about 20 MB the large table is s
   switchLanguage(scope, "zh");
   await v408Frame();
   assert.deepEqual([(await downloads()).length, ...v408Status(scope)], [1, "已开始下载", "inline-status success"]);
-  // A change between 正在生成… and the frame: nothing is written, and the line says so (v4.2.0, review R6; it was cleared).
+  // A change between 正在生成… and the frame: nothing is written, and the line says so (it was cleared).
   scope.evaluate('exportCleanedTable("xlsx")');
   scope.evaluate(v404Change([{ index: 0, field: "备注", value: "r" }]));
   await v408Frame();
   assert.deepEqual([(await downloads()).length, v408Status(scope)[0], scope.evaluate("dom.exportCleaned.disabled")], [1, "表刚刚改过，这次没有下载。请再点一次“下载”。", false]);
 });
 
-test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row, row left out and removed column, by file row then column, removed columns last; （空值）, — and a formula error's note; its file name and English", async () => {
+test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row and removed column, by file row then column, removed columns last; （空值）, — and a formula error's note; its file name and English", async () => {
   const scope = createExcelContext();
   put(scope.context, "Papa", Papa);
   scope.context.window.Papa = Papa;
   v400Commit(scope, ["编号", "金额", "备注"], [
     { 编号: "1", 金额: "10", 备注: "" }, { 编号: "2", 金额: "", 备注: "x" }, { 编号: "1", 金额: "10", 备注: "" }, { 编号: "4", 金额: "5", 备注: "y" }, { 编号: "6", 金额: "", 备注: "z" }
   ], { rowNumbers: [2, 3, null, 5, 6], formulaErrors: [null, { 金额: "#N/A" }, null, null, null] });
-  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  scope.evaluate('__deleteRepeats()');
   scope.evaluate(v404Change([{ index: 3, field: "备注", value: "=z" }, { index: 4, field: "金额", value: "8" }, { index: 1, field: "金额", value: "7" }]));
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
   scope.evaluate('applyTableStep({ kind: "dropField", field: "编号" })');
   assert.deepEqual(v403(scope, "listEditChanges()"), [
     [3, "金额", "#N/A（公式错误）", "7", "改了这一格（手动）"],
-    ["—", "", "", "", "不计入分析（整行重复）"],
+    ["—", "", "", "", "删除这一行（手动）"],
     [5, "", "", "", "删除这一行（手动）"],
     [5, "备注", "y", "=z", "改了这一格（手动）"],
     [6, "金额", "（空值）", "8", "改了这一格（手动）"],
@@ -1175,7 +1169,7 @@ test("v4.0.0 ⑧ (spec 6.2, R43): the change list: each cell, deleted row, row l
   assert.deepEqual(rows[4], ["5", "备注", "y", "'=z", "改了这一格（手动）"]);
   assert.deepEqual(v408Status(scope, "changes"), ["已开始下载", "inline-status success"]);
   switchLanguage(scope, "en");
-  assert.deepEqual(v403(scope, "listEditChanges()").map((line) => line.slice(2)), [["#N/A (formula error)", "7", "Cell changed (by hand)"], ["", "", "Excluded from analysis (duplicate row)"], ["", "", "Row deleted (by hand)"], ["y", "=z", "Cell changed (by hand)"], ["(Blank)", "8", "Cell changed (by hand)"], ["", "", "Column removed"]]);
+  assert.deepEqual(v403(scope, "listEditChanges()").map((line) => line.slice(2)), [["#N/A (formula error)", "7", "Cell changed (by hand)"], ["", "", "Row deleted (by hand)"], ["", "", "Row deleted (by hand)"], ["y", "=z", "Cell changed (by hand)"], ["(Blank)", "8", "Cell changed (by hand)"], ["", "", "Column removed"]]);
   assert.equal(textOf(scope, "changesExportCount"), "6 changes, one line each");
   scope.evaluate("exportEditChanges()");
   const second = (await downloads())[1];
@@ -1208,11 +1202,10 @@ test("v4.0.0 ⑧ (R36): the problem rows leave the removed columns out; 统一�
   scope.evaluate(v404Change([{ index: 2, field: "金额", value: "41" }]));
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
   scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
-  scope.evaluate('setRowExclusion("duplicateRows", true)');
+  scope.evaluate('__deleteRepeats()');
   const downloads = v408Downloads(scope);
   scope.evaluate("openProblemView(state.problemCategories[0]); exportProblemRows()");
   const [problems] = (await downloads()).map(v408Csv);
-  assert.equal(scope.evaluate("countExcludedRows()"), 0);
   // The table after 统一写法: the deleted row is gone, the column removed too.
   const standardized = Papa.parse(standardizedCsv(scope), { header: false }).data;
   assert.deepEqual(standardized.map((row) => row[0]), ["编号", "2", "3", "3", "5", "6"]);
@@ -1249,7 +1242,7 @@ test("v4.0.0 ⑧: 导出改动清单 under the list exports it; with changes wai
   }
 });
 
-// The round trip (spec 9.5): every fixture and example table's cleaned table written and read again.
+// The round trip: every fixture and example table's cleaned table written and read again.
 // CSV: every cell the same but for the ' in front of a formula-like text (a formula error's text is
 // text there, so its column may read as text). xlsx: a number cell reads as the same number, every other
 // cell the same text (line breaks \n), an error cell the same error; each column keeps its type.
@@ -1303,9 +1296,9 @@ test("v4.0.0 ⑧ (spec 9.5): every fixture and example table, as imported and af
   assert.deepEqual(failures, []);
 });
 
-// ⑧ with ⑦: while changes wait, the export page shows the table of the last check (R33 ①: the checks
+// While changes wait, the export page shows the table of the last check (the checks
 // read the deleted rows and removed columns of the last check), the language round included; the check
-// brings in the changes. (Found by the fuzz in BATCH mode.)
+// brings in the changes.
 test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export panel counts the cleaned table of the last check; after the check, the changes", async () => {
   const scope = await importCsvFile(V408_TABLE, "订单.csv");
   scope.evaluate("shouldBatchEdits = () => true");
@@ -1320,7 +1313,7 @@ test("v4.0.0 ⑧ with ⑦ (R33 ①, R36): while changes wait, the export panel c
   assert.deepEqual(page(), ["5 行 × 4 列，删掉了 1 行", ["编号", "金额", "日期", "城市"]]);
 });
 
-// ---- v4.0.0 ⑧b: what the user saw in Excel and the answers to ⑧'s questions ----
+// ---- The look of an xlsx: column widths, numbers, percents ----
 
 // The widths of an xlsx's first sheet, in characters (!cols wch), by column.
 const v408bWidths = (bytes) => {
@@ -1537,7 +1530,7 @@ test("v4.1.0 ⑧ (spec 1.4): 先导出整理好的表 before another file and �
   assert.deepEqual([page.downloads.splice(0), page.evaluate("state.exportPanel")], [[`订单_整理好的表_${day}.csv`], null]);
 });
 
-// ---- v4.2.0 ④: the export panel under 导出 in the top bar ----
+// ---- The export panel under 导出 in the top bar ----
 
 const V424_GONE_IDS = ["exportSection", "exportSectionTitle", "checkupExportReport", "dataExportCleaned", "cleanedExportAfter", "cleanedExportNote", "cleanedExportFormatNote", "changesExportAfter",
   "exportFiles", "exportConfirm", "exportConfirmTitle", "exportConfirmFile", "exportConfirmNote", "exportConfirmWarning", "exportConfirmCancel", "exportConfirmDownload", "dataExportStatus"];
@@ -1552,7 +1545,7 @@ test("v4.2.0 ④ (spec 6): the panel's markup: three files, each with its name, 
   const item = (title, name, middle, file, status, id, secondary) => `<section class="export-item"><div class="export-words"><h3 id="${title}">${name}</h3>${middle}<p id="${file}" class="export-file"></p><p id="${status}" class="inline-status" aria-live="polite"></p></div><button id="${id}"${secondary ? ' class="secondary-button"' : ""} type="button" aria-labelledby="${id} ${title}" disabled>下载</button></section>`;
   assert.equal(panel, '<div id="exportBackdrop" class="field-type-backdrop" hidden></div><div id="exportPanel" class="export-panel hidden" role="dialog" aria-labelledby="exportPanelTitle" tabindex="-1">'
     + '<div class="export-panel-head"><h2 id="exportPanelTitle">导出</h2><button id="exportPanelClose" class="icon-button" type="button" aria-label="关闭"></button></div>'
-    + item("cleanedExportTitle", "整理好的表", '<p id="cleanedExportCount"></p><p id="cleanedExportTotals"></p><p id="cleanedExportDataOnly"></p><div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label></div>', "cleanedExportFile", "cleanedExportStatus", "exportCleaned", false)
+    + item("cleanedExportTitle", "整理好的表", '<p id="cleanedExportCount"></p><p id="cleanedExportDataOnly"></p><div class="export-format" role="radiogroup" aria-label="文件格式"><label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label><label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label></div><p id="cleanedExportQuotes"></p>', "cleanedExportFile", "cleanedExportStatus", "exportCleaned", false)
     + item("changesExportTitle", "改动清单", '<p id="changesExportCount"></p><p id="changesExportNote"></p>', "changesExportFile", "changesExportStatus", "exportEditChanges", true)
     + item("reportExportTitle", "体检报告", "<p>查出了什么、改了什么、还剩什么</p>", "reportExportFile", "reportExportStatus", "exportHtmlReport", true)
     + '<p class="export-foot">文件在浏览器里生成，不上传；原来的文件不会变。</p></div>');
@@ -1663,7 +1656,7 @@ test("v4.2.0 ④ (spec 6.3, 6.7): 下载 makes the file at once, the panel stays
   }
 });
 
-test("v4.2.0 ④ (spec 6.4): the open panel's numbers follow a change, an undo, deleted rows, rows left out and the language, also while changes wait and when the wait ends by itself", async () => {
+test("v4.2.0 ④ (spec 6.4): the open panel's numbers follow a change, an undo, deleted rows and the language, also while changes wait and when the wait ends by itself", async () => {
   const page = await v41iPage();
   page.fire("exportOpen", "click", {});
   assert.deepEqual(v424Sizes(page), ["6 行 × 5 列", "还没有改动"]);
@@ -1672,12 +1665,12 @@ test("v4.2.0 ④ (spec 6.4): the open panel's numbers follow a change, an undo, 
   assert.deepEqual(v424Sizes(page), ["6 行 × 5 列", "1 处改动，每处一行"]);
   page.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
   assert.deepEqual(v424Sizes(page), ["5 行 × 5 列，删掉了 1 行", "2 处改动，每处一行"]);
-  page.evaluate('setRowExclusion("duplicateRows", true)');
-  assert.deepEqual(v424Sizes(page), ["4 行 × 5 列，删掉了 1 行，不计入分析 1 行", "3 处改动，每处一行"]);
+  page.evaluate('__deleteRepeats()');
+  assert.deepEqual(v424Sizes(page), ["4 行 × 5 列，删掉了 2 行", "3 处改动，每处一行"]);
   switchLanguage(page, "en");
-  assert.deepEqual(v424Sizes(page), ["4 rows × 5 columns, 1 row deleted, 1 row excluded from analysis", "3 changes, one line each"]);
+  assert.deepEqual(v424Sizes(page), ["4 rows × 5 columns, 2 rows deleted", "3 changes, one line each"]);
   switchLanguage(page, "zh");
-  page.evaluate('setRowExclusion("duplicateRows", false); undoTableStep()');
+  page.evaluate('undoTableStep(); undoTableStep()');
   assert.deepEqual(v424Sizes(page), ["6 行 × 5 列", "1 处改动，每处一行"]);
   // Waiting: the change list is of now, the table of the last check.
   page.evaluate("shouldBatchEdits = () => true");
@@ -1746,36 +1739,17 @@ test("v4.2.0 review R1: the report has the sentence of the total rows for it too
   assert.doesNotMatch(reportOf(scope).html, /像是合计的行/);
 });
 
-test("v4.2.0 review R1: the export panel says the file has a total row that was left out before, as long as it has", async () => {
+test("v4.2.0 review R1 (v4.3.0 口径二 4): a kept total row is always in the cleaned table, whatever the rows above it are, and the panel says nothing about it", async () => {
   const scope = await v42rSample();
-  const said = () => textOf(scope, "cleanedExportTotals");
   const written = () => scope.evaluate("buildCleanedTable().rows.includes(state.rows[41])");
+  assert.equal(scope.evaluate("dom.cleanedExportTotals"), undefined);
+  assert.equal(textOf(scope, "cleanedExportCount"), "42 行 × 9 列");
+  scope.evaluate("__keepTotals()");
+  assert.deepEqual([written(), textOf(scope, "cleanedExportCount")], [true, "42 行 × 9 列"]);
   scope.evaluate(V42R_DELETE_6);
-  assert.deepEqual([written(), said()], [true, ""], "never left out");
-  scope.evaluate('undoTableStep(); setRowExclusion("suspectedTotal", true)');
-  assert.deepEqual([written(), said()], [false, ""]);
-  scope.evaluate(V42R_DELETE_6);
-  assert.deepEqual([written(), said()], [true, "原来设了不计入的第 44 行，现在会写进文件。"]);
-  scope.evaluate(v404Change([{ index: 0, field: "产品", value: "x" }]));
-  assert.equal(said(), "原来设了不计入的第 44 行，现在会写进文件。", "another change: still so");
-  switchLanguage(scope, "en");
-  assert.equal(said(), "Row 44, which you excluded before, will be in the file.");
-  switchLanguage(scope, "zh");
+  assert.deepEqual([written(), textOf(scope, "cleanedExportCount")], [true, "41 行 × 9 列，删掉了 1 行"]);
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [41] })');
-  assert.deepEqual([written(), said()], [false, ""]);
-  // Its 合计 typed over: a row as any other.
-  scope.evaluate("undoTableStep()");
-  assert.notEqual(said(), "");
-  scope.evaluate(v404Change([{ index: 41, field: "订单编号", value: "SO-2000" }]));
-  assert.equal(said(), "");
-  assert.deepEqual([scope.evaluate("formatExportTotalsCounted([5, 8])"), scope.evaluate("formatExportTotalsCounted([null])")], ["原来设了不计入的第 5、8 行，现在会写进文件。", "原来设了不计入的 1 行，现在会写进文件。"]);
-  // A row saying 总计 that never added up was not left out with the other one: only the other one is named.
-  const two = await importCsvFile("名称,数\n甲,1\n乙,2\n丙,3\n合计,6\n总计,99\n", "t.csv");
-  two.evaluate('setRowExclusion("suspectedTotal", true)');
-  assert.deepEqual(v403(two, "[state.suspectedTotals.map((item) => item.index), listUnmatchedTotalRows(), listTotalsCountedAgain()]"), [[3], [4], []]);
-  assert.equal(textOf(two, "cleanedExportTotals"), "");
-  two.evaluate(v404Change([{ index: 0, field: "数", value: "5" }]));
-  assert.deepEqual([textOf(two, "cleanedExportTotals"), htmlText(two, "dataEditNotice").slice(0, 5)], ["原来设了不计入的第 5 行，现在会写进文件。", "第 5 行"]);
+  assert.deepEqual([written(), textOf(scope, "cleanedExportCount")], [false, "40 行 × 9 列，删掉了 2 行"]);
 });
 
 test("v4.2.0 review R3: the export panel's rows are those of the file when a column goes or comes back while changes wait", async () => {
@@ -1818,7 +1792,7 @@ test("v4.2.0 review R4: under the cleaned table of an Excel file: only the data 
 test("v4.2.0 review R6: a change while the Excel file is made: no file, and it is said, as a warning", async () => {
   const scope = await importCsvFile(V408_TABLE, "订单.csv");
   const downloads = v408Downloads(scope);
-  const changes = [v404Change([{ index: 0, field: "备注", value: "r" }]), "undoTableStep()", 'setRowExclusion("duplicateRows", true)', 'changeFieldType("备注", "ignore")'];
+  const changes = [v404Change([{ index: 0, field: "备注", value: "r" }]), "undoTableStep()", '__deleteRepeats()', 'changeFieldType("备注", "ignore")'];
   for (const change of changes) {
     scope.evaluate('exportCleanedTable("xlsx")');
     scope.evaluate(change);
@@ -1845,4 +1819,236 @@ test("v4.2.0 review R7: the second click of a double click downloads nothing mor
     const files = (detail) => { page.fire(id, "click", { detail }); return page.downloads.splice(0).length; };
     assert.deepEqual([files(1), files(2), files(3), files(1), files(0)], [1, 0, 0, 1, 1], id);
   }
+});
+
+// ---- What a CSV puts in front of some cells ----
+const quotesOf = (scope) => textOf(scope, "cleanedExportQuotes");
+// The cells of the cleaned CSV that differ from the table's by a ' in front, read back from the file's text.
+const writtenQuotes = (scope) => {
+  const { fields, cells, content } = JSON.parse(scope.evaluate("(() => { const table = buildCleanedTable(); return JSON.stringify({ ...table, rows: 0, content: buildCleanedCsvContent(table) }); })()"));
+  const written = Papa.parse(content).data;
+  assert.equal(written.length, cells.length + 1);
+  return [fields, ...cells].flatMap((row, line) => row.filter((text, col) => {
+    if (written[line][col] === text) return false;
+    assert.equal(written[line][col], `'${text}`);
+    return true;
+  })).length;
+};
+
+test("v4.3.0 (口径四) CSV chosen in the open panel: how many cells get a ' in front, as many as the file has; not for Excel, not when none does", async () => {
+  const scope = await importCsvFile("编号,=公式,备注\n1,=1+1,-x\n2,-5,+3.5\n3,@a,  =2\n4,+,a-b\n5,-2200元,-\n", "a.csv");
+  assert.equal(quotesOf(scope), "");
+  scope.evaluate("openExportPanel()");
+  assert.equal(quotesOf(scope), "", "Excel");
+  scope.evaluate('setExportFormat("csv")');
+  const count = writtenQuotes(scope);
+  assert.equal(count, 7);
+  assert.equal(quotesOf(scope), `有 ${count} 格以 = + - @ 开头，前面会加一个 '，免得 Excel 当成公式。`);
+  switchLanguage(scope, "en");
+  assert.equal(quotesOf(scope), `${count} cells start with = + - @. Each gets a ' in front, so Excel does not read it as a formula.`);
+  scope.evaluate('setExportFormat("xlsx")');
+  assert.equal(quotesOf(scope), "");
+  assert.deepEqual([scope.evaluate("formatCsvQuotedCells(1)"), scope.evaluate("formatCsvQuotedCells(1234)").slice(0, 11)], ["1 cell starts with = + - @. It gets a ' in front, so Excel does not read it as a formula.", "1,234 cells"]);
+  const none = await importCsvFile("编号,金额\n1,-5\n2,+3\n3,a=b\n", "a.csv");
+  none.evaluate('setExportFormat("csv"); openExportPanel()');
+  assert.deepEqual([quotesOf(none), writtenQuotes(none)], ["", 0]);
+});
+
+test("v4.3.0 (口径四) the cells are those of the file: changed, deleted, removed and blank rows as it writes them", async () => {
+  const scope = await importCsvFile("编号,金额,备注\n1,10,=a\n2,20,=b\n3,30,ok\n4,40,@c\n", "a.csv");
+  scope.evaluate('setExportFormat("csv")');
+  const shown = () => {
+    scope.evaluate("openExportPanel()");
+    const text = quotesOf(scope);
+    scope.evaluate("closeExportPanel()");
+    const count = writtenQuotes(scope);
+    assert.equal(text, count ? scope.evaluate(`formatCsvQuotedCells(${count})`) : "");
+    return count;
+  };
+  assert.equal(shown(), 3);
+  scope.evaluate(v404Change([{ index: 2, field: "备注", value: "=d" }]));
+  assert.equal(shown(), 4);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.equal(shown(), 3);
+  scope.evaluate("undoTableStep()");
+  assert.equal(shown(), 4);
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "备注" })');
+  assert.equal(shown(), 0);
+});
+
+test("v4.3.0 (口径四) the cells are counted when the panel opens with CSV or CSV is chosen, once a version; never on a refresh", async () => {
+  const scope = await importCsvFile("编号,备注\n1,=a\n2,b\n3,c\n", "a.csv");
+  scope.evaluate("var __reads = 0; const __needs = needsCsvQuote; needsCsvQuote = (text) => { __reads += 1; return __needs(text); }");
+  const reads = () => scope.evaluate("(() => { const n = __reads; __reads = 0; return n; })()");
+  scope.evaluate('setExportFormat("csv")');
+  scope.evaluate(v404Change([{ index: 1, field: "备注", value: "=b" }]));
+  scope.evaluate("updateExportButtons()");
+  assert.equal(reads(), 0, "the panel is closed");
+  scope.evaluate("openExportPanel()");
+  assert.equal(reads(), 8);
+  assert.ok(quotesOf(scope).startsWith("有 2 格"));
+  scope.evaluate('updateExportButtons(); setExportFormat("xlsx"); setExportFormat("csv"); closeExportPanel(); openExportPanel()');
+  assert.equal(reads(), 0, "the same table");
+  scope.evaluate("closeExportPanel()");
+  scope.evaluate("undoTableStep()");
+  assert.equal(reads(), 0);
+  scope.evaluate('setExportFormat("xlsx"); openExportPanel()');
+  assert.equal(reads(), 0, "Excel");
+  scope.evaluate('setExportFormat("csv")');
+  assert.equal(reads(), 8);
+  assert.ok(quotesOf(scope).startsWith("有 1 格"));
+});
+
+test("v4.3.0 (口径四) the count goes with the columns written, also when one is removed or put back while changes wait", async () => {
+  const scope = await importCsvFile("a,b,c\n1,=x,x\n2,=y,y\n3,z,=z\n", "t.csv");
+  const same = () => {
+    const count = writtenQuotes(scope);
+    assert.equal(quotesOf(scope), scope.evaluate(`formatCsvQuotedCells(${count})`));
+    return count;
+  };
+  scope.evaluate('shouldBatchEdits = () => true; setExportFormat("csv"); openExportPanel()');
+  assert.equal(same(), 3);
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "b" })');
+  assert.equal(same(), 3);
+  scope.evaluate("recheckPendingChanges()");
+  assert.equal(same(), 1);
+  scope.evaluate('applyTableStep({ kind: "restoreField", field: "b" }); applyTableStep({ kind: "dropField", field: "c" })');
+  assert.equal(same(), 1);
+  scope.evaluate("recheckPendingChanges()");
+  assert.equal(same(), 2);
+});
+
+test("v4.3.0 (口径四) which texts get a ' in front of them: a formula's start, spaces, tabs and returns before it too, any tab or return at the start; not a number", async () => {
+  const scope = await v42rSample();
+  const quoted = (texts) => v403(scope, `${JSON.stringify(texts)}.filter((text) => needsCsvQuote(text))`);
+  const yes = ["=1+1", "+x", "-x", "@a", " =1", "  @a", "\t=1", "\r-x", "\tabc", "\r1", " \t=1", "---", "-abc", " -", "- ", " --", "-- ", "+", "++", "=", "@", "-2200元", "\t-"];
+  const no = ["", "-", "--", "a", " a", "1", "-5", "+3.5", "-1,200", "-5%", " -5", "a=1", "'=1", "\n=1", "\u3000=1"];
+  // A cell that is just - or -- is written as it is, so what was kept leaves as it is (tried in Excel by the user).
+  assert.deepEqual(quoted([...yes, ...no]), yes);
+  assert.deepEqual(v403(scope, `${JSON.stringify([...yes, ...no])}.map(sanitizeCsvExportValue)`), [...yes.map((text) => `'${text}`), ...no]);
+});
+
+test("v4.3.0 (口径四) a lone - or -- is in every CSV as it is in the table: the cleaned table, the change list, the problem rows", async () => {
+  const scope = await importCsvFile("编号,-,备注\n1,--,N/A\n2,-,N/A\n3,---,x\n4,7,x\n", "a.csv");
+  assert.deepEqual(Papa.parse(scope.evaluate("buildCleanedCsvContent(buildCleanedTable())")).data, [["编号", "-", "备注"], ["1", "--", "N/A"], ["2", "-", "N/A"], ["3", "'---", "x"], ["4", "7", "x"]]);
+  scope.evaluate(v404Change([{ index: 1, field: "-", value: "--" }]));
+  assert.deepEqual(Papa.parse(scope.evaluate("buildEditChangesCsvContent()")).data[1].slice(0, 4), ["3", "-", "-", "--"]);
+  const rows = scope.evaluate('buildProblemRowsCsvContent(listProblemRows(state.problemCategories.find((item) => item.kind === "placeholder" && item.key === "N/A")), state.fields)');
+  assert.ok(rows.includes(",--,N/A") && !rows.includes("'--"), rows);
+});
+
+// ---- Numbers that start with 0, in the Excel file ----
+
+const ZIP_TABLE = "城市,邮编\n波士顿,02139\n纽约,10001\n霍博肯,07030\n";
+const exportNote = (scope, format = "xlsx") => {
+  scope.evaluate(`setExportFormat("${format}"); openExportPanel()`);
+  const text = textOf(scope, "cleanedExportQuotes");
+  scope.evaluate("closeExportPanel()");
+  return text;
+};
+// The cells of a column of the xlsx, read back: [t, v] of each written row under the name, null for a blank.
+const xlsxColumn = (scope, field) => {
+  const bytes = Buffer.from(scope.evaluate("writeCleanedXlsx(buildCleanedTable())"));
+  const sheet = XLSX.read(bytes, { type: "buffer" }).Sheets.Sheet1;
+  const range = XLSX.utils.decode_range(sheet["!ref"]);
+  const at = Array.from({ length: range.e.c + 1 }, (_, c) => sheet[XLSX.utils.encode_cell({ r: 0, c })].v).indexOf(field);
+  return Array.from({ length: range.e.r }, (_, r) => sheet[XLSX.utils.encode_cell({ r: r + 1, c: at })]).map((cell) => (cell ? [cell.t, cell.v] : null));
+};
+const asText = (...texts) => texts.map((text) => ["s", text]);
+const asNumbers = (...numbers) => numbers.map((number) => ["n", number]);
+
+test("a number column with numbers that start with 0 is text in the Excel file, every cell as in the table; the CSV, the type and the statistics are as before", async () => {
+  const scope = await importCsvFile(ZIP_TABLE, "a.csv");
+  assert.equal(scope.evaluate('getFieldProfile("邮编").typeKey'), "numeric");
+  assert.deepEqual(xlsxColumn(scope, "邮编"), asText("02139", "10001", "07030"));
+  assert.deepEqual(Papa.parse(scope.evaluate("buildCleanedCsvContent(buildCleanedTable())")).data.slice(1).map((row) => row[1]), ["02139", "10001", "07030"]);
+  assert.equal(scope.evaluate('state.numericStats.find((item) => item.field === "邮编").sum'), 2139 + 10001 + 7030);
+});
+
+test("the same from an Excel file with the numbers as text; the file written reads back as it was", async () => {
+  const sheet = XLSX.utils.aoa_to_sheet([["城市", "邮编", "人数"], ["波士顿", "02139", 5], ["纽约", "10001", 6], ["霍博肯", "07030", 7]]);
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, "S");
+  const scope = await importWorkbookFile(XLSX.write(book, { type: "array", bookType: "xlsx" }));
+  assert.deepEqual([xlsxColumn(scope, "邮编"), xlsxColumn(scope, "人数")], [asText("02139", "10001", "07030"), asNumbers(5, 6, 7)]);
+  const again = await importWorkbookFile(scope.evaluate("writeCleanedXlsx(buildCleanedTable())"));
+  assert.deepEqual(v403(again, "state.rows"), v403(scope, "state.rows"));
+  assert.deepEqual(xlsxColumn(again, "邮编"), asText("02139", "10001", "07030"));
+});
+
+test("which texts are numbers that start with 0: read as a number by the column, a digit after the 0; 0, 0.5, 0% and a text not read are none", async () => {
+  // Each text in a column of plain numbers of its kind: the whole column is text, or none of it.
+  const column = async (texts) => {
+    const scope = await importCsvFile(`名,量\n${texts.map((text, i) => `n${i},"${text}"`).join("\n")}\n`, "a.csv");
+    assert.equal(scope.evaluate('getFieldProfile("量").typeKey'), "numeric", texts.join());
+    return { cells: xlsxColumn(scope, "量"), note: exportNote(scope) };
+  };
+  const plain = Array.from({ length: 9 }, (_, i) => String(i + 11));
+  for (const text of ["02139", "001", "05.5", "-05", "00", "0,123", "05%", "$05", "(05)", " 07"]) {
+    const { cells, note } = await column([text, ...plain]);
+    assert.deepEqual(cells, asText(text, ...plain), text);
+    assert.ok(note.startsWith("「量」里有以 0 开头的数"), text);
+  }
+  const wide = ["０２１３９", ...Array.from({ length: 9 }, () => "１２")];
+  assert.deepEqual((await column(wide)).cells, asText(...wide));
+  assert.deepEqual((await column(["05kg", ...plain.map((text) => `${text}kg`)])).cells, asText("05kg", ...plain.map((text) => `${text}kg`)));
+  for (const text of ["0", "-0", "0.5", "0.05", ".05", "0%", "0.05%", "100", "10.05", "1,005", "1e05", "0kg"]) {
+    const { cells, note } = await column([text, ...(text === "0kg" ? plain.map((item) => `${item}kg`) : plain)]);
+    assert.ok(cells.every(([type]) => type === "n"), `${text}: ${JSON.stringify(cells)}`);
+    assert.equal(note, "", text);
+  }
+  for (const text of ["03/20/60", "0a1", "01-02", "N/A"]) {
+    const { cells, note } = await column([text, ...plain]);
+    assert.deepEqual([cells, note], [[["s", text], ...asNumbers(...plain.map(Number))], ""], text);
+  }
+});
+
+test("dates, texts and IDs that start with 0 are written as ever and named by no note", async () => {
+  const scope = await importCsvFile(`编号,日期,说明\n${Array.from({ length: 14 }, (_, i) => `${String(i + 1).padStart(3, "0")},0${1 + (i % 9)}/25/2024,0${i % 3}号`).join("\n")}\n`, "a.csv");
+  assert.deepEqual(v403(scope, "state.profiles.map((profile) => profile.typeKey)"), ["id", "date", "category"]);
+  assert.equal(exportNote(scope), "");
+  assert.deepEqual([xlsxColumn(scope, "编号").slice(0, 2), xlsxColumn(scope, "日期")[0], xlsxColumn(scope, "说明")[0]], [asText("001", "002"), ["s", "01/25/2024"], ["s", "00号"]]);
+});
+
+test("only the rows and columns exported count, as they are now: the last such number changed, deleted or its column removed, the numbers are numbers again; undone, text", async () => {
+  const scope = await importCsvFile("城市,邮编\n波士顿,02139\n纽约,10001\n芝加哥,60601\n", "a.csv");
+  const text = [asText("02139", "10001", "60601"), "「邮编」里有以 0 开头的数，这一列在 Excel 里写成文字，免得开头的 0 丢掉。"];
+  const now = () => [xlsxColumn(scope, "邮编"), exportNote(scope)];
+  assert.deepEqual(now(), text);
+  scope.evaluate(v404Change([{ index: 0, field: "邮编", value: "2139" }]));
+  assert.deepEqual(now(), [asNumbers(2139, 10001, 60601), ""]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(now(), text);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
+  assert.deepEqual(now(), [asNumbers(10001, 60601), ""]);
+  scope.evaluate("undoTableStep()");
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "邮编" })');
+  assert.equal(exportNote(scope), "");
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(now(), text);
+  // Read another way: a text column is written as ever.
+  scope.evaluate('changeFieldType("邮编", "category")');
+  assert.deepEqual(now(), [text[0], ""]);
+  scope.evaluate('changeFieldType("邮编", "numeric")');
+  assert.deepEqual(now(), text);
+});
+
+test("the note of the open panel: one column, several, in both languages, for Excel only; the cells are read once a version and never on a refresh", async () => {
+  const scope = await importCsvFile("邮编,分机,量\n02139,001,5\n10001,002,6\n07030,103,7\n", "a.csv");
+  assert.deepEqual([exportNote(scope), exportNote(scope, "csv")], ["「邮编」等 2 列里有以 0 开头的数，这几列在 Excel 里写成文字，免得开头的 0 丢掉。", ""]);
+  assert.deepEqual([xlsxColumn(scope, "分机"), xlsxColumn(scope, "量")], [asText("001", "002", "103"), asNumbers(5, 6, 7)]);
+  switchLanguage(scope, "en");
+  assert.equal(exportNote(scope), "2 columns, “邮编” among them, have numbers that start with 0. The Excel file keeps these columns as text, so the zeros are not lost.");
+  assert.equal(scope.evaluate('formatLeadingZeroColumns(["ZIP"])'), "“ZIP” has numbers that start with 0. The Excel file keeps this column as text, so the zeros are not lost.");
+  scope.evaluate("var __reads = 0; const __has = hasLeadingZero; hasLeadingZero = (...given) => { __reads += 1; return __has(...given); }");
+  const reads = () => scope.evaluate("(() => { const n = __reads; __reads = 0; return n; })()");
+  scope.evaluate(v404Change([{ index: 0, field: "量", value: "8" }]));
+  scope.evaluate("updateExportButtons()");
+  assert.equal(reads(), 0, "the panel is closed");
+  exportNote(scope);
+  // The two columns stop at their first such number, the third is read to its end.
+  assert.equal(reads(), 5);
+  exportNote(scope);
+  scope.evaluate("writeCleanedXlsx(buildCleanedTable())");
+  assert.equal(reads(), 0, "the same table");
 });

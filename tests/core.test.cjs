@@ -7,7 +7,7 @@ const { createScriptContext, APP_SCRIPT_FILES } = require("./test-context.cjs");
 const { context, elements, source, evaluate } = createScriptContext();
 
 const projectRoot = path.join(__dirname, "..");
-// v3.2.0: index.html as the tests compare it, without the data-i18n* attributes that carry the
+// index.html as the tests compare it, without the data-i18n* attributes that carry the
 // English keys, so the Chinese text and markup read as before. Tests read index.html only this way.
 const DATA_I18N_ATTRIBUTE = /\s+data-i18n[\w-]*="[^"]*"/g;
 const stripI18nAttributes = (html) => html.replace(DATA_I18N_ATTRIBUTE, "");
@@ -22,7 +22,7 @@ assert.deepEqual(missingDomIds, []);
 // Startup self-check: a cached old index.html that lacks an element must stop
 // script.js with a visible refresh notice before any listener is attached.
 // test-context's fake DOM never returns null, so this uses its own minimal one.
-// english: the page arrived marked by the inline script in <head> (v3.2.0).
+// english: the page arrived marked by the inline script in <head>.
 function loadScriptWithMissingElement(missingId, files = APP_SCRIPT_FILES, { english = false } = {}) {
   const vm = require("node:vm");
   const listeners = [];
@@ -47,7 +47,7 @@ function loadScriptWithMissingElement(missingId, files = APP_SCRIPT_FILES, { eng
     getContext() { return { clearRect() {}, save() {}, restore() {}, fillText() {} }; }
   });
   const body = makeElement("body");
-  // v3.2.0: an English page arrives marked by the inline script in <head>.
+  // An English page arrives marked by the inline script in <head>.
   const documentElement = makeElement("html");
   if (english) documentElement.attributes["data-lang-pending"] = "";
   const lookedUp = new Set();
@@ -101,7 +101,7 @@ const refreshButton = refreshNotice.children.find((node) => node.tagName === "bu
 assert.equal(refreshButton?.textContent, "刷新页面");
 assert.deepEqual(brokenStartup.domListeners, [], "no listener may be attached after the self-check stops");
 assert.deepEqual(brokenStartup.reloads, []);
-// v3.2.0: an English page: the mark is gone, so the notice is not hidden with the page, and the
+// An English page: the mark is gone, so the notice is not hidden with the page, and the
 // notice is in English (the mark tells the language: format.js may be the file that is missing).
 const brokenEnglishStartup = loadScriptWithMissingElement("statisticsCards", APP_SCRIPT_FILES, { english: true });
 assert.ok(brokenEnglishStartup.error);
@@ -184,6 +184,7 @@ assert.deepEqual(APP_SCRIPT_FILES, [
   "app/statistics-page.js",
   "app/status.js",
   "edits.js",
+  "kept.js",
   "rules.js",
   "importer.js",
   "report.js",
@@ -229,14 +230,14 @@ const resultSectionOrder = [
   "statisticsSection"
 ].map((id) => htmlSource.indexOf(`id="${id}"`));
 assert.equal(resultSectionOrder.every((position, index) => position >= 0 && (!index || position > resultSectionOrder[index - 1])), true);
-// v3.0.0: no phone select; one navigation, a link for each module.
+// No phone select; one navigation, a link for each module.
 assert.doesNotMatch(htmlSource, /id="mobileSectionNav"/);
 assert.equal((htmlSource.match(/<a\b[^>]*href="#(?:overview|data|quality|statistics)Section"/g) || []).length, 4);
 assert.match(htmlSource, /id="globalFilterSummary"/);
 assert.doesNotMatch(htmlSource, /exportSection/);
 assert.doesNotMatch(htmlSource, /href="#(?:dataExportSection|reportSection)"/);
 assert.match(htmlSource, /<title>Unmess \| 查出并改好 CSV、Excel 表格里的问题<\/title>/);
-// v3.0.0 look2: the top bar shows the name only; the footer only the GitHub link.
+// The top bar shows the name only; the footer only the GitHub link.
 const coreHeaderHtml = htmlSource.slice(htmlSource.indexOf('<header class="app-header">'), htmlSource.indexOf("</header>"));
 assert.match(coreHeaderHtml, /<svg class="brand-wordmark"[^>]*aria-label="Unmess">/);
 assert.doesNotMatch(coreHeaderHtml, /<small>|brand-mark/);
@@ -648,7 +649,7 @@ assert.equal(evaluate("state.numericStats.length"), 0);
 assert.deepEqual(JSON.parse(evaluate('JSON.stringify(readNumberColumn("渠道"))')), { values: [], blankCount: 0, invalidCount: 4, samples: ["线上", "门店"], totals: [], sumWithoutTotals: null });
 evaluate("restoreAutomaticFieldTypes()");
 
-// V2.1 report export: build a serializable report model that is shared by
+// Report export: build a serializable report model that is shared by
 // both exporters. Keep these tests DOM-independent so empty analytical
 // sections can be verified without triggering a browser download.
 const reportRows = [
@@ -714,7 +715,7 @@ assert.match(reportHtml, /数据质量报告/);
 assert.match(reportHtml, /数字列统计/);
 assert.match(reportHtml, /文字列 Top 10/);
 assert.match(reportHtml, /<h2>日期列<\/h2>/);
-// v4.2.0 ③: no charts, trends or conclusions, so no pictures either.
+// No charts, trends or conclusions, so no pictures either.
 assert.doesNotMatch(reportHtml, /自定义分组分析结果|筛选条件|筛除行数|日期趋势摘要|当前图表|自动分析结论|<img|data:image/);
 assert.match(reportHtml, /<footer>由 <a href="https:\/\/github\.com\/wy-data-30\/sheet-checkup">Unmess<\/a> /);
 assert.match(reportHtml, /https:\/\/github\.com\/wy-data-30\/sheet-checkup/);
@@ -742,7 +743,7 @@ evaluate("state.analysisCompletedAt = null");
 assert.equal(evaluate("canExportReport()"), false);
 evaluate("updateExportButtons()");
 assert.equal(elements.get("exportHtmlReport").disabled, true);
-// v3.2.0: one report. The fake getElementById answers any id, so only the page source can tell.
+// One report. The fake getElementById answers any id, so only the page source can tell.
 assert.ok(!htmlSource.includes('id="exportMarkdownReport"'));
 assert.ok(htmlSource.includes('aria-labelledby="exportHtmlReport reportExportTitle" disabled>下载</button>'));
 assert.equal(typeof context.buildMarkdownReport, "undefined");

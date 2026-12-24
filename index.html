@@ -19,7 +19,7 @@
   <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=4.2.1">
+  <link rel="stylesheet" href="style.css?v=4.3.0">
   <script src="vendor/papaparse-5.4.1.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"></script>
   <script src="vendor/xlsx-0.20.3.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"></script>
 </head>
@@ -71,7 +71,7 @@
       <a class="nav-new-analysis secondary-button sidebar-new-analysis" href="#dropZone" data-i18n="changeFile">换一个文件</a>
     </div>
     <div id="sidebarSheetPanel" class="sheet-switch-panel hidden">
-      <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的不计入分析、按空值处理和改过的字段类型都不会保留。</p>
+      <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的改动、“不用改”和改过的字段类型都不会保留。</p>
       <ul id="sidebarSheetList" class="sheet-switch-list" aria-label="本文件的工作表" data-i18n-attr="aria-label=sheetSwitch.list"></ul>
       <p id="sidebarSheetMessage" class="sheet-switch-message" role="status" aria-live="polite"></p>
     </div>
@@ -86,7 +86,6 @@
       <h3 class="sidebar-subtitle" data-i18n="sidebar.status">当前状态</h3>
       <dl class="sidebar-status">
         <div id="sidebarHeaderRow" class="hidden"><dt data-i18n="sidebar.header">表头</dt><dd id="sidebarHeaderValue"></dd></div>
-        <div id="sidebarPlaceholderRow" class="hidden"><dt data-i18n="sidebar.placeholders">已按空值处理</dt><dd id="sidebarPlaceholderValue"></dd></div>
         <div id="sidebarTypesRow" class="hidden"><dt data-i18n="sidebar.types">改过类型</dt><dd><span id="sidebarTypesValue"></span> · <button id="sidebarTypesRestore" class="text-button" type="button" data-i18n="sidebar.typesRestore">全部恢复</button></dd></div>
         <div id="sidebarChangesRow" class="hidden"><dt data-i18n="sidebar.changes">改动</dt><dd id="sidebarChangesValue"></dd></div>
       </dl>
@@ -107,7 +106,7 @@
         <button id="uploadSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="uploadSheetPanel"><span data-i18n="sheetSwitch.toggle">换一个工作表</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></button>
       </div>
       <div id="uploadSheetPanel" class="sheet-switch-panel hidden">
-        <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的不计入分析、按空值处理和改过的字段类型都不会保留。</p>
+        <p class="sheet-switch-note" data-i18n="sheetSwitch.note">换表会重新分析那张表，现在的改动、“不用改”和改过的字段类型都不会保留。</p>
         <ul id="uploadSheetList" class="sheet-switch-list" aria-label="本文件的工作表" data-i18n-attr="aria-label=sheetSwitch.list"></ul>
         <p id="uploadSheetMessage" class="sheet-switch-message" role="status" aria-live="polite"></p>
       </div>
@@ -197,8 +196,14 @@
           <p id="globalFilterStatus" class="filter-scope" aria-live="polite" data-i18n="scope.label">当前分析范围：<span id="globalFilterSummary" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
         <div id="checkupToast" class="checkup-toast is-empty">
-          <p id="checkupToastText" class="checkup-toast-text" role="status"></p>
-          <button id="checkupToastUndo" class="checkup-toast-undo hidden" type="button" data-i18n="checkup.undo">撤销</button>
+          <div class="checkup-toast-words">
+            <p id="checkupToastText" class="checkup-toast-text" role="status"></p>
+            <p id="checkupToastNote" class="checkup-toast-note" role="status"></p>
+          </div>
+          <div class="checkup-toast-buttons">
+            <button id="checkupToastRead" class="checkup-toast-button hidden" type="button"></button>
+            <button id="checkupToastRemind" class="checkup-toast-button hidden" type="button" data-i18n="checkup.remind">重新提醒</button>
+          </div>
         </div>
         <div id="checkupPanel" class="checkup-panel hidden">
           <div class="checkup-headline">
@@ -243,27 +248,22 @@
         <div class="section-heading">
           <div class="section-title-line">
             <h2 id="qualitySectionTitle" tabindex="-1" data-i18n="quality.title">空值、重复和其他问题</h2>
-            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算</p><p class="section-aside hidden" id="qualityAsideExcluded" data-i18n="quality.asideExcluded">按计入分析的行算</p><p class="section-aside hidden" id="qualityAsideEdited" data-i18n="quality.asideEdited">按“数据表”里改过的表算</p><p class="section-aside hidden" id="qualityAsideEditedExcluded" data-i18n="quality.asideEditedExcluded">按“数据表”里改过的表、计入分析的行算</p>
+            <p class="section-aside" id="qualityAside" data-i18n="quality.aside">始终按导入的原始数据算</p><p class="section-aside hidden" id="qualityAsideKept" data-i18n="quality.asideKept">留着的合计行不算</p><p class="section-aside hidden" id="qualityAsideEdited" data-i18n="quality.asideEdited">按“数据表”里改过的表算</p><p class="section-aside hidden" id="qualityAsideEditedKept" data-i18n="quality.asideEditedKept">按“数据表”里改过的表算，留着的合计行不算</p>
           </div>
         </div>
         <p id="qualityCountNote" class="quality-count-note" data-i18n="quality.countNote">这里多数按格数算；体检结果的“需要处理”按行数算，同一行有几处问题只算一次。</p>
         <p id="qualityScopeNote" class="quality-scope-note hidden"></p>
         <div id="qualitySummary" class="quality-summary"></div>
-        <div id="duplicateExclusion" class="duplicate-exclusion hidden">
-          <p class="duplicate-exclusion-line"><span id="duplicateExclusionText"></span> <span id="duplicateExclusionAction"></span></p>
-          <p id="duplicateExclusionMessage" class="exclusion-message" role="status"></p>
-        </div>
         <p id="parseWarningSummary" class="parse-warning-summary hidden"></p>
         <div id="suspectedTotalSection" class="module-subsection row-note-section hidden">
           <h3 id="suspectedTotalTitle" class="subsection-title" tabindex="-1" data-i18n="quality.totals">疑似合计 / 小计行</h3>
           <p class="section-note" data-i18n="quality.totalsNote">这些行目前仍按普通数据参与统计，其中的数字会被重复计入求和、平均值和偏大或偏小的值的判断。</p>
-          <p id="suspectedTotalExcludedNote" class="section-note hidden"></p>
+          <p id="suspectedTotalKeptNote" class="section-note hidden"></p>
           <div id="suspectedTotalDetails" class="number-note-details"></div>
-          <p id="suspectedTotalMessage" class="exclusion-message" role="status"></p>
         </div>
         <div id="formulaErrorSection" class="module-subsection row-note-section hidden">
           <h3 class="subsection-title" data-i18n="quality.formula">公式错误单元格</h3>
-          <p class="section-note" data-i18n="quality.formulaNote">这些单元格的公式算出了错误，按空值处理（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。</p>
+          <p class="section-note" data-i18n="quality.formulaNote">这些单元格的公式算出了错误，当作空的（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="formulaErrorDetails" class="number-note-details"></div>
         </div>
@@ -295,11 +295,10 @@
             <select id="problemRowsCategory"></select>
           </div>
           <p id="problemRowsSummary" class="problem-rows-summary" aria-live="polite"></p>
-          <div id="problemRowsExclusion" class="problem-rows-exclusion hidden"><p id="problemRowsExclusionText"></p><span id="problemRowsExclusionAction"></span></div>
           <div id="problemRowsTableWrap" class="table-wrap" tabindex="0" aria-label="问题行表，可横向滚动" data-i18n-attr="aria-label=problemRows.tableWrap">
             <table id="problemRowsTable" aria-label="问题行" data-i18n-attr="aria-label=problemRows.title"></table>
           </div>
-          <div id="problemRowsPager" class="row-pager">
+          <div class="row-pager">
             <div class="row-pager-buttons">
               <button id="problemRowsFirstPage" class="secondary-button" type="button" disabled data-i18n="pager.first">首页</button>
               <button id="problemRowsPrevPage" class="secondary-button" type="button" disabled data-i18n="pager.prev">上一页</button>
@@ -331,16 +330,15 @@
         </div>
         <div id="lookAlikeSection" class="module-subsection row-note-section hidden">
           <h3 class="subsection-title" data-i18n="quality.lookAlike">同一个值，写法不一样</h3>
-          <p class="section-note" data-i18n="quality.lookAlikeNote">首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，统计和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不按空值处理，统计里会多出一个看不见的值。</p>
+          <p class="section-note" data-i18n="quality.lookAlikeNote">首尾空格：本工具已按去掉空格处理，但导出给别的系统、用 VLOOKUP 时会对不上。同一个值有多种写法：本工具把它们当成不同的值，统计和编号重复都会分开算。只有不可见字符：格子看起来是空的，但本工具不当作空的，统计里会多出一个看不见的值。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="lookAlikeDetails" class="number-note-details"></div>
         </div>
         <div id="placeholderSection" class="module-subsection">
           <h3 class="subsection-title" data-i18n="quality.placeholders">像是空值的写法</h3>
-          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。按空值处理后：不再算作认不出的数字或日期，也不参与统计、Top 10 和编号重复检查。原始数据、“数据表”里显示的值和导出的 CSV 不变。</p>
+          <p class="section-note" data-i18n="quality.placeholdersNote">这些写法常被用来表示“没有数据”。现在照原文算，不算空值。常见的几种可以在体检结果里一起改成空，也可以点“不用改”。</p>
           <button type="button" class="text-button note-toggle" aria-expanded="false" data-i18n="note.expand">展开</button>
           <div id="placeholderDetails" class="placeholder-details"></div>
-          <p id="placeholderMessage" class="placeholder-message" role="status" tabindex="-1"></p>
         </div>
         <div class="module-subsection">
           <h3 class="subsection-title" data-i18n="quality.idDuplicates">编号重复</h3>
@@ -372,6 +370,7 @@
           <span id="dataJumpPosition" class="data-jump-position"></span>
           <span id="dataJumpNote" class="data-jump-note"></span>
           <span class="data-jump-buttons">
+            <button id="dataJumpKeep" class="secondary-button hidden" type="button" data-i18n="data.jumpKeep">不用改</button>
             <button id="dataJumpPrev" class="secondary-button" type="button" data-i18n="data.jumpPrev">‹ 上一处</button>
             <button id="dataJumpNext" class="secondary-button" type="button" data-i18n="data.jumpNext">下一处 ›</button>
             <button id="dataJumpDropColumn" class="secondary-button hidden" type="button"></button>
@@ -396,9 +395,9 @@
           <button id="dataBatchMore" class="text-button data-batch-more hidden" type="button"></button>
           <div class="data-batch-foot"><p id="dataBatchSummary" class="data-batch-summary" role="status"></p><span class="data-batch-buttons"><button id="dataBatchApply" type="button"></button><button id="dataBatchCancel" class="secondary-button" type="button" data-i18n="data.batchCancel">取消</button><button id="dataBatchAskConfirm" class="hidden" type="button"></button><button id="dataBatchAskCancel" class="secondary-button hidden" type="button"></button></span></div>
         </div>
-        <div id="dataJumpExclusion" class="problem-rows-exclusion hidden"><p id="dataJumpExclusionText"></p><span id="dataJumpExclusionAction"></span></div>
         <div id="dataViewLegend" class="data-view-legend hidden"><span id="dataViewKinds" class="data-view-kinds"></span><span id="dataViewFixed" class="data-view-fixed"></span><button id="dataViewCollapse" class="text-button" type="button"></button></div>
         <div id="dataMessages" class="data-messages">
+          <div id="dataJumpKept" class="data-jump-kept hidden"><p id="dataJumpKeptText" role="status"></p><button id="dataJumpRemind" class="text-button" type="button" data-i18n="data.jumpRemind">重新提醒</button></div>
           <p id="dataViewMessage" class="data-view-message" role="status"></p>
           <p id="dataRecheckMessage" class="data-recheck-message" role="status"></p>
           <p id="dataJumpMessage" class="data-jump-message" role="status"></p>
@@ -471,12 +470,12 @@
       <div class="export-words">
         <h3 id="cleanedExportTitle" data-i18n="export.cleaned">整理好的表</h3>
         <p id="cleanedExportCount"></p>
-        <p id="cleanedExportTotals"></p>
         <p id="cleanedExportDataOnly"></p>
         <div class="export-format" role="radiogroup" aria-label="文件格式" data-i18n-attr="aria-label=export.format">
           <label><input id="exportFormatXlsx" type="radio" name="exportFormat" value="xlsx" checked><span>Excel</span></label>
           <label><input id="exportFormatCsv" type="radio" name="exportFormat" value="csv"><span>CSV</span></label>
         </div>
+        <p id="cleanedExportQuotes"></p>
         <p id="cleanedExportFile" class="export-file"></p>
         <p id="cleanedExportStatus" class="inline-status" aria-live="polite"></p>
       </div>
@@ -516,27 +515,28 @@
     </div>
   </div>
 
-  <script src="parsing.js?v=4.2.1"></script>
-  <script src="profiling.js?v=4.2.1"></script>
-  <script src="format.js?v=4.2.1"></script>
-  <script src="stats.js?v=4.2.1"></script>
-  <script src="quality.js?v=4.2.1"></script>
-  <script src="app/state.js?v=4.2.1"></script>
-  <script src="app/shell.js?v=4.2.1"></script>
-  <script src="app/checkup.js?v=4.2.1"></script>
-  <script src="app/data-table.js?v=4.2.1"></script>
-  <script src="app/data-batch.js?v=4.2.1"></script>
-  <script src="app/data-changes.js?v=4.2.1"></script>
-  <script src="app/data-jump.js?v=4.2.1"></script>
-  <script src="app/field-types.js?v=4.2.1"></script>
-  <script src="app/refresh.js?v=4.2.1"></script>
-  <script src="app/quality-page.js?v=4.2.1"></script>
-  <script src="app/statistics-page.js?v=4.2.1"></script>
-  <script src="app/status.js?v=4.2.1"></script>
-  <script src="edits.js?v=4.2.1"></script>
-  <script src="rules.js?v=4.2.1"></script>
-  <script src="importer.js?v=4.2.1"></script>
-  <script src="report.js?v=4.2.1"></script>
-  <script src="script.js?v=4.2.1"></script>
+  <script src="parsing.js?v=4.3.0"></script>
+  <script src="profiling.js?v=4.3.0"></script>
+  <script src="format.js?v=4.3.0"></script>
+  <script src="stats.js?v=4.3.0"></script>
+  <script src="quality.js?v=4.3.0"></script>
+  <script src="app/state.js?v=4.3.0"></script>
+  <script src="app/shell.js?v=4.3.0"></script>
+  <script src="app/checkup.js?v=4.3.0"></script>
+  <script src="app/data-table.js?v=4.3.0"></script>
+  <script src="app/data-batch.js?v=4.3.0"></script>
+  <script src="app/data-changes.js?v=4.3.0"></script>
+  <script src="app/data-jump.js?v=4.3.0"></script>
+  <script src="app/field-types.js?v=4.3.0"></script>
+  <script src="app/refresh.js?v=4.3.0"></script>
+  <script src="app/quality-page.js?v=4.3.0"></script>
+  <script src="app/statistics-page.js?v=4.3.0"></script>
+  <script src="app/status.js?v=4.3.0"></script>
+  <script src="edits.js?v=4.3.0"></script>
+  <script src="kept.js?v=4.3.0"></script>
+  <script src="rules.js?v=4.3.0"></script>
+  <script src="importer.js?v=4.3.0"></script>
+  <script src="report.js?v=4.3.0"></script>
+  <script src="script.js?v=4.3.0"></script>
 </body>
 </html>

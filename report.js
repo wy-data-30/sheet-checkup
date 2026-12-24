@@ -15,18 +15,18 @@ function canExportProcessedData() {
   return Boolean(state.rows.length && state.fields.length);
 }
 
-// The export panel's three files (v4.2.0 ④): what each holds, its name today, its 下载. Written whether the
+// The export panel's three files: what each holds, its name today, its 下载. Written whether the
 // panel is open or not, so it opens with the numbers of now.
 function updateExportButtons() {
   const at = new Date();
   const written = canExportCleanedTable();
   const changes = countEditChanges();
-  dom.cleanedExportCount.textContent = formatCleanedExportSize(written ? { ...countCleanedRows(), columns: listCleanedFields().length, deleted: getAppliedDeletedRows().size, excluded: countExcludedRows() } : null);
-  // Review R1, R4: the totals left out before that the file has all the same; what an Excel file loses.
-  dom.cleanedExportTotals.textContent = written ? formatExportTotalsCounted(listTotalsCountedAgain().map(checkupLineOf)) : "";
+  dom.cleanedExportCount.textContent = formatCleanedExportSize(written ? { ...countCleanedRows(), columns: listCleanedFields().length, deleted: getAppliedDeletedRows().size } : null);
+  // What an Excel file loses.
   dom.cleanedExportDataOnly.textContent = written && /\.xlsx?$/i.test(state.sourceFileName) ? Lpick(EXPORT_DATA_ONLY) : "";
   dom.changesExportCount.textContent = formatChangesExportSize(changes);
   dom.changesExportNote.textContent = changes > EXPORT_MANY_LINES_FROM ? Lpick(EXPORT_MANY_LINES) : "";
+  renderCleanedExportNote();
   dom.exportFormatCsv.checked = state.exportFormat === "csv";
   dom.exportFormatXlsx.checked = state.exportFormat !== "csv";
   Object.entries(EXPORT_FILES).forEach(([kind, { file }]) => {
@@ -36,6 +36,21 @@ function updateExportButtons() {
     button.disabled = !on;
     button.setAttribute("aria-disabled", String(!on));
   });
+}
+
+// In the open panel, what the format chosen writes unlike a plain cell, when it does: in a CSV the cells that get a ' in
+// front, in an Excel file the number columns written as text. Only then are the cells read.
+function renderCleanedExportNote() {
+  dom.cleanedExportQuotes.textContent = state.exportPanel && canExportCleanedTable() ? buildCleanedExportNote() : "";
+}
+
+function buildCleanedExportNote() {
+  if (state.exportFormat === "csv") {
+    const count = countCsvQuotedCells();
+    return count ? formatCsvQuotedCells(count) : "";
+  }
+  const fields = listLeadingZeroFields();
+  return fields.length ? formatLeadingZeroColumns(fields) : "";
 }
 
 // CSV text of a header array and rows of cell arrays: every header and cell goes
@@ -82,8 +97,7 @@ function buildProblemRowsCsvHeaders(fields) {
 // its file row, its note and the original value of every field ("" for a parse
 // warning without an imported row).
 function buildProblemRowsCsvContent(list, fields) {
-  // v3.4.1: the lists hold no left-out row (they count the rows in analysis), so no note says
-  // （不计入分析） any more (v3.1.0 added it). v4.1.0 ②a: the rows as the page shows them.
+  // The rows as the page shows them.
   const shown = getDisplayRows(state.rows);
   return buildCsvTableContent(buildProblemRowsCsvHeaders(fields), list.items.map((item) => {
     const row = item.index === null ? null : shown[item.index];
@@ -106,7 +120,7 @@ const PROBLEM_KIND_FILE_NAMES = Object.freeze({
 });
 
 // <原文件名>_问题行_<类别>[_<字段>][_<写法>]_<yyyymmdd>.csv (English <name>_problem-rows_<kind>…);
-// only the part before the date is sanitized and shortened, so the date always stays. v3.2.1: a
+// only the part before the date is sanitized and shortened, so the date always stays. A
 // multi-sheet file adds _<表名> after the original name (getSourceFileNameParts()).
 function buildProblemRowsFileName(category, now = new Date()) {
   const parts = [
@@ -138,17 +152,17 @@ function exportProblemRows() {
   }
 }
 
-// ---- v4.0.0 ⑧: the cleaned table and the change list (spec 6.1, 6.2; D6, R8, R29, R42, R43) ----
+// ---- The cleaned table and the change list ----
 
 // The text of a cell of the cleaned table: the edited table's text; a formula error cell not changed
-// writes its error text, never a blank (R43).
+// writes its error text, never a blank.
 function readCleanedCell(row, field) {
   const errors = state.sourceHasFormulaErrors ? state.sourceFormulaErrors.get(row) : null;
   if (errors && errors[field]) return String(errors[field]);
   return String(readCsvExportCell(row, field));
 }
 
-// Every export of the data leaves the removed columns out (R36); while changes wait, those of the last
+// Every export of the data leaves the removed columns out; while changes wait, those of the last
 // check (an export checks them first).
 function listCleanedFields() {
   const dropped = getAppliedDroppedFields();
@@ -161,15 +175,21 @@ function canExportCleanedTable() {
 
 const isCleanedRowBlank = (row, fields) => fields.every((field) => isMissing(readCleanedCell(row, field)));
 
-// The cleaned table (spec 6.1): the edited table without the deleted rows, the rows left out of the
-// analysis and the removed columns; a row whose every cell is blank is not written (R42).
+// The rows of the cleaned table: every row of the table but the deleted ones, the kept total rows too.
+function listCleanedRows() {
+  const deleted = getAppliedDeletedRows();
+  return deleted.size ? state.rows.filter((row, index) => !deleted.has(index)) : state.rows;
+}
+
+// The cleaned table: the edited table without the deleted rows and the removed columns; a row
+// whose every cell is blank is not written.
 // { fields, rows (the row objects written), cells (their texts), blankRows }.
 function buildCleanedTable() {
   const fields = listCleanedFields();
   const rows = [];
   const cells = [];
   let blankRows = 0;
-  getIncludedRows().forEach((row) => {
+  listCleanedRows().forEach((row) => {
     if (isCleanedRowBlank(row, fields)) {
       blankRows += 1;
       return;
@@ -181,20 +201,64 @@ function buildCleanedTable() {
 }
 
 // The rows the cleaned table writes and the blank ones it leaves, for the export panel (once a version and the columns
-// written: those removed while changes wait are removed only after the check, with no new version; review R3).
+// written: those removed while changes wait are removed only after the check, with no new version).
 function countCleanedRows() {
-  const rows = getIncludedRows();
   const cached = state.cleanedRowCount;
   const fields = listCleanedFields();
   const columns = JSON.stringify(fields);
-  if (cached && cached.rows === rows && cached.version === state.dataVersion && cached.columns === columns) return cached;
+  if (cached && cached.rows === state.rows && cached.version === state.dataVersion && cached.columns === columns) return cached;
+  const rows = listCleanedRows();
   let blank = 0;
   if (fields.length) rows.forEach((row) => { if (isCleanedRowBlank(row, fields)) blank += 1; });
-  state.cleanedRowCount = { rows, version: state.dataVersion, columns, count: fields.length ? rows.length - blank : 0, blank: fields.length ? blank : 0 };
+  state.cleanedRowCount = { rows: state.rows, version: state.dataVersion, columns, count: fields.length ? rows.length - blank : 0, blank: fields.length ? blank : 0 };
   return state.cleanedRowCount;
 }
 
-// The look of a number the page reads in a number column (D6), as an Excel format: the thousands
+// The cells of the cleaned table, the column names too, that buildCsvTableContent() writes with a ' in front; once per
+// version and columns written, as countCleanedRows().
+function countCsvQuotedCells() {
+  const cached = state.csvQuotedCount;
+  const fields = listCleanedFields();
+  const columns = JSON.stringify(fields);
+  if (cached && cached.rows === state.rows && cached.version === state.dataVersion && cached.columns === columns) return cached.count;
+  let count = fields.filter(needsCsvQuote).length;
+  listCleanedRows().forEach((row) => {
+    let quoted = 0;
+    fields.forEach((field) => { if (needsCsvQuote(readCleanedCell(row, field))) quoted += 1; });
+    if (quoted && !isCleanedRowBlank(row, fields)) count += quoted;
+  });
+  state.csvQuotedCount = { rows: state.rows, version: state.dataVersion, columns, count };
+  return count;
+}
+
+// Whether a number's text has a 0 before its other digits (02139, 001, 05.5, -05), which a number cell of Excel does not
+// show. 0, 0.5 and 0% have none.
+function hasLeadingZero(text, strategy) {
+  const raw = strategy && strategy.fullwidth ? toHalfwidthNumberText(text) : text;
+  const at = raw.search(/\d|\.\d/);
+  return at >= 0 && /^0[, \u00a0]?\d/.test(raw.slice(at));
+}
+
+// The number columns with such a number in a row the cleaned table writes: the whole column is text in an Excel file, so
+// it sorts and looks up as one kind. Once per version, the columns written and how each is read, as countCleanedRows().
+function listLeadingZeroFields() {
+  const cached = state.leadingZeroFields;
+  const columns = listCleanedFields().map(getFieldProfile).filter((profile) => profile && profile.typeKey === "numeric");
+  const key = JSON.stringify(columns.map((profile) => [profile.field, profile.numberStrategy]));
+  if (cached && cached.rows === state.rows && cached.version === state.dataVersion && cached.key === key) return cached.fields;
+  const rows = listCleanedRows();
+  const fields = columns.filter(({ field, numberStrategy }) => {
+    const parse = getNumberParser(numberStrategy);
+    return rows.some((row) => {
+      const text = readCleanedCell(row, field);
+      return hasLeadingZero(text, numberStrategy) && parse(text) !== null;
+    });
+  }).map((profile) => profile.field);
+  state.leadingZeroFields = { rows: state.rows, version: state.dataVersion, key, fields };
+  return fields;
+}
+
+// The look of a number the page reads in a number column, as an Excel format: the thousands
 // separator, the decimals as written, a currency or unit before or after as text, % only when the
 // text has one, a negative in brackets. undefined: General (a plain number, 万 / 亿, an exponent).
 function excelNumberFormatOf(text, strategy, percentColumn) {
@@ -214,7 +278,7 @@ function excelNumberFormatOf(text, strategy, percentColumn) {
   }
   head = head.replace(/[+-]/g, "");
   const percent = /%\s*$/.test(tail);
-  // A number without % in a column read as percent at import (an Excel percent format, R8): 0%, 0.0%,
+  // A number without % in a column read as percent at import (an Excel percent format): 0%, 0.0%,
   // 0.00% … as the number × 100 needs, at most 4 decimals.
   if (!percent && percentColumn) {
     const places = Math.min(4, Math.max(0, (number[2] || "").replace(/0+$/, "").length - 2));
@@ -252,28 +316,28 @@ function excelDateSerial(text) {
 }
 
 // Excel reads _xHHHH_ in a cell's text as one character: an underscore that starts one is written
-// _x005F_ (R29). Line breaks are \n.
+// _x005F_. Line breaks are \n.
 function toExcelCellText(text) {
   return text.replace(/\r\n?/g, "\n").replace(/_(?=[xX][0-9A-Fa-f]{4}_)/g, "_x005F_");
 }
 
-// A formula error cell not changed is written as that error (Excel shows its text, R43; read again it is
+// A formula error cell not changed is written as that error (Excel shows its text; read again it is
 // the same formula error); an error without a code (#SPILL!, #错误) as its text.
 const EXCEL_ERROR_CODE_OF = new Map(Object.entries(EXCEL_ERROR_CODES).map(([code, text]) => [text, Number(code)]));
 
 // One writer per column: a number cell for a text the page reads as a number in a number column
-// (the number it sums, D6; more than 15 significant digits stay text, as written), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column (R8),
-// otherwise null (a text cell).
+// (the number it sums; more than 15 significant digits stay text, as written), unless the column has leading zeros
+// (listLeadingZeroFields()), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column, otherwise null (a text cell).
 function buildCleanedColumnWriters(fields) {
+  const zeros = new Set(listLeadingZeroFields());
   return fields.map((field) => {
     const profile = getFieldProfile(field);
     const typeKey = profile ? profile.typeKey : "ignore";
-    if (typeKey === "numeric") {
+    if (typeKey === "numeric" && !zeros.has(field)) {
       const parse = getNumberParser(profile.numberStrategy);
-      const keys = getConfirmedPlaceholderKeys(field);
       const percentColumn = state.numberFormatHints[field] === "percent";
       return (text) => {
-        if (isMissingOrConfirmed(text, keys)) return null;
+        if (isMissing(text)) return null;
         const value = parse(text);
         if (value === null || (mayHaveManyDigits(text) && countExcelSignificantDigits(text, profile.numberStrategy) > EXCEL_SIGNIFICANT_DIGITS)) return null;
         const format = excelNumberFormatOf(text, profile.numberStrategy, percentColumn);
@@ -285,7 +349,7 @@ function buildCleanedColumnWriters(fields) {
   });
 }
 
-// A cell Excel cannot hold (R29): more than 32,767 characters, or half of a surrogate pair. The
+// A cell Excel cannot hold: more than 32,767 characters, or half of a surrogate pair. The
 // first one by row then column: { line, field, kind: "long" | "broken" }, or null.
 const EXCEL_CELL_TEXT_LIMIT = 32767;
 const LONE_SURROGATE_PATTERN = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
@@ -300,7 +364,7 @@ function findCleanedXlsxProblem(table) {
   return null;
 }
 
-// Over 20 MB or 2,000,000 cells: CSV is the better choice (R29); Excel can still be written. The size
+// Over 20 MB or 2,000,000 cells: CSV is the better choice; Excel can still be written. The size
 // is rough: SheetJS writes about 10 bytes a cell (compressed; 6.5–12.5 measured on 400,000 cells of
 // numbers, short, Chinese and unique texts), and a quarter of the text's UTF-8 bytes (a character past
 // ASCII taken as 3) is added for the texts.
@@ -416,7 +480,7 @@ function buildCleanedCsvContent(table) {
 }
 
 // <原文件名>_整理好的表_<yyyymmdd>.csv / .xlsx, <原文件名>_改动清单_<yyyymmdd>.csv (English _cleaned_,
-// _changes_); a multi-sheet file adds _<表名> (contract 27).
+// _changes_); a multi-sheet file adds _<表名>.
 function buildCleanedFileName(kind, now = new Date()) {
   const label = kind === "changes" ? L("改动清单", "changes") : L("整理好的表", "cleaned");
   return `${buildLabeledFileName([...getSourceFileNameParts("data"), { text: label, cut: false }])}_${formatReportFileDate(now)}.${kind === "xlsx" ? "xlsx" : "csv"}`;
@@ -496,11 +560,11 @@ function restoreExportFocus() {
 
 const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值", "改后", "怎么改的"]), Object.freeze(["File row", "Column", "Original", "Changed to", "Change"]));
 
-// The change list (spec 6.2): each changed cell, deleted row, row left out of the analysis and
+// The change list: each changed cell, deleted row and
 // removed column, by file row then column (a row's own lines first), the removed columns last. A
 // blank original or a cell changed to blank is “（空值）”, a formula error's “#N/A（公式错误）”; a row
-// without a file row is “—”. v4.1.0 ⑨ (spec 5): 怎么改的 of a cell or a deleted row says where its last change
-// comes from: 改了这一格（粘贴）, 删除这一行（一起改）; a column is always removed by hand, and a row left out is no step.
+// without a file row is “—”. 怎么改的 of a cell or a deleted row says where its last change
+// comes from: 改了这一格（粘贴）, 删除这一行（一起改）; a column is always removed by hand.
 // Lines of cells: [file row, field, original, changed to, how].
 function listEditChanges() {
   const sources = findEditSources();
@@ -509,10 +573,6 @@ function listEditChanges() {
   const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? "—";
   const entries = [];
   state.deletedRows.forEach((index) => entries.push([index, -2, [lineOf(index), "", "", "", how(L("删除这一行", "Row deleted"), sources.rows.get(index) || "typed")]]));
-  const left = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
-  [["suspectedTotal", L("不计入分析（疑似合计）", "Excluded from analysis (possible total)")], ["duplicateRows", L("不计入分析（整行重复）", "Excluded from analysis (duplicate row)")]].forEach(([kind, words]) => {
-    left[kind].forEach((index) => { if (!state.deletedRows.has(index)) entries.push([index, -1, [lineOf(index), "", "", "", words]]); });
-  });
   state.cellEdits.forEach((edits, index) => Object.keys(edits).forEach((field) => {
     const source = sources.cells.get(index)?.get(field) || "typed";
     const { text, formulaError } = describeDataCellOriginal(index, field);
@@ -556,9 +616,7 @@ function findEditSources() {
 // How many lines the change list has, for the export panel.
 function countEditChanges() {
   if (!state.rows.length) return 0;
-  const left = state.exclusionSourceRows === state.rows ? state.excludedRows : { suspectedTotal: [], duplicateRows: [] };
-  const notDeleted = (index) => !state.deletedRows.has(index);
-  return countTableChanges() + left.suspectedTotal.filter(notDeleted).length + left.duplicateRows.filter(notDeleted).length;
+  return countTableChanges();
 }
 
 function buildEditChangesCsvContent() {
@@ -580,7 +638,7 @@ function exportEditChanges() {
   }
 }
 
-// ---- v4.2.0 ④: the export panel under 导出 in the top bar (spec 六) ----
+// ---- The export panel under 导出 in the top bar ----
 // Three files, each with its own 下载 and what became of it; a sheet from the bottom of a narrow window, the
 // rest of the page inert. state.exportPanel: { sheet, inerted } while it is open, else null.
 
@@ -623,6 +681,7 @@ function openExportPanel() {
   dom.exportPanel.classList.remove("hidden");
   dom.exportBackdrop.hidden = !sheet;
   state.exportPanel = { sheet, inerted: sheet ? makeOthersInert([dom.exportPanel, dom.exportBackdrop]) : [] };
+  renderCleanedExportNote();
   dom.exportOpen.setAttribute("aria-expanded", "true");
   dom.exportPanel.focus?.({ preventScroll: true });
 }
@@ -666,19 +725,23 @@ function handleExportPanelResize() {
   if (state.exportPanel && state.exportPanel.sheet !== isNarrowSheet()) closeExportPanel();
 }
 
+// Whether a text is written into a CSV with a ' in front, so that Excel does not read it as a formula. A lone - or --, a
+// usual way to write "none", is no formula to Excel.
+function needsCsvQuote(text) {
+  if (!/^[\s=+\-@]/.test(text) || text === "-" || text === "--") return false;
+  if (/^[\t\r]/.test(text)) return true;
+  const candidate = text.replace(/^[ \t\r]+/, "");
+  if (!/^[=+\-@]/.test(candidate)) return false;
+  return !(/^[+\-]/.test(candidate) && toNumber(candidate) !== null);
+}
+
 function sanitizeCsvExportValue(value) {
   if (value === null || value === undefined) return "";
   if (typeof value === "number" || typeof value === "boolean") return value;
-  const text = String(value);
-  const candidate = text.replace(/^[ \t\r]+/, "");
-  const startsWithControl = /^[\t\r]/.test(text);
-  const startsWithFormulaToken = /^[=+\-@]/.test(candidate);
-  if (!startsWithControl && !startsWithFormulaToken) return value;
-  if (/^[+\-]/.test(candidate) && toNumber(candidate) !== null) return value;
-  return `'${text}`;
+  return needsCsvQuote(String(value)) ? `'${value}` : value;
 }
 
-// v3.2.0: one report, HTML.
+// One report, HTML.
 function exportHtmlReport() {
   if (!recheckBeforeExport("report")) return;
   if (!canExportReport()) {
@@ -694,7 +757,7 @@ function exportHtmlReport() {
   }
 }
 
-// v4.0.0 ⑧: the bytes of an xlsx, as they are (no BOM).
+// The bytes of an xlsx, as they are (no BOM).
 function downloadBinaryFile(bytes, fileName, mimeType) {
   const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
   const link = document.createElement("a");
@@ -727,12 +790,12 @@ function buildReportData(now = new Date()) {
   const analysisAt = normalizeReportDate(state.analysisCompletedAt, exportedAt);
   const qualityNumericStats = getQualityNumericStats();
   const activeProfiles = getActiveProfiles();
-  // v3.4.1: types from the whole file, counts and examples from the rows in analysis (the quality layer).
+  // Types from the whole file, counts and examples from the rows in analysis (the quality layer).
   const fieldTypes = getQualityProfiles().map((profile) => ({
     field: profile.field,
     // The names in the language of the export (in Chinese the same as profile.inferredType / type).
     inferredType: fieldTypeLabel(profile.inferredTypeKey),
-    // ⑨ (spec 3.3, 7): a column removed in the 数据 module is 已去掉.
+    // A column removed in the 数据 module is 已去掉.
     appliedType: isFieldDropped(profile.field) ? Lpick(REPORT_DROPPED_TYPE) : fieldTypeLabel(profile.typeKey),
     typeKey: profile.typeKey,
     nonMissingCount: profile.nonMissingCount,
@@ -766,14 +829,16 @@ function buildReportData(now = new Date()) {
     }))
   }));
 
-  // ⑨ (spec 7): the changes made in the 数据 module and the deleted rows, only when there are some (a
-  // report without changes is the one of v3.5.1, byte for byte).
+  // The changes made in the 数据 module and the deleted rows, only when there are some (a
+  // report without changes says nothing of them).
   const changes = describeCheckedTableChanges();
   const deletedRows = countDeletedRows();
+  const kept = buildReportKept();
   const scopeRows = listQualityScopeRows();
   return {
-    version: "v4.2.1",
+    version: "v4.3.0",
     ...(changes.count ? { edits: changes } : {}),
+    ...(kept.length ? { kept } : {}),
     fileName: getReportSourceFileName(),
     sheetName: state.sourceSheetName || "",
     sourceType: state.sourceType || (state.sourceSheetName ? "excel" : "csv"),
@@ -789,7 +854,7 @@ function buildReportData(now = new Date()) {
     dataScale: {
       rows: getIncludedRows().length,
       originalRows: state.rows.length,
-      excludedRows: countExcludedRows(),
+      keptTotalRows: state.keptTotals.length,
       ...(deletedRows ? { deletedRows } : {}),
       fields: state.fields.length,
       activeFields: activeProfiles.length,
@@ -799,7 +864,7 @@ function buildReportData(now = new Date()) {
       idFields: getProfilesByType("id").length,
       ignoredFields: getProfilesByType("ignore").length
     },
-    exclusions: buildReportExclusions(),
+    keptTotals: buildReportKeptTotals(),
     fieldTypes,
     quality: {
       totalMissing: qualityOf("totalMissing"),
@@ -829,12 +894,12 @@ function buildReportData(now = new Date()) {
       numberConversions: buildNumberConversionSummary(getQualityProfiles()),
       numericLooking: qualityOf("numericLooking").map((item) => ({ ...item, samples: [...item.samples] })),
       suspectedTotals: state.suspectedTotals.map((item) => ({ ...item, matches: item.matches.map((match) => ({ ...match, fields: [...match.fields] })) })),
-      suspectedTotalsExcluded: state.exclusionSourceRows === state.rows ? state.excludedRows.suspectedTotal.length : 0,
+      suspectedTotalsKept: countKeptSuspectedTotals(),
       suspectedTotalExtras: getSuspectedTotalExtras(),
-      excludedScope: scopeRows.excludedCount || scopeRows.deletedCount
+      scope: scopeRows.totalCount || scopeRows.deletedCount
         ? {
           totalRows: state.rows.length,
-          excludedRows: scopeRows.excludedCount,
+          keptTotalRows: scopeRows.totalCount,
           lines: scopeRows.lines,
           ...(scopeRows.deletedCount ? { deletedRows: scopeRows.deletedCount, deletedLines: scopeRows.deletedLines } : {})
         }
@@ -851,22 +916,22 @@ function buildReportData(now = new Date()) {
   };
 }
 
-// v4.2.0 ③: percentages are not added up.
+// Percentages are not added up.
 function formatReportSum(stat) {
   if (getNumericFormat(stat.field) === "percent") return "—";
   return stat.sum === null ? Lpick(STATISTICS_LABELS.noSum) : formatFieldNumber(stat.field, stat.sum);
 }
 
-// v4.2.0 ③: the total rows the number columns' figures still count (listCountedTotalRows()): how many, and the file rows of the
-// first REPORT_EXCLUSION_LINE_LIMIT (none when one of them has no file row). null when none, or without number columns.
+// The total rows the number columns' figures still count (listCountedTotalRows()): how many, and the file rows of the
+// first REPORT_KEPT_LINE_LIMIT (none when one of them has no file row). null when none, or without number columns.
 function buildReportTotalsCounted() {
   const indexes = state.numericStats.length ? listCountedTotalRows().map((item) => item.index) : [];
   if (!indexes.length) return null;
-  const lines = indexes.slice(0, REPORT_EXCLUSION_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
+  const lines = indexes.slice(0, REPORT_KEPT_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
   return { count: indexes.length, lines: lines.some((line) => line === null) ? [] : lines };
 }
 
-// v4.2.0 ③: the date columns, from the first day to the last.
+// The date columns, from the first day to the last.
 function buildReportDateColumns() {
   return state.profiles.filter((profile) => profile.typeKey === "date" && !isFieldDropped(profile.field)).map((profile) => {
     const read = readDateColumn(profile.field);
@@ -880,71 +945,58 @@ function buildReportDateColumns() {
   });
 }
 
-// v3.1.0: the rows left out of the analysis, by kind: how many and the file rows of the first
-// REPORT_EXCLUSION_LINE_LIMIT (null when one of them has no file row). null when none.
-function buildReportExclusions() {
-  if (!countExcludedRows()) return null;
-  const describe = (indexes) => {
-    const lines = indexes.slice(0, REPORT_EXCLUSION_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
-    return { count: indexes.length, lines: lines.some((line) => line === null) ? null : lines };
-  };
-  // Rows of both kinds, in row order; null when there are none.
-  const totals = new Set(state.excludedRows.suspectedTotal);
-  const overlap = state.excludedRows.duplicateRows.filter((index) => totals.has(index));
-  return {
-    suspectedTotal: describe(state.excludedRows.suspectedTotal),
-    duplicateRows: describe(state.excludedRows.duplicateRows),
-    overlap: overlap.length ? describe(overlap) : null
-  };
+// The total rows the user kept, which the report's figures do not count: how many and the file rows of the first
+// REPORT_KEPT_LINE_LIMIT (null when one of them has no file row). null when none.
+function buildReportKeptTotals() {
+  if (!state.keptTotals.length) return null;
+  const lines = state.keptTotals.slice(0, REPORT_KEPT_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
+  return { count: state.keptTotals.length, lines: lines.some((line) => line === null) ? null : lines };
 }
 
-// Confirmed keys, and pending keys with the effect text of the quality page.
+// What the user kept as it is: per kind how many places and the file rows of the first REPORT_KEPT_LINE_LIMIT rows (none
+// when one of them has no file row).
+function buildReportKept() {
+  return CHECKUP_KINDS.filter(countKeptPlaces).map((kind) => {
+    const rows = listKeptRows(kind);
+    const lines = rows.slice(0, REPORT_KEPT_LINE_LIMIT).map((index) => getSourceRowNumber(state.rows[index]));
+    return { kind, count: countKeptPlaces(kind), lines: lines.some((line) => line === null) ? [] : lines, more: rows.length > lines.length };
+  });
+}
+
+// The writings that may mean blank, as the quality page lists them.
 function buildReportPlaceholders() {
-  const entries = qualityOf("placeholders");
   return {
-    confirmed: entries.filter((entry) => entry.confirmed).map((entry) => ({
+    pending: qualityOf("placeholders").map((entry) => ({
       field: entry.field,
       key: entry.key,
+      tier: entry.tier,
       rawValues: [...entry.rawValues],
       count: entry.count,
-      fieldIgnored: entry.fieldIgnored
-    })),
-    pending: entries.filter((entry) => !entry.confirmed).map((entry) => {
-      const profile = getQualityProfile(entry.field);
-      const preview = previewPlaceholderConfirmation(entry.field, [entry.key]);
-      return {
-        field: entry.field,
-        key: entry.key,
-        tier: entry.tier,
-        rawValues: [...entry.rawValues],
-        count: entry.count,
-        rowNumbers: [...entry.rowNumbers],
-        effect: L(`按空值处理后，${formatPlaceholderChange(entry.field, profile.missingCount, profile.typeKey, preview)}`, `If treated as blank: ${formatPlaceholderChange(entry.field, profile.missingCount, profile.typeKey, preview)}`)
-      };
-    })
+      rowNumbers: [...entry.rowNumbers]
+    }))
   };
 }
 
-// v3.2.0 (R10): #sourceName holds the display name alone since v3.0.0 (“name · sheet”), so the
-// old “已载入 · ” prefix is gone from the fallback.
+// #sourceName holds the display name alone (“name · sheet”), so the
+// old “已载入 · ” prefix is not in the fallback.
 function getReportSourceFileName() {
   if (state.sourceFileName) return state.sourceFileName;
   const sourceTitle = dom.sourceName?.title || dom.sourceName?.textContent || "";
   return sourceTitle.split(" · ")[0] || "data-report";
 }
 
-// v3.2.1 (R2): an Excel file with more than one worksheet (its bytes are kept for 换一个工作表).
+// An Excel file with more than one worksheet (its bytes are kept for 换一个工作表).
 function isMultiSheetSource() {
   return Boolean(state.keptExcel && state.sourceSheetName);
 }
 
-// v3.2.1 (R2b): the worksheet in the export names of such a file, trimmed; "" when that leaves
+// The worksheet in the export names of such a file, trimmed; "" when that leaves
 // nothing (the names are then those of a single-sheet file).
 function getSheetFileNamePart() {
   return isMultiSheetSource() ? state.sourceSheetName.trim() : "";
 }
 
-// v3.2.1: how every export name begins: the original name without its extension, then the
+// How every export name begins: the original name without its extension, then the
 // worksheet (see above); buildLabeledFileName() may cut both, the longest first.
 function getSourceFileNameParts(fallback) {
   const originalName = getReportSourceFileName().split(/[\\/]/).pop() || fallback;
@@ -958,18 +1010,17 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v4.2.1",
+    version: reportData.version || "v4.3.0",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
-    // Snapshots from before v2.2.0 have no header detection.
+    // Older snapshots have no header detection.
     headerDetection: reportData.headerDetection || null,
     analysisTime: reportData.analysisTime || "—",
     exportTime: reportData.exportTime || "—",
     dataScale: {
       rows: 0,
       originalRows: dataScale.rows ?? 0,
-      // Snapshots from before v3.1.0 leave no rows out.
-      excludedRows: 0,
+      keptTotalRows: 0,
       fields: 0,
       activeFields: 0,
       numericFields: 0,
@@ -979,8 +1030,8 @@ function normalizeReportSnapshot(reportData = {}) {
       ignoredFields: 0,
       ...dataScale
     },
-    // Snapshots of v3.1.0 before the fix have no overlap: null leaves the 共 N 行 part out.
-    exclusions: reportData.exclusions ? { ...reportData.exclusions, overlap: reportData.exclusions.overlap || null } : null,
+    keptTotals: reportData.keptTotals || null,
+    kept: Array.isArray(reportData.kept) ? reportData.kept : [],
     fieldTypes: (reportData.fieldTypes || []).map((field) => ({
       ...field,
       inferredType: field.inferredType || field.type || "—",
@@ -991,7 +1042,7 @@ function normalizeReportSnapshot(reportData = {}) {
       conversionFailureCount: field.conversionFailureCount ?? 0,
       conversionFailureSamples: Array.isArray(field.conversionFailureSamples) ? field.conversionFailureSamples : [],
       sampleValues: Array.isArray(field.sampleValues) ? field.sampleValues : [],
-      // Snapshots from before v2.5.0 have no number units.
+      // Older snapshots have no number units.
       numberUnit: typeof field.numberUnit === "string" ? field.numberUnit : ""
     })),
     quality: {
@@ -1004,23 +1055,23 @@ function normalizeReportSnapshot(reportData = {}) {
         ? quality.missingByField
         : Array.isArray(quality.fields) ? quality.fields : [],
       outliers: Array.isArray(quality.outliers) ? quality.outliers : [],
-      // Snapshots from before v2.3.0 have no ID duplicate check: null leaves it out.
+      // Older snapshots have no ID duplicate check: null leaves it out.
       idDuplicates: Array.isArray(quality.idDuplicates) ? quality.idDuplicates : null,
-      // Snapshots from before v2.4.0 have no placeholder check: null leaves it out.
-      placeholders: Array.isArray(quality.placeholders?.confirmed) && Array.isArray(quality.placeholders?.pending)
+      // Older snapshots have no placeholder check: null leaves it out.
+      placeholders: Array.isArray(quality.placeholders?.pending)
         ? quality.placeholders
         : null,
-      // Snapshots from before v2.5.0 have no number sections: null leaves them out.
+      // Older snapshots have no number sections: null leaves them out.
       numberConversions: Array.isArray(quality.numberConversions) ? quality.numberConversions : null,
       numericLooking: Array.isArray(quality.numericLooking) ? quality.numericLooking : null,
-      // Snapshots from before v2.8.0 have neither check: null leaves them out.
+      // Older snapshots have neither check: null leaves them out.
       suspectedTotals: Array.isArray(quality.suspectedTotals) ? quality.suspectedTotals : null,
       formulaErrors: Array.isArray(quality.formulaErrors) ? quality.formulaErrors : null,
-      // Snapshots from before v3.1.0: nothing left out, no sentences under the totals.
-      suspectedTotalsExcluded: quality.suspectedTotalsExcluded ?? 0,
+      // Older snapshots have no sentences under the totals.
+      suspectedTotalsKept: quality.suspectedTotalsKept ?? 0,
       suspectedTotalExtras: quality.suspectedTotalExtras || null,
-      excludedScope: quality.excludedScope || null,
-      // Snapshots from before v2.9.0 have none of the three: null leaves them out.
+      scope: quality.scope || null,
+      // Older snapshots have none of the three: null leaves them out.
       dateStyles: Array.isArray(quality.dateStyles) ? quality.dateStyles : null,
       constantFields: Array.isArray(quality.constantFields) ? quality.constantFields : null,
       lookAlikes: Array.isArray(quality.lookAlikes) ? quality.lookAlikes : null
@@ -1031,7 +1082,7 @@ function normalizeReportSnapshot(reportData = {}) {
       sum: item.sum ?? "—"
     })),
     categoryStats: Array.isArray(reportData.categoryStats) ? reportData.categoryStats : [],
-    // Snapshots from before v4.2.0 have neither.
+    // Older snapshots have neither.
     totalsCounted: reportData.totalsCounted || null,
     dateColumns: Array.isArray(reportData.dateColumns) ? reportData.dateColumns : []
   };
@@ -1069,29 +1120,21 @@ function buildReportIdDuplicateSection(idDuplicates) {
   return { rows, notes };
 }
 
-const REPORT_PLACEHOLDER_CONFIRMED_HEADERS = Lp(["字段", "写法", "出现次数", "状态"], ["Column", "Value", "Count", "Status"]);
-const REPORT_PLACEHOLDER_PENDING_HEADERS = Lp(["字段", "写法", "档位", "出现次数", "文件行号", "按空值处理后的影响"], ["Column", "Value", "Kind", "Count", "File rows", "If treated as blank"]);
+const REPORT_PLACEHOLDER_PENDING_HEADERS = Lp(["字段", "写法", "档位", "出现次数", "文件行号"], ["Column", "Value", "Kind", "Count", "File rows"]);
 const REPORT_PLACEHOLDER_TIER_LABELS = { common: Lp("常见", "Common"), maybe: Lp("可能是有效值", "May be a real value") };
 
 // Plain-text tables and notes of the report's placeholder section. Every note
 // starts with fixed text, never with a field name or value.
-function buildReportPlaceholderSection({ confirmed, pending }) {
-  if (!confirmed.length && !pending.length) return { confirmedRows: [], pendingRows: [], notes: [L("没有发现像是空值的写法。", "No values that may mean blank were found.")] };
+function buildReportPlaceholderSection({ pending }) {
+  if (!pending.length) return { pendingRows: [], notes: [L("没有发现像是空值的写法。", "No values that may mean blank were found.")] };
   const notes = formatPlaceholderNotes(pending.map((entry) => entry.key));
   return {
-    confirmedRows: confirmed.map((entry) => [
-      entry.field,
-      formatPlaceholderValue(entry),
-      entry.count,
-      entry.fieldIgnored ? L("已按空值处理（这一列不检查）", "Treated as blank (column not checked)") : L("已按空值处理", "Treated as blank")
-    ]),
     pendingRows: pending.map((entry) => [
       entry.field,
       formatPlaceholderValue(entry),
       REPORT_PLACEHOLDER_TIER_LABELS[entry.tier] ? Lpick(REPORT_PLACEHOLDER_TIER_LABELS[entry.tier]) : "—",
       entry.count,
-      formatRowNumberList(entry.rowNumbers, entry.count),
-      entry.effect
+      formatRowNumberList(entry.rowNumbers, entry.count)
     ]),
     notes: notes ? [L(`说明：${notes}`, `Note: ${notes}`)] : []
   };
@@ -1104,7 +1147,7 @@ function buildReportFieldLabeler(reportData) {
 }
 
 // The lines of "按单位读取的数字" and "疑似数值列", the quality page's texts; an
-// empty list for a missing (pre-v2.5.0) or empty section.
+// empty list for a missing (older snapshot) or empty section.
 function buildReportNumberSections(quality) {
   return {
     conversions: (quality.numberConversions || []).map(formatNumberConversion),
@@ -1113,7 +1156,7 @@ function buildReportNumberSections(quality) {
 }
 
 // The counts and sections of "疑似合计 / 小计行" and "公式错误单元格", the quality page's
-// texts; no section for a missing (pre-v2.8.0) or empty check. The report has no 查看, so
+// texts; no section for a missing (older snapshot) or empty check. The report has no 查看, so
 // the suspected totals beyond the limit are only counted.
 function buildReportRowNoteSections(quality) {
   const totals = quality.suspectedTotals || [];
@@ -1124,8 +1167,8 @@ function buildReportRowNoteSections(quality) {
     sections: [
       {
         title: L("疑似合计 / 小计行", "Possible total or subtotal rows"),
-        // The page's note: another one once the totals are left out (v3.1.0).
-        note: quality.suspectedTotalsExcluded ? formatSuspectedTotalExcludedNote(quality.suspectedTotalsExcluded) : Lpick(SUSPECTED_TOTAL_NOTE),
+        // The page's note: another one once the user kept the totals.
+        note: quality.suspectedTotalsKept ? formatSuspectedTotalKeptNote(quality.suspectedTotalsKept, quality.suspectedTotals.length) : Lpick(SUSPECTED_TOTAL_NOTE),
         lines: totals.slice(0, SUSPECTED_TOTAL_LIST_LIMIT).map((item) => formatSuspectedTotal(item)),
         overflow: formatSuspectedTotalOverflow(totals.length),
         extras: formatSuspectedTotalExtras(quality.suspectedTotalExtras, totals.length)
@@ -1136,7 +1179,7 @@ function buildReportRowNoteSections(quality) {
 }
 
 // The sections of "日期写法混用", "常量列" and "写法细节不同的值", the quality page's texts,
-// and the two counts of the summary; no section for a missing (pre-v2.9.0) or empty check.
+// and the two counts of the summary; no section for a missing (older snapshot) or empty check.
 // Constant columns are no problem in themselves, so the summary does not count them.
 function buildReportFormatSections(quality) {
   const dateStyles = quality.dateStyles || [];
@@ -1183,14 +1226,13 @@ function buildHtmlReport(reportData) {
     <ul class="summary-list">${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>${overflow ? `
     <p>${escapeHtml(overflow)}</p>` : ""}${extras.map((extra) => `
     <p>${escapeHtml(extra)}</p>`).join("")}`).join("\n    ");
-  // v3.1.0: the rows left out, each sentence only when there are any.
-  const exclusionsText = formatReportExclusions(reportData.exclusions);
-  const excludedScope = reportData.quality.excludedScope;
-  // v3.4.1: the page's sentence; a snapshot from v3.1.0 to v3.4.0 has no file rows, so none are named.
-  const qualityScopeText = excludedScope
-    ? formatQualityExcludedScope(excludedScope.excludedRows, Array.isArray(excludedScope.lines) ? excludedScope.lines : [], excludedScope.deletedRows || 0, Array.isArray(excludedScope.deletedLines) ? excludedScope.deletedLines : [])
+  // The rows not counted, each sentence only when there are any.
+  const keptTotalsText = formatReportKeptTotals(reportData.keptTotals);
+  const scope = reportData.quality.scope;
+  const qualityScopeText = scope
+    ? formatQualityScope(scope.keptTotalRows, scope.lines, scope.deletedRows || 0, scope.deletedLines || [])
     : "";
-  // ⑨ (spec 7): the overview says the report uses the changed table.
+  // The overview says the report uses the changed table.
   const editsText = reportData.edits && reportData.edits.count ? formatReportTableChanges(reportData.edits) : "";
   const sampleSeparator = L("、", ", ");
   const sheetMeta = reportData.sheetName
@@ -1206,14 +1248,13 @@ function buildHtmlReport(reportData) {
     : "";
   const idSection = idDuplicates ? buildReportIdDuplicateSection(idDuplicates) : null;
   const placeholders = reportData.quality.placeholders;
-  const placeholderSummary = placeholders && (placeholders.confirmed.length || placeholders.pending.length)
+  const placeholderSummary = placeholders && placeholders.pending.length
     ? L(`；像是空值的写法：<strong>${escapeHtml(countPendingPlaceholderFields(placeholders.pending))}</strong> 个字段`, `; values that may mean blank: <strong>${escapeHtml(countPendingPlaceholderFields(placeholders.pending))}</strong> ${reportCountUnit(countPendingPlaceholderFields(placeholders.pending), "column", "columns")}`)
     : "";
   const placeholderSection = placeholders ? buildReportPlaceholderSection(placeholders) : null;
   const placeholderSectionHtml = placeholderSection
     ? `<h3>${L("像是空值的写法", "Values that may mean blank")}</h3>
-    ${placeholderSection.confirmedRows.length ? `<p>${L("已按空值处理的写法：", "Treated as blank:")}</p>${buildHtmlReportTable(Lpick(REPORT_PLACEHOLDER_CONFIRMED_HEADERS), placeholderSection.confirmedRows, "")}` : ""}
-    ${placeholderSection.pendingRows.length ? `<p>${L("还没确认的写法：", "Not treated as blank yet:")}</p>${buildHtmlReportTable(Lpick(REPORT_PLACEHOLDER_PENDING_HEADERS), placeholderSection.pendingRows, "")}` : ""}
+    ${placeholderSection.pendingRows.length ? buildHtmlReportTable(Lpick(REPORT_PLACEHOLDER_PENDING_HEADERS), placeholderSection.pendingRows, "") : ""}
     ${placeholderSection.notes.map((note) => `<p>${escapeHtml(note)}</p>`).join("")}`
     : "";
   const idSectionHtml = idSection
@@ -1288,7 +1329,7 @@ function buildHtmlReport(reportData) {
         [L("当前分析行数", "Rows in analysis"), reportData.dataScale.rows],
         [L("原始数据行数", "Rows in the original data"), reportData.dataScale.originalRows],
         ...(reportData.dataScale.deletedRows ? [[L("删掉的行", "Rows deleted"), reportData.dataScale.deletedRows]] : []),
-        ...(reportData.dataScale.excludedRows ? [[L("不计入分析行数", "Rows excluded from analysis"), reportData.dataScale.excludedRows]] : []),
+        ...(reportData.dataScale.keptTotalRows ? [[L("没算的合计行数", "Total rows not counted"), reportData.dataScale.keptTotalRows]] : []),
         [L("字段总数", "Columns"), reportData.dataScale.fields],
         [L("参与分析字段", "Columns in analysis"), reportData.dataScale.activeFields],
         [L("数字列", "Number columns"), reportData.dataScale.numericFields],
@@ -1297,8 +1338,8 @@ function buildHtmlReport(reportData) {
         [L("编号列", "ID columns"), reportData.dataScale.idFields],
         [L("不检查的列", "Columns not checked"), reportData.dataScale.ignoredFields]
       ].map(([label, value]) => `<div class="scale-card"><div class="label">${escapeHtml(label)}</div><div class="value">${escapeHtml(value)}</div></div>`).join("")}
-    </div>${exclusionsText ? `
-    <p>${escapeHtml(exclusionsText)}</p>` : ""}
+    </div>${keptTotalsText ? `
+    <p>${escapeHtml(keptTotalsText)}</p>` : ""}
   </section>
   <section>
     <h2>${L("字段类型结果", "Column types")}</h2>
@@ -1341,7 +1382,12 @@ function buildHtmlReport(reportData) {
       Lpick(REPORT_NO_NUMBER_FIELDS)
     )}
     ${idSectionHtml}
-  </section>
+  </section>${reportData.kept.length ? `
+  <section>
+    <h2>${Lpick(CHECKUP_KEEP_ACTION)}</h2>
+    <p>${escapeHtml(Lpick(REPORT_KEPT_NOTE))}</p>
+    <ul class="summary-list">${reportData.kept.map((item) => `<li>${escapeHtml(formatReportKept(item))}</li>`).join("")}</ul>
+  </section>` : ""}
   <section>
     <h2>${L("数字列统计", "Number columns")}</h2>
     ${buildHtmlReportTable(
@@ -1372,7 +1418,7 @@ function buildHtmlReport(reportData) {
 </html>`;
 }
 
-// The report's table headers in both languages (v3.2.0).
+// The report's table headers in both languages.
 const REPORT_CATEGORY_HEADERS = Lp(["类别", "数量", "占比"], ["Value", "Count", "Share"]);
 const REPORT_FIELD_TYPE_HEADERS = Lp(["字段名", "自动识别类型", "最终类型", "非空值", "唯一值", "空值", "认不出", "示例值"], ["Column", "Detected type", "Applied type", "Non-blank", "Unique", "Blank", "Unrecognized", "Sample values"]);
 const REPORT_MISSING_HEADERS = Lp(["字段", "类型", "空值", "空值占比"], ["Column", "Type", "Blank", "Blank share"]);
@@ -1389,8 +1435,8 @@ function buildHtmlReportTable(headers, rows, emptyMessage) {
   </table></div>`;
 }
 
-// v4.1.0 ⑧ (spec 1.4): <原文件名>_体检报告_<yyyymmdd>.html (English _checkup-report_), as the other files; a
-// multi-sheet file adds _<表名> (contract 27). Always .html; the extension parameter stays so the callers do not change.
+// <原文件名>_体检报告_<yyyymmdd>.html (English _checkup-report_), as the other files; a
+// multi-sheet file adds _<表名>. Always .html; the extension parameter stays so the callers do not change.
 function buildReportFileName(extension, now = new Date()) {
   return `${buildLabeledFileName([...getSourceFileNameParts("data"), { text: L("体检报告", "checkup-report"), cut: false }])}_${formatReportFileDate(now)}.html`;
 }
@@ -1416,7 +1462,7 @@ function padReportNumber(value) {
   return String(value).padStart(2, "0");
 }
 
-// v3.2.0 (R1): at most this many characters before the date and the extension.
+// At most this many characters before the date and the extension.
 const FILE_NAME_LIMIT = 80;
 
 // File names: unsafe characters become "-", bidi
@@ -1429,7 +1475,7 @@ function cleanFileNamePart(value) {
 }
 
 // The original name and the labels joined by "_", for the problem-row and cleaned files
-// (v3.2.0, R1). A name that fits in FILE_NAME_LIMIT is only cleaned and trimmed. A longer one is cut in the parts marked { cut: true } (the original name, the
+//. A name that fits in FILE_NAME_LIMIT is only cleaned and trimmed. A longer one is cut in the parts marked { cut: true } (the original name, the
 // user's column and writing), the longest first, one character at a time; the labels (问题行,
 // the category word, 整理好的表, 改动清单) are never cut.
 function buildLabeledFileName(parts) {
