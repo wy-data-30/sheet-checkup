@@ -216,6 +216,7 @@ const dom = {
   sidebarClose: document.getElementById("sidebarClose"),
   sidebarBackdrop: document.getElementById("sidebarBackdrop"),
   sidebarFileSize: document.getElementById("sidebarFileSize"),
+  printFileLine: document.getElementById("printFileLine"),
   sidebarFieldsToggle: document.getElementById("sidebarFieldsToggle"),
   sidebarFieldCount: document.getElementById("sidebarFieldCount"),
   sidebarFieldList: document.getElementById("sidebarFieldList"),
@@ -484,6 +485,7 @@ function resetAnalysisState() {
   dom.topbarFileName.textContent = "";
   dom.topbarFileName.removeAttribute("title");
   dom.sidebarFileSize.textContent = "";
+  dom.printFileLine.textContent = "";
   dom.sidebarFieldCount.textContent = "";
   dom.sidebarFieldList.innerHTML = "";
   dom.sidebarFieldList.classList.remove("hidden");

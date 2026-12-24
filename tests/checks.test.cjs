@@ -2057,10 +2057,10 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "还没有改动", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "No changes yet", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "88e7f03df6d059a9f1aec2d634be6ca53dcf7bc6f9b8c9a58e1c06c364efe76d", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "ad47d7c79524f0453e64a6a08556df91d3632e32ac2a94a3f9d2ef45a45600c5"],
-    ["examples/sample-orders.csv", "retyped", "a16ecf5199842a4585bc2d3f7cb0fe8de5d0abad3a9727877747b112fa16cb00", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "0f557d7c864494fea3f514e6db96f15a75a2e05138ee525217367974a3928fab"],
-    ["examples/sample-orders-en.csv", "import", "6ee2d405a5c851951322ef85164e77af8acd2bb944bcdaa21d9682c1ea689348", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "82f20637023fe389814d690209183b13c1b13d7689c4daf0cbdabaa99aa9ba61"],
-    ["examples/sample-orders-en.csv", "retyped", "5ebfb011b32ede9d0d42ef5f73efb676679d91152641fb33e0035b29e5d99b69", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "81a0549e29352e228b71da80f5b1c39bf95616a5a666e85ee10562feb9d7dd81"]
+    ["examples/sample-orders.csv", "import", "0714c6734432340bca473ba34af80d1a95f9266cf453dbf1f9f53bf7c9e0250b", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "ad47d7c79524f0453e64a6a08556df91d3632e32ac2a94a3f9d2ef45a45600c5"],
+    ["examples/sample-orders.csv", "retyped", "94dd99ea2bed2961a296113f33131eeff5ae66c352ff647d5c7c7ee477d8b27a", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "0f557d7c864494fea3f514e6db96f15a75a2e05138ee525217367974a3928fab"],
+    ["examples/sample-orders-en.csv", "import", "fa0a456b563635327e5488dc982ba42addea984cab3a4007d2e7a64c984e89f6", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "82f20637023fe389814d690209183b13c1b13d7689c4daf0cbdabaa99aa9ba61"],
+    ["examples/sample-orders-en.csv", "retyped", "209ca9477c294a9e689f3980a82b5ffa969608a648c133e140323f589b908abf", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "81a0549e29352e228b71da80f5b1c39bf95616a5a666e85ee10562feb9d7dd81"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;

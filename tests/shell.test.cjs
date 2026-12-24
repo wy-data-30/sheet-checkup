@@ -1517,6 +1517,59 @@ test("v4.2.0 print: the cells of the table wrap and have no width limit, so the 
   assert.match(screen.slice(at, screen.indexOf("}", at)), /content: "▾"/);
 });
 
+// What a rule of the block says, by its selector alone in its list: the last value of each property.
+const v440Rules = (block) => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const text = [...css.matchAll(/\n@media ([^{]+) \{([\s\S]*?)\n\}/g)].filter((match) => match[1] === block).map((match) => match[2]).join("\n");
+  const rules = [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selectors: match[1].split(",").map((one) => one.trim()), body: match[2] }));
+  return (selector, property) => rules.filter((rule) => rule.selectors.includes(selector)).flatMap((rule) => [...rule.body.matchAll(/([\w-]+):\s*([^;]+);/g)]).filter((match) => match[1] === property).map((match) => match[2]).pop();
+};
+
+test("v4.4.0 phones: the bar's buttons are 44 high, three of one width in a row, the places first; what only some kinds have goes on after 不用改", () => {
+  const phone = v440Rules("(max-width: 640px)");
+  assert.deepEqual([phone(".data-jump-buttons", "display"), phone(".data-jump-buttons", "grid-template-columns"), phone(".data-jump-buttons", "width")], ["grid", "repeat(3, minmax(0, 1fr))", "100%"]);
+  // Two lines where the words do not fit (Back to Checkup at 360), never cut.
+  assert.deepEqual([phone(".data-jump-buttons button", "min-height"), phone(".data-jump-buttons button", "white-space")], ["44px", "normal"]);
+  assert.equal(phone(".checkup-findings-list .finding-go", "min-height"), "44px");
+  // Every button of the bar has its place.
+  const html = indexHtmlSource();
+  const buttons = [...html.slice(html.indexOf('class="data-jump-buttons"'), html.indexOf("</span>", html.indexOf('class="data-jump-buttons"'))).matchAll(/<button id="(\w+)"/g)].map((match) => match[1]);
+  const placed = buttons.map((id) => [Number(phone(`#${id}`, "order")), id]).sort((a, b) => a[0] - b[0]);
+  assert.deepEqual(placed.map(([, id]) => id).filter((id) => id !== "dataJumpDeleteRow"), ["dataJumpPrev", "dataJumpNext", "dataJumpKeep", "dataJumpDropColumn", "dataJumpBack", "dataJumpExport", "dataJumpClose"]);
+  assert.equal(phone("#dataJumpDeleteRow", "order"), phone("#dataJumpDropColumn", "order"));
+});
+
+test("v4.4.0 print: the first page starts on the first sheet and only its parts stay whole; the import message is not printed; bars, ranges, dots and the cards' marks keep their colours", () => {
+  const print = v440Rules("print");
+  assert.equal(print(".section-block", "break-inside"), "avoid");
+  assert.equal(print("#overviewSection", "break-inside"), "auto");
+  for (const part of [".checkup-panel", ".checkup-card", ".checkup-finding", ".finding-line", ".checkup-checked-item", ".checkup-handled-item"]) assert.equal(print(part, "break-inside"), "avoid", part);
+  // A title stays with what is under it.
+  for (const title of [".checkup-caption", ".finding-fold > .checkup-finding"]) assert.equal(print(title, "break-after"), "avoid", title);
+  assert.equal(print(".status-note", "display"), "none !important");
+  assert.equal(print(".print-only", "display"), "block");
+  assert.match(cssRule(repoFile("style.css"), ".print-only"), /display: none;/);
+  for (const mark of [".checkup-segment", ".finding-bar", ".finding-bar span", ".finding-track", ".finding-track *", ".checkup-card-icon", ".checkup-others::before", ".checkup-legend-item.is-multi::before"]) {
+    assert.equal(print(mark, "print-color-adjust"), "exact", mark);
+  }
+});
+
+test("v4.4.0 print: the first line is the file and its size, in the language of the page, and goes with the file", async () => {
+  // Before every page of results, out of sight on the screen.
+  const html = indexHtmlSource();
+  assertInOrder(html, ['id="results"', '<p id="printFileLine" class="print-only"></p>', 'id="moduleStage"', 'id="overviewSection"']);
+  const scope = await importCsvFile("名,额\r\nA,10\r\nB,20\r\n", "店.csv");
+  const line = () => scope.elements.get("printFileLine").textContent;
+  assert.equal(line(), "店.csv\u30002 行 × 2 列");
+  switchLanguage(scope, "en");
+  assert.equal(line(), "店.csv · 2 rows × 2 columns");
+  put(scope.context, "__one", [{ 城市: "上海" }]);
+  scope.evaluate('commitTabularData(["城市"], __one, "b.xlsx", beginImport(), [], "表二")');
+  assert.equal(line(), "b.xlsx · 表二 · 1 row × 1 column");
+  scope.evaluate("resetAnalysisState()");
+  assert.equal(line(), "");
+});
+
 test("v4.2.0 print: the dot before a button goes with the button: 看前 10 种 on a text card and 撤销 over the table", async () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
   const print = css.match(/@media print \{([\s\S]*?)\n\}/)[1];

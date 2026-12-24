@@ -65,7 +65,7 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // It may change only with a change of the page made on purpose: put that change back in the page and prove the rest is byte for byte
   // the same first, then change the hash. What each change was is in this file's git history.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "69849e0b4113fd828c18377b2af0a0ef3d322974c2260bca38bd8a04b2a9813d");
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "0742481c11cbbc8606b89ef98a3efb0598f5b9226f620824c97f8cb93e35f617");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 

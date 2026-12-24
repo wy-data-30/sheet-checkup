@@ -227,6 +227,10 @@ body.has-results .export-open {
   white-space: nowrap;
 }
 
+.print-only {
+  display: none;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -4573,6 +4577,51 @@ select:focus-visible,
     min-height: 44px;
   }
 
+  /* The bar's buttons, three in a row: the places first, then the ways out. The ones only some kinds have
+     go on after 不用改, so no room stays empty between two. */
+  .data-jump-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    margin: 0;
+  }
+
+  .data-jump-buttons button {
+    min-height: 44px;
+    padding: 4px;
+    line-height: 17px;
+    white-space: normal;
+  }
+
+  #dataJumpPrev {
+    order: 1;
+  }
+
+  #dataJumpNext {
+    order: 2;
+  }
+
+  #dataJumpKeep {
+    order: 3;
+  }
+
+  #dataJumpDropColumn,
+  #dataJumpDeleteRow {
+    order: 4;
+  }
+
+  #dataJumpBack {
+    order: 5;
+  }
+
+  #dataJumpExport {
+    order: 6;
+  }
+
+  #dataJumpClose {
+    order: 7;
+  }
+
   html {
     scroll-padding-top: calc(var(--header-height) + 60px);
   }
@@ -4930,6 +4979,7 @@ select:focus-visible,
 
   .skip-link,
   .app-header,
+  .status-note,
   .workspace-intro,
   #statusPanel,
   .sheet-selection-panel,
@@ -5000,6 +5050,33 @@ select:focus-visible,
     break-inside: avoid;
   }
 
+  .print-only {
+    display: block;
+    margin: 0 0 12px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  /* The first page starts on the first sheet and goes on over the next ones: only its parts stay whole,
+     and a title stays with what is under it. */
+  #overviewSection {
+    break-inside: auto;
+  }
+
+  .checkup-panel,
+  .checkup-card,
+  .checkup-finding,
+  .finding-line,
+  .checkup-checked-item,
+  .checkup-handled-item {
+    break-inside: avoid;
+  }
+
+  .checkup-caption,
+  .finding-fold > .checkup-finding {
+    break-after: avoid;
+  }
+
   /* The 数据 table scrolls in its own box on screen; the printout has the whole page of rows. */
   .data-table-area {
     display: block;
@@ -5051,6 +5128,9 @@ select:focus-visible,
     print-color-adjust: exact;
   }
 
+  .checkup-card-icon,
+  .checkup-legend-item.is-multi::before,
+  .checkup-others::before,
   .finding-bar,
   .finding-bar span,
   .finding-track,

@@ -392,6 +392,8 @@ function getCheckupKindsByField() {
 
 function renderSidebar() {
   dom.sidebarFileSize.textContent = L(`${formatInteger(state.rows.length)} 行 × ${formatInteger(state.fields.length)} 列`, `${enCount(state.rows.length, "row", "rows")} × ${enCount(state.fields.length, "column", "columns")}`);
+  // The first line of the printout, which has neither the sidebar nor the top bar.
+  dom.printFileLine.textContent = `${dom.topbarFileName.textContent}${L("\u3000", " · ")}${dom.sidebarFileSize.textContent}`;
   dom.sidebarFieldCount.textContent = formatInteger(state.fields.length);
   const kindsByField = getCheckupKindsByField();
   dom.sidebarSearch.classList.toggle("hidden", state.fields.length <= STATISTICS_MANY_COLUMNS);
