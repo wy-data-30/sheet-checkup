@@ -227,6 +227,10 @@ body.has-results .export-open {
   white-space: nowrap;
 }
 
+.print-only {
+  display: none;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -1481,7 +1485,7 @@ button.sidebar-type::after {
 
 /* A bar of its own: under the module's heading, a white bar like the
    page's other cards saying what the current analysis still contains; the sentence on the left
-   (13 / 400), 去数据质量处理 on the right (13 / 600). */
+   (13 / 400), 去数据体检处理 on the right (13 / 600). */
 .analysis-contains-note {
   display: flex;
   align-items: center;
@@ -1553,28 +1557,6 @@ button.sidebar-type::after {
   font-size: 17px;
   font-weight: 600;
   letter-spacing: 0;
-}
-
-/* The title and, for three modules, a one-line aside on its baseline (wraps on phones). */
-.section-title-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-  min-width: 0;
-}
-
-.section-aside {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.section-note {
-  margin: -4px 0 16px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.7;
 }
 
 /* The checkup's first card: the rows that need attention (52 px, the one size outside the
@@ -1658,7 +1640,8 @@ button.sidebar-type::after {
 }
 
 .checkup-checked-item:first-child,
-.checkup-findings-list .checkup-finding:first-child {
+.checkup-findings-list .checkup-finding:first-child,
+.finding-fold:first-child {
   border-top: 0;
 }
 
@@ -1846,8 +1829,12 @@ button.sidebar-type::after {
   scroll-margin-top: 72px;
 }
 
-/* 回到体检结果 flashes the finding (inside: the list cuts what is outside it). */
+/* 回到数据体检 flashes the finding (inside: the list cuts what is outside it). */
 .checkup-findings-list .checkup-finding.is-flash {
+  animation: checkup-finding-flash 1s ease-out;
+}
+
+.finding-fold.is-flash {
   animation: checkup-finding-flash 1s ease-out;
 }
 
@@ -1856,9 +1843,15 @@ button.sidebar-type::after {
   100% { box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0); }
 }
 
-.checkup-findings-list .checkup-finding:hover {
+.checkup-findings-list .checkup-finding:not(.is-pair):hover {
   background: #f5f9ff;
   color: var(--text);
+}
+
+/* Inside, all four sides: the list cuts what is outside it, its round corners too. */
+.checkup-findings-list .checkup-finding:focus-visible {
+  border-radius: var(--radius-card);
+  outline-offset: -3px;
 }
 
 .checkup-finding-title {
@@ -1866,24 +1859,13 @@ button.sidebar-type::after {
   font-weight: 600;
 }
 
-.checkup-finding-tag {
-  flex: none;
-  margin-left: auto;
-  color: var(--text-secondary);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-/* Where the finding goes, in blue, after the gray kind; the chevron is after it. */
+/* Where the finding goes, in blue, with a chevron after it. */
 .checkup-finding-go {
   flex: none;
+  margin-left: auto;
   color: var(--primary);
   font-size: 13px;
   white-space: nowrap;
-}
-
-.checkup-finding-tag + .checkup-finding-go {
-  margin-left: -6px;
 }
 
 .checkup-finding-go::after {
@@ -1897,11 +1879,186 @@ button.sidebar-type::after {
   transform: rotate(45deg);
 }
 
-/* The quality page counts cells, the checkup rows. */
-.quality-count-note {
-  margin: 0 0 8px;
+/* A finding that opens in place: the chevron points down, and up while it is open. */
+.checkup-finding.is-fold .checkup-finding-go::after {
+  margin-bottom: 3px;
+  transform: rotate(135deg);
+}
+
+.checkup-finding.is-fold[aria-expanded="true"] .checkup-finding-go::after {
+  margin-bottom: -1px;
+  transform: rotate(-45deg);
+}
+
+/* Two buttons at the right instead of the whole line. */
+.checkup-findings-list .checkup-finding.is-pair {
+  cursor: auto;
+}
+
+.finding-pair {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.finding-fold {
+  border-top: 1px solid rgba(28, 28, 30, 0.07);
+  scroll-margin-top: 72px;
+}
+
+.finding-body {
+  padding: 0 18px 10px;
+}
+
+.finding-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The name, the bar or the range, the count, the button. */
+.finding-line {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) 124px 64px;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  font-size: 13px;
+}
+
+.finding-line.is-range {
+  min-height: 56px;
+}
+
+.finding-line.is-id {
+  grid-template-columns: 148px minmax(0, 1fr) auto;
+}
+
+.finding-name {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finding-figure,
+.finding-rows {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.finding-value {
+  display: flex;
+  min-width: 0;
+}
+
+.finding-value .checkup-sample {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finding-bar {
+  display: block;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #ececf0;
+}
+
+.finding-bar span {
+  display: block;
+  min-width: 3px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--primary);
+}
+
+/* From the least to the greatest value: the usual part in blue, a dot per high or low value. */
+.finding-range,
+.finding-track {
+  display: block;
+}
+
+.finding-track {
+  position: relative;
+  height: 10px;
+  margin: 0 5px;
+  border-radius: 5px;
+  background: #ececf0;
+}
+
+.finding-usual {
+  position: absolute;
+  top: 0;
+  min-width: 6px;
+  height: 10px;
+  border-radius: 5px;
+  background: #a9cbf5;
+}
+
+.finding-track i {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 5px;
+  background: #d98324;
+  outline: 1px solid #fff;
+}
+
+.finding-range-words {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.checkup-findings-list .finding-go {
+  min-height: 32px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.finding-line > .finding-go {
+  justify-self: end;
+}
+
+.checkup-findings-list .finding-go:hover {
+  background: #f5f9ff;
+  color: var(--primary);
+}
+
+.finding-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 0;
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+.finding-foot .finding-go {
+  text-align: left;
+}
+
+.finding-foot .finding-go:first-child:not(.finding-each) {
+  margin-left: -6px;
+}
+
+.finding-foot .finding-each {
+  flex: none;
+  margin-left: auto;
 }
 
 .checkup-bar {
@@ -2260,7 +2417,6 @@ button.sidebar-type::after {
 }
 
 .checkup-cards button.checkup-sample-line,
-.data-row-button,
 .problem-line-button {
   min-height: 24px;
   padding: 0 4px;
@@ -2276,20 +2432,13 @@ button.sidebar-type::after {
   font-weight: 400;
 }
 
-.data-row-button,
 .problem-line-button {
   font-size: 13px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
-.problem-lines {
-  font-size: 13px;
-  white-space: nowrap;
-}
-
 .checkup-cards button.checkup-sample-line:hover,
-.data-row-button:hover,
 .problem-line-button:hover {
   background: rgba(0, 104, 224, 0.08);
   color: var(--primary);
@@ -3343,49 +3492,10 @@ button.sidebar-type::after {
 }
 
 /* Quality subsection notes: the first line, then 展开 / 收起 (the whole text stays in the page). */
-/* Only notes of more than one sentence have the button; script.js marks them is-clamped. */
-#qualitySection .section-note.is-clamped:not(.is-expanded) {
-  overflow: hidden;
-  margin-bottom: 4px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.note-toggle {
-  min-height: 28px;
-  margin: 0 0 12px;
-  padding: 0;
-  font-size: 13px;
-}
-
-.module-subsection {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
-}
-
-.module-subsection.first {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
 
 /* The checkup's heading holds only the range line; hidden, it takes no room. */
 #overviewSection .section-heading:has(> #globalFilterStatus.hidden) {
   margin-bottom: 0;
-}
-
-/* On the checkup the folded preview is a card of its own, without the subsection rule. */
-#overviewSection .module-subsection {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-
-.subsection-title {
-  margin-bottom: 10px;
-  font-size: 15px;
-  font-weight: 600;
 }
 
 .table-wrap {
@@ -3423,12 +3533,6 @@ button.sidebar-type::after {
   font-size: 12px;
 }
 
-/* About ten rows show whole (a header and ten 42 px rows); longer tables scroll inside. */
-.table-wrap.compact {
-  max-height: 480px;
-  overflow: auto;
-}
-
 .table-wrap:focus-visible {
   outline: 3px solid rgba(0, 104, 224, 0.45);
   outline-offset: 2px;
@@ -3440,17 +3544,6 @@ table {
   border-collapse: separate;
   border-spacing: 0;
   background: #fff;
-}
-
-.two-column table {
-  min-width: 500px;
-}
-
-#problemRowsTable td {
-  max-width: 30em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .table-wrap :is(td, th):first-child {
@@ -3494,336 +3587,6 @@ tbody tr:last-child td {
   border-bottom: 0;
 }
 
-/* Number columns of the quality tables (app/quality-page.js adds the class). */
-th.num,
-td.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.two-column {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-/* In the 920 px column the quality page's two tables stack, each full width, so the
-   空值检查 table keeps its 查看 column in view. */
-#qualitySection .two-column {
-  grid-template-columns: 1fr;
-  gap: 24px;
-}
-
-.two-column > * {
-  min-width: 0;
-}
-
-.quality-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-/* Small neutral tags: white, grey line, semibold text; a tag whose count is 0 (success) is
-   grey and regular. No amber and no dots. The number sits inside the tag's text, so it cannot be
-   bolded on its own without changing the markup. */
-.quality-pill {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  padding: 0 8px;
-  border: 1px solid rgba(28, 28, 30, 0.14);
-  border-radius: 6px;
-  background: #fff;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.quality-pill.success {
-  color: var(--text-secondary);
-  font-weight: 400;
-}
-
-/* The category colours (二·11) mark these subsection titles; the others have no dot. */
-#suspectedTotalSection { --dot: #5856d6; }
-#formulaErrorSection { --dot: #c93400; }
-#dateStyleSection { --dot: #a86400; }
-#lookAlikeSection { --dot: #22973f; }
-#placeholderSection { --dot: #148a9e; }
-
-:is(#suspectedTotalSection, #formulaErrorSection, #dateStyleSection, #lookAlikeSection, #placeholderSection) > .subsection-title::before {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: var(--dot);
-  content: "";
-  vertical-align: 0.1em;
-}
-
-.problem-view-button {
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  vertical-align: middle;
-}
-
-td .problem-view-button + .problem-view-button {
-  margin-left: 6px;
-}
-
-.quality-summary .problem-view-button {
-  min-height: 24px;
-  border-radius: 6px;
-}
-
-.placeholder-item .problem-view-button {
-  margin-left: 8px;
-}
-
-.number-note-list .problem-view-button {
-  margin-left: 4px;
-}
-
-.row-note-footer {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-/* With kept totals, the static note gives way to #suspectedTotalKeptNote. */
-#suspectedTotalSection.is-kept > p.section-note:not([id]) {
-  display: none;
-}
-
-/* 8 px above the pills, as above the note itself. */
-.quality-scope-note {
-  margin: 8px 0;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-/* These subsections sit above the two tables, which have no top margin of their own. */
-.row-note-section {
-  margin-bottom: 24px;
-}
-
-/* Keeps a long 说明 readable when many fields share a narrow screen. */
-#problemRowsTable td:nth-child(2) {
-  min-width: 220px;
-}
-
-.problem-view-none {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.parse-warning-summary {
-  margin: -6px 0 16px;
-  color: var(--warning);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.problem-rows-message:empty {
-  display: none;
-}
-
-.problem-rows-message {
-  margin: 12px 0 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-/* The quality page is cards. Suspected totals, formula errors and the problem
-   rows are a card each; the seven note subsections share one, a line between two shown ones. */
-#suspectedTotalSection,
-#formulaErrorSection,
-#problemRowsSection {
-  margin: 0 0 22px;
-  padding: 18px 20px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-card);
-  background: #fff;
-}
-
-#problemRowsSection {
-  margin-top: 22px;
-}
-
-.quality-notes {
-  margin-top: 22px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-card);
-  background: #fff;
-}
-
-.quality-notes > .module-subsection {
-  margin: 0;
-  padding: 18px 20px;
-  border-top: 0;
-}
-
-.quality-notes > .module-subsection:not(.hidden) ~ .module-subsection:not(.hidden) {
-  border-top: 1px solid var(--card-border);
-}
-
-.problem-rows-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.problem-rows-heading .subsection-title {
-  margin-bottom: 0;
-}
-
-.problem-rows-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.problem-rows-heading button {
-  min-height: 28px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.problem-rows-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.problem-rows-category {
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.problem-rows-toolbar select {
-  flex: 1 1 240px;
-  max-width: 100%;
-}
-
-.problem-rows-summary {
-  margin: 10px 0;
-  font-size: 13px;
-}
-
-td.cell-problem {
-  background: rgba(28, 28, 30, 0.06);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.id-duplicate-field + .id-duplicate-field,
-.id-duplicate-field + .id-duplicate-note,
-.id-duplicate-note + .id-duplicate-field,
-.id-duplicate-note + .id-duplicate-note {
-  margin-top: 14px;
-}
-
-.id-duplicate-field-name {
-  margin-bottom: 8px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.id-duplicate-field table {
-  min-width: 500px;
-}
-
-.id-duplicate-note {
-  margin-bottom: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.id-duplicate-field .id-duplicate-note {
-  margin-top: 8px;
-}
-
-.id-duplicate-note.warning {
-  padding: 10px 12px;
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.number-note-list {
-  margin: 0;
-  padding-left: 20px;
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-
-.number-note-list li + li {
-  margin-top: 6px;
-}
-
-.placeholder-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.placeholder-item {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 0;
-  border-top: 1px solid var(--border);
-}
-
-.placeholder-list > :first-child {
-  border-top: 0;
-}
-
-.placeholder-text {
-  flex: 1 1 320px;
-  margin: 0;
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.placeholder-note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.placeholder-item .placeholder-note {
-  flex-basis: 100%;
-  order: 3;
-}
-
-.placeholder-note.warning {
-  padding: 8px 10px;
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
 .text-button {
   min-height: 28px;
   padding: 0;
@@ -3862,7 +3625,7 @@ td.cell-problem {
   }
 
   /* An 其他发现 row stays one line of three parts: the title and the note wrap
-     inside their own room, the tag keeps its line at the right (English notes are long). */
+     inside their own room, the blue word keeps its line at the right (English notes are long). */
   .checkup-findings-list .checkup-finding {
     flex-wrap: nowrap;
   }
@@ -3876,23 +3639,6 @@ td.cell-problem {
     flex: 1 1 0;
     min-width: 0;
   }
-}
-
-/* 认不出 above 0 in the quality and statistics tables: the field table's pink dot. */
-.cell-warning {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.cell-warning::before {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: #ff2d55;
-  content: "";
-  vertical-align: 0.1em;
 }
 
 /* The statistics page: up to three cards a row, none narrower than 300 px. Wider than the
@@ -4287,9 +4033,7 @@ select:hover {
 
 /* One look for every empty state; the sentences are unchanged. The ID duplicate
    and placeholder notes are empty states only when their container is marked is-empty. */
-.empty-state,
-.id-duplicate-details.is-empty .id-duplicate-note,
-.placeholder-details.is-empty .placeholder-note {
+.empty-state {
   margin: 12px 0;
   padding: 16px;
   border: 1px dashed var(--border-strong);
@@ -4297,12 +4041,6 @@ select:hover {
   background: var(--panel-subtle);
   color: var(--text-secondary);
   font-size: 13px;
-  text-align: center;
-}
-
-.is-empty-table td {
-  padding: 24px 16px;
-  color: var(--text-secondary);
   text-align: center;
 }
 
@@ -4730,13 +4468,6 @@ select:focus-visible,
   outline: none;
 }
 
-@media (max-width: 1100px) {
-
-  .two-column {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 820px) {
   .header-inner,
   .app-shell,
@@ -4803,13 +4534,98 @@ select:focus-visible,
     margin-left: 0;
   }
 
+  /* The title and the note, the blue word at their right. */
   .checkup-findings-list .checkup-finding {
-    flex-direction: column;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
   }
 
-  .checkup-finding-tag {
-    display: none;
+  .checkup-findings-list .checkup-finding-note {
+    grid-column: 1;
+  }
+
+  .checkup-findings-list .checkup-finding-go {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .finding-pair {
+    grid-column: 1 / -1;
+    margin: 0 0 0 -6px;
+  }
+
+  /* The name, the count and the button, the bar or the range under them. */
+  .finding-line,
+  .finding-line.is-range {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px 12px;
+    min-height: 0;
+    padding: 8px 0;
+  }
+
+  .finding-line .finding-bar,
+  .finding-line .finding-range {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .finding-line.is-id {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .finding-line.is-id .finding-rows {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .checkup-findings-list .finding-go {
+    min-height: 44px;
+  }
+
+  /* The bar's buttons, three in a row: the places first, then the ways out. The ones only some kinds have
+     go on after 不用改, so no room stays empty between two. */
+  .data-jump-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    margin: 0;
+  }
+
+  .data-jump-buttons button {
+    min-height: 44px;
+    padding: 4px;
+    line-height: 17px;
+    white-space: normal;
+  }
+
+  #dataJumpPrev {
+    order: 1;
+  }
+
+  #dataJumpNext {
+    order: 2;
+  }
+
+  #dataJumpKeep {
+    order: 3;
+  }
+
+  #dataJumpDropColumn,
+  #dataJumpDeleteRow {
+    order: 4;
+  }
+
+  #dataJumpBack {
+    order: 5;
+  }
+
+  #dataJumpExport {
+    order: 6;
+  }
+
+  #dataJumpClose {
+    order: 7;
   }
 
   html {
@@ -4925,12 +4741,8 @@ select:focus-visible,
 
   .icon-button,
   .text-button,
-  .note-toggle,
-  .problem-view-button,
   .analysis-contains-note .text-button,
-  .quality-summary .problem-view-button,
   .row-pager-buttons button,
-  .problem-rows-heading button,
   .sidebar-section-toggle,
   .encoding-control select {
     min-height: 44px;
@@ -4993,11 +4805,6 @@ select:focus-visible,
 
   .data-edit-word {
     display: none;
-  }
-
-  /* Below 640 px no table box limits its height; it only scrolls sideways (二·9). */
-  .table-wrap.compact {
-    max-height: none;
   }
 
   body:not(.has-results) .app-shell {
@@ -5178,6 +4985,7 @@ select:focus-visible,
 
   .skip-link,
   .app-header,
+  .status-note,
   .workspace-intro,
   #statusPanel,
   .sheet-selection-panel,
@@ -5191,7 +4999,7 @@ select:focus-visible,
     display: none !important;
   }
 
-  /* The buttons of the data area, the cards and the quality page are not printed;
+  /* The buttons of the data area and the cards are not printed;
      the row numbers (buttons too) are. */
   .data-toolbar button,
   .data-change-list,
@@ -5205,14 +5013,13 @@ select:focus-visible,
   .row-pager-buttons,
   .checkup-card-foot,
   .checkup-action,
-  .checkup-finding-go,
-  .problem-view-button {
+  .checkup-finding-go {
     display: none !important;
   }
 
   /* No button at all, so a new one is not printed either; kept are the row numbers (the quality
      page's rows, the problem rows, the cards' samples) and 其他发现, whose button is the finding's text. */
-  button:not(.problem-line-button):not(.data-row-button):not(.checkup-sample-line):not(.checkup-finding) {
+  button:not(.problem-line-button):not(.checkup-sample-line):not(.checkup-finding) {
     display: none !important;
   }
 
@@ -5236,11 +5043,6 @@ select:focus-visible,
     display: none !important;
   }
 
-  .table-wrap.compact {
-    max-height: none !important;
-    overflow: visible !important;
-  }
-
   .app-shell,
   .results {
     width: 100%;
@@ -5254,6 +5056,33 @@ select:focus-visible,
     break-inside: avoid;
   }
 
+  .print-only {
+    display: block;
+    margin: 0 0 12px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  /* The first page starts on the first sheet and goes on over the next ones: only its parts stay whole,
+     and a title stays with what is under it. */
+  #overviewSection {
+    break-inside: auto;
+  }
+
+  .checkup-panel,
+  .checkup-card,
+  .checkup-finding,
+  .finding-line,
+  .checkup-checked-item,
+  .checkup-handled-item {
+    break-inside: avoid;
+  }
+
+  .checkup-caption,
+  .finding-fold > .checkup-finding {
+    break-after: avoid;
+  }
+
   /* The 数据 table scrolls in its own box on screen; the printout has the whole page of rows. */
   .data-table-area {
     display: block;
@@ -5264,13 +5093,7 @@ select:focus-visible,
     overflow: visible;
   }
 
-  #problemRowsTableWrap {
-    overflow: visible;
-  }
-
   /* Smaller cells that wrap, so the last columns are on the paper (A4 upright: about 12 columns, more when the words are short). */
-  #problemRowsTable th,
-  #problemRowsTable td,
   .data-table th,
   .data-table td,
   .data-table tbody td {
@@ -5281,10 +5104,6 @@ select:focus-visible,
     font-size: 12px;
     overflow-wrap: break-word;
     white-space: normal;
-  }
-
-  #problemRowsTable td:nth-child(2) {
-    min-width: 96px;
   }
 
   .data-table .data-line,
@@ -5314,6 +5133,17 @@ select:focus-visible,
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  .checkup-card-icon,
+  .checkup-legend-item.is-multi::before,
+  .checkup-others::before,
+  .finding-bar,
+  .finding-bar span,
+  .finding-track,
+  .finding-track * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5322,6 +5152,7 @@ select:focus-visible,
   .checkup-card.is-flash { animation: none; border-color: var(--primary); outline: 3px solid rgba(0, 104, 224, 0.28); }
   .data-table tr.is-flash td { animation: none; }
   .checkup-findings-list .checkup-finding.is-flash { animation: none; box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
+  .finding-fold.is-flash { animation: none; box-shadow: inset 0 0 0 3px rgba(0, 104, 224, 0.28); }
 
   *,
   *::before,

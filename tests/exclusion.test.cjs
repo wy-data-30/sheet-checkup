@@ -2,7 +2,7 @@
 const {
   test, assert, path, createScriptContext, Papa, fs, indexHtmlSource, put, createExcelContext, openStatistics,
   commitRows, regExpText, reportOf, STAGE3_FIXTURES, importStage3Fixture, importCsvFile,
-  REPO_ROOT, repoFile, standardizeCheckOf, sampleOrdersPills, clickSampleButton, sampleOrdersFetchedText,
+  REPO_ROOT, repoFile, standardizeCheckOf, qualityFigures, reportPart, reportScope, clickSampleButton, sampleOrdersFetchedText,
   HAN_SPACE_HAN, findOldInterfaceWords, typeNotice, sampleWithRowsOut, rebuildKeepingTypes, textOf,
   htmlText, isHidden, taskTableCsv, CONTAINS_NOTE_IDS, containsNotes, csvOfRows, importCheckupFixture, checkupOf,
   CHECKUP_KIND_ORDER, importEveryCheckupFile, findingsOf, switchLanguage, withoutQuoted,
@@ -44,7 +44,7 @@ test("v3.1.0 counted rows (v4.3.0: the total kept, the repeated row deleted): ev
       dates: readDateColumn("下单日期").count,
       report: buildReportData(new Date(2026, 10, 15)).dataScale,
       quality: getQualityNumericStats().find((item) => item.field === "数量").count,
-      // v3.4.1: the quality page counts the rows in analysis; the whole file's statistics stay for finding.
+      // v3.4.1: the quality check counts the rows in analysis; the whole file's statistics stay for finding.
       whole: state.qualityNumericStats.find((item) => item.field === "数量").count
     };
   })())`));
@@ -76,8 +76,8 @@ test("v3.1.0 counted rows: no analysis output shows the total row's 123440, befo
     const left = '<p class="statistics-totals">没算第 44 行“合计”，它写的也是 123,440</p>';
     assert.equal(cards.split(left).length, 2);
     return [cards.replace(sum, "").replace(left, ""), JSON.stringify([report.numericStats, report.categoryStats, report.dateColumns, report.totalsCounted]),
-      // The quality page leaves the total out too.
-      orders.evaluate('[dom.qualitySummary.innerHTML, dom.qualityTable.innerHTML, dom.outlierTable.innerHTML].join("\\n")')].join("\n");
+      // The report's quality part leaves the total out too (the blanks and the high or low values by column).
+      JSON.stringify(qualityFigures(orders)), reportPart(orders, "blanks").html, reportPart(orders, "outliers").html].join("\n");
   };
   const before = outputs();
   for (const value of SAMPLE_TOTAL_VALUES) assert.ok(!before.includes(value), value);
@@ -85,7 +85,7 @@ test("v3.1.0 counted rows: no analysis output shows the total row's 123440, befo
   rebuildKeepingTypes(orders);
   const after = outputs();
   for (const value of SAMPLE_TOTAL_VALUES) assert.ok(!after.includes(value), value);
-  // The quality page reads the rows in analysis too; the whole file's statistics still hold the total.
+  // The quality check reads the rows in analysis too; the whole file's statistics still hold the total.
   assert.ok(orders.evaluate('getQualityNumericStats().find((item) => item.field === "金额").max') === 7200);
   assert.ok(orders.evaluate('state.qualityNumericStats.find((item) => item.field === "金额").max') === 123440);
 });
@@ -110,7 +110,7 @@ test("v3.1.0 counted rows: the click rebuilds nothing", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   orders.evaluate(`(() => {
     globalThis.__calls = {};
-    ["populateControls", "renderQuality", "rebuildAnalysisFromProfiles", "refreshAnalysis"].forEach((name) => {
+    ["populateControls", "refreshProblemCategories", "rebuildAnalysisFromProfiles", "refreshAnalysis"].forEach((name) => {
       const original = globalThis[name];
       __calls[name] = 0;
       globalThis[name] = function (...args) { __calls[name] += 1; return original.apply(this, args); };
@@ -119,8 +119,8 @@ test("v3.1.0 counted rows: the click rebuilds nothing", async () => {
   assert.equal(orders.evaluate("getIncludedRows().length"), 42);
   assert.equal(orders.evaluate('__keepTotals()'), true);
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__calls)")), {
-    // The quality page and the field table follow the rows in analysis (one draw each).
-    populateControls: 0, renderQuality: 1, rebuildAnalysisFromProfiles: 0, refreshAnalysis: 1
+    // The kinds of problems of the bar's select follow the rows in analysis (listed once).
+    populateControls: 0, refreshProblemCategories: 1, rebuildAnalysisFromProfiles: 0, refreshAnalysis: 1
   });
   assert.equal(orders.evaluate("getIncludedRows().length"), 41);
 });
@@ -179,12 +179,12 @@ test("v3.1.0 counted rows: findRepeatedRowIndexes() lists the rows the duplicate
   assert.equal(orders.evaluate("typeof deduplicateRows"), "undefined");
 });
 
-// The quality page counts the rows in analysis: every count follows the rows left out.
-test("v3.1.0 quality page: every count follows the counted rows when rows are left out", async () => {
+// The quality checks count the rows in analysis: every count follows the rows left out.
+test("v3.1.0 quality checks: every count follows the counted rows when rows are left out", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const snapshot = () => ({
-    pills: sampleOrdersPills(orders),
-    tables: ["qualityTable", "outlierTable", "idDuplicateDetails", "placeholderDetails", "formulaErrorDetails", "dateStyleDetails", "lookAlikeDetails", "constantFieldDetails"].map((id) => orders.elements.get(id).innerHTML),
+    figures: qualityFigures(orders),
+    parts: ["blanks", "outliers", "ids", "writings", "dateStyles", "lookAlikes"].map((key) => reportPart(orders, key).html),
     lists: JSON.parse(orders.evaluate("JSON.stringify(listProblemCategories().map((category) => [category.kind, category.field || '', listProblemRows(category).items.map((item) => item.line)]))"))
   });
   const before = snapshot();
@@ -192,66 +192,61 @@ test("v3.1.0 quality page: every count follows the counted rows when rows are le
   orders.evaluate("__keepTotals()");
   orders.evaluate("__deleteRepeats()");
   const after = snapshot();
-  // The layer the page reads is the reference's (the counted rows as a table of their own).
+  // The layer the figures are read from is the reference's (the counted rows as a table of their own).
   orders.evaluate(V341_REFERENCE);
   assert.equal(orders.evaluate("gLayerMismatch()"), "");
   // The total row held 6 blanks: 空值总数 6 → 0; the group of rows 20 and 21 keeps one counted row.
-  assert.equal(before.pills[0], "空值总数：6");
-  assert.equal(after.pills[0], "空值总数：0");
-  assert.equal(after.pills[1], "重复行：0");
-  assert.notEqual(JSON.stringify(after.tables), JSON.stringify(before.tables));
+  assert.equal(before.figures.blanks, 6);
+  assert.deepEqual([after.figures.blanks, after.figures.duplicateRows], [0, 0]);
+  assert.notEqual(JSON.stringify(after.parts), JSON.stringify(before.parts));
   // Neither category is left, no listed row is a row left out, nothing says （不计入分析）.
   assert.deepEqual(after.lists.filter(([kind]) => kind === "duplicateRows" || kind === "suspectedTotal"), []);
   assert.deepEqual(after.lists.flatMap(([, , lines]) => lines).filter((line) => line === 21 || line === 44), []);
-  assert.equal(orders.evaluate('openProblemView({ kind: "duplicateRows" })'), false);
+  assert.equal(orders.evaluate('openDataJump({ category: { kind: "duplicateRows" } })'), false);
   const csvs = orders.evaluate("state.problemCategories.map((category) => buildProblemRowsCsvContent(listProblemRows(category), state.fields)).join('\\n')");
   assert.doesNotMatch(csvs, /不计入分析/);
 });
 
-test("v4.3.0 (口径三 6; was v3.1.0: the two buttons): the quality page has no button to leave rows out; a kept total has its note, its scope sentence and its aside", async () => {
+test("v4.3.0 (口径三 6; was v3.1.0: the two buttons): nothing on the page leaves rows out for good; a kept total has its note and its scope sentence in the report", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  const page = () => [...["suspectedTotalDetails", "qualitySummary"].map((id) => orders.elements.get(id).innerHTML)].join("\n");
-  const buttons = (html) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]).filter((text) => text !== "查看");
-  assert.deepEqual(buttons(orders.elements.get("suspectedTotalDetails").innerHTML), []);
+  const totals = () => reportPart(orders, "totals").text;
   assert.doesNotMatch(indexHtmlSource(), /duplicateExclusion|suspectedTotalMessage|exclusion/);
-  assert.equal(isHidden(orders, "suspectedTotalKeptNote"), true);
-  assert.equal(orders.elements.get("suspectedTotalSection").classList.contains("is-kept"), false);
-  assert.equal(isHidden(orders, "qualityScopeNote"), true);
+  const usual = orders.evaluate("SUSPECTED_TOTAL_NOTE[0]");
+  assert.ok(totals().includes(usual));
+  assert.equal(reportScope(orders), null);
 
   orders.evaluate("__keepTotals()");
-  assert.equal(orders.elements.get("suspectedTotalSection").classList.contains("is-kept"), true);
-  assert.equal(isHidden(orders, "suspectedTotalKeptNote"), false);
-  assert.equal(textOf(orders, "suspectedTotalKeptNote"), "已点不用改：表里和导出都有，统计不算它。");
-  assert.deepEqual(buttons(orders.elements.get("suspectedTotalDetails").innerHTML), []);
-  // The checks below leave the row out, named by file row; the heading's two asides swap.
-  assert.equal(textOf(orders, "qualityScopeNote"), "下面的检查不含留着的 1 行合计（第 44 行）。");
-  assert.deepEqual([isHidden(orders, "qualityAside"), isHidden(orders, "qualityAsideKept")], [true, false]);
-  assert.doesNotMatch(page(), /不计入分析|撤销/);
+  assert.ok(totals().includes("已点不用改：表里和导出都有，统计不算它。"));
+  assert.ok(!totals().includes(usual));
+  // The checks below leave the row out, named by file row.
+  assert.equal(reportScope(orders), "下面的检查不含留着的 1 行合计（第 44 行）。");
+  assert.doesNotMatch(totals(), /不计入分析|撤销/);
 
-  // With a deleted row: the two said apart, and the aside of a changed table.
+  // With a deleted row: the two said apart.
   orders.evaluate("__deleteRepeats()");
-  assert.equal(textOf(orders, "qualityScopeNote"), "下面的检查不含删掉的 1 行（第 21 行）和留着的 1 行合计。");
-  assert.deepEqual([isHidden(orders, "qualityAsideKept"), isHidden(orders, "qualityAsideEditedKept")], [true, false]);
+  assert.equal(reportScope(orders), "下面的检查不含删掉的 1 行（第 21 行）和留着的 1 行合计。");
   orders.evaluate("undoTableStep(); __remindTotals()");
-  assert.equal(isHidden(orders, "qualityScopeNote"), true);
-  assert.equal(isHidden(orders, "suspectedTotalKeptNote"), true);
-  assert.deepEqual([isHidden(orders, "qualityAside"), isHidden(orders, "qualityAsideKept")], [false, true]);
+  assert.equal(reportScope(orders), null);
+  assert.ok(totals().includes(usual));
   // The other kinds change nothing here.
-  const before = page();
+  const before = [totals(), qualityFigures(orders)];
   assert.ok(orders.evaluate('Boolean(keepPlaces("duplicateRows"))'));
-  assert.equal(page(), before);
-  assert.equal(isHidden(orders, "qualityScopeNote"), true);
+  assert.deepEqual([totals(), qualityFigures(orders)], before);
+  assert.equal(reportScope(orders), null);
 });
 
-test("v3.1.0 quality page: the totals section of 分区小计表 names the totals that only equal the row above", async () => {
+test("v3.1.0 report: the totals section of 分区小计表 names the totals that only equal the row above", async () => {
   const region = await importStage3Fixture("分区小计表.csv");
-  const single = "其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。";
-  assert.ok(htmlText(region, "suspectedTotalDetails").includes(single));
+  const single = "其中 1 行只等于上面一行，可能不是合计行，先核对一下。";
+  assert.ok(reportPart(region, "totals").text.includes(single));
+  // In English too; the page has no 查看 any more.
+  assert.equal(region.evaluate('(() => { setInterfaceLanguage("en"); const said = [formatSingleRowTotals(1), formatSingleRowTotals(2)].join("|"); setInterfaceLanguage("zh"); return said; })()'),
+    "1 of them equals only the row above and may not be a total row; check it first.|2 of them equal only the row above and may not be total rows; check them first.");
   region.evaluate('__keepTotals()');
-  assert.ok(htmlText(region, "suspectedTotalDetails").includes(single));
-  assert.equal(textOf(region, "suspectedTotalKeptNote"), "已点不用改：表里和导出都有，统计不算它。");
+  assert.ok(reportPart(region, "totals").text.includes(single));
+  assert.ok(reportPart(region, "totals").text.includes("已点不用改：表里和导出都有，统计不算它。"));
   for (const scope of [await clickSampleButton(sampleOrdersFetchedText()), await importStage3Fixture("门店报表.xlsx")]) {
-    assert.doesNotMatch(htmlText(scope, "suspectedTotalDetails"), /只等于上面一行/);
+    assert.doesNotMatch(reportPart(scope, "totals").text, /只等于上面一行/);
   }
 });
 
@@ -260,17 +255,17 @@ test("v3.1.0 quality page: the totals section of 分区小计表 names the total
 // groups mostly do not add up.)
 const singleLabelTotalsCsv = () => ["任务名,工时", "整理需求,2", "编写代码,4", "测试,8", "本周合计,14", "部署,4", "部署小计,4", "周报汇总,7", "数据汇总,9", "月度汇总,5"].join("\n") + "\n";
 
-test("v3.1.0 quality page: 另有 N 行 names the labelled rows whose numbers do not add up, only where something was checked", async () => {
+test("v3.1.0 report: 另有 N 行 names the labelled rows whose numbers do not add up, only where something was checked", async () => {
   const tasks = await importCsvFile(singleLabelTotalsCsv(), "single-labels.csv");
   assert.equal(tasks.evaluate("state.totalLabelRows.length"), 5);
   assert.equal(tasks.evaluate("state.suspectedTotals.length"), 2);
-  assert.ok(htmlText(tasks, "suspectedTotalDetails").includes("另有 3 行也带这类字样，但数字对不上，没有列出。"));
-  assert.ok(htmlText(tasks, "suspectedTotalDetails").includes("其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。"));
+  assert.ok(reportPart(tasks, "totals").text.includes("另有 3 行也带这类字样，但数字对不上，没有列出。"));
+  assert.ok(reportPart(tasks, "totals").text.includes("其中 1 行只等于上面一行，可能不是合计行，先核对一下。"));
   tasks.evaluate('changeFieldType("工时", "ignore")');
-  assert.equal(isHidden(tasks, "suspectedTotalSection"), true);
+  assert.equal(reportPart(tasks, "totals"), null);
   assert.equal(tasks.evaluate("formatUnmatchedTotalLabels(95, 0, false)"), "");
   for (const scope of [await clickSampleButton(sampleOrdersFetchedText()), await importStage3Fixture("分区小计表.csv"), await importStage3Fixture("门店报表.xlsx")]) {
-    assert.doesNotMatch(htmlText(scope, "suspectedTotalDetails"), /另有 \d+ 行也带这类字样/);
+    assert.doesNotMatch(reportPart(scope, "totals").text, /另有 \d+ 行也带这类字样/);
   }
 });
 
@@ -296,28 +291,28 @@ test("v3.1.0 page: the scope sentence and the data area count the rows left out"
 
 test("v3.1.0 status bar: the totals sentence points to the checkup and never says 仍计入统计 again", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  assert.equal(textOf(orders, "statusPanel"), "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“体检结果”里处理。");
+  assert.equal(textOf(orders, "statusPanel"), "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“数据体检”里处理。");
   const oldEnding = "目前仍计入统计，详情见“数据质量”";
   orders.evaluate('__keepTotals()');
   const { html } = reportOf(orders);
-  for (const text of [textOf(orders, "statusPanel"), orders.elements.get("qualitySection").innerHTML, htmlText(orders, "suspectedTotalDetails"), html]) {
+  for (const text of [textOf(orders, "statusPanel"), htmlText(orders, "checkupCards"), html]) {
     assert.ok(!text.includes(oldEnding));
   }
   const region = await importStage3Fixture("分区小计表.csv");
   assert.ok(!textOf(region, "statusPanel").includes(oldEnding));
-  assert.ok(textOf(region, "statusPanel").endsWith("发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“体检结果”里处理。"));
+  assert.ok(textOf(region, "statusPanel").endsWith("发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“数据体检”里处理。"));
 });
 const containsTarget = (scope) => (scope.elements.get("statisticsContainsNote").innerHTML.match(/data-checkup-target="(\w+)"/) || [])[1];
 
 test("v3.1.0 modules: the statistics say what the rows in analysis still contain", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
-  const both = "这些数里算进了 1 行像是合计的行、1 行重复的行。 去体检结果处理";
+  const both = "这些数里算进了 1 行像是合计的行、1 行重复的行。 去数据体检处理";
   assert.deepEqual(containsNotes(orders), [both]);
   assert.equal(containsTarget(orders), "suspectedTotal");
   // The import built no list of repeated rows for it: state.duplicateRows says how many.
   assert.equal(orders.evaluate("state.repeatedRowSource === state.rows"), false);
 
-  const repeated = "这些数里算进了 1 行重复的行。 去体检结果处理";
+  const repeated = "这些数里算进了 1 行重复的行。 去数据体检处理";
 
   // Rows left out are no longer contained; both kinds out, no note.
   orders.evaluate('__keepTotals()');
@@ -327,7 +322,7 @@ test("v3.1.0 modules: the statistics say what the rows in analysis still contain
   assert.deepEqual(containsNotes(orders), [null]);
   assert.equal(orders.elements.get("statisticsContainsNote").innerHTML, "");
   orders.evaluate('__remindTotals()');
-  const total = "这些数里算进了 1 行像是合计的行。 去体检结果处理";
+  const total = "这些数里算进了 1 行像是合计的行。 去数据体检处理";
   assert.deepEqual(containsNotes(orders), [total]);
   assert.equal(containsTarget(orders), "suspectedTotal");
 
@@ -373,7 +368,7 @@ test("v3.1.0 modules: the repeated-row list is built once per import, however of
   assert.equal(calls(), 2);
   assert.deepEqual(containsNotes(orders), [null]);
   orders.evaluate('remindPlaces("duplicateRows")');
-  assert.deepEqual(containsNotes(orders), ["这些数里算进了 1 行重复的行。 去体检结果处理"]);
+  assert.deepEqual(containsNotes(orders), ["这些数里算进了 1 行重复的行。 去数据体检处理"]);
   orders.evaluate('keepPlaces("duplicateRows")');
   assert.equal(calls(), 2);
   // 2 rows in the group, read by each click and by each checkup after it; never the 15 of the table.
@@ -384,7 +379,7 @@ function formatAnalysisContainsNoteOf(scope, totals, duplicates) {
   return scope.evaluate(`formatAnalysisContainsNote(${totals}, ${duplicates})`);
 }
 
-test("v3.1.0 modules: 去体检结果处理 opens the first screen at the card, lit up, and focuses its action (v4.2.0 ③; it was 去数据质量处理)", async () => {
+test("v3.1.0 modules: 去数据体检处理 opens the first screen at the card, lit up, and focuses its action (v4.2.0 ③; it was 去数据质量处理)", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const calls = [];
   for (const kind of ["suspectedTotal", "duplicateRows"]) {
@@ -419,7 +414,7 @@ test("v3.1.0 modules: 去体检结果处理 opens the first screen at the card, 
   assert.match(repoFile("script.js"), /dom\.statisticsSection\.addEventListener\("click", handleStatisticsClick\);/);
 });
 
-test("v3.1.0 quality page: a total whose columns match different ranges is not one that only equals the row above", () => {
+test("v3.1.0 report: a total whose columns match different ranges is not one that only equals the row above", () => {
   const totalsOf = (rows) => {
     const scope = createScriptContext();
     commitRows(scope, ["名称", "数量", "金额"], rows.map(([名称, 数量, 金额]) => ({ 名称, 数量, 金额 })), "two-ranges.csv");
@@ -429,10 +424,10 @@ test("v3.1.0 quality page: a total whose columns match different ranges is not o
   const mixed = totalsOf([["甲", "10", "5"], ["乙", "20", "7"], ["小计", "30", "12"], ["丙", "40", "3"], ["合计", "40", "15"]]);
   const matches = JSON.parse(mixed.evaluate("JSON.stringify(state.suspectedTotals.map((item) => item.matches.map((match) => [match.scope, match.fields.join(), match.rowCount])))"));
   assert.deepEqual(matches, [[["segment", "数量,金额", 2]], [["segment", "数量", 1], ["above", "金额", 3]]]);
-  assert.doesNotMatch(htmlText(mixed, "suspectedTotalDetails"), /只等于上面一行/);
+  assert.doesNotMatch(reportPart(mixed, "totals").text, /只等于上面一行/);
   // Control: with 金额 3, both columns of 合计 only equal 丙, and the sentence names it.
   const single = totalsOf([["甲", "10", "5"], ["乙", "20", "7"], ["小计", "30", "12"], ["丙", "40", "3"], ["合计", "40", "3"]]);
-  assert.ok(htmlText(single, "suspectedTotalDetails").includes("其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。"));
+  assert.ok(reportPart(single, "totals").text.includes("其中 1 行只等于上面一行，可能不是合计行，先核对一下。"));
 });
 
 const REPORT_EXCLUDED_KEYS = ["dataScale.keptTotalRows", "keptTotals", "quality.scope", "quality.suspectedTotalsKept", "quality.suspectedTotalExtras"];
@@ -452,7 +447,7 @@ test("v3.1.0 report: the rows left out are named at the end of the data scale, i
   const scope = "下面的检查不含删掉的 1 行（第 21 行）和留着的 1 行合计。";
   const excludedNote = "已点不用改：表里和导出都有，统计不算它。";
   // HTML: a card after the original rows; the sentence at the end of the data scale (where the
-  // filter section had it); the page's sentence under the quality heading; the totals note as on the page.
+  // filter section had it); the scope sentence under the quality heading; the totals note.
   assert.ok(html.includes(`${scaleCard("原始数据行数", 42)}${scaleCard("删掉的行", 1)}${scaleCard("没算的合计行数", 1)}${scaleCard("字段总数", 9)}`));
   assert.match(html, new RegExp(`<h2>数据规模<\\/h2>(?:(?!<h2>)[\\s\\S])*<p>${left}<\\/p>\\s*<\\/section>`));
   assert.equal(html.split("留着的合计行").length, 2);
@@ -460,14 +455,10 @@ test("v3.1.0 report: the rows left out are named at the end of the data scale, i
   assert.match(html, new RegExp(`<h2>数据质量报告<\\/h2>\\s*<p>${scope}<\\/p>\\s*<p>空值总数：`));
   assert.match(html, new RegExp(`<h3>疑似合计 \\/ 小计行<\\/h3>\\s*<p>${excludedNote}<\\/p>`));
   assert.ok(!html.includes(orders.evaluate("SUSPECTED_TOTAL_NOTE[0]")));
-  // The page shows the same sentences (the sentence above the checks changed on both).
-  assert.equal(textOf(orders, "qualityScopeNote"), scope);
-  assert.equal(textOf(orders, "suspectedTotalKeptNote"), excludedNote);
 
   // The repeated row deleted only: no kept total anywhere; the totals section keeps its usual note.
   const repeats = await sampleWithRowsOut({ totals: false });
   const one = reportOf(repeats);
-  assert.equal(textOf(repeats, "qualityScopeNote"), "下面的检查不含删掉的 1 行（第 21 行）。");
   // HTML: the same places.
   assert.doesNotMatch(one.html, /留着的合计行|没算的合计行数/);
   assert.match(one.html, new RegExp(`<h3>疑似合计 \\/ 小计行<\\/h3>\\s*<p>${regExpText(repeats.evaluate("SUSPECTED_TOTAL_NOTE[0]"))}<\\/p>`));
@@ -523,23 +514,21 @@ test("v3.1.0 report: line numbers up to 20, then 等; none when a row has no lin
   assert.ok(scope.evaluate("buildHtmlReport(buildReportData())").includes("<p>留着的合计行 2 行：表里有，统计没算。</p>"));
 });
 
-test("v3.1.0 report: the totals section has the page's 只等于上面一行 and 另有 N 行 sentences", async () => {
+test("v3.1.0 report: the totals section has its 只等于上面一行 and 另有 N 行 sentences", async () => {
   const region = await importStage3Fixture("分区小计表.csv");
-  const single = "其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。";
-  assert.ok(htmlText(region, "suspectedTotalDetails").includes(single));
+  const single = "其中 1 行只等于上面一行，可能不是合计行，先核对一下。";
   const regionReport = reportOf(region);
   assert.ok(regionReport.html.includes(`<p>${single}</p>`));
   // Kept: the note that says so and still the same sentence.
   region.evaluate('__keepTotals()');
   const excludedReport = reportOf(region);
-  assert.match(excludedReport.html, new RegExp(`<h3>疑似合计 \\/ 小计行<\\/h3>\\s*<p>${regExpText(textOf(region, "suspectedTotalKeptNote"))}<\\/p>`));
+  assert.match(excludedReport.html, new RegExp(`<h3>疑似合计 \\/ 小计行<\\/h3>\\s*<p>${regExpText("已点不用改：表里和导出都有，统计不算它。")}<\\/p>`));
   assert.ok(excludedReport.html.includes("<p>留着的合计行 5 行（第 5、8、10、14、15 行）：表里有，统计没算。</p>"));
   assert.ok(excludedReport.html.includes(`<p>${single}</p>`));
 
   const tasks = await importCsvFile(singleLabelTotalsCsv(), "single-labels.csv");
   const tasksReport = reportOf(tasks);
-  for (const sentence of ["另有 3 行也带这类字样，但数字对不上，没有列出。", "其中 1 行只等于上面一行，可能不是合计行，先点“查看”确认。"]) {
-    assert.ok(htmlText(tasks, "suspectedTotalDetails").includes(sentence));
+  for (const sentence of ["另有 3 行也带这类字样，但数字对不上，没有列出。", "其中 1 行只等于上面一行，可能不是合计行，先核对一下。"]) {
     assert.ok(tasksReport.html.includes(`<p>${sentence}</p>`), sentence);
   }
   // The sample has neither.
@@ -554,11 +543,12 @@ test("v3.1.0 wording: the new sentences use no old interface word and no space b
   const tasks = await importCsvFile(taskTableCsv(), "task-table.csv");
   for (const [name, scope] of [["sample", orders], ["region", region], ["tasks", tasks]]) {
     scope.evaluate('__keepTotals(); if (state.duplicateRows) __deleteRepeats()');
-    for (const id of ["qualityScopeNote", "suspectedTotalKeptNote", "globalFilterSummary", "dataPageInfo", "statusPanel", ...CONTAINS_NOTE_IDS]) {
+    for (const id of ["globalFilterSummary", "dataPageInfo", "statusPanel", ...CONTAINS_NOTE_IDS]) {
       findOldInterfaceWords(`${name} #${id}`, textOf(scope, id), hits);
       if (HAN_SPACE_HAN.test(textOf(scope, id).replace(/「[^」]*」/g, ""))) hits.push(`${name} #${id}: a space between two Chinese characters`);
     }
-    findOldInterfaceWords(`${name} #suspectedTotalDetails`, htmlText(scope, "suspectedTotalDetails"), hits);
+    const said = `${reportScope(scope)} ${reportPart(scope, "totals")?.text ?? ""}`;
+    findOldInterfaceWords(`${name} report`, said, hits);
   }
   // The sentence above the checks is formatQualityScope() (formatQualityScopeNote() is
   // gone), with each of its shapes; as strict as before.
@@ -835,7 +825,7 @@ test("v3.4.1 layer: leaving rows out builds no row key, no profile, no writings;
   assert.equal(messy.calls().scanCheckupOutlierRows, 1);
 });
 
-// ---- The quality page, problem rows and column settings follow the rows in analysis ----
+// ---- The quality figures, problem rows and column settings follow the rows in analysis ----
 
 // 14 rows and a total row (row 16 of the file): its 数量 cannot be read and its 备注 holds the
 // table's only N/A; row 4's 数量 cannot be read either.
@@ -845,28 +835,27 @@ const V341_TOTAL_TABLE = (() => {
   return ["序号,地区,金额,数量,备注", ...rows.map((row) => row.join(",")), `合计,,${sum},约105,N/A`].join("\r\n") + "\r\n";
 })();
 const v341TotalTable = () => importCsvFile(V341_TOTAL_TABLE, "totals15.csv");
-const pillsOf = (scope) => sampleOrdersPills(scope);
 
-test("v3.4.1 find and count: a left-out total stays out after a type change, and the quality page does not count it", async () => {
+test("v3.4.1 find and count: a left-out total stays out after a type change, and the quality figures do not count it", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   const total = orders.evaluate("state.suspectedTotals[0].index");
-  assert.equal(pillsOf(orders)[0], "空值总数：6");
+  assert.equal(qualityFigures(orders).blanks, 6);
   orders.evaluate('__keepTotals()');
   const check = (step) => {
     assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify([state.suspectedTotals.map((item) => item.index), state.keptTotals])")), [[total], [total]], step);
-    assert.equal(pillsOf(orders)[0], "空值总数：0", step);
-    assert.equal(pillsOf(orders)[3], "偏大或偏小的值：0 个字段", step);
+    assert.equal(qualityFigures(orders).blanks, 0, step);
+    assert.equal(qualityFigures(orders).outlierFields, 0, step);
     assert.equal(orders.evaluate('listProblemCategories().some((category) => category.kind === "suspectedTotal")'), false, step);
   };
   check("left out");
   orders.evaluate('changeFieldType("金额", "category")');
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(state.keptTotals)")), [total]);
-  assert.equal(pillsOf(orders)[0], "空值总数：0");
+  assert.equal(qualityFigures(orders).blanks, 0);
   orders.evaluate('changeFieldType("金额", "numeric")');
   check("back to numeric");
   // Brought back: the whole file's figures again.
   orders.evaluate('__remindTotals()');
-  assert.equal(pillsOf(orders)[0], "空值总数：6");
+  assert.equal(qualityFigures(orders).blanks, 6);
   assert.equal(orders.evaluate('listProblemCategories().some((category) => category.kind === "suspectedTotal")'), true);
 });
 
@@ -880,30 +869,27 @@ test("v3.4.1 placeholders: a writing only left-out rows hold is not listed; brou
   assert.deepEqual(JSON.parse(fresh.evaluate('JSON.stringify(qualityOf("placeholders").filter((item) => item.field === "备注").map((item) => [item.key, item.count]))')), [["N/A", 1]]);
 });
 
-test("v3.4.1 viewer: leaving rows out keeps the page; a rebuild goes back to page 1; an emptied category closes with the old sentence", async () => {
-  // 备注 blank on rows 1–100 and on the 10 copies of row 100: 110 blank rows, 3 pages of 50.
+test("v3.4.1 viewer (v4.4.0: the bar): leaving rows out and back changes the places at once, a rebuild keeps them; a kind with none left is no kind any more", async () => {
+  // 备注 blank on rows 1–100 and on the 10 copies of row 100: 110 blank rows.
   const rows = Array.from({ length: 100 }, (_, i) => [`R${i + 1}`, "甲", String(i + 1), ""]);
   for (let k = 0; k < 10; k += 1) rows.push(rows[99].slice());
   for (let i = 101; i <= 120; i += 1) rows.push([`R${i}`, "乙", String(i), "有"]);
   const scope = await importCsvFile(["编号,名称,数量,备注", ...rows.map((row) => row.join(","))].join("\r\n") + "\r\n", "pages.csv");
   assert.equal(scope.evaluate("state.duplicateRows"), 10);
-  scope.evaluate('openProblemView(state.problemCategories.find((category) => category.kind === "missing" && category.field === "备注")); goToProblemRowsPage("last")');
-  const view = () => JSON.parse(scope.evaluate("JSON.stringify(state.problemView && [state.problemView.page, state.problemView.list.items.length])"));
-  assert.deepEqual(view(), [3, 110]);
+  scope.evaluate('openDataJump({ category: state.problemCategories.find((category) => category.kind === "missing" && category.field === "备注") })');
+  const view = () => JSON.parse(scope.evaluate('JSON.stringify([state.dataJump.items.length, listProblemRows({ kind: "missing", field: "备注" }).items.length])'));
+  assert.deepEqual(view(), [110, 110]);
   scope.evaluate("__leaveOut(listRepeatedRowIndexes())");
-  assert.deepEqual(view(), [2, 100]);
-  assert.match(textOf(scope, "problemRowsSummary"), /第 2 \/ 2 页/);
+  assert.deepEqual(view(), [100, 100]);
   scope.evaluate("__leaveOut([])");
-  assert.deepEqual(view(), [2, 110]);
-  // A rebuild goes back to page 1.
+  assert.deepEqual(view(), [110, 110]);
   scope.evaluate('changeFieldType("名称", "ignore")');
-  assert.deepEqual(view(), [1, 110]);
-  // The duplicate rows' category, opened by 查看: leaving them out empties it, so it closes.
-  scope.evaluate('openProblemView({ kind: "duplicateRows" })');
+  assert.deepEqual(view(), [110, 110]);
+  // The duplicate rows' kind: leaving them out empties it, so it is in no list and opens no more.
+  const kinds = () => JSON.parse(scope.evaluate('JSON.stringify([state.problemCategories.some((item) => item.kind === "duplicateRows"), listProblemRows({ kind: "duplicateRows" })?.items.length ?? null, openDataJump({ category: { kind: "duplicateRows" } })])'));
+  assert.deepEqual(kinds(), [true, 11, true]);
   scope.evaluate("__leaveOut(listRepeatedRowIndexes())");
-  assert.equal(scope.evaluate("state.problemView"), null);
-  assert.equal(isHidden(scope, "problemRowsSection"), true);
-  assert.equal(textOf(scope, "problemRowsMessage"), "这一类已经没有问题行。");
+  assert.deepEqual(kinds(), [false, null, false]);
 });
 
 test("v3.4.1 viewer: no row left out is listed, and no note says （不计入分析）", async () => {
@@ -913,7 +899,7 @@ test("v3.4.1 viewer: no row left out is listed, and no note says （不计入分
     assert.ok(excluded.length > 0);
     const listed = JSON.parse(scope.evaluate("JSON.stringify(listProblemCategories().flatMap((category) => listProblemRows(category).items.map((item) => item.index)))"));
     assert.deepEqual(listed.filter((index) => excluded.includes(index)), [], language);
-    const pages = scope.evaluate(`state.problemCategories.map((category) => { openProblemView(category); const html = []; for (let page = 0; page < 5; page += 1) { html.push(dom.problemRowsTable.innerHTML); goToProblemRowsPage("next"); } return html.join("") + buildProblemRowsCsvContent(state.problemView.list, state.fields); }).join("")`);
+    const pages = scope.evaluate(`state.problemCategories.map((category) => { const list = listProblemRows(category); return JSON.stringify(list.items.map((item) => item.note)) + buildProblemRowsCsvContent(list, state.fields); }).join("")`);
     assert.doesNotMatch(pages, /不计入分析|excluded from analysis|不进统计|not in stats/i, language);
   }
 });
@@ -981,7 +967,7 @@ const V341_MAIN_WRITING_CSV = csvOfRows(["姓名", "部门", "日期", "备注",
   ["李四", "Finance", "", "好", 400], ["王五", "Finance", "", "好", 500], ["赵六", "HR", "", "", 600]
 ]);
 
-test("v3.4.1 checkup: the main writing can change with the rows left out; the card, the quality page and the viewer say the new one", async () => {
+test("v3.4.1 checkup: the main writing can change with the rows left out; the card, the report and the kind's list say the new one", async () => {
   const scope = await importCsvFile(V341_MAIN_WRITING_CSV, "main-writing.csv");
   const kindOf = (name) => { const found = checkupOf(scope).kinds.find(([kind]) => kind === name); return found && [found[0], found[1], found[3]]; };
   const lookAlike = () => kindOf("lookAlike");
@@ -992,7 +978,7 @@ test("v3.4.1 checkup: the main writing can change with the rows left out; the ca
   assert.deepEqual(kindOf("dateStyle"), ["dateStyle", 2, [2, 3]]);
   assert.equal(cardOf("dateStyle").detail.mainSample, "2025-01-04");
   assert.deepEqual(cardOf("lookAlike").detail.parts.map((part) => part.example), ["Sales"]);
-  assert.match(htmlText(scope, "lookAlikeDetails"), /「sales」3 个（主写法） \/ 「Sales」2 个（大小写）/);
+  assert.match(reportPart(scope, "lookAlikes").text, /「sales」3 个（主写法） \/ 「Sales」2 个（大小写）/);
   assert.deepEqual(viewerNotes().map(([line]) => line), [2, 3]);
   assert.ok(viewerNotes().every(([, note]) => note.includes("主写法是「sales」")), JSON.stringify(viewerNotes()));
   // The two extra rows (file rows 5 and 6) left out: 「Sales」 is the main writing, file row 4 the other.
@@ -1005,7 +991,7 @@ test("v3.4.1 checkup: the main writing can change with the rows left out; the ca
   // 备注's blanks: the row in analysis and 赵六; nothing about the rows left out (no half sentence).
   assert.ok(findingsOf(scope).length > 0 && findingsOf(scope).every((line) => !line.includes("不计入分析")), JSON.stringify(findingsOf(scope)));
   assert.equal(JSON.parse(scope.evaluate("JSON.stringify(state.checkupOthers)")).some((finding) => "excluded" in finding), false);
-  assert.match(htmlText(scope, "lookAlikeDetails"), /「Sales」2 个（主写法） \/ 「sales」1 个（大小写）/);
+  assert.match(reportPart(scope, "lookAlikes").text, /「Sales」2 个（主写法） \/ 「sales」1 个（大小写）/);
   assert.deepEqual(viewerNotes().map(([line]) => line), [4]);
   assert.match(viewerNotes()[0][1], /主写法是「Sales」/);
   // The card the first screen draws, and the summary it keeps, count the same row.
@@ -1015,7 +1001,7 @@ test("v3.4.1 checkup: the main writing can change with the rows left out; the ca
   assert.equal(scope.evaluate("state.checkupSummary.rowCount"), checkupOf(scope).N);
   // English: the same row, the new main writing.
   scope.evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
-  assert.match(htmlText(scope, "lookAlikeDetails"), /“Sales” 2 \(most common\) \/ “sales” 1 \(upper and lower case\)/);
+  assert.match(reportPart(scope, "lookAlikes").text, /“Sales” 2 \(most common\) \/ “sales” 1 \(upper and lower case\)/);
   assert.match(JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "lookAlike", field: "部门" }).items.map((item) => item.note))'))[0], /most often written “Sales”/);
   scope.evaluate('setInterfaceLanguage("zh"); rerenderForLanguage()');
   // Back in: the whole file's again.
@@ -1094,7 +1080,7 @@ test("v3.4.1 report: the quality part counts the rows in analysis, types from th
 });
 
 // The checkup's rows made the slow way from the problem rows with the checkup's rules,
-// on the quality layer's spellings: the rows the first screen counts are the rows the quality page
+// on the quality layer's spellings: the rows the first screen counts are the rows the quality check
 // lists, with rows left out too.
 const CHECKUP_SLOW_ROWS = `(() => {
   const pending = new Map();
@@ -1117,7 +1103,7 @@ const CHECKUP_SLOW_ROWS = `(() => {
   return JSON.stringify(${JSON.stringify(CHECKUP_KIND_ORDER)}.flatMap((kind) => expected.filter(([k]) => k === kind)));
 })()`;
 
-test("v3.4.1 checkup: with rows left out, every row the first screen counts is a row the quality page lists", async () => {
+test("v3.4.1 checkup: with rows left out, every row the first screen counts is a row the quality check lists", async () => {
   const scopes = [...await importEveryCheckupFile(), ["main-writing.csv", await importCsvFile(V341_MAIN_WRITING_CSV, "main-writing.csv")], ["totals15.csv", await v341TotalTable()]];
   let compared = 0;
   for (const [name, scope] of scopes) {
@@ -1196,15 +1182,11 @@ test("v3.4.1 wording: every new sentence in both languages, no old words, no spa
     scope.evaluate(`setInterfaceLanguage(${JSON.stringify(language)})`);
     return scope.evaluate(call);
   };
-  const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
-  const aside = indexHtmlSource().match(/<p class="section-aside hidden" id="qualityAsideKept">([^<]*)<\/p>/);
-  assert.ok(aside, "the aside");
-  const pairs = [...V341_SENTENCES.map(([call, zh, en]) => {
+  const pairs = V341_SENTENCES.map(([call, zh, en]) => {
     assert.equal(sayIn("zh", call), zh, call);
     assert.equal(sayIn("en", call), en, call);
     return [zh, en];
-  }), [aside[1], english["quality.asideKept"]]];
-  assert.deepEqual(pairs.at(-1), ["留着的合计行不算", "Kept total rows are not counted"]);
+  });
   const hits = [];
   for (const [zh, en] of pairs) {
     // The user's own field names and values sit in 「」 / “”; the words around them are checked.

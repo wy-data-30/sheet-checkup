@@ -1,76 +1,51 @@
-// 数据质量页和问题行查看区。
+// 质量检查：报告里的各节、问题行清单和问题行文件。
 const {
-  test, assert, path, createScriptContext, fs, indexHtmlSource, put, statisticsCard, statisticsText, readExampleCsv,
-  commitRows, qualityPill, qualityRow, assertInOrder, importStage3Fixture, importWorkbookFile, importCsvFile,
-  idDuplicates, behaviorCsv, commitColumns,
-  YEARS_WITH_DASHES, PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT,
-  FLOOR_HINT_TEXT, ORDER_AMOUNT_CONVERSION_TEXT, importEveryQualityFile, problemRowCheck, PREVIEW_CITIES, repoFile,
-  knownIssues, buildErrorWorkbook, totalsCsv, subtotalsCsv, setFieldType, lookAlikesOf, clickSampleButton,
-  sampleOrdersFetchedText, typeNotice, importCsvInLanguage, importRepoFile, jumpState
+  test, assert, path, createScriptContext, fs, put, statisticsCard, statisticsText, readExampleCsv, commitRows,
+  qualityFigures, reportPart, importStage3Fixture, importWorkbookFile, importCsvFile, idDuplicates, behaviorCsv,
+  commitColumns, YEARS_WITH_DASHES, PLACEHOLDER_MAYBE_NOTE_TEXT, UNIT_SECTION_COLUMNS, WEIGHT_CONFLICT_TEXT,
+  SALES_CONVERSION_TEXT, FLOOR_HINT_TEXT, ORDER_AMOUNT_CONVERSION_TEXT, importEveryQualityFile, problemRowCheck,
+  PREVIEW_CITIES, knownIssues, buildErrorWorkbook, totalsCsv, subtotalsCsv, setFieldType, lookAlikesOf,
+  clickSampleButton, sampleOrdersFetchedText, typeNotice, importCsvInLanguage, jumpState
 } = require("./helpers.cjs");
 
+// The rows of the report's 编号重复: column, value, times, file rows, note.
+const idRows = (scope) => reportPart(scope, "ids").rows;
+const idNotes = (scope) => reportPart(scope, "ids").notes;
 
-function tableCells(elements, id) {
-  return [...elements.get(id).innerHTML.matchAll(/<td(?: class="[^"]*")?>([^<]*)<\/td>/g)].map((match) => match[1]);
-}
-
-// ID duplicates on the quality page (#idDuplicateDetails) and in reports.
-const idDetails = (scope) => scope.elements.get("idDuplicateDetails").innerHTML;
-
-test("the quality page has a static ID duplicate container in the dom map", () => {
-  const html = indexHtmlSource();
-  const quality = html.slice(html.indexOf('id="qualitySection"'), html.indexOf('id="statisticsSection"'));
-  assert.match(quality, /<h3 class="subsection-title">编号重复<\/h3>\s*<div id="idDuplicateDetails"/);
-  const { evaluate } = createScriptContext();
-  assert.equal(evaluate('Object.keys(dom).includes("idDuplicateDetails")'), true);
-});
-
-test("the ID duplicate pill counts listed fields after the existing pills", async () => {
-  const pillTexts = (scope) => [...scope.elements.get("qualitySummary").innerHTML.matchAll(/<span class="quality-pill[^"]*">([^<]*)<\/span>/g)].map((match) => match[1]);
-  const orders = await importStage3Fixture("订单表.csv");
-  assert.deepEqual(pillTexts(orders).map((text) => text.split("：")[0]), ["空值总数", "重复行", "认不出的数字或日期", "偏大或偏小的值", "编号重复", "像是空值的写法"]);
-  assert.deepEqual(qualityPill(orders.elements, "编号重复"), { tone: "warning", text: "编号重复：1 个字段" });
-  const grades = await importStage3Fixture("成绩表.csv");
-  assert.deepEqual(qualityPill(grades.elements, "编号重复"), { tone: "success", text: "编号重复：0 个字段" });
+test("the ID duplicate figure counts the columns with a repeated value, not the mostly repeated ones", async () => {
+  assert.equal(qualityFigures(await importStage3Fixture("订单表.csv")).idFields, 1);
+  assert.equal(qualityFigures(await importStage3Fixture("成绩表.csv")).idFields, 0);
   // 用户ID and 会话ID are mostly repeated, so only 事件ID counts.
-  const behavior = await importCsvFile(behaviorCsv(), "sample-user-behavior.csv");
-  assert.deepEqual(qualityPill(behavior.elements, "编号重复"), { tone: "warning", text: "编号重复：1 个字段" });
+  assert.equal(qualityFigures(await importCsvFile(behaviorCsv(), "sample-user-behavior.csv")).idFields, 1);
 });
 
-test("the quality page lists each ID field's duplicate values in its own table", async () => {
+test("the report lists each ID field's duplicate values, the mostly repeated ones as one line, and the fields without any", async () => {
   const roster = await importStage3Fixture("花名册.xlsx");
-  const html = idDetails(roster);
-  ["工号", "身份证号", "手机号"].forEach((field) => assert.ok(html.includes(`<table aria-label="${field} 的重复值">`), field));
-  assert.match(html, /<th>重复值<\/th><th>出现次数<\/th><th>文件行号<\/th><th>说明<\/th>/);
-  assert.ok(html.includes("<td>E1012</td><td>3</td><td>13、14、25</td><td>其中 2 行内容完全相同</td>"));
+  assert.deepEqual(reportPart(roster, "ids").heads, ["字段", "重复值", "出现次数", "文件行号", "说明"]);
+  assert.deepEqual([...new Set(idRows(roster).map((row) => row[0]))], ["工号", "身份证号", "手机号"]);
+  assert.deepEqual(idRows(roster)[0], ["工号", "E1012", "3", "13、14、25", "其中 2 行内容完全相同"]);
 
   const behavior = await importCsvFile(behaviorCsv(), "sample-user-behavior.csv");
   put(behavior.context, "__hintItem", idDuplicates(behavior.evaluate)[1]);
-  assert.ok(idDetails(behavior).includes(behavior.evaluate("escapeHtml(formatMostlyRepeatedIdHint(__hintItem))")));
-  assert.ok(!idDetails(behavior).includes('aria-label="用户ID 的重复值"'));
+  assert.deepEqual(idRows(behavior).filter((row) => row[0] === "用户ID"), [["用户ID", "—", "—", "—", behavior.evaluate("escapeHtml(formatMostlyRepeatedIdHint(__hintItem))")]]);
 
-  const grades = await importStage3Fixture("成绩表.csv");
-  assert.ok(idDetails(grades).includes("编号列没有编号重复（已检查：学号、姓名）"));
+  assert.deepEqual(idNotes(await importStage3Fixture("成绩表.csv")), ["编号列没有编号重复（已检查：学号、姓名）"]);
 
   const none = createScriptContext();
   commitRows(none, ["城市"], [{ 城市: "上海" }, { 城市: "上海" }], "cities.csv");
-  assert.ok(idDetails(none).includes("未识别到编号列。"));
+  assert.deepEqual(idNotes(none), ["未识别到编号列。"]);
 
   const mixed = createScriptContext();
   commitRows(mixed, ["学号", "订单号"], [{ 学号: "S1", 订单号: "D1" }, { 学号: "S2", 订单号: "D1" }], "mixed.csv");
-  assert.ok(idDetails(mixed).includes('<table aria-label="订单号 的重复值">'));
-  assert.ok(idDetails(mixed).includes("其余编号列没有编号重复（已检查：学号）"));
-  assert.ok(idDetails(mixed).includes("<td>D1</td><td>2</td><td>—</td><td></td>"));
+  assert.deepEqual(idRows(mixed), [["订单号", "D1", "2", "—", ""]]);
+  assert.deepEqual(idNotes(mixed), ["其余编号列没有编号重复（已检查：学号）"]);
 });
 
-test("ID duplicate details show without numeric fields, escape data and note long lists", async () => {
+test("the report's ID duplicates show without numeric fields, escape data and note long lists", async () => {
   const textOnly = createScriptContext();
   commitRows(textOnly, ["<i>编号</i>", "姓名"], [{ "<i>编号</i>": "<b>x</b>", 姓名: "甲" }, { "<i>编号</i>": "<b>x</b>", 姓名: "乙" }], "text-only.csv");
-  assert.match(textOnly.elements.get("outlierTable").innerHTML, /未识别到数字列/);
-  const html = idDetails(textOnly);
-  assert.ok(html.includes("<td>&lt;b&gt;x&lt;/b&gt;</td><td>2</td>"));
-  assert.ok(html.includes("&lt;i&gt;编号&lt;/i&gt;"));
-  assert.doesNotMatch(html, /<b>x<\/b>|<i>编号/);
+  assert.match(reportPart(textOnly, "outliers").text, /未识别到数字列/);
+  assert.deepEqual(idRows(textOnly)[0].slice(0, 3), ["&lt;i&gt;编号&lt;/i&gt;", "&lt;b&gt;x&lt;/b&gt;", "2"]);
 
   const ids = [
     ...Array.from({ length: 15 }, () => "S000"),
@@ -78,88 +53,63 @@ test("ID duplicate details show without numeric fields, escape data and note lon
     ...Array.from({ length: 40 }, (_, index) => `S${index + 100}`)
   ];
   const long = await importCsvFile(`学号\r\n${ids.join("\r\n")}\r\n`);
-  assert.ok(idDetails(long).includes("<td>S000</td><td>15</td><td>2、3、4、5、6、7、8、9、10、11 等 15 个</td>"));
-  assert.ok(idDetails(long).includes("共 12 个重复值，只列出前 10 个"));
+  assert.deepEqual(idRows(long)[0].slice(1, 4), ["S000", "15", "2、3、4、5、6、7、8、9、10、11 等 15 个"]);
+  assert.equal(idRows(long).length, 10);
+  assert.deepEqual(idNotes(long), ["「学号」共 12 个重复值，只列出前 10 个"]);
 
   long.evaluate("beginImport()");
-  assert.equal(idDetails(long), "");
+  assert.equal(long.evaluate("state.idDuplicates.length"), 0);
 });
 
-// Placeholder candidates on the quality page (#placeholderDetails) and in reports.
-const placeholderDetails = (scope) => scope.elements.get("placeholderDetails").innerHTML;
+// The rows of the report's 像是空值的写法: column, writing, tier, times, file rows.
+const writingRows = (scope) => reportPart(scope, "writings").rows;
 
-test("the quality page has a static placeholder subsection before the ID duplicates", () => {
-  const html = indexHtmlSource();
-  const quality = html.slice(html.indexOf('id="qualitySection"'), html.indexOf('id="statisticsSection"'));
-  const placeholderSection = quality.slice(quality.indexOf('<h3 class="subsection-title">像是空值的写法</h3>'), quality.indexOf('<h3 class="subsection-title">编号重复</h3>'));
-  assertInOrder(quality, ['<h3 class="subsection-title">像是空值的写法</h3>', '<h3 class="subsection-title">编号重复</h3>']);
-  assert.ok(placeholderSection.includes("这些写法常被用来表示“没有数据”。现在照原文算，不算空值。常见的几种可以在体检结果里一起改成空，也可以点“不用改”。"));
-  assert.match(placeholderSection, /<div id="placeholderDetails" class="placeholder-details"><\/div>/);
-  assert.doesNotMatch(html, /按空值处理/);
-  const { evaluate } = createScriptContext();
-  assert.equal(evaluate('Object.keys(dom).includes("placeholderDetails")'), true);
-});
-
-test("the placeholder pill counts the fields that hold a writing after the ID duplicate pill", async () => {
+test("the figure of writings that may mean blank counts the fields that hold one", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  assert.deepEqual(qualityPill(orders.elements, "像是空值的写法"), { tone: "warning", text: "像是空值的写法：4 个字段" });
+  assert.equal(qualityFigures(orders).writingFields, 4);
   orders.evaluate('__clearWriting("金额", "N/A")');
-  assert.deepEqual(qualityPill(orders.elements, "像是空值的写法"), { tone: "warning", text: "像是空值的写法：3 个字段" });
+  assert.equal(qualityFigures(orders).writingFields, 3);
   orders.evaluate("__clearCommonWritings()");
-  assert.deepEqual(qualityPill(orders.elements, "像是空值的写法"), { tone: "success", text: "像是空值的写法：0 个字段" });
-  const grades = await importStage3Fixture("成绩表.csv");
-  assert.deepEqual(qualityPill(grades.elements, "像是空值的写法"), { tone: "success", text: "像是空值的写法：0 个字段" });
+  assert.equal(qualityFigures(orders).writingFields, 0);
+  assert.equal(qualityFigures(await importStage3Fixture("成绩表.csv")).writingFields, 0);
 });
 
-test("placeholder details show each key with where it is and how many, and only 查看", async () => {
+test("the report lists each writing with its column, how many and in which rows; the bar has the same ones in its list", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  const html = placeholderDetails(orders);
-  assert.deepEqual([...html.matchAll(/<p class="placeholder-text">([^<]*)<\/p>/g)].map((match) => match[1]), [
-    "「下单日期」：「—」1 个（第 17 行）。", "「数量」：「—」1 个（第 12 行）。", "「金额」：「N/A」1 个（第 15 行）。", "「备注」：「N/A」1 个（第 29 行）。", "「备注」：「—」1 个（第 30 行）。"
+  assert.deepEqual(writingRows(orders), [
+    ["下单日期", "「—」", "常见", "1", "17"], ["数量", "「—」", "常见", "1", "12"], ["金额", "「N/A」", "常见", "1", "15"], ["备注", "「N/A」", "常见", "1", "29"], ["备注", "「—」", "常见", "1", "30"]
   ]);
-  // Each opens its own rows; no other button.
-  const buttons = [...html.matchAll(/<button [^>]*>([^<]*)<\/button>/g)];
-  assert.deepEqual(buttons.map((match) => match[1]), Array(5).fill("查看"));
   const categories = JSON.parse(orders.evaluate("JSON.stringify(state.problemCategories)"));
-  assert.deepEqual(buttons.map((match) => { const { kind, field, key } = categories[Number(match[0].match(/data-problem-index="(\d+)"/)[1])]; return [kind, field, key]; }),
+  assert.deepEqual(categories.filter((item) => item.kind === "placeholder").map(({ kind, field, key }) => [kind, field, key]),
     [["placeholder", "下单日期", "—"], ["placeholder", "数量", "—"], ["placeholder", "金额", "N/A"], ["placeholder", "备注", "N/A"], ["placeholder", "备注", "—"]]);
-  assert.doesNotMatch(html, /按空值处理|也可能是有效值/);
+  assert.doesNotMatch(reportPart(orders, "writings").text, /按空值处理|也可能是有效值/);
 
-  const grades = await importStage3Fixture("成绩表.csv");
-  assert.ok(placeholderDetails(grades).includes("没有发现像是空值的写法。"));
+  assert.deepEqual(reportPart(await importStage3Fixture("成绩表.csv"), "writings").notes, ["没有发现像是空值的写法。"]);
 });
 
-test("placeholder details name raw texts, maybe-valid keys and missing row numbers", () => {
+test("the report's writings name raw texts, maybe-valid keys and missing row numbers", () => {
   const amount = commitColumns({ 金额: ["100", "200", "N/A", "约500", "300", "400", "500"], 年份: YEARS_WITH_DASHES });
-  const amountHtml = placeholderDetails(amount);
-  assert.ok(amountHtml.includes("「金额」：「N/A」1 个（行号：—）。"));
-  assert.ok(amountHtml.includes("「年份」：「—」3 个（行号：—）。"));
+  assert.deepEqual(writingRows(amount), [["金额", "「N/A」", "常见", "1", "—"], ["年份", "「—」", "常见", "3", "—"]]);
 
   const raw = commitColumns({ 备注: ["Ｎ／Ａ", "－－", "好", "N/A", " N/A "] });
-  const rawHtml = placeholderDetails(raw);
-  assert.ok(rawHtml.includes("「备注」：「N/A」（原文：Ｎ／Ａ、N/A）3 个（行号：—）。"));
-  assert.ok(rawHtml.includes("「备注」：「--」（原文：－－）1 个（行号：—）。"));
+  assert.deepEqual(writingRows(raw).map((row) => [row[1], row[3]]), [["「N/A」（原文：Ｎ／Ａ、N/A）", "3"], ["「--」（原文：－－）", "1"]]);
 
   const maybe = commitColumns({ 是否会员: ["有", "无", "有", "无", "有", "有"], 金额: ["1,200", "-", " - ", "3,400", "560", "(200)"] });
-  const maybeHtml = placeholderDetails(maybe);
-  assert.ok(maybeHtml.includes("「是否会员」：「无」2 个（行号：—）。"));
-  assert.equal(maybeHtml.split(PLACEHOLDER_MAYBE_NOTE_TEXT).length - 1, 2);
-  assert.ok(maybeHtml.includes(`${PLACEHOLDER_MAYBE_NOTE_TEXT}在会计格式里，「-」通常表示 0。`));
-  assert.equal(maybeHtml.split("在会计格式里").length - 1, 1);
+  assert.deepEqual(writingRows(maybe).map((row) => row.slice(0, 4)), [["是否会员", "「无」", "可能是有效值", "2"], ["金额", "「-」", "可能是有效值", "2"]]);
+  assert.deepEqual(reportPart(maybe, "writings").notes, [`说明：${PLACEHOLDER_MAYBE_NOTE_TEXT}在会计格式里，「-」通常表示 0。`]);
 
   const escaped = commitColumns({ "<b>x</b>": ["N/A", "1", "2"] });
-  assert.ok(placeholderDetails(escaped).includes("「&lt;b&gt;x&lt;/b&gt;」：「N/A」1 个"));
-  assert.doesNotMatch(placeholderDetails(escaped), /<b>x<\/b>/);
+  assert.deepEqual(writingRows(escaped)[0].slice(0, 2), ["&lt;b&gt;x&lt;/b&gt;", "「N/A」"]);
 });
 
 test("cleared writings and those of a column not checked are not listed, and more than ten rows end with 等", async () => {
   const orders = await importStage3Fixture("订单表.csv");
   orders.evaluate('__clearWriting("金额", "N/A")');
   orders.evaluate('changeFieldType("备注", "ignore")');
-  assert.deepEqual([...placeholderDetails(orders).matchAll(/<p class="placeholder-text">([^<]*)<\/p>/g)].map((match) => match[1]), ["「下单日期」：「—」1 个（第 17 行）。", "「数量」：「—」1 个（第 12 行）。"]);
+  assert.deepEqual(writingRows(orders), [["下单日期", "「—」", "常见", "1", "17"], ["数量", "「—」", "常见", "1", "12"]]);
 
   const many = await importCsvFile(`编号,备注\r\n${Array.from({ length: 12 }, (_, index) => `A${index},N/A`).join("\r\n")}\r\nA99,好\r\n`);
-  assert.ok(placeholderDetails(many).includes("「备注」：「N/A」12 个（第 2、3、4、5、6、7、8、9、10、11 行等）。"));
+  assert.deepEqual(writingRows(many), [["备注", "「N/A」", "常见", "12", "2、3、4、5、6、7、8、9、10、11 等 12 个"]]);
 });
 
 test("field labels add the unit unless the name already ends with it", () => {
@@ -176,34 +126,28 @@ test("field labels add the unit unless the name already ends with it", () => {
   );
 });
 
-test("the statistics card says the unit beside the name; the outlier table in its label", async () => {
+test("the statistics card says the unit beside the name; the report's outlier table in its label", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  const html = (id) => orders.elements.get(id).innerHTML;
   const card = statisticsCard(orders, "金额");
   assert.ok(card.includes('title="金额">金额</h3><span class="statistics-unit">元</span></div>'), card);
   assert.ok(statisticsText(orders, "金额").endsWith("29 格有数字，1 格认不出：N/A"), statisticsText(orders, "金额"));
   assert.ok(!statisticsCard(orders, "数量").includes("statistics-unit"));
-  const outlierCells = tableCells(orders.elements, "outlierTable");
-  assert.deepEqual(outlierCells.slice(outlierCells.indexOf("金额（元）"), outlierCells.indexOf("金额（元）") + 2), ["金额（元）", "1"]);
-  assert.ok(html("qualityTable").includes("<td>金额</td>"));
+  assert.deepEqual(reportPart(orders, "outliers").rows.map((row) => row.slice(0, 2)), [["数量", "1"], ["金额（元）", "1"]]);
+  assert.ok(reportPart(orders, "blanks").rows.some((row) => row[0] === "金额"));
 });
 
-test("the quality page lists numbers read by unit and numeric-looking fields, and hides empty subsections", async () => {
+test("the report lists numbers read by unit and numeric-looking fields, and leaves empty parts out", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  const section = (scope, id) => scope.elements.get(id).classList.contains("hidden");
-  assert.equal(section(orders, "numberConversionSection"), false);
-  assert.equal(orders.elements.get("numberConversionDetails").innerHTML, `<ul class="number-note-list"><li>${orders.evaluate(`escapeHtml(${JSON.stringify(ORDER_AMOUNT_CONVERSION_TEXT)})`)}</li></ul>`);
-  assert.equal(section(orders, "numericLookingSection"), true);
+  assert.deepEqual(reportPart(orders, "units").lines, [orders.evaluate(`escapeHtml(${JSON.stringify(ORDER_AMOUNT_CONVERSION_TEXT)})`)]);
+  assert.equal(reportPart(orders, "numericLooking"), null);
 
   const scope = commitColumns(UNIT_SECTION_COLUMNS);
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(buildNumberConversionSummary(state.profiles).map(formatNumberConversion))")), [WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT]);
-  assert.equal(scope.elements.get("numberConversionDetails").innerHTML, `<ul class="number-note-list"><li>${WEIGHT_CONFLICT_TEXT}</li><li>${SALES_CONVERSION_TEXT}</li></ul>`);
-  assert.equal(section(scope, "numericLookingSection"), false);
-  assert.equal(scope.elements.get("numericLookingDetails").innerHTML, `<ul class="number-note-list"><li>${FLOOR_HINT_TEXT}</li></ul>`);
+  assert.deepEqual(reportPart(scope, "units").lines, [WEIGHT_CONFLICT_TEXT, SALES_CONVERSION_TEXT]);
+  assert.deepEqual(reportPart(scope, "numericLooking").lines, [FLOOR_HINT_TEXT]);
 
   scope.evaluate('changeFieldType("销量", "ignore"); changeFieldType("重量", "ignore"); changeFieldType("楼层", "numeric")');
-  assert.equal(section(scope, "numberConversionSection"), true);
-  assert.equal(section(scope, "numericLookingSection"), true);
+  assert.deepEqual([reportPart(scope, "units"), reportPart(scope, "numericLooking")], [null, null]);
 });
 
 test("number conversion texts order conflicting units by count, then first appearance", () => {
@@ -222,22 +166,11 @@ test("number conversion texts order conflicting units by count, then first appea
   ]);
 });
 
-test("the quality page has static number subsections between the missing value check and the placeholders", () => {
-  const html = indexHtmlSource();
-  const quality = html.slice(html.indexOf('id="qualitySection"'), html.indexOf('id="statisticsSection"'));
-  const order = ['id="qualityTable"', 'id="numberConversionSection"', 'id="numericLookingSection"', '<h3 class="subsection-title">像是空值的写法</h3>'].map((marker) => quality.indexOf(marker));
-  assert.ok(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1])), JSON.stringify(order));
-  assert.match(quality, /<div id="numberConversionSection" class="module-subsection hidden">\s*<h3 class="subsection-title">按单位读取的数字<\/h3>\s*<div id="numberConversionDetails" class="number-note-details"><\/div>/);
-  assert.match(quality, /<div id="numericLookingSection" class="module-subsection hidden">\s*<h3 class="subsection-title">像是数字的文本列<\/h3>\s*<div id="numericLookingDetails" class="number-note-details"><\/div>/);
-  const { evaluate } = createScriptContext();
-  assert.equal(evaluate('["numberConversionSection", "numberConversionDetails", "numericLookingSection", "numericLookingDetails"].every((id) => Object.keys(dom).includes(id))'), true);
-});
-
-test("the quality page renders the number subsections even without numeric fields", () => {
+test("the report has the number parts even without numeric fields", () => {
   const scope = commitColumns({ 楼层: ["1", "2", "3", "B1", "B2", "4"], 重量: ["5kg", "500千克", "2kg", "1kg", "3kg", "4kg"] });
   assert.equal(scope.evaluate('getProfilesByType("numeric").length'), 0);
-  assert.ok(scope.elements.get("numericLookingDetails").innerHTML.includes("「楼层」"));
-  assert.ok(scope.elements.get("numberConversionDetails").innerHTML.includes("「重量」"));
+  assert.match(reportPart(scope, "numericLooking").text, /「楼层」/);
+  assert.match(reportPart(scope, "units").text, /「重量」/);
 });
 
 test("every problem-row list matches its quality count on the stage3 fixtures and examples", async () => {
@@ -296,7 +229,7 @@ test("problem-row lists follow cells cleared, manual types, ignored fields and u
   assert.equal(orders.evaluate('getFieldProfile("金额").typeKey'), "numeric");
 });
 
-test("ID duplicate rows follow the quality table's order, with every value and row", async () => {
+test("ID duplicate rows follow the report's order, with every value and row", async () => {
   const ordered = await importCsvFile(`编号,值\r\n${["A", "B", "A", "B", "C", "B", "C"].map((id, index) => `${id},${index}`).join("\r\n")}\r\n`);
   const items = JSON.parse(ordered.evaluate('JSON.stringify(listProblemRows({ kind: "idDuplicate", field: "编号" }).items.map((item) => [item.value, item.line, item.note]))'));
   assert.deepEqual(items, [
@@ -362,127 +295,41 @@ test("parse-warning lists show rows that were imported and say when there is non
   assert.equal(clean.evaluate('listProblemCategories().some((category) => category.kind === "parseWarnings")'), false);
 });
 
-// The problem-row viewer on the quality page.
-const PROBLEM_ENTRY_CONTAINERS = ["qualitySummary", "parseWarningSummary", "qualityTable", "outlierTable", "idDuplicateDetails", "placeholderDetails", "dateStyleDetails", "lookAlikeDetails"];
-// Every "查看" button: its container, data-problem-index, aria-label and other data attributes.
-const problemButtons = (scope) => PROBLEM_ENTRY_CONTAINERS.flatMap((id) => [...scope.elements.get(id).innerHTML.matchAll(/<button\b[^>]*\bdata-problem-index="(\d+)"[^>]*>/g)]
-  .map((match) => ({
-    container: id,
-    index: Number(match[1]),
-    label: (match[0].match(/aria-label="([^"]*)"/) || [])[1],
-    dataAttributes: [...match[0].matchAll(/\b(data-[a-z-]+)=/g)].map((attribute) => attribute[1])
-  })));
-const clickProblemButton = (scope, index) => {
-  put(scope.context, "__problemButton", index === null ? null : { dataset: { problemIndex: String(index) } });
-  scope.evaluate("handleProblemViewClick({ target: { closest: () => __problemButton } })");
-};
-const openCategory = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.problemView && state.problemView.category)"));
-const categoryAt = (scope, index) => JSON.parse(scope.evaluate(`JSON.stringify(state.problemCategories[${index}])`));
-const viewerState = (scope) => ({
-  hidden: scope.elements.get("problemRowsSection").classList.contains("hidden"),
-  summary: scope.elements.get("problemRowsSummary").textContent,
-  message: scope.elements.get("problemRowsMessage").textContent,
-  disabled: ["problemRowsFirstPage", "problemRowsPrevPage", "problemRowsNextPage", "problemRowsLastPage"].map((id) => scope.elements.get(id).disabled),
-  lines: [...scope.elements.get("problemRowsTable").innerHTML.matchAll(/<tr><td>(?:<button type="button" class="data-row-button" data-data-row="\d+" aria-label="(?:在数据表里看第 \d+ 行|Show row \d+ in the table)">(\d+)<\/button>|([^<]*))<\/td><td>/g)].map((match) => match[1] ?? match[2])
-});
-const sameCategory = (category) => ({ kind: category.kind, field: category.field, key: category.key });
+// The categories, as the select of the bar in 数据表 offers them.
+const problemCategories = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories)"));
+const categoryNames = (scope) => problemCategories(scope).map((item) => [item.kind, item.field, item.key].filter(Boolean).join(" "));
+const problemCount = (scope, category) => scope.evaluate(`listProblemRows(${JSON.stringify(category)})?.count ?? null`);
+const jumpOptions = (scope) => [...scope.elements.get("dataJumpCategory").innerHTML.matchAll(/<option value="(\d*)"( selected)?>([^<]*)<\/option>/g)].map((match) => [match[1], Boolean(match[2]), match[3]]);
 
-test("every 查看 button opens its own category and carries only its index", async () => {
-  const scopes = [await importStage3Fixture("订单表.csv"), await importStage3Fixture("花名册.xlsx"), await importCsvFile("a,b\n1,2\n3\n4,5\n", "warnings.csv")];
-  for (const scope of scopes) {
-    const buttons = problemButtons(scope);
-    const categoryCount = scope.evaluate("state.problemCategories.length");
-    assert.ok(categoryCount > 0);
-    // Each category has a button, and every button names what it shows.
-    assert.deepEqual([...new Set(buttons.map((button) => button.index))].sort((a, b) => a - b), Array.from({ length: categoryCount }, (_, index) => index));
-    for (const button of buttons) {
-      assert.deepEqual(button.dataAttributes, ["data-problem-index"], button.label);
-      assert.match(button.label, /^查看/);
-      clickProblemButton(scope, button.index);
-      assert.deepEqual(sameCategory(openCategory(scope)), sameCategory(categoryAt(scope, button.index)), button.label);
-      assert.equal(scope.elements.get("problemRowsCategory").value, String(button.index));
-      assert.equal(viewerState(scope).hidden, false);
-    }
+test("every category is in the bar's select and opens its own places", async () => {
+  for (const scope of [await importStage3Fixture("订单表.csv"), await importStage3Fixture("花名册.xlsx"), await importCsvFile("a,b\n1,2\n3\n4,5\n", "warnings.csv")]) {
+    const categories = problemCategories(scope);
+    assert.ok(categories.length > 0);
+    categories.forEach((category, index) => {
+      const name = JSON.stringify(category);
+      assert.equal(scope.evaluate(`openDataJump({ category: state.problemCategories[${index}] })`), true, name);
+      const jump = jumpState(scope);
+      assert.deepEqual([jump.category.kind, jump.category.field, jump.category.key], [category.kind, category.field, category.key], name);
+      const listed = JSON.parse(scope.evaluate(`JSON.stringify(listProblemRows(state.problemCategories[${index}]).items.map((item) => item.index))`));
+      assert.deepEqual([...new Set(jump.items.map((item) => item.index))].sort((a, b) => a - b), [...new Set(listed)].sort((a, b) => a - b), name);
+      assert.deepEqual(jumpOptions(scope).map(([value, selected]) => [value, selected]), categories.map((item, at) => [String(at), at === index]), name);
+      assert.equal(scope.elements.get("dataJumpCategory").value, String(index));
+    });
   }
-  const [orders, roster, warnings] = scopes;
-  const label = (scope, container) => problemButtons(scope).filter((button) => button.container === container).map((button) => button.label);
-  assert.deepEqual(label(orders, "qualityTable").slice(0, 2), ["查看「下单日期」认不出的值", "查看「数量」认不出的值"]);
-  assert.ok(label(orders, "qualityTable").includes("查看「备注」的空值行"));
-  assert.deepEqual(label(orders, "outlierTable"), ["查看「数量」偏大或偏小的值", "查看「金额」偏大或偏小的值"]);
-  assert.deepEqual(label(orders, "idDuplicateDetails"), ["查看「订单号」的重复行"]);
-  assert.ok(label(orders, "placeholderDetails").includes("查看「金额」中「N/A」所在的行"));
-  assert.deepEqual(label(roster, "qualitySummary"), ["查看重复行"]);
-  assert.deepEqual(label(warnings, "parseWarningSummary"), ["查看读取时有疑问的行"]);
-  assert.equal(warnings.elements.get("parseWarningSummary").classList.contains("hidden"), false);
-  assert.match(warnings.elements.get("parseWarningSummary").innerHTML, /读取时有疑问：1 处，涉及 1 行/);
-  assert.equal(orders.elements.get("parseWarningSummary").classList.contains("hidden"), true);
-
-  // A click outside a button, or on a stale index, changes nothing.
-  clickProblemButton(orders, null);
-  clickProblemButton(orders, 99);
-  assert.equal(viewerState(orders).hidden, false);
 });
 
-test("the 查看 columns keep a cell element in every row and leave the count cells as they were", async () => {
-  const orders = await importStage3Fixture("订单表.csv");
-  for (const id of ["qualityTable", "outlierTable"]) {
-    const html = orders.elements.get(id).innerHTML;
-    assert.match(html, /<th>查看<\/th>/, id);
-    const rows = [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((match) => match[1]).filter((row) => row.includes("<td"));
-    for (const row of rows) {
-      const lastCell = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].pop()[1];
-      assert.match(lastCell, /^<(button|span)\b/, `${id}: ${row.slice(0, 60)}`);
-    }
-  }
-  assert.deepEqual(qualityRow(orders.elements, "金额").slice(-1)[0].text, "1（N/A）");
-});
-
-test("the viewer lists rows with their file rows, notes and highlighted cells, 50 a page", async () => {
+test("a category lists every row with its file row, not only the first ones", async () => {
   const csv = `编号,备注\r\n${Array.from({ length: 120 }, (_, index) => `R${index + 1},${index % 2 ? "" : `说明${index}`}`).join("\r\n")}\r\n`;
   const scope = await importCsvFile(csv, "notes.csv");
-  scope.evaluate('openProblemView({ kind: "missing", field: "备注" })');
-  let view = viewerState(scope);
-  assert.equal(view.summary, "共 60 行，第 1 / 2 页");
-  assert.deepEqual(view.disabled, [true, true, false, false]);
-  assert.equal(view.lines.length, 50);
-  assert.deepEqual(view.lines.slice(0, 2), ["3", "5"]);
-  const html = scope.elements.get("problemRowsTable").innerHTML;
-  assert.match(html, /<th>文件行号<\/th><th>说明<\/th><th>编号<\/th><th>备注<\/th>/);
-  assert.match(html, /<tr><td><button type="button" class="data-row-button" data-data-row="1" aria-label="在数据表里看第 3 行">3<\/button><\/td><td>空值<\/td><td>R2<\/td><td class="cell-problem"><\/td><\/tr>/);
-
-  scope.evaluate('goToProblemRowsPage("next")');
-  view = viewerState(scope);
-  assert.equal(view.summary, "共 60 行，第 2 / 2 页");
-  assert.deepEqual(view.disabled, [false, false, true, true]);
-  assert.equal(view.lines.length, 10);
-  assert.equal(view.lines[9], "121");
-  scope.evaluate('goToProblemRowsPage("first")');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 1 / 2 页");
+  const items = JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "missing", field: "备注" }).items)'));
+  assert.deepEqual(items.map((item) => item.line), Array.from({ length: 60 }, (_, index) => 3 + index * 2));
+  assert.ok(items.every((item) => item.note === "空值"));
 });
 
-test("viewer summaries name the unit of each kind of count", async () => {
+test("the bar's select switches categories and labels each count", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('openProblemView({ kind: "missing", field: "备注" })');
-  assert.equal(viewerState(orders).summary, "共 26 行，第 1 / 1 页");
-  orders.evaluate('openProblemView({ kind: "conversion", field: "金额" })');
-  assert.equal(viewerState(orders).summary, "共 1 个值，第 1 / 1 页");
-  const roster = await importStage3Fixture("花名册.xlsx");
-  roster.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.equal(viewerState(roster).summary, "重复 1 行（1 组，共 2 行，每组第一行保留），第 1 / 1 页");
-  assert.doesNotMatch(roster.elements.get("problemRowsTable").innerHTML, /cell-problem/);
-  const warnings = await importCsvFile("a,b\n1,2\n\n \n3\n4,5\n", "warnings.csv");
-  warnings.evaluate('openProblemView({ kind: "parseWarnings" })');
-  assert.equal(viewerState(warnings).summary, "共 2 处，第 1 / 1 页");
-  assert.deepEqual(viewerState(warnings).lines, ["4", "5"]);
-  // The dropped whitespace row has no cells; the imported one shows its values.
-  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td>4<\/td><td>[^<]*（这一行没有可分析的数据，未导入）<\/td><td><\/td><td><\/td><\/tr>/);
-  assert.match(warnings.elements.get("problemRowsTable").innerHTML, /<tr><td><button type="button" class="data-row-button" data-data-row="1" aria-label="在数据表里看第 5 行">5<\/button><\/td><td>[^<]*<\/td><td>3<\/td><td><\/td><\/tr>/);
-});
-
-test("the category list switches categories and labels each count", async () => {
-  const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('openProblemView({ kind: "missing", field: "备注" })');
-  const options = [...orders.elements.get("problemRowsCategory").innerHTML.matchAll(/<option value="(\d+)"( selected)?>([^<]*)<\/option>/g)].map((match) => [match[1], Boolean(match[2]), match[3]]);
+  orders.evaluate('openDataJump({ category: { kind: "missing", field: "备注" } })');
+  const options = jumpOptions(orders);
   assert.deepEqual(options.slice(0, 7), [
     ["0", true, "空值 · 备注（26 行）"],
     ["1", false, "认不出的数字或日期 · 下单日期（1 个值）"],
@@ -493,339 +340,170 @@ test("the category list switches categories and labels each count", async () => 
     ["6", false, "编号重复 · 订单号（1 个重复值）"]
   ]);
   assert.equal(options[9][2], "像是空值的写法 · 金额 · 「N/A」（1 行）");
-  orders.evaluate('selectProblemCategory("6")');
-  assert.deepEqual(sameCategory(openCategory(orders)), { kind: "idDuplicate", field: "订单号", key: undefined });
-  assert.equal(viewerState(orders).summary, "共 2 行，第 1 / 1 页");
+  orders.evaluate('selectDataJumpCategory("6")');
+  assert.deepEqual([jumpState(orders).category, jumpState(orders).items.length], [{ kind: "idDuplicate", field: "订单号" }, 2]);
   const roster = await importStage3Fixture("花名册.xlsx");
-  roster.evaluate('openProblemView({ kind: "duplicateRows" })');
-  assert.match(roster.elements.get("problemRowsCategory").innerHTML, />整行重复（1 行）</);
+  roster.evaluate('openDataJump({ category: { kind: "duplicateRows" } })');
+  assert.ok(jumpOptions(roster).some((option) => option[1] && option[2] === "整行重复（1 行）"));
   const warnings = await importCsvFile("a,b\n1,2\n3\n4,5\n", "warnings.csv");
-  warnings.evaluate('openProblemView({ kind: "parseWarnings" })');
-  assert.match(warnings.elements.get("problemRowsCategory").innerHTML, />读取时有疑问（1 处）</);
+  warnings.evaluate('openDataJump({ category: { kind: "parseWarnings" } })');
+  assert.ok(jumpOptions(warnings).some((option) => option[1] && option[2] === "读取时有疑问（1 处）"));
 });
 
-test("opening the viewer moves focus to its title, and closing hides it", async () => {
+test("the categories follow a cell changed, an undo and a type changed at once", async () => {
+  // Without a number column too: the categories do not wait for one.
+  for (const [first, types] of [[(index) => String(index), ["numeric", "category"]], [(index) => PREVIEW_CITIES[index % 3], ["category", "category"]]]) {
+    const csv = `第一列,备注\r\n${Array.from({ length: 120 }, (_, index) => `${first(index)},${index % 2 ? "" : index % 4 ? "N/A" : `说明${index}`}`).join("\r\n")}\r\n`;
+    const scope = await importCsvFile(csv, "refind.csv");
+    assert.equal(scope.evaluate('getFieldProfile("第一列").typeKey') === "numeric", types[0] === "numeric");
+    const blanks = () => problemCategories(scope).filter((item) => item.kind === "missing" && item.field === "备注").map((item) => item.count);
+    const writings = () => categoryNames(scope).filter((name) => name.startsWith("placeholder"));
+    assert.deepEqual([blanks(), writings()], [[60], ["placeholder 备注 N/A"]]);
+    scope.evaluate('__clearWriting("备注", "N/A")');
+    assert.deepEqual([blanks(), writings()], [[90], []]);
+    assert.equal(problemCount(scope, { kind: "placeholder", field: "备注", key: "N/A" }), null);
+    scope.evaluate("undoTableStep()");
+    assert.deepEqual([blanks(), writings()], [[60], ["placeholder 备注 N/A"]]);
+    // A column not checked keeps its blanks; its writings are not asked about.
+    scope.evaluate('changeFieldType("备注", "ignore")');
+    assert.deepEqual([blanks(), writings()], [[60], []]);
+  }
   const orders = await importStage3Fixture("订单表.csv");
-  let focused = 0;
-  orders.elements.get("problemRowsTitle").focus = () => { focused += 1; };
-  clickProblemButton(orders, 0);
-  assert.equal(focused, 1);
-  orders.evaluate("closeProblemView()");
-  assert.equal(viewerState(orders).hidden, true);
-  assert.equal(orders.evaluate("state.problemView"), null);
-  assert.equal(orders.elements.get("problemRowsTable").innerHTML, "");
-  assert.equal(orders.elements.get("problemRowsCategory").innerHTML, "");
-});
-
-// 查看 scrolls the viewer to the top of the screen (the title alone only scrolled
-// into view, landing at the bottom); switching category, paging and re-listing never scroll.
-test("v3.0.0: 查看 scrolls the problem rows section to the top; category, paging and re-listing do not", async () => {
-  const csv = `金额,备注\r\n${Array.from({ length: 120 }, (_, index) => `${index},${index % 2 ? "" : index % 4 ? "N/A" : `说明${index}`}`).join("\r\n")}\r\n`;
-  const scope = await importCsvFile(csv, "scroll.csv");
-  const scrolls = [];
-  const focuses = [];
-  scope.elements.get("problemRowsSection").scrollIntoView = (...args) => { scrolls.push(args); };
-  scope.elements.get("problemRowsTitle").focus = (...args) => { focuses.push(args); };
-  const missingIndex = scope.evaluate('state.problemCategories.findIndex((item) => item.kind === "missing" && item.field === "备注")');
-  const placeholderIndex = scope.evaluate('state.problemCategories.findIndex((item) => item.kind === "placeholder")');
-  assert.ok(missingIndex >= 0 && placeholderIndex >= 0);
-
-  // A button whose category is gone opens nothing and scrolls nothing.
-  clickProblemButton(scope, 999);
-  assert.deepEqual(scrolls, []);
-  assert.deepEqual(focuses, []);
-
-  clickProblemButton(scope, missingIndex);
-  assert.equal(viewerState(scope).hidden, false);
-  assert.deepEqual(JSON.parse(JSON.stringify(scrolls)), [[{ block: "start" }]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(focuses)), [[{ preventScroll: true }]]);
-
-  scope.evaluate(`selectProblemCategory("${placeholderIndex}")`);
-  assert.equal(openCategory(scope).kind, "placeholder");
-  scope.evaluate(`selectProblemCategory("${missingIndex}")`);
-  scope.evaluate('goToProblemRowsPage("next")');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
-  scope.evaluate('goToProblemRowsPage("first")');
-  scope.evaluate("refreshProblemView()");
-  scope.evaluate('__clearWriting("备注", "N/A")');
-  assert.equal(viewerState(scope).summary, "共 90 行，第 1 / 2 页");
-  assert.equal(scrolls.length, 1);
-  assert.equal(focuses.length, 1);
-});
-
-test("the viewer finds its category again after a type changed, cells cleared and an undo", async () => {
-  const csv = `金额,备注\r\n${Array.from({ length: 120 }, (_, index) => `${index},${index % 2 ? "" : index % 4 ? "N/A" : `说明${index}`}`).join("\r\n")}\r\n`;
-  const scope = await importCsvFile(csv, "refind.csv");
-  scope.evaluate('openProblemView({ kind: "missing", field: "备注" })');
-  scope.evaluate('goToProblemRowsPage("next")');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
-
-  // N/A cleared: the category with more rows, on the page it was.
-  scope.evaluate('__clearWriting("备注", "N/A")');
-  assert.equal(viewerState(scope).summary, "共 90 行，第 2 / 2 页");
-  assert.equal(viewerState(scope).hidden, false);
-  scope.evaluate('undoTableStep()');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
-
-  // Ignoring the field keeps its missing rows; a field configuration rebuild goes back to page 1.
-  scope.evaluate('changeFieldType("备注", "ignore")');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 1 / 2 页");
-
-  // A category that is gone closes the viewer with a note.
-  const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('openProblemView({ kind: "conversion", field: "金额" })');
+  assert.ok(categoryNames(orders).includes("conversion 金额"));
   orders.evaluate('__clearWriting("金额", "N/A")');
-  assert.equal(viewerState(orders).hidden, true);
-  assert.equal(viewerState(orders).message, "这一类已经没有问题行。");
-  orders.evaluate('openProblemView({ kind: "outlier", field: "金额" })');
-  assert.equal(viewerState(orders).message, "");
+  assert.ok(!categoryNames(orders).includes("conversion 金额"));
+  assert.ok(categoryNames(orders).includes("outlier 金额"));
   orders.evaluate('changeFieldType("金额", "category")');
-  assert.equal(viewerState(orders).hidden, true);
-  assert.equal(viewerState(orders).message, "这一类已经没有问题行。");
+  assert.ok(!categoryNames(orders).includes("outlier 金额"));
+  assert.equal(problemCount(orders, { kind: "outlier", field: "金额" }), null);
 });
 
-test("a new import closes the viewer and clears its state", async () => {
+test("v4.4.0: a cell changed so that a column has a new kind of problem puts it in the open bar's select at once", async () => {
   const orders = await importStage3Fixture("订单表.csv");
-  orders.evaluate('openProblemView({ kind: "missing", field: "备注" })');
+  orders.evaluate('openDataJump({ category: { kind: "missing", field: "备注" } })');
+  const has = () => jumpOptions(orders).map((option) => option[2]).filter((text) => text.startsWith("空值 · 金额"));
+  assert.deepEqual(has(), []);
+  orders.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "金额", value: "" }] })');
+  assert.deepEqual(has(), ["空值 · 金额（1 行）"]);
+  orders.evaluate("undoTableStep()");
+  assert.deepEqual(has(), []);
+});
+
+test("a new import has its own categories, and none while it is read", async () => {
+  const orders = await importStage3Fixture("订单表.csv");
+  orders.evaluate('openDataJump({ category: { kind: "missing", field: "备注" } })');
   put(orders.context, "__cityRows", [{ 城市: "上海" }, { 城市: "" }]);
   orders.evaluate('commitTabularData(["城市"], __cityRows, "cities.csv", beginImport())');
-  assert.equal(orders.evaluate("state.problemView"), null);
-  assert.equal(viewerState(orders).hidden, true);
-  assert.equal(orders.elements.get("problemRowsTable").innerHTML, "");
+  assert.equal(jumpState(orders), null);
+  assert.deepEqual(categoryNames(orders), ["missing 城市"]);
   orders.evaluate("beginImport()");
   assert.equal(orders.evaluate("state.problemCategories.length"), 0);
 });
 
-test("the viewer escapes field names, values and labels", async () => {
+test("the bar's select and the report escape field names", async () => {
   const field = '<b>备&注"</b>';
   const scope = await importCsvFile(`编号,"${field.replace(/"/g, '""')}",其他\r\nR1,<i>x</i>,a\r\nR2,,<i>y</i>&'q'\r\nR3,'&',c\r\n`, "escape.csv");
-  scope.evaluate(`openProblemView({ kind: "missing", field: ${JSON.stringify(field)} })`);
-  const html = ["problemRowsTable", "problemRowsCategory", "qualityTable"].map((id) => scope.elements.get(id).innerHTML).join("\n");
+  scope.evaluate(`openDataJump({ category: { kind: "missing", field: ${JSON.stringify(field)} } })`);
+  assert.equal(jumpOptions(scope)[0][2], "空值 · &lt;b&gt;备&amp;注&quot;&lt;/b&gt;（1 行）");
+  const html = scope.elements.get("dataJumpCategory").innerHTML + scope.elements.get("dataTable").innerHTML + reportPart(scope, "blanks").html;
   assert.doesNotMatch(html, /<b>|<i>/);
-  assert.ok(html.includes("&lt;b&gt;备&amp;注&quot;&lt;/b&gt;"));
-  assert.ok(scope.elements.get("problemRowsTable").innerHTML.includes("<td>&lt;i&gt;y&lt;/i&gt;&amp;&#039;q&#039;</td>"));
-  assert.ok(scope.elements.get("qualityTable").innerHTML.includes('aria-label="查看「&lt;b&gt;备&amp;注&quot;&lt;/b&gt;」的空值行"'));
-  // A category with nothing to show (编号 has no duplicates) leaves the open view as it is.
-  scope.evaluate('openProblemView({ kind: "idDuplicate", field: "编号" })');
-  assert.equal(openCategory(scope).kind, "missing");
+  assert.ok(scope.elements.get("dataTable").innerHTML.includes("&lt;i&gt;y&lt;/i&gt;&amp;&#039;q&#039;"));
+  // A category with nothing to show (编号 has no duplicates) leaves the open bar as it is.
+  assert.equal(scope.evaluate('openDataJump({ category: { kind: "idDuplicate", field: "编号" } })'), false);
+  assert.equal(jumpState(scope).category.kind, "missing");
 });
 
-test("the problem-row viewer is static in index.html, in the dom map and bound in script.js", () => {
-  const html = indexHtmlSource();
-  const quality = html.slice(html.indexOf('id="qualitySection"'), html.indexOf('id="statisticsSection"'));
-  const order = ['id="qualitySummary"', 'id="parseWarningSummary"', 'id="outlierTable"', 'id="problemRowsSection"', 'id="numberConversionSection"'].map((marker) => quality.indexOf(marker));
-  assert.ok(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1])), JSON.stringify(order));
-  assert.match(quality, /<p id="parseWarningSummary" class="[^"]*\bhidden\b[^"]*"/);
-  assert.match(quality, /<div id="problemRowsSection" class="[^"]*\bhidden\b[^"]*"/);
-  assert.match(quality, /<h3 id="problemRowsTitle" class="subsection-title" tabindex="-1">/);
-  assert.match(quality, /<p id="problemRowsSummary" class="[^"]*" aria-live="polite"><\/p>/);
-  const ids = ["qualitySection", "parseWarningSummary", "problemRowsSection", "problemRowsTitle", "problemRowsCategory", "problemRowsSummary", "problemRowsTable",
-    "problemRowsFirstPage", "problemRowsPrevPage", "problemRowsNextPage", "problemRowsLastPage", "problemRowsClose", "problemRowsMessage"];
-  ids.forEach((id) => assert.match(html, new RegExp(`id="${id}"`), id));
-  const { evaluate } = createScriptContext();
-  assert.equal(evaluate(`${JSON.stringify(ids)}.every((id) => Object.keys(dom).includes(id))`), true);
-  const script = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
-  assert.ok(script.includes('dom.qualitySection.addEventListener("click", handleProblemViewClick);'));
-  assert.ok(script.includes('dom.problemRowsCategory.addEventListener("change", () => selectProblemCategory(dom.problemRowsCategory.value));'));
-  assert.ok(script.includes('dom.problemRowsClose.addEventListener("click", closeProblemView);'));
-  for (const [id, action] of [["problemRowsFirstPage", "first"], ["problemRowsPrevPage", "prev"], ["problemRowsNextPage", "next"], ["problemRowsLastPage", "last"]]) {
-    assert.ok(script.includes(`dom.${id}.addEventListener("click", () => goToProblemRowsPage("${action}"));`), id);
-  }
-});
-
-test("without numeric fields the viewer still lists its category again or closes", async () => {
-  // renderQuality() returns early when there is no numeric field: the viewer must refresh before that.
-  const csv = `城市,备注\r\n${Array.from({ length: 120 }, (_, index) => `${PREVIEW_CITIES[index % 3]},${index % 2 ? "" : index % 4 ? "N/A" : `说明${index}`}`).join("\r\n")}\r\n`;
-  const scope = await importCsvFile(csv, "categories.csv");
-  assert.match(scope.elements.get("outlierTable").innerHTML, /未识别到数字列/);
-  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")), ["category", "category"]);
-  scope.evaluate('openProblemView({ kind: "missing", field: "备注" })');
-  scope.evaluate('goToProblemRowsPage("next")');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
-
-  scope.evaluate('__clearWriting("备注", "N/A")');
-  assert.equal(viewerState(scope).summary, "共 90 行，第 2 / 2 页");
-  scope.evaluate('undoTableStep()');
-  assert.equal(viewerState(scope).summary, "共 60 行，第 2 / 2 页");
-
-  // Ignoring 备注 drops its pending N/A entry, so that category closes with the note.
-  scope.evaluate('openProblemView({ kind: "placeholder", field: "备注", key: "N/A" })');
-  assert.equal(viewerState(scope).summary, "共 30 行，第 1 / 1 页");
-  scope.evaluate('changeFieldType("备注", "ignore")');
-  assert.equal(viewerState(scope).hidden, true);
-  assert.equal(viewerState(scope).message, "这一类已经没有问题行。");
-});
-
-test("closing the viewer gives focus back to the 查看 button that opened it", async () => {
-  const orders = await importStage3Fixture("订单表.csv");
-  const document = orders.context.document;
-  const fakeButton = (index, connected = true) => ({
-    dataset: { problemIndex: String(index) },
-    isConnected: connected,
-    focus() { document.activeElement = this; }
-  });
-  document.activeElement = null;
-  const opener = fakeButton(0);
-  put(orders.context, "__opener", opener);
-  orders.evaluate("handleProblemViewClick({ target: { closest: () => __opener } })");
-  orders.evaluate("closeProblemView()");
-  assert.equal(orders.evaluate("document.activeElement === __opener"), true);
-
-  // The opener was rendered away (a change re-renders the quality page): the new
-  // button of the same category takes the focus.
-  const stale = fakeButton(0);
-  put(orders.context, "__opener", stale);
-  orders.evaluate("handleProblemViewClick({ target: { closest: () => __opener } })");
-  stale.isConnected = false;
-  const fresh = fakeButton(0);
-  const selectors = [];
-  orders.elements.get("qualitySection").querySelector = (selector) => {
-    selectors.push(selector);
-    return selector === 'button[data-problem-index="0"]' ? fresh : null;
-  };
-  orders.evaluate("closeProblemView()");
-  assert.equal(document.activeElement, fresh);
-  assert.deepEqual(selectors, ['button[data-problem-index="0"]']);
-
-  // No button for the category any more: the focus stays where it was.
-  document.activeElement = null;
-  const gone = fakeButton(0);
-  put(orders.context, "__opener", gone);
-  orders.evaluate("handleProblemViewClick({ target: { closest: () => __opener } })");
-  gone.isConnected = false;
-  orders.elements.get("qualitySection").querySelector = () => null;
-  orders.evaluate("closeProblemView()");
-  assert.equal(document.activeElement, null);
-  assert.equal(viewerState(orders).hidden, true);
-});
-
-const sectionItems = (scope, id) => [...scope.elements.get(id).innerHTML.matchAll(/<li>(.*?)<\/li>/gs)].map((match) => match[1]);
-const sectionButtons = (scope, id) => [...scope.elements.get(id).innerHTML.matchAll(/data-problem-index="(\d+)"/g)].map((match) => Number(match[1]));
-const problemCategories = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories)"));
-
-test("v2.8.0 page: both subsections are static, after the warnings and before the tables, with their notes", () => {
-  const html = indexHtmlSource();
-  const positions = ['id="parseWarningSummary"', '<div id="suspectedTotalSection" class="module-subsection row-note-section hidden">', '<div id="formulaErrorSection" class="module-subsection row-note-section hidden">', '<div class="two-column">'].map((text) => html.indexOf(text));
-  assert.equal(positions.every((position) => position >= 0), true);
-  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
-  assert.match(html, /<p class="section-note">这些行目前仍按普通数据参与统计，其中的数字会被重复计入求和、平均值和偏大或偏小的值的判断。<\/p>/);
-  assert.match(html, /<p class="section-note">这些单元格的公式算出了错误，当作空的（已计入空值）。整行都是错误值的行不会导入，也不在这里列出。<\/p>/);
-});
+const partLines = (scope, key) => reportPart(scope, key)?.lines ?? [];
 
 test("v2.8.0 status: the sentences follow the header note, on the warning branch too, one row or many", async () => {
   const region = await importStage3Fixture("分区小计表.csv");
-  assert.equal(region.elements.get("statusPanel").textContent, "分区小计表.csv 已成功载入，分析结果已生成。发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“体检结果”里处理。");
+  assert.equal(region.elements.get("statusPanel").textContent, "分区小计表.csv 已成功载入，分析结果已生成。发现 5 行疑似合计 / 小计（第 5、8、10、14、15 行），可以在“数据体检”里处理。");
   const errors = await importStage3Fixture("公式错误.xlsx");
-  assert.equal(errors.elements.get("statusPanel").textContent, "公式错误.xlsx · 公式错误 已成功载入，分析结果已生成。发现 7 个公式错误单元格，已当作空的，详情见“数据质量”。");
+  assert.equal(errors.elements.get("statusPanel").textContent, "公式错误.xlsx · 公式错误 已成功载入，分析结果已生成。发现 7 个公式错误单元格，已当作空的，详情见“数据体检”。");
   const warned = await importCsvFile("名,额\r\nA,10\r\nB\r\nC,20\r\n合计,30\r\n");
-  assert.equal(warned.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 5 行「合计」疑似合计行，可以在“体检结果”里处理。");
+  assert.equal(warned.elements.get("statusPanel").textContent, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 5 行「合计」疑似合计行，可以在“数据体检”里处理。");
   const many = await importCsvFile(subtotalsCsv(7));
-  assert.match(many.elements.get("statusPanel").textContent, /发现 7 行疑似合计 \/ 小计（第 3、5、7、9、11 行等），可以在“体检结果”里处理/);
+  assert.match(many.elements.get("statusPanel").textContent, /发现 7 行疑似合计 \/ 小计（第 3、5、7、9、11 行等），可以在“数据体检”里处理/);
   const five = await importCsvFile(subtotalsCsv(5));
-  assert.match(five.elements.get("statusPanel").textContent, /发现 5 行疑似合计 \/ 小计（第 3、5、7、9、11 行），可以在“体检结果”里处理/);
+  assert.match(five.elements.get("statusPanel").textContent, /发现 5 行疑似合计 \/ 小计（第 3、5、7、9、11 行），可以在“数据体检”里处理/);
   const { context, evaluate, elements } = createScriptContext();
   put(context, "__rows", [{ 名: "A", 额: "10" }, { 名: "合计", 额: "10" }]);
   evaluate('commitTabularData(["名", "额"], __rows, "x.csv", beginImport())');
   assert.match(elements.get("statusPanel").textContent, /有一行「合计」疑似合计行/);
   put(context, "__manyRows", [{ 名: "A", 额: "10" }, { 名: "A小计", 额: "10" }, { 名: "B", 额: "20" }, { 名: "B小计", 额: "20" }]);
   evaluate('commitTabularData(["名", "额"], __manyRows, "x.csv", beginImport())');
-  assert.match(elements.get("statusPanel").textContent, /发现 2 行疑似合计 \/ 小计，可以在“体检结果”里处理/);
+  assert.match(elements.get("statusPanel").textContent, /发现 2 行疑似合计 \/ 小计，可以在“数据体检”里处理/);
   const clean = await importCsvFile("名,额\r\nA,10\r\nB,20\r\n");
   assert.doesNotMatch(clean.elements.get("statusPanel").textContent, /疑似合计|公式错误/);
 });
 
-test("v2.8.0 page: the store report has one line and one button, the row opens with its label cell highlighted", async () => {
+test("v2.8.0 totals: the store report has one line, and its row opens at the label cell", async () => {
   const store = await importStage3Fixture("门店报表.xlsx");
-  assert.equal(store.elements.get("suspectedTotalSection").classList.contains("hidden"), false);
-  const items = sectionItems(store, "suspectedTotalDetails");
-  assert.deepEqual(items, ["第 33 行「合计」：销售额、成本等于第 5–32 行之和（28 行）。"]);
-  const buttons = sectionButtons(store, "suspectedTotalDetails");
-  assert.equal(buttons.length, 1);
-  assert.deepEqual(problemCategories(store)[buttons[0]], { kind: "suspectedTotal", count: 1, unit: "row" });
-  clickProblemButton(store, buttons[0]);
-  assert.equal(store.elements.get("problemRowsSummary").textContent, "共 1 行，第 1 / 1 页");
-  const table = store.elements.get("problemRowsTable").innerHTML;
-  assert.match(table, /<tr><td><button type="button" class="data-row-button" data-data-row="28" aria-label="在数据表里看第 33 行">33<\/button><\/td><td>销售额、成本等于第 5–32 行之和（28 行）<\/td><td class="cell-problem">合计<\/td>/);
-  assert.equal([...table.matchAll(/cell-problem/g)].length, 1);
-  assert.equal(store.elements.get("formulaErrorSection").classList.contains("hidden"), true);
+  assert.deepEqual(partLines(store, "totals"), ["第 33 行「合计」：销售额、成本等于第 5–32 行之和（28 行）。"]);
+  assert.deepEqual(problemCategories(store).filter((item) => item.kind === "suspectedTotal"), [{ kind: "suspectedTotal", count: 1, unit: "row" }]);
+  assert.deepEqual(JSON.parse(store.evaluate('JSON.stringify(listProblemRows({ kind: "suspectedTotal" }).items.map((item) => [item.index, item.line, item.note]))')), [[28, 33, "销售额、成本等于第 5–32 行之和（28 行）"]]);
+  store.evaluate('openDataJump({ category: { kind: "suspectedTotal" } })');
+  assert.equal(store.elements.get("dataJumpNote").textContent, "销售额、成本等于第 5–32 行之和（28 行）");
+  assert.equal(reportPart(store, "formulaErrors"), null);
 });
 
-test("v2.8.0 page: five subtotals, one button; the note names only the columns that matched", async () => {
+test("v2.8.0 totals: five subtotals; the note names only the columns that matched", async () => {
   const region = await importStage3Fixture("分区小计表.csv");
-  const items = sectionItems(region, "suspectedTotalDetails");
+  const items = partLines(region, "totals");
   assert.equal(items.length, 5);
-  assert.match(items[0], /^第 5 行「上海 小计」：销售额、成本、占比等于第 2–4 行之和（3 行）。$/);
+  assert.equal(items[0], "第 5 行「上海 小计」：销售额、成本、占比等于第 2–4 行之和（3 行）。");
   assert.match(items[4], /^第 15 行「/);
   assert.doesNotMatch(items[4], /占比/);
-  const buttons = sectionButtons(region, "suspectedTotalDetails");
-  assert.equal(buttons.length, 1);
-  assert.doesNotMatch(region.elements.get("suspectedTotalDetails").innerHTML, /data-placeholder-index/);
-  assert.match(region.elements.get("suspectedTotalDetails").innerHTML, /aria-label="查看疑似合计 \/ 小计行"/);
-  assert.doesNotMatch(region.elements.get("suspectedTotalDetails").innerHTML, /只列出/);
   assert.deepEqual(problemCategories(region).find((item) => item.kind === "suspectedTotal"), { kind: "suspectedTotal", count: 5, unit: "row" });
   assert.equal(region.evaluate('formatProblemCategoryLabel({ kind: "suspectedTotal", count: 5 })'), "疑似合计 / 小计行（5 行）");
-  clickProblemButton(region, buttons[0]);
-  assert.equal(region.elements.get("problemRowsSummary").textContent, "共 5 行，第 1 / 1 页");
-  assert.match(region.elements.get("problemRowsTable").innerHTML, /<td><button type="button" class="data-row-button" data-data-row="3" aria-label="在数据表里看第 5 行">5<\/button><\/td><td>销售额、成本、占比等于第 2–4 行之和（3 行）<\/td><td class="cell-problem">上海 小计<\/td>/);
-  const csv = region.evaluate("buildProblemRowsCsvContent(state.problemView.list, state.fields)");
+  const csv = region.evaluate('buildProblemRowsCsvContent(listProblemRows({ kind: "suspectedTotal" }), state.fields)');
   assert.match(csv, /^文件行号,说明,门店,城市,销售额,成本,占比\r\n5,销售额、成本、占比等于第 2–4 行之和（3 行）,上海 小计,上海,369\.4,255\.9,46%/);
   assert.equal(region.evaluate('buildProblemRowsFileName({ kind: "suspectedTotal" }, new Date(2026, 10, 2))'), "分区小计表_问题行_疑似合计_20261102.csv");
-  // No new pill: exactly the six of the pills assertion.
-  assert.equal([...region.elements.get("qualitySummary").innerHTML.matchAll(/<span class="quality-pill/g)].length, 6);
   assert.deepEqual(problemRowCheck(region).mismatches, []);
 });
 
-test("v2.8.0 page: suspected totals list at most 20 lines, the viewer has them all", async () => {
+test("v2.8.0 totals: the report lists at most 20 lines, the bar goes through them all", async () => {
   const exact = await importCsvFile(subtotalsCsv(20));
-  assert.equal(sectionItems(exact, "suspectedTotalDetails").length, 20);
-  assert.doesNotMatch(exact.elements.get("suspectedTotalDetails").innerHTML, /只列出/);
+  assert.equal(partLines(exact, "totals").length, 20);
+  assert.doesNotMatch(reportPart(exact, "totals").text, /只列出/);
 
   const over = await importCsvFile(subtotalsCsv(21));
-  const items = sectionItems(over, "suspectedTotalDetails");
+  const items = partLines(over, "totals");
   assert.equal(items.length, 20);
   assert.match(items[19], /^第 41 行「A19小计」/);
-  assert.match(over.elements.get("suspectedTotalDetails").innerHTML, /共 21 行，只列出前 20 行。全部行请点「查看」。/);
-  const buttons = sectionButtons(over, "suspectedTotalDetails");
-  assert.equal(buttons.length, 1);
-  clickProblemButton(over, buttons[0]);
-  assert.equal(over.elements.get("problemRowsSummary").textContent, "共 21 行，第 1 / 1 页");
-  assert.equal(over.evaluate("state.problemView.list.items.length"), 21);
+  assert.match(reportPart(over, "totals").text, /共 21 行，只列出前 20 行。/);
+  over.evaluate('openDataJump({ category: { kind: "suspectedTotal" } })');
+  assert.equal(jumpState(over).items.length, 21);
   assert.equal(over.evaluate("SUSPECTED_TOTAL_LIST_LIMIT"), 20);
 
   const large = await importCsvFile(subtotalsCsv(5000));
-  assert.equal(sectionItems(large, "suspectedTotalDetails").length, 20);
-  assert.match(large.elements.get("suspectedTotalDetails").innerHTML, /共 5,000 行，只列出前 20 行。/);
+  assert.equal(partLines(large, "totals").length, 20);
+  assert.match(reportPart(large, "totals").text, /共 5,000 行，只列出前 20 行。/);
 });
 
-test("v2.8.0 page: formula errors have one button per field and every note, the empty cell is highlighted", async () => {
+test("v2.8.0 formula errors: one category per field and every note", async () => {
   const scope = await importStage3Fixture("公式错误.xlsx");
-  assert.equal(scope.elements.get("formulaErrorSection").classList.contains("hidden"), false);
-  const items = sectionItems(scope, "formulaErrorDetails");
+  const items = partLines(scope, "formulaErrors");
   assert.equal(items.length, 4);
   assert.match(items.join(), /「利润率」：3 个（#DIV\/0! 2 个、#REF! 1 个），第 3、5、9 行。/);
-  const buttons = sectionButtons(scope, "formulaErrorDetails");
-  assert.equal(buttons.length, 4);
-  const categories = problemCategories(scope);
-  assert.deepEqual(buttons.map((index) => [categories[index].kind, categories[index].field]), knownIssues["公式错误.xlsx"].formulaErrors.map((item) => ["formulaError", item.field]));
-  assert.deepEqual(buttons.map((index) => categories[index].count), knownIssues["公式错误.xlsx"].formulaErrors.map((item) => item.count));
+  const categories = problemCategories(scope).filter((item) => item.kind === "formulaError");
+  assert.deepEqual(categories.map((item) => [item.field, item.count]), knownIssues["公式错误.xlsx"].formulaErrors.map((item) => [item.field, item.count]));
   assert.equal(scope.evaluate('formatProblemCategoryLabel({ kind: "formulaError", field: "备注", count: 2 })'), "公式错误 · 备注（2 个值）");
-  assert.equal(scope.evaluate('formatProblemViewLabel({ kind: "formulaError", field: "备注" })'), "查看「备注」的公式错误");
 
   const notes = JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "missing", field: "备注" }).items.map((item) => [item.line, item.note]))'));
   assert.deepEqual(notes, [[5, "公式错误 #NULL!"], [6, "公式错误 #SPILL!"], [8, "空值"]]);
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "formulaError", field: "利润率" }).items.map((item) => [item.line, item.note]))')), [[3, "公式错误 #DIV/0!"], [5, "公式错误 #REF!"], [9, "公式错误 #DIV/0!"]]);
   assert.deepEqual(problemRowCheck(scope).mismatches, []);
-  clickProblemButton(scope, categories.findIndex((item) => item.kind === "formulaError" && item.field === "备注"));
-  assert.equal(scope.elements.get("problemRowsSummary").textContent, "共 2 个值，第 1 / 1 页");
-  assert.match(scope.elements.get("problemRowsTable").innerHTML, /<tr><td><button type="button" class="data-row-button" data-data-row="3" aria-label="在数据表里看第 5 行">5<\/button><\/td><td>公式错误 #NULL!<\/td><td>P04<\/td><td>8<\/td><td>6<\/td><td>48<\/td><td><\/td><td class="cell-problem"><\/td><\/tr>/);
+  scope.evaluate('openDataJump({ category: { kind: "formulaError", field: "备注" } })');
+  assert.deepEqual(jumpState(scope).items.map((item) => [item.index, item.field]), [[3, "备注"], [4, "备注"]]);
   assert.equal(scope.evaluate('buildProblemRowsFileName({ kind: "formulaError", field: "利润率" }, new Date(2026, 10, 2))'), "公式错误_问题行_公式错误_利润率_20261102.csv");
 
   const before = scope.evaluate("JSON.stringify(state.formulaErrors)");
   scope.evaluate('changeFieldType("利润率", "ignore")');
   assert.equal(scope.evaluate("JSON.stringify(state.formulaErrors)"), before);
-  assert.match(scope.elements.get("formulaErrorDetails").innerHTML, /「利润率」（这一列不检查）：3 个（#DIV\/0! 2 个、#REF! 1 个），第 3、5、9 行。/);
+  assert.match(partLines(scope, "formulaErrors").join(), /「利润率」（这一列不检查）：3 个（#DIV\/0! 2 个、#REF! 1 个），第 3、5、9 行。/);
   scope.evaluate("restoreAutomaticFieldTypes()");
-  assert.doesNotMatch(scope.elements.get("formulaErrorDetails").innerHTML, /这一列不检查/);
+  assert.doesNotMatch(partLines(scope, "formulaErrors").join(), /这一列不检查/);
 });
 
 test("v2.8.0 page: the sentences for row ranges, many columns and missing row numbers", () => {
@@ -845,7 +523,7 @@ test("v2.8.0 page: the sentences for row ranges, many columns and missing row nu
   assert.equal(error(base), "「额」：2 个（#N/A 2 个），第 3、4 行。");
   assert.equal(error({ ...base, lines: [null, null] }), "「额」：2 个（#N/A 2 个），行号：—。");
   assert.equal(error({ ...base, count: 12, byError: { "#N/A": 12 } }), "「额」：12 个（#N/A 12 个），第 3、4 行等。");
-  assert.equal(evaluate('formatFormulaErrorStatus([{ count: 1000 }, { count: 500 }])'), "发现 1,500 个公式错误单元格，已当作空的，详情见“数据质量”。");
+  assert.equal(evaluate('formatFormulaErrorStatus([{ count: 1000 }, { count: 500 }])'), "发现 1,500 个公式错误单元格，已当作空的，详情见“数据体检”。");
   assert.equal(evaluate("formatFormulaErrorStatus([])"), "");
   assert.equal(evaluate("formatSuspectedTotalStatus([])"), "");
 });
@@ -872,65 +550,57 @@ test("v2.8.0 problem rows: nine kinds in order, and a cleared cell is a blank", 
 
 test("v2.8.0 page: labels and field names are escaped", async () => {
   const scope = await importWorkbookFile(buildErrorWorkbook([["名", "<i>额"], ["A", 1], ["B", { e: 7 }], ["<b>合计", 1]]));
-  assert.match(scope.elements.get("suspectedTotalDetails").innerHTML, /「&lt;b&gt;合计」：&lt;i&gt;额等于/);
-  assert.doesNotMatch(scope.elements.get("suspectedTotalDetails").innerHTML, /<b>|<i>/);
-  assert.match(scope.elements.get("formulaErrorDetails").innerHTML, /「&lt;i&gt;额」：1 个/);
-  assert.doesNotMatch(scope.elements.get("formulaErrorDetails").innerHTML, /<i>/);
+  assert.match(reportPart(scope, "totals").html, /「&lt;b&gt;合计」：&lt;i&gt;额等于/);
+  assert.doesNotMatch(reportPart(scope, "totals").html, /<b>|<i>/);
+  assert.match(reportPart(scope, "formulaErrors").html, /「&lt;i&gt;额」：1 个/);
+  assert.doesNotMatch(reportPart(scope, "formulaErrors").html, /<i>/);
 });
 
-test("v2.8.0 page: formula errors show without numeric fields, the totals section hides when the last numeric field goes", async () => {
+test("v2.8.0 formula errors show without numeric fields, the totals go when the last numeric field does", async () => {
   const text = await importWorkbookFile(buildErrorWorkbook([["名", "说明"], ["A", "好"], ["B", { e: 42 }], ["C", "好"]]));
   assert.equal(text.evaluate("state.qualityNumericStats.length"), 0);
-  assert.equal(text.elements.get("formulaErrorSection").classList.contains("hidden"), false);
-  assert.match(text.elements.get("formulaErrorDetails").innerHTML, /「说明」：1 个（#N\/A 1 个），第 3 行。/);
+  assert.match(partLines(text, "formulaErrors").join(), /「说明」：1 个（#N\/A 1 个），第 3 行。/);
 
   const totals = await importCsvFile(totalsCsv([["名", "额"], ["A", 10], ["B", 20], ["合计", 30]]));
-  const buttons = sectionButtons(totals, "suspectedTotalDetails");
-  assert.equal(buttons.length, 1);
-  clickProblemButton(totals, buttons[0]);
-  assert.equal(totals.evaluate("state.problemView.category.kind"), "suspectedTotal");
+  assert.equal(partLines(totals, "totals").length, 1);
+  assert.ok(categoryNames(totals).includes("suspectedTotal"));
   totals.evaluate('changeFieldType("额", "category")');
   assert.equal(totals.evaluate("state.qualityNumericStats.length"), 0);
-  assert.equal(totals.elements.get("suspectedTotalSection").classList.contains("hidden"), true);
-  assert.equal(totals.elements.get("suspectedTotalDetails").innerHTML, "");
+  assert.equal(reportPart(totals, "totals"), null);
+  assert.ok(!categoryNames(totals).includes("suspectedTotal"));
   assert.equal(totals.evaluate('listProblemRows({ kind: "suspectedTotal" })'), null);
-  assert.equal(totals.evaluate("state.problemView"), null);
-  assert.equal(totals.elements.get("problemRowsMessage").textContent, "这一类已经没有问题行。");
   totals.evaluate("restoreAutomaticFieldTypes()");
-  assert.equal(totals.elements.get("suspectedTotalSection").classList.contains("hidden"), false);
-  assert.equal(sectionItems(totals, "suspectedTotalDetails").length, 1);
+  assert.equal(partLines(totals, "totals").length, 1);
 });
 
-test("v2.8.0 page: the sections follow the types and the cells changed, the status bar stays", async () => {
+test("v2.8.0 the totals follow the types and the cells changed, the status bar stays", async () => {
   const store = await importStage3Fixture("门店报表.xlsx");
   const status = store.elements.get("statusPanel").textContent;
   store.evaluate('changeFieldType("销售额", "category")');
-  assert.deepEqual(sectionItems(store, "suspectedTotalDetails"), ["第 33 行「合计」：成本等于第 5–32 行之和（28 行）。"]);
+  assert.deepEqual(partLines(store, "totals"), ["第 33 行「合计」：成本等于第 5–32 行之和（28 行）。"]);
   assert.equal(store.elements.get("statusPanel").textContent, status);
 
   const placeholder = await importCsvFile(totalsCsv([["名", "额"], ["A", 10], ["B", "N/A"], ["C", "N/A"], ["D", 20], ["合计", 30]]));
-  assert.equal(placeholder.elements.get("suspectedTotalSection").classList.contains("hidden"), true);
+  assert.equal(reportPart(placeholder, "totals") === null, true);
   placeholder.evaluate('__clearWriting("额", "N/A")');
-  assert.equal(placeholder.elements.get("suspectedTotalSection").classList.contains("hidden"), false);
+  assert.equal(reportPart(placeholder, "totals") === null, false);
   placeholder.evaluate('undoTableStep()');
-  assert.equal(placeholder.elements.get("suspectedTotalSection").classList.contains("hidden"), true);
+  assert.equal(reportPart(placeholder, "totals") === null, true);
 });
 
-test("v2.8.0 state: a later commit and resetAnalysisState() empty both sections", async () => {
+test("v2.8.0 state: a later commit and resetAnalysisState() empty the formula errors and the totals", async () => {
   const scope = await importStage3Fixture("公式错误.xlsx");
+  assert.ok(scope.evaluate("state.formulaErrors.length") > 0);
   put(scope.context, "__cityRows", [{ 城市: "上海" }]);
   // The same import id, so resetAnalysisState() in beginImport() cannot hide a commit that keeps them.
   scope.evaluate('commitTabularData(["城市"], __cityRows, "later.csv", state.activeImportId)');
-  assert.equal(scope.elements.get("formulaErrorSection").classList.contains("hidden"), true);
-  assert.equal(scope.elements.get("formulaErrorDetails").innerHTML, "");
-  const again = await importStage3Fixture("公式错误.xlsx");
-  again.evaluate("resetAnalysisState()");
-  assert.equal(again.elements.get("formulaErrorSection").classList.contains("hidden"), true);
-  assert.equal(again.elements.get("formulaErrorDetails").innerHTML, "");
-  const store = await importStage3Fixture("门店报表.xlsx");
-  store.evaluate("resetAnalysisState()");
-  assert.equal(store.elements.get("suspectedTotalSection").classList.contains("hidden"), true);
-  assert.equal(store.elements.get("suspectedTotalDetails").innerHTML, "");
+  assert.deepEqual([scope.evaluate("state.formulaErrors.length"), categoryNames(scope)], [0, []]);
+  for (const [file, key] of [["公式错误.xlsx", "formulaErrors"], ["门店报表.xlsx", "suspectedTotals"]]) {
+    const again = await importStage3Fixture(file);
+    assert.ok(again.evaluate(`state.${key}.length`) > 0, file);
+    again.evaluate("resetAnalysisState()");
+    assert.deepEqual([again.evaluate(`state.${key}.length`), categoryNames(again)], [0, []], file);
+  }
 });
 
 test("the import status keeps has-note when it carries a note: header rows, totals, formula errors", async () => {
@@ -1065,22 +735,15 @@ test("v3.4.0 look-alike: the main writing is the most frequent trimmed text, cle
   assert.equal(scope.evaluate("formatLookAlikeLine(state.lookAlikes[0])"), "「客户」共 1 行：1 组写法不一样：「\uFF21\uFF22\uFF23公司」3 个（主写法） / 「ABC公司」1 个（全角半角或兼容写法）。");
 });
 
-test("v2.9.0 problem rows: order of the categories, labels, buttons, highlighted cells and file names", async () => {
+test("v2.9.0 problem rows: order of the categories, labels, places and file names", async () => {
   const writing = await importStage3Fixture("写法不一致.csv");
   const kinds = JSON.parse(writing.evaluate("JSON.stringify(state.problemCategories.map((item) => item.kind))"));
   assert.deepEqual(kinds.filter((kind, index) => kind !== kinds[index - 1]), ["missing", "conversion", "dateStyle", "idDuplicate", "lookAlike", "placeholder"]);
-  const buttons = problemButtons(writing).filter((button) => ["dateStyleDetails", "lookAlikeDetails"].includes(button.container));
-  assert.deepEqual(buttons.map((button) => button.label), ["查看「下单日期」不是主写法的行", "查看「商品编号」写法不一样的行", "查看「区域」写法不一样的行", "查看「客户」写法不一样的行"]);
-  assert.ok(buttons.every((button) => button.dataAttributes.join() === "data-problem-index"));
-  clickProblemButton(writing, buttons[2].index);
-  assert.deepEqual(sameCategory(openCategory(writing)), sameCategory(categoryAt(writing, buttons[2].index)));
-  assert.equal(openCategory(writing).field, "区域");
-  assert.equal(writing.elements.get("problemRowsSummary").textContent, "共 6 行，第 1 / 1 页");
-  assert.equal((writing.elements.get("problemRowsTable").innerHTML.match(/<td class="cell-problem">/g) || []).length, 6);
-  assert.match(writing.elements.get("problemRowsTable").innerHTML, /<td class="cell-problem">华东<\/td>/);
-  clickProblemButton(writing, buttons[0].index);
-  assert.equal(writing.elements.get("problemRowsSummary").textContent, "共 6 个值，第 1 / 1 页");
-  assert.equal((writing.elements.get("problemRowsTable").innerHTML.match(/<td class="cell-problem">/g) || []).length, 6);
+  assert.deepEqual(categoryNames(writing).filter((name) => /^(dateStyle|lookAlike)/.test(name)), ["dateStyle 下单日期", "lookAlike 商品编号", "lookAlike 区域", "lookAlike 客户"]);
+  for (const [kind, field] of [["lookAlike", "区域"], ["dateStyle", "下单日期"]]) {
+    writing.evaluate(`openDataJump({ category: { kind: "${kind}", field: "${field}" } })`);
+    assert.deepEqual([jumpState(writing).items.length, new Set(jumpState(writing).items.map((item) => item.field))], [6, new Set([field])], kind);
+  }
   assert.equal(writing.evaluate('formatProblemCategoryLabel(state.problemCategories.find((item) => item.kind === "dateStyle"))'), "日期写法 · 下单日期（6 个值）");
   assert.equal(writing.evaluate('formatProblemCategoryLabel(state.problemCategories.find((item) => item.kind === "lookAlike" && item.field === "区域"))'), "写法不一样 · 区域（6 行）");
   assert.equal(writing.evaluate('buildProblemRowsFileName({ kind: "dateStyle", field: "下单日期" }, new Date(2026, 10, 5))'), "写法不一致_问题行_日期写法_下单日期_20261105.csv");
@@ -1092,21 +755,18 @@ test("v2.9.0 problem rows: order of the categories, labels, buttons, highlighted
   assert.ok(content.includes(",华东\u200B,"));
 });
 
-test("v2.9.0 the viewer follows the field configuration, and constant columns have no category", async () => {
+test("v2.9.0 the date styles follow the type of the column, and constant columns have no category", async () => {
   const roster = await importStage3Fixture("花名册.xlsx");
-  const [button] = problemButtons(roster).filter((item) => item.container === "dateStyleDetails");
-  clickProblemButton(roster, button.index);
-  assert.equal(viewerState(roster).hidden, false);
+  assert.ok(categoryNames(roster).includes("dateStyle 入职日期"));
   setFieldType(roster, "入职日期", "category");
-  assert.equal(viewerState(roster).hidden, true);
-  assert.equal(viewerState(roster).message, "这一类已经没有问题行。");
+  assert.ok(!categoryNames(roster).includes("dateStyle 入职日期"));
+  assert.equal(reportPart(roster, "dateStyles"), null);
   const errors = await importStage3Fixture("公式错误.xlsx");
   assert.equal(errors.evaluate('state.problemCategories.some((item) => item.kind === "constantField")'), false);
-  assert.doesNotMatch(errors.elements.get("constantFieldDetails").innerHTML, /<button/);
-  assert.match(errors.elements.get("constantFieldDetails").innerHTML, /另有 3 行是空值/);
+  assert.match(reportPart(errors, "constants").text, /另有 3 行是空值/);
 });
 
-test("v2.9.0 the three sections render without a numeric field, escape data and hide when empty", () => {
+test("v2.9.0 the three parts of the report show without a numeric field, escape data and go when empty", () => {
   const scope = createScriptContext();
   const name = "<i>名</i>";
   const dates = "<s>日期</s>";
@@ -1117,68 +777,22 @@ test("v2.9.0 the three sections render without a numeric field, escape data and 
     { [name]: "z", [dates]: "2024-01-04", 固定: "<u>同</u>" },
     { [name]: "z", [dates]: "2024-01-05", 固定: "<u>同</u>" }
   ], "text-only.csv");
-  assert.match(scope.elements.get("dateStyleDetails").innerHTML, /「&lt;s&gt;日期&lt;\/s&gt;」/);
-  assert.match(scope.elements.get("outlierTable").innerHTML, /未识别到数字列/);
-  for (const [section, details] of [["dateStyleSection", "dateStyleDetails"], ["constantFieldSection", "constantFieldDetails"], ["lookAlikeSection", "lookAlikeDetails"]]) {
-    assert.equal(scope.elements.get(section).classList.contains("hidden"), false, section);
-    assert.doesNotMatch(scope.elements.get(details).innerHTML, /<b>|<i>|<u>|<B>|<s>/, details);
-  }
-  assert.match(scope.elements.get("lookAlikeDetails").innerHTML, /&lt;b&gt;x&lt;\/b&gt;/);
-  assert.match(scope.elements.get("lookAlikeDetails").innerHTML, /data-problem-index="\d+"/);
-  assert.doesNotMatch(scope.elements.get("lookAlikeDetails").innerHTML + scope.elements.get("dateStyleDetails").innerHTML, /data-placeholder-index/);
+  assert.match(reportPart(scope, "outliers").text, /未识别到数字列/);
+  assert.match(reportPart(scope, "dateStyles").html, /「&lt;s&gt;日期&lt;\/s&gt;」/);
+  assert.match(reportPart(scope, "constants").html, /&lt;u&gt;同&lt;\/u&gt;/);
+  assert.match(reportPart(scope, "lookAlikes").html, /&lt;b&gt;x&lt;\/b&gt;/);
+  // The page has the same three as findings.
+  const page = scope.elements.get("checkupOthersList").innerHTML + scope.elements.get("checkupCards").innerHTML;
+  for (const html of [page, ...["dateStyles", "constants", "lookAlikes"].map((key) => reportPart(scope, key).html)]) assert.doesNotMatch(html, /<b>x|<i>名|<u>同|<B>X|<s>日期/);
+  assert.match(page, /&lt;u&gt;同&lt;\/u&gt;/);
   const clean = createScriptContext();
   commitRows(clean, ["城市"], [{ 城市: "上海" }, { 城市: "北京" }], "clean.csv");
-  for (const section of ["dateStyleSection", "constantFieldSection", "lookAlikeSection"]) assert.equal(clean.elements.get(section).classList.contains("hidden"), true, section);
-  // Rendered again from the current state, and emptied by a reset.
-  const scopeHtml = scope.elements.get("dateStyleDetails").innerHTML;
-  assert.notEqual(scopeHtml, "");
-  scope.evaluate("resetAnalysisState()");
-  assert.equal(scope.elements.get("dateStyleDetails").innerHTML, "");
-  assert.equal(scope.elements.get("dateStyleSection").classList.contains("hidden"), true);
-  assert.equal(scope.elements.get("lookAlikeDetails").innerHTML, "");
-  assert.equal(scope.elements.get("constantFieldDetails").innerHTML, "");
+  for (const key of ["dateStyles", "constants", "lookAlikes"]) assert.equal(reportPart(clean, key), null, key);
 });
 
-test("v2.9.0 the sections are static, in place and change neither the pills nor the status", async () => {
-  const html = indexHtmlSource();
-  const positions = ['id="numericLookingSection"', 'id="dateStyleSection"', 'id="constantFieldSection"', 'id="lookAlikeSection"', 'id="placeholderDetails"'].map((id) => html.indexOf(id));
-  assert.ok(positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1])), positions.join());
+test("v2.9.0 mixed writings leave the import's sentence as it is", async () => {
   const writing = await importStage3Fixture("写法不一致.csv");
-  assert.equal((writing.elements.get("qualitySummary").innerHTML.match(/class="quality-pill/g) || []).length, 6);
   assert.equal(writing.elements.get("statusPanel").textContent, "写法不一致.csv 已成功载入，分析结果已生成。");
-});
-
-test("v3.0.0 quality: only notes of more than one sentence keep their paragraph and get a 展开 button after it", () => {
-  const html = indexHtmlSource();
-  const quality = html.slice(html.indexOf('<section id="qualitySection"'), html.indexOf('<section id="statisticsSection"'));
-  const notes = [...quality.matchAll(/<p class="section-note">([^<]*)<\/p>(\s*<button type="button" class="text-button note-toggle" aria-expanded="false">展开<\/button>)?/g)];
-  const sentences = notes.map((match) => (match[1].match(/。/g) || []).length);
-  // The module's one-sentence note is the aside next to the title.
-  assert.deepEqual(sentences, [1, 2, 1, 2, 3, 3]);
-  // A single sentence shows whole and has no button.
-  assert.deepEqual(notes.map((match) => Boolean(match[2])), sentences.map((count) => count > 1));
-  assert.equal((quality.match(/class="text-button note-toggle"/g) || []).length, 4);
-  // script.js marks the notes before a button; only those are cut to one line.
-  assert.match(repoFile("script.js"), /document\.querySelectorAll\("\.note-toggle"\)\.forEach\(\(button\) => button\.previousElementSibling\.classList\.add\("is-clamped"\)\)/);
-  assert.match(repoFile("style.css"), /#qualitySection \.section-note\.is-clamped:not\(\.is-expanded\) \{[^}]*white-space: nowrap;/);
-  assert.match(quality, /<div id="placeholderSection" class="module-subsection">\s*<h3 class="subsection-title">像是空值的写法<\/h3>/);
-  assert.equal((repoFile("script.js").match(/dom\.qualitySection\.addEventListener\("click", toggleSectionNote\)/g) || []).length, 1);
-});
-
-test("v3.0.0 quality: 展开 / 收起 opens the note before it and says so", () => {
-  const scope = createScriptContext();
-  const classes = new Set();
-  const note = { classList: { toggle(name, force) { if (force) classes.add(name); else classes.delete(name); }, contains: (name) => classes.has(name) } };
-  const attributes = { "aria-expanded": "false" };
-  const button = { textContent: "展开", previousElementSibling: note, getAttribute: (name) => attributes[name], setAttribute: (name, value) => { attributes[name] = String(value); } };
-  put(scope.context, "__noteEvent", { target: { closest: (selector) => (selector === ".note-toggle" ? button : null) } });
-  scope.evaluate("toggleSectionNote(__noteEvent)");
-  assert.deepEqual([classes.has("is-expanded"), attributes["aria-expanded"], button.textContent], [true, "true", "收起"]);
-  scope.evaluate("toggleSectionNote(__noteEvent)");
-  assert.deepEqual([classes.has("is-expanded"), attributes["aria-expanded"], button.textContent], [false, "false", "展开"]);
-  // Clicks elsewhere do nothing.
-  put(scope.context, "__otherEvent", { target: { closest: () => null } });
-  scope.evaluate("toggleSectionNote(__otherEvent)");
 });
 
 // ---- What treating a value as empty changed ----
@@ -1194,175 +808,35 @@ test("v3.1.0 a type changed says what it did", async () => {
   assert.equal(typeNotice(orders), "1 列改回了自动认出来的类型，已经重新检查。");
 });
 
-const v411Aside = (scope) => ["qualityAside", "qualityAsideKept", "qualityAsideEdited", "qualityAsideEditedKept"].filter((id) => !scope.elements.get(id).classList.contains("hidden"));
 const v411ReportScope = (scope) => {
   const html = scope.evaluate("buildHtmlReport(buildReportData())");
   return [...html.matchAll(/<p>(数据质量部分[^<]*|The data quality part[^<]*)<\/p>/g)].map((match) => match[1]);
 };
 
-test("v4.1.0 ①: the quality page says it counts the changed table once there is a change; without one, the words of v4.0.0; the report has no such sentence", async () => {
-  const html = indexHtmlSource();
-  assert.match(html, /<p class="section-aside" id="qualityAside">始终按导入的原始数据算<\/p><p class="section-aside hidden" id="qualityAsideKept">留着的合计行不算<\/p><p class="section-aside hidden" id="qualityAsideEdited">按“数据表”里改过的表算<\/p><p class="section-aside hidden" id="qualityAsideEditedKept">按“数据表”里改过的表算，留着的合计行不算<\/p>/);
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
-  orders.evaluate("showModule('qualitySection')");
-  // 1. Nothing changed, nothing left out.
-  assert.deepEqual(v411Aside(orders), ["qualityAside"]);
-  assert.deepEqual(v411ReportScope(orders), []);
-  // 2. A total kept only.
-  orders.evaluate('__keepTotals()');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideKept"]);
-  assert.deepEqual(v411ReportScope(orders), []);
-  // 3. Both.
-  orders.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "地区", value: "华北" }] })');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideEditedKept"]);
-  assert.deepEqual(v411ReportScope(orders), []);
-  // 4. A change only; undone, the sentence of the file alone again.
-  orders.evaluate('__remindTotals()');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideEdited"]);
-  assert.deepEqual(v411ReportScope(orders), []);
-  orders.evaluate("undoTableStep()");
-  assert.deepEqual(v411Aside(orders), ["qualityAside"]);
-  assert.deepEqual(v411ReportScope(orders), []);
-  // A deleted row is a change like the others (only kept totals have their own words).
-  orders.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
-  assert.deepEqual(v411Aside(orders), ["qualityAsideEdited"]);
-  // English.
-  const english = await importCsvInLanguage(readExampleCsv("sample-orders-en.csv"), "sample-orders-en.csv", "en");
-  english.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "Region", value: "North" }] })');
-  assert.deepEqual(v411ReportScope(english), []);
-  english.evaluate('__keepTotals(); __deleteRepeats()');
-  assert.deepEqual(v411ReportScope(english), []);
-  const words = JSON.parse(english.evaluate('JSON.stringify([I18N_EN["quality.asideEdited"], I18N_EN["quality.asideEditedKept"]])'));
-  assert.deepEqual(words, ["Based on the table as changed in Table", "Based on the table as changed in Table, kept total rows not counted"]);
-});
-
-// The 在哪些行 of a quality table or line: [file rows shown, more, the category index, the rows' indexes].
-const v411Lines = (fragment) => {
-  const buttons = [...fragment.matchAll(/<button type="button" class="problem-line-button" data-problem-line="(\d+)" data-data-row="(\d+)" aria-label="([^"]+)">(\d+)<\/button>/g)];
-  return { lines: buttons.map((match) => Number(match[4])), categories: [...new Set(buttons.map((match) => Number(match[1])))], indexes: buttons.map((match) => Number(match[2])), labels: buttons.map((match) => match[3]), more: /行等|and more/.test(fragment) };
-};
-
-test("v4.1.0 ①: the blanks and the high or low values tables have a 在哪些行 column, the date and writing lines name their rows; each row opens the data area there", async () => {
-  for (const file of ["tests/fixtures/checkup/messy.csv", "examples/sample-orders.csv", "tests/fixtures/checkup/messy-en.csv"]) {
-    const scope = await importRepoFile(file, { language: "zh" });
-    const categories = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories)"));
-    const firstRows = (category) => JSON.parse(scope.evaluate(`JSON.stringify((() => { const list = listProblemRows(${JSON.stringify(category)}); const items = list.items.filter((item) => item.index !== null).slice().sort((a, b) => a.index - b.index); return { lines: items.slice(0, 3).map((item) => item.line), indexes: items.slice(0, 3).map((item) => item.index), more: new Set(items.map((item) => item.index)).size > 3 }; })())`));
-    const check = (fragment, category, where) => {
-      const expected = firstRows(category);
-      const got = v411Lines(fragment);
-      assert.deepEqual([got.lines, got.indexes, got.more], [expected.lines, expected.indexes, expected.more], `${file} ${where}`);
-      assert.deepEqual(got.categories, [categories.findIndex((item) => item.kind === category.kind && item.field === category.field)], `${file} ${where}`);
-      got.lines.forEach((line, at) => assert.equal(got.labels[at], `在数据表里看第 ${line} 行`));
-      return got;
-    };
-    const quality = scope.elements.get("qualityTable").innerHTML;
-    assert.match(quality, /<th>空值在哪些行<\/th>\s*<th>查看<\/th>/);
-    let shown = 0;
-    for (const row of quality.split("<tr>").slice(2)) {
-      const field = row.match(/<td>([^<]*)<\/td>/)[1];
-      const missing = Number(row.match(/<td class="num">([\d,]+)<\/td>/)[1].replace(/,/g, ""));
-      const cell = row.match(/<td class="problem-lines">(.*?)<\/td>/s)[1];
-      if (!missing) {
-        assert.equal(cell, '<span class="problem-view-none">无</span>');
-        continue;
-      }
-      const got = check(cell, { kind: "missing", field }, `blanks ${field}`);
-      assert.equal(cell.startsWith("第 "), true);
-      shown += got.lines.length;
-    }
-    assert.ok(shown > 0, file);
-    const outliers = scope.elements.get("outlierTable").innerHTML;
-    if (!outliers.includes("is-empty")) {
-      assert.match(outliers, /<th>在哪些行<\/th>\s*<th>查看<\/th>/);
-      const statFields = JSON.parse(scope.evaluate("JSON.stringify(getQualityNumericStats().map((stat) => stat.field))"));
-      for (const [at, row] of outliers.split("<tr>").slice(2).entries()) {
-        const field = statFields[at];
-        const cell = row.match(/<td class="problem-lines">(.*?)<\/td>/s)[1];
-        const count = Number(row.match(/<td class="num">([\d,]+)<\/td>/)[1].replace(/,/g, ""));
-        if (count) check(cell, { kind: "outlier", field }, `outliers ${field}`);
-        else assert.equal(cell, '<span class="problem-view-none">无</span>');
-      }
-    }
-    for (const [id, kind] of [["dateStyleDetails", "dateStyle"], ["lookAlikeDetails", "lookAlike"]]) {
-      const items = [...scope.elements.get(id).innerHTML.matchAll(/<li>(.*?)<\/li>/gs)].map((match) => match[1]);
-      const fields = JSON.parse(scope.evaluate(`JSON.stringify(qualityOf(${JSON.stringify(kind === "dateStyle" ? "dateStyles" : "lookAlikes")}).map((item) => item.field))`));
-      assert.equal(items.length, fields.length);
-      items.forEach((item, at) => {
-        const lines = item.match(/<span class="problem-lines">(.*?)<\/span>/s);
-        assert.ok(lines, `${file} ${kind}`);
-        check(lines[1], { kind, field: fields[at] }, `${kind} ${fields[at]}`);
-        // The rows come after the sentence and before 查看.
-        assertInOrder(item, ['<span class="problem-lines">', 'class="secondary-button problem-view-button"']);
-      });
+test("v4.1.0 ①: the report has no sentence about whose rows its quality part counts, whatever was changed or kept", async () => {
+  const steps = {
+    zh: ["0", "__keepTotals()", 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "地区", value: "华北" }] })', "__remindTotals()", "undoTableStep()", 'applyTableStep({ kind: "deleteRows", rows: [3] })'],
+    en: ["0", 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "Region", value: "North" }] })', "__keepTotals(); __deleteRepeats()"]
+  };
+  for (const [language, file] of [["zh", "sample-orders.csv"], ["en", "sample-orders-en.csv"]]) {
+    const scope = await importCsvInLanguage(readExampleCsv(file), file, language);
+    for (const step of steps[language]) {
+      scope.evaluate(step);
+      assert.deepEqual(v411ReportScope(scope), [], `${language} ${step}`);
     }
   }
-  // A row number opens the data area at that row, with the category of its line.
-  const orders = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
-  const quality = orders.elements.get("qualityTable").innerHTML;
-  const button = quality.match(/<button type="button" class="problem-line-button" data-problem-line="(\d+)" data-data-row="(\d+)"/);
-  orders.evaluate(`handleProblemViewClick({ target: { closest: (selector) => selector === "button[data-problem-line]" ? { dataset: { problemLine: "${button[1]}", dataRow: "${button[2]}" } } : null } })`);
-  const jump = jumpState(orders);
-  const category = JSON.parse(orders.evaluate(`JSON.stringify(state.problemCategories[${button[1]}])`));
-  assert.deepEqual([jump.category.kind, jump.category.field, jump.category.key], [category.kind, category.field, category.key]);
-  assert.equal(jump.items[jump.position].index, Number(button[2]));
-  assert.equal(orders.evaluate("document.body.dataset.module"), "dataSection");
-  // English: rows 30, 61, 122 and more.
-  const english = await importRepoFile("tests/fixtures/checkup/messy-en.csv", { language: "en" });
-  const cell = english.elements.get("qualityTable").innerHTML.match(/<td class="problem-lines">(Rows? [^]*?)<\/td>/);
-  assert.ok(cell, "an English row list");
-  assert.match(cell[1], /^Rows? <button[^]*<\/button>(?:, <button[^]*<\/button>)*(?: and more)?$/);
-  assert.match(cell[1], /aria-label="Show row \d+ in the table"/);
 });
 
-test("v4.1.0 ①: the rows of a quality line are read from what the import keeps: no cell read again, no note written; rows left out are not named", async () => {
-  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
-  const calls = { dateStyleOf: 0, forEachDateStyle: 0, problemRowItem: 0, readFieldWritings: 0, scanCheckupOutlierRows: 0 };
-  Object.keys(calls).forEach((name) => {
-    const original = scope.context[name];
-    scope.context[name] = function counting(...args) { calls[name] += 1; return original.apply(this, args); };
-  });
-  scope.evaluate("renderQuality()");
-  assert.deepEqual(calls, { dateStyleOf: 0, forEachDateStyle: 0, problemRowItem: 0, readFieldWritings: 0, scanCheckupOutlierRows: 0 });
-  // Every line with rows: the first three of listProblemRows() in file order, with and without rows left out.
-  const compare = (where) => {
-    const result = JSON.parse(scope.evaluate(`JSON.stringify(state.problemCategories.filter((category) => ["missing", "outlier", "dateStyle", "lookAlike"].includes(category.kind)).map((category) => {
-      const items = listProblemRows(category).items.map((item) => item.index).sort((a, b) => a - b);
-      return [category.kind, category.field, listProblemFirstRows(category, 3), { indexes: items.slice(0, 3), more: items.length > 3 }];
-    }))`));
-    assert.ok(result.length >= 4, where);
-    assert.deepEqual(new Set(result.map((item) => item[0])).size, 4, where);
-    result.forEach(([kind, field, got, expected]) => assert.deepEqual(got, expected, `${where} ${kind} ${field}`));
-    return result;
-  };
-  compare("whole file");
-  scope.evaluate("__deleteRepeats()");
-  const excluded = JSON.parse(scope.evaluate("JSON.stringify([...getQualityLayer().excluded])"));
-  assert.ok(excluded.length > 0);
-  compare("rows left out").forEach(([kind, field, got]) => got.indexes.forEach((index) => assert.equal(excluded.includes(index), false, `${kind} ${field}`)));
-  // A repeated row among the first ones of a date line and a high-or-low line: left out, it is not named,
+test("v4.1.0 ①: a deleted row is not among the rows of a kind", async () => {
+  // A repeated row among the first ones of a date line and a high-or-low line: deleted, it is not listed,
   // and the next one is.
   const lines = ["日期,金额,备注", "2025/01/02,99999,x", "2025/01/02,99999,x"];
   for (let day = 3; day <= 28; day += 1) lines.push(`2025-01-${String(day).padStart(2, "0")},${10 + (day % 7)},n${day}`);
   lines.push("2025/02/01,88888,y", "2025/02/02,77777,z", "2025/02/03,66666,w");
   const table = await importCsvFile(lines.join("\r\n") + "\r\n", "first-rows.csv");
-  const firstOf = (kind, field) => JSON.parse(table.evaluate(`JSON.stringify(listProblemFirstRows({ kind: "${kind}", field: "${field}" }, 3))`));
-  assert.deepEqual([firstOf("dateStyle", "日期"), firstOf("outlier", "金额")], [{ indexes: [0, 1, 28], more: true }, { indexes: [0, 1, 28], more: true }]);
+  const firstOf = (kind, field) => JSON.parse(table.evaluate(`JSON.stringify(listProblemRows({ kind: "${kind}", field: "${field}" }).items.slice(0, 3).map((item) => item.index))`));
+  assert.deepEqual([firstOf("dateStyle", "日期"), firstOf("outlier", "金额")], [[0, 1, 28], [0, 1, 28]]);
   table.evaluate("__deleteRepeats()");
   assert.deepEqual(JSON.parse(table.evaluate("JSON.stringify([...getQualityLayer().excluded])")), [1]);
-  assert.deepEqual([firstOf("dateStyle", "日期"), firstOf("outlier", "金额")], [{ indexes: [0, 28, 29], more: true }, { indexes: [0, 28, 29], more: true }]);
-  assert.match(table.elements.get("outlierTable").innerHTML, /<td class="problem-lines">第 <button[^>]*data-data-row="0"[^>]*>2<\/button>、<button[^>]*data-data-row="28"[^>]*>30<\/button>、<button[^>]*data-data-row="29"[^>]*>31<\/button> 行等<\/td>/);
-});
-
-test("v4.1.0 ①b: the blanks table's column is 空值在哪些行 (Blank in rows), the high or low values table's 在哪些行 (In rows)", async () => {
-  for (const [file, language, blanks, values] of [["tests/fixtures/checkup/messy.csv", "zh", "空值在哪些行", "在哪些行"], ["tests/fixtures/checkup/messy-en.csv", "en", "Blank in rows", "In rows"]]) {
-    const scope = await importRepoFile(file, { language });
-    const quality = scope.elements.get("qualityTable").innerHTML;
-    const outliers = scope.elements.get("outlierTable").innerHTML;
-    assert.equal(quality.match(/<th>([^<]*)<\/th>\s*<th>(?:查看|View)<\/th>/)[1], blanks, file);
-    assert.equal(outliers.match(/<th>([^<]*)<\/th>\s*<th>(?:查看|View)<\/th>/)[1], values, file);
-    // One header each, the old English one in neither.
-    assert.equal([...quality.matchAll(/<th[ >]/g)].length, 7);
-    assert.equal([...outliers.matchAll(/<th[ >]/g)].length, 6);
-    assert.doesNotMatch(quality + outliers, /<th>Rows<\/th>/);
-  }
+  assert.deepEqual([firstOf("dateStyle", "日期"), firstOf("outlier", "金额")], [[0, 28, 29], [0, 28, 29]]);
 });

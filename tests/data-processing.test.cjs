@@ -233,14 +233,14 @@ test("English dates keep the correct calendar day in profiling", () => {
   assert.deepEqual(idsWrittenOn(evaluate, "date", "2025-01-01"), [1]);
 });
 
-test("public current version markers agree on v4.3.0", () => {
+test("public current version markers agree on v4.4.0", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.3.0");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.3\.0/);
-  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.3\.0/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.4.0");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.4\.0/);
+  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.4\.0/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate("buildReportData().version"), "v4.3.0");
-  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.3.0");
+  assert.equal(evaluate("buildReportData().version"), "v4.4.0");
+  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.4.0");
 
   // index.html cache-busting parameters must follow package.json.
   const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -1874,14 +1874,14 @@ const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) =>
 const V410_ROW_READS = {
   "app/": [
     // The file row of a row.
-    "buildNumberCardHtml", "checkupLineOf", "listQualityScopeRows", "problemLinesHtml", "renderDataEditNotice",
+    "buildNumberCardHtml", "checkupLineOf", "renderDataEditNotice",
     // What a kept total row (never a deleted one) says in a number column, beside the sum of the checked table.
     "buildLeftTotalsHtml",
     // Counting the checks: formula errors of the rows left out (no layer).
     "checkupViewedRowCount"
   ],
   "edits.js": [],
-  "report.js": ["buildReportKept", "buildReportKeptTotals", "buildReportTotalsCounted"],
+  "report.js": ["buildReportKept", "buildReportKeptTotals", "buildReportTotalsCounted", "listQualityScopeRows"],
   "format.js": [],
   "script.js": []
 };
@@ -1903,13 +1903,13 @@ test("v4.1.0 ②a (spec 6.4, guard 1): the page and the exports read state.rows[
 const V410_PROFILE_READS = {
   "app/": [
     // Types, order, number readings, column counts and the user's types.
-    "buildCheckupCheckedData", "buildCheckupOtherData", "getSuspectedTotalExtras", "listFieldTypeChanges", "listManualFieldTypes", "listStatisticsProfiles", "renderSidebar", "renderSuspectedTotalDetails",
+    "buildCheckupCheckedData", "buildCheckupOtherData", "listFieldTypeChanges", "listManualFieldTypes", "listStatisticsProfiles", "renderSidebar",
     // Working them out.
     "commitTabularData", "rebuildFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState"
   ],
   "edits.js": ["initEditState", "recheckEditedTable"],
-  // The date columns; whether there are columns; the cleaned table's reading of each column and the key of the box under 下载… (the same array).
-  "report.js": ["buildReportDateColumns", "canExportReport", "exportCleanedTable"],
+  // The date columns; whether there are columns; whether a column reads as numbers (the totals); the cleaned table's reading of each column and the key of the box under 下载… (the same array).
+  "report.js": ["buildReportDateColumns", "canExportReport", "exportCleanedTable", "getSuspectedTotalExtras"],
   "format.js": [],
   "script.js": []
 };
@@ -1924,10 +1924,10 @@ test("v4.1.0 ②a (spec 6.4, guard 2): the page and the report read the quality 
   // buildCheckupCheckedData() takes its date sample from the counted rows.
   assert.match(splitTopLevel(sources["app/"]).get("buildCheckupCheckedData"), /getQualityProfile\(profile\.field\)\?\.sampleValues\?\.\[0\]/);
   assert.doesNotMatch(splitTopLevel(sources["app/"]).get("buildCheckupCheckedData"), /[^.]profile\.sampleValues/);
-  // Written wrong on purpose: the quality page counting the columns with one value itself is caught, and
+  // Written wrong on purpose: the checkup page counting the columns with one value itself is caught, and
   // a figure read from getFieldProfile().
-  const broken = { ...sources, "app/": sources["app/"].replace("function renderQuality() {", "function renderQuality() {\n  void state.constantFields.length;") };
+  const broken = { ...sources, "app/": sources["app/"].replace("function renderCheckup() {", "function renderCheckup() {\n  void state.constantFields.length;") };
   assert.notEqual(broken["app/"], sources["app/"]);
-  assert.deepEqual(listTopLevelMatches(broken, pattern)["app/"], [...expected["app/"], "renderQuality"].sort());
+  assert.deepEqual(listTopLevelMatches(broken, pattern)["app/"], [...expected["app/"], "renderCheckup"].sort());
   assert.match("const n = getFieldProfile(field).missingCount;", PROFILE_FIGURES);
 });

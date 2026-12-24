@@ -1,7 +1,7 @@
 // 检查规则：读数、编号重复、像是空值的写法、单位、合计、日期写法、写法不一样。
 const {
   test, assert, path, createScriptContext, fs, crypto, put, buildXlsxBuffer, openStatistics, statisticsText,
-  statisticsFacts, listExampleCsvFiles, readExampleCsv, BAD_AMOUNT_ROWS, commitRows, qualityPill, qualityRow,
+  statisticsFacts, listExampleCsvFiles, readExampleCsv, BAD_AMOUNT_ROWS, commitRows, qualityFigures, reportPart, reportHints,
   reportOf, STAGE3_FIXTURES, importStage3Fixture, importedSummary, importWorkbookFile, importCsvFile, idDuplicates,
   placeholderEntries, commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
   STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, importEveryQualityFile, knownIssues, formulaErrors, suspectedTotals,
@@ -10,21 +10,22 @@ const {
 } = require("./helpers.cjs");
 
 
-test("unconvertible values are flagged on the quality page from the original data", () => {
+test("unconvertible values are counted from the original data, on their cards and in the figures", () => {
   const scope = createScriptContext();
   commitRows(scope, ["金额", "地区"], BAD_AMOUNT_ROWS);
 
   assert.equal(scope.evaluate('getFieldProfile("金额").conversionFailureCount'), 3);
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(getFieldProfile("金额").conversionFailureSamples)')), ["N/A", "待定", "约500"]);
-  assert.deepEqual(qualityPill(scope.elements, "认不出的数字或日期"), { tone: "warning", text: "认不出的数字或日期：3 个值" });
-  const amountRow = qualityRow(scope.elements, "金额");
-  assert.equal(amountRow[amountRow.length - 1].warning, true);
-  assert.equal(amountRow[amountRow.length - 1].text, "3（N/A、待定、约500）");
-  assert.deepEqual(qualityRow(scope.elements, "地区").slice(-1)[0], { warning: false, text: "0" });
+  assert.equal(qualityFigures(scope).conversions, 3);
+  // The card and its rows on the first screen are these three.
+  assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(state.checkupSummary.kinds.map((item) => [item.kind, item.cells.length]))')), [["conversion", 2], ["placeholder", 1]]);
+  assert.equal(scope.evaluate('((profile) => formatConversionFailures(profile.conversionFailureCount, profile.conversionFailureSamples))(getFieldProfile("金额"))'), "3（N/A、待定、约500）");
+  assert.equal(scope.evaluate('((profile) => formatConversionFailures(profile.conversionFailureCount, profile.conversionFailureSamples))(getFieldProfile("地区"))'), "0");
 
   const clean = createScriptContext();
   commitRows(clean, ["金额"], ["1", "2", "3"].map((amount) => ({ 金额: amount })), "clean.csv");
-  assert.deepEqual(qualityPill(clean.elements, "认不出的数字或日期"), { tone: "success", text: "认不出的数字或日期：0 个值" });
+  assert.equal(qualityFigures(clean).conversions, 0);
+  assert.equal(clean.evaluate("state.checkupSummary.kinds.length"), 0);
 });
 
 test("unconvertible dates count as format problems with samples", () => {
@@ -33,8 +34,8 @@ test("unconvertible dates count as format problems with samples", () => {
   commitRows(scope, ["日期"], dates.map((value) => ({ 日期: value })), "dates.csv");
 
   assert.equal(scope.evaluate('getFieldProfile("日期").typeKey'), "date");
-  assert.deepEqual(qualityPill(scope.elements, "认不出的数字或日期"), { tone: "warning", text: "认不出的数字或日期：2 个值" });
-  assert.equal(qualityRow(scope.elements, "日期").slice(-1)[0].text, "2（下周一、2024-13-45）");
+  assert.equal(qualityFigures(scope).conversions, 2);
+  assert.equal(scope.evaluate('((profile) => formatConversionFailures(profile.conversionFailureCount, profile.conversionFailureSamples))(getFieldProfile("日期"))'), "2（下周一、2024-13-45）");
 });
 
 test("statistics count unconvertible values", () => {
@@ -44,8 +45,8 @@ test("statistics count unconvertible values", () => {
   assert.equal(scope.evaluate('state.numericStats.find((item) => item.field === "金额").invalidCount'), 3);
   assert.ok(statisticsText(scope, "金额").endsWith("12 格有数字，3 格认不出：N/A、待定、约500"), statisticsText(scope, "金额"));
 
-  assert.deepEqual(qualityPill(scope.elements, "认不出的数字或日期"), { tone: "warning", text: "认不出的数字或日期：3 个值" });
-  assert.equal(qualityRow(scope.elements, "金额").slice(-1)[0].text, "3（N/A、待定、约500）");
+  assert.equal(qualityFigures(scope).conversions, 3);
+  assert.equal(scope.evaluate('((profile) => formatConversionFailures(profile.conversionFailureCount, profile.conversionFailureSamples))(getFieldProfile("金额"))'), "3（N/A、待定、约500）");
 });
 
 test("field configuration changes update unconvertible counts and samples", () => {
@@ -55,12 +56,12 @@ test("field configuration changes update unconvertible counts and samples", () =
   scope.evaluate('changeFieldType("金额", "category")');
   assert.equal(scope.evaluate('getFieldProfile("金额").conversionFailureCount'), 0);
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(getFieldProfile("金额").conversionFailureSamples)')), []);
-  assert.deepEqual(qualityPill(scope.elements, "认不出的数字或日期"), { tone: "success", text: "认不出的数字或日期：0 个值" });
+  assert.equal(qualityFigures(scope).conversions, 0);
 
   scope.evaluate('changeFieldType("金额", "numeric")');
   assert.equal(scope.evaluate('getFieldProfile("金额").conversionFailureCount'), 3);
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(getFieldProfile("金额").conversionFailureSamples)')), ["N/A", "待定", "约500"]);
-  assert.deepEqual(qualityPill(scope.elements, "认不出的数字或日期"), { tone: "warning", text: "认不出的数字或日期：3 个值" });
+  assert.equal(qualityFigures(scope).conversions, 3);
 
   scope.evaluate('changeFieldType("金额", "category"); restoreAutomaticFieldTypes()');
   assert.equal(scope.evaluate('getFieldProfile("金额").conversionFailureCount'), 3);
@@ -109,15 +110,14 @@ test("missing values, duplicate rows and IQR outliers are detected", () => {
 });
 
 test("quality outlier bounds near zero are displayed without negative zero", () => {
-  const { context, elements, evaluate } = createScriptContext();
+  const scope = createScriptContext();
+  const { context, evaluate } = scope;
   const rows = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.002, 0.004, 0.01].map((value) => ({ 比例: String(value) }));
   put(context, "__rows", rows);
   evaluate('commitTabularData(["比例"], __rows, "near-zero.csv", beginImport())');
 
   assert.equal(evaluate("state.qualityNumericStats[0].lowerBound"), -0.00075);
-  const outlierCells = [...elements.get("outlierTable").innerHTML.matchAll(/<td(?: class="[^"]*")?>([^<]*)<\/td>/g)].map((match) => match[1]);
-  assert.deepEqual(outlierCells, ["比例", "3", "-0.00075", "0.00125"]);
-  assert.equal(outlierCells.includes("-0"), false);
+  assert.deepEqual(reportPart(scope, "outliers").rows, [["比例", "3", "-0.00075", "0.00125"]]);
 
   const outliers = JSON.parse(evaluate('JSON.stringify(buildReportData(new Date("2026-10-25T00:00:00.000Z")).quality.outliers)'));
   assert.deepEqual(outliers, [{ field: "比例", outlierCount: 3, lowerBound: "-0.00075", upperBound: "0.00125" }]);
@@ -550,7 +550,7 @@ test("after clearing every order placeholder, no analysis output shows N/A or a 
   const renderEverything = () => {
     openStatistics(orders);
     // The change list and the undo hint name what the cells held.
-    const skipped = new Set(["dataTable", "placeholderDetails"]);
+    const skipped = new Set(["dataTable"]);
     // The only dash the app writes itself here: the conversion column of types without conversion.
     return [...orders.elements].filter(([id]) => !skipped.has(id))
       .map(([id, element]) => `${id}:${element.innerHTML}${element.textContent}`).join("\n")
@@ -590,7 +590,7 @@ test("the order fixture reads 2200元 and 3500元 as yuan and keeps only N/A as 
     conversionFailureSamples: ["N/A"]
   });
   assert.deepEqual(JSON.parse(orders.evaluate('JSON.stringify(["2200元", "3500元", "￥15,007", "￥8,250", "N/A"].map((value) => parseFieldNumber("金额", value)))')), [2200, 3500, 15007, 8250, null]);
-  assert.deepEqual(qualityPill(orders.elements, "认不出的数字或日期"), { tone: "warning", text: "认不出的数字或日期：3 个值" });
+  assert.equal(qualityFigures(orders).conversions, 3);
   const amountStats = JSON.parse(orders.evaluate('JSON.stringify(state.numericStats.find((item) => item.field === "金额"))'));
   assert.deepEqual(amountStats, {
     field: "金额", count: 29, invalidCount: 1, mean: 3293.7241379310344, median: 1700, min: 704, max: 15007, sum: 95518,
@@ -609,7 +609,7 @@ test("the other stage3 fixtures keep their types and format problem totals", asy
   for (const [fileName, [types, formatProblems]] of Object.entries(expected)) {
     const scope = await importStage3Fixture(fileName);
     assert.deepEqual(importedSummary(scope.evaluate).types, types, fileName);
-    assert.equal(qualityPill(scope.elements, "认不出的数字或日期").text, `认不出的数字或日期：${formatProblems} 个值`, fileName);
+    assert.equal(qualityFigures(scope).conversions, formatProblems, fileName);
     assert.equal(scope.evaluate("state.profiles.some((profile) => hasNumberStrategySwitch(profile.numberStrategy))"), false, fileName);
   }
 });
@@ -1684,7 +1684,7 @@ test("v3.3.0 totals: seven ordinary tables whose labels are values flag nothing"
     assert.equal(scope.evaluate("state.totalLabelRows.length"), expected[name], name);
     assert.deepEqual(totalsOf(scope), [], name);
     assert.equal(scope.evaluate("state.suspectedTotalLabelCount"), 0, name);
-    assert.equal(isHidden(scope, "suspectedTotalSection"), true, name);
+    assert.equal(reportPart(scope, "totals"), null, name);
   }
 });
 
@@ -1694,12 +1694,11 @@ test("v3.3.0 totals: a brand called Total gives way to the real grand total; 另
   assert.equal(brand.evaluate("state.totalLabelRows.length"), 96);
   assert.equal(brand.evaluate("state.suspectedTotalLabelCount"), 1);
   assert.equal(brand.evaluate("getSuspectedTotalExtras().labelRows"), 1);
-  assert.doesNotMatch(htmlText(brand, "suspectedTotalDetails"), /也带这类字样/);
+  assert.doesNotMatch(reportPart(brand, "totals").text, /也带这类字样/);
 
   const extra = await importCsvFile(brandWithGrandTotalCsv("Promo Subtotal"), "brand-extra.csv");
   assert.deepEqual(totalsOf(extra), [[303, "Grand Total"]]);
   assert.equal(extra.evaluate("state.suspectedTotalLabelCount"), 2);
-  assert.ok(htmlText(extra, "suspectedTotalDetails").includes("另有 1 行也带这类字样，但数字对不上，没有列出。"));
   assert.ok(reportOf(extra).html.includes("<p>另有 1 行也带这类字样，但数字对不上，没有列出。</p>"));
 });
 
@@ -1726,7 +1725,7 @@ test("v3.3.0 totals: a group of which exactly half adds up stays; only fewer tha
   assert.equal(scope.evaluate("state.totalLabelRows.length"), 4);
   assert.deepEqual(totalsOf(scope), [[4, "Total"], [7, "Total"]]);
   assert.equal(scope.evaluate("state.suspectedTotalLabelCount"), 4);
-  assert.ok(htmlText(scope, "suspectedTotalDetails").includes("另有 2 行也带这类字样，但数字对不上，没有列出。"));
+  assert.ok(reportPart(scope, "totals").text.includes("另有 2 行也带这类字样，但数字对不上，没有列出。"));
 });
 
 test("v3.3.0 totals: Chinese tables keep their results (three subtotals, one off by rounding)", async () => {
@@ -1734,7 +1733,7 @@ test("v3.3.0 totals: Chinese tables keep their results (three subtotals, one off
   const scope = await importCsvFile(csv, "stores.csv");
   assert.deepEqual(totalsOf(scope), [[4, "华东小计"], [10, "华北小计"], [11, "合计"]]);
   assert.equal(scope.evaluate("state.suspectedTotalLabelCount"), 4);
-  assert.ok(htmlText(scope, "suspectedTotalDetails").includes("另有 1 行也带这类字样，但数字对不上，没有列出。"));
+  assert.ok(reportPart(scope, "totals").text.includes("另有 1 行也带这类字样，但数字对不上，没有列出。"));
 });
 
 test("v3.3.0 totals: groups are dropped in at most three rounds; checkTotalRows() runs at most eight times", () => {
@@ -1833,7 +1832,7 @@ test("v3.3.0 totals: the task table of v3.1.0 has three label groups that mostly
   assert.equal(tasks.evaluate("state.totalLabelRows.length"), 95);
   assert.equal(tasks.evaluate("state.suspectedTotals.length"), 0);
   assert.equal(tasks.evaluate("state.suspectedTotalLabelCount"), 0);
-  assert.equal(isHidden(tasks, "suspectedTotalSection"), true);
+  assert.equal(reportPart(tasks, "totals"), null);
   assert.equal(tasks.evaluate("getSuspectedTotalExtras()"), null);
 });
 
@@ -1871,7 +1870,7 @@ test("v3.3.0 placeholders: None and Unknown are listed one by one, never with th
   assert.equal(scope.evaluate('getFieldProfile("金额").typeKey'), "numeric");
   // Still values that are not numbers: as before for None, and now listed for Unknown too.
   assert.equal(scope.evaluate('getFieldProfile("金额").conversionFailureCount'), 4);
-  assert.equal(qualityPill(scope.elements, "像是空值的写法").text, "像是空值的写法：2 个字段");
+  assert.equal(qualityFigures(scope).writingFields, 2);
   // Nothing of the common tier is here: no card, and nothing for 一起改… to clear.
   assert.equal(scope.evaluate('state.checkupSummary.kinds.some((item) => item.kind === "placeholder")'), false);
   assert.equal(scope.evaluate("__clearCommonWritings()"), false);
@@ -1902,13 +1901,12 @@ test("v3.3.0 placeholders: the report's one note names a writing once even when 
 });
 
 // ---- Two-digit years ----
-test("v3.3.0 two-digit years: mixed with four-digit years in a column, the quality page names the two styles (R1)", async () => {
+test("v3.3.0 two-digit years: mixed with four-digit years in a column, the date line names the two styles (R1)", async () => {
   const csv = ["编号,Hired", "E-1,3/5/2025", "E-2,3/6/2025", "E-3,3/7/2025", "E-4,3/13/25", "E-5,3/14/25"].join("\n") + "\n";
   const zh = await importCsvFile(csv, "hired.csv");
   assert.equal(zh.evaluate('getFieldProfile("Hired").typeKey'), "date");
   assert.equal(zh.evaluate("formatDateStyleLine(state.dateStyles[0])"), "「Hired」：主写法是 文本 月/日/年 3 个（如 3/5/2025）；另有 2 行是别的写法：文本 两位年份 2 个（如 3/13/25）。");
-  assert.equal(isHidden(zh, "dateStyleSection"), false);
-  assert.ok(htmlText(zh, "dateStyleDetails").includes("「Hired」：主写法是 文本 月/日/年 3 个（如 3/5/2025）；另有 2 行是别的写法：文本 两位年份 2 个（如 3/13/25）。"));
+  assert.deepEqual(reportPart(zh, "dateStyles").lines, ["「Hired」：主写法是 文本 月/日/年 3 个（如 3/5/2025）；另有 2 行是别的写法：文本 两位年份 2 个（如 3/13/25）。"]);
   const category = zh.evaluate('JSON.stringify(state.problemCategories.find((c) => c.kind === "dateStyle"))');
   const notes = JSON.parse(zh.evaluate(`JSON.stringify(listProblemRows(${category}).items.map((item) => item.note))`));
   assert.deepEqual(notes, ["文本 两位年份（主写法是 文本 月/日/年）", "文本 两位年份（主写法是 文本 月/日/年）"]);
@@ -1918,7 +1916,7 @@ test("v3.3.0 two-digit years: mixed with four-digit years in a column, the quali
   const only = await importCsvFile(["编号,Hired", "E-1,3/5/25", "E-2,3/6/25", "E-3,3/13/25", "E-4,5-Mar-25"].join("\n") + "\n", "only.csv");
   assert.equal(only.evaluate('getFieldProfile("Hired").typeKey'), "date");
   assert.equal(only.evaluate("state.dateStyles.length"), 0);
-  assert.equal(isHidden(only, "dateStyleSection"), true);
+  assert.equal(reportPart(only, "dateStyles"), null);
 });
 
 const V341_IMPORT_COUNTED = ["buildColumnProfile", "collectFieldWritings", "groupIdValueIndexes", "buildExactRowKey", "placeholderKey", "lookAlikeKey", "dateStyleOf", "estimateProfileWithBlanks"];
@@ -1978,14 +1976,9 @@ const withoutV410CardLabels = (html) => html
   .replace(/(<button class="checkup-open-data" type="button" data-checkup-action="open" data-checkup-kind="[A-Za-z]+") aria-label="[^"<>]+">[^<]*<\/button>/g, '$1 aria-label="‹L›">查看</button>')
   .replace(/(<button class="checkup-action" type="button" data-checkup-action="view" data-checkup-kind="[A-Za-z]+") aria-label="[^"<>]+">[^<]*<\/button>/g, '$1 aria-label="‹L›">‹L›</button>');
 
-// The quality page's 在哪些行 (a column of the blanks and the high or low values tables, the
-// rows after a date or writing line) and the other findings' 去处理 / 去核对, taken out.
-const V410_ROW_IDS = ["qualityTable", "outlierTable", "dateStyleDetails", "lookAlikeDetails", "checkupOthersList"];
-const withoutV410Rows = (html) => html
-  .replace(/\s*<th>(?:空值在哪些行|在哪些行|Blank in rows|In rows)<\/th>/g, "")
-  .replace(/\s*<td class="problem-lines">[\s\S]*?<\/td>/g, "")
-  .replace(/<span class="problem-lines">[\s\S]*?<\/span> /g, "")
-  .replace(/<span class="checkup-finding-go">[^<]*<\/span>/g, "");
+// The other findings' 去处理 / 去核对, taken out.
+const V410_ROW_IDS = ["checkupOthersList"];
+const withoutV410Rows = (html) => html.replace(/<span class="checkup-finding-go">[^<]*<\/span>/g, "");
 
 // The buttons of the cards: 逐个改 on the left and 一起改… (or 删掉…) on the right are one token
 // with the left button's words, on both sides of a comparison.
@@ -2018,9 +2011,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // report made on purpose: put that change back in the text and prove the rest is byte for byte the same first.
   const STATISTICS_IDS = ["statisticsScope", "statisticsTypeNotice", "statisticsTypes", "statisticsCards", "statisticsMore", "sidebarSearch", "sidebarSearchEmpty"];
   const TYPE_IDS = ["sidebarTypeNotice", "sidebarTypesRow", "sidebarTypesValue", "sidebarTypesRestore", "dataColumnMenuType", "dataColumnMenuTypeLine", "fieldTypeBackdrop", "fieldTypeMenu", "fieldTypeTitle", "fieldTypeClose", "fieldTypeItems"];
-  // The toast's second line and two buttons and the note of the kept totals, empty here (nothing kept).
-  const KEPT_IDS = ["checkupToastNote", "checkupToastRead", "checkupToastRemind", "suspectedTotalKeptNote"];
-  const ASIDE_IDS = ["qualityAside", "qualityAsideKept"];
+  // The toast's second line and two buttons, empty here (nothing kept).
+  const KEPT_IDS = ["checkupToastNote", "checkupToastRead", "checkupToastRemind"];
   // The data module: the bar over the table, the pager and the jump bar.
   const DATA_IDS = ["dataSection", "dataTableWrap", "dataTable", "dataPageInfo", "dataFirstPage", "dataPrevPage", "dataNextPage", "dataLastPage",
     "dataGoToBefore", "dataGoToRow", "dataGoToAfter", "dataGoToButton", "dataGoToMessage",
@@ -2028,7 +2020,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     "dataJumpMessage", "dataJumpLive"];
   // The how-to panel (open or closed by the screen's width, its lines from listDataHowTo()) and the table's own box.
   const HOW_TO_IDS = ["dataBars", "dataTableArea", "dataPager", "dataHowTo", "dataHowToOpen", "dataHowToClose", "dataHowToTitle", "dataHowToItems", "dataHowToBackdrop"];
-  // 只看有问题的行, off, with the number of 体检结果; its line and its sentence empty.
+  // 只看有问题的行, off, with the number of 数据体检; its line and its sentence empty.
   const VIEW_IDS = ["dataOnlyProblems", "dataOnlyProblemsCount", "dataViewLegend", "dataViewKinds", "dataViewFixed", "dataViewCollapse", "dataViewMessage"];
   // The five elements of editing a cell, all empty here (the notice hidden); every other element as pinned.
   const EDIT_IDS = ["dataEditNotice", "dataEditMessage", "dataCellHolder", "dataCellInput", "dataCellEditor"];
@@ -2055,8 +2047,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const CHANGES_IDS = ["sidebarChangesRow", "sidebarChangesValue"];
   // The dialog before another file, closed and empty (nothing here changes the table).
   const LEAVE_IDS = ["leaveDialog", "leaveDialogText", "leaveDialogMessage", "leaveDialogExport", "leaveDialogContinue", "leaveDialogCancel"];
-  // The quality page's two asides for a changed table and the bar's 删除这一行, hidden and empty here.
-  const V410_IDS = ["qualityAsideEdited", "qualityAsideEditedKept", "dataJumpDeleteRow"];
+  // The bar's 删除这一行, hidden and empty here.
+  const V410_IDS = ["dataJumpDeleteRow"];
   // The 一起改 panel's ten elements, closed (hidden once a table is in) and empty here.
   const BATCH_IDS = ["dataBatch", "dataBatchTitle", "dataBatchNotes", "dataBatchTable", "dataBatchMore", "dataBatchSummary", "dataBatchApply", "dataBatchCancel", "dataBatchAskConfirm", "dataBatchAskCancel"];
   // The tools' button, boxes, samples and menu items, empty here (a new table closes and empties the panel).
@@ -2065,10 +2057,10 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "还没有改动", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "No changes yet", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "571a87adaa22e98f274d375192f4b57563d936196ffb0c07d9b297b0e1abad06", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "0e46099e596f1ad8dd30aad0bfc4bdbb78e6cdfc84b6b6ab67774f43c83a938a"],
-    ["examples/sample-orders.csv", "retyped", "1959b06a0d08cf00c0dcca9b42a059392aae037521e4725323607b6491e8a8d8", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "f0f01eaefe044eee0c9d1dc53633be72e1c67178c047889017a389b130b72a57"],
-    ["examples/sample-orders-en.csv", "import", "691ce318e7ed5ecc4041862d4b7b173befe93f7056ff73fea9699243d2e37835", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "a19a0c5743d36e72cb8d23c192f641f3cd43bee238df0f5bb2ee65f9ed9dde9b"],
-    ["examples/sample-orders-en.csv", "retyped", "7c6727e89fe4f1213ccd6aa031206c5e383990e6308bfc156e1bbb6575b1dc9b", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "3e9132bc61206042dc3c4291c492e6bdb749f71dfadbd202e8e2c546bfa36c7e"]
+    ["examples/sample-orders.csv", "import", "0714c6734432340bca473ba34af80d1a95f9266cf453dbf1f9f53bf7c9e0250b", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "ad47d7c79524f0453e64a6a08556df91d3632e32ac2a94a3f9d2ef45a45600c5"],
+    ["examples/sample-orders.csv", "retyped", "94dd99ea2bed2961a296113f33131eeff5ae66c352ff647d5c7c7ee477d8b27a", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "0f557d7c864494fea3f514e6db96f15a75a2e05138ee525217367974a3928fab"],
+    ["examples/sample-orders-en.csv", "import", "fa0a456b563635327e5488dc982ba42addea984cab3a4007d2e7a64c984e89f6", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "82f20637023fe389814d690209183b13c1b13d7689c4daf0cbdabaa99aa9ba61"],
+    ["examples/sample-orders-en.csv", "retyped", "209ca9477c294a9e689f3980a82b5ffa969608a648c133e140323f589b908abf", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "81a0549e29352e228b71da80f5b1c39bf95616a5a666e85ee10562feb9d7dd81"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
@@ -2077,17 +2069,17 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
       assert.equal(scope.evaluate("state.qualityLayer || null"), null);
-      // The five elements with 在哪些行 or 去处理 count without them (each has some after the import),
-      // its two asides for a changed table and the bar's 删除这一行 are left out (hidden and empty here).
+      // The element with 去处理 counts without it (it has some after the import), the bar's 删除这一行 is left out
+      // (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...ASIDE_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
           if (html !== value[0]) stripped.push(id);
           return [html, ...value.slice(1)];
         });
-      if (name === "import") assert.deepEqual(stripped, ["checkupOthersList", "dateStyleDetails", "lookAlikeDetails", "outlierTable", "qualityTable"], `${file} ${name}`);
+      if (name === "import") assert.deepEqual(stripped, ["checkupOthersList"], `${file} ${name}`);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // Without its two additions (the sample rows' buttons, a second button in a foot) the
       // cards are the pinned ones, byte for byte.
@@ -2097,8 +2089,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual([file, name, hashes.page, ...hashes.reports, sha(cards)], PINNED[row], `${file} ${name}`);
       assert.deepEqual(BATCH_IDS.map((id) => hashes.skipped[id]), BATCH_IDS.map((id) => ["", "", "", id === "dataBatch" ? "hidden" : "", null]), `${file} ${name}`);
       assert.deepEqual(TOOL_IDS.map((id) => hashes.skipped[id]), TOOL_IDS.map((id) => ["", "", "", id === "dataBatchSamples" ? "hidden" : "", null]), `${file} ${name}`);
-      assert.deepEqual(KEPT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ...Array(3).fill(["", "", "", "hidden", null])], `${file} ${name}`);
-      assert.deepEqual(ASIDE_IDS.map((id) => hashes.skipped[id][3]), ["", "hidden"], `${file} ${name}`);
+      assert.deepEqual(KEPT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ...Array(2).fill(["", "", "", "hidden", null])], `${file} ${name}`);
       assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
       assert.deepEqual(KEEP_BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
@@ -2116,7 +2107,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(PANEL_LINE_IDS.map((id) => hashes.skipped[id]), [blank, blank], `${file} ${name}`);
       assert.deepEqual(CHANGES_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(LEAVE_IDS.map((id) => hashes.skipped[id]), Array(6).fill(["", "", "", "", null]), `${file} ${name}`);
-      assert.deepEqual(V410_IDS.map((id) => hashes.skipped[id][3]), ["hidden", "hidden", "hidden"], `${file} ${name}`);
+      assert.deepEqual(V410_IDS.map((id) => hashes.skipped[id][3]), ["hidden"], `${file} ${name}`);
       // Closed and empty; only the retyped table has a sentence under the list and the row 改过类型.
       assert.deepEqual(TYPE_IDS.filter((id) => hashes.skipped[id].some((value, i) => i < 3 && value)), name === "retyped" ? ["sidebarTypeNotice", "sidebarTypesValue"] : [], `${file} ${name}`);
       // The statistics page is not the one open: no cards, no kinds; only the rows it counts.

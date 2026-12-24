@@ -80,7 +80,6 @@ const I18N_EN = Object.freeze({
   "brand.label": "Unmess home",
   "nav.label": "Analysis modules",
   "nav.overview": "Checkup",
-  "nav.quality": "Quality",
   "nav.data": "Table",
   "nav.statistics": "Stats",
   "changeFile": "Change file",
@@ -163,7 +162,6 @@ const I18N_EN = Object.freeze({
   "checkup.others": "Also noticed",
   "checkup.handled": "Handled",
   "checkup.remind": "Remind me again",
-  "quality.countNote": "Most counts here are cells; “Need attention” in Checkup counts rows, each row once.",
   // The 数据 module.
   "data.title": "Table",
   "data.table": "Table; press Esc, then Tab to leave it",
@@ -178,6 +176,7 @@ const I18N_EN = Object.freeze({
   "data.jumpRemind": "Remind me again",
   "data.jumpPrev": "‹ Previous",
   "data.jumpNext": "Next ›",
+  "data.jumpExport": "Export rows",
   "data.jumpBack": "Back to Checkup",
   "data.jumpClose": "Close",
   "data.batchCancel": "Cancel",
@@ -199,37 +198,6 @@ const I18N_EN = Object.freeze({
   "pager.prev": "Previous",
   "pager.next": "Next",
   "pager.last": "Last",
-  "quality.title": "Blanks, duplicates and other issues",
-  "quality.aside": "Always based on the imported data",
-  "quality.asideKept": "Kept total rows are not counted",
-  "quality.asideEdited": "Based on the table as changed in Table",
-  "quality.asideEditedKept": "Based on the table as changed in Table, kept total rows not counted",
-  "quality.totals": "Possible total or subtotal rows",
-  "quality.totalsNote": "These rows still count as ordinary data, so their numbers are counted again in sums, averages and the check for unusually high or low values.",
-  "quality.formulaNote": "The formulas in these cells returned an error; they count as blank. Rows that are all errors are not imported and are not listed here.",
-  "quality.dateStyleNote": "This tool reads all of these as the same date, but Excel cannot sort or filter dates stored as text, and other systems may read them wrongly.",
-  "quality.constantNote": "All non-blank values in these columns are the same. That is not always an error: it may be a fixed column added on export, or values left out or filled in wrongly.",
-  "quality.lookAlikeNote": "Leading or trailing spaces: this tool ignores them, but they will not match when exported to other systems or used with VLOOKUP. One value written in several ways: this tool counts them as different values, so value counts and duplicate IDs count them separately. Only invisible characters: the cell looks empty, but this tool does not count it as blank, so value counts show an extra value you cannot see.",
-  "quality.formula": "Cells with formula errors",
-  "note.expand": "Expand",
-  "quality.missing": "Blanks",
-  "quality.missingWrap": "Blanks table, scrolls sideways",
-  "quality.missingTable": "Blanks by column",
-  "quality.outliers": "Unusually high or low values in number columns",
-  "quality.outliersWrap": "Unusually high or low values table, scrolls sideways",
-  "problemRows.title": "Problem rows",
-  "problemRows.export": "Export these rows",
-  "problemRows.close": "Close",
-  "problemRows.category": "Category",
-  "problemRows.tableWrap": "Problem rows table, scrolls sideways",
-  "quality.units": "Numbers read with a unit",
-  "quality.numericLooking": "Text columns that look numeric",
-  "quality.dateStyles": "Mixed date formats",
-  "quality.constant": "Single-value columns",
-  "quality.lookAlike": "Same value, written differently",
-  "quality.placeholders": "Values that may mean blank",
-  "quality.placeholdersNote": "These values are often used to mean “no data”. They are read as written, not as blanks. On Checkup you can clear the common ones together, or choose “Keep as is”.",
-  "quality.idDuplicates": "Duplicate IDs",
   "statistics.title": "Statistics",
   "statistics.scope": "Worked out from the table as it is now: ",
   "statistics.types": "Show one kind of column",
@@ -447,7 +415,7 @@ function formatSuspectedTotalStatus(items) {
   if (items.length === 1) {
     const [{ line, label }] = items;
     return L(
-      `${line === null ? "有一行" : `第 ${line} 行`}「${formatSkippedRowPreview([label])}」疑似合计行，可以在“体检结果”里处理。`,
+      `${line === null ? "有一行" : `第 ${line} 行`}「${formatSkippedRowPreview([label])}」疑似合计行，可以在“数据体检”里处理。`,
       `${line === null ? "A row" : `Row ${line}`} “${formatSkippedRowPreview([label])}” looks like a total row; you can deal with it on Checkup.`
     );
   }
@@ -456,7 +424,7 @@ function formatSuspectedTotalStatus(items) {
   const shownLines = lines.slice(0, STATUS_ROW_NUMBER_LIMIT);
   const more = lines.length > STATUS_ROW_NUMBER_LIMIT;
   return L(
-    `发现 ${formatInteger(items.length)} 行疑似合计 / 小计${named ? `（第 ${shownLines.join("、")} 行${more ? "等" : ""}）` : ""}，可以在“体检结果”里处理。`,
+    `发现 ${formatInteger(items.length)} 行疑似合计 / 小计${named ? `（第 ${shownLines.join("、")} 行${more ? "等" : ""}）` : ""}，可以在“数据体检”里处理。`,
     `Found ${formatInteger(items.length)} possible total or subtotal rows${named ? ` (${formatEnglishRows(shownLines, more)})` : ""}; you can deal with them on Checkup.`
   );
 }
@@ -611,6 +579,17 @@ const CHECKUP_FINDING_NAMES = Object.freeze({
   outliers: Lp("偏大或偏小", "Unusually high or low"),
   labelMismatch: Lp("写着合计或小计", "Labelled as totals")
 });
+// One place in the note of an exported row whose places are in several columns: 「日期」空值.
+function formatExportedPlace(field, note) {
+  return L(`「${field}」${note}`, `“${field}”: ${note}`);
+}
+
+function formatRowsExported(count, fileName) {
+  return L(`已导出 ${formatInteger(count)} 行：${fileName}`, `Exported ${enCount(count, "row", "rows")}: ${fileName}`);
+}
+
+const EXPORTED_PLACE_SEPARATOR = Lp("；", "; ");
+
 // The bar's two buttons, and over the columns of a finding about whole columns.
 const DATA_JUMP_STEPS = Lp(["‹ 上一处", "下一处 ›"], ["‹ Previous", "Next ›"]);
 const DATA_JUMP_COLUMN_STEPS = Lp(["‹ 上一列", "下一列 ›"], ["‹ Previous", "Next ›"]);
@@ -630,7 +609,7 @@ const DATA_JUMP_ALL_KEPT = Lp("这一类剩下的你都说过不用改。", "You
 // At a place kept before, on a bar that still lists it.
 const DATA_JUMP_KEPT_BEFORE = Lp("你说过不用改", "You chose to keep this as is");
 const DATA_JUMP_HANDLED = Lp("这一类都处理了。", "All of these are handled.");
-// The quality page's kinds without a card.
+// The kinds without a card.
 const DATA_JUMP_KIND_NAMES = Object.freeze({
   missing: Lp("空值", "Blanks"),
   outlier: Lp("偏大或偏小的值", "Unusually high or low values"),
@@ -772,8 +751,8 @@ function formatDataChange({ kind, source, line, field, before, after, count, lin
 // after a press that checked them first, and the go-to bar's half sentence.
 function formatDataRecheckWaiting(count) {
   return L(
-    `有 ${formatInteger(count)} 处改动还没重新体检。体检结果、质量页和逐处跳转还是改之前的。`,
-    `${enCount(count, "change has", "changes have")} not been checked again. The checkup, the quality page and the step-by-step view still show the table as it was.`
+    `有 ${formatInteger(count)} 处改动还没重新体检。数据体检和逐处跳转还是改之前的。`,
+    `${enCount(count, "change has", "changes have")} not been checked again. Checkup and the step-by-step view still show the table as it was.`
   );
 }
 const DATA_RECHECKING = Lp("正在重新体检…", "Checking again…");
@@ -994,6 +973,8 @@ function formatDataBatchTitle(kind, field = null) {
 const DATA_BATCH_HEADS = Lp(["勾选", "列", "原来的写法", "处数", "改成", "在哪些行"], ["Tick", "Column", "Written as", "Cells", "Change to", "Rows"]);
 const DATA_BATCH_BLANK = Lp("（空值）", "(Blank)");
 const DATA_BATCH_CANCEL = Lp("取消", "Cancel");
+// Under a panel with no row ticked.
+const DATA_BATCH_TICK_FIRST = Lp("先勾上要改的。", "Tick what to change first.");
 const DATA_BATCH_NOTHING = Lp("没有可以一起改的格。", "There are no cells to fix together.");
 
 // The panel of 整行重复 and 疑似合计 deletes rows: its heads, its one row, the tag of a row it
@@ -1376,7 +1357,7 @@ function formatLeaveWarning(count) {
 const LEAVE_EXPORT_FAILED = Lp("没有导出，改动还在。可以选“不要了，继续”或“取消”。", "Nothing was exported; the changes are still here. Choose “Discard and continue” or “Cancel”.");
 const LEAVE_DIALOG_FIRST = Lp("先处理上面的对话框", "First answer the dialog above.");
 
-// On top of the quality page and the report's quality part while rows are not counted: the
+// On top of the report's quality part while rows are not counted: the
 // checks below leave them out. lines: their file
 // rows in row order (at most 20 named, then 等 / and more); none are named when one has no file row.
 const QUALITY_SCOPE_LINE_LIMIT = 20;
@@ -1418,10 +1399,10 @@ function formatSuspectedTotalKeptNote(count, listed) {
 function formatSingleRowTotals(count) {
   if (!count) return "";
   return L(
-    `其中 ${formatInteger(count)} 行只等于上面一行，可能不是合计行，先点“查看”确认。`,
+    `其中 ${formatInteger(count)} 行只等于上面一行，可能不是合计行，先核对一下。`,
     count === 1
-      ? "1 of them equals only the row above and may not be a total row; click “View” to check first."
-      : `${formatInteger(count)} of them equal only the row above and may not be total rows; click “View” to check first.`
+      ? "1 of them equals only the row above and may not be a total row; check it first."
+      : `${formatInteger(count)} of them equal only the row above and may not be total rows; check them first.`
   );
 }
 
@@ -1471,7 +1452,7 @@ function formatReportKept({ kind, count, lines, more }) {
 
 // The bar on top of the statistics: the rows in analysis that are still suspected totals or extra
 // repeated rows. Empty when there are none.
-const GO_TO_CHECKUP_LABEL = Lp("去体检结果处理", "Deal with them in Checkup");
+const GO_TO_CHECKUP_LABEL = Lp("去数据体检处理", "Deal with them in Checkup");
 
 function formatAnalysisContainsNote(totalCount, duplicateCount) {
   if (!totalCount && !duplicateCount) return "";
@@ -1639,8 +1620,8 @@ function formatFormulaErrorStatus(items) {
   if (!items.length) return "";
   const count = formatFormulaErrorCount(items);
   return L(
-    `发现 ${formatInteger(count)} 个公式错误单元格，已当作空的，详情见“数据质量”。`,
-    `Found ${enCount(count, "formula error cell", "formula error cells")}, counted as blank; see Data quality.`
+    `发现 ${formatInteger(count)} 个公式错误单元格，已当作空的，详情见“数据体检”。`,
+    `Found ${enCount(count, "formula error cell", "formula error cells")}, counted as blank; see Checkup.`
   );
 }
 
@@ -1650,8 +1631,8 @@ function formatStatusNoteSummary(sourceName, count) {
   return L(`${sourceName} 已载入，有 ${formatInteger(count)} 条说明`, `${sourceName} loaded, ${enCount(count, "note", "notes")}`);
 }
 
-// ---- The checkup (体检结果) ----
-// The names of the eight kinds, as the quality page and the problem rows name them.
+// ---- The checkup (数据体检) ----
+// The names of the eight kinds, as the report and the problem rows name them.
 const CHECKUP_KIND_NAMES = Object.freeze({
   suspectedTotal: Lp("疑似合计 / 小计行", "Possible total or subtotal rows"),
   duplicateRows: Lp("整行重复", "Duplicate rows"),
@@ -1716,10 +1697,20 @@ function capitalizeFirst(text) {
   return text ? text[0].toUpperCase() + text.slice(1) : text;
 }
 
-function formatCheckupTotalDetail(count) {
-  return count === 1
-    ? L("它被当成了一条普通数据，总和与平均值会偏大", "It counts as an ordinary row, so sums and averages come out too high")
-    : L(`这 ${formatInteger(count)} 行被当成了普通数据，总和与平均值会偏大`, `These ${formatInteger(count)} rows count as ordinary rows, so sums and averages come out too high`);
+// What the first row on the card adds up to, and what that does to the statistics. single: how many of the rows
+// only equal the row above (一起改… would delete a row that may be data).
+function formatCheckupTotalDetail(count, first, single) {
+  const matches = formatSuspectedTotalMatches(first);
+  if (count === 1 && single) return L(`${matches}，也可能不是合计行，先核对一下`, `${matches}; it may not be a total row, so check it first`);
+  const check = !single ? "" : L(
+    `；其中 ${formatInteger(single)} 行只等于上面一行，先核对一下`,
+    single === 1 ? "; 1 of them equals only the row above, so check it first" : `; ${formatInteger(single)} of them equal only the row above, so check them first`
+  );
+  if (count === 1) return L(`${matches}，统计会重复算它`, `${matches}, so statistics count it twice`);
+  return L(
+    `像${first.line === null ? "其中一行" : `第 ${formatInteger(first.line)} 行`}：${matches}。统计会重复算这些行${check}`,
+    `${first.line === null ? "One of them" : `Row ${formatInteger(first.line)}`}, for example: ${matches}. Statistics count these rows twice${check}`
+  );
 }
 
 // One group: 这两行内容完全相同 / 这 3 行…; several: 12 组内容完全相同的行：第 2、22、42、46 行等.
@@ -1871,13 +1862,6 @@ function formatCheckupClean(rowCount, keptCount = 0) {
 }
 
 // ---- 其他发现 and 查过的项目 ----
-// The tag on the right of a finding.
-const CHECKUP_FINDING_TAGS = Object.freeze({
-  ids: Lp("编号重复", "Duplicate IDs"),
-  blanks: Lp("空值", "Blanks"),
-  check: Lp("值得核对", "Worth checking")
-});
-
 function formatCheckupOthersNote(rowCount) {
   return L(`不计入上面的 ${formatInteger(rowCount)} 行`, `Not counted in the ${enCount(rowCount, "row", "rows")} above`);
 }
@@ -1894,13 +1878,16 @@ function formatEnglishFields(fields) {
 // 偏大 / 偏小 / 偏大或偏小 (no 明显).
 const CHECKUP_OUTLIER_WORDS = Lp({ high: "偏大的值", low: "偏小的值", both: "偏大或偏小的值" }, { high: "high", low: "low", both: "high or low" });
 
+// After the note of a finding whose places are all on a card above.
+const CHECKUP_FINDING_GONE_WITH = Lp("，处理好就没有了", "; gone once you deal with them");
+
 // Each finding: { title, note } in the current language from its figures (app/checkup.js).
 const CHECKUP_FINDING_WORDS = Object.freeze({
   idDuplicate(item) {
     const lines = formatCheckupLines(item.lines.map(formatInteger), item.more);
     return {
       title: L(`「${item.field}」有 ${formatInteger(item.values)} 个值重复出现`, item.values === 1 ? `1 value repeats in “${item.field}”` : `${formatInteger(item.values)} values repeat in “${item.field}”`),
-      note: item.duplicateRows ? L(`就是整行重复的${lines}`, `the duplicate ${lines}`) : L(`在${lines}`, `in ${lines}`)
+      note: item.duplicateRows ? L(`就是整行重复的${lines}`, `the duplicate ${lines}`) + Lpick(CHECKUP_FINDING_GONE_WITH) : L(`在${lines}`, `in ${lines}`)
     };
   },
   emptyColumns(item) {
@@ -1917,7 +1904,7 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     let note;
     if (item.totalLines) {
       const lines = formatCheckupLines(item.totalLines.map(formatInteger), false);
-      note = L(`都在${lines}疑似合计行上`, `all on the possible total ${lines}`);
+      note = L(`都在${lines}疑似合计行上`, `all on the possible total ${lines}`) + Lpick(CHECKUP_FINDING_GONE_WITH);
     } else if (item.top.length === 1) {
       note = L(`都在「${item.top[0].field}」里`, `all in “${item.top[0].field}”`);
     } else {
@@ -1930,7 +1917,11 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     return { title: L(`空值 ${formatInteger(item.count)} 个`, enCount(item.count, "blank cell", "blank cells")), note };
   },
   maybe(item) {
-    const note = L("可能就是正常内容，也可能表示没有填", "may be real content, or may mean blank");
+    // Those in a number or date column are on 认不出's card too.
+    const all = item.entries.reduce((sum, entry) => sum + entry.count, 0);
+    const also = !item.unread ? "" : item.unread === all ? L("；上面“认不出”里也有", "; also listed above as not recognized")
+      : L(`；其中 ${formatInteger(item.unread)} 个上面“认不出”里也有`, `; ${formatInteger(item.unread)} of them also listed above as not recognized`);
+    const note = L("可能就是正常内容，也可能表示没有填", "may be real content, or may mean blank") + also;
     if (item.entries.length === 1) {
       const [{ field, key, count }] = item.entries;
       return {
@@ -1940,11 +1931,10 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     }
     const keys = [...new Set(item.entries.map((entry) => entry.key))];
     const columns = new Set(item.entries.map((entry) => entry.field)).size;
-    const total = item.entries.reduce((sum, entry) => sum + entry.count, 0);
     return {
       title: L(
-        `${formatInteger(columns)} 列里有 ${formatInteger(total)} 个${keys.map((key) => `「${key}」`).join("")}这类写法`,
-        `${enCount(total, "cell", "cells")} in ${enCount(columns, "column", "columns")} say ${formatEnglishList(keys.map((key) => `“${key}”`))} or similar`
+        `${formatInteger(columns)} 列里有 ${formatInteger(all)} 个${keys.map((key) => `「${key}」`).join("")}这类写法`,
+        `${enCount(all, "cell", "cells")} in ${enCount(columns, "column", "columns")} say ${formatEnglishList(keys.map((key) => `“${key}”`))} or similar`
       ),
       note
     };
@@ -1954,22 +1944,16 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     const word = Lpick(CHECKUP_OUTLIER_WORDS)[item.direction];
     const zhWord = word;
     const enNoun = (count) => `unusually ${word} ${count === 1 ? "value" : "values"}`;
-    const counts = item.parts.map((part) => part.count);
-    let title;
-    if (item.parts.length === 1) {
-      title = L(`「${item.parts[0].field}」有 ${formatInteger(counts[0])} 个${zhWord}`, `${formatInteger(counts[0])} ${enNoun(counts[0])} in “${item.parts[0].field}”`);
-    } else if (counts.every((count) => count === counts[0])) {
-      const fields = item.parts.map((part) => part.field);
-      title = L(`${formatChineseFields(fields)}各有 ${formatInteger(counts[0])} 个${zhWord}`, `${formatInteger(counts[0])} ${enNoun(counts[0])} each in ${formatEnglishFields(fields)}`);
-    } else {
-      title = L(
-        `${item.parts.map((part) => `「${part.field}」${formatInteger(part.count)} 个`).join("、")}${zhWord}`,
-        `${capitalizeFirst(enNoun(2))}: ${item.parts.map((part) => `${formatInteger(part.count)} in “${part.field}”`).join(", ")}`
-      );
-    }
-    const note = item.totalRows
-      ? L("都在疑似合计行上，不一定是错误", item.totalRows === 1 ? "all on the possible total row, not necessarily wrong" : "all on possible total rows, not necessarily wrong")
-      : L("按四分位距规则找出，不一定是错误", "found with the IQR rule, not necessarily wrong");
+    const count = item.parts.reduce((sum, part) => sum + part.count, 0);
+    const columns = item.parts.length;
+    // Over several columns only how many: opened, the finding names them.
+    const title = columns === 1
+      ? L(`「${item.parts[0].field}」有 ${formatInteger(count)} 个${zhWord}`, `${formatInteger(count)} ${enNoun(count)} in “${item.parts[0].field}”`)
+      : L(`${zhWord} ${formatInteger(count)} 个`, `${formatInteger(count)} ${enNoun(count)}`);
+    let note;
+    if (item.totalRows) note = L("都在疑似合计行上", item.totalRows === 1 ? "all on the possible total row" : "all on possible total rows") + Lpick(CHECKUP_FINDING_GONE_WITH);
+    else if (columns === 1) note = L("按四分位距规则找出，不一定是错误", "found with the IQR rule, not necessarily wrong");
+    else note = L(`在 ${formatInteger(columns)} 列里，不一定是错误`, `in ${formatInteger(columns)} columns, not necessarily wrong`);
     return { title, note };
   },
   labelMismatch(item) {
@@ -2034,17 +2018,80 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
   }
 });
 
-// The tag of each kind of finding.
-// After the gray kind, where the finding goes; 值得核对 is to be checked.
+// The blue word at the right of a finding: where it goes, or that it opens in place.
 const CHECKUP_FINDING_GO = Object.freeze({
   fix: Lp("去处理", "Fix"),
-  check: Lp("去核对", "Check")
+  check: Lp("去核对", "Check"),
+  view: Lp("去看", "View"),
+  expand: Lp("展开", "Expand"),
+  collapse: Lp("收起", "Collapse")
 });
 
-const CHECKUP_FINDING_TAG_OF = Object.freeze({
-  idDuplicate: "ids", emptyColumns: "blanks", blanks: "blanks", maybe: "check", outliers: "check",
+// By kind; the other three words come from what the finding has.
+const CHECKUP_FINDING_GO_OF = Object.freeze({
+  idDuplicate: "fix", emptyColumns: "fix", blanks: "fix", maybe: "check", outliers: "check",
   labelMismatch: "check", constant: "check", numericLooking: "check", unitConflict: "check"
 });
+
+// ---- An open finding ----
+const CHECKUP_FINDING_BATCH = Lp("一起改…", "Fix all…");
+const CHECKUP_FINDING_EACH = Lp("逐个去看", "View one by one");
+
+// A column's button for a screen reader: 去处理：「品类」.
+function formatFindingGoLabel(words, field) {
+  return L(`${words}：「${field}」`, `${words}: “${field}”`);
+}
+
+// The two buttons of 像是空值的写法 for a screen reader: 一起改：「金额」里有 4 个「-」.
+function formatFindingButtonLabel(words, title) {
+  return L(`${words.replace("…", "")}：${title}`, `${words.replace("…", "")}: ${title}`);
+}
+
+function formatFindingCells(count) {
+  return L(`${formatInteger(count)} 格`, enCount(count, "cell", "cells"));
+}
+
+function formatFindingBlanks(count, rate) {
+  return `${formatFindingCells(count)}${L("，", ", ")}${formatPercent(rate)}`;
+}
+
+// The three figures under a range, as the column reads them; a unit that is not in the column's name follows the number.
+function formatFindingRange(stat) {
+  const unit = formatFieldLabel(stat.field) === stat.field ? "" : ` ${getFieldNumberUnit(stat.field)}`;
+  const number = (value) => `${formatFieldNumber(stat.field, value)}${unit}`;
+  const [min, max, low, high] = [stat.min, stat.max, stat.lowerBound, stat.upperBound].map(number);
+  const hasLow = stat.min < stat.lowerBound;
+  const hasHigh = stat.max > stat.upperBound;
+  const usual = hasLow && hasHigh ? L(`一般 ${low} 到 ${high}`, `Usually ${low} to ${high}`)
+    : hasLow ? L(`一般不低于 ${low}`, `Usually ${low} or more`) : L(`一般不超过 ${high}`, `Usually up to ${high}`);
+  return [L(`最小 ${min}`, `Min ${min}`), usual, L(`最大 ${max}`, `Max ${max}`)];
+}
+
+// The rows of a repeated value; rows: HTML, the numbers as buttons.
+function formatFindingRows(rows, more) {
+  return L(`第 ${rows.join("、")} 行${more ? "等" : ""}`, `Rows ${rows.join(", ")}${more ? " and more" : ""}`);
+}
+
+// Whether the rows of a repeated ID are the same row: all of them only when they are one group.
+function formatFindingSameRows({ count, identicalRowCount, identicalGroupCount }) {
+  if (!identicalRowCount) return L("别的列不一样", "Other columns differ");
+  if (identicalRowCount === count && identicalGroupCount === 1) return L("整行都一样", "Whole rows match");
+  return L(`其中 ${formatInteger(identicalRowCount)} 行整行一样`, `${formatInteger(identicalRowCount)} of the rows match`);
+}
+
+// names: the first columns not shown.
+function formatFindingMoreColumns(count, names) {
+  const more = count > names.length ? "…" : "";
+  return L(`再看另外 ${formatInteger(count)} 列：${names.join("、")}${more}`, `${enCount(count, "more column", "more columns")}: ${names.join(", ")}${more}`);
+}
+
+function formatFindingMoreValues(count) {
+  return L(`再看另外 ${formatInteger(count)} 个`, enCount(count, "more value", "more values"));
+}
+
+function formatFindingNotListed(count) {
+  return L(`还有 ${formatInteger(count)} 个`, `${formatInteger(count)} more not listed`);
+}
 
 // 查过的项目: [[title, note]] from { kept, unread, numeric, dates: [{ field, sample }] }. kept: the kinds with places
 // the user kept; an item that would say there are none of them is left out. unread: a number or date column has
@@ -2266,25 +2313,7 @@ function formatCsvWarningMessage(code, { line = null, cellCount = null, headerCo
   return "";
 }
 
-// aria-label of a 查看 button for a problem-row category.
-function formatProblemViewLabel(category) {
-  const field = category.field;
-  switch (category.kind) {
-    case "missing": return L(`查看「${field}」的空值行`, `View blank rows in “${field}”`);
-    case "conversion": return L(`查看「${field}」认不出的值`, `View values not recognized in “${field}”`);
-    case "outlier": return L(`查看「${field}」偏大或偏小的值`, `View unusually high or low values in “${field}”`);
-    case "duplicateRows": return L("查看重复行", "View duplicate rows");
-    case "idDuplicate": return L(`查看「${field}」的重复行`, `View rows with duplicate IDs in “${field}”`);
-    case "placeholder": return L(`查看「${field}」中「${category.key}」所在的行`, `View rows with “${category.key}” in “${field}”`);
-    case "suspectedTotal": return L("查看疑似合计 / 小计行", "View possible total or subtotal rows");
-    case "formulaError": return L(`查看「${field}」的公式错误`, `View formula errors in “${field}”`);
-    case "dateStyle": return L(`查看「${field}」不是主写法的行`, `View rows of “${field}” not in the main date format`);
-    case "lookAlike": return L(`查看「${field}」写法不一样的行`, `View rows of “${field}” with values written differently`);
-    default: return L("查看读取时有疑问的行", "View rows with reading issues");
-  }
-}
-
-// Option text of a problem-row category, with the quality page's count.
+// Option text of a problem-row category, with its count.
 function formatProblemCategoryLabel(category) {
   const count = formatInteger(category.count);
   const rows = enCount(category.count, "row", "rows");
@@ -2303,23 +2332,6 @@ function formatProblemCategoryLabel(category) {
     case "lookAlike": return L(`写法不一样 · ${field}（${count} 行）`, `Variants · ${field} (${rows})`);
     default: return L(`读取时有疑问（${count} 处）`, `Reading issues (${enCount(category.count, "issue", "issues")})`);
   }
-}
-
-// Viewer summary: the listed count in its unit, then "第 X / Y 页". Duplicate rows
-// say how the quality count (without each group's kept first row) relates to the list.
-function formatProblemRowsSummary(category, list, page, pageCount) {
-  const pages = L(`第 ${formatInteger(page)} / ${formatInteger(pageCount)} 页`, `page ${formatInteger(page)} of ${formatInteger(pageCount)}`);
-  const listedCount = list.items.length;
-  const listed = formatInteger(listedCount);
-  if (category.kind === "duplicateRows") {
-    return L(
-      `重复 ${formatInteger(list.count)} 行（${formatInteger(list.groupCount)} 组，共 ${listed} 行，每组第一行保留），${pages}`,
-      `${enCount(list.count, "duplicate row", "duplicate rows")} (${enCount(list.groupCount, "group", "groups")}, ${enCount(listedCount, "row", "rows")} in all, the first row of each group kept), ${pages}`
-    );
-  }
-  if (category.kind === "conversion" || category.kind === "formulaError" || category.kind === "dateStyle") return L(`共 ${listed} 个值，${pages}`, `${enCount(listedCount, "value", "values")} in all, ${pages}`);
-  if (category.kind === "parseWarnings") return L(`共 ${listed} 处，${pages}`, `${enCount(listedCount, "issue", "issues")} in all, ${pages}`);
-  return L(`共 ${listed} 行，${pages}`, `${enCount(listedCount, "row", "rows")} in all, ${pages}`);
 }
 
 // "6、19", plus " 等 15 个" when totalCount is more than the numbers shown. Any row
@@ -2394,21 +2406,6 @@ const PLACEHOLDER_MAYBE_EXAMPLES = Object.freeze([
 function formatPlaceholderValue({ key, rawValues }) {
   if (!rawValues.some((value) => value !== key)) return L(`「${key}」`, `“${key}”`);
   return L(`「${key}」（原文：${rawValues.join("、")}）`, `“${key}” (written as ${rawValues.join(", ")})`);
-}
-
-// "（第 15 行）", "（第 2、…、11 行等）" when more rows hold the key, "（行号：—）" without row numbers.
-function formatPlaceholderRows(rowNumbers, count) {
-  const list = formatRowNumberList(rowNumbers);
-  if (list === "—") return L("（行号：—）", " (row: —)");
-  const more = count > rowNumbers.length;
-  return L(`（第 ${list} 行${more ? "等" : ""}）`, ` (${formatEnglishRows(rowNumbers, more)})`);
-}
-
-function formatPendingPlaceholder(entry) {
-  return L(
-    `「${entry.field}」：${formatPlaceholderValue(entry)}${formatInteger(entry.count)} 个${formatPlaceholderRows(entry.rowNumbers, entry.count)}。`,
-    `“${entry.field}”: ${formatPlaceholderValue(entry)}, ${enCount(entry.count, "cell", "cells")}${formatPlaceholderRows(entry.rowNumbers, entry.count)}.`
-  );
 }
 
 // keys can repeat (the report passes the writings of every column at once): each is named once.

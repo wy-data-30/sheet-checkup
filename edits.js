@@ -494,16 +494,11 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   refreshCheckupSummary();
   // 7. The statistics.
   refreshAnalysis();
-  // 8. Drawn again: the bar, the 数据 module, the quality page on its page, the sidebar.
+  // 8. Drawn again: the bar, the 数据 module, the kinds of the bar's select, the sidebar.
   // The bar stays at its cell, or the first place after it.
   refreshDataJump();
   renderDataArea();
-  state.problemViewKeepPage = true;
-  try {
-    renderQuality();
-  } finally {
-    state.problemViewKeepPage = false;
-  }
+  refreshProblemCategories();
   renderDataJump();
   renderDataRecheck();
   renderSidebar();

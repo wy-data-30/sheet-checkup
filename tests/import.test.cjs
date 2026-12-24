@@ -440,7 +440,7 @@ const GRADE_HEADER_NOTE = "表头在第 2 行，已跳过上方 1 行：「初�
 
 test("the status bar names the header row and the skipped title rows", async () => {
   const store = await importStage3Fixture("门店报表.xlsx");
-  assert.equal(store.elements.get("statusPanel").textContent, `门店报表.xlsx · 销售汇总 已成功载入，分析结果已生成。${STORE_HEADER_NOTE}第 33 行「合计」疑似合计行，可以在“体检结果”里处理。`);
+  assert.equal(store.elements.get("statusPanel").textContent, `门店报表.xlsx · 销售汇总 已成功载入，分析结果已生成。${STORE_HEADER_NOTE}第 33 行「合计」疑似合计行，可以在“数据体检”里处理。`);
   assert.deepEqual(JSON.parse(store.evaluate("JSON.stringify(state.headerDetection)")), {
     headerRowNumber: 4,
     skippedRows: [
@@ -1377,8 +1377,9 @@ function v321ApplyScenario(scope) {
   // Every card left, then the total and the repeated rows are kept as they are (不用改).
   scope.evaluate("state.checkupSummary.kinds.map((item) => item.kind).forEach((kind) => keepPlaces(kind))");
   scope.evaluate('changeFieldType("Rep", "ignore")');
+  // The bar on a kind of problem, then the panel over it.
+  scope.evaluate("openDataJump({ category: state.problemCategories[0] })");
   scope.evaluate("openDataStandardize()");
-  scope.evaluate("openProblemView(state.problemCategories[0])");
   // The cells cleared count as exported: the question before a switch has its own tests.
   scope.evaluate("state.exportedFingerprint = buildContentFingerprint()");
   // Every one of them took: the comparison below can tell a switch that kept any of them.
@@ -1386,7 +1387,7 @@ function v321ApplyScenario(scope) {
     steps: state.editSteps.length,
     kept: [state.keptTotals.length, state.keptPlaces.has("duplicateRows")],
     types: Object.keys(state.manualFieldTypes).length,
-    batch: Boolean(state.dataBatch), problems: Boolean(state.problemView)
+    batch: Boolean(state.dataBatch), problems: Boolean(state.dataJump)
   })`));
   assert.deepEqual(set, { steps: 1, kept: [1, true], types: 1, batch: true, problems: true });
 }
@@ -1404,7 +1405,7 @@ function v321Snapshot(scope) {
     fields: state.fields, rows: state.rows.length, types: state.profiles.map((profile) => profile.typeKey), typeNotice: state.fieldTypeNotice, typesRow: dom.sidebarTypesRow.classList.contains("hidden"),
     module: document.body.dataset.module ?? null,
     // The one-off messages of the old analysis (and the switch's own) must be gone as after an import.
-    messages: ["sidebarSheetMessage", "uploadSheetMessage", "problemRowsMessage", "checkupToastText", "checkupToastNote", "dataBatchSummary", "dataEditMessage", "cleanedExportStatus", "changesExportStatus", "reportExportStatus"].map((id) => [id, document.getElementById(id).textContent])
+    messages: ["sidebarSheetMessage", "uploadSheetMessage", "dataJumpMessage", "checkupToastText", "checkupToastNote", "dataBatchSummary", "dataEditMessage", "cleanedExportStatus", "changesExportStatus", "reportExportStatus"].map((id) => [id, document.getElementById(id).textContent])
   })`));
 }
 
@@ -1429,7 +1430,7 @@ test("v3.2.1 commit 2: a switch clears what was kept as is, the changes, the col
   const after = JSON.parse(scope.evaluate(`JSON.stringify({
     kept: [state.keptPlaces.size, state.keptTotals, state.keptFound && Object.keys(state.keptFound.places)], steps: state.editSteps,
     types: state.manualFieldTypes, readAs: state.profiles.map((profile) => profile.typeKey), inferred: state.profiles.map((profile) => profile.inferredTypeKey),
-    problems: state.problemView, batch: state.dataBatch,
+    problems: state.dataJump, batch: state.dataBatch,
     module: document.body.dataset.module, dataPage: state.dataPage
   })`));
   assert.deepEqual(after.kept, [0, [], []]);
@@ -1882,7 +1883,7 @@ test("v3.2.1 commit 6: a failed switch on the upload page stays there; the way b
   await withSheetListDom(async () => {
     const { scope } = await v321ImportSheet("Orders");
     v321ApplyScenario(scope);
-    scope.evaluate('showModule("qualitySection")');
+    scope.evaluate('showModule("statisticsSection")');
     const before = v321Snapshot(scope);
     const hash = v321ReportHash(scope);
     scope.evaluate("showUploadPage()");

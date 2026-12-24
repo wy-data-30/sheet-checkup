@@ -1,4 +1,4 @@
-// 体检结果页：大数字和比例条、卡片、其他发现、查过的项目、已处理、提示条。
+// 数据体检页：大数字和比例条、卡片、其他发现的数、查过的项目、已处理、提示条。
 
 // The checkup's big number, its bar and the legend, drawn from state.checkupSummary (made on
 // commit, rebuild and 不用改). The bar has one segment per kind
@@ -77,9 +77,9 @@ function checkupFieldsByCount(cells) {
 }
 
 // 查看: it opens the first field's category (the kind's, without fields).
-// The button names a number only when the viewer lists exactly the card's rows there:
+// The button names a number only when the category's list has exactly the card's rows there:
 // 查看这一行 / 查看这 N 行; otherwise only the field (查看「金额」), or, over several fields,
-// 查看「利润率」等 4 列. Kinds without fields whose viewer lists other rows: 查看这些行.
+// 查看「利润率」等 4 列. Kinds without fields whose list has other rows: 查看这些行.
 function checkupViewAction(kind, cells, rowCount) {
   const fields = checkupFieldsByCount(cells.filter((cell) => cell.field !== null));
   const category = fields.length ? { kind, field: fields[0].field } : { kind };
@@ -90,12 +90,12 @@ function checkupViewAction(kind, cells, rowCount) {
   return { type: "view", category, view: fields.length ? { mode: "field", field: fields[0].field } : { mode: "generic" } };
 }
 
-// How many rows the viewer lists for a card's category (listProblemRows()'s distinct rows), without
+// How many rows a card's category lists (listProblemRows()'s distinct rows), without
 // listing them: the card's rows (cardRows, the rows counted in the analysis) and the rows left out
-// that the viewer lists too, or the lists the summary keeps. Only the kinds with a 查看 card.
+// that it lists too, or the lists the summary keeps. Only the kinds with a 查看 card.
 function checkupViewedRowCount(category, cardRows) {
   const scans = state.formatScans;
-  // The viewer lists the rows in analysis only, so the rows left out add nothing.
+  // It lists the rows in analysis only, so the rows left out add nothing.
   const excluded = getQualityLayer() ? [] : [...getExcludedIndexSet()];
   switch (category.kind) {
     case "suspectedTotal": return state.suspectedTotals.filter((item) => !isQualityExcluded(item.index)).length;
@@ -104,7 +104,7 @@ function checkupViewedRowCount(category, cardRows) {
     case "formulaError":
       return cardRows + excluded.filter((index) => state.sourceFormulaErrors.get(state.rows[index])?.[category.field]).length;
     case "parseWarnings": {
-      // File rows are unique, so the viewer's first row of a line is the row of that line.
+      // File rows are unique, so the first row of a line is the row of that line.
       const lines = new Set(state.parseWarnings.map((warning) => warning.row).filter((line) => line !== null));
       return cardRows + excluded.filter((index) => lines.has(checkupLineOf(index))).length;
     }
@@ -184,7 +184,8 @@ function buildCheckupCardData(summary) {
         const values = (total.matches[0]?.fields || []).slice(0, 2).map((field) => ({ line: null, value: displayValue(row[field]), form: "text" }));
         card.samples = [{ line: total.line, value: total.label, form: "text" }, ...values];
         card.places = [{ index: total.index, field: null }, ...values.map(() => null)];
-        card.detail = { count: card.rows };
+        const single = state.suspectedTotals.filter((entry) => rows.has(entry.index) && isSingleRowTotal(entry)).length;
+        card.detail = { count: card.rows, first: total, single };
         // 一起改… deletes the rows.
         card.action = { type: "batch" };
         break;
@@ -388,6 +389,7 @@ function refreshCheckupSummary() {
   state.keptFound = reader.found;
   state.checkupCards = buildCheckupCardData(state.checkupSummary);
   state.checkupOthers = state.checkupSummary ? buildCheckupOtherData() : null;
+  state.maybeBatch = hasMaybeBatch();
   state.checkupChecked = buildCheckupCheckedData(state.checkupSummary);
   refreshDataView();
 }
@@ -399,7 +401,7 @@ function buildCheckupCards() {
     const lines = (list) => list.map(formatInteger);
     let sentence = "";
     switch (card.kind) {
-      case "suspectedTotal": sentence = formatCheckupTotalDetail(detail.count); break;
+      case "suspectedTotal": sentence = formatCheckupTotalDetail(detail.count, detail.first, detail.single); break;
       case "duplicateRows": sentence = formatCheckupDuplicateDetail(detail.groups, detail.size, lines(detail.lines), detail.more); break;
       case "formulaError": sentence = formatCheckupFormulaDetail(detail.fields, detail.cells); break;
       case "conversion": sentence = formatCheckupConversionDetail(detail.parts); break;
@@ -466,7 +468,7 @@ function renderCheckupCards(summary) {
 // ---- 其他发现 and 查过的项目 ----
 const CHECKUP_FINDING_LINE_LIMIT = 5;
 
-// 其他发现: what the quality page found on every row that the checkup does not count, in a fixed
+// 其他发现: what the checks found on every row that the checkup does not count, in a fixed
 // order; only figures, file rows and values (the words are written when drawn). Made with the
 // checkup counts (refreshCheckupSummary()), so a language switch reads no row. It scans
 // no column: the ID rows come with state.idDuplicates and the outlier rows are kept per profile
@@ -492,7 +494,7 @@ function buildCheckupOtherData() {
       ...checkupLines(sorted, CHECKUP_FINDING_LINE_LIMIT)
     });
   });
-  // 整列为空 and 空值 (the blanks of the other columns), as the quality page counts them.
+  // 整列为空 and 空值 (the blanks of the other columns), as the quality results count them.
   const emptyFields = qualityProfiles.filter((profile) => profile.typeKey !== "ignore" && rowTotal > 0 && profile.missingCount === rowTotal).map((profile) => profile.field);
   const blankProfiles = qualityProfiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field) && !isFieldDropped(profile.field));
   const blankCount = blankProfiles.reduce((sum, profile) => sum + profile.missingCount, 0);
@@ -527,7 +529,7 @@ function buildCheckupOtherData() {
       entries: maybe.map((entry) => ({ field: entry.field, key: entry.key, count: entry.count }))
     });
   }
-  // 偏大或偏小: the quality page's statistics, read as listOutlierRows() reads them.
+  // 偏大或偏小: the quality statistics, read as listOutlierRows() reads them.
   const outlierParts = [];
   const outlierRows = [];
   let high = 0;
@@ -587,21 +589,6 @@ function buildCheckupCheckedData(summary) {
   };
 }
 
-function renderCheckupOthers(summary) {
-  const findings = summary ? state.checkupOthers || [] : [];
-  dom.checkupOthers.classList.toggle("hidden", !findings.length);
-  // With nothing to fix there are no rows above to compare with.
-  dom.checkupOthersNote.textContent = findings.length && summary.rowCount ? formatCheckupOthersNote(summary.rowCount) : "";
-  dom.checkupOthersList.innerHTML = findings.map((finding, position) => {
-    const { title, note } = CHECKUP_FINDING_WORDS[finding.kind](finding);
-    return `<button type="button" class="checkup-finding" data-checkup-finding="${position}"><b class="checkup-finding-title">${escapeHtml(title)}</b>`
-      + `<span class="checkup-finding-note">${escapeHtml(note)}</span>`
-      + `<span class="checkup-finding-tag">${escapeHtml(Lpick(CHECKUP_FINDING_TAGS[CHECKUP_FINDING_TAG_OF[finding.kind]]))}</span>`
-      // Where it goes, in blue.
-      + `<span class="checkup-finding-go">${escapeHtml(Lpick(CHECKUP_FINDING_GO[CHECKUP_FINDING_TAG_OF[finding.kind] === "check" ? "check" : "fix"]))}</span></button>`;
-  }).join("");
-}
-
 function renderCheckupChecked(summary) {
   const data = summary && !summary.rowCount ? state.checkupChecked : null;
   const items = data ? formatCheckupCheckedItems(data) : [];
@@ -610,14 +597,6 @@ function renderCheckupChecked(summary) {
   dom.checkupCheckedList.innerHTML = items.map(([title, note]) => (
     `<li class="checkup-checked-item"><span class="checkup-check" aria-hidden="true"></span><b>${escapeHtml(title)}</b><span class="checkup-checked-note">${escapeHtml(note)}</span></li>`
   )).join("");
-}
-
-// A finding opens the bar of the 数据 module, at its places or its columns.
-function handleCheckupFindingClick(event) {
-  const button = event.target.closest("button[data-checkup-finding]");
-  if (!button) return;
-  const finding = (state.checkupOthers || [])[Number(button.dataset.checkupFinding)];
-  if (finding) openDataJump({ finding });
 }
 
 // ---- Card actions, the toast and 已处理 ----
@@ -769,8 +748,8 @@ function flashCheckupCard(card) {
 }
 
 // Clicks on the checkup (script.js binds the bar and the cards): a coloured segment scrolls to its
-// card (the dark one to the first card with rows of several kinds); a card's action calls what the
-// quality page and the export module call, with the toast and the refusals on the first screen.
+// card (the dark one to the first card with rows of several kinds); a card's action opens the
+// bar or the 一起改 panel, or keeps its places, with the toast and the refusals on the first screen.
 function handleCheckupClick(event) {
   const segment = event.target.closest(".checkup-segment");
   if (segment) {
@@ -814,17 +793,6 @@ function handleCheckupClick(event) {
     default:
       break;
   }
-}
-
-// A quality subsection's note shows its first line; 展开 / 收起 shows the rest. The text
-// is all in the page either way.
-function toggleSectionNote(event) {
-  const button = event.target.closest(".note-toggle");
-  if (!button) return;
-  const expand = button.getAttribute("aria-expanded") !== "true";
-  button.previousElementSibling.classList.toggle("is-expanded", expand);
-  button.setAttribute("aria-expanded", String(expand));
-  button.textContent = expand ? L("收起", "Collapse") : L("展开", "Expand");
 }
 
 // Long texts: table cells are capped and cut (style.css); hovering one that is cut shows

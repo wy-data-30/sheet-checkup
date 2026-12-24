@@ -86,7 +86,11 @@ const state = {
   // buildCheckupOtherData() (其他发现) and buildCheckupCheckedData() (查过的项目), made
   // with the checkup counts; figures only.
   checkupOthers: null,
+  // Whether 其他发现's 一起改… has anything to change (hasMaybeBatch()), made with checkupOthers.
+  maybeBatch: false,
   checkupChecked: null,
+  // The findings open in place: findingKeyOf() → "some" (the first lines) or "all". Another table closes them.
+  openFindings: new Map(),
   // The toast's buttons ({ read, remind } while a toast with one shows, otherwise null).
   checkupToast: null,
   // buildIdDuplicateSummary() of the original rows; imports and field
@@ -156,17 +160,9 @@ const state = {
   // the fields to mark, null for the row), position, wanted (the last place the user went to; a
   // shorter list shows its last place, and a list that grows back goes back to it), notes }.
   dataJump: null,
-  // listProblemCategories() as of the last renderQuality(): the 查看 buttons carry an
+  // listProblemCategories() as of the last refreshProblemCategories(): the bar's select carries an
   // index into it.
   problemCategories: [],
-  // The open problem-row viewer, or null: { category: { kind, field, key }, page,
-  // list } with list from listProblemRows(), kept while it is open. Imports close it;
-  // a type changed lists it again.
-  problemView: null,
-  // The 查看 button that opened the viewer, for the focus when it closes.
-  problemViewOpener: null,
-  // Set only while the page is drawn again after a change: the open viewer stays on its page.
-  problemViewKeepPage: false,
   // The open menu of the five types: null, or { field, place, sheet, inerted }; the last change of a
   // type, for its sentence: null, { kind: "changed", place, field, typeKey, types, from, fromTypes }, { kind:
   // "restored", place, count } or { kind: "running", place, field, typeKey } (codes only,
@@ -222,6 +218,7 @@ const dom = {
   sidebarClose: document.getElementById("sidebarClose"),
   sidebarBackdrop: document.getElementById("sidebarBackdrop"),
   sidebarFileSize: document.getElementById("sidebarFileSize"),
+  printFileLine: document.getElementById("printFileLine"),
   sidebarFieldsToggle: document.getElementById("sidebarFieldsToggle"),
   sidebarFieldCount: document.getElementById("sidebarFieldCount"),
   sidebarFieldList: document.getElementById("sidebarFieldList"),
@@ -315,6 +312,7 @@ const dom = {
   dataRecheckMessage: document.getElementById("dataRecheckMessage"),
   dataJumpDropColumn: document.getElementById("dataJumpDropColumn"),
   dataJumpDeleteRow: document.getElementById("dataJumpDeleteRow"),
+  dataJumpExport: document.getElementById("dataJumpExport"),
   dataJumpBar: document.getElementById("dataJumpBar"),
   dataJumpDot: document.getElementById("dataJumpDot"),
   dataJumpKind: document.getElementById("dataJumpKind"),
@@ -371,13 +369,6 @@ const dom = {
   fieldTypeTitle: document.getElementById("fieldTypeTitle"),
   fieldTypeClose: document.getElementById("fieldTypeClose"),
   fieldTypeItems: document.getElementById("fieldTypeItems"),
-  qualityScopeNote: document.getElementById("qualityScopeNote"),
-  qualityAside: document.getElementById("qualityAside"),
-  qualityAsideKept: document.getElementById("qualityAsideKept"),
-  qualityAsideEdited: document.getElementById("qualityAsideEdited"),
-  qualityAsideEditedKept: document.getElementById("qualityAsideEditedKept"),
-  suspectedTotalKeptNote: document.getElementById("suspectedTotalKeptNote"),
-  suspectedTotalTitle: document.getElementById("suspectedTotalTitle"),
   statisticsSection: document.getElementById("statisticsSection"),
   statisticsScope: document.getElementById("statisticsScope"),
   statisticsContainsNote: document.getElementById("statisticsContainsNote"),
@@ -387,40 +378,6 @@ const dom = {
   statisticsMore: document.getElementById("statisticsMore"),
   sidebarSearch: document.getElementById("sidebarSearch"),
   sidebarSearchEmpty: document.getElementById("sidebarSearchEmpty"),
-  qualitySection: document.getElementById("qualitySection"),
-  qualitySummary: document.getElementById("qualitySummary"),
-  parseWarningSummary: document.getElementById("parseWarningSummary"),
-  problemRowsMessage: document.getElementById("problemRowsMessage"),
-  problemRowsSection: document.getElementById("problemRowsSection"),
-  problemRowsTitle: document.getElementById("problemRowsTitle"),
-  problemRowsClose: document.getElementById("problemRowsClose"),
-  problemRowsExport: document.getElementById("problemRowsExport"),
-  problemRowsExportStatus: document.getElementById("problemRowsExportStatus"),
-  problemRowsCategory: document.getElementById("problemRowsCategory"),
-  problemRowsSummary: document.getElementById("problemRowsSummary"),
-  problemRowsTable: document.getElementById("problemRowsTable"),
-  problemRowsFirstPage: document.getElementById("problemRowsFirstPage"),
-  problemRowsPrevPage: document.getElementById("problemRowsPrevPage"),
-  problemRowsNextPage: document.getElementById("problemRowsNextPage"),
-  problemRowsLastPage: document.getElementById("problemRowsLastPage"),
-  qualityTable: document.getElementById("qualityTable"),
-  outlierTable: document.getElementById("outlierTable"),
-  suspectedTotalSection: document.getElementById("suspectedTotalSection"),
-  suspectedTotalDetails: document.getElementById("suspectedTotalDetails"),
-  formulaErrorSection: document.getElementById("formulaErrorSection"),
-  formulaErrorDetails: document.getElementById("formulaErrorDetails"),
-  numberConversionSection: document.getElementById("numberConversionSection"),
-  numberConversionDetails: document.getElementById("numberConversionDetails"),
-  numericLookingSection: document.getElementById("numericLookingSection"),
-  numericLookingDetails: document.getElementById("numericLookingDetails"),
-  dateStyleSection: document.getElementById("dateStyleSection"),
-  dateStyleDetails: document.getElementById("dateStyleDetails"),
-  constantFieldSection: document.getElementById("constantFieldSection"),
-  constantFieldDetails: document.getElementById("constantFieldDetails"),
-  lookAlikeSection: document.getElementById("lookAlikeSection"),
-  lookAlikeDetails: document.getElementById("lookAlikeDetails"),
-  placeholderDetails: document.getElementById("placeholderDetails"),
-  idDuplicateDetails: document.getElementById("idDuplicateDetails"),
   // The cleaned table's option and the change list's link.
   cleanedExportCount: document.getElementById("cleanedExportCount"),
   cleanedExportDataOnly: document.getElementById("cleanedExportDataOnly"),
@@ -479,7 +436,9 @@ function resetAnalysisState() {
   state.checkupSummary = null;
   state.checkupCards = null;
   state.checkupOthers = null;
+  state.maybeBatch = false;
   state.checkupChecked = null;
+  state.openFindings = new Map();
   // A new import or another worksheet: the toast goes (it also clears state.checkupToast).
   clearCheckupToast();
   state.idDuplicates = [];
@@ -529,6 +488,7 @@ function resetAnalysisState() {
   dom.topbarFileName.textContent = "";
   dom.topbarFileName.removeAttribute("title");
   dom.sidebarFileSize.textContent = "";
+  dom.printFileLine.textContent = "";
   dom.sidebarFieldCount.textContent = "";
   dom.sidebarFieldList.innerHTML = "";
   dom.sidebarFieldList.classList.remove("hidden");
@@ -557,36 +517,11 @@ function resetAnalysisState() {
   writeLanguageText(dom.reportTitle, () => L("数据分析工作区", "Analysis workspace"));
   renderCheckup();
   clearDataArea();
-  dom.qualitySummary.innerHTML = "";
-  dom.parseWarningSummary.innerHTML = "";
-  dom.parseWarningSummary.classList.add("hidden");
-  renderRowNoteSection(dom.suspectedTotalSection, dom.suspectedTotalDetails, []);
-  dom.suspectedTotalSection.classList.remove("is-kept");
-  dom.suspectedTotalKeptNote.textContent = "";
-  dom.suspectedTotalKeptNote.classList.add("hidden");
-  dom.qualityScopeNote.textContent = "";
-  dom.qualityScopeNote.classList.add("hidden");
-  dom.qualityAside.classList.remove("hidden");
-  dom.qualityAsideKept.classList.add("hidden");
-  dom.qualityAsideEdited.classList.add("hidden");
-  dom.qualityAsideEditedKept.classList.add("hidden");
   dom.statisticsContainsNote.innerHTML = "";
   dom.statisticsContainsNote.classList.add("hidden");
   dom.statisticsTypeNotice.innerHTML = "";
   dom.statisticsTypeNotice.classList.add("hidden");
-  renderRowNoteSection(dom.formulaErrorSection, dom.formulaErrorDetails, []);
-  renderRowNoteSection(dom.dateStyleSection, dom.dateStyleDetails, []);
-  renderNumberNoteSection(dom.constantFieldSection, dom.constantFieldDetails, []);
-  renderRowNoteSection(dom.lookAlikeSection, dom.lookAlikeDetails, []);
-  hideProblemView();
   renderDataBatch();
-  dom.qualityTable.innerHTML = "";
-  dom.outlierTable.innerHTML = "";
-  dom.outlierTable.classList.remove("is-empty-table");
-  dom.idDuplicateDetails.innerHTML = "";
-  dom.idDuplicateDetails.classList.remove("is-empty");
-  dom.placeholderDetails.innerHTML = "";
-  dom.placeholderDetails.classList.remove("is-empty");
   dom.excelWorkbookName.textContent = "";
   dom.excelSheetSelect.innerHTML = "";
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");

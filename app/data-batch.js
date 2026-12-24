@@ -3,8 +3,8 @@
 // ---- The 一起改 panel ----
 // state.dataBatch: { kind (a card's kind), panel (buildBatchPanel()), choices (row id → { checked, to }),
 // all (every row shown, not only the first BATCH_PANEL_ROW_LIMIT), version / summary / rows (the table, the
-// check and the import it was made on: another one closes it), opener ({ module, kind }: what opened it, for
-// the focus when it closes), input (the step the ticks make, buildRuleStepInput(), or null), preview (index →
+// check and the import it was made on: another one closes it), opener ({ module, kind, tier }: what opened it,
+// for the focus when it closes; tier: 其他发现's 一起改…, only its spellings), input (the step the ticks make, buildRuleStepInput(), or null), preview (index →
 // field → the text after), deleting (the rows a panel of duplicates or totals deletes, a Set), count
 // (cells, or rows), excludedCount (the cells in kept total rows, which only the tools change), size
 // (judgeStepSize()), asking }. The panel's numbers, the preview and the step pressed are one computation
@@ -47,7 +47,7 @@ function openDataBatch(kind, opener) {
   }
   finishDataCellEdit();
   setDataEditMessage("");
-  const panel = buildBatchPanel(kind, tool ? opener.field : null, tool ? null : createKeptCheck(kind));
+  const panel = buildBatchPanel(kind, tool ? opener.field : null, tool ? null : createKeptCheck(kind), opener?.tier ?? null);
   if (!panel || (!tool && !panel.rows.length)) {
     writeCheckupToast(() => Lpick(DATA_BATCH_NOTHING), "warning");
     return false;
@@ -203,6 +203,8 @@ function isBatchRowDeleting(row) {
   return row.type === "deleteRepeated" || row.type === "deleteTotals";
 }
 
+const QUALITY_LINE_LIMIT = 3;
+
 // The first file rows of a panel row's cells, each a button to its cell (a whole row: its first column).
 function buildDataBatchLinesHtml(cells, shown) {
   const buttons = cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {
@@ -317,6 +319,7 @@ function describeDataBatchSummary(batch, deletes) {
     return formatDataReplaceSummary(batch.count, batch.excludedCount, !form.find ? "empty" : form.find === form.with ? "same" : "");
   }
   if (batch.kind === "fillDown") return formatDataFillSummary(batch.count, batch.excludedCount);
+  if (!isDataTool(batch.kind) && !batch.panel.rows.some((row) => isBatchRowTicked(row, batch.choices))) return Lpick(DATA_BATCH_TICK_FIRST);
   return formatDataBatchSummary(batch.count, batch.excludedCount);
 }
 
@@ -460,7 +463,7 @@ function closeDataBatch({ focus = false } = {}) {
     return;
   }
   if (batch.opener && batch.opener.module && batch.opener.module !== "dataSection") showModule(batch.opener.module);
-  const opener = batch.opener && batch.opener.kind ? document.getElementById(`checkupCard-${batch.opener.kind}`)?.querySelector?.('button[data-checkup-action="batch"]') : null;
+  const opener = batch.opener && batch.opener.tier ? dom.checkupOthersList.querySelector?.("button[data-finding-batch]") : batch.opener && batch.opener.kind ? document.getElementById(`checkupCard-${batch.opener.kind}`)?.querySelector?.('button[data-checkup-action="batch"]') : null;
   if (opener) opener.focus?.();
   else dom.dataTableWrap.focus?.();
 }

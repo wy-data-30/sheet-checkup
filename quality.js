@@ -1,4 +1,4 @@
-// 数据质量：类型转换失败计数与样例、精确重复行判断和多出来的行、编号重复、像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法混用、整列只有一个值、“同一个值，写法不一样”的汇总、缺失率等级、质量页使用的原始数据数值统计，以及每类质量计数背后的问题行列表。
+// 数据质量：类型转换失败计数与样例、精确重复行判断和多出来的行、编号重复、像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法混用、整列只有一个值、“同一个值，写法不一样”的汇总，每类计数背后的问题行列表，体检的汇总和其他发现的读数，以及去掉不计入的行以后的质量层。
 
 function countConversionFailuresForValues(values, typeKey, field) {
   if (typeKey !== "numeric" && typeKey !== "date") return 0;
@@ -175,7 +175,7 @@ function groupIdValueIndexes(rows, field) {
 }
 
 // [value, indexes] of the values seen more than once, most frequent first, ties by
-// first appearance: the order of the quality page's duplicate table.
+// first appearance: the order of the duplicate values in 其他发现 and the report.
 function sortIdDuplicates(indexesByValue) {
   return [...indexesByValue].filter(([, indexes]) => indexes.length > 1)
     .sort(([, a], [, b]) => b.length - a.length || a[0] - b[0]);
@@ -308,7 +308,7 @@ function buildNumericLookingSummary(profiles) {
 
 // A labelled row's value counts as a total within this share of a sum of detail rows.
 const SUSPECTED_TOTAL_TOLERANCE = 0.005;
-// The quality page and the report list at most this many suspected totals.
+// The report lists at most this many suspected totals.
 const SUSPECTED_TOTAL_LIST_LIMIT = 20;
 // Ranges a total can cover, in the order they are tried for each column: the detail
 // rows since the previous total, every detail row above it, every detail row.
@@ -454,6 +454,11 @@ function checkLabelledTotalRows(columns, rowCount, labelRows) {
   if (!failed.size) return first;
   const second = checkTotalRows(columns, rowCount, labelled, new Set(first.keys()), failed);
   return new Map([...first, ...second]);
+}
+
+// A suspected total whose every match covers one row only: it may be an ordinary row.
+function isSingleRowTotal(item) {
+  return item.matches.every((match) => match.rowCount === 1);
 }
 
 // { totals, labelRowCount }: totals in row order as buildSuspectedTotalSummary() returns them;
@@ -624,7 +629,7 @@ function buildConstantFieldSummary(profiles) {
   });
 }
 
-// The quality page and the report list at most this many groups per field, and this
+// The report lists at most this many groups per field, and this
 // many writings per group.
 const LOOK_ALIKE_GROUP_LIMIT = 10;
 const LOOK_ALIKE_VARIANT_LIMIT = 10;
@@ -747,7 +752,7 @@ function buildLookAlikeSummary(rows, profiles, scans = createFormatScans()) {
     }];
   });
 }
-// ---- Problem rows: the rows behind each quality-page count ----
+// ---- Problem rows: the rows behind each quality count ----
 // A category is { kind, field, key } with kind one of missing, formulaError, conversion,
 // dateStyle, outlier, duplicateRows, suspectedTotal, idDuplicate, lookAlike, placeholder, parseWarnings. Every
 // list comes from the same checks as its quality count and reads the original rows (state.rows). Items are { index (into state.rows, or null), line (file row or
@@ -873,7 +878,7 @@ function listDuplicateRowGroups() {
 }
 
 // Every duplicate value of an ID field and every row of it, in the order of the
-// quality page's table (sortIdDuplicates()) but without its limits. Mostly repeated
+// listed values' (sortIdDuplicates()) but without its limits. Mostly repeated
 // fields get no list.
 function listIdDuplicateRows(field) {
   const summary = qualityOf("idDuplicates").find((item) => item.field === field);
@@ -986,55 +991,6 @@ function listLookAlikeRows(field) {
   return { items: [...byGroup.flat(), ...others], count: summary.rowCount };
 }
 
-// The first rows (file order) of a line of the quality page with rows (blanks, high or
-// low values, date formats, writings): the rows listProblemRows() lists for it, read from what the
-// import and the rebuilds keep (the checkup's lists), so no cell is read again. { indexes, more } or null.
-function listProblemFirstRows(category, limit) {
-  const field = category?.field;
-  let listed = null;
-  switch (category?.kind) {
-    case "missing": {
-      const profile = getQualityProfile(field);
-      if (!profile) return null;
-      listed = [];
-      for (let index = 0; index < state.rows.length && listed.length <= limit; index += 1) {
-        if (!isQualityExcluded(index) && isMissing(state.rows[index][field])) listed.push(index);
-      }
-      break;
-    }
-    case "outlier": {
-      const stat = getQualityNumericStats().find((item) => item.field === field);
-      const profile = getFieldProfile(field);
-      if (!stat || !profile) return null;
-      listed = checkupOutlierRows(profile, stat, state.formatScans).indexes;
-      break;
-    }
-    case "dateStyle": {
-      const summary = qualityOf("dateStyles").find((item) => item.field === field);
-      const rowStyles = state.formatScans.dateStyleRows.get(field);
-      if (!summary || !rowStyles) return null;
-      listed = rowStyles.indexes.filter((index, position) => rowStyles.keys[position] !== summary.mainKey);
-      break;
-    }
-    case "lookAlike":
-      if (!qualityOf("lookAlikes").some((item) => item.field === field)) return null;
-      listed = getQualityLookAlikeRows(field);
-      break;
-    default:
-      return null;
-  }
-  const indexes = [];
-  let more = false;
-  for (const index of listed) {
-    if (isQualityExcluded(index)) continue;
-    if (indexes.length === limit) {
-      more = true;
-      break;
-    }
-    indexes.push(index);
-  }
-  return { indexes, more };
-}
 // Categories with rows to show, in this order: missing, formula errors, format problems,
 // date styles (per field), outliers (per field), duplicate rows, suspected totals, ID duplicates
 // (per field), look-alike values (per field), placeholders (per field and key), parse warnings. count / unit describe the quality figure for labels:
@@ -1082,7 +1038,7 @@ function listProblemRows(category) {
   }
 }
 
-// ---- The checkup (体检结果) ----
+// ---- The checkup (数据体检) ----
 // The eight kinds of the first screen, in the order of its cards; the first five change the
 // statistics. The other problem-row kinds (missing, outliers, ID duplicates) are not counted.
 const CHECKUP_KINDS = Object.freeze(["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder", "dateStyle", "lookAlike", "parseWarnings"]);
@@ -1132,6 +1088,25 @@ function checkupOutlierRows(profile, stat, scans) {
   if (whole && Object.is(whole.lowerBound, stat.lowerBound) && Object.is(whole.upperBound, stat.upperBound)) slots.whole = entry;
   else slots.other = entry;
   return result;
+}
+
+// Where a value is between min and max, in %. Halved first: the span of two huge numbers has no end.
+function placeInRange(value, min, max) {
+  const span = max / 2 - min / 2;
+  if (!(span > 0)) return 0;
+  return Math.min(100, Math.max(0, (value / 2 - min / 2) / span * 100));
+}
+
+// A numeric field's range, drawn from its least to its greatest value: where the usual part starts and ends, and the
+// places of the values beyond it, 0.1% apart and no more than this many.
+const OUTLIER_SPOT_LIMIT = 200;
+function readOutlierRange(stat) {
+  const parseNumber = getFieldNumberParser(stat.field);
+  const spots = new Set();
+  checkupOutlierRows(getFieldProfile(stat.field), stat, state.formatScans).indexes.forEach((index) => {
+    if (!isQualityExcluded(index)) spots.add(placeInRange(parseNumber(state.rows[index][stat.field]), stat.min, stat.max).toFixed(1));
+  });
+  return { from: placeInRange(stat.lowerBound, stat.min, stat.max), to: placeInRange(stat.upperBound, stat.min, stat.max), spots: [...spots].slice(0, OUTLIER_SPOT_LIMIT) };
 }
 
 // One pass over a column for checkupOutlierRows(); strictly beyond a bound, as the statistics count.
@@ -1184,7 +1159,7 @@ function checkupLookAlikeRows(field, scans) {
   return indexes;
 }
 
-// What the checkup shows, from the same checks as the quality page's counts, read
+// What the checkup shows, from the same checks as the quality counts, read
 // from what the import and the rebuilds keep: the duplicate groups of countDuplicateRows(), the date
 // styles of scanDateStyles(), the writings of readFieldWritings(); no row key, date style or total
 // label is made here. Per kind (CHECKUP_KINDS order, only kinds with rows): rows (indexes into
@@ -1822,12 +1797,4 @@ function sameCountedWritings(field) {
       && group.variants.every((variant) => mine.groupOf.get(variant.text) === position)
       && lookAlikeMainText(other) === lookAlikeMainText(group);
   });
-}
-
-function missingRateLevel() {
-  const denominator = getQualityRowCount() * state.fields.length;
-  const rate = denominator ? qualityOf("totalMissing") / denominator : 0;
-  if (rate >= 0.2) return "danger";
-  if (rate > 0) return "warning";
-  return "success";
 }

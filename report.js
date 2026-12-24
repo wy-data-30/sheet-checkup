@@ -116,7 +116,8 @@ const PROBLEM_KIND_FILE_NAMES = Object.freeze({
   suspectedTotal: Lp("疑似合计", "possible-totals"),
   formulaError: Lp("公式错误", "formula-errors"),
   dateStyle: Lp("日期写法", "mixed-date-formats"),
-  lookAlike: Lp("写法不一样", "variants")
+  lookAlike: Lp("写法不一样", "variants"),
+  labelMismatch: Lp("写着合计", "labelled-totals")
 });
 
 // <原文件名>_问题行_<类别>[_<字段>][_<写法>]_<yyyymmdd>.csv (English <name>_problem-rows_<kind>…);
@@ -131,25 +132,6 @@ function buildProblemRowsFileName(category, now = new Date()) {
     { text: category.key, cut: true }
   ].filter((part) => part.text !== undefined && part.text !== null && part.text !== "");
   return `${buildLabeledFileName(parts)}_${formatReportFileDate(now)}.csv`;
-}
-
-// "导出这一类": the open category, every row, as a UTF-8 CSV with BOM.
-function exportProblemRows() {
-  if (!recheckBeforeAction()) return;
-  const view = state.problemView;
-  if (!canExportProcessedData() || !view) {
-    setProblemRowsExportStatus(() => L("请先打开一类问题行。", "Open a category of problem rows first."), "warning");
-    return;
-  }
-  try {
-    const content = buildProblemRowsCsvContent(view.list, listCleanedFields());
-    const fileName = buildProblemRowsFileName(view.category, new Date());
-    downloadUtf8TextFile(content, fileName, "text/csv;charset=utf-8");
-    const count = view.list.items.length;
-    setProblemRowsExportStatus(() => L(`已导出 ${formatInteger(count)} 条：${fileName}`, `Exported ${enCount(count, "row", "rows")}: ${fileName}`), "success");
-  } catch (error) {
-    setProblemRowsExportStatus(() => L(`导出失败：${errorText(error)}`, `The export failed: ${errorText(error)}`), "error");
-  }
 }
 
 // ---- The cleaned table and the change list ----
@@ -836,7 +818,7 @@ function buildReportData(now = new Date()) {
   const kept = buildReportKept();
   const scopeRows = listQualityScopeRows();
   return {
-    version: "v4.3.0",
+    version: "v4.4.0",
     ...(changes.count ? { edits: changes } : {}),
     ...(kept.length ? { kept } : {}),
     fileName: getReportSourceFileName(),
@@ -963,7 +945,33 @@ function buildReportKept() {
   });
 }
 
-// The writings that may mean blank, as the quality page lists them.
+// What the two sentences under the suspected totals need of the report: the totals whose
+// every match covers only one row, the labelled rows, and whether any numeric column was
+// checked at all. null without suspected totals.
+function getSuspectedTotalExtras() {
+  if (!state.suspectedTotals.length) return null;
+  return {
+    singleRow: state.suspectedTotals.filter(isSingleRowTotal).length,
+    // The labelled rows still checked, not every labelled row (dropped groups are values).
+    labelRows: state.suspectedTotalLabelCount,
+    checked: state.profiles.some((profile) => profile.typeKey === "numeric")
+  };
+}
+
+// The rows the quality checks leave out, for the report: the kept total rows and, apart, the
+// deleted ones, each with their file rows in row order.
+function listQualityScopeRows() {
+  const lineOf = (index) => getSourceRowNumber(state.rows[index]);
+  const deletedCount = countDeletedRows();
+  return {
+    totalCount: state.keptTotals.length,
+    lines: state.keptTotals.map(lineOf),
+    deletedCount,
+    deletedLines: deletedCount ? [...getAppliedDeletedRows()].sort((a, b) => a - b).map(lineOf) : []
+  };
+}
+
+// The writings that may mean blank.
 function buildReportPlaceholders() {
   return {
     pending: qualityOf("placeholders").map((entry) => ({
@@ -1010,7 +1018,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v4.3.0",
+    version: reportData.version || "v4.4.0",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Older snapshots have no header detection.
@@ -1146,7 +1154,7 @@ function buildReportFieldLabeler(reportData) {
   return (field) => formatFieldLabelWithUnit(field, units.get(field) || "");
 }
 
-// The lines of "按单位读取的数字" and "疑似数值列", the quality page's texts; an
+// The lines of "按单位读取的数字" and "疑似数值列", the texts of the quality results; an
 // empty list for a missing (older snapshot) or empty section.
 function buildReportNumberSections(quality) {
   return {
@@ -1155,7 +1163,7 @@ function buildReportNumberSections(quality) {
   };
 }
 
-// The counts and sections of "疑似合计 / 小计行" and "公式错误单元格", the quality page's
+// The counts and sections of "疑似合计 / 小计行" and "公式错误单元格", the results'
 // texts; no section for a missing (older snapshot) or empty check. The report has no 查看, so
 // the suspected totals beyond the limit are only counted.
 function buildReportRowNoteSections(quality) {
@@ -1178,7 +1186,7 @@ function buildReportRowNoteSections(quality) {
   };
 }
 
-// The sections of "日期写法混用", "常量列" and "写法细节不同的值", the quality page's texts,
+// The sections of "日期写法混用", "常量列" and "写法细节不同的值", from the quality results,
 // and the two counts of the summary; no section for a missing (older snapshot) or empty check.
 // Constant columns are no problem in themselves, so the summary does not count them.
 function buildReportFormatSections(quality) {
@@ -1498,11 +1506,6 @@ function buildLabeledFileName(parts) {
     .map((piece) => (piece.cut ? piece.chars.join("").trim() : piece.chars.join("")))
     .filter(Boolean)
     .join("_");
-}
-
-function setProblemRowsExportStatus(message, tone = "") {
-  if (!dom.problemRowsExportStatus) return;
-  writeOneOffMessage(dom.problemRowsExportStatus, "inline-status", message, tone);
 }
 
 // The data changed: what was exported before is said no more.

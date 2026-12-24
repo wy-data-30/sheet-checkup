@@ -28,30 +28,6 @@ function setPagerButtons(buttons, page, pageCount) {
   });
 }
 
-// Table HTML of one page of rows: the file row ("—" when the row has none), an
-// optional note column, then every field as displayed and escaped. entries:
-// [{ row, line, note, highlightField, place }]; with a place the file row is a button that opens the
-// 数据 module there; a null row (a parse warning without an
-// imported row) leaves the field cells empty, and the highlightField cell gets
-// class "cell-problem". Pure: no DOM, no state.
-function buildRowTableHtml(fields, entries, { withNote = false } = {}) {
-  const cell = (entry, field) => {
-    if (!entry.row) return "<td></td>";
-    const value = escapeHtml(displayValue(entry.row[field]));
-    return entry.highlightField !== undefined && entry.highlightField !== null && field === entry.highlightField
-      ? `<td class="cell-problem">${value}</td>`
-      : `<td>${value}</td>`;
-  };
-  return `
-    <thead>
-      <tr><th>${L("文件行号", "File row")}</th>${withNote ? `<th>${L("说明", "Note")}</th>` : ""}${fields.map((field) => `<th>${escapeHtml(field)}</th>`).join("")}</tr>
-    </thead>
-    <tbody>
-      ${entries.map((entry) => `<tr><td>${entry.line === null || entry.line === undefined ? "—" : entry.place === undefined || entry.place === null ? escapeHtml(entry.line) : `<button type="button" class="data-row-button" data-data-row="${entry.place}" aria-label="${escapeHtml(formatDataRowButton(entry.line))}">${escapeHtml(entry.line)}</button>`}</td>${withNote ? `<td>${escapeHtml(entry.note || "")}</td>` : ""}${fields.map((field) => cell(entry, field)).join("")}</tr>`).join("")}
-    </tbody>
-  `;
-}
-
 // ---- The 数据 module ----
 // The rows the 数据 module shows: every row of the file, in file order, the rows left out too. The one
 // place it reads rows from (the edited table, getCurrentTable()).
@@ -91,7 +67,7 @@ function describeDataCellOriginal(index, field) {
 }
 
 // ---- 只看有问题的行 ----
-// The rows listed are those of the checkup's 8 kinds (state.checkupSummary.kindsOfRow, the rows 体检结果 counts),
+// The rows listed are those of the checkup's 8 kinds (state.checkupSummary.kindsOfRow, the rows 数据体检 counts),
 // in table order. They only get more while it is on: a row repaired stays, marked 已改好, until 收起改好的 or the
 // next time it is turned on. Everything that goes by rows asks the next three functions; a cell's data-row is
 // still the index into state.rows.
@@ -232,7 +208,7 @@ function setDataViewMessage(message) {
   writeOneOffMessage(dom.dataViewMessage, "data-view-message", message, "");
 }
 
-// The button with the rows 体检结果 counts (gray at 0), and the line over the table: each color's kind and its
+// The button with the rows 数据体检 counts (gray at 0), and the line over the table: each color's kind and its
 // places; not while the jump bar or the 一起改 panel is open, which have marks of their own.
 function renderDataView() {
   const summary = state.checkupSummary;

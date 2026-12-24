@@ -61,8 +61,6 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
-  state.problemView = null;
-  state.problemViewOpener = null;
   // Source-file hints are replaced on every commit; only Excel imports pass them.
   state.numberFormatHints = Object.assign(Object.create(null), numberFormatHints);
   state.headerDetection = buildHeaderDetectionState(headerDetection);
@@ -140,7 +138,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   renderDataArea();
   renderSidebar();
   renderAnalysisScope();
-  renderQuality();
+  refreshProblemCategories();
   refreshStatistics();
   updateExportButtons();
   showResultsWorkspace();
@@ -265,7 +263,7 @@ function renderAnalysisContainsNotes() {
   dom.statisticsContainsNote.classList.toggle("hidden", !text);
 }
 
-// 去体检结果处理: the first screen, its card of the kind at the top, lit up as by the bar's segments, the focus on
+// 去数据体检处理: the first screen, its card of the kind at the top, lit up as by the bar's segments, the focus on
 // the card's action; the total rows without a card are a line of 其他发现. showModule() itself
 // scrolls up and focuses the title, so this comes after it.
 function handleAnalysisNoteClick(event) {
@@ -362,7 +360,7 @@ function rebuildAnalysisFromProfiles() {
   renderDataArea();
   renderSidebar();
   renderAnalysisScope();
-  renderQuality();
+  refreshProblemCategories();
   renderDataJump();
   refreshStatistics();
   state.analysisCompletedAt = new Date();
@@ -382,8 +380,19 @@ function listRepeatedRowIndexes() {
   return state.repeatedRowIndexes;
 }
 
+// The kinds of problem the bar's select lists, with their counts. Every refresh path makes them again where the
+// data has settled, before the bar is drawn; a language switch too.
+function refreshProblemCategories() {
+  state.problemCategories = listProblemCategories();
+}
+
+// An applied ID field that is not mostly repeated (state.idDuplicates lists the applied ID fields).
+function hasCleanIdField() {
+  return state.idDuplicates.some((item) => !item.mostlyRepeated);
+}
+
 // The fifth refresh path: after 不用改 or 重新提醒 (kept.js). A total row kept or not changes the counted rows, so
-// the quality layer, the checkup, then the analysis; an open viewer stays on its page. The other kinds change no
+// the quality layer, the checkup, then the analysis. The other kinds change no
 // number: the checkup, and what is drawn from it.
 function refreshAfterKeeping(kind) {
   if (kind !== "suspectedTotal") {
@@ -403,12 +412,7 @@ function refreshAfterKeeping(kind) {
   refreshAnalysis();
   refreshDataJump();
   renderDataArea();
-  state.problemViewKeepPage = true;
-  try {
-    renderQuality();
-  } finally {
-    state.problemViewKeepPage = false;
-  }
+  refreshProblemCategories();
   renderDataJump();
   renderSidebar();
 }

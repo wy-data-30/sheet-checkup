@@ -6,7 +6,7 @@ const {
   importStage3Fixture, importedSummary, importWorkbookFile, idDuplicates, placeholderEntries,
   PLACEHOLDER_MAYBE_NOTE_TEXT, STAGE3_IMPORT_FILES, problemRowCheck, captureDownloads, REPO_ROOT, repoFile, domKeys,
   knownIssues, formulaErrors, suspectedTotals, buildCellSheetBuffer, constantsOf, lookAlikesOf, standardizedCellCount,
-  SAMPLE_ORDERS, sampleOrdersText, sampleOrdersPills, sampleOrdersShownSections, clickSampleButton,
+  SAMPLE_ORDERS, sampleOrdersFigures, reportPart, reportHints, clickSampleButton,
   sampleOrdersFetchedText, sampleOrdersSnapshot, sampleOrdersLines, cssRule, RENAME_REPO_URL, findOldProductWords,
   textOf, htmlText, isHidden, OLD_STANDARDIZED_NAME, i18nGuard, ENGLISH_BAD, englishScenarioCsv, importCsvInLanguage,
   elementTexts, reportScenario
@@ -65,7 +65,7 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // It may change only with a change of the page made on purpose: put that change back in the page and prove the rest is byte for byte
   // the same first, then change the hash. What each change was is in this file's git history.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "d044af6b36871fc0de1f8eb07b8f99917193dd8118301de6a6902bd8e0282fff");
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "0742481c11cbbc8606b89ef98a3efb0598f5b9226f620824c97f8cb93e35f617");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -97,7 +97,7 @@ test("v3.2.0 static guard: rules 1 and 2 in every script (no Chinese outside L()
   const whitelist = i18nWhitelist();
   // Every file, without a list of finished ones.
   assert.equal("I18N_DONE_FILES" in i18nGuard, false);
-  // app.js became the twelve files of app/; kept.js.
+  // app.js became the twelve files of app/ (findings.js in the place of quality-page.js); kept.js.
   assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 23);
   for (const file of i18nGuard.APP_SCRIPT_NAMES) {
     const { problems } = i18nGuard.checkScriptTokens(file, i18nGuard.lex(repoFile(file)), whitelist);
@@ -136,7 +136,7 @@ test("v3.2.0 static guard: index.html has a key for every Chinese text and attri
   const bad = i18nGuard.checkIndexHtml('<p data-i18n="hero.title">甲</p><p>乙</p><b aria-label="丙">x</b><i data-i18n="no.such">丁</i>', english);
   assert.deepEqual(bad.problems.filter((problem) => problem.line > 0).map((problem) => problem.kind), ["text without data-i18n", "attribute aria-label not in data-i18n-attr"]);
   assert.ok(bad.problems.some((problem) => problem.kind === "key not in I18N_EN" && problem.text === "no.such"));
-  assert.ok(keys.size > 150, `${keys.size} keys`);
+  assert.ok(keys.size > 130, `${keys.size} keys`);
 });
 
 const LANGUAGE_CASES = [
@@ -288,7 +288,7 @@ test("v3.2.0 language: the page's Chinese is read at startup, so a switch leaves
   const scopeText = i18nElement({ "data-i18n": "scope.none" }, ["尚未加载数据"]);
   const title = i18nElement({ "data-i18n": "statistics.title" }, ["统计"]);
   const group = i18nElement({ "aria-label": "只看一种列", "data-i18n-attr": "aria-label=statistics.types" }, []);
-  const untouched = i18nElement({ "data-i18n": "nav.quality", "aria-label": "Unmess 首页", "data-i18n-attr": "aria-label=brand.label" }, ["数据质量"]);
+  const untouched = i18nElement({ "data-i18n": "nav.data", "aria-label": "Unmess 首页", "data-i18n-attr": "aria-label=brand.label" }, ["数据表"]);
   put(scope.context, "__i18nElements", [scopeText, title, group, untouched]);
   scope.evaluate("document.querySelectorAll = (selector) => selector === '[data-i18n], [data-i18n-attr]' ? __i18nElements : []");
   scope.evaluate("rememberStaticLanguage()");
@@ -301,15 +301,15 @@ test("v3.2.0 language: the page's Chinese is read at startup, so a switch leaves
   assert.equal(scopeText.childNodes[0].nodeValue, "40 行");
   assert.equal(title.childNodes[0].nodeValue, "Amount（元） 数值分布（记录频数）");
   assert.equal(group.attributes["aria-label"], "Amount（元） 数值分布（记录频数）");
-  assert.deepEqual([untouched.childNodes[0].nodeValue, untouched.attributes["aria-label"]], ["Quality", "Unmess home"]);
+  assert.deepEqual([untouched.childNodes[0].nodeValue, untouched.attributes["aria-label"]], ["Table", "Unmess home"]);
   scope.evaluate('setInterfaceLanguage("zh")');
-  assert.deepEqual([scopeText.childNodes[0].nodeValue, group.attributes["aria-label"], untouched.childNodes[0].nodeValue, untouched.attributes["aria-label"]], ["40 行", "Amount（元） 数值分布（记录频数）", "数据质量", "Unmess 首页"]);
+  assert.deepEqual([scopeText.childNodes[0].nodeValue, group.attributes["aria-label"], untouched.childNodes[0].nodeValue, untouched.attributes["aria-label"]], ["40 行", "Amount（元） 数值分布（记录频数）", "数据表", "Unmess 首页"]);
   // script.js reads it before the first switch, in both languages.
   const script = repoFile("script.js");
   assert.ok(script.indexOf("rememberStaticLanguage();") > 0 && script.indexOf("rememberStaticLanguage();") < script.indexOf("if (INITIAL_LANGUAGE !== \"zh\") setInterfaceLanguage(INITIAL_LANGUAGE);"));
 });
 
-test("v3.2.0 language: every key of the page has English that keeps its numbers, and the notes are those of format.js", () => {
+test("v3.2.0 language: every key of the page has English that keeps its numbers", () => {
   const raw = fs.readFileSync(path.join(REPO_ROOT, ["index", "html"].join(".")), "utf8");
   const scope = createScriptContext();
   const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
@@ -319,7 +319,7 @@ test("v3.2.0 language: every key of the page has English that keeps its numbers,
     if (attrs["data-i18n"]) pairs.push([attrs["data-i18n"], match[3].trim()]);
     for (const [name, key] of String(attrs["data-i18n-attr"] || "").split(/\s+/).filter(Boolean).map((pair) => pair.split("="))) pairs.push([key, attrs[name]]);
   }
-  assert.ok(pairs.length > 170, `${pairs.length}`);
+  assert.ok(pairs.length > 150, `${pairs.length}`);
   for (const [key, chinese] of pairs) {
     if (!chinese) continue;
     assert.ok(english[key] && !ENGLISH_BAD.test(english[key]), `${key}: ${english[key]}`);
@@ -333,18 +333,14 @@ test("v3.2.0 language: every key of the page has English that keeps its numbers,
     if (byKey.has(key)) assert.equal(byKey.get(key), chinese, key);
     byKey.set(key, chinese);
   }
-  for (const [key, name] of [["quality.totalsNote", "SUSPECTED_TOTAL_NOTE"], ["quality.formulaNote", "FORMULA_ERROR_NOTE"], ["quality.dateStyleNote", "DATE_STYLE_NOTE"], ["quality.constantNote", "CONSTANT_FIELD_NOTE"], ["quality.lookAlikeNote", "LOOK_ALIKE_NOTE"]]) {
-    assert.equal(english[key], scope.evaluate(`${name}[1]`), key);
-  }
   // The names the scripts write into the same places.
   assert.equal(english["data.standardize"], "Standardize…");
   assert.equal(english["sidebar.typesRestore"], "Restore all");
   // The module titles say what the Chinese title says, not the navigation's short names;
-  // the first title is 体检结果 / Checkup, as its navigation name (it is for screen readers only).
-  assert.deepEqual(["overview", "quality", "statistics"].map((name) => english[`${name}.title`]),
-    ["Checkup", "Blanks, duplicates and other issues", "Statistics"]);
+  // the first title is 数据体检 / Checkup, as its navigation name (it is for screen readers only).
+  assert.deepEqual(["overview", "statistics"].map((name) => english[`${name}.title`]),
+    ["Checkup", "Statistics"]);
   assert.equal(english["sample.row"], "#");
-  assert.equal(english["note.expand"], scope.evaluate('(() => { const button = { getAttribute: () => "true", setAttribute() {}, previousElementSibling: { classList: { toggle() {} } } }; setInterfaceLanguage("en"); toggleSectionNote({ target: { closest: () => button } }); return button.textContent; })()'));
 });
 
 test("v3.2.0 language: the switch names the other language, sets <html lang> and ?lang=, keeps the module, and waits during an import", () => {
@@ -505,15 +501,12 @@ const FORMAT_TEXT_CALLS = [
   'formatCsvWarningMessage("UndetectableDelimiter", { separator: ";" })', 'formatCsvWarningMessage("UndetectableDelimiter", { separator: "|" })',
   'formatCsvWarningMessage("UndetectableDelimiter", { separator: String.fromCharCode(9) })',
   ...["missing", "conversion", "outlier", "duplicateRows", "idDuplicate", "placeholder", "suspectedTotal", "formulaError", "dateStyle", "lookAlike", "parseWarnings"].flatMap((kind) => [
-    `formatProblemViewLabel({ kind: "${kind}", field: "Amount", key: "N/A", count: 3 })`,
-    `formatProblemCategoryLabel({ kind: "${kind}", field: "Amount", key: "N/A", count: 3 })`,
-    `formatProblemRowsSummary({ kind: "${kind}" }, { count: 2, groupCount: 1, items: [1, 2, 3] }, 1, 2)`
+    `formatProblemCategoryLabel({ kind: "${kind}", field: "Amount", key: "N/A", count: 3 })`
   ]),
   "formatRowNumberList([6, 19])", "formatRowNumberList([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 15)", "formatIdenticalRows(2, 1)", "formatIdenticalRows(4, 2)",
   "formatIdDuplicateOverflow(12, 10)", 'formatCleanIdFieldsNote(["ID", "Name"])', 'formatCleanIdFieldsNote(["ID"], true)',
   'formatMostlyRepeatedIdHint({ field: "User", distinctCount: 5, nonMissingCount: 120, uniqueRatio: 0.0417 })',
-  'formatPlaceholderValue({ key: "N/A", rawValues: ["N/A", "n/a"] })', "formatPlaceholderRows([15], 1)", "formatPlaceholderRows([2, 3], 5)", "formatPlaceholderRows([null], 1)",
-  'formatPendingPlaceholder({ field: "Amount", key: "N/A", rawValues: ["N/A"], count: 1, rowNumbers: [15] })',
+  'formatPlaceholderValue({ key: "N/A", rawValues: ["N/A", "n/a"] })',
   'formatPlaceholderNotes(["-", "N/A"])', 'formatPlaceholderNotes(["NA", "/"])',
   'formatDateStyleLine({ field: "Hired", styles: [{ key: "excelCell", count: 24, sample: "2016-04-01" }, { key: "ymdSlash", count: 2, sample: "2021/3/5" }, { key: "english", count: 4, sample: "Mar 5, 2021" }], otherCount: 6 })',
   'formatDateStyleLine({ field: "Hired", styles: [{ key: "ymdDash", count: 9, sample: "2021-03-05" }, { key: "dayMonthSame", count: 1, sample: "05/05/2021" }], otherCount: 1 })',
@@ -641,12 +634,12 @@ async function runLanguageScenario(language) {
   step("standardize", "openDataStandardize()");
   step("replace", 'openDataBatch("replace", { module: "dataSection", field: "Region" }); dom.dataReplaceFind.value = "a"; dom.dataReplaceWith.value = "o"; handleDataReplaceInput()');
   step("fill", 'openDataBatch("fillDown", { module: "dataSection", field: "Region" })');
-  step("standardize again", "openDataStandardize()");
   const categories = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories)"));
   categories.forEach((category, index) => {
     put(scope.context, "__scenarioCategory", category);
-    step(`problem rows ${index}`, "openProblemView(__scenarioCategory)");
+    step(`problem rows ${index}`, "openDataJump({ category: __scenarioCategory })");
   });
+  step("standardize again", "openDataStandardize()");
   step("status fold", "toggleStatusNote()");
   return { scope, steps, categories };
 }
@@ -711,7 +704,7 @@ test("v3.2.0 app.js: the import message is kept as figures and written in the la
   assert.equal(status.warningCount, 1);
   assert.equal(status.affectedRows, 1);
   const chinese = textOf(scope, "statusPanel");
-  assert.equal(chinese, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 20 行「Total」疑似合计行，可以在“体检结果”里处理。");
+  assert.equal(chinese, "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 20 行「Total」疑似合计行，可以在“数据体检”里处理。");
   assert.equal(textOf(scope, "statusNoteSummary"), "orders.csv 已载入，有 2 条说明");
   scope.evaluate('setInterfaceLanguage("en"); showImportStatus(state.importStatus)');
   assert.equal(textOf(scope, "statusPanel"), "The CSV is loaded, but there is 1 reading issue in 1 row. Check those rows and the number of columns in Table. Row 20 “Total” looks like a total row; you can deal with it on Checkup.");
@@ -724,21 +717,21 @@ test("v3.2.0 app.js: the import message is kept as figures and written in the la
 
 test("v3.2.0 app.js: one-off messages are written again in the other language, and back byte for byte", async () => {
   const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
-  scope.evaluate('state.problemView = { category: { kind: "missing", field: "Nope" }, page: 1, list: { items: [] } }; refreshProblemView()');
+  scope.evaluate('showModule("dataSection"); dom.dataGoToRow.value = "x"; goToDataRow()');
   scope.evaluate('showSheetSelectionError(() => L("请选择一个工作表后再继续。", "Choose a worksheet to continue."))');
-  const ids = ["problemRowsMessage", "sheetSelectionMessage"];
+  const ids = ["dataGoToMessage", "sheetSelectionMessage"];
   const chinese = ids.map((id) => textOf(scope, id));
   chinese.forEach((text, index) => assert.match(text, /\p{Script=Han}/u, ids[index]));
   scope.evaluate('setInterfaceLanguage("en"); rewriteOneOffMessages()');
   const english = ids.map((id) => textOf(scope, id));
   english.forEach((text, index) => assert.ok(text && !ENGLISH_BAD.test(text), `${ids[index]}: ${text}`));
-  assert.equal(english[0], "This category has no problem rows any more.");
+  assert.equal(english[0], "Enter a row number, such as 25.");
   scope.evaluate('setInterfaceLanguage("zh"); rewriteOneOffMessages()');
   assert.deepEqual(ids.map((id) => textOf(scope, id)), chinese);
   // An empty message forgets the element: nothing is written back into it.
-  scope.evaluate('setProblemRowsMessage(""); rewriteOneOffMessages()');
-  assert.equal(textOf(scope, "problemRowsMessage"), "");
-  assert.equal(scope.evaluate("oneOffMessages.has(dom.problemRowsMessage)"), false);
+  scope.evaluate('setDataGoToMessage(""); rewriteOneOffMessages()');
+  assert.equal(textOf(scope, "dataGoToMessage"), "");
+  assert.equal(scope.evaluate("oneOffMessages.has(dom.dataGoToMessage)"), false);
 });
 
 test("v3.2.0 format.js English wording: values (not categories), counts with their unit, date formats as written", () => {
@@ -939,18 +932,18 @@ test("v3.2.0 report.js: English file names use the label words of the plan; the 
   // The report's name as the others'.
   assert.deepEqual([names.zh.cleaned, names.zh.changes, names.zh.xlsx, names.zh.report],
     ["orders_整理好的表_20261025.csv", "orders_改动清单_20261025.csv", "orders_整理好的表_20261025.xlsx", "orders_体检报告_20261025.html"]);
-  const words = { missing: "blank", conversion: "unrecognized", outlier: "high-or-low", duplicateRows: "duplicate-rows", idDuplicate: "duplicate-ids", placeholder: "blank-like", parseWarnings: "reading-issues", suspectedTotal: "possible-totals", formulaError: "formula-errors", dateStyle: "mixed-date-formats", lookAlike: "variants" };
+  const words = { missing: "blank", conversion: "unrecognized", outlier: "high-or-low", duplicateRows: "duplicate-rows", idDuplicate: "duplicate-ids", placeholder: "blank-like", parseWarnings: "reading-issues", suspectedTotal: "possible-totals", formulaError: "formula-errors", dateStyle: "mixed-date-formats", lookAlike: "variants", labelMismatch: "labelled-totals" };
   names.en.problems.forEach(([kind, name], index) => {
     assert.ok(name.startsWith(`orders_problem-rows_${words[kind]}`) && name.endsWith("_20261025.csv"), name);
     // The same name with the Chinese labels in their place.
     const zhName = names.zh.problems[index][1];
     assert.equal(name.replace(`_problem-rows_${words[kind]}`, ""), zhName.replace(/_问题行_[^_]+/, ""), `${name} / ${zhName}`);
   });
-  // The eleven words, each a pair.
+  // The twelve words, each a pair.
   const scope = createScriptContext({ language: "en" });
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.fromEntries(Object.entries(PROBLEM_KIND_FILE_NAMES).map(([kind, pair]) => [kind, pair[1]])))")), words);
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.values(PROBLEM_KIND_FILE_NAMES).map((pair) => pair[0]))")),
-    ["空值", "认不出", "偏大或偏小", "整行重复", "编号重复", "像是空值的写法", "读取有疑问", "疑似合计", "公式错误", "日期写法", "写法不一样"]);
+    ["空值", "认不出", "偏大或偏小", "整行重复", "编号重复", "像是空值的写法", "读取有疑问", "疑似合计", "公式错误", "日期写法", "写法不一样", "写着合计"]);
 });
 
 test("v3.2.0 report.js: long English names keep their label words (R1)", async () => {
@@ -979,7 +972,7 @@ test("v3.2.0 report.js: the CSV columns the exports add are in the language of t
 test("v3.2.0 report.js: the exported CSV files of an English export start with the English columns", async () => {
   const scope = await reportScenario("en");
   const downloads = captureDownloads(scope);
-  scope.evaluate('openProblemView(state.problemCategories.find((item) => item.kind === "missing")); exportProblemRows(); applyDataBatch(); exportEditChanges()');
+  scope.evaluate('openDataJump({ category: state.problemCategories.find((item) => item.kind === "missing") }); exportDataJumpRows(); openDataStandardize(); applyDataBatch(); exportEditChanges()');
   const files = await downloads();
   assert.equal(files.length, 2);
   assert.match(files[0].text, /^File row,Note,ID,Region,Amount,Date,Rep\r\n/);
@@ -1004,8 +997,8 @@ test("v3.2.0 report.js: an old snapshot's date trends, conclusions and custom an
 test("v3.2.0 report.js: the export status lines are written again in the other language, and back byte for byte", async () => {
   const scope = await reportScenario("zh");
   captureDownloads(scope);
-  scope.evaluate('exportCleanedTable("csv"); openProblemView(state.problemCategories[0]); exportProblemRows(); exportHtmlReport()');
-  const ids = ["cleanedExportStatus", "problemRowsExportStatus", "reportExportStatus"];
+  scope.evaluate('exportCleanedTable("csv"); openDataJump({ category: state.problemCategories[0] }); exportDataJumpRows(); exportHtmlReport()');
+  const ids = ["cleanedExportStatus", "dataJumpMessage", "reportExportStatus"];
   const chinese = ids.map((id) => textOf(scope, id));
   chinese.forEach((text, index) => assert.match(text, /^已开始下载$|^已导出 /, ids[index]));
   scope.evaluate('setInterfaceLanguage("en"); rewriteOneOffMessages()');
@@ -1080,7 +1073,7 @@ test("v3.2.0 commit 10: the note above the results is a white bar under the head
   const scope = createScriptContext();
   commitRows(scope, ["名称", "金额"], [{ 名称: "甲", 金额: "1" }, { 名称: "乙", 金额: "2" }, { 名称: "合计", 金额: "3" }]);
   const html = scope.evaluate("dom.statisticsContainsNote.innerHTML");
-  assert.match(html, /^[^<]+ <button type="button" class="text-button" data-checkup-target="suspectedTotal">去体检结果处理<\/button>$/);
+  assert.match(html, /^[^<]+ <button type="button" class="text-button" data-checkup-target="suspectedTotal">去数据体检处理<\/button>$/);
 });
 
 test("v3.2.0 commit 10: the cleaned table's rows and columns", async () => {
@@ -1101,14 +1094,14 @@ test("v3.2.0 commit 10: the cleaned table's rows and columns", async () => {
 });
 
 // ---- Switch the language in place ----
-// The scenario's steps (rows left out, field draft, the panel of 统一写法,
-// a problem category open), ending on a state worth keeping; what a switch must keep.
+// The scenario's steps (rows left out, field draft, the bar on a kind of problem,
+// the panel of 统一写法 over it), ending on a state worth keeping; what a switch must keep.
 async function switchScenario(language) {
   const { scope } = await runLanguageScenario(language);
   scope.evaluate('__deleteRepeats()');
   scope.evaluate('changeFieldType("ID", "category")');
+  scope.evaluate('openDataJump({ category: state.problemCategories.find((category) => category.kind === "missing") || state.problemCategories[0] })');
   scope.evaluate("openDataStandardize()");
-  scope.evaluate('openProblemView(state.problemCategories.find((category) => category.kind === "missing") || state.problemCategories[0])');
   // The statistics open, the first text column's longer list too.
   openStatistics(scope);
   scope.evaluate('state.statisticsView.opened.add(getProfilesByType("category")[0].field); renderStatistics()');
@@ -1120,7 +1113,7 @@ const withoutSwitches = (texts) => Object.fromEntries(Object.entries(texts).filt
 
 const KEPT_STATE = `JSON.stringify({
   kept: [state.keptTotals, [...state.keptPlaces].map(([kind, byField]) => [kind, [...byField].map(([field, records]) => [field, [...records.keys()]])])], module: document.body.dataset.module ?? null,
-  problem: state.problemView && { category: state.problemView.category, page: state.problemView.page },
+  problem: state.dataJump && { category: state.dataJump.category, position: state.dataJump.position, items: state.dataJump.items },
   dataPage: state.dataPage, types: state.manualFieldTypes, typeNotice: state.fieldTypeNotice, batch: state.dataBatch && [state.dataBatch.kind, state.dataBatch.count, state.dataBatch.choices],
   statistics: [state.statisticsView.type, state.statisticsView.shown, [...state.statisticsView.opened]]
 })`;
@@ -1131,7 +1124,7 @@ test("v3.2.0 commit 11: Chinese → English → Chinese gives every element of t
     // The scenario's rows fit one page of 50, so pages of 5 here, and the data area on page 2
     // (on page 1 a switch that goes back to page 1 would not show).
     scope.evaluate("getRowPage = (rowCount, page) => { const pageCount = Math.max(1, Math.ceil(rowCount / 5)); const wanted = Math.floor(Number(page)); const current = Number.isFinite(wanted) ? Math.min(Math.max(wanted, 1), pageCount) : 1; return { page: current, pageCount, start: (current - 1) * 5, end: current * 5 }; }");
-    scope.evaluate('renderProblemView(); goToDataPage("next")');
+    scope.evaluate('goToDataPage("first"); goToDataPage("next")');
     assert.equal(scope.evaluate("state.dataPage"), 2);
     const before = withoutSwitches(elementTexts(scope));
     const state = scope.evaluate(KEPT_STATE);
@@ -1158,7 +1151,8 @@ test("v3.2.0 commit 11: Chinese switched to English shows what a page opened in 
     const a = elementTexts(switched);
     const b = elementTexts(native);
     // The status bar's fold and the language announcer come from the switch itself.
-    const differ = Object.keys(b).filter((id) => a[id] !== b[id]).map((id) => `${id}: ${String(a[id]).slice(0, 90)} ≠ ${String(b[id]).slice(0, 90)}`);
+    // #dataJumpLive (for screen readers) says the place once, when the bar gets to it: a switch does not say it again.
+    const differ = Object.keys(b).filter((id) => id !== "dataJumpLive" && a[id] !== b[id]).map((id) => `${id}: ${String(a[id]).slice(0, 90)} ≠ ${String(b[id]).slice(0, 90)}`);
     assert.deepEqual(differ, []);
   });
 });
@@ -1172,20 +1166,22 @@ test("v3.2.0 commit 11: the switch draws again without computing again: no colum
     }`);
   scope.evaluate('setInterfaceLanguage("en")');
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(__calls)")), { reads: 0, cards: 1, stats: 0 });
-  // The open problem rows are listed again in English, on the same page.
-  assert.match(scope.evaluate("state.problemView.list.items[0].note"), /^[A-Z][a-z]/);
+  // The bar's words are written again in English, at the same place.
+  scope.evaluate("closeDataBatch()");
+  assert.match(textOf(scope, "dataJumpNote"), /^Blank$/);
+  assert.match(textOf(scope, "dataJumpPosition"), /^1 of \d+/);
 });
 
-test("v3.2.0 commit 11: the problem-row viewer keeps its page; the notes are listed again in the new language", () => {
+test("v3.2.0 commit 11 (v4.4.0: the bar): the bar on a kind of problem keeps its place; its note and the select are written again in the new language", () => {
   const scope = createScriptContext();
   commitRows(scope, ["Name", "Amount"], Array.from({ length: 130 }, (_, index) => ({ Name: `n${index}`, Amount: index % 2 ? "" : String(index) })));
-  scope.evaluate('openProblemView({ kind: "missing", field: "Amount" }); state.problemView.page = 2; renderProblemView()');
-  const notes = () => JSON.parse(scope.evaluate("JSON.stringify([state.problemView.page, state.problemView.list.items[0].note])"));
-  assert.deepEqual(notes(), [2, "空值"]);
+  scope.evaluate('openDataJump({ category: { kind: "missing", field: "Amount" }, index: 103 })');
+  const said = () => [scope.evaluate("state.dataJump.position"), textOf(scope, "dataJumpNote"), (scope.elements.get("dataJumpCategory").innerHTML.match(/<option value="\d+" selected>([^<]*)<\/option>/) || [])[1]];
+  assert.deepEqual(said(), [51, "空值", "空值 · Amount（65 行）"]);
   scope.evaluate('setInterfaceLanguage("en")');
-  assert.deepEqual(notes(), [2, "Blank"]);
+  assert.deepEqual(said(), [51, "Blank", "Blanks · Amount (65 rows)"]);
   scope.evaluate('setInterfaceLanguage("zh")');
-  assert.deepEqual(notes(), [2, "空值"]);
+  assert.deepEqual(said(), [51, "空值", "空值 · Amount（65 行）"]);
 });
 
 test("v3.2.0 commit 11: the status bar, an import error and the worksheet message are written again after a switch", async () => {
@@ -1237,7 +1233,6 @@ const SAMPLE_ORDERS_EN = "sample-orders-en.csv";
 const SAMPLE_ORDERS_EN_LF_SHA256 = "900a6751488c8f8f785722a34fb368f95c9704ae6b036a6b3a6905f63f859f78";
 const sampleOrdersEnLfText = () => fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN), "utf8").replace(/\r\n/g, "\n");
 const sampleOrdersEnLines = () => sampleOrdersEnLfText().slice(1, -1).split("\n");
-const PILLS_ZERO_EN = ["Blanks: 0", "Duplicate rows: 0", "Numbers or dates not recognized: 0 values", "Unusually high or low values: 0 columns", "Duplicate IDs: 0 columns", "Values that may mean blank: 0 columns"];
 const SAMPLE_ORDERS_EN_TYPES = ["id", "date", "category", "category", "category", "category", "numeric", "numeric", "category"];
 
 test("v3.2.0 commit 12: the English sample holds the planned rows, title and total line; the total adds the duplicate too", () => {
@@ -1363,25 +1358,26 @@ function sampleOrdersEnVariant(keep) {
 }
 
 test("v3.2.0 commit 12: without its problems the English sample flags nothing, and each problem alone flags only itself", async () => {
-  const pills = (changes) => PILLS_ZERO_EN.map((pill) => changes[pill.split(":")[0]] ?? pill);
+  // Blanks, repeated rows, not recognized, columns with high or low values, with repeated IDs, with writings like a blank.
+  const NONE = "0 0 0 0 0 0";
   const cases = {
-    clean: { pills: PILLS_ZERO_EN, sections: [], note: false, cells: 0 },
-    title: { pills: PILLS_ZERO_EN, sections: [], note: true, cells: 0 },
-    total: { pills: pills({ Blanks: "Blanks: 6", "Unusually high or low values": "Unusually high or low values: 2 columns" }), sections: ["suspectedTotalSection"], note: true, cells: 0 },
-    duplicate: { pills: pills({ "Duplicate rows": "Duplicate rows: 1", "Duplicate IDs": "Duplicate IDs: 1 column" }), sections: [], note: false, cells: 0 },
-    na: { pills: pills({ "Numbers or dates not recognized": "Numbers or dates not recognized: 1 value", "Values that may mean blank": "Values that may mean blank: 1 column" }), sections: [], note: false, cells: 1 },
-    dash: { pills: pills({ "Values that may mean blank": "Values that may mean blank: 1 column" }), sections: [], note: false, cells: 0 },
+    clean: { figures: NONE, sections: [], note: false, cells: 0 },
+    title: { figures: NONE, sections: [], note: true, cells: 0 },
+    total: { figures: "6 0 0 2 0 0", sections: ["totals"], note: true, cells: 0 },
+    duplicate: { figures: "0 1 0 0 1 0", sections: [], note: false, cells: 0 },
+    na: { figures: "0 0 1 0 0 1", sections: [], note: false, cells: 1 },
+    dash: { figures: "0 0 0 0 0 1", sections: [], note: false, cells: 0 },
     // 5,400 USD, 900 USD and 1,050 USD are read by unit, like 5400元 in the Chinese sample:
-    // the quality page names them and the standardized table writes 5400, 900 and 1050. All seven
+    // the report names them and the standardized table writes 5400, 900 and 1050. All seven
     // problems put in the sample are flagged.
-    money: { pills: PILLS_ZERO_EN, sections: ["numberConversionSection"], note: false, cells: 3 },
-    date: { pills: PILLS_ZERO_EN, sections: ["dateStyleSection"], note: false, cells: 5 },
-    space: { pills: PILLS_ZERO_EN, sections: ["lookAlikeSection"], note: false, cells: 3 }
+    money: { figures: NONE, sections: ["units"], note: false, cells: 3 },
+    date: { figures: NONE, sections: ["dateStyles"], note: false, cells: 5 },
+    space: { figures: NONE, sections: ["lookAlikes"], note: false, cells: 3 }
   };
   for (const [name, expected] of Object.entries(cases)) {
     const scope = await importCsvInLanguage(sampleOrdersEnVariant(name === "clean" ? null : name), SAMPLE_ORDERS_EN, "en");
-    assert.deepEqual(sampleOrdersPills(scope), expected.pills, name);
-    assert.deepEqual(sampleOrdersShownSections(scope), expected.sections, name);
+    assert.deepEqual(sampleOrdersFigures(scope), expected.figures, name);
+    assert.deepEqual(reportHints(scope), expected.sections, name);
     assert.equal(scope.elements.get("statusPanel").className.includes("has-note"), expected.note, name);
     assert.equal(scope.evaluate("state.placeholders.length"), ["na", "dash"].includes(name) ? 1 : 0, name);
     assert.equal(scope.evaluate("state.parseWarnings.length"), 0, name);
@@ -1399,7 +1395,7 @@ test("v3.2.0 commit 12: without its problems the English sample flags nothing, a
   assert.equal(SAMPLE_ORDERS_EN_FIXES.date(full).filter((line) => /^SO-\d+,(?!\d{4}-\d{2}-\d{2},)/.test(line)).length, 0);
 });
 
-test("v3.2.0 commit 12: the English sample in English: the status line, the six pills and every hint with its rows", async () => {
+test("v3.2.0 commit 12: the English sample in English: the status line, the six figures and every hint with its rows", async () => {
   const scope = await importCsvInLanguage(fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN), "utf8"), SAMPLE_ORDERS_EN, "en");
   assert.equal(scope.elements.get("statusPanel").className, "status-panel success has-note");
   assert.equal(scope.elements.get("statusPanel").textContent,
@@ -1408,15 +1404,15 @@ test("v3.2.0 commit 12: the English sample in English: the status line, the six 
     ["Order ID", "id"], ["Order date", "date"], ["Region", "category"], ["Category", "category"], ["Product", "category"],
     ["Customer type", "category"], ["Quantity", "numeric"], ["Amount", "numeric"], ["Sales rep", "category"]
   ]);
-  assert.deepEqual(sampleOrdersPills(scope), ["Blanks: 6", "Duplicate rows: 1", "Numbers or dates not recognized: 1 value", "Unusually high or low values: 2 columns", "Duplicate IDs: 1 column", "Values that may mean blank: 2 columns"]);
+  assert.deepEqual(sampleOrdersFigures(scope), "6 1 1 2 1 2");
   // The amounts in USD are read by unit, like 5400元 in the Chinese sample.
-  assert.deepEqual(sampleOrdersShownSections(scope), ["suspectedTotalSection", "numberConversionSection", "dateStyleSection", "lookAlikeSection"]);
-  assert.equal(sampleOrdersText(scope, "numberConversionDetails"), "“Amount”: read 3 values as “USD” (5,400 USD, 900 USD, 1,050 USD)");
-  assert.equal(sampleOrdersText(scope, "suspectedTotalDetails"), "Row 44 “Total”: Quantity, Amount equal the sum of rows 3\u201343 (41 rows). View");
-  assert.equal(sampleOrdersText(scope, "dateStyleDetails"),
-    "“Order date”: the main format is text YYYY-MM-DD: 36 (e.g. 2025-01-03); 5 other rows use other formats: text MM/DD/YYYY: 3 (e.g. 02/18/2025), text with English month names: 2 (e.g. Apr 16, 2025). Rows 12 , 19 , 25 and more View");
-  assert.equal(sampleOrdersText(scope, "lookAlikeDetails"),
-    "“Region”, 3 rows: leading or trailing spaces in 2 cells (e.g. “South\u2423”); 1 value is written differently: “East” 9 (most common) / “east” 1 (upper and lower case). Rows 10 , 32 , 37 View “Sales rep”, 1 row: leading or trailing spaces in 1 cell (e.g. “\u2423Emma Chen”). Row 42 View");
+  assert.deepEqual(reportHints(scope), ["totals", "units", "dateStyles", "lookAlikes"]);
+  assert.equal(reportPart(scope, "units").lines.join(), "“Amount”: read 3 values as “USD” (5,400 USD, 900 USD, 1,050 USD)");
+  assert.equal(reportPart(scope, "totals").lines.join(), "Row 44 “Total”: Quantity, Amount equal the sum of rows 3\u201343 (41 rows).");
+  assert.equal(reportPart(scope, "dateStyles").lines.join(),
+    "“Order date”: the main format is text YYYY-MM-DD: 36 (e.g. 2025-01-03); 5 other rows use other formats: text MM/DD/YYYY: 3 (e.g. 02/18/2025), text with English month names: 2 (e.g. Apr 16, 2025).");
+  assert.equal(reportPart(scope, "lookAlikes").lines.join(" "),
+    "“Region”, 3 rows: leading or trailing spaces in 2 cells (e.g. “South\u2423”); 1 value is written differently: “East” 9 (most common) / “east” 1 (upper and lower case). “Sales rep”, 1 row: leading or trailing spaces in 1 cell (e.g. “\u2423Emma Chen”).");
   assert.deepEqual(placeholderEntries(scope.evaluate), [["Amount", "N/A", "common", 1, [29]], ["Sales rep", "\u2014", "common", 1, [16]]]);
   assert.deepEqual(idDuplicates(scope.evaluate).map((item) => [item.field, item.values.map((value) => [value.value, value.count, value.rowNumbers])]), [["Order ID", [["SO-1018", 2, [20, 21]]]]]);
   const { names, mismatches } = problemRowCheck(scope);
@@ -1453,7 +1449,7 @@ test("v3.2.0 commit 12: en-issues.csv: types, reading issues, the kg column, the
   })), expected.lookAlikes);
   assert.equal(scope.evaluate('getFieldProfile("Weight").numberStrategy.unit'), "kg");
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.numericLooking.map((item) => item.field))")), ["Floor"]);
-  assert.deepEqual(sampleOrdersShownSections(scope), ["numberConversionSection", "numericLookingSection", "constantFieldSection", "lookAlikeSection"]);
+  assert.deepEqual(reportHints(scope), ["units", "numericLooking", "constants", "lookAlikes"]);
   assert.deepEqual(scope.evaluate("state.dateStyles.length"), 0);
   // The fixture's whole point: every one of these is a problem-row category with the rows above.
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(listProblemCategories().map((category) => [category.kind, category.field || '', listProblemRows(category).items.map((item) => item.line)]))")), [
@@ -1476,7 +1472,7 @@ test("v3.2.0 commit 12: en-formula-errors.xlsx: the Margin errors and the Englis
   assert.equal(summary.rows, expected.dataRows);
   assert.equal(summary.totalMissing, expected.expectedTotals.totalMissing);
   assert.equal(scope.evaluate("state.rows.map(getSourceRowNumber).join()"), "2,3,4,5,6,7,8,9,10,11,12");
-  assert.deepEqual(sampleOrdersShownSections(scope), ["suspectedTotalSection", "formulaErrorSection"]);
+  assert.deepEqual(reportHints(scope), ["totals", "formulaErrors"]);
   // Nothing else is flagged: the only high or low value is the subtotal's Qty (no Price).
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(listProblemCategories().map((category) => [category.kind, category.field || '', listProblemRows(category).items.map((item) => item.line)]))")), [
     ["missing", "Price", [12]], ["missing", "Margin", [3, 5, 7, 9, 12]], ["formulaError", "Margin", [3, 5, 7, 9]], ["outlier", "Qty", [12]], ["suspectedTotal", "", [12]]
@@ -1603,9 +1599,8 @@ function walkEnglishOutputs(scope, name, take) {
       reached[category.kind] ??= `${name}: ${operation}`;
       put(scope.context, "__walkCategory", category);
       take("category label", scope.evaluate("formatProblemCategoryLabel(__walkCategory)"), `${name} ${operation}`);
-      take("category aria", scope.evaluate("formatProblemViewLabel(__walkCategory)"), `${name} ${operation}`);
       take("category notes", scope.evaluate("JSON.stringify(listProblemRows(__walkCategory).items.map((item) => item.note))"), `${name} ${operation}`);
-      scope.evaluate("openProblemView(__walkCategory); exportProblemRows()");
+      scope.evaluate("openDataJump({ category: __walkCategory }); exportDataJumpRows()");
       flushDownloads(`${operation} ${category.kind}`);
       snapshot(`${operation} ${category.kind}`);
     });
@@ -1814,11 +1809,10 @@ test("v3.3.0 English sample: three amounts in USD, read by unit like 5400元 in 
   const scope = await importCsvInLanguage(readExampleCsv(SAMPLE_ORDERS_EN), SAMPLE_ORDERS_EN, "en");
   assert.equal(scope.evaluate('getFieldProfile("Amount").typeKey'), "numeric");
   assert.equal(scope.evaluate('getFieldProfile("Amount").numberStrategy.unit'), "USD");
-  assert.equal(isHidden(scope, "numberConversionSection"), false);
-  assert.ok(htmlText(scope, "numberConversionDetails").includes("“Amount”: read 3 values as “USD” (5,400 USD, 900 USD, 1,050 USD)"));
+  assert.ok(reportPart(scope, "units").html.includes("“Amount”: read 3 values as “USD” (5,400 USD, 900 USD, 1,050 USD)"));
   const zh = await importCsvInLanguage(readExampleCsv(SAMPLE_ORDERS_EN), SAMPLE_ORDERS_EN, "zh");
-  // The page escapes the straight quotes of the Chinese sentence.
-  assert.ok(htmlText(zh, "numberConversionDetails").includes("「Amount」：按&quot;USD&quot;读取了 3 个值（5,400 USD、900 USD、1,050 USD）"));
+  // The report escapes the straight quotes of the Chinese sentence.
+  assert.ok(reportPart(zh, "units").html.includes("「Amount」：按&quot;USD&quot;读取了 3 个值（5,400 USD、900 USD、1,050 USD）"));
 });
 
 test("v3.3.0 fixture: en-subtotal.csv has Excel's subtotals and a grand total, and a Weekly Total column that is not one", async () => {
@@ -1838,6 +1832,6 @@ test("v3.3.0 fixture: en-subtotal.csv has Excel's subtotals and a grand total, a
     // Ten labelled rows: the five totals and five "Weekly Total" reports, which mostly do not add up.
     assert.equal(scope.evaluate("state.totalLabelRows.length"), 10, language);
     assert.equal(scope.evaluate("state.suspectedTotalLabelCount"), 5, language);
-    assert.doesNotMatch(htmlText(scope, "suspectedTotalDetails"), /也带这类字样|more rows? also ha/, language);
+    assert.doesNotMatch(reportPart(scope, "totals").text, /也带这类字样|more rows? also ha/, language);
   }
 });
