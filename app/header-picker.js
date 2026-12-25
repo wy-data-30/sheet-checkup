@@ -144,15 +144,33 @@ function formatHeaderPickerWhy({ file, reason, from, first }) {
   return `${formatHeaderPickerReason(reason)}${L("", " ")}${chosen}`;
 }
 
-// reason: { code, column (from 1), field, row, names } of the check that failed or of the hint.
+// reason: { code, column (from 1), field, row } of the check that failed, or the hint ({ code, row, names }).
 function formatHeaderPickerReason(reason) {
-  const { code, column, field, row } = reason;
+  const { code, column, field, row, names } = reason;
+  if (code === "data") {
+    return L(
+      `第 ${row} 行的${quoteHeaderNames(names, 3)}和下面的数据是一类东西，像是没有表头。`,
+      `${quoteHeaderNames(names, 3)} in row ${row} ${names.length === 1 ? "looks" : "look"} like the data below ${names.length === 1 ? "it" : "them"}; the table may have no header.`
+    );
+  }
+  if (code === "below") return L(`第 ${row} 行写的像是列名。`, `Row ${row} looks like column names.`);
   if (code === "missingHeader") return L(`第 ${column} 列没有名字。`, `Column ${column} has no name.`);
   if (code === "duplicateHeader") return L(`有两列都叫「${field}」。`, `Two columns are both named “${field}”.`);
   if (code === "nonTextHeader") return L(`第 ${column} 列的名字是数字或日期。`, `The name of column ${column} is a number or a date.`);
   return row
     ? L(`第 ${row} 行比表头多出几格。`, `Row ${row} has more cells than the header.`)
     : L("有一行比表头多出几格。", "A row has more cells than the header.");
+}
+
+// 「001」「8200」等; “001”, “8200” and more; “001” and “8200”.
+function quoteHeaderNames(names, limit) {
+  const shown = names.slice(0, limit);
+  const more = names.length > limit;
+  const quoted = shown.map((name) => `“${name}”`);
+  return L(
+    `${shown.map((name) => `「${name}」`).join("")}${more ? "等" : ""}`,
+    more || quoted.length < 2 ? `${quoted.join(", ")}${more ? " and more" : ""}` : `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)}`
+  );
 }
 
 // 最后 1 行是说明，不读进来：第 51 行「注：…」.
@@ -298,6 +316,87 @@ function formatHeaderPickerReading(fileName) {
   return L(`正在读取 ${fileName} ...`, `Reading ${fileName} ...`);
 }
 
+// ---- 改 in the sidebar, and the hint on 数据体检 ----
+
+// 表头：第 2–4 行　改, under the file's size.
+function renderSidebarHeaderLine() {
+  const rows = state.keptSource ? state.headerRows : null;
+  const last = rows ? rows.last ?? rows.first + rows.count - 1 : 0;
+  dom.sidebarHeaderLine.classList.toggle("hidden", !rows);
+  dom.sidebarHeaderText.textContent = rows
+    ? L(
+      `表头：${rows.count ? formatHeaderRowRange(rows.first, last) : "没有"}`,
+      `Header: ${rows.count ? formatHeaderRowRange(rows.first, last) : "none"}`
+    )
+    : "";
+  dom.sidebarHeaderChange.textContent = L("改", "Change");
+}
+
+function renderHeaderHint() {
+  const hint = state.headerHint;
+  dom.headerHint.classList.toggle("hidden", !hint);
+  dom.headerHintText.textContent = "";
+  dom.headerHintNote.textContent = "";
+  dom.headerHintChoose.textContent = L("选表头", "Choose header");
+  if (!hint) return;
+  const { code, row, names, headerRow } = hint;
+  if (code === "data") {
+    dom.headerHintText.textContent = L(`第 ${row} 行看起来是数据，不是表头。`, `Row ${row} looks like data, not a header.`);
+    dom.headerHintNote.textContent = L(
+      `现在${quoteHeaderNames(names, 3)}被当成了列名，这一行没有算进数据。`,
+      `${quoteHeaderNames(names, 3)} ${names.length === 1 ? "is used as a column name" : "are used as column names"}, so this row is not counted as data.`
+    );
+    return;
+  }
+  dom.headerHintText.textContent = L(`第 ${row} 行看起来是列名，不是数据。`, `Row ${row} looks like column names, not data.`);
+  dom.headerHintNote.textContent = L(
+    `现在用作列名的是第 ${headerRow} 行：${quoteHeaderNames(names, 2)}。`,
+    `Row ${headerRow} is used for the names now: ${quoteHeaderNames(names, 2)}.`
+  );
+}
+
+// 没问题: not asked about this file again; the focus goes on to the big number.
+function dismissHeaderHint() {
+  state.headerHint = null;
+  renderHeaderHint();
+  dom.checkupTotal.focus({ preventScroll: true });
+}
+
+// The rows chosen first from the hint: no header for names that are data; for names in the row below, that row
+// alone when the one above it is a note (half of its cells or more with a colon) or the same names again, else both.
+function suggestHintedHeader(file, hint) {
+  if (hint.code === "data") return { start: file.rowNumbers.indexOf(hint.row), count: 0 };
+  const start = file.rowNumbers.indexOf(hint.headerRow);
+  const below = file.rowNumbers.indexOf(hint.row);
+  const above = file.rows[start].map(headerCellText);
+  const texts = above.filter(Boolean);
+  const isNote = texts.filter((text) => /[:\uff1a]/.test(text)).length * 2 >= texts.length;
+  const isRepeated = file.rows[below].every((value, column) => headerCellText(value) === (above[column] || ""));
+  return isNote || isRepeated ? { start: below, count: 1 } : { start, count: Math.min(4, below - start + 1) };
+}
+
+// 改 (from: "sidebar") and 选表头 (from: "hint"): the file read again from its bytes, which takes a moment for a big one.
+async function reopenHeaderPicker(from) {
+  const source = state.keptSource;
+  const hint = state.headerHint;
+  if (!source || document.body.classList.contains("is-loading")) return;
+  const importId = state.activeImportId;
+  const button = from === "hint" ? dom.headerHintChoose : dom.sidebarHeaderChange;
+  setImportBusy(true);
+  button.textContent = L("正在读取...", "Reading...");
+  await yieldToBrowser();
+  if (!isCurrentImport(importId)) return;
+  const file = readHeaderFile(source, state.sourceFileName, state.keptExcel);
+  setImportBusy(false);
+  renderSidebarHeaderLine();
+  renderHeaderHint();
+  openHeaderPicker(file, {
+    from,
+    reason: from === "hint" ? hint : null,
+    choice: from === "hint" ? suggestHintedHeader(file, hint) : readCurrentHeaderChoice(file)
+  });
+}
+
 // The other button: back to the analysis it was opened from, to the list of worksheets, or to the upload page.
 // toUpload() and toAnalysis() show the last two; they are script.js's.
 function leaveHeaderPicker({ toUpload, toAnalysis }) {
@@ -320,5 +419,9 @@ function leaveHeaderPicker({ toUpload, toAnalysis }) {
     return;
   }
   toAnalysis();
-  if (from === "switch" && isSidebarOpen()) focusSheetSwitchItem(back.place, back.sheetName);
+  // The focus where the panel was opened, when that shows; else it is on the page's title.
+  if (from === "hint" && state.returnModule === "overviewSection") dom.headerHintChoose.focus();
+  if (from === "hint" || !isSidebarOpen()) return;
+  if (from === "switch") focusSheetSwitchItem(back.place, back.sheetName);
+  else dom.sidebarHeaderChange.focus();
 }

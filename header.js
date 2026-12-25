@@ -216,6 +216,17 @@ function findHeaderDoubt(fields, rows) {
   return below ? { kind: "below", names: texts } : null;
 }
 
+// What an import found odd about the header it took, or null. Asked once, when the table comes in: nothing done to
+// the table changes it. rowNumber: the file row of the first row of data.
+function buildHeaderHint(fields, rows, headerRows, rowNumber) {
+  if (!headerRows || !rowNumber) return null;
+  const doubt = findHeaderDoubt(fields, rows);
+  if (!doubt) return null;
+  return doubt.kind === "data"
+    ? { code: "data", row: headerRows.first, names: doubt.names }
+    : { code: "below", row: rowNumber, names: fields, headerRow: headerRows.first };
+}
+
 // How to read a CSV whose bytes are not all valid UTF-8: "utf-8" when nearly all of it is (a file cut
 // off, one broken cell), "gb18030" for Chinese, "windows-1252" for Western European. Chinese text is made of GB2312
 // pairs; Western letters stand alone, so their bytes pair up with the letter after them or with nothing.

@@ -157,6 +157,10 @@ dom.headerPickerCounts.addEventListener("click", handleHeaderPickerCountClick);
 dom.headerPickerRows.addEventListener("click", handleHeaderPickerRowClick);
 dom.headerPickerMore.addEventListener("click", showMoreHeaderPickerRows);
 dom.headerPickerNotes.addEventListener("change", () => changeHeaderChoice({ dropNotes: dom.headerPickerNotes.checked }));
+// 改 in the sidebar, and the hint on 数据体检.
+dom.sidebarHeaderChange.addEventListener("click", () => reopenHeaderPicker("sidebar"));
+dom.headerHintChoose.addEventListener("click", () => reopenHeaderPicker("hint"));
+dom.headerHintDismiss.addEventListener("click", dismissHeaderHint);
 const headerPickerExits = { toUpload: showUploadPage, toAnalysis: returnToAnalysis };
 dom.headerPickerUse.addEventListener("click", () => useHeaderChoice(headerPickerExits));
 dom.headerPickerBack.addEventListener("click", () => leaveHeaderPicker(headerPickerExits));

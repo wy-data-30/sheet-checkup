@@ -87,7 +87,7 @@ const I18N_EN = Object.freeze({
   "sidebar.close": "Close file and columns",
   "sidebar.fields": "Columns",
   "sidebar.status": "Current status",
-  "sidebar.header": "Header",
+  "sidebar.headerChange": "Change the header",
   "sidebar.types": "Types changed",
   "sidebar.typesRestore": "Restore all",
   "sidebar.changes": "Changes",
@@ -117,6 +117,7 @@ const I18N_EN = Object.freeze({
   // 换一个工作表 (the sidebar's list; the upload page uses the same words).
   "sheetSwitch.toggle": "Change worksheet",
   "sheetSwitch.list": "Worksheets in this file",
+  "headerHint.dismiss": "It’s fine",
   "headerPicker.title": "Which rows are the header?",
   "headerPicker.count": "The header has",
   "headerPicker.rows": "The first rows of the file, scrolls sideways",

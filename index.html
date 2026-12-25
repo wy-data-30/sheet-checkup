@@ -64,6 +64,7 @@
       <p id="sourceName" class="source-name"></p>
       <p id="sidebarSheetLine" class="sheet-line hidden"></p>
       <p id="sidebarFileSize" class="sidebar-file-size"></p>
+      <p id="sidebarHeaderLine" class="sidebar-header-line hidden"><span id="sidebarHeaderText"></span><button id="sidebarHeaderChange" class="text-button" type="button" aria-label="改表头" data-i18n-attr="aria-label=sidebar.headerChange"></button></p>
     </div>
     <div class="sidebar-file-actions">
       <button id="sidebarSheetToggle" class="secondary-button sheet-switch-toggle hidden" type="button" aria-expanded="false" aria-controls="sidebarSheetPanel"><span data-i18n="sheetSwitch.toggle">换一个工作表</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></button>
@@ -84,7 +85,6 @@
     <div class="sidebar-section">
       <h3 class="sidebar-subtitle" data-i18n="sidebar.status">当前状态</h3>
       <dl class="sidebar-status">
-        <div id="sidebarHeaderRow" class="hidden"><dt data-i18n="sidebar.header">表头</dt><dd id="sidebarHeaderValue"></dd></div>
         <div id="sidebarTypesRow" class="hidden"><dt data-i18n="sidebar.types">改过类型</dt><dd><span id="sidebarTypesValue"></span> · <button id="sidebarTypesRestore" class="text-button" type="button" data-i18n="sidebar.typesRestore">全部恢复</button></dd></div>
         <div id="sidebarChangesRow" class="hidden"><dt data-i18n="sidebar.changes">改动</dt><dd id="sidebarChangesValue"></dd></div>
       </dl>
@@ -224,6 +224,13 @@
           </div>
           <p id="globalFilterStatus" class="filter-scope" aria-live="polite" data-i18n="scope.label">当前分析范围：<span id="globalFilterSummary" data-i18n="scope.none">尚未加载数据</span></p>
         </div>
+        <div id="headerHint" class="header-hint hidden">
+          <p class="header-hint-words"><strong id="headerHintText"></strong> <span id="headerHintNote"></span></p>
+          <div class="header-hint-buttons">
+            <button id="headerHintChoose" type="button"></button>
+            <button id="headerHintDismiss" class="secondary-button" type="button" data-i18n="headerHint.dismiss">没问题</button>
+          </div>
+        </div>
         <div id="checkupToast" class="checkup-toast is-empty">
           <div class="checkup-toast-words">
             <p id="checkupToastText" class="checkup-toast-text" role="status"></p>
@@ -236,7 +243,7 @@
         </div>
         <div id="checkupPanel" class="checkup-panel hidden">
           <div class="checkup-headline">
-            <p id="checkupTotal" class="checkup-total"></p>
+            <p id="checkupTotal" class="checkup-total" tabindex="-1"></p>
             <div class="checkup-actions">
               <button id="checkupOpenStats" class="checkup-open hidden" type="button" data-i18n="checkup.openStats">查看统计</button>
             </div>

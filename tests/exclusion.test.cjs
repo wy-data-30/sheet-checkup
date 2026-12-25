@@ -284,10 +284,10 @@ test("v3.1.0 page: the scope sentence and the data area count the rows left out"
   assert.equal((orders.elements.get("dataTable").innerHTML.match(/<td class="data-line">/g) || []).length, 42);
   orders.evaluate("undoTableStep()");
   assert.deepEqual(view(), { scope: "41 行（另有 1 行合计不算进来）", preview: "第 1 / 1 页，共 42 行，1 行合计不进统计" });
-  // 当前状态 has three rows: 表头, 改过类型, 改动.
+  // 当前状态 has two rows: 改过类型, 改动 (the header rows are under the file's name).
   const html = indexHtmlSource();
   const status = html.slice(html.indexOf('<dl class="sidebar-status">'), html.indexOf("</dl>", html.indexOf('<dl class="sidebar-status">')));
-  assert.deepEqual([...status.matchAll(/<dt>([^<]*)<\/dt>/g)].map((match) => match[1]), ["表头", "改过类型", "改动"]);
+  assert.deepEqual([...status.matchAll(/<dt>([^<]*)<\/dt>/g)].map((match) => match[1]), ["改过类型", "改动"]);
 });
 
 test("v3.1.0 status bar: the totals sentence points to the checkup and never says 仍计入统计 again", async () => {

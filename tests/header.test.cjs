@@ -1,5 +1,5 @@
 // 选表头：规则（header.js），按选的表头读，选表头的面板，侧栏的“改”和提醒，空格行，编码。
-const { test, assert, fs, path, createScriptContext, createExcelContext, XLSX, Papa } = require("./helpers.cjs");
+const { test, assert, fs, path, createScriptContext, createExcelContext, XLSX, Papa, indexHtmlSource } = require("./helpers.cjs");
 
 const HEADER_FIXTURES = path.join(__dirname, "fixtures", "header");
 const headerFixture = (name) => fs.readFileSync(path.join(HEADER_FIXTURES, name));
@@ -132,7 +132,7 @@ function analysisOf(scope, { fileRows = true } = {}) {
   scope.context.__fileRows = fileRows;
   scope.context.FILE_ROW_KEYS = ["line", "lines", "row"];
   return JSON.parse(scope.evaluate(`(() => {
-    const skip = ["keptSource", "headerDetection", "headerRows", "importStatus", "sourceFileName", "analysisCompletedAt", "activeImportId"];
+    const skip = ["keptSource", "headerDetection", "headerRows", "importStatus", "sourceFileName", "analysisCompletedAt", "activeImportId", "headerHint"];
     const plain = (value) => value instanceof Map ? [...value].map(([key, item]) => [key, plain(item)]) : value instanceof Set ? [...value] : value;
     return JSON.stringify({
       state: Object.fromEntries(Object.entries(state).filter(([key]) => !skip.includes(key)).map(([key, value]) => [key, plain(value)])),
@@ -739,4 +739,265 @@ test("v4.5.0 panel: switching to a worksheet that cannot be read and 取消 leav
     scope.evaluate("undoTableStep()");
     assert.equal(scope.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true);
   }
+});
+
+// ---- 改 in the sidebar, and the hint ----
+
+const headerLine = (scope) => (isShown(scope, "sidebarHeaderLine") ? textIn(scope, "sidebarHeaderText") : "");
+const hintOf = (scope) => (isShown(scope, "headerHint") ? [textIn(scope, "headerHintText"), textIn(scope, "headerHintNote")] : null);
+const sameWords = (scope) => {
+  const zh = [headerLine(scope), textIn(scope, "sidebarHeaderChange")];
+  scope.evaluate("switchInterfaceLanguage()");
+  const en = [headerLine(scope), textIn(scope, "sidebarHeaderChange")];
+  scope.evaluate("switchInterfaceLanguage()");
+  return [zh, en];
+};
+
+test("v4.5.0 header line: the sidebar always says which rows are the header, by their rows in the file", async () => {
+  const cases = [
+    ["a.csv", "甲,乙\n1,2\n3,4\n", "表头：第 1 行", "Header: row 1"],
+    ["a.csv", "标题\n\n甲,乙\n1,2\n3,4\n", "表头：第 3 行", "Header: row 3"],
+    ["a.xlsx", buildSheetFile([{ rows: [["甲", "乙"], [1, 2], [3, 4]], origin: "B5" }]), "表头：第 5 行", "Header: row 5"]
+  ];
+  for (const [name, content, zh, en] of cases) {
+    const scope = headerScope();
+    assert.equal(headerLine(scope), "");
+    await openFile(scope, name, content);
+    assert.deepEqual(sameWords(scope), [[zh, "改"], [en, "Change"]]);
+    chooseHeader(scope, readJson(scope, "state.headerRows.first"), 2);
+    const [, first] = zh.match(/第 (\d+) 行/);
+    assert.equal(headerLine(scope), `表头：第 ${first}–${Number(first) + 1} 行`);
+    chooseHeader(scope, Number(first), 0);
+    assert.deepEqual(sameWords(scope), [["表头：没有", "改"], ["Header: none", "Change"]]);
+    scope.evaluate("resetAnalysisState()");
+    assert.deepEqual([isShown(scope, "sidebarHeaderLine"), textIn(scope, "sidebarHeaderText")], [false, ""]);
+  }
+  const html = indexHtmlSource();
+  assert.ok(html.indexOf('id="sidebarFileSize"') < html.indexOf('id="sidebarHeaderLine"') && html.indexOf('id="sidebarHeaderLine"') < html.indexOf('id="sidebarSheetToggle"'));
+});
+
+test("v4.5.0 header line: 改 opens the panel with the rows in use; the same rows again change nothing, 取消 neither", async () => {
+  const text = "标题,,\n地区,收入,\n,上年,本年\n北京,1,2\n天津,N/A,4\n河北,5,6\n注：年末数。,,\n";
+  for (const leave of ["use", "back"]) {
+    const scope = headerScope();
+    await openFile(scope, "a.csv", text);
+    await pressUse(scope);
+    assert.deepEqual(readJson(scope, "state.headerRows"), { first: 2, count: 2 });
+    scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "收入 上年", value: "9" }] }); changeFieldType("收入 本年", "category"); showModule("dataSection")');
+    const before = analysisOf(scope);
+    const importId = scope.evaluate("state.activeImportId");
+    let focused = 0;
+    scope.elements.get("sidebarHeaderChange").focus = () => { focused += 1; };
+    const opening = scope.evaluate('reopenHeaderPicker("sidebar")');
+    assert.equal(textIn(scope, "sidebarHeaderChange"), "正在读取...");
+    await opening;
+    assert.deepEqual([...pageOf(scope), textIn(scope, "sidebarHeaderChange")], [...ASKED, "改"]);
+    assert.deepEqual([textIn(scope, "headerPickerWhy"), choiceOf(scope), textIn(scope, "headerPickerBack"), isShown(scope, "headerPickerLoss")], ["现在用的是第 2–3 行。", [1, 2, true], "取消", true]);
+    scope.evaluate("switchInterfaceLanguage()");
+    assert.equal(textIn(scope, "headerPickerWhy"), "Rows 2–3 are used now.");
+    scope.evaluate("switchInterfaceLanguage()");
+    if (leave === "use") {
+      // Away and back to the same rows: no question about the change not exported.
+      clickRow(scope, 3);
+      clickRow(scope, 1);
+      await pressUse(scope);
+      assert.equal(scope.evaluate("isLeaveDialogOpen()"), false);
+    } else {
+      clickRow(scope, 3);
+      pressBack(scope);
+    }
+    assert.deepEqual([pageOf(scope).slice(0, 2), scope.evaluate("state.pendingHeader"), scope.evaluate("state.activeImportId") === importId, scope.evaluate("document.body.dataset.module"), focused], [[false, false], null, true, "dataSection", 1]);
+    assert.deepEqual({ ...analysisOf(scope), state: { ...analysisOf(scope).state, returnModule: null } }, { ...before, state: { ...before.state, returnModule: null } });
+    scope.evaluate("undoTableStep()");
+    assert.equal(scope.evaluate('state.rows[0]["收入 上年"]'), "1");
+  }
+  // The notes read in after all are another table.
+  const scope = headerScope();
+  await openFile(scope, "a.csv", text);
+  await pressUse(scope);
+  await scope.evaluate('reopenHeaderPicker("sidebar")');
+  scope.evaluate("changeHeaderChoice({ dropNotes: false })");
+  await pressUse(scope);
+  assert.equal(scope.evaluate("state.rows.length"), 4);
+  await scope.evaluate('reopenHeaderPicker("sidebar")');
+  assert.deepEqual(choiceOf(scope), [1, 2, false]);
+  pressBack(scope);
+  // No header in use.
+  chooseHeader(scope, 4, 0);
+  await scope.evaluate('reopenHeaderPicker("sidebar")');
+  assert.deepEqual([textIn(scope, "headerPickerWhy"), choiceOf(scope).slice(0, 2)], ["现在没有用表头。", [3, 0]]);
+});
+
+test("v4.5.0 header line: changes not exported are asked about first, each of the three buttons", async () => {
+  const start = async () => {
+    const scope = headerScope();
+    await openFile(scope, "a.csv", "甲,乙\nx,y\n1,2\n3,4\n5,6\n");
+    scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "甲", value: "9" }] })');
+    await scope.evaluate('reopenHeaderPicker("sidebar")');
+    clickCount(scope, 2);
+    const using = scope.evaluate("useHeaderChoice(headerPickerExits)");
+    await tick();
+    assert.equal(scope.evaluate("isLeaveDialogOpen()"), true);
+    assert.equal(textIn(scope, "leaveDialogText"), "改动还没导出：在“数据表”里改了 1 处，换文件后会丢。");
+    return { scope, using };
+  };
+  // 取消: the panel stays, and the change with it.
+  const cancel = await start();
+  cancel.scope.evaluate("answerLeaveDialog(false)");
+  await cancel.using;
+  assert.deepEqual([pageOf(cancel.scope), choiceOf(cancel.scope), cancel.scope.evaluate("state.rows[1].甲")], [ASKED, [0, 2, true], "9"]);
+  pressBack(cancel.scope);
+  assert.equal(cancel.scope.evaluate("state.editPosition"), 1);
+  // 不导出，继续.
+  const goOn = await start();
+  goOn.scope.evaluate("answerLeaveDialog(true)");
+  await goOn.using;
+  await tick();
+  assert.deepEqual([readJson(goOn.scope, "state.fields"), goOn.scope.evaluate("state.rows[0]['甲 x']"), goOn.scope.evaluate("state.editSteps.length")], [["甲 x", "乙 y"], "1", 0]);
+  // 先导出整理好的表.
+  const first = await start();
+  first.scope.evaluate("globalThis.__exported = 0; exportCleanedTable = () => { __exported += 1; recordCleanedExport(); }; exportBeforeLeaving()");
+  await new Promise((resolve) => setTimeout(resolve, first.scope.evaluate("LEAVE_EXPORT_PAUSE_MS") + 20));
+  await first.using;
+  await tick();
+  assert.deepEqual([first.scope.evaluate("__exported"), readJson(first.scope, "state.fields")], [1, ["甲 x", "乙 y"]]);
+});
+
+const HINTED = [
+  ["no-header.csv",
+    ["第 1 行看起来是数据，不是表头。", "现在「001」「8200」「2021-03-01」被当成了列名，这一行没有算进数据。"],
+    ["Row 1 looks like data, not a header.", "“001”, “8200” and “2021-03-01” are used as column names, so this row is not counted as data."],
+    "第 1 行的「001」「8200」「2021-03-01」和下面的数据是一类东西，像是没有表头。已经先选了“没有表头”，不对就改。",
+    "“001”, “8200” and “2021-03-01” in row 1 look like the data below them; the table may have no header. “No header” is selected for you; change it if it is wrong.",
+    [0, 0]],
+  ["note-as-header.csv",
+    ["第 2 行看起来是列名，不是数据。", "现在用作列名的是第 1 行：「单位：元」「制表：人事部」等。"],
+    ["Row 2 looks like column names, not data.", "Row 1 is used for the names now: “单位：元”, “制表：人事部” and more."],
+    "第 2 行写的像是列名。已经先选了第 2 行，不对就改。",
+    "Row 2 looks like column names. Row 2 is selected for you; change it if it is wrong.",
+    [1, 1]]
+];
+
+test("v4.5.0 hint: a header that looks like data, or like a note: said over 数据体检, and the panel opens with the likely rows", async () => {
+  for (const [file, zh, en, whyZh, whyEn, chosen] of HINTED) {
+    const scope = headerScope();
+    await openFile(scope, file, headerFixture(file));
+    assert.deepEqual(hintOf(scope), zh);
+    assert.equal(textIn(scope, "headerHintChoose"), "选表头");
+    scope.evaluate("switchInterfaceLanguage()");
+    assert.deepEqual([hintOf(scope), textIn(scope, "headerHintChoose")], [en, "Choose header"]);
+    scope.evaluate("switchInterfaceLanguage()");
+    // Not one of the things to deal with, nor in the report or the list of changes.
+    assert.equal(readJson(scope, "state.checkupSummary.kinds.map((kind) => kind.kind)").some((kind) => /header/i.test(kind)), false);
+    assert.equal(scope.evaluate("buildHtmlReport(buildReportData())").includes(zh[0].slice(0, -1)), false);
+    assert.equal(scope.evaluate("listEditChanges().length"), 0);
+    await scope.evaluate('reopenHeaderPicker("hint")');
+    assert.deepEqual([pageOf(scope), textIn(scope, "headerPickerWhy"), choiceOf(scope).slice(0, 2), textIn(scope, "headerPickerBack")], [ASKED, whyZh, chosen, "取消"]);
+    scope.evaluate("switchInterfaceLanguage()");
+    assert.equal(textIn(scope, "headerPickerWhy"), whyEn);
+    scope.evaluate("switchInterfaceLanguage()");
+    // 取消: the hint is still there.
+    let focused = 0;
+    scope.elements.get("headerHintChoose").focus = () => { focused += 1; };
+    pressBack(scope);
+    assert.deepEqual([hintOf(scope), focused], [zh, 1]);
+    await scope.evaluate('reopenHeaderPicker("hint")');
+    const rows = scope.evaluate("state.rows.length");
+    await pressUse(scope);
+    // The rows the user chose are not doubted.
+    assert.deepEqual([hintOf(scope), scope.evaluate("state.rows.length")], [null, chosen[1] ? rows - 1 : rows + 1]);
+  }
+});
+
+test("v4.5.0 hint: names under names: both rows, or the second alone when it is the first again; few and many names", async () => {
+  const body = "北京,1,2,2026-01-05\n天津,3,4,2026-02-06\n河北,5,6,2026-03-07\n山西,7,8,2026-04-08\n";
+  const open = async (text) => {
+    const scope = headerScope();
+    await openFile(scope, "a.csv", text);
+    const hint = hintOf(scope);
+    await scope.evaluate('reopenHeaderPicker("hint")');
+    return [hint, choiceOf(scope).slice(0, 2)];
+  };
+  assert.deepEqual(await open(`region,last,this,day\n地区,上年,本年,日期\n${body}`), [["第 2 行看起来是列名，不是数据。", "现在用作列名的是第 1 行：「region」「last」等。"], [0, 2]]);
+  assert.deepEqual((await open(`地区,上年,本年,日期\n地区,上年,本年,日期\n${body}`))[1], [1, 1]);
+  // Half of the cells with a colon is a note, fewer is not.
+  assert.deepEqual((await open(`单位：元,制表：甲,c,d\n地区,上年,本年,日期\n${body}`))[1], [1, 1]);
+  assert.deepEqual((await open(`单位：元,b,c,d\n地区,上年,本年,日期\n${body}`))[1], [0, 2]);
+  // One name, and more than three.
+  const one = headerScope({ language: "en" });
+  await openFile(one, "a.csv", "北京,100\n天津,200\n河北,300\n山西,400\n");
+  assert.deepEqual(hintOf(one), ["Row 1 looks like data, not a header.", "“100” is used as a column name, so this row is not counted as data."]);
+  await one.evaluate('reopenHeaderPicker("hint")');
+  assert.equal(textIn(one, "headerPickerWhy"), "“100” in row 1 looks like the data below it; the table may have no header. “No header” is selected for you; change it if it is wrong.");
+  const four = headerScope();
+  await openFile(four, "a.csv", "100,200,300,400\n1,2,3,4\n5,6,7,8\n9,10,11,12\n");
+  assert.equal(hintOf(four)[1], "现在「100」「200」「300」等被当成了列名，这一行没有算进数据。");
+  // Words of the file are written as text.
+  const evil = headerScope();
+  await openFile(evil, "a.csv", `<b>x</b>：1,y：2,z,w\n地区,上年,本年,日期\n${body}`);
+  assert.ok(hintOf(evil)[1].includes("「<b>x</b>：1」"));
+  assert.equal(evil.evaluate("dom.headerHintNote.innerHTML").includes("<b>"), false);
+});
+
+test("v4.5.0 hint: 没问题 ends it for this file, whatever is done next; the file opened again is looked at again", async () => {
+  const scope = headerScope();
+  const bytes = headerFixture("no-header.csv");
+  await openFile(scope, "no-header.csv", bytes);
+  // Changes do not end it, nor make it anew.
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: state.fields[0], value: "改" }] }); showModule("statisticsSection"); showModule("overviewSection")');
+  assert.equal(hintOf(scope)[0], "第 1 行看起来是数据，不是表头。");
+  let focused = 0;
+  scope.elements.get("checkupTotal").focus = () => { focused += 1; };
+  scope.evaluate("dismissHeaderHint()");
+  assert.deepEqual([hintOf(scope), focused], [null, 1]);
+  for (const code of ['applyTableStep({ kind: "cells", cells: [{ index: 1, field: state.fields[0], value: "改" }] })', "undoTableStep()", 'changeFieldType(state.fields[0], "ignore")', "switchInterfaceLanguage()", 'showModule("dataSection")', 'showModule("overviewSection")', "showUploadPage()", "returnToAnalysis()", "switchInterfaceLanguage()"]) {
+    scope.evaluate(code);
+    assert.equal(hintOf(scope), null, code);
+  }
+  await openFile(scope, "no-header.csv", bytes);
+  assert.equal(hintOf(scope)[0], "第 1 行看起来是数据，不是表头。");
+  // The same row chosen by the user is not doubted.
+  chooseHeader(scope, 1, 1);
+  assert.deepEqual([scope.evaluate("state.fields[0]"), hintOf(scope)], ["001", null]);
+  await openFile(scope, "no-header.csv", bytes);
+  scope.evaluate("resetAnalysisState()");
+  assert.deepEqual([isShown(scope, "headerHint"), textIn(scope, "headerHintText"), scope.evaluate("state.headerHint")], [false, "", null]);
+  await openFile(scope, "a.csv", "甲,乙\n1,2\n3,4\n5,6\n");
+  assert.equal(hintOf(scope), null);
+});
+
+test("v4.5.0 hint: no example and no fixture is doubted, years as names neither", async () => {
+  const roots = ["examples", "tests/fixtures", "tests/fixtures/checkup", "tests/fixtures/examples", "tests/fixtures/stage3"].map((dir) => path.join(__dirname, "..", dir));
+  let looked = 0;
+  for (const file of roots.flatMap((dir) => fs.readdirSync(dir).filter((name) => /\.(csv|xlsx)$/i.test(name)).map((name) => path.join(dir, name)))) {
+    const scope = headerScope();
+    await openFile(scope, path.basename(file), fs.readFileSync(file));
+    const sheets = scope.evaluate("state.pendingExcel ? state.pendingExcel.sheetNames.length : 1");
+    for (let index = 0; index < sheets; index += 1) {
+      if (sheets > 1) {
+        await openFile(scope, path.basename(file), fs.readFileSync(file));
+        scope.evaluate(`dom.excelSheetSelect.value = state.pendingExcel.sheetNames[${index}]`);
+        await scope.evaluate("analyzeSelectedExcelSheet()");
+        await tick();
+      }
+      if (!scope.evaluate("state.rows.length")) continue;
+      assert.equal(hintOf(scope), null, `${path.basename(file)} ${index}`);
+      looked += 1;
+    }
+  }
+  assert.ok(looked >= 26, String(looked));
+  const years = headerScope();
+  await openFile(years, "years.csv", "地区,2005,2010,2015\n北京,100,200,300\n天津,400,500,600\n河北,700,800,900\n山西,1000,1100,1200\n");
+  assert.equal(hintOf(years), null);
+});
+
+test("v4.5.0 hint: it is the first thing of 数据体检 only, and neither it nor the panel is printed", () => {
+  const root = path.join(__dirname, "..");
+  const html = indexHtmlSource();
+  const overview = html.slice(html.indexOf('<section id="overviewSection"'), html.indexOf('<section id="dataSection"'));
+  assert.ok(overview.indexOf('id="headerHint"') > 0 && overview.indexOf('id="headerHint"') < overview.indexOf('id="checkupToast"'));
+  const css = fs.readFileSync(path.join(root, "style.css"), "utf8").replace(/\r\n/g, "\n");
+  const print = css.slice(css.indexOf("@media print {"));
+  const hidden = print.slice(0, print.indexOf("display: none !important;", print.indexOf(".skip-link,")));
+  for (const selector of [".header-picker,", ".header-hint,"]) assert.ok(hidden.includes(`\n  ${selector}\n`), selector);
 });

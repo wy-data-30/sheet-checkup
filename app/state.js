@@ -41,6 +41,8 @@ function createSourceState() {
     // The file under analysis as it was read, for choosing its header rows: { bytes, encoding, meta } of a
     // CSV ({ text, meta } of the sample), { bytes, sheetName } of an Excel file (the bytes of keptExcel).
     keptSource: null,
+    // What the import found odd about the header it took ({ code: "data" | "below", row, names, headerRow }), until 没问题.
+    headerHint: null,
     // The panel that asks for the header rows, open: { file (readHeaderFile()), from, reason, back, first, start, count,
     // dropNotes, firstRow, listed }; null when it is closed, and with it the file's rows are let go.
     pendingHeader: null,
@@ -294,8 +296,9 @@ const dom = {
   sidebarTypesRow: document.getElementById("sidebarTypesRow"),
   sidebarTypesValue: document.getElementById("sidebarTypesValue"),
   sidebarTypesRestore: document.getElementById("sidebarTypesRestore"),
-  sidebarHeaderRow: document.getElementById("sidebarHeaderRow"),
-  sidebarHeaderValue: document.getElementById("sidebarHeaderValue"),
+  sidebarHeaderLine: document.getElementById("sidebarHeaderLine"),
+  sidebarHeaderText: document.getElementById("sidebarHeaderText"),
+  sidebarHeaderChange: document.getElementById("sidebarHeaderChange"),
   sidebarChangesRow: document.getElementById("sidebarChangesRow"),
   sidebarChangesValue: document.getElementById("sidebarChangesValue"),
   leaveDialog: document.getElementById("leaveDialog"),
@@ -307,6 +310,11 @@ const dom = {
   globalFilterStatus: document.getElementById("globalFilterStatus"),
   globalFilterSummary: document.getElementById("globalFilterSummary"),
   checkupPanel: document.getElementById("checkupPanel"),
+  headerHint: document.getElementById("headerHint"),
+  headerHintText: document.getElementById("headerHintText"),
+  headerHintNote: document.getElementById("headerHintNote"),
+  headerHintChoose: document.getElementById("headerHintChoose"),
+  headerHintDismiss: document.getElementById("headerHintDismiss"),
   checkupTotal: document.getElementById("checkupTotal"),
   checkupBar: document.getElementById("checkupBar"),
   checkupLegend: document.getElementById("checkupLegend"),
@@ -510,8 +518,11 @@ function resetAnalysisState() {
   dom.sidebarSearchEmpty.textContent = "";
   dom.sidebarSearchEmpty.classList.add("hidden");
   dom.sidebarFieldsToggle.setAttribute("aria-expanded", "true");
-  dom.sidebarHeaderRow.classList.add("hidden");
-  dom.sidebarHeaderValue.textContent = "";
+  dom.sidebarHeaderLine.classList.add("hidden");
+  dom.sidebarHeaderText.textContent = "";
+  dom.headerHint.classList.add("hidden");
+  dom.headerHintText.textContent = "";
+  dom.headerHintNote.textContent = "";
   dom.sidebarTypeNotice.innerHTML = "";
   dom.sidebarTypeNotice.classList.add("hidden");
   dom.sidebarTypesRow.classList.add("hidden");

@@ -80,6 +80,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.profiles = fields.map((field) => buildColumnProfile(field, rows, state.numberFormatHints[field]));
   // The rows as imported, for the editing layer (edits.js).
   initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
+  // Header rows the user chose are not doubted.
+  state.headerHint = state.headerDetection?.chosen ? null : buildHeaderHint(fields, rows, headerRows, getSourceRowNumber(rows[0]));
   computeAnalysis("table");
 
   const sourceDisplayName = sheetName ? `${sourceName} · ${sheetName}` : sourceName;
