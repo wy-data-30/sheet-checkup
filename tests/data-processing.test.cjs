@@ -233,14 +233,14 @@ test("English dates keep the correct calendar day in profiling", () => {
   assert.deepEqual(idsWrittenOn(evaluate, "date", "2025-01-01"), [1]);
 });
 
-test("public current version markers agree on v4.4.0", () => {
+test("public current version markers agree on v4.4.1", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.4.0");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.4\.0/);
-  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.4\.0/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.4.1");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.4\.1/);
+  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.4\.1/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate("buildReportData().version"), "v4.4.0");
-  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.4.0");
+  assert.equal(evaluate("buildReportData().version"), "v4.4.1");
+  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.4.1");
 
   // index.html cache-busting parameters must follow package.json.
   const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -1905,9 +1905,9 @@ const V410_PROFILE_READS = {
     // Types, order, number readings, column counts and the user's types.
     "buildCheckupCheckedData", "buildCheckupOtherData", "listFieldTypeChanges", "listManualFieldTypes", "listStatisticsProfiles", "renderSidebar",
     // Working them out.
-    "commitTabularData", "rebuildFieldProfile", "rebuildQualityFromProfiles", "refreshFormatConsistency", "resetAnalysisState"
+    "commitTabularData", "computeAnalysis", "rebuildFieldProfile", "refreshFormatConsistency", "refreshQualityResults"
   ],
-  "edits.js": ["initEditState", "recheckEditedTable"],
+  "edits.js": ["initEditState"],
   // The date columns; whether there are columns; whether a column reads as numbers (the totals); the cleaned table's reading of each column and the key of the box under 下载… (the same array).
   "report.js": ["buildReportDateColumns", "canExportReport", "exportCleanedTable", "getSuspectedTotalExtras"],
   "format.js": [],

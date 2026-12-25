@@ -2,8 +2,8 @@
 
 // ---- The statistics page ----
 // One card for each column read as numbers, dates, text or IDs, in that order; not the removed columns and not
-// those not checked. The cards are counted and drawn only while the page shows: the refresh paths call
-// refreshStatistics(), which leaves them for drawStaleStatistics() otherwise (showModule(), beforeprint). The bars are HTML and CSS,
+// those not checked. The cards are counted and drawn only while the page shows: drawAnalysis() calls
+// redrawStatistics(), which leaves them for drawStaleStatistics() otherwise (showModule(), beforeprint). The bars are HTML and CSS,
 // hidden from screen readers; every number is in words.
 const STATISTICS_TYPE_ORDER = Object.freeze(["numeric", "date", "category", "id"]);
 // More columns than this: 找一列 in the sidebar and the kinds over the cards.
@@ -20,12 +20,6 @@ function createStatisticsView() {
 // The statistics page is the one left, and the results are on the page (not the upload page).
 function areStatisticsShown() {
   return document.body.dataset.module === "statisticsSection" && !dom.results.classList.contains("hidden");
-}
-
-// The rows, the types or what is left out changed: everything is counted again, now or when the page shows.
-function refreshStatistics() {
-  state.statisticsReads = new Map();
-  redrawStatistics();
 }
 
 function redrawStatistics() {

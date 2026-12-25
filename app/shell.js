@@ -244,10 +244,31 @@ function setInterfaceLanguage(language) {
   rerenderForLanguage();
 }
 
+// The one drawing: everything on the page that shows the analysis, from the state, after computeAnalysis() and after a
+// language switch. Nothing is analysed again; what a card or the export panel counts is counted when it is first drawn.
+// A new part of the page goes in here and nowhere else. The order is a contract: the page scrolls and the menus are
+// placed by what is drawn so far.
+// numbers: false when no number changed (不用改 of a kind other than the totals): the statistics and the export panel stay.
+function drawAnalysis({ numbers = true } = {}) {
+  renderCheckup();
+  renderAnalysisScope();
+  // An open panel still good (a language switch) comes before the table, whose open menu is placed under it. Any other
+  // is not closed here, or the page would jump: the drawing of the table closes one made before the change
+  // (getOpenDataBatch()), and 改 closes its own when the step is done (applyDataBatch()).
+  if (state.dataBatch && isDataBatchCurrent(state.dataBatch)) renderDataBatch();
+  renderDataHowTo();
+  renderDataArea();
+  renderDataJump();
+  renderDataRecheck();
+  renderSidebar();
+  if (!numbers) return;
+  redrawStatistics();
+  updateExportButtons();
+}
+
 // Everything the scripts wrote, written again in the current language from the
 // state, nothing computed again: the rows left out, the module, the statistics
-// page's choices, the preview page and unapplied column drafts all stay. Order
-// as the refresh paths.
+// page's choices and the page of the table all stay.
 function rerenderForLanguage() {
   // The messages on screen now: a render below may clear one, so they are all written back at the end.
   const messages = new Map(oneOffMessages);
@@ -256,20 +277,9 @@ function rerenderForLanguage() {
   rewriteLanguageTexts();
   if (!state.rows.length || !state.analysisCompletedAt) return;
 
-  renderCheckup();
-  renderAnalysisScope();
-  // An open 一起改 panel in the new language (its ticks and boxes kept in state).
-  renderDataBatch();
-  renderDataHowTo();
-  renderDataArea();
-  renderSidebar();
-  refreshProblemCategories();
-  // The bar's words only (its categories were listed again just now); no place is taken again.
+  // The bar's words only; no place is taken again.
   if (state.dataJump) state.dataJump.notes = null;
-  renderDataJump();
-  renderDataRecheck();
-  redrawStatistics();
-  updateExportButtons();
+  drawAnalysis();
   // The messages the render functions above cleared or wrote over, back in the new language.
   messages.forEach(({ build, className, tone }, element) => writeOneOffMessage(element, className, build, tone));
 }

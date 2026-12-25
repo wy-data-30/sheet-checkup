@@ -2,59 +2,19 @@
 // 是空白替身）。改动只经 applyTableStep() / undoTableStep() / redoTableStep()；数据区、导出、改动清单只经
 // getCurrentTable() 读，那里删掉的行是原来的内容（getDisplayRows()）。
 
-// Every state of the editing layer, empty (resetAnalysisState(); initEditState() fills it on commit).
+// A table comes in: no change, no result, nothing open yet. The fields are those of app/state.js, defined only there.
 function resetEditState() {
-  state.baseRows = [];
-  state.baseParseWarnings = [];
-  state.cellEdits = new Map();
-  state.deletedRows = new Set();
-  state.droppedFields = new Set();
-  state.editSteps = [];
-  state.editPosition = 0;
-  state.editStepSerial = 0;
-  state.dataVersion = 0;
-  state.columnVersions = new Map();
-  state.baseDateOrders = Object.create(null);
-  state.recheckPending = null;
-  state.recheckRunning = null;
-  state.checkedSteps = "";
-  state.exportedFingerprint = null;
-  // The export panel's count of the cleaned rows, of the cells a CSV writes with a ', the columns an Excel file writes as
-  // text (each once a version), and the cleaned table's format chosen there.
-  state.cleanedRowCount = null;
-  state.csvQuotedCount = null;
-  state.leadingZeroFields = null;
-  state.exportFormat = "xlsx";
-  state.sourceColumns = null;
-  state.sourceHasFormulaErrors = false;
-  state.dateCellFields = new Set();
-  state.dataCell = null;
-  state.dataCellEdit = null;
-  state.dataCellLast = null;
-  // The text of the cell copied last, and an IME composing on the selected cell.
-  state.dataCellCopied = null;
-  state.dataCellComposing = false;
-  state.dataEditNotice = null;
-  state.dataJumpStepTaken = false;
-  // An import or another worksheet closes the 一起改 panel.
-  state.dataBatch = null;
-  state.dataRowMenu = null;
-  state.dataRowMenuTaken = false;
-  // The rows chosen by their numbers.
-  state.dataRowPick = null;
-  state.dataColumnMenu = null;
-  state.dataColumnMenuCell = null;
-  state.dataColumnMenuTaken = false;
-  state.displayRowsCache = new WeakMap();
+  Object.assign(state, createChangeState(), createResultState(), createViewState());
 }
 
 // On commit, after the profiles: the rows as imported, their reading warnings, whether the import
 // passed formula errors (Excel), the columns with a date cell and each date column's order.
 function initEditState(rows, parseWarnings, hasFormulaErrors, dateCells) {
-  resetEditState();
   state.baseRows = rows;
   state.baseParseWarnings = parseWarnings;
   state.sourceHasFormulaErrors = hasFormulaErrors;
+  state.dateCellFields = new Set();
+  state.baseDateOrders = Object.create(null);
   if (dateCells) dateCells.forEach((cells) => { if (cells) Object.keys(cells).forEach((field) => state.dateCellFields.add(field)); });
   state.profiles.forEach((profile) => {
     if (profile.typeKey === "date") state.baseDateOrders[profile.field] = profile.dateStrategy.order;
@@ -395,7 +355,7 @@ function countWaitingChanges() {
   return count + apart(state.deletedRows, pending.deleted) + apart(state.droppedFields, pending.dropped);
 }
 
-// 重新体检: steps 1–9 of the sixth refresh path once, over what the waiting changes touched (no cause: the
+// 重新体检: the sixth refresh path once, over what the waiting changes touched (no cause: the
 // line over the table gives none).
 function recheckPendingChanges() {
   const pending = state.recheckPending;
@@ -449,36 +409,26 @@ function listEditedParseWarnings() {
   return state.baseParseWarnings.filter((warning) => warning.row === null || warning.row === undefined || !editedLines.has(warning.row));
 }
 
-// The sixth refresh path, after a step, an undo or a redo. Its order is the contract
-// (spec, section 4): the stamp comes before anything reads the counted rows; the whole-file statistics
-// are built once. rowsTouched: the rows whose cells changed; fieldsTouched: the
-// columns changed, removed or restored.
-// cause: describeStepCause() of the step, undo or redo, or null (重新体检).
+// The sixth refresh path, after a step, an undo or a redo: the table as it is now, the one calculation over all of it
+// (computeAnalysis()), what the change did, the page. rowsTouched: the rows whose cells changed; fieldsTouched: the
+// columns changed, removed or restored. cause: describeStepCause() of the step, undo or redo, or null (重新体检).
 function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   // How each column touched was read before, for the line over the 数据 table.
   const typesBefore = new Map([...fieldsTouched].map((field) => [field, getFieldProfile(field)?.typeKey]));
   const droppedBefore = new Set(getAppliedDroppedFields());
-  // 1. The steps checked; a new array with new objects for the rows touched only; the reading warnings.
+  // The steps checked; a new array with new objects for the rows touched only; the reading warnings.
   state.checkedSteps = listEffectiveStepIds();
   state.recheckPending = null;
   state.recheckRunning = null;
   replaceEditedRows(rowsTouched);
   state.parseWarnings = listEditedParseWarnings();
-  // 2. Stamped at once: the rows not counted are those of this array from here on.
-  state.exclusionSourceRows = state.rows;
-  // 3. The columns touched: their scans, their profiles (a manual type stays; a
-  // removed column is "ignore"; a date column keeps the order it had at import), the blanks.
+  // The columns touched: their scans and their profiles (a manual type stays; a removed column is "ignore"; a date
+  // column keeps the order it had at import).
   fieldsTouched.forEach((field) => {
     ["dateStyles", "writings", "dateStyleRows", "lookAlikeRows", "placeholderCells"].forEach((name) => state.formatScans[name].delete(field));
     rebuildFieldProfile(field);
   });
-  state.totalMissing = sumCountedMissing(state.profiles);
-  // 4. Whole rows: the repeated rows (without the deleted ones), the total labels, the formula errors.
-  refreshRowScans();
-  state.repeatedRowSource = null;
-  state.qualityLayerCache = null;
-  // 5. The quality results of the profiles, and the kept total rows (made from the records, by their label now).
-  rebuildQualityFromProfiles();
+  computeAnalysis("table");
   // The line over the 数据 table says what this change did, and only this one: the
   // columns read another way now (not one removed or brought back).
   const readings = [...fieldsTouched]
@@ -488,21 +438,7 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
   state.dataEditNotice = readings.length ? { readings, cause: rowsCause } : null;
   clearExportStatuses();
-  // 6. The whole file's statistics once, the quality layer, the checkup.
-  state.qualityNumericStats = buildNumericStats(state.rows);
-  refreshQualityLayer();
-  refreshCheckupSummary();
-  // 7. The statistics.
-  refreshAnalysis();
-  // 8. Drawn again: the bar, the 数据 module, the kinds of the bar's select, the sidebar.
-  // The bar stays at its cell, or the first place after it.
-  refreshDataJump();
-  renderDataArea();
-  refreshProblemCategories();
-  renderDataJump();
-  renderDataRecheck();
-  renderSidebar();
-  updateExportButtons();
+  drawAnalysis();
 }
 
 // A removed column, as the checks read it (the copy of the last check while changes wait).

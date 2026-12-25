@@ -110,8 +110,9 @@ test("v3.1.0 counted rows: the click rebuilds nothing", async () => {
   const orders = await clickSampleButton(sampleOrdersFetchedText());
   orders.evaluate(`(() => {
     globalThis.__calls = {};
-    ["populateControls", "refreshProblemCategories", "rebuildAnalysisFromProfiles", "refreshAnalysis"].forEach((name) => {
+    ["refreshRowScans", "refreshQualityResults", "refreshProblemCategories", "computeAnalysis"].forEach((name) => {
       const original = globalThis[name];
+      if (typeof original !== "function") throw new Error("no function " + name);
       __calls[name] = 0;
       globalThis[name] = function (...args) { __calls[name] += 1; return original.apply(this, args); };
     });
@@ -120,7 +121,7 @@ test("v3.1.0 counted rows: the click rebuilds nothing", async () => {
   assert.equal(orders.evaluate('__keepTotals()'), true);
   assert.deepEqual(JSON.parse(orders.evaluate("JSON.stringify(__calls)")), {
     // The kinds of problems of the bar's select follow the rows in analysis (listed once).
-    populateControls: 0, refreshProblemCategories: 1, rebuildAnalysisFromProfiles: 0, refreshAnalysis: 1
+    refreshRowScans: 0, refreshQualityResults: 0, refreshProblemCategories: 1, computeAnalysis: 1
   });
   assert.equal(orders.evaluate("getIncludedRows().length"), 41);
 });

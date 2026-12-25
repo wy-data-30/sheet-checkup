@@ -1,4 +1,4 @@
-// 刷新路径：导入提交 commitTabularData()、改类型后的重建、不用改和重新提醒（refreshAfterKeeping()）。改数据那条在 edits.js。
+// 刷新：唯一的“算” computeAnalysis()，和从它开始的几条路径：导入 commitTabularData()、改类型、不用改和重新提醒（refreshAfterKeeping()）。改数据那条在 edits.js，唯一的“画” drawAnalysis() 在 app/shell.js。
 
 
 // The format-consistency summaries: on import and when a type changes.
@@ -43,22 +43,17 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
     return;
   }
 
-  state.rows = rows;
+  resetEditState();
   resetKeptState();
-  state.exclusionSourceRows = rows;
-  state.includedRows = rows;
-  state.repeatedRowIndexes = null;
-  state.repeatedRowSource = null;
+  state.rows = rows;
   state.fields = fields;
   state.parseWarnings = parseWarnings;
   state.pendingExcel = null;
   state.sourceFileName = sourceName;
   state.sourceSheetName = sheetName;
   state.sourceType = sheetName ? "excel" : "csv";
-  state.analysisCompletedAt = new Date();
   state.statisticsView = createStatisticsView();
   dom.sidebarSearch.value = "";
-  state.dataPage = 1;
   clearDataGoTo();
   clearDataJump();
   // Source-file hints are replaced on every commit; only Excel imports pass them.
@@ -75,38 +70,16 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
       if (formulaErrors[index]) state.sourceFormulaErrors.set(row, formulaErrors[index]);
     });
   }
-  state.formatScans = createFormatScans();
   state.sourceDateCells = new WeakMap();
   if (Array.isArray(dateCells) && dateCells.length === rows.length) {
     rows.forEach((row, index) => {
       if (dateCells[index]) state.sourceDateCells.set(row, dateCells[index]);
     });
   }
-  state.manualFieldTypes = Object.create(null);
-  state.fieldTypeNotice = null;
-  state.fieldTypeRun = null;
   state.profiles = fields.map((field) => buildColumnProfile(field, rows, state.numberFormatHints[field]));
   // The rows as imported, for the editing layer (edits.js).
   initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
-  refreshRowScans();
-  state.idDuplicateRowIndexes = new Map();
-  state.idDuplicateKeep = new Map();
-  state.qualityLayer = null;
-  state.idDuplicates = buildIdDuplicateSummary(rows, fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep);
-  state.placeholders = buildPlaceholderSummary(rows, fields, state.profiles, getSourceRowNumber);
-  state.numericLooking = buildNumericLookingSummary(state.profiles);
-  const totalCheck = checkSuspectedTotals(rows, fields, state.profiles, getSourceRowNumber, state.totalLabelRows);
-  state.suspectedTotals = totalCheck.totals;
-  state.suspectedTotalLabelCount = totalCheck.labelRowCount;
-  state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
-  refreshFormatConsistency();
-  state.totalMissing = sumCountedMissing(state.profiles);
-  // Nothing is left out yet: the counted rows are the original rows, so one calculation serves both.
-  // The two share one array; nothing may modify it in place.
-  state.qualityNumericStats = buildNumericStats(state.rows);
-  state.numericStats = state.qualityNumericStats;
-  state.categoryStats = buildCategoryStats(state.rows);
-  refreshCheckupSummary();
+  computeAnalysis("table");
 
   const sourceDisplayName = sheetName ? `${sourceName} · ${sheetName}` : sourceName;
   // The sidebar's file name. report.js names the report after state.sourceFileName and
@@ -130,17 +103,10 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
     formulaErrors: state.formulaErrors
   };
   showImportStatus(state.importStatus);
-  state.returnModule = null;
 
-  renderCheckup();
-  // The table is a new one; a panel open on the old one goes (its state went with it).
+  // A panel open on the table before was dropped by resetEditState().
   renderDataBatch();
-  renderDataArea();
-  renderSidebar();
-  renderAnalysisScope();
-  refreshProblemCategories();
-  refreshStatistics();
-  updateExportButtons();
+  drawAnalysis();
   showResultsWorkspace();
 }
 
@@ -297,33 +263,56 @@ function updateAnalysisScope() {
   dom.statisticsScope.textContent = totals || deleted || !state.rows.length ? summary : formatCheckupRows(state.rows.length);
 }
 
-// The statistics of the rows in analysis and what shows them: after total rows are kept or
-// reminded of again (the fifth refresh path) and after a change of the data (the sixth).
-function refreshAnalysis() {
-  clearExportStatuses();
-  state.analysisCompletedAt = null;
-  updateExportButtons();
-  const included = getIncludedRows();
-  // As many rows as the original means the same rows in the same order: the whole-file statistics
-  // apply, shared with state.qualityNumericStats; otherwise the quality layer's (the same rows).
-  // Nothing may modify them in place.
-  const layer = getQualityLayer();
-  state.numericStats = included.length === state.rows.length
-    ? state.qualityNumericStats
-    : layer && layer.numericStats && included.length === layer.total ? layer.numericStats
-      : buildNumericStats(included);
-  state.categoryStats = buildCategoryStats(included);
-  renderCheckup();
-  renderAnalysisScope();
-  refreshStatistics();
-  state.analysisCompletedAt = new Date();
-  updateExportButtons();
+// What a change touched first. Everything after it follows from it, so a change is only where the one calculation
+// starts:
+//   "table"    an import, or cells, rows or columns changed (the caller has made the rows and the profiles)
+//   "types"    a column is read another way
+//   "counted"  a total row is kept (不用改) or asked about again: other rows count
+//   "kept"     another kind is kept or asked about again: no number changes, only what the checkup reports
+const ANALYSIS_STARTS = Object.freeze(["table", "types", "counted", "kept"]);
+
+// The one calculation, for every refresh path. The order is a contract: each step reads what the steps before it made.
+// It draws nothing (drawAnalysis() does) and writes only createResultState()'s fields, dataView and dataJump.
+function computeAnalysis(start) {
+  if (!ANALYSIS_STARTS.includes(start)) throw new Error(`computeAnalysis: unknown start ${start}`);
+  const isTable = start === "table";
+  const isTypes = isTable || start === "types";
+  const isCounted = isTypes || start === "counted";
+  // Nothing can be exported from figures half made.
+  if (isCounted) state.analysisCompletedAt = null;
+
+  if (isTable) {
+    // Stamped before anything reads the counted rows: the rows not counted are those of this array from here on.
+    state.exclusionSourceRows = state.rows;
+    state.repeatedRowSource = null;
+    state.qualityLayerCache = null;
+    state.totalMissing = sumCountedMissing(state.profiles);
+    refreshRowScans();
+  }
+  if (isTypes) {
+    refreshQualityResults();
+    refreshFormatConsistency();
+    state.qualityNumericStats = buildNumericStats(state.rows);
+  }
+  if (isCounted) {
+    refreshKeptTotals();
+    rebuildIncludedRows();
+    refreshQualityLayer();
+    // Nothing left out: the whole file's figures, the very same array. Nothing may modify it in place.
+    state.numericStats = state.qualityLayer ? state.qualityLayer.numericStats : state.qualityNumericStats;
+    state.categoryStats = buildCategoryStats(getIncludedRows());
+    state.statisticsReads = new Map();
+  }
+  refreshCheckupSummary();
+  if (isCounted) refreshProblemCategories();
+  // An open jump bar takes its places again: it stays at its cell, or goes to the first place after it.
+  refreshDataJump();
+
+  if (isCounted) state.analysisCompletedAt = new Date();
 }
 
-// The quality results that follow the profiles, out of rebuildAnalysisFromProfiles(): the
-// duplicate IDs, the placeholders, the text columns that look like numbers, the suspected totals, the kept
-// total rows with the counted rows, and the format consistency. Draws nothing.
-function rebuildQualityFromProfiles() {
+// The duplicate IDs, the placeholders, the text columns that look like numbers and the suspected totals.
+function refreshQualityResults() {
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
   state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep);
@@ -333,38 +322,14 @@ function rebuildQualityFromProfiles() {
   state.suspectedTotals = totalCheck.totals;
   state.suspectedTotalLabelCount = totalCheck.labelRowCount;
   state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
-  refreshKeptTotals();
-  rebuildIncludedRows();
-  refreshFormatConsistency();
 }
 
 // The third refresh path: a type changed (changeFieldType()). Nothing is said here.
 function rebuildAnalysisFromProfiles() {
-  rebuildQualityFromProfiles();
-  state.analysisCompletedAt = null;
-  updateExportButtons();
+  computeAnalysis("types");
+  // What was said about a file exported before is over.
   clearExportStatuses();
-  // While nothing is left out the counted rows are the original rows and one calculation serves both,
-  // shared as in commitTabularData(); otherwise the analysis gets its own.
-  state.qualityNumericStats = buildNumericStats(state.rows);
-  state.numericStats = getIncludedRows() === state.rows ? state.qualityNumericStats : buildNumericStats(getIncludedRows());
-  state.categoryStats = buildCategoryStats(getIncludedRows());
-  // After the counted rows and both statistics; state.numericStats are the counted
-  // rows' statistics.
-  refreshQualityLayer(state.numericStats);
-  refreshCheckupSummary();
-  renderCheckup();
-  // The same rows as before the rebuild, so the 数据 module keeps its page; the places of its
-  // bar are taken again.
-  refreshDataJump();
-  renderDataArea();
-  renderSidebar();
-  renderAnalysisScope();
-  refreshProblemCategories();
-  renderDataJump();
-  refreshStatistics();
-  state.analysisCompletedAt = new Date();
-  updateExportButtons();
+  drawAnalysis();
 }
 
 // The repeated rows past the first of each group, made when first needed and kept until the
@@ -391,42 +356,18 @@ function hasCleanIdField() {
   return state.idDuplicates.some((item) => !item.mostlyRepeated);
 }
 
-// The fifth refresh path: after 不用改 or 重新提醒 (kept.js). A total row kept or not changes the counted rows, so
-// the quality layer, the checkup, then the analysis. The other kinds change no
-// number: the checkup, and what is drawn from it.
+// The fifth refresh path: after 不用改 or 重新提醒 (kept.js). A total row kept or not changes the counted rows; the
+// other kinds change no number, so what was exported and the statistics stay as they are.
 function refreshAfterKeeping(kind) {
-  if (kind !== "suspectedTotal") {
-    refreshCheckupSummary();
-    renderCheckup();
-    renderAnalysisContainsNotes();
-    refreshDataJump();
-    renderDataArea();
-    renderDataJump();
-    renderSidebar();
-    return;
-  }
-  refreshKeptTotals();
-  rebuildIncludedRows();
-  refreshQualityLayer();
-  refreshCheckupSummary();
-  refreshAnalysis();
-  refreshDataJump();
-  renderDataArea();
-  refreshProblemCategories();
-  renderDataJump();
-  renderSidebar();
+  const counted = kind === "suspectedTotal";
+  computeAnalysis(counted ? "counted" : "kept");
+  if (counted) clearExportStatuses();
+  drawAnalysis({ numbers: counted });
 }
 
-// The quality layer of the counted rows, or null with nothing left out. numericStats: the
-// counted rows' statistics when the caller has them (the rebuild); otherwise built here once, and
-// refreshAnalysis() takes them over.
-function refreshQualityLayer(numericStats = null) {
+// The quality layer of the counted rows with their statistics, or null with nothing left out.
+function refreshQualityLayer() {
   const excluded = getExcludedIndexSet();
-  if (!excluded.size) {
-    state.qualityLayer = null;
-    return;
-  }
-  const layer = buildQualityLayer(excluded);
-  layer.numericStats = numericStats || buildNumericStats(getIncludedRows());
-  state.qualityLayer = layer;
+  state.qualityLayer = excluded.size ? buildQualityLayer(excluded) : null;
+  if (state.qualityLayer) state.qualityLayer.numericStats = buildNumericStats(getIncludedRows());
 }
