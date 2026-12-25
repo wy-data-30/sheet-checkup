@@ -8,6 +8,53 @@ v4.3.0 去掉了“按空值处理”和“不计入分析”，换成“不用�
 
 v4.4.0 去掉了“数据质量”页和里面的问题行查看区，“体检结果”改名“数据体检”：前面小节里写到质量页、查看区、“查看”按钮和“导出这一类”的地方，见“合并体检页（v4.4.0）”的对照表。检查规则没有变，那些小节里写的规则、口径和报告照旧。
 
+v4.4.1 把五条刷新路径合成一个“算”、一个“画”，`state` 分成四组：前面小节里写到各条路径自己怎么算、怎么画的地方，见“一个算、一个画（v4.4.1）”的对照表。结果没有变。
+
+## 从这里读起
+
+第一次看代码先读这一节，再打开里面提到的几个函数看一遍。后面的章节很长，按版本累积，用到哪一块再查哪一块。
+
+### 一份表怎么走
+
+1. **读进来**：`parseDataFile()`（`importer.js`）按 CSV 或 Excel 读成 `fields` 和 `rows`，交给 `commitTabularData()`（`app/refresh.js`）。原样放进 `state.baseRows`，以后谁都不改它；每一列认出是什么类型，记在 `state.profiles`。
+2. **算**：`computeAnalysis(start)`（`app/refresh.js`）从头到尾算一遍：各项检查、合计行核对、计入哪些行、统计、体检。规则本身在 `parsing.js`、`profiling.js`、`stats.js`、`quality.js`。
+3. **画**：`drawAnalysis()`（`app/shell.js`）按 `state` 把整页画出来：数据体检、数据表、统计。
+4. **用户动了一下**，就回到第 2 步，只是起点不同：
+
+| 用户做了什么 | 入口 | 从哪里开始算 |
+| --- | --- | --- |
+| 改格、删行、去掉列、撤销、重做 | `applyTableStep()` / `undoTableStep()` / `redoTableStep()`（`edits.js`） | `"table"` |
+| 改一列的类型 | `changeFieldType()`（`app/field-types.js`） | `"types"` |
+| 合计行点“不用改” | `keepPlaces()`（`kept.js`） | `"counted"` |
+| 别的点“不用改” | `keepPlaces()` | `"kept"` |
+| 切换语言 | `rerenderForLanguage()`（`app/shell.js`） | 不算，只画 |
+
+5. **导出**：`report.js`。整理好的表读 `getCurrentTable()`，报告读 `buildReportData()` 整理好的一份快照。
+
+### 三条最要紧的规矩
+
+- **改数据只有一个入口**，就是上面那三个函数。别处不改 `state.rows`，也不改行对象。
+- **算和画分开**。算的时候不碰页面，画的时候不重算分析。
+- **前面的层不用后面的层**：规则 → 文字 → 数据 → 导入导出 → 页面 → 启动。规则要什么值，当参数传进去。
+
+三条都有测试看着，`npm run test:regression` 会失败。
+
+### 加一条检查要动哪几处
+
+拿“整列只有一个值”（`buildConstantFieldSummary()`）作例子，搜它的名字和 `constantFields` 就能看到每一处：
+
+1. **规则**：`quality.js` 写一个 `build…Summary()`，要用的行、列、profile 都从参数来。
+2. **存在哪**：`app/state.js` 的 `createResultState()` 加一个字段。换文件时跟着整组清空，不用另写。
+3. **什么时候算**：`app/refresh.js`。看类型的放进 `refreshQualityResults()`，看写法的放进 `refreshFormatConsistency()`，逐行扫描、和类型无关的放进 `refreshRowScans()`。
+4. **留着合计行、删了行以后的数**：`quality.js` 的 `buildQualityLayer()` 也要给一份；读的时候一律用 `qualityOf("名字")`。
+5. **在页面上哪里出现**：
+   - 只提示的，放进“其他发现”：`app/checkup.js` 的 `buildCheckupOtherData()`。
+   - 算“需要处理”的，做成卡片：`quality.js` 的 `CHECKUP_KINDS` 和 `buildCheckupSummary()`，`app/checkup.js` 的卡片，能一格一格点“不用改”的再加进 `kept.js` 的 `KEPT_CELL_KINDS`。能逐处跳转的，还要 `listProblemCategories()` 和 `listProblemRows()`。
+6. **文字和报告**：句子放 `format.js`，中文、英文一起写；`report.js` 的 `buildReportData()` 和质量部分各加一段。
+7. **测试**：走“导入 → 操作 → 看结果”；先拿正常的表试，看会不会误报。
+
+忘了第 3 步的某条路径不会再发生：只有一处算。漏了别的，`tests/refresh.test.cjs` 会抓到一部分，剩下的靠第 7 步。
+
 ## 架构概览
 
 Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应用：
@@ -30,8 +77,8 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 | 3 | `format.js` | 显示格式化：数值、整数、百分比和字段格式的展示文本，带单位的字段标签，表头位置说明，编号重复的行号列表和说明文字，像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法、整列只有一个值和“同一个值，写法不一样”的说明文字，CSV 读取时有疑问的中文消息，问题行的按钮、类别和摘要文字，数据区各面板、统计卡片和导出面板的文字，以及 HTML 转义。 |
 | 4 | `stats.js` | 统计计算：描述统计、IQR 异常值、文字列每种有几个，以及统计页每种卡片的数（v4.2.0）：数字列的分布和去掉合计行以后的合计、日期列的起止和每月行数、编号列的重复。 |
 | 5 | `quality.js` | 数据质量：类型转换失败计数与样例、精确重复行判断和多出来的行（`findRepeatedRowIndexes()`）、编号重复、像是空值的写法、按单位读取的数字、像是数字的文本列、疑似合计 / 小计行、公式错误单元格、日期写法混用、整列只有一个值、“同一个值，写法不一样”的汇总、体检的计数（`buildCheckupSummary()`），范围图的位置（`readOutlierRange()`，v4.4.0），以及每类问题背后的行（`listProblemRows()`）。 |
-| 6 | `app/state.js` | 应用状态：`state`（全部字段）、`dom`（页面元素）和换文件时的清空 `resetAnalysisState()`。新字段在这里定义，也在这里清空。 |
-| 7 | `app/shell.js` | 外壳：换文件前的提醒、拖文件、界面语言、侧栏、换工作表的列表。 |
+| 6 | `app/state.js` | 应用状态：`state`（全部字段，分四组，v4.4.1）、`dom`（页面元素）和换文件时的清空 `resetAnalysisState()`。新字段放进四组之一，换文件时跟着清空。 |
+| 7 | `app/shell.js` | 外壳：换文件前的提醒、拖文件、界面语言、侧栏、换工作表的列表；唯一的“画” `drawAnalysis()`（v4.4.1）。 |
 | 8 | `app/checkup.js` | 数据体检页：大数字和比例条、卡片、其他发现的数、查过的项目、已处理、提示条。 |
 | 9 | `app/findings.js` | 数据体检页的其他发现：每条一行，能展开的在原地展开成横条、范围图或列表。 |
 | 10 | `app/data-table.js` | 数据表：表格和分页、只看有问题的行、选格、改格、复制粘贴。 |
@@ -39,7 +86,7 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 | 12 | `app/data-changes.js` | 数据表：撤销和重做、改动列表、行菜单、列菜单。 |
 | 13 | `app/data-jump.js` | 数据表：逐处跳转条、等待重新体检的提示、表格高度、怎么操作。 |
 | 14 | `app/field-types.js` | 改类型：`changeFieldType()` 和类型菜单（侧栏、列名菜单、统计卡片共用）。 |
-| 15 | `app/refresh.js` | 刷新路径：导入提交 `commitTabularData()`、改类型后的重建、点“不用改”和“重新提醒”以后的 `refreshAfterKeeping()`；计入的行 `getIncludedRows()`。改数据那条在 `edits.js`。 |
+| 15 | `app/refresh.js` | 唯一的“算” `computeAnalysis()`（v4.4.1），和从它开始的几条路径：导入提交 `commitTabularData()`、改类型后的重建、点“不用改”和“重新提醒”以后的 `refreshAfterKeeping()`；计入的行 `getIncludedRows()`。改数据那条在 `edits.js`。 |
 | 16 | `app/statistics-page.js` | 统计页：一列一张卡片，拼 HTML；读数在 `stats.js`。 |
 | 17 | `app/status.js` | 一次性的提示和状态栏。 |
 | 18 | `edits.js` | 改数据（v4.0.0）：导入的原样 `state.baseRows` 和改过的表 `state.rows`、一步改动、撤销 / 重做（唯一的入口 `applyTableStep()` / `undoTableStep()` / `redoTableStep()`）、第 6 条刷新路径 `recheckEditedTable()`、大表攒着改、唯一的读入口 `getCurrentTable()`、去掉的列、内容指纹。见“改数据（v4.0.0）”。 |
@@ -89,6 +136,7 @@ Unmess 是一个无后端、无数据库、无构建步骤的静态浏览器应�
 │   ├── test-context.cjs        # VM + 轻量假 DOM 测试环境
 │   ├── data-processing.test.cjs
 │   ├── import / checks / checkup / quality-page / exclusion / kept / data-table / editing / batch / statistics / export-report / shell / language（.test.cjs，按功能分，v4.2.1；kept 是 v4.3.0 加的）
+│   ├── refresh.test.cjs        # 算和画、state 的四组（v4.4.1）
 │   ├── helpers.cjs             # 上面这些测试文件共用的造表、导入、读页面
 │   ├── structure.test.cjs      # 脚本的分层护栏（v4.2.1），分层表在 layer-guard.cjs
 │   ├── destructive-qa.test.cjs
@@ -145,7 +193,7 @@ flowchart LR
 - 维护整份表和计入分析的行两个不同的数据范围。
 - 为所有 renderer 和导出流程提供共享状态。
 
-`state` 是当前唯一的应用级可变状态，主要字段按职责分组如下：
+`state` 是当前唯一的应用级可变状态。代码里分四组定义（v4.4.1，`app/state.js`）：`createSourceState()` 原始数据、`createChangeState()` 改动、`createResultState()` 分析结果、`createViewState()` 界面；换文件时四组整组换新。正在进行的导入用的 `activeFileReader` 和 `activeImportId` 不在里面，不清。下表按用处写每个字段是什么：
 
 | 状态分组 | 字段 | 含义 |
 | --- | --- | --- |
@@ -182,7 +230,7 @@ flowchart LR
 - `getSourceRowNumber(row)`：返回行对象的文件行号；没经过 `commitTabularData()`（例如测试直接给 `state.rows` 赋值）或导入没给行号时返回 `null`。
 - `getAnalysisRows()`（v4.2.0 去掉）：只有 `filterSourceRows === getIncludedRows()` 时才返回 `filteredRows`，否则回退到计入分析的行（没有不计入分析的行时就是原始行；v3.1.0 前是 `filterSourceRows === state.rows`、回退到原始行）。
 - `getIncludedRows()`：计入的行；只有 `exclusionSourceRows === state.rows` 时才返回 `includedRows`，否则返回 `state.rows`。去掉的是 `getExcludedIndexSet()`：删掉的行和留着的合计行（v4.3.0）。
-- `refreshAnalysis()`（v4.2.0 前叫 `refreshFilteredAnalysis()`）：按计入的行重算统计、重画数据体检页和范围句、刷新统计页和导出状态。留着合计行和改数据都经过它。
+- `computeAnalysis(start)`（v4.4.1，`app/refresh.js`）：唯一的“算”，从改到的地方往下全部重算，不画。`drawAnalysis({ numbers })`（`app/shell.js`）：唯一的“画”。见“一个算、一个画（v4.4.1）”。
 - `rebuildAnalysisFromProfiles()`：改类型以后，重建依赖字段类型的全部结果。自己不写句子（改类型有自己的那一句）。
 - `changeFieldType(field, typeKey)`（v4.2.0）：改类型的唯一入口，点一下就生效（见“做减法（v4.2.0）”）。
 - `keepPlaces(kind, places)`、`remindPlaces(kind, places)`（v4.3.0，`kept.js`）：“不用改”和“重新提醒”；第 5 条刷新路径 `refreshAfterKeeping(kind)`（见“一套改法（v4.3.0）”）。
@@ -795,7 +843,7 @@ Excel 公式算出错误的格，`sheet_to_json` 读成 `null` 或 `""`，导入
 | 数字卡片 | `readNumberColumn()`（每个读得出的数、空的和认不出的格、算在里面的合计行和去掉它们重新求的和）, `buildNumberBars()`, `buildHistogram()` |
 | 日期卡片 | `readDateColumn()`（起止、按天 / 月 / 年的行数、最多的那一期） |
 | 编号卡片 | `readIdColumn()`（不同的编号数、重复的前 5 个） |
-| 统计页（`app/statistics-page.js`） | `refreshStatistics()`, `renderStatistics()`, `readStatisticsColumn()`, `buildStatisticsCard()`, `drawStaleStatistics()`, `drawStatisticsForPrint()` |
+| 统计页（`app/statistics-page.js`） | `redrawStatistics()`, `renderStatistics()`, `readStatisticsColumn()`, `buildStatisticsCard()`, `drawStaleStatistics()`, `drawStatisticsForPrint()` |
 
 `buildNumericStats()` 对每个数值字段输出：
 
@@ -815,7 +863,7 @@ Excel 公式算出错误的格，`sheet_to_json` 读成 `null` 或 `""`，导入
 **输入 / 输出**
 
 - 输入：现在的 profiles 和计入的行。`buildNumericStats()`、`buildCategoryStats()`、`countValues()` 等可以显式接收 rows，没传时用 `getIncludedRows()`。
-- 输出：低层 builder 返回数组或对象；`commitTabularData()`、`refreshAnalysis()` 和 `rebuildAnalysisFromProfiles()` 再把结果写入 `state.numericStats`、`state.categoryStats`。卡片读出来的数放在 `state.statisticsReads`，到下一次刷新为止。
+- 输出：低层 builder 返回数组或对象；`computeAnalysis()` 再把结果写入 `state.numericStats`、`state.categoryStats`。卡片读出来的数放在 `state.statisticsReads`，到下一次刷新为止。
 - 无法转换的数字或日期不会改写原值，只会从相应计算中排除。
 
 **与其他模块的关系**
@@ -1095,19 +1143,19 @@ v2.1.2 维护补丁将 `buildReportData()` 和 `normalizeReportSnapshot()` 中�
 | 导出 | `toggleExportPanel()`, `openExportPanel()`, `closeExportPanel()`, `setExportFormat()`, `updateExportButtons()`, `setExportStatus()`, `clearExportStatuses()` |
 | 全量清理 | `resetAnalysisState()` |
 
-当前有五个主要渲染编排入口：
+当前的刷新路径，都是先 `computeAnalysis()` 再 `drawAnalysis()`（v4.4.1）：
 
 ```text
-commitTabularData()             # 新数据集
-refreshAnalysis()               # 合计行留着 / 重新提醒、改数据（v4.2.0 前叫 refreshFilteredAnalysis()）
-rebuildAnalysisFromProfiles()   # 改类型
-refreshAfterKeeping(kind)       # 不用改、重新提醒（v4.3.0）；合计行的那一种里面调 refreshAnalysis()
-recheckEditedTable()            # 改数据（v4.0.0，edits.js），里面调 refreshAnalysis()
+commitTabularData()             # 新数据集                           "table"
+recheckEditedTable()            # 改数据（v4.0.0，edits.js）          "table"
+rebuildAnalysisFromProfiles()   # 改类型                             "types"
+refreshAfterKeeping(kind)       # 不用改、重新提醒（v4.3.0）          合计行 "counted"，其余类 "kept"
+rerenderForLanguage()           # 切换语言                           只画
 ```
 
-编号沿用以前的：第 4 条（按空值处理）v4.3.0 去掉，第 5 条从“不计入分析”换成“不用改”，见“一套改法（v4.3.0）”。
+编号沿用以前的：1 导入，3 改类型，5 不用改，6 改数据；第 2 条（以前几条共用的 `refreshAnalysis()`）并进了“算”，第 4 条（按空值处理）v4.3.0 去掉。
 
-它们都按各自场景手工组合“重算 → render → 统计页 → 导出状态”。以下关于图表、结论和自定义分析的说明是 v4.1.1 及以前的。图表结论（`renderChartInsights()`）排在 `populateControls()` 和 `renderCharts()` 之后，因为它读图表下拉框的值；它不放在 `renderCharts()` 里面，因为 `window.Chart` 不存在时 `renderCharts()` 会提前返回，而结论和报告快照不依赖 Chart.js。分类 / 趋势下拉框变化时，`script.js` 只重算各自那一句（趋势句在 10 万行上约 0.7 s，不能挂到所有图表下拉框上）。执行顺序是当前行为契约的一部分。三条路径都不计算标准化导出（v2.10.0，v4.1.0 去掉）：`buildStandardizedExport()` 只在点“检查会改哪些格”时调用（有调用次数护栏）；`commitTabularData()` 和 `rebuildAnalysisFromProfiles()` 只调用 `clearStandardizedExport()` 作废上一次检查，`refreshFilteredAnalysis()` 不碰它。
+以下关于图表、结论和自定义分析的说明是 v4.1.1 及以前的。图表结论（`renderChartInsights()`）排在 `populateControls()` 和 `renderCharts()` 之后，因为它读图表下拉框的值；它不放在 `renderCharts()` 里面，因为 `window.Chart` 不存在时 `renderCharts()` 会提前返回，而结论和报告快照不依赖 Chart.js。分类 / 趋势下拉框变化时，`script.js` 只重算各自那一句（趋势句在 10 万行上约 0.7 s，不能挂到所有图表下拉框上）。执行顺序是当前行为契约的一部分。三条路径都不计算标准化导出（v2.10.0，v4.1.0 去掉）：`buildStandardizedExport()` 只在点“检查会改哪些格”时调用（有调用次数护栏）；`commitTabularData()` 和 `rebuildAnalysisFromProfiles()` 只调用 `clearStandardizedExport()` 作废上一次检查，`refreshFilteredAnalysis()` 不碰它。
 
 **输入 / 输出**
 
@@ -1318,7 +1366,7 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 | `cleanedRowCount`、`csvQuotedCount`、`leadingZeroFields`、`cleanedXlsxAsk` | 整理好的表的行数；CSV 里会加 `'` 的格数；数字列里有以 0 开头的数的列（后两个 v4.3.0，打开面板或换格式时才算，按表的版本和列记住）；大表 xlsx 问过的那一次 |
 | `dataCell`、`dataCellEdit`、`dataEditNotice`、`dataJumpStepTaken`、`dataRowMenu`、`dataRowMenuTaken`、`dataColumnMenu`、`dataColumnMenuTaken` | 数据区选中的格、打开的编辑框、表上方那一行（存 code 和参数，不存句子）、按下时已经走过的“下一处”、打开菜单的行和列 |
 
-全部在 `resetEditState()` 清空（`resetAnalysisState()` 调用），`commitTabularData()` 经 `initEditState()` 整体替换（契约 5）。
+v4.4.1 起：换文件时 `resetAnalysisState()` 把 `state` 四组整组换新；`commitTabularData()` 开头经 `resetEditState()` 把改动、结果、界面三组再换新一次，导入的原样由它和 `initEditState()` 写（契约 5）。
 
 ### 一步改动和唯一的入口
 
@@ -1328,6 +1376,8 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 
 ### 第 6 条刷新路径：`recheckEditedTable(rowsTouched, fieldsTouched)`
 
+> v4.4.1 起，只有第 1 步和第 3 步的字段部分还在这里，盖章和其余各步在 `computeAnalysis("table")` 里，先后不变；画全部放在算完以后，见“一个算、一个画（v4.4.1）”。
+>
 > v4.2.0 去掉了第 6 步和第 8 步里筛选、图表、分类统计的部分：第 7 步之后直接 `refreshAnalysis()`；其余步骤和先后不变。
 >
 > v4.3.0 起，第 3 步不再有确认过的写法（函数叫 `rebuildFieldProfile()`），第 5 步的“两类生效的不计入”换成 `refreshKeptTotals()`：从“不用改”的记录现算留着的合计行，再 `rebuildIncludedRows()`；D2 的句子去掉。盖章仍在任何读计入的行之前。
@@ -1371,10 +1421,10 @@ v2.12.0 统一了界面上的说法，代码里的名字（state、函数、kind
 | 1 | 重写：`baseRows` 是导入的原样、谁都不能改；`state.rows` 是**检查用的表**：没改过的行是原样的对象，改过的行是新对象，删掉的行是空白替身、只带原行的文件行号（v4.1.0）。显示、导出、改动清单读 `getCurrentTable()`，那里删掉的行是原来的内容。只经三个入口（和“重新体检”）换成新数组；不得原地修改行对象 |
 | 2 | 四层；v4.1.0：删掉的行在不计入的集合里，“找”和“算”都不含它，也不参与类型识别和合计核对。`state.profiles`、`state.constantFields` 等整份文件的结果把替身算成空值：页面和报告的质量数一律经 getter 读，不直接读它们的计数（两条静态护栏）。**v4.2.0**：四层变三层：`baseRows` → `rows` → `getIncludedRows()`；`getAnalysisRows()` 去掉 **v4.3.0**：`getIncludedRows()` 去掉的是删掉的行和留着的合计行（`getExcludedIndexSet()`），留着别的类不改变计入哪些行 |
 | 4 | 不变；改数据不清筛选；攒着时打开字段草稿前先重新体检。**v4.2.0**：重写：没有草稿，`changeFieldType()` 点一下就生效，改完说一句、给“改回……”；改类型不进撤销 |
-| 5 | 新 state 全部在 `resetAnalysisState()`（经 `resetEditState()`）清空、每次提交整体替换 **v4.3.0**：“不用改”的 state（`keptPlaces`、`keptTotals`、`keptFound`）由 `resetKeptState()` 清空，换文件、换工作表从没有开始 **v4.4.0**：展开着的发现 `openFindings`、`maybeBatch` 在 `resetAnalysisState()` 里清空，换文件、换工作表、重新导入都收起；重新体检、改类型、不用改、切换语言不清。`problemView` 等三个字段没有了 |
-| 6 | 加第 6 条“改数据”，顺序照上面；盖章在任何读计入的行之前。**v4.2.0**：六条路径和先后不变，去掉筛选那几步；`refreshFilteredAnalysis()` 改名 `refreshAnalysis()`，只做统计、体检结果那一行、统计页和导出状态 **v4.3.0**：第 4 条（按空值处理）去掉；第 5 条是 `refreshAfterKeeping()`：合计行先现算 `keptTotals`、计入的行、质量层、体检，再走第 2 条，最后重画；其余类只重算体检并重画，不重算统计。所以现在是五条：1、2、3、5、6，编号不变 **v4.4.0**：五条路径和先后不变。原来画质量页的地方现在只调 `refreshProblemCategories()`，仍在画跳转条之前；`refreshAfterKeeping()` 里不是合计行的那几类不调，因为类别和数都不变 |
+| 5 | 新 state 全部在 `resetAnalysisState()`（经 `resetEditState()`）清空、每次提交整体替换 **v4.3.0**：“不用改”的 state（`keptPlaces`、`keptTotals`、`keptFound`）由 `resetKeptState()` 清空，换文件、换工作表从没有开始 **v4.4.0**：展开着的发现 `openFindings`、`maybeBatch` 在 `resetAnalysisState()` 里清空，换文件、换工作表、重新导入都收起；重新体检、改类型、不用改、切换语言不清。`problemView` 等三个字段没有了 **v4.4.1**：`state` 分四组定义，换文件整组换新；新字段放进一组就行，不用另写清空。开着的类型菜单和导出面板先收起再清 |
+| 6 | 加第 6 条“改数据”，顺序照上面；盖章在任何读计入的行之前。**v4.2.0**：六条路径和先后不变，去掉筛选那几步；`refreshFilteredAnalysis()` 改名 `refreshAnalysis()`，只做统计、体检结果那一行、统计页和导出状态 **v4.3.0**：第 4 条（按空值处理）去掉；第 5 条是 `refreshAfterKeeping()`：合计行先现算 `keptTotals`、计入的行、质量层、体检，再走第 2 条，最后重画；其余类只重算体检并重画，不重算统计。所以现在是五条：1、2、3、5、6，编号不变 **v4.4.0**：五条路径和先后不变。原来画质量页的地方现在只调 `refreshProblemCategories()`，仍在画跳转条之前；`refreshAfterKeeping()` 里不是合计行的那几类不调，因为类别和数都不变 **v4.4.1**：第 2 条并进 `computeAnalysis()`，路径是 1、3、5、6，编号不变；先后写在 `computeAnalysis()` 里，画的先后写在 `drawAnalysis()` 里，都是契约 |
 | 7 | 整行重复每次改动重算；删掉的行不参与分组；仍按全部列。v4.1.0：一起改删除多出来的行时，包括不计入分析的那些 |
-| 11 | 改数据保住图表选择；也只标过期。**v4.2.0**：重写：没有 Chart.js、图表选择和趋势图。统计卡片只在统计页看得见时画，其余时候标过期，切到统计页和打印前补画 **v4.3.0**：卡片不算留着的合计行，另写一句“没算第 44 行“合计”，它写的也是……” |
+| 11 | 改数据保住图表选择；也只标过期。**v4.2.0**：重写：没有 Chart.js、图表选择和趋势图。统计卡片只在统计页看得见时画，其余时候标过期，切到统计页和打印前补画 **v4.3.0**：卡片不算留着的合计行，另写一句“没算第 44 行“合计”，它写的也是……” **v4.4.1**：`refreshStatistics()` 没有了：`state.statisticsReads` 在“算”里换新，标过期或重画由 `drawAnalysis()` 调 `redrawStatistics()` |
 | 12 | **v4.2.0**：报告的门禁只剩“分析完成”；报告不再有自定义分组和筛选 **v4.3.0**：“一起改…”在攒着改时仍先重新体检再打开，它不碰留着的格和行 **v4.4.0**：“无 / -”那一条的“一起改…”走同一个 `openDataBatch()`，攒着改时也先重新体检。“导出这些行”照数据导出的门禁 `canExportProcessedData()` |
 | 13 | 加 xlsx 写法；整理好的表的 CSV 照旧经 `buildCsvTableContent()` **v4.3.0**：整格正好是 `-` 或 `--` 时不加 `'`；CSV 真的有格会加时面板写几格。xlsx：数字列里要写出去的行只要有一格是以 0 开头的数，整列写文本，面板写是哪一列；判断和写文件用同一个 `listLeadingZeroFields()` |
 | 14 | **v4.2.0**：删掉的 DOM id 有 110 个，其中筛选和自定义分析 59 个、字段配置 12 个、图表和统计表 21 个、导出页 17 个、数据表 1 个；启动自检和 `dom` 照旧 **v4.4.0**：质量页和查看区的 DOM id、`dom` 里的键一起删掉，`dom` 里不留页面上没有的元素；加了 `dataJumpExport`、`printFileLine`。脚本仍是 23 个：`app/quality-page.js` 换成 `app/findings.js`，在 `app/checkup.js` 后面加载，自检的代表函数跟着换 |
@@ -1662,9 +1712,10 @@ v4.2.0 把 9 页砍成 4 页，去掉不帮用户发现、定位、处理问题�
 | 启动 | `script.js` |
 
 - 分层和加载顺序是两回事：函数在调用时才找，加载顺序仍是上面“应用脚本”表。加载时执行的代码不能用到后面文件里的名字。
-- 现在还有 101 处反着用（一个文件用到后面某层的一个名字算一处；v4.2.1 时 116 处，v4.3.0 时 109 处），其中 41 处是数据层用到页面的名字。清单在 `tests/structure.test.cjs` 的 `UPWARD_USES`，由测试固定：新加一处会失败，去掉一处要同时从清单里删，所以只会变少。分层表在 `tests/layer-guard.cjs`。
+- 现在还有 93 处反着用（一个文件用到后面某层的一个名字算一处；v4.2.1 时 116 处，v4.3.0 时 109 处，v4.4.0 时 101 处），其中 34 处是数据层用到页面的名字。清单在 `tests/structure.test.cjs` 的 `UPWARD_USES`，由测试固定：新加一处会失败，去掉一处要同时从清单里删，所以只会变少。分层表在 `tests/layer-guard.cjs`。
 - 碰到这条测试失败：把代码放到合适的文件，或者把要用的值当参数传进去；不要往清单里加。
 - 新加应用脚本时，也要把它放进分层表。
+- 规则层里还有 59 个函数自己读 `state`（v4.4.1 起由 `STATE_READERS` 固定，同样只许减）：新的规则要什么值，当参数传进去。
 
 ## 一套改法（v4.3.0）
 
@@ -1847,145 +1898,70 @@ v4.3.0 有两页说同一件事：“体检结果”说哪些行要处理，“�
 
 5、6、12、14、19、24、28、29，见“改数据（v4.0.0）”的契约对照表。
 
-## 当前脚本的技术债
+## 一个算、一个画（v4.4.1）
 
-> 从这里到文末是 v2.1.0 时写的评估和拆分顺序，提到的筛选、图表和自定义分析 v4.2.0 已经去掉。
+页面、所有的数、导出和报告都没有变，只改了代码的摆法。以前五条刷新路径各写一遍“重算什么、重画什么”，加一样东西要照顾五处，漏一处就是旧数。
 
-当前浏览器逻辑共约六千三百行（具体行数随维护变化），按职责分在 11 个经典脚本中，包含 37 个顶层 state 字段和 113 个集中式 DOM 引用。文件大小本身不是唯一问题，主要债务是边界不清和高扇入状态：
+### 旧名字对照
 
-1. **全局可变状态是中心依赖。** 多个缓存必须由调用顺序保持一致，例如 `rows`、`filteredRows`、profiles、统计、图表和 `analysisCompletedAt`。
-2. **计算、状态写入和 DOM 副作用混合。** `renderV2Analysis()`、`commitTabularData()` 等函数同时承担多个层次的职责。
-3. **刷新编排重复。** 导入、筛选和字段配置三条路径维护不同版本的重算与渲染清单，新增面板时容易漏掉某条路径。
-4. **DOM 和第三方全局对象耦合。** 事件在脚本加载时绑定，业务函数直接读取控件，并依赖 `window.Papa`、`window.XLSX` 和 `window.Chart`。
-5. **Visualization 与 Export 存在反向依赖。** 报告导出需要读取 Chart registry、canvas 可见性和标题 DOM。
-6. **报告快照的数据和展示没有完全分开。** 快照较早把部分数字格式化成字符串，v3.2.0 起句子还按导出那一刻的语言写进快照（旧快照的句子原样输出）；v3.2.0 删去 Markdown 后不再有两份报告要同时维护。
-7. **缺少显式类型和模块接口。** 函数之间通过约定传递普通对象，状态字段依赖主要由测试和调用顺序保护。
-8. **主线程和内存压力集中。** CSV、Excel、统计和渲染均一次性执行；100,000 行上限是风险控制，不是流式架构。
-9. **测试与全局脚本形态绑定。** VM 测试把应用脚本按顺序加载进同一个上下文，再按全局函数名调用，依赖经典脚本共享的全局作用域；真实 Chart 生命周期、浏览器下载、滚动导航和完整 DOM 生命周期的自动化覆盖相对有限。
+| 以前 | 现在 |
+| --- | --- |
+| `refreshAnalysis()` | 并进 `computeAnalysis()` 和 `drawAnalysis()` |
+| `rebuildQualityFromProfiles()` | `computeAnalysis("types")` 的前半；其中编号重复、像是空值、像数字的文本列、疑似合计是 `refreshQualityResults()` |
+| `refreshStatistics()` | 清读数在 `computeAnalysis()` 里，画是 `redrawStatistics()` |
+| `commitTabularData()` 里自己算检查结果的那一段 | `computeAnalysis("table")` |
 
-当前代码也有值得保留的基础：纯计算 helper 较多、函数命名明确、原始/筛选口径有保护、Chart 有销毁约定、导出有转义和公式注入防护，并且核心数据逻辑已有回归测试。未来拆分应保留这些行为，而不是重写业务规则。
+### 算：`computeAnalysis(start)`
 
-## 为什么 v2.1.0 暂不进行大规模模块化重构
+| 起点 | 算什么（下面的都包含在上面的里） |
+| --- | --- |
+| `"table"` | 盖章 `exclusionSourceRows`、空值总数、整行的扫描 `refreshRowScans()` |
+| `"types"` | `refreshQualityResults()`、`refreshFormatConsistency()`、整份表的统计 |
+| `"counted"` | 留着的合计行、计入的行、质量层、计入的行的统计、清掉统计页的读数、跳转条的类别 |
+| `"kept"` | 体检、只看有问题的行的名单、跳转条的处 |
 
-v2.1.0 已正式发布，当前优先级是保持行为稳定。此时把单文件改成 ES Modules 或重新设计状态层，不只是移动函数，还会同时影响：
+- 先后是契约：后一步读前一步算出来的。字段的 profile 由调用的一方先做好。
+- 不画；只写 `createResultState()` 里的字段，外加 `dataView` 和 `dataJump`。
+- 前三种一开始就清 `analysisCompletedAt`，算完才设回：算到一半出错，报告导不出去。
 
-- `index.html` 的脚本加载方式和静态部署行为。
-- 全局函数名、测试 VM 和初始化顺序。
-- 连续导入的异步失效机制。
-- 原始质量与当前筛选分析的口径。
-- 字段类型草稿、筛选清理和报告导出门禁。
-- Chart 创建、销毁和 HTML 报告截图。
-- CSV 公式注入防护、BOM、文件名安全及 HTML 转义。
-- DOM 事件绑定、ARIA 状态、导航和浏览器下载。
+### 画：`drawAnalysis({ numbers })`
 
-现有自动化测试对解析、字段识别、统计、筛选、报告文本和边界数据覆盖较强，但无法完全替代真实 Chart.js、Excel 文件、下载和完整浏览器交互回归。封版后进行大范围结构调整，用户可见收益有限，而回归面较大。
+- 一份名单画整页，切换语言也用它。页面加一块，只加在这里。
+- **先后是契约**：页面会滚动，菜单和面板按已经画好的部分定位置，测试只看数看不出来。改先后要在浏览器里看，窄的和矮的窗口、列菜单开着的时候都要看。
+- 一起改的面板：还有效的（切换语言）在画表之前画；改过数据以后过期的，由画表时收起（`getOpenDataBatch()`）；点“改”的由 `applyDataBatch()` 收起，导入的由 `commitTabularData()` 收起。
+- `numbers: false`：没有数变，统计页和导出面板不动。
 
-因此当前版本的合理策略是：
+### 有意留下的不同
 
-- 保持现有架构和部署方式。
-- 对缺陷采用范围明确、可验证的局部修改。
-- 用文档记录真实依赖和不变量。
-- 把模块化拆分留到具有独立开发、迁移和回归预算的 V3。
+- 不是合计行的类点“不用改”：不重算统计，不清“已下载”的提示，不改分析完成的时间。
+- 切换语言只画不算。
+- 攒着改时只画数据表那一块（`finishTableStep()`）。
 
-这不是否认技术债，而是避免在稳定发布分支上进行高风险、低即时收益的结构性变化。
+### 动到的契约
 
-## V3 最安全的拆分顺序
+5、6、11，见“改数据（v4.0.0）”的契约对照表。
 
-V3 应采用“保留兼容入口的渐进迁移”，不要一次性重写。迁移期间应尽可能保留原调用入口或适配层，跑完整测试和浏览器 smoke test 后再进入下一步。以下内容是候选技术迁移顺序，不代表已经承诺的版本范围或时间表。
+## 以后接新功能或 AI 从哪里接
 
-### 0. 先固定行为契约
+| 要做什么 | 从哪里接 |
+| --- | --- |
+| 看懂这张表、写一段结论 | 读算好的结果，不读整张表：`buildReportData()` 已经把结果整理成一份快照，在它上面挑要用的 |
+| 建议怎么改 | 给出一条规则（纯 JSON），先 `validateStepRule()` 校验、`computeRuleStep()` 算出会改哪些格给用户看，用户同意后经 `applyTableStep()`。能撤销，也进改动清单 |
+| 改完刷新页面 | 不用写，`applyTableStep()` 后面就是算和画 |
+| 新的页面内容 | 加一个 `render…()`，写进 `drawAnalysis()` |
 
-- 为 `commitTabularData()`、`refreshFilteredAnalysis()` 和 `rebuildAnalysisFromProfiles()` 建立编排级特征测试。
-- 固定原始质量与当前筛选分析的范围差异。
-- 固定报告快照、CSV 字节内容、Chart 配置、导出门禁和安全转义。
-- 记录 DOM ID、静态资源路径和无构建部署契约。
+两件事代码结构解决不了，接 AI 之前要先定：
 
-### 1. 拆出无状态基础工具
+- 这是纯静态网页，没有后端。API 密钥放进来谁都看得到。
+- 把表里的内容发给 AI，“数据不离开浏览器”这句话就不成立了，页面和 README 都要改。
 
-优先迁出不读取 state、DOM 或第三方全局对象的叶子函数：
+## 技术债（v4.4.1 时）
 
-- 缺失值和字符串规范化。
-- 数值、百分比、货币和日期解析。
-- mean、median、standard deviation、quantile 和安全 sum。
-- HTML 转义、文件名和时间格式化。
+1. **所有脚本共用一个全局作用域。** 函数能用到任何文件里的名字，单看一个文件看不全它依赖什么。分层护栏拦着不变多，还没有变成模块。
+2. **规则层还有 59 个函数自己读 `state`**，所以不能拿另一张表来算。要做“先试算、不动表”或“用在下个月的表上”时，把用到的那些改成传参。
+3. **数据层还有 34 处用到页面的名字**，主要是 `edits.js` 和 `app/state.js`。
+4. **不少测试按内部函数名写。** 改名字测试就不过，和结果对不对无关。新测试走“导入 → 操作 → 看结果”。
+5. **这份文档太长**，按版本累积。旧章节碰到一节改一节，不整篇重写。
+6. **一次算完，占着主线程。** 100,000 行的上限是这样定的，超过 20 万格攒着改。
 
-这一阶段风险最低，也能建立明确的单元测试边界。
-
-### 2. 拆出纯分析核心
-
-在基础工具稳定后，按显式输入输出拆分：
-
-建议分别建立 profiling、filtering、statistics、grouping / trends 和 quality 的显式边界；其中 quality 的数值异常部分继续复用 statistics 的数值统计能力，不把它们误写成互不相关的实现。
-
-- 函数应接收 `rows`、`fields` 和 profiles，而不是直接读取全局 state。
-- 保留原全局函数名作为包装函数，以维持现有调用方和测试。
-- 先迁移纯计算，再迁移把结果写回 state 的 orchestration。
-
-### 3. 拆出纯报告与导出序列化
-
-优先迁出已有直接测试的部分：
-
-- `normalizeReportSnapshot()`
-- `buildHtmlReport()` / `buildHtmlReportTable()`
-- CSV 值安全处理
-- 文件名、时间和内容转义
-
-然后让 `buildReportData()` 接收显式快照输入，避免从 DOM 回推分析状态。
-
-### 4. 拆分文件输入适配器
-
-- 建立 CSV adapter：字节解码、PapaParse、表头保护和警告标准化。
-- 建立 Excel adapter：签名、SheetJS、工作表选择数据和二维表规范化。
-- 两个 adapter 都返回统一的 `ImportResult`，例如 `{ fields, rows, source, warnings }`。
-- `beginImport()`、导入 ID、状态提交和错误 UI 暂时留在旧控制器中，避免一次改变异步与界面行为。
-
-### 5. 拆分 Visualization
-
-先拆纯数据和配置：
-
-- `buildHistogram()`
-- Chart config builders
-- 日期趋势和分组结果到图表 view model 的转换
-
-再建立单一 Chart browser adapter，集中负责：
-
-- 创建前销毁。
-- 空状态。
-- registry。
-- 全量 reset。
-- 可见图表图片捕获。
-
-完成后，报告导出只调用稳定的图表快照接口，不再直接读取 `state.charts` 和标题 DOM。
-
-### 6. 拆分 UI 叶子 renderer
-
-按页面区域逐个迁移 Overview、Schema、Filters、Quality、Statistics、Custom 和 Export：
-
-- renderer 接收 view model 和 DOM 引用。
-- renderer 不重新计算统计，不直接改变领域状态。
-- 事件 handler 只生成命令或调用控制器。
-- 每迁移一个区域都保留原 DOM ID 和可访问性行为。
-
-### 7. 最后拆 Application State 与总控制器
-
-全局 state 和三个刷新入口是风险最高的部分，应最后处理：
-
-- 引入 selectors，统一原始范围和当前分析范围读取。
-- 抽取三条刷新链共有的 recompute / render 阶段，同时保留三个命令入口，以及质量是否重算、筛选是否清理、V2 是重跑还是重置等显式差异。
-- 把事件 bootstrap、导入并发、状态变更和 UI 调度放入应用控制器。
-- 最后才移除全局函数包装，并决定是否切换为原生 ES Modules 或构建工具。
-
-安全顺序可概括为：
-
-```text
-行为契约
-→ 无状态工具
-→ 纯分析核心
-→ 纯报告序列化
-→ CSV / Excel 适配器
-→ Chart 数据与生命周期
-→ UI 叶子 renderer
-→ 全局 state 与总控制器
-```
-
-这种顺序先处理低耦合、可直接测试的叶子，再触碰高耦合的状态和 UI 编排，可以最大限度降低 V3 拆分期间的行为漂移。
+往后怎么走：不换框架，不加打包工具。每一版让第 1 到 3 条的数字变小；反着用的减到 0 以后，再考虑 ES 模块。

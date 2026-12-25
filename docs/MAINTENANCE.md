@@ -178,7 +178,7 @@ https://wy-data-30.github.io/sheet-checkup/
 ### 统计页空白或是旧的数
 
 1. 统计卡片只在统计页看得见时画：检查 `showModule()` 有没有调 `drawStaleStatistics()`，打印时 `beforeprint` 有没有调 `drawStatisticsForPrint()`。
-2. 新的刷新路径是否经过 `refreshAnalysis()` 或直接调 `refreshStatistics()`；`state.statisticsReads` 要在每次刷新时换新。
+2. 新的刷新路径是否经过 `computeAnalysis()`（它换新 `state.statisticsReads`）和 `drawAnalysis()`（它调 `redrawStatistics()`）。
 3. 换文件后还是旧卡片时，检查 `resetAnalysisState()` 里 `clearStatisticsCards()` 和 `createStatisticsView()`。
 
 ### 报告导出按钮不可用
