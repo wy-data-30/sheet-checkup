@@ -104,6 +104,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   };
   showImportStatus(state.importStatus);
 
+  // A panel open on the table before was dropped by resetEditState().
+  renderDataBatch();
   drawAnalysis();
   showResultsWorkspace();
 }

@@ -245,12 +245,17 @@ function setInterfaceLanguage(language) {
 }
 
 // The one drawing: everything on the page that shows the analysis, from the state, after computeAnalysis() and after a
-// language switch. It calculates nothing. A new part of the page goes in here and nowhere else.
+// language switch. Nothing is analysed again; what a card or the export panel counts is counted when it is first drawn.
+// A new part of the page goes in here and nowhere else. The order is a contract: the page scrolls and the menus are
+// placed by what is drawn so far.
 // numbers: false when no number changed (不用改 of a kind other than the totals): the statistics and the export panel stay.
 function drawAnalysis({ numbers = true } = {}) {
   renderCheckup();
   renderAnalysisScope();
-  renderDataBatch();
+  // An open panel still good (a language switch) comes before the table, whose open menu is placed under it. Any other
+  // is not closed here, or the page would jump: the drawing of the table closes one made before the change
+  // (getOpenDataBatch()), and 改 closes its own when the step is done (applyDataBatch()).
+  if (state.dataBatch && isDataBatchCurrent(state.dataBatch)) renderDataBatch();
   renderDataHowTo();
   renderDataArea();
   renderDataJump();

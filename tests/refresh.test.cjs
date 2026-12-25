@@ -108,6 +108,35 @@ test("v4.4.1 one calculation: it writes the results, the listed rows and the bar
   assert.throws(() => scope.evaluate('computeAnalysis("rows")'), /unknown start/);
 });
 
+test("v4.4.1 one drawing: the parts are drawn in this order; the page scrolls and the menus are placed by it", async () => {
+  // Changed on purpose only after looking at it in a browser, narrow and low windows too: no figure shows a wrong order.
+  const code = fs.readFileSync(path.join(__dirname, "..", "app", "shell.js"), "utf8").replace(/\r\n/g, "\n");
+  const body = code.slice(code.indexOf("function drawAnalysis("), code.indexOf("\n}\n", code.indexOf("function drawAnalysis(")));
+  const drawn = body.split("\n").slice(1).filter((line) => !/^\s*\/\//.test(line)).join("\n").match(/\b(?:render|redraw|update)\w+(?=\(\))|!numbers/g);
+  assert.deepEqual(drawn, [
+    "renderCheckup", "renderAnalysisScope", "renderDataBatch", "renderDataHowTo", "renderDataArea", "renderDataJump",
+    "renderDataRecheck", "renderSidebar", "!numbers", "redrawStatistics", "updateExportButtons"
+  ]);
+});
+
+test("v4.4.1 one drawing: a panel still good is drawn before the table; one the change ends, only after the table began", async () => {
+  const scope = await importRepoFile("tests/fixtures/checkup/messy.csv");
+  scope.evaluate("globalThis.__drawn = []");
+  for (const name of ["renderDataBatch", "renderDataArea"]) scope.evaluate(`{ const real = ${name}; ${name} = (...given) => { __drawn.push("${name}"); return real(...given); }; }`);
+  const calls = (code) => { scope.evaluate("__drawn.length = 0"); scope.evaluate(code); return v403(scope, "__drawn"); };
+  const open = () => { scope.evaluate('openDataBatch("placeholder", { module: "overviewSection", kind: "placeholder" })'); assert.ok(scope.evaluate("state.dataBatch.count")); };
+  const hidden = () => scope.elements.get("dataBatch").classList.contains("hidden");
+  open();
+  assert.deepEqual(calls("switchInterfaceLanguage()").slice(0, 2), ["renderDataBatch", "renderDataArea"]);
+  assert.equal(hidden(), false, "a language switch keeps it");
+  assert.equal(calls("applyDataBatch()")[0], "renderDataArea");
+  assert.equal(hidden(), true, "改 closes it");
+  scope.evaluate("undoTableStep()");
+  open();
+  assert.equal(calls('applyTableStep({ kind: "cells", cells: [{ index: 0, field: state.fields[0], value: "x" }] })')[0], "renderDataArea");
+  assert.deepEqual([hidden(), scope.evaluate("state.dataBatch")], [true, null], "a change closes it");
+});
+
 test("v4.4.1 what follows a change: the sentence about a file exported before goes when a number may have changed, and only then", async () => {
   const scope = await importRepoFile("examples/sample-orders.csv");
   const said = () => scope.elements.get("cleanedExportStatus").textContent;

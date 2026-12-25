@@ -24,11 +24,16 @@ function isDataTool(kind) {
   return Object.prototype.hasOwnProperty.call(DATA_TOOL_SOURCES, kind);
 }
 
+// Made on the table, the check and the import of now.
+function isDataBatchCurrent(batch) {
+  return batch.version === state.dataVersion && batch.summary === state.checkupSummary && batch.rows === state.baseRows;
+}
+
 // The open panel, or null; a panel made on another table, check or import closes here.
 function getOpenDataBatch() {
   const batch = state.dataBatch;
   if (!batch) return null;
-  if (batch.version === state.dataVersion && batch.summary === state.checkupSummary && batch.rows === state.baseRows) return batch;
+  if (isDataBatchCurrent(batch)) return batch;
   state.dataBatch = null;
   renderDataBatch();
   return null;

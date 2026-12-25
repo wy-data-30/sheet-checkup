@@ -68,7 +68,8 @@ function createChangeState() {
   };
 }
 
-// 分析结果：都从上面两组算出来，丢了可以重算。只由 computeAnalysis() 和导入、改数据的路径写。
+// 分析结果：都从上面两组算出来，丢了可以重算。由 computeAnalysis() 和导入、改类型、改数据的路径写；
+// 画的时候只写几个第一次用到才数的（统计卡片的读数、导出面板的行数、重复行的名单）。
 function createResultState() {
   return {
     // The checked table: baseRows with the changes; a deleted row is a blank stand-in there (buildCheckedRow()).
@@ -91,8 +92,8 @@ function createResultState() {
     qualityNumericStats: [],
     categoryStats: [],
     duplicateRows: 0,
-    // The groups of exactly repeated rows countDuplicateRows() found on import (every row
-    // of each group, the kept one too); only imports replace it.
+    // The groups of exactly repeated rows countDuplicateRows() found (every row
+    // of each group, the kept one too).
     duplicateRowGroups: [],
     // buildCheckupSummary(), made on commit, rebuild (a type changed)
     // and after 不用改 or 重新提醒.
@@ -123,7 +124,7 @@ function createResultState() {
     // buildNumericLookingSummary() of the profiles; imports and a type
     // changed rebuild it.
     numericLooking: [],
-    // findTotalLabelRows() of the original rows; only imports replace it.
+    // findTotalLabelRows() of the checked rows.
     totalLabelRows: [],
     // buildSuspectedTotalSummary() of the original rows; imports and a type changed
     // rebuild it.
@@ -134,14 +135,14 @@ function createResultState() {
     // The indexes of those labelled rows (checkSuspectedTotals()); 写着合计但对不上 is them
     // without the suspected totals. Written with suspectedTotals, cleared with them.
     suspectedTotalLabelIndexes: [],
-    // buildFormulaErrorSummary() of the imported rows; only imports replace it.
+    // buildFormulaErrorSummary() of the checked rows.
     formulaErrors: [],
     // buildDateStyleSummary(), buildConstantFieldSummary() and buildLookAlikeSummary(); imports
     // and a type changed rebuild them.
     dateStyles: [],
     constantFields: [],
     lookAlikes: [],
-    // createFormatScans(): what those summaries read from the rows; only imports replace it.
+    // createFormatScans(): what those summaries read from the rows; a change reads its columns again.
     formatScans: createFormatScans(),
     totalMissing: 0,
     parseWarnings: [],
