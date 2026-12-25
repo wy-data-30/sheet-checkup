@@ -2263,11 +2263,47 @@ function formatHeaderDetectionNote(headerDetection) {
   const { headerRowNumber, skippedRows = [] } = headerDetection;
   const previews = skippedRows.slice(0, SKIPPED_ROW_PREVIEW_COUNT).map((row) => row.preview);
   const more = skippedRows.length > SKIPPED_ROW_PREVIEW_COUNT;
+  if (headerDetection.chosen) return formatChosenHeaderNote(headerDetection, previews, more);
   const skipped = headerRowNumber - 1;
   return L(
     `表头在第 ${headerRowNumber} 行，已跳过上方 ${skipped} 行${previews.length ? `：${previews.map((preview) => `「${preview}」`).join("")}${more ? "等" : ""}` : ""}。`,
     `The header is on row ${headerRowNumber}; ${skipped === 1 ? "1 row above it was" : `${skipped} rows above it were`} skipped${previews.length ? `: ${previews.map((preview) => `“${preview}”`).join(", ")}${more ? " and more" : ""}` : ""}.`
   );
+}
+
+// "表头是你选的第 2–4 行，上面跳过 1 行：「…」。最后 1 行是说明，没有读进来：「…」。"
+function formatChosenHeaderNote({ headerRowNumber, chosen, skippedCount, notes }, previews, more) {
+  const quoted = previews.length
+    ? L(`：${previews.map((preview) => `「${preview}」`).join("")}${more ? "等" : ""}`, `: ${previews.map((preview) => `“${preview}”`).join(", ")}${more ? " and more" : ""}`)
+    : "";
+  const sentences = chosen.count
+    ? [L(
+      `表头是你选的${formatHeaderRowRange(headerRowNumber, chosen.last)}${skippedCount ? `，上面跳过 ${skippedCount} 行${quoted}` : ""}。`,
+      `You chose ${formatHeaderRowRange(headerRowNumber, chosen.last)} as the header${skippedCount ? `; ${skippedCount === 1 ? "1 row above it was" : `${skippedCount} rows above it were`} skipped${quoted}` : ""}.`
+    )]
+    : [L(
+      `你选了没有表头，列名先叫${chosen.names.map((name) => `“${name}”`).join("")}。${skippedCount ? `上面跳过 ${skippedCount} 行${quoted}。` : ""}`,
+      `You chose no header, so the ${chosen.names.length === 1 ? "column is" : "columns are"} named ${chosen.names.map((name) => `“${name}”`).join(", ")}.${skippedCount ? ` ${skippedCount === 1 ? "1 row above the data was" : `${skippedCount} rows above the data were`} skipped${quoted}.` : ""}`
+    )];
+  if (notes) {
+    sentences.push(L(
+      `最后 ${notes.count} 行是说明，没有读进来：「${notes.preview}」${notes.count > 1 ? "等" : ""}。`,
+      `${notes.count === 1 ? "The last row is a note and was" : `The last ${notes.count} rows are notes and were`} not read: “${notes.preview}”${notes.count > 1 ? " and more" : ""}.`
+    ));
+  }
+  return sentences.join(L("", " "));
+}
+
+// 第 2 行 / 第 2–4 行; row 2 / rows 2–4.
+function formatHeaderRowRange(first, last) {
+  return first === last
+    ? L(`第 ${first} 行`, `row ${first}`)
+    : L(`第 ${first}–${last} 行`, `rows ${first}–${last}`);
+}
+
+// The name of a column whose header is blank. A column name is data: it stays as it was made after a language switch.
+function formatUnnamedColumn(position) {
+  return L(`列 ${position}`, `Column ${position}`);
 }
 
 // The texts of the kept CSV parse warnings, both languages; one is picked per call, so a file

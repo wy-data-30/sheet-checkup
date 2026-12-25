@@ -827,7 +827,12 @@ function buildReportData(now = new Date()) {
     headerDetection: state.headerDetection
       ? {
         headerRowNumber: state.headerDetection.headerRowNumber,
-        skippedRows: state.headerDetection.skippedRows.map((row) => ({ ...row }))
+        skippedRows: state.headerDetection.skippedRows.map((row) => ({ ...row })),
+        ...(state.headerDetection.chosen ? {
+          chosen: { ...state.headerDetection.chosen, names: [...state.headerDetection.chosen.names] },
+          skippedCount: state.headerDetection.skippedCount,
+          notes: state.headerDetection.notes && { ...state.headerDetection.notes }
+        } : {})
       }
       : null,
     analysisTime: formatReportDateTime(analysisAt),

@@ -23,7 +23,7 @@ async function parseCsvFile(file) {
     if (!isCurrentImport(importId)) return;
     const decoded = decodeCsvBuffer(buffer, selectedEncoding);
     setStatus(L(`正在解析 ${file.name}（${decoded.label}）...`, `Reading ${file.name} (${decoded.label}) ...`));
-    parseCsvText(decoded.text, file.name, importId);
+    parseCsvText(decoded.text, file.name, importId, null, false, { bytes: buffer, encoding: decoded.encoding });
   } catch (error) {
     showError(errorMessageBuilder(error), importId);
   }
@@ -97,7 +97,7 @@ async function parseExcelFile(file) {
       return;
     }
 
-    importExcelSheet(readExcelSheet(buffer, sheetNames[0]), file.name, sheetNames[0], importId);
+    importExcelSheet(readExcelSheet(buffer, sheetNames[0]), file.name, sheetNames[0], importId, null, buffer);
   } catch (error) {
     showError(errorMessageBuilder(error), importId);
   }
@@ -123,6 +123,10 @@ function readExcelSheetNames(buffer) {
 // string (cell.z) for format hints; sheets: parses that sheet only (SheetJS 0.20.3 still parses
 // every sheet of an .xls, with the same result).
 function readExcelSheet(buffer, sheetName) {
+  return readExcelSheetTable(readExcelWorksheet(buffer, sheetName), sheetName);
+}
+
+function readExcelWorksheet(buffer, sheetName) {
   let workbook;
   try {
     workbook = XLSX.read(buffer, { type: "array", cellDates: true, cellNF: true, sheets: sheetName });
@@ -133,7 +137,7 @@ function readExcelSheet(buffer, sheetName) {
   if (!worksheet || !worksheet["!ref"]) {
     throw languageError(Lp(`工作表「${sheetName}」为空，请选择包含表头和数据的工作表。`, `The worksheet “${sheetName}” is empty; choose one with a header row and data.`));
   }
-  return readExcelSheetTable(worksheet, sheetName);
+  return worksheet;
 }
 
 // 换一个工作表: another sheet of the file under analysis, read and checked first. Only a sheet
@@ -232,26 +236,45 @@ async function analyzeSelectedExcelSheet() {
 }
 
 // table: what readExcelSheet() returned. kept: { bytes, fileName, sheetNames } of the file, kept
-// for 换一个工作表 when it has more than one worksheet; null otherwise.
-function importExcelSheet(table, fileName, sheetName, importId, kept = null) {
+// for 换一个工作表 when it has more than one worksheet; null otherwise. bytes: the same bytes, kept
+// for choosing the header rows of any file.
+function importExcelSheet(table, fileName, sheetName, importId, kept = null, bytes = kept?.bytes ?? null) {
   if (!isCurrentImport(importId)) return;
-  const { fields, rows, rowNumbers, numberFormatHints, headerDetection = null, formulaErrors = null, dateCells = null } = table;
+  const { fields, rows, rowNumbers, numberFormatHints, headerDetection = null, headerRows = null, formulaErrors = null, dateCells = null } = table;
 
   state.pendingExcel = null;
   // Before the commit: what it draws may show the worksheets, and a commit that fails resets it.
   state.keptExcel = kept && kept.sheetNames.length > 1 ? kept : null;
+  state.keptSource = bytes ? { bytes, sheetName } : null;
   // The list's message (“正在读取并分析…”) goes with the list.
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
   dom.sheetSelectionPanel.classList.add("hidden");
   setStatus(L(`正在分析 ${fileName} · ${sheetName} ...`, `Analyzing ${fileName} · ${sheetName} ...`));
-  commitTabularData(fields, rows, fileName, importId, [], sheetName, numberFormatHints, headerDetection, rowNumbers, formulaErrors, dateCells);
+  commitTabularData(fields, rows, fileName, importId, [], sheetName, numberFormatHints, headerDetection, rowNumbers, formulaErrors, dateCells, headerRows);
 }
 
-// Reads one worksheet into { fields, rows, rowNumbers, numberFormatHints } plus
+// Reads one worksheet into { fields, rows, rowNumbers, headerRows, numberFormatHints } plus
 // headerDetection when title rows above the header were skipped, formulaErrors when
 // cells hold formula errors and dateCells when cells hold dates. Row numbers follow the
 // !ref start.
 function readExcelSheetTable(worksheet, sheetName) {
+  const rawRows = readExcelRawRows(worksheet, sheetName);
+  const firstRowNumber = XLSX.utils.decode_range(worksheet["!ref"]).s.r + 1;
+  const table = buildExcelTabularData(
+    rawRows,
+    rawRows,
+    sheetName,
+    createExcelNumberFormatReader(worksheet),
+    firstRowNumber,
+    createExcelCellErrorReader(worksheet)
+  );
+  // Without rows skipped, the header is the first row that holds anything.
+  const first = table.headerDetection?.headerRowNumber ?? firstRowNumber + rawRows.findIndex(excelRowHasValue);
+  return { ...table, headerRows: { first, count: 1 } };
+}
+
+// The worksheet's own values, one array per row from the !ref start.
+function readExcelRawRows(worksheet, sheetName) {
   validateExcelWorksheetLimits(worksheet, sheetName);
 
   const rawRows = XLSX.utils.sheet_to_json(worksheet, {
@@ -261,14 +284,7 @@ function readExcelSheetTable(worksheet, sheetName) {
     blankrows: true
   });
   restoreNonDateCellsUnderDateFormat(rawRows, worksheet);
-  return buildExcelTabularData(
-    rawRows,
-    rawRows,
-    sheetName,
-    createExcelNumberFormatReader(worksheet),
-    XLSX.utils.decode_range(worksheet["!ref"]).s.r + 1,
-    createExcelCellErrorReader(worksheet)
-  );
+  return rawRows;
 }
 
 // SheetJS 0.20.3 applies a date number format to text and boolean cells too under
@@ -609,8 +625,12 @@ function showSheetSelectionError(message) {
 
 // retry is set only for the one re-parse below skipped title rows:
 // { lineOffset, headerDetection, firstError() }. wholeText drops the row preview, for
-// the one re-parse after blank lines filled it (see handleParsedData()).
-function parseCsvText(text, sourceName, importId = beginImport(), retry = null, wholeText = false) {
+// the one re-parse after blank lines filled it (see handleParsedData()). origin: the file's
+// { bytes, encoding }, kept for choosing the header rows; without it the text itself is kept.
+// chosen is set only by readCsvWithHeaderRows(), whose text begins with a header line of its own:
+// { lineOffset, width, meta, take(table) }. The table goes to take() instead of being
+// committed, and an error is thrown instead of shown.
+function parseCsvText(text, sourceName, importId = beginImport(), retry = null, wholeText = false, origin = null, chosen = null) {
   if (!isCurrentImport(importId)) return;
   assertRuntimeDependency("Papa", Lp("CSV 解析组件加载失败，请刷新页面重试。", "The CSV reader failed to load; refresh the page and try again."));
   Papa.parse(text, {
@@ -621,7 +641,8 @@ function parseCsvText(text, sourceName, importId = beginImport(), retry = null, 
     // the main thread so protected and duplicate header handling remains intact.
     worker: false,
     transformHeader: encodeCsvHeaderForParser,
-    complete: (results) => handleParsedData(results, sourceName, importId, { text, retry, wholeText }),
+    ...(chosen ? { delimiter: chosen.meta.delimiter, newline: chosen.meta.newline } : {}),
+    complete: (results) => handleParsedData(results, sourceName, importId, { text, retry, wholeText, origin: origin || { text }, chosen }),
     error: (error) => showError(retry ? () => retry.firstError() : errorMessageBuilder(error), importId)
   });
 }
@@ -702,8 +723,8 @@ function isBlankCsvRecord(record) {
 // records[i] covers every record read (header and blank records included, as
 // PapaParse Quotes errors count them); data[i] each data record (blank records
 // dropped before the first remaining one is taken as the header, as PapaParse does,
-// and as results.data and FieldMismatch errors count them). Returns null when the
-// data record count differs from dataRowCount.
+// and as results.data and FieldMismatch errors count them); header: the header record. Returns
+// null when the data record count differs from dataRowCount.
 function findCsvRecordLines(text, meta, dataRowCount) {
   const starts = [];
   const blank = [];
@@ -721,8 +742,8 @@ function findCsvRecordLines(text, meta, dataRowCount) {
     }
   });
   const records = lineNumbersAtOffsets(text, starts);
-  const data = records.filter((_, index) => !blank[index]).slice(1);
-  return data.length === dataRowCount ? { records, data } : null;
+  const [header, ...data] = records.filter((_, index) => !blank[index]);
+  return data.length === dataRowCount ? { records, header, data } : null;
 }
 
 // File line where one record starts, reading the text only up to it: index counts
@@ -800,7 +821,7 @@ function retryCsvBelowTitleRows(source, sourceName, importId, message) {
     lineOffset: found.lineOffset,
     headerDetection: found.headerDetection,
     firstError: () => (firstErrors[currentLanguage] ??= `${resolve()}${found.titleHint()}`)
-  });
+  }, false, source.origin);
   return "";
 }
 
@@ -898,6 +919,7 @@ function decodeCsvBuffer(buffer, selectedEncoding) {
 
   return {
     text: decodeText(buffer, selectedEncoding),
+    encoding: selectedEncoding,
     label: ENCODING_LABELS[selectedEncoding]
   };
 }
@@ -906,6 +928,7 @@ function autoDecodeCsvBuffer(buffer) {
   if (hasUtf8Bom(buffer)) {
     return {
       text: decodeText(buffer, "utf-8"),
+      encoding: "utf-8",
       label: "UTF-8"
     };
   }
@@ -913,11 +936,13 @@ function autoDecodeCsvBuffer(buffer) {
   try {
     return {
       text: decodeText(buffer, "utf-8", true),
+      encoding: "utf-8",
       label: "UTF-8"
     };
   } catch {
     return {
       text: decodeText(buffer, "gb18030"),
+      encoding: "gb18030",
       label: L("GB18030 自动识别", "GB18030, detected")
     };
   }
@@ -940,18 +965,23 @@ function decodeText(buffer, encoding, fatal = false) {
   }
 }
 
-// source is { text, retry, wholeText } from parseCsvText(); without it no header
+// source is { text, retry, wholeText, origin, chosen } from parseCsvText(); without it no header
 // retry runs and errors and warnings carry no line.
 function handleParsedData(results, sourceName, importId, source = null) {
   if (!isCurrentImport(importId)) return;
   const retry = source?.retry || null;
   // Physical lines skipped above the header, so row numbers match the file.
-  const lineOffset = retry?.lineOffset || 0;
+  const chosen = source?.chosen || null;
+  const lineOffset = (chosen || retry)?.lineOffset || 0;
   // A failed re-parse below skipped title rows shows the first parse's error.
   // message may be a function, called only when its text is shown (and again after a language
   // switch).
-  const fail = (message) => showError(retry ? () => retry.firstError() : message, importId);
+  const fail = (message) => {
+    if (chosen) throw languageError(message);
+    showError(retry ? () => retry.firstError() : message, importId);
+  };
   const failHeader = (message) => {
+    if (chosen) fail(message);
     const error = retryCsvBelowTitleRows(source, sourceName, importId, message);
     if (error) fail(error);
   };
@@ -961,7 +991,10 @@ function handleParsedData(results, sourceName, importId, source = null) {
     const line = findCsvRecordLine(source.text, results.meta, error.row, error.type !== "Quotes");
     return line === null ? null : line + lineOffset;
   };
-  const parseErrors = Array.isArray(results.errors) ? results.errors : [];
+  const parseErrors = [
+    ...(chosen?.meta.delimiterError ? [chosen.meta.delimiterError] : []),
+    ...(Array.isArray(results.errors) ? results.errors : [])
+  ];
   const extraFieldError = parseErrors.find((error) => error.code === "TooManyFields");
   if (extraFieldError) {
     // The re-parse's header passed detection, so an extra cell is its own error.
@@ -1009,7 +1042,7 @@ function handleParsedData(results, sourceName, importId, source = null) {
   // parse the whole text once more.
   if (results.meta?.truncated && source && !source.wholeText) {
     if (csvHasMoreDataRecordsThan(source.text, results.meta, IMPORT_LIMITS.maxRows)) fail(rowLimitError);
-    else parseCsvText(source.text, sourceName, importId, retry, true);
+    else parseCsvText(source.text, sourceName, importId, retry, true, source.origin, chosen);
     return;
   }
   const blankHeaderHasData = csvBlankHeaderHasData(
@@ -1026,8 +1059,12 @@ function handleParsedData(results, sourceName, importId, source = null) {
   // header holds another separator; with several columns the comma clearly split it.
   const oneColumnHeader = fields.length === 1 ? decodeCsvHeaderFromParser(fieldPairs[0].raw) : "";
   const separator = [";", "\t", "|"].find((character) => oneColumnHeader.includes(character)) || "";
+  // With the header rows chosen, only a row shorter than those rows (chosen.width) is short: the
+  // names go as far as the widest row of the file.
+  const isShortOfChosen = (error) => Object.keys(sourceRows[error.row] || {}).length < chosen.width;
   const warningErrors = parseErrors
-    .filter((error) => error.code !== "UndetectableDelimiter" || separator);
+    .filter((error) => error.code !== "UndetectableDelimiter" || separator)
+    .filter((error) => !chosen || error.code !== "TooFewFields" || isShortOfChosen(error));
   // Indexes into sourceRows of the kept rows, so row numbers drop with blank rows.
   const keptIndexes = [];
   const rows = sourceRows.reduce((normalizedRows, row, index) => {
@@ -1058,11 +1095,186 @@ function handleParsedData(results, sourceName, importId, source = null) {
     return {
       row,
       code: error.code || "ParseWarning",
-      params: { line: row, cellCount: shortRow ? Object.keys(shortRow).length : null, headerCount: allFieldPairs.length, separator },
+      params: { line: row, cellCount: shortRow ? Object.keys(shortRow).length : null, headerCount: chosen ? chosen.width : allFieldPairs.length, separator },
       sourceMessage: error.message || ""
     };
   });
-  commitTabularData(fields, rows, sourceName, importId, parseWarnings, "", null, retry?.headerDetection || null, rowNumbers);
+  if (chosen) {
+    chosen.take({ fields, rows, parseWarnings, rowNumbers });
+    return;
+  }
+  // Before the commit, as the bytes of an Excel file: a commit that fails resets them.
+  if (source) state.keptSource = { ...source.origin, meta: readCsvMeta(results) };
+  const headerRows = recordLines ? { first: recordLines.header + lineOffset, count: 1 } : null;
+  commitTabularData(fields, rows, sourceName, importId, parseWarnings, "", null, retry?.headerDetection || null, rowNumbers, null, null, headerRows);
+}
+
+// How a parse split the text, for reading the same text again the same way.
+function readCsvMeta(results) {
+  return {
+    delimiter: results.meta?.delimiter,
+    newline: results.meta?.linebreak,
+    delimiterError: (results.errors || []).find((error) => error.code === "UndetectableDelimiter") || null
+  };
+}
+
+// ---- 选表头（v4.5.0）: the file read again with the header rows the user chose ----
+
+// The whole file as rows, for choosing its header rows. source is state.keptSource ({ bytes, encoding, meta }
+// or { text, meta } of a CSV, { bytes, sheetName } of an Excel file); workbook is state.keptExcel. rows[i] is
+// on the file row rowNumbers[i], from the first row of the text or of !ref to the last row that holds anything.
+// Changes nothing in the state; throws what reading the file throws.
+function readHeaderFile(source, fileName, workbook = null) {
+  if (source.sheetName) return buildExcelHeaderFile(readExcelWorksheet(source.bytes, source.sheetName), source, fileName, workbook);
+  const text = (source.text ?? decodeText(source.bytes, source.encoding)).replace(/^\uFEFF/, "");
+  const rows = [];
+  const starts = [];
+  let cursor = 0;
+  Papa.parse(text, {
+    header: false,
+    skipEmptyLines: false,
+    worker: false,
+    delimiter: source.meta.delimiter,
+    newline: source.meta.newline,
+    step: (results) => {
+      rows.push(results.data);
+      starts.push(cursor);
+      cursor = results.meta.cursor;
+    }
+  });
+  dropBlankRowsAtEnd(rows);
+  return { source, fileName, workbook, text, rows, starts, merges: [], rowNumbers: lineNumbersAtOffsets(text, starts.slice(0, rows.length)) };
+}
+
+function buildExcelHeaderFile(worksheet, source, fileName, workbook) {
+  const rows = readExcelRawRows(worksheet, source.sheetName);
+  dropBlankRowsAtEnd(rows);
+  const range = XLSX.utils.decode_range(worksheet["!ref"]);
+  return {
+    source,
+    fileName,
+    workbook,
+    rows,
+    // From the !ref start as the rows are, and no further than they go.
+    merges: (worksheet["!merges"] || [])
+      .filter((merge) => merge.s.r >= range.s.r && merge.s.c >= range.s.c && merge.s.r <= range.e.r && merge.s.c <= range.e.c)
+      .map((merge) => ({
+        s: { r: merge.s.r - range.s.r, c: merge.s.c - range.s.c },
+        e: { r: Math.min(merge.e.r, range.e.r) - range.s.r, c: Math.min(merge.e.c, range.e.c) - range.s.c }
+      })),
+    rowNumbers: rows.map((_, index) => range.s.r + 1 + index),
+    readNumberFormats: createExcelNumberFormatReader(worksheet),
+    readCellError: createExcelCellErrorReader(worksheet)
+  };
+}
+
+function dropBlankRowsAtEnd(rows) {
+  while (rows.length && !excelRowHasValue(rows[rows.length - 1])) rows.pop();
+}
+
+// What a choice gives: { start, count, dropNotes } with start an index of file.rows and count 0 for no
+// header. names: one per column ("" for a column without a name or data); the data is rows[dataStart]
+// to rows[end - 1]; notes: the rows of notes at the end, left out only with dropNotes.
+function planHeaderRows(file, { start, count, dropNotes }) {
+  const dataStart = start + count;
+  const notesStart = findFooterStart(file.rows, file.merges, dataStart);
+  const end = dropNotes ? notesStart : file.rows.length;
+  return {
+    start,
+    count,
+    dataStart,
+    end,
+    notes: file.rows.slice(notesStart).map((row, index) => ({ index: notesStart + index, row })).filter(({ row }) => excelRowHasValue(row)),
+    names: buildHeaderNames(end < file.rows.length ? file.rows.slice(0, end) : file.rows, file.merges, start, count, formatUnnamedColumn)
+  };
+}
+
+// The table read with the header rows chosen: what importExcelSheet() and commitTabularData() take, as if the
+// names were one header row right above the data. File rows, dates, formula errors, percent formats and
+// reading warnings are those of the file. Throws what the import of such a file shows; changes nothing.
+function readTableWithHeaderRows(file, choice) {
+  const plan = planHeaderRows(file, choice);
+  const table = file.source.sheetName ? readExcelWithHeaderRows(file, plan) : readCsvWithHeaderRows(file, plan);
+  const first = file.rowNumbers[plan.start];
+  const last = plan.count ? file.rowNumbers[plan.dataStart - 1] : first;
+  const cellsOf = (row) => row.filter((value) => !isMissing(value)).map(displayValue);
+  table.headerRows = { first, count: plan.count, ...(plan.count && last !== first + plan.count - 1 ? { last } : {}) };
+  table.headerDetection = {
+    headerRowNumber: first,
+    chosen: { last, count: plan.count, names: plan.count ? [] : table.fields.slice(0, 2) },
+    skippedRows: file.rows.slice(0, plan.start)
+      .map((row, index) => ({ rowNumber: file.rowNumbers[index], cells: cellsOf(row) }))
+      .filter((row) => row.cells.length),
+    // Rows above the first one of the worksheet's range were never there to skip.
+    skippedCount: plan.start ? first - 1 : 0,
+    notes: choice.dropNotes && plan.notes.length ? { count: plan.notes.length, cells: cellsOf(plan.notes[0].row) } : null
+  };
+  return table;
+}
+
+function readExcelWithHeaderRows(file, { names, dataStart, end }) {
+  const rows = [names, ...file.rows.slice(dataStart, end)];
+  // rows[1] is file.rows[dataStart].
+  const shift = dataStart - 1;
+  return buildExcelTabularData(
+    rows,
+    rows,
+    file.source.sheetName,
+    (index) => file.readNumberFormats(index + shift),
+    file.rowNumbers[0] + shift,
+    (index, columnIndex) => file.readCellError(index + shift, columnIndex)
+  );
+}
+
+// The text from the first row of data on, below one line with the names.
+function readCsvWithHeaderRows(file, { names, start, count, dataStart, end }) {
+  const { meta } = file.source;
+  const headerLine = names.map((name) => quoteCsvCell(name, meta.delimiter)).join(meta.delimiter);
+  const from = file.starts[dataStart] ?? file.text.length;
+  const text = `${headerLine}${meta.newline}${file.text.slice(from, file.starts[end] ?? file.text.length)}`;
+  let table = null;
+  parseCsvText(text, file.fileName, state.activeImportId, null, false, null, {
+    // The first row of data is on line 2 of this text.
+    lineOffset: (file.rowNumbers[dataStart] ?? 2) - 2,
+    width: count
+      ? Math.max(...file.rows.slice(start, dataStart).map((row) => row.length))
+      : findUsualRowLength(file.rows.slice(dataStart, end)),
+    meta,
+    take: (read) => { table = read; }
+  });
+  return table;
+}
+
+// Quotes only where they are needed: PapaParse reads a text without any quote much faster.
+function quoteCsvCell(value, delimiter) {
+  return value.includes(delimiter) || /["\r\n]/.test(value) ? `"${value.replace(/"/g, "\"\"")}"` : value;
+}
+
+// The number of cells most rows have; the larger one of two as frequent.
+function findUsualRowLength(rows) {
+  const counts = new Map();
+  rows.forEach((row) => {
+    if (!isBlankCsvRecord(row)) counts.set(row.length, (counts.get(row.length) || 0) + 1);
+  });
+  return [...counts].reduce((best, [length, count]) => (count > best.count || (count === best.count && length > best.length) ? { length, count } : best), { length: 0, count: 0 }).length;
+}
+
+// Imports the file again with the header rows chosen. It is read first: an error is thrown and the analysis
+// stays; only a table that was read begins an import, the same as uploading the file anew.
+function importWithHeaderRows(file, choice) {
+  const table = readTableWithHeaderRows(file, choice);
+  const importId = beginImport();
+  // An unexpected error in the commit ends the import with the error (nothing is left loading).
+  try {
+    if (file.source.sheetName) {
+      importExcelSheet(table, file.fileName, file.source.sheetName, importId, file.workbook, file.source.bytes);
+      return;
+    }
+    state.keptSource = file.source;
+    commitTabularData(table.fields, table.rows, file.fileName, importId, table.parseWarnings, "", null, table.headerDetection, table.rowNumbers, null, null, table.headerRows);
+  } catch (error) {
+    showError(errorMessageBuilder(error), importId);
+  }
 }
 
 // The text of a kept parse warning ({ row, code, params, sourceMessage }) in the current language.

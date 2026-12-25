@@ -11,7 +11,11 @@ function createSourceState() {
     numberFormatHints: Object.create(null),
     // null, or { headerRowNumber, skippedRows: [{ rowNumber, preview }] } when the
     // import skipped title rows above the header. Only imports replace it.
+    // With header rows the user chose, also { chosen: { last, count, names }, skippedCount, notes }.
     headerDetection: null,
+    // The file rows the column names come from: { first, count }, with last when a line break inside a cell
+    // makes the rows run further; count 0 without a header (first is then the first row of data).
+    headerRows: null,
     // Row object -> file row (Excel row, or the CSV line where the record starts),
     // set only by commitTabularData(); read it through getSourceRowNumber().
     sourceRowNumbers: new WeakMap(),
@@ -34,6 +38,9 @@ function createSourceState() {
     // { bytes, fileName, sheetNames } of the Excel file with more than one worksheet under
     // analysis, for 换一个工作表; null for a CSV, a single-sheet file and after every reset.
     keptExcel: null,
+    // The file under analysis as it was read, for choosing its header rows: { bytes, encoding, meta } of a
+    // CSV ({ text, meta } of the sample), { bytes, sheetName } of an Excel file (the bytes of keptExcel).
+    keptSource: null,
     // The import's message { message, tone, hasNote, summary }, set by every commit and
     // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
     importStatus: null
