@@ -278,11 +278,11 @@ test("missing, conversion and outlier lists explain each row", async () => {
 });
 
 test("parse-warning lists show rows that were imported and say when there is none", async () => {
-  const scope = await importCsvFile("a,b\n1,2\n\n \n3\n4,5\n");
+  const scope = await importCsvFile("a,b,c\n1,2,3\n\n,\n3\n4,5,6\n");
   const items = JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "parseWarnings" }).items)'));
   assert.deepEqual(items.map(({ index, line }) => [index, line]), [[null, 4], [1, 5]]);
-  assert.equal(items[0].note, "第 4 行只有 1 列（表头有 2 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）");
-  assert.equal(items[1].note, "第 5 行只有 1 列（表头有 2 列），缺少的单元格当作空的。");
+  assert.equal(items[0].note, "第 4 行只有 2 列（表头有 3 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）");
+  assert.equal(items[1].note, "第 5 行只有 1 列（表头有 3 列），缺少的单元格当作空的。");
   assert.deepEqual(problemRowCheck(scope).mismatches, []);
 
   const oneColumn = await importCsvFile("a;b\n1;2\n3\n5;6\n");

@@ -374,18 +374,18 @@ test("problem-row exports cover the whole category, not only the row the bar is 
 });
 
 test("parse warnings: the rows in the table are exported; one that was not imported stays in the list", async () => {
-  const scope = await importCsvFile("a,b\n1,2\n\n \n3\n4,5\n", "warnings.csv");
+  const scope = await importCsvFile("a,b,c\n1,2,3\n\n,\n3\n4,5,6\n", "warnings.csv");
   const downloads = captureDownloads(scope);
   scope.evaluate('openDataJump({ category: { kind: "parseWarnings" } })');
   scope.evaluate("exportDataJumpRows()");
   const [download] = await downloads();
   assert.deepEqual(download.text.split("\r\n"), [
-    "文件行号,说明,a,b",
-    "5,第 5 行只有 1 列（表头有 2 列），缺少的单元格当作空的。,3,"
+    "文件行号,说明,a,b,c",
+    "5,第 5 行只有 1 列（表头有 3 列），缺少的单元格当作空的。,3,,"
   ]);
   // Row 4 was not imported: no row of the table for the bar to go through, but its line is still in the kind's list.
   assert.deepEqual(JSON.parse(scope.evaluate('JSON.stringify(listProblemRows({ kind: "parseWarnings" }).items.map((item) => [item.line, item.note]))')), [
-    [4, "第 4 行只有 1 列（表头有 2 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）"], [5, "第 5 行只有 1 列（表头有 2 列），缺少的单元格当作空的。"]
+    [4, "第 4 行只有 2 列（表头有 3 列），缺少的单元格当作空的。（这一行没有可分析的数据，未导入）"], [5, "第 5 行只有 1 列（表头有 3 列），缺少的单元格当作空的。"]
   ]);
   assert.equal(download.fileName, `warnings_问题行_读取有疑问_${scope.evaluate("formatReportFileDate(new Date())")}.csv`);
 });

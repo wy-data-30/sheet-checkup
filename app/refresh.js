@@ -32,7 +32,8 @@ function refreshRowScans() {
 // rowNumbers[i] is the file row of rows[i]; null when the import could not tell.
 // formulaErrors[i] is the { field: error text } of rows[i] or null; only Excel imports pass it.
 // dateCells[i] is the { field: true } of the date cells of rows[i] or null; only Excel imports pass it.
-function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [], sheetName = "", numberFormatHints = null, headerDetection = null, rowNumbers = null, formulaErrors = null, dateCells = null, headerRows = null) {
+// spaceRows: the file rows that held only spaces and were not imported.
+function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [], sheetName = "", numberFormatHints = null, headerDetection = null, rowNumbers = null, formulaErrors = null, dateCells = null, headerRows = null, spaceRows = []) {
   if (!isCurrentImport(importId)) return;
   if (!fields.length || !rows.length) {
     showError(() => L("文件中没有可分析的数据。请确认数据包含表头和至少一行数据。", "The file has no data to analyze. Make sure it has a header row and at least one row of data."), importId);
@@ -102,6 +103,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
     warningCount: state.parseWarnings.length,
     affectedRows: new Set(state.parseWarnings.map((warning) => warning.row).filter((row) => row !== null)).size,
     headerDetection: state.headerDetection,
+    spaceRows,
     suspectedTotals: state.suspectedTotals,
     formulaErrors: state.formulaErrors
   };

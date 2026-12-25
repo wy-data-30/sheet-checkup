@@ -19,8 +19,11 @@ function rewriteOneOffMessages() {
 
 // The import message from state.importStatus, in the current language: after the import, back
 // from 换一个文件 (script.js) and after a language switch.
-function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, headerDetection, suspectedTotals, formulaErrors }) {
-  const notes = [formatHeaderDetectionNote(headerDetection), formatSuspectedTotalStatus(suspectedTotals), formatFormulaErrorStatus(formulaErrors)].filter(Boolean);
+function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, headerDetection, spaceRows, suspectedTotals, formulaErrors }) {
+  const spaceNote = formatSpaceRowsStatus(spaceRows);
+  const notes = [formatHeaderDetectionNote(headerDetection), spaceNote, formatSuspectedTotalStatus(suspectedTotals), formatFormulaErrorStatus(formulaErrors)].filter(Boolean);
+  // The rows of spaces and nothing else to say: that sentence itself, not behind 看说明.
+  if (spaceNote && notes.length === 1 && !warningCount) return { message: spaceNote, tone: "success", hasNote: true, summary: "" };
   const headerNote = notes.join(L("", " "));
   const message = warningCount
     ? L(
@@ -45,6 +48,7 @@ function showImportStatus(status, { again = false } = {}) {
   // The import message starts folded to its summary, a warning too; #statusPanel keeps its
   // text, classes and role (a screen reader still reads it).
   if (summary) foldStatusNote();
+  else dom.statusNote.classList.remove("can-collapse");
 }
 
 // The status bar's message (and the folded summary of an import) as functions,

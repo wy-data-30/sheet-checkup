@@ -2301,6 +2301,20 @@ function formatChosenHeaderNote({ headerRowNumber, chosen, skippedCount, notes }
   return sentences.join(L("", " "));
 }
 
+// 第 13、20 行只有空格，没有导入。 At most five rows are named.
+const SPACE_ROWS_LISTED = 5;
+function formatSpaceRowsStatus(rows) {
+  if (!rows?.length) return "";
+  const shown = rows.slice(0, SPACE_ROWS_LISTED);
+  const more = rows.length > shown.length;
+  return L(
+    `第 ${shown.join("、")} 行${more ? `等 ${formatInteger(rows.length)} 行` : ""}只有空格，没有导入。`,
+    rows.length === 1
+      ? `Row ${shown[0]} holds only spaces and was not imported.`
+      : `${more ? `${formatInteger(rows.length)} rows (${formatEnglishRows(shown, true)})` : `Rows ${shown.join(", ")}`} hold only spaces and were not imported.`
+  );
+}
+
 // 第 2 行 / 第 2–4 行; row 2 / rows 2–4.
 function formatHeaderRowRange(first, last) {
   return first === last

@@ -1001,3 +1001,68 @@ test("v4.5.0 hint: it is the first thing of 数据体检 only, and neither it no
   const hidden = print.slice(0, print.indexOf("display: none !important;", print.indexOf(".skip-link,")));
   for (const selector of [".header-picker,", ".header-hint,"]) assert.ok(hidden.includes(`\n  ${selector}\n`), selector);
 });
+
+// ---- Rows that hold only spaces ----
+
+const statusOf = (scope) => textIn(scope, "statusPanel");
+const canFold = (scope) => scope.elements.get("statusNote").classList.contains("can-collapse");
+const inEnglish = (scope, read) => {
+  scope.evaluate("switchInterfaceLanguage()");
+  const words = read(scope);
+  scope.evaluate("switchInterfaceLanguage()");
+  return words;
+};
+
+test("v4.5.0 rows of spaces: said with their rows, in CSV and Excel, one space or several; no reading question any more", async () => {
+  const cases = [
+    // One cell of spaces, two; only commas, a blank line and what is below the last row are not told.
+    ["a.csv", "甲,乙\n1,2\n \n3,4\n  ,   \n5,6\n,\n\n7,8\n   \n ,\n"],
+    ["a.xlsx", buildSheetFile([{ rows: [["甲", "乙"], [1, 2], [" "], [3, 4], ["  ", "   "], [5, 6], [], ["", ""], [7, 8], [" "]] }])]
+  ];
+  for (const [name, content] of cases) {
+    const scope = headerScope();
+    await openFile(scope, name, content);
+    assert.deepEqual(tableOf(scope).map((row) => row.join()), ["1,2", "3,4", "5,6", "7,8"], name);
+    assert.equal(statusOf(scope), "第 3、5 行只有空格，没有导入。", name);
+    assert.equal(inEnglish(scope, statusOf), "Rows 3, 5 hold only spaces and were not imported.", name);
+    // The sentence itself: nothing to unfold.
+    assert.deepEqual([canFold(scope), textIn(scope, "statusNoteSummary"), scope.elements.get("statusPanel").className], [false, "", "status-panel success has-note"], name);
+    assert.deepEqual(readJson(scope, "state.parseWarnings"), [], name);
+    assert.equal(scope.evaluate('state.checkupSummary.kinds.find((kind) => kind.kind === "parseWarnings")?.count || 0'), 0, name);
+    assert.equal(scope.evaluate("buildHtmlReport(buildReportData())").includes("只有空格"), false, name);
+    // Back from 换一个文件 the same sentence.
+    scope.evaluate("showUploadPage(); returnToAnalysis()");
+    assert.deepEqual([statusOf(scope), canFold(scope)], ["第 3、5 行只有空格，没有导入。", false], name);
+  }
+});
+
+test("v4.5.0 rows of spaces: one, five, more than five; under a title, under chosen rows; with other notes behind 看说明", async () => {
+  const table = (count) => `甲,乙\n1,2\n${" \n".repeat(count)}3,4\n`;
+  const said = async (text, name = "a.csv") => {
+    const scope = headerScope();
+    await openFile(scope, name, text);
+    return [statusOf(scope), inEnglish(scope, statusOf)];
+  };
+  assert.deepEqual(await said(table(1)), ["第 3 行只有空格，没有导入。", "Row 3 holds only spaces and was not imported."]);
+  assert.equal((await said(table(5)))[0], "第 3、4、5、6、7 行只有空格，没有导入。");
+  assert.deepEqual(await said(table(12)), ["第 3、4、5、6、7 行等 12 行只有空格，没有导入。", "12 rows (rows 3, 4, 5, 6, 7 and more) hold only spaces and were not imported."]);
+  // A line break inside a cell, a blank line: the file's own rows.
+  assert.equal((await said("甲,乙\n\"1\n1\",2\n\n \n3,4\n"))[0], "第 5 行只有空格，没有导入。");
+  for (const [name, content] of [["a.csv", "标题\n甲,乙\n1,2\n \n3,4\n5,6\n"], ["a.xlsx", buildSheetFile([{ rows: [["标题"], ["甲", "乙"], [1, 2], [" "], [3, 4], [5, 6]] }])]]) {
+    const scope = headerScope();
+    await openFile(scope, name, content);
+    const shown = name === "a.xlsx" ? "a.xlsx · 表" : name;
+    assert.equal(statusOf(scope), `${shown} 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「标题」。第 4 行只有空格，没有导入。`);
+    assert.deepEqual([canFold(scope), textIn(scope, "statusNoteSummary")], [true, `${shown} 已载入，有 2 条说明`]);
+    chooseHeader(scope, 1, 2);
+    assert.equal(statusOf(scope), `${shown} 已成功载入，分析结果已生成。表头是你选的第 1–2 行。第 4 行只有空格，没有导入。`);
+  }
+  // A short row is still a reading question.
+  const short = headerScope();
+  await openFile(short, "a.csv", "甲,乙\n1,2\n \n3\n5,6\n");
+  assert.deepEqual(readJson(short, "state.parseWarnings.map((warning) => [warning.row, warning.code])"), [[4, "TooFewFields"]]);
+  assert.equal(statusOf(short), "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。第 3 行只有空格，没有导入。");
+  // Nothing of it stays for the next file.
+  await openFile(short, "b.csv", "甲,乙\n1,2\n3,4\n");
+  assert.equal(statusOf(short), "b.csv 已成功载入，分析结果已生成。");
+});

@@ -701,7 +701,7 @@ test("v3.2.0 app.js: in English the page never shows the Chinese of the files th
 test("v3.2.0 app.js: the import message is kept as figures and written in the language it is shown in", async () => {
   const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
   const status = JSON.parse(scope.evaluate("JSON.stringify(state.importStatus)"));
-  assert.deepEqual(Object.keys(status).sort(), ["affectedRows", "formulaErrors", "headerDetection", "sourceDisplayName", "suspectedTotals", "warningCount"]);
+  assert.deepEqual(Object.keys(status).sort(), ["affectedRows", "formulaErrors", "headerDetection", "sourceDisplayName", "spaceRows", "suspectedTotals", "warningCount"]);
   assert.equal(status.warningCount, 1);
   assert.equal(status.affectedRows, 1);
   const chinese = textOf(scope, "statusPanel");

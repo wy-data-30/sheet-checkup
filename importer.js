@@ -273,7 +273,7 @@ async function analyzeSelectedExcelSheet() {
 // for choosing the header rows of any file.
 function importExcelSheet(table, fileName, sheetName, importId, kept = null, bytes = kept?.bytes ?? null) {
   if (!isCurrentImport(importId)) return;
-  const { fields, rows, rowNumbers, numberFormatHints, headerDetection = null, headerRows = null, formulaErrors = null, dateCells = null } = table;
+  const { fields, rows, rowNumbers, numberFormatHints, headerDetection = null, headerRows = null, formulaErrors = null, dateCells = null, spaceRows = [] } = table;
 
   state.pendingExcel = null;
   // Before the commit: what it draws may show the worksheets, and a commit that fails resets it.
@@ -283,11 +283,11 @@ function importExcelSheet(table, fileName, sheetName, importId, kept = null, byt
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
   dom.sheetSelectionPanel.classList.add("hidden");
   setStatus(L(`正在分析 ${fileName} · ${sheetName} ...`, `Analyzing ${fileName} · ${sheetName} ...`));
-  commitTabularData(fields, rows, fileName, importId, [], sheetName, numberFormatHints, headerDetection, rowNumbers, formulaErrors, dateCells, headerRows);
+  commitTabularData(fields, rows, fileName, importId, [], sheetName, numberFormatHints, headerDetection, rowNumbers, formulaErrors, dateCells, headerRows, spaceRows);
 }
 
 // Reads one worksheet into { fields, rows, rowNumbers, headerRows, numberFormatHints } plus
-// headerDetection when title rows above the header were skipped, formulaErrors when
+// headerDetection when title rows above the header were skipped, spaceRows when rows held only spaces, formulaErrors when
 // cells hold formula errors and dateCells when cells hold dates. Row numbers follow the
 // !ref start.
 function readExcelSheetTable(worksheet, sheetName) {
@@ -510,6 +510,11 @@ function buildExcelTabularData(formattedRows, rawRows, sheetName = L("当前工�
   }
 
   const result = { fields, rows, rowNumbers: keptPairs.map((pair) => firstRowNumber + pair.index) };
+  if (keptPairs.length < dataPairs.length) {
+    const first = dataPairs[0].index;
+    const spaceRows = listSpaceRows(dataPairs, keptPairs.map((pair) => pair.index - first), (pair) => pair.raw.some((value) => typeof value === "string" && value !== ""));
+    if (spaceRows.length) result.spaceRows = spaceRows.map((position) => firstRowNumber + first + position);
+  }
   if (formulaErrors) result.formulaErrors = formulaErrors;
   if (dateCells) result.dateCells = dateCells;
   if (headerPosition) {
@@ -744,6 +749,17 @@ function lineNumbersAtOffsets(text, offsets) {
     }
     return breaks + 1;
   });
+}
+
+// The indexes of the rows of spaces above the last row kept. keptIndexes: the indexes of the rows kept, rising.
+function listSpaceRows(rows, keptIndexes, isSpaceRow) {
+  const kept = new Set(keptIndexes);
+  const last = keptIndexes[keptIndexes.length - 1];
+  const found = [];
+  for (let index = 0; index < last; index += 1) {
+    if (!kept.has(index) && isSpaceRow(rows[index])) found.push(index);
+  }
+  return found;
 }
 
 // A record skipEmptyLines:true drops: a single empty cell.
@@ -1118,10 +1134,13 @@ function handleParsedData(results, sourceName, importId, source = null) {
   const separator = [";", "\t", "|"].find((character) => oneColumnHeader.includes(character)) || "";
   // With the header rows chosen, only a row shorter than those rows (chosen.width) is short: the
   // names go as far as the widest row of the file.
+  // A row of spaces only holds nothing to check: it is told of on its own (spaceRows), not as a short row.
+  const isSpaceRow = (row) => Object.values(row || {}).every(isMissing) && Object.values(row || {}).some((value) => value !== "");
   const isShortOfChosen = (error) => Object.keys(sourceRows[error.row] || {}).length < chosen.width;
   const warningErrors = parseErrors
     .filter((error) => error.code !== "UndetectableDelimiter" || separator)
-    .filter((error) => !chosen || error.code !== "TooFewFields" || isShortOfChosen(error));
+    .filter((error) => !chosen || error.code !== "TooFewFields" || isShortOfChosen(error))
+    .filter((error) => error.code !== "TooFewFields" || !isSpaceRow(sourceRows[error.row]));
   // Indexes into sourceRows of the kept rows, so row numbers drop with blank rows.
   const keptIndexes = [];
   const rows = sourceRows.reduce((normalizedRows, row, index) => {
@@ -1142,7 +1161,9 @@ function handleParsedData(results, sourceName, importId, source = null) {
   // skipped title rows adds the physical lines above its header.
   const recordLines = source ? findCsvRecordLines(source.text, results.meta, sourceRows.length) : null;
   const rowNumbers = recordLines ? keptIndexes.map((index) => recordLines.data[index] + lineOffset) : null;
-  // Every warning is kept, with its exact line or null; no line is estimated. A short
+  // Between two rows of data only: what is below the last one is not told.
+  const spaceRows = recordLines ? listSpaceRows(sourceRows, keptIndexes, isSpaceRow).map((index) => recordLines.data[index] + lineOffset) : [];
+  // Every other warning is kept, with its exact line or null; no line is estimated. A short
   // row's cell count comes from its parsed row, which holds only the cells it had.
   const parseWarnings = warningErrors.map((error) => {
     const row = parseErrorLineNumber(error, recordLines, lineOffset);
@@ -1157,13 +1178,13 @@ function handleParsedData(results, sourceName, importId, source = null) {
     };
   });
   if (chosen) {
-    chosen.take({ fields, rows, parseWarnings, rowNumbers });
+    chosen.take({ fields, rows, parseWarnings, rowNumbers, spaceRows });
     return;
   }
   // Before the commit, as the bytes of an Excel file: a commit that fails resets them.
   if (source) state.keptSource = { ...source.origin, meta: readCsvMeta(results) };
   const headerRows = recordLines ? { first: recordLines.header + lineOffset, count: 1 } : null;
-  commitTabularData(fields, rows, sourceName, importId, parseWarnings, "", null, retry?.headerDetection || null, rowNumbers, null, null, headerRows);
+  commitTabularData(fields, rows, sourceName, importId, parseWarnings, "", null, retry?.headerDetection || null, rowNumbers, null, null, headerRows, spaceRows);
 }
 
 // How a parse split the text, for reading the same text again the same way.
@@ -1352,7 +1373,7 @@ function importWithHeaderRows(file, choice) {
       return;
     }
     state.keptSource = file.source;
-    commitTabularData(table.fields, table.rows, file.fileName, importId, table.parseWarnings, "", null, table.headerDetection, table.rowNumbers, null, null, table.headerRows);
+    commitTabularData(table.fields, table.rows, file.fileName, importId, table.parseWarnings, "", null, table.headerDetection, table.rowNumbers, null, null, table.headerRows, table.spaceRows);
   } catch (error) {
     showError(errorMessageBuilder(error), importId);
   }
