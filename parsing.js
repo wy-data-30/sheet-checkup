@@ -26,6 +26,11 @@ function normalizeValue(value) {
   return isMissing(value) ? "" : String(value).trim();
 }
 
+// A column name as every reader keeps it.
+function normalizeFieldName(field) {
+  return String(field ?? "").replace(/^\uFEFF/, "").trim();
+}
+
 function displayValue(value) {
   return isMissing(value) ? "" : String(value).trim();
 }

@@ -14,6 +14,7 @@ ensureDomElementsPresent();
 function ensureDomElementsPresent() {
   const missingScripts = [
     ["parsing.js", typeof toNumber],
+    ["header.js", typeof suggestHeaderRows],
     ["profiling.js", typeof buildColumnProfile],
     ["format.js", typeof L],
     ["stats.js", typeof buildNumericStats],

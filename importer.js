@@ -1200,10 +1200,6 @@ function vetoesHeaderCandidate(rows, headerIndex) {
   });
 }
 
-function normalizeFieldName(field) {
-  return String(field ?? "").replace(/^\uFEFF/, "").trim();
-}
-
 function normalizeParsedRow(row, fieldPairs) {
   return fieldPairs.reduce((normalized, pair) => {
     if (Object.prototype.hasOwnProperty.call(row, pair.raw)) {
