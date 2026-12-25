@@ -1416,10 +1416,18 @@ test("v4.0.0 ⑥: the menu by a click, Enter or Space on a column name; Esc back
   // Esc in the menu: closed, the focus back on its name; other keys stay.
   scope.evaluate("openDataColumnMenu(1, { focus: false })");
   log();
-  assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "Tab", preventDefault() {} })'), false);
+  assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "x", preventDefault() {} })'), false);
+  assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "Tab", ctrlKey: true, preventDefault() {} })'), false);
   assert.equal(v406Menu(scope)[0], false);
   assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "Escape", preventDefault() {} })'), true);
   assert.deepEqual([v406Menu(scope).slice(0, 2), log()], [[true, null], ['head 1 focus {"preventScroll":true}']]);
+  // v4.5.0: Tab, with Shift too, closes it and goes on from the column name: the key itself is not taken.
+  for (const shift of [false, true]) {
+    scope.evaluate("openDataColumnMenu(1, { focus: false })");
+    log();
+    assert.equal(scope.evaluate(`globalThis.__stopped = 0; handleDataColumnMenuKeydown({ key: "Tab", shiftKey: ${shift}, preventDefault() { __stopped += 1; } })`), true);
+    assert.deepEqual([v406Menu(scope).slice(0, 2), log(), scope.evaluate("__stopped")], [[true, null], ['head 1 focus {"preventScroll":true}'], 0]);
+  }
   // A press in the menu or on a column name keeps it (the name's click decides); anywhere else closes it, the focus left alone.
   scope.evaluate("openDataColumnMenu(1, { focus: false })");
   scope.evaluate('handleDataColumnMenuOutside({ target: { closest: (selector) => (selector === "#dataColumnMenu, #fieldTypeMenu, #dataTable thead th" ? {} : null) } })');

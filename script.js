@@ -397,7 +397,10 @@ function showModule(sectionId, { quiet = false, hash = true } = {}) {
   // style.css shows the import message only on the first module.
   document.body.dataset.module = sectionId;
   // The checkup's toast is about the first screen; another module ends it.
-  if (sectionId !== "overviewSection") clearCheckupToast();
+  if (sectionId !== "overviewSection") {
+    dropCheckupTypeNotice();
+    clearCheckupToast();
+  }
   MODULE_IDS.forEach((id) => {
     const section = document.getElementById(id);
     const isActive = id === sectionId;

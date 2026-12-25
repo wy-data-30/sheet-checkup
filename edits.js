@@ -436,6 +436,8 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
     .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey }));
   // After deleting or restoring rows (or undoing or redoing that) the readings say so first.
   const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
+  // What the checkup said about a type is older than this change.
+  if (state.fieldTypeNotice?.place === "checkup") state.fieldTypeNotice = null;
   state.dataEditNotice = readings.length ? { readings, cause: rowsCause } : null;
   clearExportStatuses();
   drawAnalysis();

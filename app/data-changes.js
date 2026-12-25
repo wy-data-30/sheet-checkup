@@ -585,7 +585,7 @@ function handleDataHeadKeydown(event) {
   return openDataColumnMenu(column);
 }
 
-// Esc in the menu: it closes, the focus back on the column name. ↑ ↓ Home End go through its items.
+// Esc or Tab in the menu: it closes, the focus back on the column name. ↑ ↓ Home End go through its items.
 // → on 按什么读 opens the types.
 function handleDataColumnMenuKeydown(event) {
   if (state.dataColumnMenu === null) return false;
@@ -600,6 +600,11 @@ function handleDataColumnMenuKeydown(event) {
   if (event.key === "ArrowRight" && event.target === dom.dataColumnMenuType) {
     event.preventDefault();
     if (!state.fieldTypeMenu) toggleDataColumnType();
+    return true;
+  }
+  // Tab goes on from the column name (or the cell) the menu was opened from.
+  if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    closeDataColumnMenu();
     return true;
   }
   if (event.key !== "Escape") return false;

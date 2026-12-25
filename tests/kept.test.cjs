@@ -370,6 +370,50 @@ test("v4.3.0 (口径三 2) the column reads as text because of the kept --: the 
 
 const scopeCells = (scope, cells) => scope.evaluate(v404Change(cells.map(([index, value]) => ({ index, field: "v", value }))));
 
+test("v4.5.0 toast: after 按数字读 or a type changed, another change ends the old sentence; it is not back on the page, nor after a language switch", async () => {
+  const start = async () => {
+    const scope = await open(tableOf({ 名: NAMES, win_odds: TEN, 备注: NAMES }));
+    keep(scope, "placeholder");
+    scope.evaluate("handleCheckupToastRead()");
+    assert.match(said(scope)[0], /^「win_odds」/);
+    return scope;
+  };
+  const gone = ["", "", ""];
+  // Left for another page: the sentence ends there.
+  const left = await start();
+  left.evaluate('showModule("dataSection"); showModule("overviewSection")');
+  assert.deepEqual(said(left), gone);
+  switchLanguage(left, "en");
+  assert.deepEqual(said(left), gone, "a language switch does not write it again");
+  // A cell changed, a row deleted, a step undone, 不用改 in the table.
+  const others = [
+    'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "备注", value: "x" }] })',
+    'applyTableStep({ kind: "deleteRows", rows: [2] })',
+    'applyTableStep({ kind: "cells", cells: [{ index: 0, field: "备注", value: "x" }] }); undoTableStep()',
+    'changeFieldType("备注", "ignore", { place: "data" })'
+  ];
+  for (const code of others) {
+    const away = await start();
+    away.evaluate(`showModule("dataSection"); ${code}; showModule("overviewSection")`);
+    assert.deepEqual(said(away), gone, code);
+    // Without leaving the page either.
+    const here = await start();
+    here.evaluate(code);
+    assert.deepEqual(said(here), gone, code);
+  }
+  // The sidebar's own sentence takes the place of the toast, whatever the toast said.
+  const kept = await open(tableOf({ 名: NAMES, win_odds: TEN, 备注: NAMES }));
+  keep(kept, "placeholder");
+  assert.match(said(kept)[0], /不再提醒/);
+  kept.evaluate('changeFieldType("备注", "ignore")');
+  assert.deepEqual(said(kept), gone);
+  assert.match(kept.elements.get("sidebarTypeNotice").innerHTML, /「备注」/);
+  // A type changed on the toast is still said there.
+  const again = await start();
+  again.evaluate("handleCheckupToastRead()");
+  assert.match(said(again)[0], /「win_odds」/);
+});
+
 test("v4.3.0 (口径三 2) without any one of the three conditions there is no such sentence and no button", async () => {
   const quiet = (scope, name) => assert.deepEqual(said(scope).slice(1), ["", ""], name);
   // Not text now: too few -- to matter.

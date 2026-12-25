@@ -98,7 +98,8 @@ function applyFieldTypeChange(change) {
       ? { kind: "restored", place: change.place, count: profiles.length }
       : { kind: "changed", place: change.place, field: change.field, typeKey: change.typeKey, from };
   }
-  // The line over the 数据 table is about the last change only.
+  // The line over the 数据 table and the checkup's toast are about the last change only.
+  if (change.place !== "checkup") clearCheckupToast();
   state.dataEditNotice = null;
   renderDataEditNotice();
   renderFieldTypeNotice();
