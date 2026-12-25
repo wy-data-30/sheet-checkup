@@ -19,9 +19,9 @@ function rewriteOneOffMessages() {
 
 // The import message from state.importStatus, in the current language: after the import, back
 // from 换一个文件 (script.js) and after a language switch.
-function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, headerDetection, spaceRows, suspectedTotals, formulaErrors }) {
+function buildImportStatus({ sourceDisplayName, warningCount, affectedRows, headerDetection, brokenCount, spaceRows, suspectedTotals, formulaErrors }) {
   const spaceNote = formatSpaceRowsStatus(spaceRows);
-  const notes = [formatHeaderDetectionNote(headerDetection), spaceNote, formatSuspectedTotalStatus(suspectedTotals), formatFormulaErrorStatus(formulaErrors)].filter(Boolean);
+  const notes = [formatHeaderDetectionNote(headerDetection), formatBrokenCharactersStatus(brokenCount), spaceNote, formatSuspectedTotalStatus(suspectedTotals), formatFormulaErrorStatus(formulaErrors)].filter(Boolean);
   // The rows of spaces and nothing else to say: that sentence itself, not behind 看说明.
   if (spaceNote && notes.length === 1 && !warningCount) return { message: spaceNote, tone: "success", hasNote: true, summary: "" };
   const headerNote = notes.join(L("", " "));

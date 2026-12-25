@@ -65,7 +65,7 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // It may change only with a change of the page made on purpose: put that change back in the page and prove the rest is byte for byte
   // the same first, then change the hash. What each change was is in this file's git history.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "f23213bed23f0a698063a2dea6b9a173c5a5c6bc1b7448382ced5d82955445b0");
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "f990a8649a669a9adb3a8fd8244c23410ae8198676e547ab4b7c3bac0773c493");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -701,7 +701,7 @@ test("v3.2.0 app.js: in English the page never shows the Chinese of the files th
 test("v3.2.0 app.js: the import message is kept as figures and written in the language it is shown in", async () => {
   const scope = await importCsvInLanguage(englishScenarioCsv(), "orders.csv", "zh");
   const status = JSON.parse(scope.evaluate("JSON.stringify(state.importStatus)"));
-  assert.deepEqual(Object.keys(status).sort(), ["affectedRows", "formulaErrors", "headerDetection", "sourceDisplayName", "spaceRows", "suspectedTotals", "warningCount"]);
+  assert.deepEqual(Object.keys(status).sort(), ["affectedRows", "brokenCount", "formulaErrors", "headerDetection", "sourceDisplayName", "spaceRows", "suspectedTotals", "warningCount"]);
   assert.equal(status.warningCount, 1);
   assert.equal(status.affectedRows, 1);
   const chinese = textOf(scope, "statusPanel");

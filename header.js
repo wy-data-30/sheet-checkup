@@ -227,6 +227,15 @@ function buildHeaderHint(fields, rows, headerRows, rowNumber) {
     : { code: "below", row: rowNumber, names: fields, headerRow: headerRows.first };
 }
 
+// A rare Chinese character in the four bytes GB18030 writes it in. The third byte is none of 0x91–0x97, the
+// quotes, bullet and dashes of Windows-1252: a score such as 8–5–3 has the same four bytes otherwise.
+function isRareChineseAt(bytes, index) {
+  const isDigit = (byte) => byte >= 0x30 && byte <= 0x39;
+  const third = bytes[index + 2];
+  return bytes[index] >= 0x95 && bytes[index] <= 0x9a && isDigit(bytes[index + 1])
+    && third >= 0x81 && third <= 0xfe && !(third >= 0x91 && third <= 0x97) && isDigit(bytes[index + 3]);
+}
+
 // How to read a CSV whose bytes are not all valid UTF-8: "utf-8" when nearly all of it is (a file cut
 // off, one broken cell), "gb18030" for Chinese, "windows-1252" for Western European. Chinese text is made of GB2312
 // pairs; Western letters stand alone, so their bytes pair up with the letter after them or with nothing.
@@ -253,7 +262,10 @@ function guessCsvEncoding(bytes) {
     const byte = bytes[index];
     const next = bytes[index + 1];
     if (byte < 0x80) index += 1;
-    else if (byte >= 0xa1 && byte <= 0xf7 && next >= 0xa1 && next <= 0xfe) {
+    else if (isRareChineseAt(bytes, index)) {
+      chinese += 1;
+      index += 4;
+    } else if (byte >= 0xa1 && byte <= 0xf7 && next >= 0xa1 && next <= 0xfe) {
       chinese += 1;
       index += 2;
     } else {

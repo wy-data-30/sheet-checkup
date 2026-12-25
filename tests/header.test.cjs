@@ -1066,3 +1066,83 @@ test("v4.5.0 rows of spaces: one, five, more than five; under a title, under cho
   await openFile(short, "b.csv", "甲,乙\n1,2\n3,4\n");
   assert.equal(statusOf(short), "b.csv 已成功载入，分析结果已生成。");
 });
+
+// ---- Encodings ----
+
+// The bytes of a text in GBK, by reading every pair back.
+const GBK_BYTES = (() => {
+  const decoder = new TextDecoder("gbk");
+  const bytes = new Map();
+  for (let high = 0x81; high <= 0xfe; high += 1) {
+    for (let low = 0x40; low <= 0xfe; low += 1) {
+      const text = decoder.decode(Uint8Array.of(high, low));
+      if (text.length === 1 && text !== "\uFFFD" && !bytes.has(text)) bytes.set(text, [high, low]);
+    }
+  }
+  return bytes;
+})();
+const toGbk = (text) => Buffer.from([...text].flatMap((letter) => (letter.charCodeAt(0) < 0x80 ? [letter.charCodeAt(0)] : GBK_BYTES.get(letter))));
+const openBytes = async (bytes, encoding = "auto") => {
+  const scope = headerScope();
+  scope.elements.get("fileEncoding").value = encoding;
+  await openFile(scope, "a.csv", bytes);
+  return scope;
+};
+const readAs = (scope) => [scope.evaluate("state.keptSource.encoding"), tableOf(scope).map((row) => row.join()).join("|")];
+
+test("v4.5.0 encoding: Chinese in GBK, long or two characters; Windows-1252; a UTF-8 file cut inside a character", async () => {
+  const long = `地区,名称\n${Array.from({ length: 40 }, (_, index) => `北京市朝阳区,第${index}中心小学`).join("\n")}\n`;
+  const chinese = await openBytes(toGbk(long));
+  assert.equal(chinese.evaluate("state.keptSource.encoding"), "gb18030");
+  assert.deepEqual([chinese.evaluate("state.rows.length"), chinese.evaluate("state.rows[39].名称")], [40, "第39中心小学"]);
+  assert.deepEqual(readAs(await openBytes(toGbk("a,b\n张敏,1\n李四,2\n"))), ["gb18030", "张敏,1|李四,2"]);
+  assert.deepEqual(readAs(await openBytes(toGbk("a,b\n北京市,1\nx,2\n"))), ["gb18030", "北京市,1|x,2"]);
+  assert.deepEqual(readAs(await openBytes(Buffer.from("name,city\nPenélope,São Paulo\nJosé,Málaga\n", "latin1"))), ["windows-1252", "Penélope,São Paulo|José,Málaga"]);
+  assert.deepEqual(readAs(await openBytes(Buffer.from("name,n\nRené,1\nAnn,2\n", "latin1"))), ["windows-1252", "René,1|Ann,2"]);
+  // 0x80 is the euro sign, not a control character.
+  assert.deepEqual(readAs(await openBytes(Buffer.from("name,price\nTh\xe9,5 \x80\nCaf\xe9,6 \x80\n", "latin1")))[1], "Thé,5 €|Café,6 €");
+  const cut = await openBytes(Buffer.from(long).subarray(0, -2));
+  assert.equal(cut.evaluate("state.keptSource.encoding"), "utf-8");
+  assert.deepEqual([cut.evaluate("state.rows.length"), cut.evaluate("state.rows[39].名称")], [40, "第39中心小\uFFFD"]);
+  assert.equal(statusOf(cut), "a.csv 已成功载入，分析结果已生成。文件里有 1 处字读不出来，显示成“\uFFFD”。");
+  assert.equal(textIn(cut, "statusNoteSummary"), "a.csv 已载入，有 1 条说明");
+  assert.equal(inEnglish(cut, statusOf), "a.csv is loaded and the analysis is ready. 1 character in the file could not be read and shows as “\uFFFD”.");
+});
+
+test("v4.5.0 encoding: the encoding chosen is not guessed; whatever is read as UTF-8 says how many characters broke", async () => {
+  const western = Buffer.from("name,n\nRen\xe9,1\nJos\xe9,2\n", "latin1");
+  const utf8 = await openBytes(western, "utf-8");
+  assert.deepEqual(readAs(utf8), ["utf-8", "Ren\uFFFD,1|Jos\uFFFD,2"]);
+  assert.ok(statusOf(utf8).endsWith("文件里有 2 处字读不出来，显示成“\uFFFD”。"));
+  assert.ok(inEnglish(utf8, statusOf).endsWith("2 characters in the file could not be read and show as “\uFFFD”."));
+  // Read again with other header rows: still so.
+  chooseHeader(utf8, 1, 0);
+  assert.ok(statusOf(utf8).endsWith("文件里有 2 处字读不出来，显示成“\uFFFD”。"));
+  assert.equal((await openBytes(western, "gbk")).evaluate("state.keptSource.encoding"), "gbk");
+  assert.deepEqual(readAs(await openBytes(Buffer.from("名,n\n张敏,1\n李四,2\n"), "windows-1252"))[0], "windows-1252");
+  assert.deepEqual(readAs(await openBytes(western, "windows-1252")), ["windows-1252", "René,1|José,2"]);
+  // Good UTF-8, with a byte order mark or without, says nothing.
+  for (const start of ["", "\uFEFF"]) {
+    const good = await openBytes(Buffer.from(`${start}名,n\nRené,1\n张敏,2\n`));
+    assert.deepEqual([readAs(good), statusOf(good)], [["utf-8", "René,1|张敏,2"], "a.csv 已成功载入，分析结果已生成。"]);
+  }
+  const html = indexHtmlSource();
+  assert.ok(html.includes('<option value="windows-1252">西欧（Windows-1252）</option>'));
+  const scope = headerScope();
+  assert.deepEqual([scope.evaluate('ENCODING_LABELS["windows-1252"]'), scope.evaluate('currentLanguage = "en"; ENCODING_LABELS["windows-1252"]'), scope.evaluate('I18N_EN["upload.encodingWestern"]')], ["西欧（Windows-1252）", "Western European (Windows-1252)", "Western European (Windows-1252)"]);
+});
+
+test("v4.5.0 encoding: a rare character of four bytes is Chinese; a score with dashes is not one", async () => {
+  // 𠮷 alone is in core.test.cjs.
+  assert.deepEqual(readAs(await openBytes(Buffer.concat([Buffer.from("a,b\n"), Buffer.from([0x95, 0x34, 0xb2, 0x35]), Buffer.from(",1\nx,2\n")]))), ["gb18030", "𠮷,1|x,2"]);
+  // 8–5–3 and 7–1–1, the dash 0x96 or 0x97.
+  for (const [byte, dash] of [["\x96", "–"], ["\x97", "—"]]) {
+    const scores = await openBytes(Buffer.from(`team,record\nReds,8${byte}5${byte}3\nBlues,7${byte}1${byte}1\n`, "latin1"));
+    assert.deepEqual(readAs(scores), ["windows-1252", `Reds,8${dash}5${dash}3|Blues,7${dash}1${dash}1`]);
+  }
+  // With a third byte of 0x91–0x97 it does not count, but the letters beside it do.
+  const rare = Buffer.from([0x95, 0x32, 0x91, 0x35]);
+  const letter = new TextDecoder("gb18030").decode(rare);
+  assert.deepEqual([[...letter].length, letter.codePointAt(0) >= 0x20000], [1, true]);
+  assert.deepEqual(readAs(await openBytes(Buffer.concat([Buffer.from("a,b\n"), toGbk("张敏"), rare, Buffer.from(",1\nx,2\n")]))), ["gb18030", `张敏${letter},1|x,2`]);
+});

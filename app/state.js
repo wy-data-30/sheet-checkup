@@ -38,7 +38,7 @@ function createSourceState() {
     // { bytes, fileName, sheetNames } of the Excel file with more than one worksheet under
     // analysis, for 换一个工作表; null for a CSV, a single-sheet file and after every reset.
     keptExcel: null,
-    // The file under analysis as it was read, for choosing its header rows: { bytes, encoding, meta } of a
+    // The file under analysis as it was read, for choosing its header rows: { bytes, encoding, broken, meta } of a
     // CSV ({ text, meta } of the sample), { bytes, sheetName } of an Excel file (the bytes of keptExcel).
     keptSource: null,
     // What the import found odd about the header it took ({ code: "data" | "below", row, names, headerRow }), until 没问题.

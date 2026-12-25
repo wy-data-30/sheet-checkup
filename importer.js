@@ -4,7 +4,8 @@ const ENCODING_LABELS = {
   get auto() { return L("自动识别", "Detect automatically"); },
   "utf-8": "UTF-8",
   gbk: "GBK",
-  gb18030: "GB18030"
+  gb18030: "GB18030",
+  get "windows-1252"() { return L("西欧（Windows-1252）", "Western European (Windows-1252)"); }
 };
 
 const IMPORT_LIMITS = Object.freeze({
@@ -23,7 +24,7 @@ async function parseCsvFile(file) {
     if (!isCurrentImport(importId)) return;
     const decoded = decodeCsvBuffer(buffer, selectedEncoding);
     setStatus(L(`正在解析 ${file.name}（${decoded.label}）...`, `Reading ${file.name} (${decoded.label}) ...`));
-    parseCsvText(decoded.text, file.name, importId, null, false, { bytes: buffer, encoding: decoded.encoding });
+    parseCsvText(decoded.text, file.name, importId, null, false, { bytes: buffer, encoding: decoded.encoding, broken: decoded.encoding === "utf-8" ? countBrokenCharacters(decoded.text) : 0 });
   } catch (error) {
     showError(errorMessageBuilder(error), importId);
   }
@@ -1000,12 +1001,24 @@ function autoDecodeCsvBuffer(buffer) {
       label: "UTF-8"
     };
   } catch {
+    const encoding = guessCsvEncoding(new Uint8Array(buffer));
     return {
-      text: decodeText(buffer, "gb18030"),
-      encoding: "gb18030",
-      label: L("GB18030 自动识别", "GB18030, detected")
+      text: decodeText(buffer, encoding),
+      encoding,
+      label: {
+        "utf-8": "UTF-8",
+        gb18030: L("GB18030 自动识别", "GB18030, detected"),
+        "windows-1252": L("Windows-1252 自动识别", "Windows-1252, detected")
+      }[encoding]
     };
   }
+}
+
+// The characters shown as \uFFFD: the bytes that are no UTF-8.
+function countBrokenCharacters(text) {
+  let count = 0;
+  for (let at = text.indexOf("\uFFFD"); at >= 0; at = text.indexOf("\uFFFD", at + 1)) count += 1;
+  return count;
 }
 
 function hasUtf8Bom(buffer) {

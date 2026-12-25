@@ -106,6 +106,7 @@ const I18N_EN = Object.freeze({
   "upload.choose": "Choose a file",
   "upload.sample": "Use sample data",
   "upload.encoding": "CSV encoding",
+  "upload.encodingWestern": "Western European (Windows-1252)",
   "upload.encodingAuto": "Detect automatically",
   "upload.download": "Download sample CSV",
   "upload.downloadHref": "examples/sample-orders-en.csv",
@@ -2299,6 +2300,12 @@ function formatChosenHeaderNote({ headerRowNumber, chosen, skippedCount, notes }
     ));
   }
   return sentences.join(L("", " "));
+}
+
+function formatBrokenCharactersStatus(count) {
+  return count
+    ? L(`文件里有 ${formatInteger(count)} 处字读不出来，显示成“\uFFFD”。`, `${enCount(count, "character", "characters")} in the file could not be read and ${count === 1 ? "shows" : "show"} as “\uFFFD”.`)
+    : "";
 }
 
 // 第 13、20 行只有空格，没有导入。 At most five rows are named.

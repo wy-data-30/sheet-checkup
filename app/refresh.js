@@ -104,6 +104,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
     affectedRows: new Set(state.parseWarnings.map((warning) => warning.row).filter((row) => row !== null)).size,
     headerDetection: state.headerDetection,
     spaceRows,
+    brokenCount: state.keptSource?.broken || 0,
     suspectedTotals: state.suspectedTotals,
     formulaErrors: state.formulaErrors
   };
