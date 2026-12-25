@@ -412,3 +412,331 @@ test("v4.5.0 chosen header: the note and the report say what was chosen, in both
   await openFile(en, "c.csv", "标题\n甲,乙\n1,2\n3,4\n");
   assert.equal(note(en), "The header is on row 2; 1 row above it was skipped: “标题”.");
 });
+
+// ---- The panel ----
+
+const classOf = (scope, id) => scope.evaluate(`dom.${id}.className`);
+const textIn = (scope, id) => scope.evaluate(`dom.${id}.textContent`);
+const isShown = (scope, id) => !scope.evaluate(`dom.${id}.classList.contains("hidden")`);
+// [panel shown, the upload page's parts put away, an error shown].
+const pageOf = (scope) => [isShown(scope, "headerPicker"), scope.evaluate('document.body.classList.contains("choosing-header")'), !/\bhidden\b/.test(classOf(scope, "statusPanel"))];
+const ASKED = [true, true, false];
+const choiceOf = (scope) => readJson(scope, "[state.pendingHeader.start, state.pendingHeader.count, state.pendingHeader.dropNotes]");
+// A click on something inside the element that carries the data attribute.
+const clickRow = (scope, index) => scope.evaluate(`handleHeaderPickerRowClick({ target: { closest: () => ({ dataset: { headerRow: "${index}" } }) } })`);
+const clickCount = (scope, count) => scope.evaluate(`handleHeaderPickerCountClick({ target: { closest: () => ({ dataset: { headerCount: "${count}" } }) } })`);
+async function pressUse(scope) {
+  const done = scope.evaluate("useHeaderChoice(headerPickerExits)");
+  await tick();
+  return done;
+}
+const pressBack = (scope) => scope.evaluate("leaveHeaderPicker(headerPickerExits)");
+// The cells of a table's html, row by row, with the class of the row.
+const rowsShown = (html) => [...html.matchAll(/<tr([^>]*)>([\s\S]*?)<\/tr>/g)].map(([, attributes, cells]) => ({
+  mark: /is-header/.test(attributes) ? "header" : /is-above/.test(attributes) ? "above" : "",
+  cells: [...cells.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(([, cell]) => cell.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/^\||\|$/g, ""))
+}));
+
+const SIX_ERRORS = [
+  ["a.csv", "姓名,,城市\n甲,1,北京\n乙,2,上海\n丙,3,天津\n", "第 2 列没有名字。", "Column 2 has no name."],
+  ["a.csv", "姓名,金额,金额\n甲,1,2\n乙,2,3\n丙,3,4\n", "有两列都叫「金额」。", "Two columns are both named “金额”."],
+  ["a.csv", "姓名,金额\n甲,1\n乙,2,3\n丙,3\n", "第 3 行比表头多出几格。", "Row 3 has more cells than the header."],
+  ["a.xlsx", [["姓名", "", "城市"], ["甲", 1, "北京"], ["乙", 2, "上海"], ["丙", 3, "天津"]], "第 2 列没有名字。", "Column 2 has no name."],
+  ["a.xlsx", [["姓名", "金额", "金额"], ["甲", 1, 2], ["乙", 2, 3], ["丙", 3, 4]], "有两列都叫「金额」。", "Two columns are both named “金额”."],
+  ["a.xlsx", [["姓名", 2024, "城市"], ["甲", 1, "北京"], ["乙", 2, "上海"], ["丙", 3, "天津"]], "第 2 列的名字是数字或日期。", "The name of column 2 is a number or a date."]
+];
+
+test("v4.5.0 panel: each of the six header errors opens it, in the place of the upload page and the error; the language changes the words only", async () => {
+  for (const [name, content, zh, en] of SIX_ERRORS) {
+    const scope = headerScope();
+    await openFile(scope, name, typeof content === "string" ? content : buildSheetFile([{ rows: content }]));
+    assert.deepEqual(pageOf(scope), ASKED, zh);
+    assert.equal(textIn(scope, "headerPickerWhy"), `${zh}已经先选了第 1 行，不对就改。`);
+    assert.deepEqual([textIn(scope, "headerPickerUse"), textIn(scope, "headerPickerBack")], ["用第 1 行作表头", "换一个文件"]);
+    assert.equal(isShown(scope, "headerPickerLoss"), false);
+    assert.equal(scope.evaluate("state.rows.length"), 0);
+    // Another choice, the language, back: the choice stays.
+    clickRow(scope, 1);
+    clickCount(scope, 2);
+    scope.evaluate("switchInterfaceLanguage()");
+    assert.deepEqual(choiceOf(scope), [1, 2, true]);
+    assert.equal(textIn(scope, "headerPickerWhy"), `${en} Row 1 is selected for you; change it if it is wrong.`);
+    assert.deepEqual([textIn(scope, "headerPickerUse"), textIn(scope, "headerPickerBack")], ["Use rows 2–3 as the header", "Change file"]);
+    assert.deepEqual([...scope.evaluate("dom.headerPickerCounts.innerHTML").matchAll(/>([^<]+)<\/button>/g)].map((match) => match[1]), ["1 row", "2 rows", "3 rows", "4 rows", "No header"]);
+    scope.evaluate("switchInterfaceLanguage()");
+    assert.deepEqual(choiceOf(scope), [1, 2, true]);
+    assert.equal(textIn(scope, "headerPickerUse"), "用第 2–3 行作表头");
+  }
+});
+
+test("v4.5.0 panel: when the rows under a title fail too, the reason is the first one's", async () => {
+  const scope = headerScope();
+  const line = (index, last) => `S${index},学生${index},80,90,${last}`;
+  await openFile(scope, "a.csv", ["期中成绩", "学号,姓名,语文,数学,", ...Array.from({ length: 250 }, (_, index) => line(index + 1, "")), line(251, "补录"), line(252, "")].join("\n"));
+  assert.deepEqual([pageOf(scope), textIn(scope, "headerPickerWhy")], [ASKED, "第 2 行比表头多出几格。已经先选了第 2 行，不对就改。"]);
+});
+
+test("v4.5.0 panel: other errors stay errors, a web page saved as .xls among them", async () => {
+  const wide = Array.from({ length: 201 }, (_, index) => (index ? `c${index}` : "")).join(",");
+  const cases = [
+    ["a.csv", "", "CSV 中没有可分析的数据。请确认文件包含表头和至少一行数据。"],
+    ["a.csv", "甲,乙\n", "CSV 中没有可分析的数据。请确认文件包含表头和至少一行数据。"],
+    ["a.csv", "甲,乙\n1,2\n\"3,4\n5,6\n", "CSV 第 3 行开始的引号没有闭合，之后的内容无法正确分列。请检查该行的引号后重试。"],
+    // A header that fails, in a file nothing here can open.
+    ["a.csv", "甲,乙\n1,2,3\n\"3,4\n5,6\n", "CSV 第 3 行开始的引号没有闭合，之后的内容无法正确分列。请检查该行的引号后重试。"],
+    ["a.csv", "甲,甲\n1,2\n\"3,4\n5,6\n", "CSV 第 3 行开始的引号没有闭合，之后的内容无法正确分列。请检查该行的引号后重试。"],
+    ["a.csv", `甲,乙\n1,2\n${Array(201).fill(1).join(",")}\n`, "CSV 超过 200 列限制，请减少字段后重试。"],
+    ["a.csv", `${wide}\n${Array(201).fill(1).join(",")}\n`, "CSV 超过 200 列限制，请减少字段后重试。"],
+    ["a.csv", `甲,甲\n${"1,2\n".repeat(100001)}`, "CSV 超过 100,000 行数据限制，请拆分文件后重试。"],
+    ["a.xlsx", buildSheetFile([{ rows: [["甲", "乙"]] }]), "工作表「表」只有表头，没有可分析的数据行。"],
+    ["a.xlsx", Buffer.from("not a workbook"), "Excel 文件格式与扩展名不匹配或文件已损坏。请重新导出为有效的 XLSX 或 XLS 文件后再上传。"],
+    // As the sites of two of the trial's tables save them: a table of HTML with the extension .xls.
+    ["a.xls", "<html><body><table><tr><td colspan=\"2\">收入</td></tr><tr><td>上年</td><td>本年</td></tr><tr><td>1</td><td>2</td></tr></table></body></html>", "Excel 文件格式与扩展名不匹配或文件已损坏。请重新导出为有效的 XLSX 或 XLS 文件后再上传。"]
+  ];
+  for (const [name, content, message] of cases) {
+    const scope = headerScope();
+    await openFile(scope, name, content);
+    assert.deepEqual(pageOf(scope), [false, false, true], message);
+    assert.equal(textIn(scope, "statusPanel"), message);
+    assert.equal(scope.evaluate("state.pendingHeader"), null);
+  }
+});
+
+test("v4.5.0 panel: the rows of the file, the header rows marked, and the table as it will be read, for every choice", async () => {
+  const scope = headerScope();
+  await openFile(scope, "卫生.xlsx", buildSheetFile([{ rows: [["卫生人员数统计"], ["地区", "收入", "", "备注"], ["", "上年", "本年"], ["北京", 1, 2], ["天津", 3, 4], ["河北", 5, 6], ["山西", 7, 8], ["注：按年末数。"]], merges: ["A1:D1", "A2:A3", "B2:C2", "D2:D3"] }]));
+  assert.equal(textIn(scope, "headerPickerWhy"), "第 2 列没有名字。已经先选了第 2–3 行，不对就改。");
+  const first = rowsShown(scope.evaluate("dom.headerPickerRows.innerHTML"));
+  assert.deepEqual(first.map((row) => row.mark), ["above", "header", "header", "", "", "", "", ""]);
+  // The title alone over the whole width; the first header row says so.
+  assert.deepEqual(first[0].cells, ["1", "卫生人员数统计"]);
+  assert.deepEqual(first[1].cells, ["2|表头", "地区", "收入", "", "备注"]);
+  assert.deepEqual(first[2].cells, ["3", "", "上年", "本年", ""]);
+  assert.match(scope.evaluate("dom.headerPickerRows.innerHTML"), /<td class="is-wide" colspan="4">卫生人员数统计<\/td>/);
+  assert.equal(scope.evaluate("dom.headerPickerRows.innerHTML").match(/<button type="button" aria-pressed="true" aria-label="第 \d 行">/g).length, 2);
+  const preview = () => rowsShown(scope.evaluate("dom.headerPickerPreview.innerHTML")).map((row) => row.cells);
+  assert.deepEqual(preview(), [["行", "地区", "收入 上年", "收入 本年", "备注"], ["4", "北京", "1", "2", ""], ["5", "天津", "3", "4", ""], ["6", "河北", "5", "6", ""]]);
+  assert.deepEqual([isShown(scope, "headerPickerNotesLine"), textIn(scope, "headerPickerNotesText"), isShown(scope, "headerPickerNames")], [true, "最后 1 行是说明，不读进来：第 8 行「注：按年末数。」", false]);
+  // Row 3 alone: two columns without a name.
+  clickRow(scope, 2);
+  clickCount(scope, 1);
+  assert.deepEqual(preview()[0], ["行", "列 1", "上年", "本年"]);
+  assert.match(scope.evaluate("dom.headerPickerPreview.innerHTML"), /<th scope="col" class="is-unnamed" title="列 1">/);
+  assert.equal(textIn(scope, "headerPickerNames"), "没有名字的列先叫“列 1”这样的名字。");
+  assert.equal(textIn(scope, "headerPickerUse"), "用第 3 行作表头");
+  // No header, the data from row 5 on.
+  clickCount(scope, 0);
+  assert.equal(textIn(scope, "headerPickerHow"), "点一行，数据从它开始。");
+  clickRow(scope, 4);
+  assert.deepEqual(choiceOf(scope), [4, 0, true]);
+  assert.deepEqual(preview(), [["行", "列 1", "列 2", "列 3"], ["5", "天津", "3", "4"], ["6", "河北", "5", "6"], ["7", "山西", "7", "8"]]);
+  assert.equal(textIn(scope, "headerPickerUse"), "没有表头，直接打开");
+  // Few rows left: the numbers that do not fit are off, and a row further down takes what is there.
+  clickCount(scope, 4);
+  clickRow(scope, 5);
+  assert.deepEqual(choiceOf(scope), [5, 3, true]);
+  assert.deepEqual([...scope.evaluate("dom.headerPickerCounts.innerHTML").matchAll(/data-header-count="(\d)" aria-pressed="(\w+)"( disabled)?/g)].map(([, count, pressed, off]) => [count, pressed, Boolean(off)]), [["1", "false", false], ["2", "false", false], ["3", "true", false], ["4", "false", true], ["0", "false", false]]);
+});
+
+test("v4.5.0 panel: names that repeat, notes of several rows and long ones, more than 30 columns, and more rows up to 50", async () => {
+  const repeated = headerScope();
+  const note = `注：${"长".repeat(40)}`;
+  await openFile(repeated, "a.csv", `金额,金额,第二 (2)\n1,2,3\n4,5,6\n7,8,9\n${note},,\n资料来源：年鉴,,\n`);
+  assert.equal(textIn(repeated, "headerPickerNames"), "同名的列后面加了 (2)。");
+  assert.equal(textIn(repeated, "headerPickerNotesText"), `最后 2 行是说明，不读进来：第 5 行「注：${"长".repeat(28)}……」等`);
+  repeated.evaluate("switchInterfaceLanguage()");
+  assert.equal(textIn(repeated, "headerPickerNames"), "Columns with the same name have (2) added.");
+  assert.equal(textIn(repeated, "headerPickerNotesText"), `The last 2 rows are notes; leave them out: row 5 “注：${"长".repeat(28)}……” and more`);
+  repeated.evaluate("switchInterfaceLanguage(); changeHeaderChoice({ dropNotes: false })");
+  await pressUse(repeated);
+  assert.equal(repeated.evaluate("state.rows.length"), 5);
+
+  // A name of the file's own that ends with (2) is not one that was added.
+  const own = headerScope();
+  await openFile(own, "a.csv", "金额,金额 (2),\n1,2,3\n4,5,6\n7,8,9\n");
+  assert.equal(textIn(own, "headerPickerNames"), "没有名字的列先叫“列 1”这样的名字。");
+
+  const wide = headerScope();
+  const names = Array.from({ length: 42 }, (_, index) => (index === 1 ? "" : `c${index}`));
+  await openFile(wide, "a.csv", [names, ...Array.from({ length: 70 }, (_, row) => names.map((_, column) => row * 100 + column))].map((row) => row.join(",")).join("\n"));
+  const rowCount = () => rowsShown(wide.evaluate("dom.headerPickerRows.innerHTML")).length;
+  assert.deepEqual([rowCount(), rowsShown(wide.evaluate("dom.headerPickerRows.innerHTML"))[1].cells.length, textIn(wide, "headerPickerColumns")], [10, 31, "还有 12 列没有列出来。"]);
+  const listed = [];
+  while (isShown(wide, "headerPickerMore")) {
+    wide.evaluate("showMoreHeaderPickerRows()");
+    listed.push(rowCount());
+  }
+  assert.deepEqual(listed, [25, 40, 50]);
+});
+
+test("v4.5.0 panel: a header under many blank rows is among the rows listed", async () => {
+  const scope = headerScope();
+  await openFile(scope, "a.csv", `${"\n".repeat(80)}金额,金额\n1,2\n3,4\n5,6\n`);
+  const rows = rowsShown(scope.evaluate("dom.headerPickerRows.innerHTML"));
+  assert.deepEqual(rows.map((row) => row.cells[0]), ["78", "79", "80", "81|表头", "82", "83", "84"]);
+  assert.deepEqual(rows.filter((row) => row.mark === "header").map((row) => row.cells), [["81|表头", "金额", "金额"]]);
+  assert.equal(textIn(scope, "headerPickerUse"), "用第 81 行作表头");
+  await pressUse(scope);
+  assert.deepEqual([readJson(scope, "state.fields"), fileRowsOf(scope)], [["金额", "金额 (2)"], [82, 83, 84]]);
+});
+
+test("v4.5.0 panel: what the file holds is text, never HTML", async () => {
+  const evil = "<img src=x onerror=\"alert('1')\">&";
+  const quoted = `"${evil.replace(/"/g, '""')}"`;
+  for (const [name, content] of [["a.csv", `${quoted},${quoted},\n1,${quoted},3\n4,5,6\n7,8,9\n${quoted.replace('"<', '"注：<')},,\n`], ["a.xlsx", buildSheetFile([{ rows: [[evil, evil, ""], [1, evil, 3], [4, 5, 6], [7, 8, 9], [`注：${evil}`]] }])]]) {
+    const scope = headerScope();
+    await openFile(scope, name, content);
+    clickRow(scope, 0);
+    clickCount(scope, 1);
+    const escaped = "&lt;img src=x onerror=&quot;alert(&#039;1&#039;)&quot;&gt;&amp;";
+    for (const id of ["headerPickerRows", "headerPickerPreview"]) {
+      const html = scope.evaluate(`dom.${id}.innerHTML`);
+      assert.doesNotMatch(html, /<img/i, id);
+      assert.ok(html.includes(`title="${escaped}">${escaped}<`), `${name} ${id}`);
+    }
+    // Sentences are written as text.
+    assert.ok(textIn(scope, "headerPickerNotesText").includes("<img src=x"));
+    assert.equal(scope.evaluate("dom.headerPickerNotesText.innerHTML").includes("<img"), false);
+    await pressUse(scope);
+    assert.deepEqual(readJson(scope, "state.fields"), [evil, `${evil} (2)`, "列 3"]);
+    assert.doesNotMatch(scope.evaluate("dom.dataTable.innerHTML + dom.statusPanel.innerHTML"), /<img/i);
+  }
+});
+
+test("v4.5.0 panel: the main button imports the rows chosen; an error is said under it and the panel stays", async () => {
+  const text = "标题,,\n地区,收入,\n,上年,本年\n北京,1,2\n天津,3,4\n河北,5,6\n";
+  const scope = headerScope();
+  await openFile(scope, "a.csv", text);
+  assert.deepEqual(choiceOf(scope), [1, 2, true]);
+  // The last row alone: no data under it.
+  clickRow(scope, 5);
+  clickCount(scope, 1);
+  const using = scope.evaluate("useHeaderChoice(headerPickerExits)");
+  await using;
+  assert.equal(textIn(scope, "headerPickerMessage"), "CSV 中没有可分析的数据。请确认文件包含表头和至少一行数据。");
+  assert.match(classOf(scope, "headerPickerMessage"), /error/);
+  assert.deepEqual(pageOf(scope), ASKED);
+  assert.equal(scope.evaluate('document.body.classList.contains("is-loading")'), false);
+  scope.evaluate("switchInterfaceLanguage()");
+  assert.equal(textIn(scope, "headerPickerMessage"), "The CSV has no data to analyze. Make sure it has a header row and at least one row of data.");
+  scope.evaluate("switchInterfaceLanguage()");
+  // Another choice clears it.
+  clickRow(scope, 1);
+  assert.equal(textIn(scope, "headerPickerMessage"), "");
+  clickCount(scope, 2);
+  const reading = scope.evaluate("useHeaderChoice(headerPickerExits)");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(textIn(scope, "headerPickerMessage"), "正在读取 a.csv ...");
+  // Nothing can be chosen while it reads.
+  clickRow(scope, 3);
+  await reading;
+  await tick();
+  assert.deepEqual([readJson(scope, "state.fields"), fileRowsOf(scope)], [["地区", "收入 上年", "收入 本年"], [4, 5, 6]]);
+  assert.deepEqual([...pageOf(scope), scope.evaluate("state.pendingHeader")], [false, false, true, null]);
+  assert.equal(scope.evaluate('document.body.classList.contains("has-results")'), true);
+  assert.equal(scope.evaluate("dom.headerPickerRows.innerHTML + dom.headerPickerPreview.innerHTML"), "");
+});
+
+test("v4.5.0 panel: another file, chosen or dropped, takes its place, also while it reads; 换一个文件 goes back to the upload page", async () => {
+  const bad = "金额,金额\n1,2\n3,4\n5,6\n";
+  const good = "甲,乙\n1,2\n3,4\n5,6\n";
+  const scope = headerScope();
+  await openFile(scope, "bad.csv", bad);
+  await openFile(scope, "good.csv", good);
+  assert.deepEqual([...pageOf(scope), scope.evaluate("state.pendingHeader"), scope.evaluate("state.sourceFileName")], [false, false, true, null, "good.csv"]);
+  // A file that cannot be read either: its own panel, or its own error.
+  await openFile(scope, "bad.csv", bad);
+  await openFile(scope, "bad2.csv", "甲,,\n1,2,3\n4,5,6\n7,8,9\n");
+  assert.deepEqual([pageOf(scope), scope.evaluate("state.pendingHeader.file.fileName"), textIn(scope, "headerPickerWhy").startsWith("第 2 列没有名字。")], [ASKED, "bad2.csv", true]);
+  await openFile(scope, "empty.csv", "");
+  assert.deepEqual([...pageOf(scope), scope.evaluate("state.pendingHeader")], [false, false, true, null]);
+  // Dropped on the page while the panel is open: a file is taken.
+  await openFile(scope, "bad.csv", bad);
+  const bytes = Buffer.from(good);
+  scope.context.__dropped = { name: "dropped.csv", size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) };
+  scope.evaluate('handlePageFileDrag({ type: "drop", preventDefault() {}, stopPropagation() {}, dataTransfer: { types: ["Files"], files: [__dropped] } })');
+  await tick();
+  assert.deepEqual([scope.evaluate("state.sourceFileName"), pageOf(scope)[0]], ["dropped.csv", false]);
+  // The main button pressed, then another file: the later one stays.
+  await openFile(scope, "bad.csv", bad);
+  // The page's next frame is held back until the other file is in.
+  scope.evaluate("globalThis.__frame = window.requestAnimationFrame; window.requestAnimationFrame = (run) => { globalThis.__held = run; }");
+  const reading = scope.evaluate("useHeaderChoice(headerPickerExits)");
+  await tick();
+  scope.evaluate("window.requestAnimationFrame = __frame");
+  await openFile(scope, "good.csv", good);
+  assert.equal(scope.evaluate("state.sourceFileName"), "good.csv");
+  scope.evaluate("__held()");
+  await reading;
+  await tick();
+  assert.deepEqual([scope.evaluate("state.sourceFileName"), readJson(scope, "state.fields"), scope.evaluate('document.body.classList.contains("is-loading")')], ["good.csv", ["甲", "乙"], false]);
+  await openFile(scope, "bad.csv", bad);
+  let focused = 0;
+  scope.elements.get("csvFile").focus = () => { focused += 1; };
+  pressBack(scope);
+  assert.deepEqual([...pageOf(scope), scope.evaluate("state.pendingHeader"), focused], [false, false, false, null, 1]);
+});
+
+const TWO_SHEETS = () => buildSheetFile([
+  { name: "好", rows: [["甲", "乙"], ...Array.from({ length: 9 }, (_, index) => [index, index * 2])] },
+  { name: "坏", rows: [["标题"], ["地区", "收入", ""], ["", "上年", "本年"], ["北京", 1, 2], ["天津", 3, 4]], merges: ["A1:C1", "A2:A3", "B2:C2"] }
+]);
+
+test("v4.5.0 panel: a worksheet that cannot be read, on the way in: back to the list and forth", async () => {
+  const scope = headerScope();
+  await openFile(scope, "两张表.xlsx", TWO_SHEETS());
+  scope.evaluate('dom.excelSheetSelect.value = "坏"');
+  await scope.evaluate("analyzeSelectedExcelSheet()");
+  await tick();
+  assert.deepEqual([...pageOf(scope), isShown(scope, "sheetSelectionPanel"), textIn(scope, "headerPickerBack")], [...ASKED, false, "选别的工作表"]);
+  // The switches of the language work again.
+  assert.equal(scope.evaluate("isLanguageSwitchLocked()"), false);
+  pressBack(scope);
+  assert.deepEqual([...pageOf(scope), isShown(scope, "sheetSelectionPanel"), scope.evaluate("state.pendingHeader")], [false, false, false, true, null]);
+  assert.deepEqual([scope.evaluate("dom.excelSheetSelect.value"), readJson(scope, "state.pendingExcel.sheetNames"), textIn(scope, "sheetSelectionMessage")], ["坏", ["好", "坏"], "请选择一个工作表，确认后再生成分析结果。"]);
+  await scope.evaluate("analyzeSelectedExcelSheet()");
+  await tick();
+  assert.deepEqual(pageOf(scope), ASKED);
+  await pressUse(scope);
+  assert.deepEqual(readJson(scope, "[state.fields, state.sourceSheetName, state.keptExcel.sheetNames, state.headerRows]"), [["地区", "收入 上年", "收入 本年"], "坏", ["好", "坏"], { first: 2, count: 2 }]);
+  // And the other one by the list first, then by the switch.
+  await scope.evaluate('switchExcelSheet("好", "sidebar")');
+  await tick();
+  assert.deepEqual(readJson(scope, "state.fields"), ["甲", "乙"]);
+});
+
+test("v4.5.0 panel: switching to a worksheet that cannot be read and 取消 leaves the changes and 不用改 as they were", async () => {
+  for (const place of ["sidebar", "upload"]) {
+    const scope = headerScope();
+    await openFile(scope, "两张表.xlsx", TWO_SHEETS());
+    scope.evaluate('dom.excelSheetSelect.value = "好"');
+    await scope.evaluate("analyzeSelectedExcelSheet()");
+    await tick();
+    scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "甲", value: "无" }] }); keepPlaces("conversion"); showModule("dataSection")');
+    assert.deepEqual(readJson(scope, "[...state.keptPlaces.keys()]"), ["conversion"]);
+    if (place === "upload") scope.evaluate("showUploadPage()");
+    const before = JSON.stringify(analysisOf(scope));
+    scope.context.__click = { target: { closest: () => ({ dataset: { sheetIndex: "1" } }) } };
+    const switching = scope.evaluate(`handleSheetSwitchClick(__click, "${place}")`);
+    // Changes not exported: asked first.
+    assert.equal(scope.evaluate("isLeaveDialogOpen()"), true);
+    scope.evaluate("answerLeaveDialog(true)");
+    await switching;
+    await tick();
+    assert.deepEqual([...pageOf(scope), textIn(scope, "headerPickerBack"), isShown(scope, "headerPickerLoss"), isShown(scope, "results")], [...ASKED, "取消", true, false]);
+    assert.equal(textIn(scope, "headerPickerLoss"), "换表头会重新读一遍这份文件，现在的改动、“不用改”和改过的类型都不会保留。");
+    pressBack(scope);
+    assert.deepEqual(pageOf(scope).slice(0, 2), [false, false]);
+    assert.equal(scope.evaluate('document.body.classList.contains("has-results")'), place === "sidebar");
+    if (place === "upload") scope.evaluate("returnToAnalysis()");
+    assert.equal(scope.evaluate("document.body.dataset.module"), "dataSection");
+    const after = analysisOf(scope);
+    assert.deepEqual(JSON.parse(before).state.keptPlaces, after.state.keptPlaces);
+    assert.deepEqual({ ...after.state, returnModule: null }, { ...JSON.parse(before).state, returnModule: null });
+    assert.deepEqual([after.numbers, after.counts, after.cleaned], [JSON.parse(before).numbers, JSON.parse(before).counts, JSON.parse(before).cleaned]);
+    // Undo still works on it.
+    scope.evaluate("undoTableStep()");
+    assert.equal(scope.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true);
+  }
+});

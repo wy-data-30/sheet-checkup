@@ -137,6 +137,35 @@
       </section>
     </div>
 
+    <section id="headerPicker" class="header-picker hidden" aria-labelledby="headerPickerTitle">
+      <h2 id="headerPickerTitle" tabindex="-1" data-i18n="headerPicker.title">哪几行是表头？</h2>
+      <p id="headerPickerWhy" class="header-picker-why"></p>
+      <div class="header-picker-bar">
+        <span id="headerPickerHow" aria-live="polite"></span>
+        <span class="header-picker-choice">
+          <span id="headerPickerCountLabel" data-i18n="headerPicker.count">表头占</span>
+          <span id="headerPickerCounts" class="header-picker-counts" role="group" aria-labelledby="headerPickerCountLabel"></span>
+        </span>
+      </div>
+      <div class="table-wrap header-picker-wrap" tabindex="0" role="region" aria-label="文件的前几行，可横向滚动" data-i18n-attr="aria-label=headerPicker.rows">
+        <table id="headerPickerRows" class="header-picker-table"></table>
+      </div>
+      <button id="headerPickerMore" class="text-button header-picker-more hidden" type="button" data-i18n="headerPicker.more">再看 15 行</button>
+      <p id="headerPickerColumns" class="header-picker-note hidden"></p>
+      <label id="headerPickerNotesLine" class="header-picker-notes hidden"><input id="headerPickerNotes" type="checkbox"><span id="headerPickerNotesText"></span></label>
+      <h3 class="header-picker-caption" data-i18n="headerPicker.preview">读出来是这样</h3>
+      <div class="table-wrap header-picker-wrap" tabindex="0" role="region" aria-label="读出来的列名和前 3 行，可横向滚动" data-i18n-attr="aria-label=headerPicker.previewTable">
+        <table id="headerPickerPreview" class="header-picker-table"></table>
+      </div>
+      <p id="headerPickerNames" class="header-picker-note hidden"></p>
+      <p id="headerPickerLoss" class="header-picker-note hidden"></p>
+      <div class="header-picker-foot">
+        <button id="headerPickerUse" class="file-button" type="button"></button>
+        <button id="headerPickerBack" class="secondary-button" type="button"></button>
+      </div>
+      <p id="headerPickerMessage" class="header-picker-message" role="status" aria-live="polite"></p>
+    </section>
+
     <div id="statusNote" class="status-note">
       <div class="status-note-bar">
         <p id="statusNoteSummary" class="status-note-summary" aria-hidden="true"></p>
@@ -421,6 +450,7 @@
   <script src="quality.js?v=4.4.1"></script>
   <script src="app/state.js?v=4.4.1"></script>
   <script src="app/shell.js?v=4.4.1"></script>
+  <script src="app/header-picker.js?v=4.4.1"></script>
   <script src="app/checkup.js?v=4.4.1"></script>
   <script src="app/findings.js?v=4.4.1"></script>
   <script src="app/data-table.js?v=4.4.1"></script>

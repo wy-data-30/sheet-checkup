@@ -116,11 +116,16 @@ function toggleStatusNote() {
 }
 
 // message: a text or a function writing it (an error built in both languages is written again
-// after a language switch).
-function showError(message, importId = state.activeImportId) {
+// after a language switch). problem: { reason, file } of a file whose header could not be read; the panel that
+// asks for its header rows is opened in place of the error.
+function showError(message, importId = state.activeImportId, problem = null) {
   if (!isCurrentImport(importId)) return;
   resetAnalysisState();
   setImportBusy(false);
+  if (problem) {
+    openHeaderPicker(problem.file, { from: "file", reason: problem.reason });
+    return;
+  }
   const build = typeof message === "function" ? message : () => message;
   statusMessage = { build, summary: null };
   dom.statusPanel.className = "status-panel error";

@@ -2010,6 +2010,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // listed in the …_IDS above are left out of the page's. A value may change only with a change of the page or the
   // report made on purpose: put that change back in the text and prove the rest is byte for byte the same first.
   const STATISTICS_IDS = ["statisticsScope", "statisticsTypeNotice", "statisticsTypes", "statisticsCards", "statisticsMore", "sidebarSearch", "sidebarSearchEmpty"];
+  // The panel that asks for the header rows, closed and empty (tests/header.test.cjs).
+  const HEADER_IDS = ["headerPicker", "headerPickerTitle", "headerPickerWhy", "headerPickerHow", "headerPickerCounts", "headerPickerRows", "headerPickerMore", "headerPickerColumns", "headerPickerNotesLine", "headerPickerNotes", "headerPickerNotesText", "headerPickerPreview", "headerPickerNames", "headerPickerLoss", "headerPickerUse", "headerPickerBack", "headerPickerMessage"];
   const TYPE_IDS = ["sidebarTypeNotice", "sidebarTypesRow", "sidebarTypesValue", "sidebarTypesRestore", "dataColumnMenuType", "dataColumnMenuTypeLine", "fieldTypeBackdrop", "fieldTypeMenu", "fieldTypeTitle", "fieldTypeClose", "fieldTypeItems"];
   // The toast's second line and two buttons, empty here (nothing kept).
   const KEPT_IDS = ["checkupToastNote", "checkupToastRead", "checkupToastRemind"];
@@ -2072,7 +2074,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // The element with 去处理 counts without it (it has some after the import), the bar's 删除这一行 is left out
       // (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS, ...HEADER_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);

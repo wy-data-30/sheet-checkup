@@ -863,6 +863,223 @@ body.is-loading .file-button {
   font-weight: 600;
 }
 
+/* 哪几行是表头: in the place of the drop area and the sample rows. */
+body.choosing-header .workspace-intro,
+body.choosing-header .sample-preview,
+body.choosing-header .return-row,
+body.choosing-header .upload-hero .sheet-switch-panel {
+  display: none;
+}
+
+.header-picker {
+  padding: 22px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+/* A file dragged over the page: the panel says where it goes, as the drop area does. */
+.workspace-intro:has(.dragging) ~ .header-picker {
+  border-color: var(--primary);
+}
+
+.header-picker h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+  outline: none;
+}
+
+.header-picker-why {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.header-picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+}
+
+.header-picker-choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-picker-counts {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+
+.header-picker-counts button {
+  min-height: 30px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+}
+
+.header-picker-counts button:disabled {
+  color: #8e8e93;
+}
+
+.header-picker-counts button[aria-pressed="true"] {
+  border-color: rgba(28, 28, 30, 0.14);
+  background: #fff;
+}
+
+.header-picker-wrap {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.header-picker-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.header-picker-table :is(td, th) {
+  max-width: 230px;
+  height: 34px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-picker-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.header-picker-table th {
+  background: var(--panel-subtle);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.header-picker-table th.is-unnamed {
+  color: var(--warning);
+}
+
+.header-picker-table .header-picker-number {
+  width: 1px;
+  background: var(--panel-subtle);
+  color: var(--muted);
+}
+
+.header-picker-number button {
+  min-width: 24px;
+  min-height: 33px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+  justify-content: flex-start;
+}
+
+.header-picker-number small {
+  margin-left: 6px;
+  font-size: 12px;
+}
+
+.header-picker-table tr[data-header-row] {
+  cursor: pointer;
+}
+
+.header-picker-table tr[data-header-row]:hover td {
+  background: #f6f6f9;
+}
+
+.header-picker-table tr.is-above td {
+  color: #76767b;
+}
+
+.header-picker-table td.is-wide {
+  max-width: 0;
+}
+
+.header-picker-table tr.is-header td {
+  background: var(--primary-soft);
+  font-weight: 600;
+}
+
+.header-picker-table tr.is-header .header-picker-number,
+.header-picker-table tr.is-header .header-picker-number button {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.header-picker-more {
+  margin-top: 8px;
+}
+
+.header-picker-note {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+}
+
+.header-picker-notes {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.header-picker-notes input {
+  flex: none;
+  margin: 3px 0 0;
+}
+
+.header-picker .header-picker-caption {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.header-picker-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.header-picker-foot .file-button {
+  min-height: 38px;
+  padding: 0 18px;
+}
+
+.header-picker-message {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+.header-picker-message:empty {
+  display: none;
+}
+
+.header-picker-message.error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .results {
   margin-top: 22px;
 }
@@ -4858,6 +5075,45 @@ select:focus-visible,
     min-height: 44px;
   }
 
+  .header-picker {
+    padding: 16px 14px;
+  }
+
+  .header-picker-choice,
+  .header-picker-counts {
+    width: 100%;
+  }
+
+  .header-picker-counts button {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0 6px;
+  }
+
+  .header-picker-table :is(td, th) {
+    height: 44px;
+    padding: 0 10px;
+  }
+
+  .header-picker-number button {
+    min-width: 32px;
+    min-height: 44px;
+  }
+
+  .header-picker-notes {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .header-picker-notes input {
+    margin: 0;
+  }
+
+  .header-picker-foot .file-button {
+    width: 100%;
+    min-height: 44px;
+  }
+
   /* The sheet choice stacks (on one line it makes a 390 px page scroll sideways). */
   .sheet-selection-panel {
     grid-template-columns: 1fr;
@@ -4989,6 +5245,7 @@ select:focus-visible,
   .workspace-intro,
   #statusPanel,
   .sheet-selection-panel,
+  .header-picker,
   .app-sidebar,
   .sidebar-backdrop,
   .nav-new-analysis,

@@ -275,6 +275,7 @@ function rerenderForLanguage() {
   rewriteOneOffMessages();
   rewriteStatusMessage();
   rewriteLanguageTexts();
+  renderHeaderPicker();
   if (!state.rows.length || !state.analysisCompletedAt) return;
 
   // The bar's words only; no place is taken again.
@@ -485,12 +486,16 @@ function handleSheetSwitchClick(event, place) {
   if (!button || !state.keptExcel) return undefined;
   const sheetName = state.keptExcel.sheetNames[Number(button.dataset.sheetIndex)];
   if (sheetName === undefined) return undefined;
+  // A worksheet whose header cannot be read opens the panel that asks for its header rows.
+  const run = () => switchExcelSheet(sheetName, place).then((problem) => {
+    if (problem) openHeaderPicker(problem.file, { from: "switch", reason: problem.reason, back: { place, sheetName } });
+  });
   // switchExcelSheet()'s early returns first; then, with changes not exported, the dialog, and
   // back from it the switch only for the same file still.
-  if (!canSwitchExcelSheet(sheetName) || !hasUnexportedChanges()) return switchExcelSheet(sheetName, place);
+  if (!canSwitchExcelSheet(sheetName) || !hasUnexportedChanges()) return run();
   const kept = state.keptExcel;
   const importId = state.activeImportId;
-  return askBeforeReplacing().then((goOn) => (goOn && state.keptExcel === kept && state.activeImportId === importId ? switchExcelSheet(sheetName, place) : undefined));
+  return askBeforeReplacing().then((goOn) => (goOn && state.keptExcel === kept && state.activeImportId === importId ? run() : undefined));
 }
 
 // Escape closes an open list and gives the focus back to its button. It stops there, so the

@@ -41,6 +41,9 @@ function createSourceState() {
     // The file under analysis as it was read, for choosing its header rows: { bytes, encoding, meta } of a
     // CSV ({ text, meta } of the sample), { bytes, sheetName } of an Excel file (the bytes of keptExcel).
     keptSource: null,
+    // The panel that asks for the header rows, open: { file (readHeaderFile()), from, reason, back, first, start, count,
+    // dropNotes, firstRow, listed }; null when it is closed, and with it the file's rows are let go.
+    pendingHeader: null,
     // The import's message { message, tone, hasNote, summary }, set by every commit and
     // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
     importStatus: null
@@ -256,6 +259,23 @@ const dom = {
   excelSheetSelect: document.getElementById("excelSheetSelect"),
   confirmSheetSelection: document.getElementById("confirmSheetSelection"),
   sheetSelectionMessage: document.getElementById("sheetSelectionMessage"),
+  headerPicker: document.getElementById("headerPicker"),
+  headerPickerTitle: document.getElementById("headerPickerTitle"),
+  headerPickerWhy: document.getElementById("headerPickerWhy"),
+  headerPickerHow: document.getElementById("headerPickerHow"),
+  headerPickerCounts: document.getElementById("headerPickerCounts"),
+  headerPickerRows: document.getElementById("headerPickerRows"),
+  headerPickerMore: document.getElementById("headerPickerMore"),
+  headerPickerColumns: document.getElementById("headerPickerColumns"),
+  headerPickerNotesLine: document.getElementById("headerPickerNotesLine"),
+  headerPickerNotes: document.getElementById("headerPickerNotes"),
+  headerPickerNotesText: document.getElementById("headerPickerNotesText"),
+  headerPickerPreview: document.getElementById("headerPickerPreview"),
+  headerPickerNames: document.getElementById("headerPickerNames"),
+  headerPickerLoss: document.getElementById("headerPickerLoss"),
+  headerPickerUse: document.getElementById("headerPickerUse"),
+  headerPickerBack: document.getElementById("headerPickerBack"),
+  headerPickerMessage: document.getElementById("headerPickerMessage"),
   results: document.getElementById("results"),
   returnToAnalysis: document.getElementById("returnToAnalysis"),
   reportTitle: document.getElementById("reportTitle"),
@@ -517,6 +537,11 @@ function resetAnalysisState() {
   dom.excelSheetSelect.innerHTML = "";
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
   dom.sheetSelectionPanel.classList.add("hidden");
+  document.body.classList.remove("choosing-header");
+  dom.headerPicker.classList.add("hidden");
+  dom.headerPickerRows.innerHTML = "";
+  dom.headerPickerPreview.innerHTML = "";
+  writeOneOffMessage(dom.headerPickerMessage, "header-picker-message", "");
   showModule("overviewSection", { quiet: true });
   dom.results.classList.add("hidden");
   updateAnalysisScope();

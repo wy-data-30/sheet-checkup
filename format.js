@@ -117,6 +117,12 @@ const I18N_EN = Object.freeze({
   // 换一个工作表 (the sidebar's list; the upload page uses the same words).
   "sheetSwitch.toggle": "Change worksheet",
   "sheetSwitch.list": "Worksheets in this file",
+  "headerPicker.title": "Which rows are the header?",
+  "headerPicker.count": "The header has",
+  "headerPicker.rows": "The first rows of the file, scrolls sideways",
+  "headerPicker.more": "Show 15 more rows",
+  "headerPicker.preview": "How it will be read",
+  "headerPicker.previewTable": "The column names and the first 3 rows as they will be read, scrolls sideways",
   "sheetSwitch.note": "Switching analyzes that worksheet from scratch: your changes, what you kept as is and the column types you changed here are not kept.",
   "sample.title": "What it finds and helps you fix",
   "sample.note": "A few rows of the sample data",

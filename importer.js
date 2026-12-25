@@ -97,7 +97,14 @@ async function parseExcelFile(file) {
       return;
     }
 
-    importExcelSheet(readExcelSheet(buffer, sheetNames[0]), file.name, sheetNames[0], importId, null, buffer);
+    let table;
+    try {
+      table = readExcelSheet(buffer, sheetNames[0]);
+    } catch (error) {
+      showError(errorMessageBuilder(error), importId, buildExcelHeaderProblem(error, buffer, sheetNames[0], file.name));
+      return;
+    }
+    importExcelSheet(table, file.name, sheetNames[0], importId, null, buffer);
   } catch (error) {
     showError(errorMessageBuilder(error), importId);
   }
@@ -123,7 +130,25 @@ function readExcelSheetNames(buffer) {
 // string (cell.z) for format hints; sheets: parses that sheet only (SheetJS 0.20.3 still parses
 // every sheet of an .xls, with the same result).
 function readExcelSheet(buffer, sheetName) {
-  return readExcelSheetTable(readExcelWorksheet(buffer, sheetName), sheetName);
+  const worksheet = readExcelWorksheet(buffer, sheetName);
+  try {
+    return readExcelSheetTable(worksheet, sheetName);
+  } catch (error) {
+    // Parsed already, for choosing the header rows of it (buildExcelHeaderProblem()).
+    if (error?.headerError) error.worksheet = worksheet;
+    throw error;
+  }
+}
+
+// What an error about the header becomes: { reason, file } for the panel that asks for the header rows
+// (openHeaderPicker()), or null for any other error of readExcelSheet().
+function buildExcelHeaderProblem(error, bytes, sheetName, fileName, workbook = null) {
+  if (!error?.headerError) return null;
+  const { code, columnIndex, field } = error.headerError;
+  return {
+    reason: { code, column: columnIndex + 1, field },
+    file: buildExcelHeaderFile(error.worksheet, { bytes, sheetName }, fileName, workbook)
+  };
 }
 
 function readExcelWorksheet(buffer, sheetName) {
@@ -144,7 +169,8 @@ function readExcelWorksheet(buffer, sheetName) {
 // that passes starts a new import (beginImport() resets the analysis and the kept bytes, so they
 // are held here and given back by importExcelSheet()); the result is what uploading the file and
 // choosing that sheet gives. A sheet that fails leaves the analysis as it is, the error under the
-// list it was clicked in (place: "sidebar" or "upload") and the focus on that item.
+// list it was clicked in (place: "sidebar" or "upload") and the focus on that item; one whose header
+// cannot be read is given back ({ reason, file }) for the panel that asks for its header rows.
 async function switchExcelSheet(sheetName, place) {
   const kept = state.keptExcel;
   if (!kept || !kept.sheetNames.includes(sheetName) || sheetName === state.sourceSheetName) return;
@@ -162,9 +188,10 @@ async function switchExcelSheet(sheetName, place) {
   } catch (error) {
     setImportBusy(false);
     setSheetSwitchBusy(place, false);
-    writeSheetSwitchMessage(place, errorMessageBuilder(error), "error");
-    focusSheetSwitchItem(place, sheetName);
-    return;
+    const problem = buildExcelHeaderProblem(error, kept.bytes, sheetName, kept.fileName, kept);
+    writeSheetSwitchMessage(place, problem ? "" : errorMessageBuilder(error), "error");
+    if (!problem) focusSheetSwitchItem(place, sheetName);
+    return problem;
   }
   const importId = beginImport();
   // An unexpected error in the commit ends the import with the error (nothing is left loading).
@@ -217,10 +244,16 @@ async function analyzeSelectedExcelSheet() {
   await yieldToBrowser();
   // A file dropped meanwhile began another import.
   if (state.pendingExcel !== pending || !isCurrentImport(pending.importId)) return;
+  const workbook = { bytes: pending.bytes, fileName: pending.fileName, sheetNames: pending.sheetNames };
   let table;
   try {
     table = readExcelSheet(pending.bytes, sheetName);
   } catch (error) {
+    const problem = buildExcelHeaderProblem(error, pending.bytes, sheetName, pending.fileName, workbook);
+    if (problem) {
+      showError(errorMessageBuilder(error), pending.importId, problem);
+      return;
+    }
     setImportBusy(false);
     showSheetSelectionError(errorMessageBuilder(error));
     // The button was disabled while the sheet was read, which takes the focus away from it.
@@ -229,7 +262,7 @@ async function analyzeSelectedExcelSheet() {
   }
   // An unexpected error in the commit ends the import with the error (nothing is left loading).
   try {
-    importExcelSheet(table, pending.fileName, sheetName, pending.importId, { bytes: pending.bytes, fileName: pending.fileName, sheetNames: pending.sheetNames });
+    importExcelSheet(table, pending.fileName, sheetName, pending.importId, workbook);
   } catch (error) {
     showError(errorMessageBuilder(error), pending.importId);
   }
@@ -427,11 +460,12 @@ function buildExcelTabularData(formattedRows, rawRows, sheetName = L("当前工�
 
   const headerCheck = checkExcelHeaderFields(headerPair, usedColumnIndexes);
   if (headerCheck.error) {
-    const message = excelHeaderErrorMessage(headerCheck.error, sheetName);
-    throw languageError(() => {
+    const error = languageError(() => {
       const text = excelHeaderErrorMessage(headerCheck.error, sheetName);
       return titleSkipAttempted ? `${text}${formatTitleRowFallbackHint(firstRowNumber + headerPair.index)}` : text;
     });
+    error.headerError = headerCheck.error;
+    throw error;
   }
   const { fields } = headerCheck;
 
@@ -624,7 +658,7 @@ function showSheetSelectionError(message) {
 }
 
 // retry is set only for the one re-parse below skipped title rows:
-// { lineOffset, headerDetection, firstError() }. wholeText drops the row preview, for
+// { lineOffset, headerDetection, firstError(), firstReason() }. wholeText drops the row preview, for
 // the one re-parse after blank lines filled it (see handleParsedData()). origin: the file's
 // { bytes, encoding }, kept for choosing the header rows; without it the text itself is kept.
 // chosen is set only by readCsvWithHeaderRows(), whose text begins with a header line of its own:
@@ -810,8 +844,9 @@ function csvHasMoreDataRecordsThan(text, meta, limit) {
 // first error, built only then through retry.firstError().
 // The error to show: a function (written again after a language switch), or ""
 // when the re-parse below the title rows took over. The re-parse's first error is kept per
-// language: making it reads the file again (its row number).
-function retryCsvBelowTitleRows(source, sourceName, importId, message) {
+// language: making it reads the file again (its row number). readReason: the same error for the panel that asks
+// for the header rows, kept as firstReason.
+function retryCsvBelowTitleRows(source, sourceName, importId, message, readReason) {
   const resolve = () => (typeof message === "function" ? message() : message);
   if (!source || source.retry) return resolve;
   const found = findCsvHeaderBelowTitleRows(source.text);
@@ -820,9 +855,18 @@ function retryCsvBelowTitleRows(source, sourceName, importId, message) {
   parseCsvText(source.text.slice(found.offset), sourceName, importId, {
     lineOffset: found.lineOffset,
     headerDetection: found.headerDetection,
+    firstReason: readReason,
     firstError: () => (firstErrors[currentLanguage] ??= `${resolve()}${found.titleHint()}`)
   }, false, source.origin);
   return "";
+}
+
+function formatCsvRowLimitError() {
+  return L(`CSV 超过 ${formatInteger(IMPORT_LIMITS.maxRows)} 行数据限制，请拆分文件后重试。`, `The CSV is over the limit of ${formatInteger(IMPORT_LIMITS.maxRows)} rows of data; split the file and try again.`);
+}
+
+function formatCsvColumnLimitError() {
+  return L(`CSV 超过 ${formatInteger(IMPORT_LIMITS.maxColumns)} 列限制，请减少字段后重试。`, `The CSV is over the limit of ${formatInteger(IMPORT_LIMITS.maxColumns)} columns; remove some columns and try again.`);
 }
 
 function formatExtraCellError(lineNumber) {
@@ -980,10 +1024,23 @@ function handleParsedData(results, sourceName, importId, source = null) {
     if (chosen) throw languageError(message);
     showError(retry ? () => retry.firstError() : message, importId);
   };
-  const failHeader = (message) => {
+  // An error about the header: the panel that asks for the header rows, when the text is there to
+  // choose from and nothing else keeps it from being read. readReason() gives { code, … }; the line of an
+  // extra cell is another pass over the text, so it is made only when it is shown.
+  const showHeaderError = (message, readReason) => {
+    let problem = null;
+    let shown = message;
+    try {
+      if (source) problem = { reason: readReason(), file: readCsvHeaderProblemFile(source, results, sourceName) };
+    } catch (error) {
+      shown = errorMessageBuilder(error);
+    }
+    showError(shown, importId, problem);
+  };
+  const failHeader = (message, readReason) => {
     if (chosen) fail(message);
-    const error = retryCsvBelowTitleRows(source, sourceName, importId, message);
-    if (error) fail(error);
+    const error = retryCsvBelowTitleRows(source, sourceName, importId, message, readReason);
+    if (error) showHeaderError(retry ? () => retry.firstError() : error, retry ? retry.firstReason : readReason);
   };
   // File line of an error's record, read only up to it; null without the text.
   const errorLine = (error) => {
@@ -998,8 +1055,9 @@ function handleParsedData(results, sourceName, importId, source = null) {
   const extraFieldError = parseErrors.find((error) => error.code === "TooManyFields");
   if (extraFieldError) {
     // The re-parse's header passed detection, so an extra cell is its own error.
-    if (retry) showError(() => `${formatHeaderDetectionNote(buildHeaderDetectionState(retry.headerDetection))}${formatExtraCellError(errorLine(extraFieldError))}`, importId);
-    else failHeader(() => formatExtraCellError(errorLine(extraFieldError)));
+    const readReason = () => ({ code: "tooManyFields", row: errorLine(extraFieldError) });
+    if (retry) showHeaderError(() => `${formatHeaderDetectionNote(buildHeaderDetectionState(retry.headerDetection))}${formatExtraCellError(errorLine(extraFieldError))}`, readReason);
+    else failHeader(() => formatExtraCellError(errorLine(extraFieldError)), readReason);
     return;
   }
   const fatalError = parseErrors.find((error) =>
@@ -1018,7 +1076,7 @@ function handleParsedData(results, sourceName, importId, source = null) {
     clean: normalizeFieldName(decodeCsvHeaderFromParser(rawField))
   }));
   if (allFieldPairs.length > IMPORT_LIMITS.maxColumns) {
-    fail(() => L(`CSV 超过 ${formatInteger(IMPORT_LIMITS.maxColumns)} 列限制，请减少字段后重试。`, `The CSV is over the limit of ${formatInteger(IMPORT_LIMITS.maxColumns)} columns; remove some columns and try again.`));
+    fail(formatCsvColumnLimitError);
     return;
   }
   const fieldPairs = allFieldPairs.filter((pair) => pair.clean !== "");
@@ -1027,31 +1085,30 @@ function handleParsedData(results, sourceName, importId, source = null) {
   const duplicateFields = findDuplicateCsvHeaders(headerNames);
 
   if (duplicateFields.length) {
-    failHeader(() => L(`CSV 表头规范化后存在重复字段：${duplicateFields.join("、")}。请修改表头后重试。`, `After cleaning, the CSV header has repeated column names: ${duplicateFields.join(", ")}. Change the header and try again.`));
+    failHeader(() => L(`CSV 表头规范化后存在重复字段：${duplicateFields.join("、")}。请修改表头后重试。`, `After cleaning, the CSV header has repeated column names: ${duplicateFields.join(", ")}. Change the header and try again.`), () => ({ code: "duplicateHeader", field: duplicateFields[0] }));
     return;
   }
 
   const sourceRows = Array.isArray(results.data) ? results.data : [];
-  const rowLimitError = () => L(`CSV 超过 ${formatInteger(IMPORT_LIMITS.maxRows)} 行数据限制，请拆分文件后重试。`, `The CSV is over the limit of ${formatInteger(IMPORT_LIMITS.maxRows)} rows of data; split the file and try again.`);
   if (sourceRows.length > IMPORT_LIMITS.maxRows) {
-    fail(rowLimitError);
+    fail(formatCsvRowLimitError);
     return;
   }
   // The row preview counts blank records too: when they filled it, the parse stopped
   // early under the limit. Count the data records, then fail as over the limit or
   // parse the whole text once more.
   if (results.meta?.truncated && source && !source.wholeText) {
-    if (csvHasMoreDataRecordsThan(source.text, results.meta, IMPORT_LIMITS.maxRows)) fail(rowLimitError);
+    if (csvHasMoreDataRecordsThan(source.text, results.meta, IMPORT_LIMITS.maxRows)) fail(formatCsvRowLimitError);
     else parseCsvText(source.text, sourceName, importId, retry, true, source.origin, chosen);
     return;
   }
-  const blankHeaderHasData = csvBlankHeaderHasData(
+  const blankHeaderColumn = findCsvBlankHeaderWithData(
     headerNames,
     sourceRows,
     (row, columnIndex) => row?.[allFieldPairs[columnIndex].raw]
   );
-  if (blankHeaderHasData) {
-    failHeader(() => L("CSV 存在缺少表头的数据列。请补全每一列的字段名后重试。", "The CSV has a column of data without a header. Give every column a name and try again."));
+  if (blankHeaderColumn >= 0) {
+    failHeader(() => L("CSV 存在缺少表头的数据列。请补全每一列的字段名后重试。", "The CSV has a column of data without a header. Give every column a name and try again."), () => ({ code: "missingHeader", column: blankHeaderColumn + 1 }));
     return;
   }
 
@@ -1130,6 +1187,7 @@ function readHeaderFile(source, fileName, workbook = null) {
   const rows = [];
   const starts = [];
   let cursor = 0;
+  let unclosedQuote = null;
   Papa.parse(text, {
     header: false,
     skipEmptyLines: false,
@@ -1139,11 +1197,27 @@ function readHeaderFile(source, fileName, workbook = null) {
     step: (results) => {
       rows.push(results.data);
       starts.push(cursor);
+      if (results.errors.some((error) => error.code === "MissingQuotes")) unclosedQuote = cursor;
       cursor = results.meta.cursor;
     }
   });
   dropBlankRowsAtEnd(rows);
-  return { source, fileName, workbook, text, rows, starts, merges: [], rowNumbers: lineNumbersAtOffsets(text, starts.slice(0, rows.length)) };
+  return { source, fileName, workbook, text, rows, starts, unclosedQuote, merges: [], rowNumbers: lineNumbersAtOffsets(text, starts.slice(0, rows.length)) };
+}
+
+// The rows of a CSV whose header failed, for choosing its header rows. Throws the error of a file that no
+// header can help: a quote never closed, or more rows or columns than an import takes.
+function readCsvHeaderProblemFile(source, results, fileName) {
+  const file = readHeaderFile({ ...source.origin, meta: readCsvMeta(results) }, fileName);
+  if (file.unclosedQuote !== null) {
+    const [line] = lineNumbersAtOffsets(file.text, [file.unclosedQuote]);
+    throw languageError(() => formatUnclosedQuoteError(line));
+  }
+  if (file.rows.some((row) => row.length > IMPORT_LIMITS.maxColumns)) throw languageError(formatCsvColumnLimitError);
+  const { start, count } = suggestHeaderRows(file.rows, file.merges);
+  const dataRows = file.rows.reduce((total, row, index) => total + (index >= start + count && !isBlankCsvRecord(row) ? 1 : 0), 0);
+  if (dataRows > IMPORT_LIMITS.maxRows) throw languageError(formatCsvRowLimitError);
+  return file;
 }
 
 function buildExcelHeaderFile(worksheet, source, fileName, workbook) {
@@ -1174,18 +1248,25 @@ function dropBlankRowsAtEnd(rows) {
 
 // What a choice gives: { start, count, dropNotes } with start an index of file.rows and count 0 for no
 // header. names: one per column ("" for a column without a name or data); the data is rows[dataStart]
-// to rows[end - 1]; notes: the rows of notes at the end, left out only with dropNotes.
+// to rows[end - 1]; unnamedColumns: the columns that got a name of their own; notes: the rows of notes at the end,
+// left out only with dropNotes.
 function planHeaderRows(file, { start, count, dropNotes }) {
   const dataStart = start + count;
   const notesStart = findFooterStart(file.rows, file.merges, dataStart);
   const end = dropNotes ? notesStart : file.rows.length;
+  const unnamedColumns = new Set();
+  const nameColumn = (position) => {
+    unnamedColumns.add(position - 1);
+    return formatUnnamedColumn(position);
+  };
   return {
     start,
     count,
     dataStart,
     end,
     notes: file.rows.slice(notesStart).map((row, index) => ({ index: notesStart + index, row })).filter(({ row }) => excelRowHasValue(row)),
-    names: buildHeaderNames(end < file.rows.length ? file.rows.slice(0, end) : file.rows, file.merges, start, count, formatUnnamedColumn)
+    names: buildHeaderNames(end < file.rows.length ? file.rows.slice(0, end) : file.rows, file.merges, start, count, nameColumn),
+    unnamedColumns
   };
 }
 
@@ -1292,10 +1373,10 @@ function findDuplicateCsvHeaders(headerNames) {
   return [...new Set(fields.filter((field, index) => fields.indexOf(field) !== index))];
 }
 
-// Whether a column with a blank header holds data. readCell(row, columnIndex)
+// The first column with a blank header that holds data, or -1. readCell(row, columnIndex)
 // reads one cell, so parsed row objects and plain arrays share the rule.
-function csvBlankHeaderHasData(headerNames, dataRows, readCell) {
-  return headerNames.some((name, columnIndex) => name === ""
+function findCsvBlankHeaderWithData(headerNames, dataRows, readCell) {
+  return headerNames.findIndex((name, columnIndex) => name === ""
     && dataRows.some((row) => !isMissing(readCell(row, columnIndex))));
 }
 
@@ -1355,7 +1436,7 @@ function findHeaderRowError(rows, headerIndex, kind) {
   if (dataRows.some((row) => row.length > header.length)) return "tooManyFields";
   const headerNames = header.map(normalizeFieldName);
   if (findDuplicateCsvHeaders(headerNames).length) return "duplicateHeader";
-  if (csvBlankHeaderHasData(headerNames, dataRows, (row, columnIndex) => row[columnIndex])) return "missingHeader";
+  if (findCsvBlankHeaderWithData(headerNames, dataRows, (row, columnIndex) => row[columnIndex]) >= 0) return "missingHeader";
   return "";
 }
 
