@@ -439,11 +439,11 @@ const rowsShown = (html) => [...html.matchAll(/<tr([^>]*)>([\s\S]*?)<\/tr>/g)].m
 
 const SIX_ERRORS = [
   ["a.csv", "姓名,,城市\n甲,1,北京\n乙,2,上海\n丙,3,天津\n", "第 2 列没有名字。", "Column 2 has no name."],
-  ["a.csv", "姓名,金额,金额\n甲,1,2\n乙,2,3\n丙,3,4\n", "有两列都叫「金额」。", "Two columns are both named “金额”."],
+  ["a.csv", "姓名,金额,金额\n甲,1,2\n乙,2,3\n丙,3,4\n", "不止一列叫「金额」。", "More than one column is named “金额”."],
   ["a.csv", "姓名,金额\n甲,1\n乙,2,3\n丙,3\n", "第 3 行比表头多出几格。", "Row 3 has more cells than the header."],
   ["a.xlsx", [["姓名", "", "城市"], ["甲", 1, "北京"], ["乙", 2, "上海"], ["丙", 3, "天津"]], "第 2 列没有名字。", "Column 2 has no name."],
-  ["a.xlsx", [["姓名", "金额", "金额"], ["甲", 1, 2], ["乙", 2, 3], ["丙", 3, 4]], "有两列都叫「金额」。", "Two columns are both named “金额”."],
-  ["a.xlsx", [["姓名", 2024, "城市"], ["甲", 1, "北京"], ["乙", 2, "上海"], ["丙", 3, "天津"]], "第 2 列的名字是数字或日期。", "The name of column 2 is a number or a date."]
+  ["a.xlsx", [["姓名", "金额", "金额"], ["甲", 1, 2], ["乙", 2, 3], ["丙", 3, 4]], "不止一列叫「金额」。", "More than one column is named “金额”."],
+  ["a.xlsx", [["姓名", 2024, "城市"], ["甲", 1, "北京"], ["乙", 2, "上海"], ["丙", 3, "天津"]], "第 2 列的名字不是文字。", "The name of column 2 is not text."]
 ];
 
 test("v4.5.0 panel: each of the six header errors opens it, in the place of the upload page and the error; the language changes the words only", async () => {
@@ -838,7 +838,7 @@ test("v4.5.0 header line: changes not exported are asked about first, each of th
     const using = scope.evaluate("useHeaderChoice(headerPickerExits)");
     await tick();
     assert.equal(scope.evaluate("isLeaveDialogOpen()"), true);
-    assert.equal(textIn(scope, "leaveDialogText"), "改动还没导出：在“数据表”里改了 1 处，换文件后会丢。");
+    assert.equal(textIn(scope, "leaveDialogText"), "改动还没导出：在“数据表”里改了 1 处，继续的话会丢。");
     return { scope, using };
   };
   // 取消: the panel stays, and the change with it.
@@ -930,8 +930,12 @@ test("v4.5.0 hint: names under names: both rows, or the second alone when it is 
   await one.evaluate('reopenHeaderPicker("hint")');
   assert.equal(textIn(one, "headerPickerWhy"), "“100” in row 1 looks like the data below it; the table may have no header. “No header” is selected for you; change it if it is wrong.");
   const four = headerScope();
-  await openFile(four, "a.csv", "100,200,300,400\n1,2,3,4\n5,6,7,8\n9,10,11,12\n");
+  await openFile(four, "a.csv", "100,200,300,400\n110,210,310,410\n120,220,320,420\n130,230,330,430\n");
   assert.equal(hintOf(four)[1], "现在「100」「200」「300」等被当成了列名，这一行没有算进数据。");
+  // Over 1–12 they are names: values are about as large as those below them.
+  const sizes = headerScope();
+  await openFile(sizes, "a.csv", "100,200,300,400\n1,2,3,4\n5,6,7,8\n9,10,11,12\n");
+  assert.equal(hintOf(sizes), null);
   // Words of the file are written as text.
   const evil = headerScope();
   await openFile(evil, "a.csv", `<b>x</b>：1,y：2,z,w\n地区,上年,本年,日期\n${body}`);
@@ -1145,4 +1149,162 @@ test("v4.5.0 encoding: a rare character of four bytes is Chinese; a score with d
   const letter = new TextDecoder("gb18030").decode(rare);
   assert.deepEqual([[...letter].length, letter.codePointAt(0) >= 0x20000], [1, true]);
   assert.deepEqual(readAs(await openBytes(Buffer.concat([Buffer.from("a,b\n"), toGbk("张敏"), rare, Buffer.from(",1\nx,2\n")]))), ["gb18030", `张敏${letter},1|x,2`]);
+});
+
+// The bytes of a character GB18030 writes in four bytes, by reading them back.
+const toFourBytes = (letter) => {
+  const decoder = new TextDecoder("gb18030");
+  for (const first of [0x81, 0x82]) {
+    for (let second = 0x30; second <= 0x39; second += 1) {
+      for (let third = 0x81; third <= 0xfe; third += 1) {
+        for (let fourth = 0x30; fourth <= 0x39; fourth += 1) {
+          if (decoder.decode(Uint8Array.of(first, second, third, fourth)) === letter) return Buffer.from([first, second, third, fourth]);
+        }
+      }
+    }
+  }
+  throw new Error(`no four bytes for ${letter}`);
+};
+
+test("v4.5.0 encoding: traditional and rare Chinese in GBK is Chinese, alone, beside English or in one cell", async () => {
+  assert.deepEqual(readAs(await openBytes(toGbk("姓名,電話,備註\n陳學廣,0912,無\n張國華,0933,請假\n"))), ["gb18030", "陳學廣,0912,無|張國華,0933,請假"]);
+  const counties = `縣市,鄉鎮,學校名稱\n${Array.from({ length: 40 }, (_, index) => `臺東縣,關山鎮,第${index}國民小學`).join("\n")}\n`;
+  const long = await openBytes(toGbk(counties));
+  assert.deepEqual([long.evaluate("state.keptSource.encoding"), readJson(long, "state.fields"), long.evaluate("state.rows[39].學校名稱")], ["gb18030", ["縣市", "鄉鎮", "學校名稱"], "第39國民小學"]);
+  // One such character in a file of English; the second byte of 镕 is a letter.
+  for (const cell of ["Tom 喆", "Li (堃)", "镕"]) assert.deepEqual(readAs(await openBytes(toGbk(`a,b\n1,${cell}\n2,x\n`))), ["gb18030", `1,${cell}|2,x`], cell);
+  assert.deepEqual(readAs(await openBytes(Buffer.concat([toGbk("a,b\n1,张"), toFourBytes("㛃"), Buffer.from("\n2,x\n")]))), ["gb18030", "1,张㛃|2,x"]);
+  assert.deepEqual(readAs(await openBytes(toGbk("Name,備註\nDavid 陳,VIP客戶\nApple Inc,無\nMary,請看email\n"))), ["gb18030", "David 陳,VIP客戶|Apple Inc,無|Mary,請看email"]);
+});
+
+test("v4.5.0 encoding: accents side by side are Western European, and so are two no-break spaces beside an accent", async () => {
+  const latin = (text) => openBytes(Buffer.from(text, "latin1"));
+  const portuguese = await latin("Descri\xe7\xe3o,Situa\xe7\xe3o,C\xf3digo\nx,y,1\nz,w,2\n");
+  assert.deepEqual([portuguese.evaluate("state.keptSource.encoding"), readJson(portuguese, "state.fields")], ["windows-1252", ["Descrição", "Situação", "Código"]]);
+  assert.deepEqual(readAs(await latin("a,b\ncr\xe9\xe9e,1\nx,2\n")), ["windows-1252", "créée,1|x,2"]);
+  assert.deepEqual(readAs(await latin("a,b\nPe\xf1\xf3n,1\nx,2\n")), ["windows-1252", "Peñón,1|x,2"]);
+  assert.deepEqual(readAs(await latin("a,b\nx \xa0\xa0 y,1\nRen\xe9,2\n")), ["windows-1252", "x \xa0\xa0 y,1|René,2"]);
+});
+
+test("v4.5.0 encoding: no-break spaces in a row in plain English are Western European, two, three or four; beside Chinese they do not count", async () => {
+  for (const count of [2, 3, 4]) {
+    const spaces = Buffer.alloc(count, 0xa0);
+    for (const [label, after] of [["a letter after them", "y"], ["the cell ends", ""], ["a digit after them", "7"]]) {
+      const name = `${count}, ${label}`;
+      const english = await openBytes(Buffer.concat([Buffer.from("name,n\nx"), spaces, Buffer.from(`${after},1\nz,2\n`)]));
+      assert.equal(english.evaluate("state.keptSource.encoding"), "windows-1252", name);
+      assert.equal(english.evaluate("state.rows[0].name.trimEnd()"), `x${"\u00a0".repeat(count)}${after}`.trimEnd(), name);
+      const chinese = await openBytes(Buffer.concat([toGbk("姓名,n\n张敏,1\n李四x"), spaces, Buffer.from(`${after},2\n`)]));
+      assert.deepEqual([chinese.evaluate("state.keptSource.encoding"), readJson(chinese, "state.fields"), chinese.evaluate("state.rows[0].姓名")], ["gb18030", ["姓名", "n"], "张敏"], name);
+    }
+  }
+  // One Chinese character and three of them in two cells: the odd one is not an accent either.
+  assert.deepEqual(readAs(await openBytes(Buffer.concat([toGbk("a,b\n张,x"), Buffer.alloc(3, 0xa0), Buffer.from("\ny,z"), Buffer.alloc(3, 0xa0), Buffer.from("\n")])))[0], "gb18030");
+});
+
+test("v4.5.0 encoding: a short UTF-8 file with one broken byte stays UTF-8; a whole GBK file never becomes it", async () => {
+  // 27 characters, the second byte of the first one of the rows lost.
+  const text = "姓名,部门,城市\n张小敏,销售部,北京市\n李小四,市场部,上海市\n王,人,广\n";
+  assert.equal([...text].filter((letter) => letter.charCodeAt(0) > 0x7f).length, 27);
+  const bytes = Buffer.from(text);
+  const at = Buffer.byteLength("姓名,部门,城市\n") + 1;
+  const broken = await openBytes(Buffer.concat([bytes.subarray(0, at), bytes.subarray(at + 1)]));
+  assert.equal(broken.evaluate("state.keptSource.encoding"), "utf-8");
+  assert.deepEqual([readJson(broken, "state.fields"), tableOf(broken)[1]], [["姓名", "部门", "城市"], ["李小四", "市场部", "上海市"]]);
+  assert.ok(/读不出来/.test(statusOf(broken)));
+  // Every character of GBK in two bytes, a hundred to a file, simplified and traditional.
+  const { call } = headerRules();
+  const letters = [...GBK_BYTES.keys()].filter((letter) => letter >= "\u4e00" && letter <= "\u9fa5");
+  assert.equal(letters.length, 20902);
+  for (let from = 0; from < letters.length; from += 100) {
+    const file = Uint8Array.from(toGbk(letters.slice(from, from + 100).join("").replace(/(.{5})/g, "$1,")));
+    assert.equal(call("guessCsvEncoding", file), "gb18030", letters[from]);
+  }
+});
+
+// ---- Line breaks of two kinds ----
+
+const openedWithout = (scope) => [isShown(scope, "headerPicker"), readJson(scope, "state.parseWarnings").length];
+
+test("v4.5.0 line breaks: \\r\\n and \\n in one file: every row is a row, with its own row number", async () => {
+  // Before, the \n in the middle joined two rows and the panel offered to open them so.
+  const mixed = headerScope();
+  await openFile(mixed, "a.csv", "编号,姓名,金额\r\n1,张,10\r\n2,李,20\n3,王,30\r\n4,赵,40\r\n");
+  assert.deepEqual(openedWithout(mixed), [false, 0]);
+  assert.deepEqual([tableOf(mixed), fileRowsOf(mixed)], [[["1", "张", "10"], ["2", "李", "20"], ["3", "王", "30"], ["4", "赵", "40"]], [2, 3, 4, 5]]);
+  // The first row ends in \n, some below in \r\n: no \r is left in a cell.
+  const other = headerScope();
+  await openFile(other, "a.csv", "编号,姓名\n1,张\r\n2,李\n3,王\r\n");
+  assert.deepEqual([openedWithout(other), tableOf(other), fileRowsOf(other)], [[false, 0], [["1", "张"], ["2", "李"], ["3", "王"]], [2, 3, 4]]);
+  // An empty row that ends in \r\n is empty, not a row of spaces.
+  const blank = headerScope();
+  await openFile(blank, "a.csv", "编号,姓名\n1,张\n\r\n2,李\n");
+  assert.deepEqual([openedWithout(blank), tableOf(blank), fileRowsOf(blank)], [[false, 0], [["1", "张"], ["2", "李"]], [2, 4]]);
+  assert.equal(statusOf(blank), "a.csv 已成功载入，分析结果已生成。");
+});
+
+test("v4.5.0 line breaks: those inside quotes stay as they are; a text with one kind is not touched; an open quote", async () => {
+  const { call } = headerRules();
+  const same = ["a,b\n1,2\n", "a,b\r\n1,2\r\n", "a,b\r\n1,\"x\ny\"\r\n2,3\r\n", "a,b\n1,\"x\r\ny\"\n2,3\n", "a\rb\r", "", "a,b\r\n1,\"x\n2,3\r\n4,5\n"];
+  for (const text of same) assert.equal(call("unifyLineBreaks", text), text, JSON.stringify(text));
+  assert.equal(call("unifyLineBreaks", "a,b\r\n1,\"x\r\ny\"\n2,\"p\nq \"\"r\"\"\"\r\n3,4\n"), "a,b\n1,\"x\r\ny\"\n2,\"p\nq \"\"r\"\"\"\n3,4\n");
+  // A quote in the middle of a cell opens nothing: 5" is a size.
+  assert.equal(call("unifyLineBreaks", "a,b\r\n5\",1\r\n6\",2\n"), "a,b\n5\",1\n6\",2\n");
+  const scope = headerScope();
+  await openFile(scope, "a.csv", "名,备注\r\n甲,\"一\r\n二\"\n乙,\"三\n四\"\r\n丙,五\n");
+  assert.deepEqual([openedWithout(scope), tableOf(scope), fileRowsOf(scope)], [[false, 0], [["甲", "一\r\n二"], ["乙", "三\n四"], ["丙", "五"]], [2, 4, 6]]);
+  // A quote never closed is said as before, the row it opens in.
+  const open = headerScope();
+  await openFile(open, "a.csv", "名,备注\r\n甲,1\n乙,\"二\r\n丙,3\r\n");
+  assert.equal(open.evaluate("state.rows.length"), 0);
+  assert.ok(/引号/.test(statusOf(open)) && /第 3 行/.test(statusOf(open)), statusOf(open));
+});
+
+test("v4.5.0 line breaks: of two kinds and a header that cannot be read: opened from the panel, then changed", async () => {
+  const scope = headerScope();
+  await openFile(scope, "a.csv", "销售表,,\r\n编号,,金额\n1,张,10\r\n2,李,20\n3,王,30\r\n");
+  assert.equal(isShown(scope, "headerPicker"), true);
+  clickRow(scope, 1);
+  clickCount(scope, 1);
+  await pressUse(scope);
+  assert.deepEqual([openedWithout(scope), readJson(scope, "state.fields"), tableOf(scope), fileRowsOf(scope)], [[false, 0], ["编号", "列 2", "金额"], [["1", "张", "10"], ["2", "李", "20"], ["3", "王", "30"]], [3, 4, 5]]);
+  await scope.evaluate('reopenHeaderPicker("sidebar")');
+  clickRow(scope, 2);
+  clickCount(scope, 1);
+  await pressUse(scope);
+  assert.deepEqual([readJson(scope, "state.headerRows"), readJson(scope, "state.fields"), tableOf(scope), fileRowsOf(scope)], [{ first: 3, count: 1 }, ["1", "张", "10"], [["2", "李", "20"], ["3", "王", "30"]], [4, 5]]);
+});
+
+// ---- Names and columns ----
+
+test("v4.5.0 names: spaces inside a name stay as they are when the header is chosen; a line break becomes one space", async () => {
+  const scope = headerScope();
+  await openFile(scope, "a.csv", "姓\u3000名,a  b,c\n甲,1,2\n乙,3,4\n丙,5,6\n");
+  const first = [readJson(scope, "state.fields"), tableOf(scope)];
+  assert.deepEqual(first[0], ["姓\u3000名", "a  b", "c"]);
+  chooseHeader(scope, 2, 1);
+  assert.deepEqual(readJson(scope, "state.fields"), ["甲", "1", "2"]);
+  chooseHeader(scope, 1, 1);
+  assert.deepEqual([readJson(scope, "state.fields"), tableOf(scope)], first);
+  const { call } = headerRules();
+  assert.deepEqual(["单价\r\n（元）", "单价 \n\n （元）", "a  b\nc"].map((text) => call("headerCellText", text)), ["单价 （元）", "单价 （元）", "a  b c"]);
+});
+
+test("v4.5.0 names: a merged header cell over a column without data adds no column; with data it does", async () => {
+  const merges = [XLSX.utils.decode_range("B1:C1")];
+  const { call } = headerRules();
+  const names = (cell) => [...call("buildHeaderNames", [["地区", "金额", null], ["甲", 1, cell], ["乙", 2, null]], merges, 0, 1, (column) => `列 ${column}`)];
+  assert.deepEqual(names(null), ["地区", "金额", ""]);
+  assert.deepEqual(names(5), ["地区", "金额", "金额 (2)"]);
+  // Two header rows: a name of its own keeps the column, data or not.
+  assert.deepEqual([...call("buildHeaderNames", [["地区", "金额", null], [null, "上年", "本年"], ["甲", 1, null]], merges, 0, 2, (column) => `列 ${column}`)], ["地区", "金额 上年", "金额 本年"]);
+});
+
+test("v4.5.0 hint: numbers as names over much smaller ones are names; a row of data as the header is still told", async () => {
+  const scope = headerScope();
+  await openFile(scope, "a.csv", "样品,100,200,500\nA,0.1,0.2,0.5\nB,0.2,0.3,0.4\nC,0.1,0.4,0.5\n");
+  assert.equal(hintOf(scope), null);
+  const data = headerScope();
+  await openFile(data, "a.csv", headerFixture("no-header.csv"));
+  assert.equal(hintOf(data)[0], "第 1 行看起来是数据，不是表头。");
 });

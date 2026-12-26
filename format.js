@@ -1357,10 +1357,10 @@ function formatSidebarTableChanges(count) {
 // The import message shown again (back from 换一个文件) is about the file as it was read.
 const IMPORT_STATUS_AGAIN = Lp("读文件时：", "When the file was read: ");
 
-// The dialog before another file replaces changes not exported. count: the changes in
+// The dialog before another file, worksheet or header replaces changes not exported. count: the changes in
 // the 数据 module (more than 0: the dialog is only asked with one).
 function formatLeaveWarning(count) {
-  return L(`改动还没导出：在“数据表”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Table will be lost when another file is opened.`);
+  return L(`改动还没导出：在“数据表”里改了 ${formatInteger(count)} 处，继续的话会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Table will be lost if you continue.`);
 }
 const LEAVE_EXPORT_FAILED = Lp("没有导出，改动还在。可以选“不要了，继续”或“取消”。", "Nothing was exported; the changes are still here. Choose “Discard and continue” or “Cancel”.");
 const LEAVE_DIALOG_FIRST = Lp("先处理上面的对话框", "First answer the dialog above.");

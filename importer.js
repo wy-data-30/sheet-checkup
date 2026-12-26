@@ -1026,9 +1026,34 @@ function hasUtf8Bom(buffer) {
   return bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
 }
 
+// A text with both \r\n and \n between its rows (files put together), all with \n: PapaParse takes one line break
+// for the whole text and would join two rows. Those inside quotes stay, and so does a text with only one of them.
+function unifyLineBreaks(text) {
+  if (!text.includes("\r\n") || !/(?:^|[^\r])\n/.test(text)) return text;
+  const parts = [];
+  let from = 0;
+  let hasSingle = false;
+  let isQuoted = false;
+  const pattern = /"|\r?\n/g;
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+    const [mark] = match;
+    if (mark === "\"") {
+      // Quotes count from the start of a cell on; two in a row are one inside it.
+      if (!isQuoted) isQuoted = match.index === 0 || "\n\r,;\t|\uFEFF".includes(text[match.index - 1]);
+      else if (text[pattern.lastIndex] === "\"") pattern.lastIndex += 1;
+      else isQuoted = false;
+    } else if (!isQuoted && mark === "\n") hasSingle = true;
+    else if (!isQuoted) {
+      parts.push(text.slice(from, match.index));
+      from = match.index + 1;
+    }
+  }
+  return hasSingle && parts.length ? `${parts.join("")}${text.slice(from)}` : text;
+}
+
 function decodeText(buffer, encoding, fatal = false) {
   try {
-    return new TextDecoder(encoding, { fatal }).decode(buffer);
+    return unifyLineBreaks(new TextDecoder(encoding, { fatal }).decode(buffer));
   } catch (error) {
     if (fatal) throw error;
     throw languageError(Lp(

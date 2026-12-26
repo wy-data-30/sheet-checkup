@@ -99,11 +99,11 @@ test("v3.4.0 checkup: N and rows per kind on four tables", async () => {
   ]);
   assert.deepEqual([en.N, en.multi, en.total], [14, 0, 42]);
   const messy = await importCheckupFixture("messy.csv");
-  assert.deepEqual(checkupCounts(messy), [["duplicateRows", 24, 2], ["conversion", 22, 4], ["placeholder", 9, 0], ["dateStyle", 9, 0], ["lookAlike", 15, 7], ["parseWarnings", 1, 1]]);
-  assert.deepEqual([checkupOf(messy).N, checkupOf(messy).multi, checkupOf(messy).total], [73, 7, 298]);
+  assert.deepEqual(checkupCounts(messy), [["duplicateRows", 24, 2], ["conversion", 22, 4], ["placeholder", 9, 0], ["dateStyle", 9, 0], ["lookAlike", 14, 6], ["parseWarnings", 1, 0]]);
+  assert.deepEqual([checkupOf(messy).N, checkupOf(messy).multi, checkupOf(messy).total], [73, 6, 298]);
   const messyEn = await importCheckupFixture("messy-en.csv", "en");
-  assert.deepEqual(checkupCounts(messyEn), [["duplicateRows", 24, 2], ["conversion", 24, 6], ["placeholder", 10, 0], ["dateStyle", 10, 0], ["lookAlike", 13, 5], ["parseWarnings", 1, 1]]);
-  assert.deepEqual([checkupOf(messyEn).N, checkupOf(messyEn).multi, checkupOf(messyEn).total], [75, 7, 298]);
+  assert.deepEqual(checkupCounts(messyEn), [["duplicateRows", 24, 2], ["conversion", 24, 6], ["placeholder", 10, 0], ["dateStyle", 10, 0], ["lookAlike", 12, 4], ["parseWarnings", 1, 0]]);
+  assert.deepEqual([checkupOf(messyEn).N, checkupOf(messyEn).multi, checkupOf(messyEn).total], [75, 6, 298]);
   // The import keeps it in state; a call gives the same figures.
   assert.equal(messy.evaluate("state.checkupSummary.rowCount"), 73);
 });
@@ -179,11 +179,11 @@ test("v3.4.0 checkup: the bar adds up, every row in one segment", async () => {
     assert.ok(check.kindsOk, name);
     assert.deepEqual(check.onlySegments, check.onlyKinds, name);
   }
-  // The messy tables: seven rows of two or more kinds get one segment of their own.
+  // The messy tables: six rows of two or more kinds get one segment of their own.
   const messy = scopes.find(([name]) => name === "messy.csv")[1];
-  assert.equal(checkupOf(messy).segments, "duplicateRows 22, conversion 18, placeholder 9, dateStyle 9, lookAlike 8, multi 7, clean 225");
+  assert.equal(checkupOf(messy).segments, "duplicateRows 22, conversion 18, placeholder 9, dateStyle 9, lookAlike 8, parseWarnings 1, multi 6, clean 225");
   const messyEn = scopes.find(([name]) => name === "messy-en.csv")[1];
-  assert.equal(checkupOf(messyEn).segments, "duplicateRows 22, conversion 18, placeholder 10, dateStyle 10, lookAlike 8, multi 7, clean 223");
+  assert.equal(checkupOf(messyEn).segments, "duplicateRows 22, conversion 18, placeholder 10, dateStyle 10, lookAlike 8, parseWarnings 1, multi 6, clean 223");
 });
 
 test("v3.4.0 checkup: card order and K, and every row is a row the quality check lists", async () => {
@@ -215,7 +215,7 @@ test("v3.4.0 checkup: card order and K, and every row is a row the quality check
     assert.deepEqual(actual, CHECKUP_KIND_ORDER.flatMap((kind) => expected.filter(([k]) => k === kind)), name);
   }
   const messy = scopes.find(([name]) => name === "messy.csv")[1];
-  assert.deepEqual(checkupCounts(messy).map(([kind, , other]) => [kind, other]), [["duplicateRows", 2], ["conversion", 4], ["placeholder", 0], ["dateStyle", 0], ["lookAlike", 7], ["parseWarnings", 1]]);
+  assert.deepEqual(checkupCounts(messy).map(([kind, , other]) => [kind, other]), [["duplicateRows", 2], ["conversion", 4], ["placeholder", 0], ["dateStyle", 0], ["lookAlike", 6], ["parseWarnings", 0]]);
   // Formula errors: one row per row, a field each cell.
   const errors = scopes.find(([name]) => name === "公式错误.xlsx")[1];
   assert.deepEqual(checkupOf(errors).kinds, [["formulaError", 5, 0, [3, 4, 5, 6, 9]]]);
@@ -366,10 +366,10 @@ test("v3.4.0 first screen: the number of rows that need attention, the bar and i
   assert.equal(checkupSegments(en)[0][1], "Possible total or subtotal rows 1 row");
   // Rows of several kinds: a dark segment and a legend item of their own.
   const messyEn = await importCheckupFixture("messy-en.csv", "en");
-  assert.deepEqual(checkupSegments(messyEn).map(([kind, , grow]) => [kind, grow]), [["duplicateRows", 22], ["conversion", 18], ["placeholder", 10], ["dateStyle", 10], ["lookAlike", 8], ["multi", 7], ["clean", 223]]);
-  assert.deepEqual(checkupLegend(messyEn), ["Need attention 75 rows", "■ Several kinds of problems 7 rows", "No problems found 223 rows"]);
+  assert.deepEqual(checkupSegments(messyEn).map(([kind, , grow]) => [kind, grow]), [["duplicateRows", 22], ["conversion", 18], ["placeholder", 10], ["dateStyle", 10], ["lookAlike", 8], ["parseWarnings", 1], ["multi", 6], ["clean", 223]]);
+  assert.deepEqual(checkupLegend(messyEn), ["Need attention 75 rows", "■ Several kinds of problems 6 rows", "No problems found 223 rows"]);
   const messy = await importCheckupFixture("messy.csv");
-  assert.deepEqual(checkupLegend(messy), ["需要处理 73 行", "■ 其中同时有几类问题 7 行", "没有发现问题 225 行"]);
+  assert.deepEqual(checkupLegend(messy), ["需要处理 73 行", "■ 其中同时有几类问题 6 行", "没有发现问题 225 行"]);
   // Nothing to fix (board orig-04): a check and its line, no number, bar or legend.
   const clean = await importCsvFile("城市,数量\r\n北京,1\r\n上海,2\r\n广州,3\r\n", "clean.csv");
   assert.equal(checkupHtml(clean, "checkupTotal"), '<span class="checkup-clean-icon" aria-hidden="true"></span><span class="checkup-clean"><span class="checkup-total-label">没有发现需要处理的问题</span><span class="checkup-clean-note">3 行都检查过</span></span>');
@@ -447,12 +447,12 @@ test("v3.4.0 cards: the kinds in their order, only those with rows, with counts,
   // The rows of several kinds: 其中 K 行 on each card that has some, and the note by the title.
   const messy = await importCheckupFixture("messy.csv");
   assert.deepEqual([...checkupHtml(messy, "checkupCards").matchAll(/<p class="checkup-others">([^<]*)<\/p>/g)].map((match) => match[1]),
-    ["其中 2 行还有别的问题", "其中 4 行还有别的问题", "其中 7 行还有别的问题", "其中 1 行还有别的问题"]);
+    ["其中 2 行还有别的问题", "其中 4 行还有别的问题", "其中 6 行还有别的问题"]);
   assert.equal(textOf(messy, "checkupOverlap"), "同一行可能有几类问题，卡片上的行数相加会多于 73");
   const messyEn = await importCheckupFixture("messy-en.csv", "en");
-  assert.deepEqual(cardTitles(messyEn).map(([kind, title, count]) => `${title} ${count}`), ["Duplicate rows 24 rows", "Numbers or dates not recognized 24 rows", "Values that may mean blank 10 rows", "Mixed date formats 10 rows", "Same value, written differently 13 rows", "Reading issues 1 row"]);
+  assert.deepEqual(cardTitles(messyEn).map(([kind, title, count]) => `${title} ${count}`), ["Duplicate rows 24 rows", "Numbers or dates not recognized 24 rows", "Values that may mean blank 10 rows", "Mixed date formats 10 rows", "Same value, written differently 12 rows", "Reading issues 1 row"]);
   assert.deepEqual([...checkupHtml(messyEn, "checkupCards").matchAll(/<p class="checkup-others">([^<]*)<\/p>/g)].map((match) => match[1]),
-    ["2 of them also have other problems", "6 of them also have other problems", "5 of them also have other problems", "1 of them also has other problems"]);
+    ["2 of them also have other problems", "6 of them also have other problems", "4 of them also have other problems"]);
   // Formula errors are a card of their own (8 kinds in all: the order is fixed).
   const errors = await importStage3Fixture("公式错误.xlsx");
   assert.deepEqual(cardTitles(errors), [["formulaError", "公式错误", "5 行"]]);
@@ -482,16 +482,16 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
     ["conversion", 22, 4, "24 约300 | 26 约300", "「金额」有 14 格读不成数字，像“约300”，没有算进统计；「日期」还有 8 格", "batch", "一起改…"],
     ["placeholder", 9, 0, "30 N/A | 61 N/A", "N/A 常用来表示这一格是空的。第 30、61、122、128 行等的 N/A 现在认不出是数字，改成空以后按空值算", "batch", "一起改…"],
     ["dateStyle", 9, 0, "2025/08/22", "第 13、54、81、88、138 行等。其余 276 行写成 2025-07-04 这样", "batch", "一起改…"],
-    ["lookAlike", 15, 7, "11 东城店␣ | 38 海淀店␣", "「门店」后面多了空格，分组和 VLOOKUP 可能对不上", "batch", "一起改…"],
-    ["parseWarnings", 1, 1, "299 只有 3 列", "这一行的列数少于表头（表头有 7 列），缺少的格当作空的", "view", "去看这一行"]
+    ["lookAlike", 14, 6, "11 东城店␣ | 38 海淀店␣", "「门店」后面多了空格，分组和 VLOOKUP 可能对不上", "batch", "一起改…"],
+    ["parseWarnings", 1, 0, "299 只有 3 列", "这一行的列数少于表头（表头有 7 列），缺少的格当作空的", "view", "去看这一行"]
   ]);
   assert.deepEqual(checkupCards(await importCheckupFixture("messy-en.csv", "en")), [
     ["duplicateRows", 24, 2, "6 A20197 | 34 A20032", "12 groups of identical rows: rows 6, 34, 46, 49 and more", "batch", "Fix all…"],
     ["conversion", 24, 6, "17 approx 300 | 49 approx 300", "16 cells in “Amount” cannot be read as numbers, like “approx 300”, so statistics leave them out; 8 more in “Date”", "batch", "Fix all…"],
     ["placeholder", 10, 0, "2 N/A | 23 N/A", "N/A usually means the cell is blank. N/A in rows 2, 23, 59, 89 and more cannot be read as a number yet; once cleared it counts as blank", "batch", "Fix all…"],
     ["dateStyle", 10, 0, "11/19/2025", "Rows 5, 41, 82, 109, 118 and more. The other 275 rows look like 2025-06-05", "batch", "Fix all…"],
-    ["lookAlike", 13, 5, "3 Riverside␣ | 39 mall", "“Store” mixes upper and lower case, like “airport”, so groups and VLOOKUP may not match", "batch", "Fix all…"],
-    ["parseWarnings", 1, 1, "299 3 columns only", "This row has fewer columns than the header (7); the missing cells count as blank", "view", "View row"]
+    ["lookAlike", 12, 4, "3 Riverside␣ | 39 mall", "“Store” mixes upper and lower case, like “airport”, so groups and VLOOKUP may not match", "batch", "Fix all…"],
+    ["parseWarnings", 1, 0, "299 3 columns only", "This row has fewer columns than the header (7); the missing cells count as blank", "view", "View row"]
   ]);
   assert.deepEqual(checkupCards(await importStage3Fixture("公式错误.xlsx")), [
     ["formulaError", 5, 0, "3 #DIV/0! | 4 #N/A | 4 #VALUE!", "「数量」「金额」「利润率」「备注」里共 7 格公式算出了错误，已按空值算，没有算进统计", "batch", "一起改…"]
@@ -1025,12 +1025,12 @@ test("v3.4.0 handled (v4.3.0 口径三 2 和 3): 不用改 on the cards, N 12 �
     said.push(toastOf(messy)[0]);
   }
   assert.deepEqual(said, ["整行重复 24 行不再提醒，表里还是原样", "认不出的数字或日期 22 处不再提醒，表里还是原样", "“N/A”9 处不再提醒，表里还是原样",
-    "日期写法混用 9 处不再提醒，表里还是原样", "同一个值，写法不一样 15 处不再提醒，表里还是原样", "读取时有疑问 1 处不再提醒，表里还是原样"]);
+    "日期写法混用 9 处不再提醒，表里还是原样", "同一个值，写法不一样 14 处不再提醒，表里还是原样", "读取时有疑问 1 处不再提醒，表里还是原样"]);
   // Everything handled, some of it kept: the title says so.
   assert.equal(rowCountOf(messy), 0);
-  assert.match(htmlText(messy, "checkupTotal"), /^没有要处理的了 有 80 处你说过不用改$/);
+  assert.match(htmlText(messy, "checkupTotal"), /^没有要处理的了 有 79 处你说过不用改$/);
   switchLanguage(messy, "en");
-  assert.match(htmlText(messy, "checkupTotal"), /^Nothing left to handle You kept 80 places as they are$/);
+  assert.match(htmlText(messy, "checkupTotal"), /^Nothing left to handle You kept 79 places as they are$/);
   assert.equal(messy.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true);
 });
 

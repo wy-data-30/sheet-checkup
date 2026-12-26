@@ -227,6 +227,11 @@ body.has-results .export-open {
   white-space: nowrap;
 }
 
+/* What a language switch says (announceLanguageSwitch()): without a place it made the upload page wider than the window. */
+.app-shell > p.visually-hidden {
+  left: 0;
+}
+
 .print-only {
   display: none;
 }

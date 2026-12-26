@@ -155,8 +155,8 @@ function formatHeaderPickerReason(reason) {
   }
   if (code === "below") return L(`第 ${row} 行写的像是列名。`, `Row ${row} looks like column names.`);
   if (code === "missingHeader") return L(`第 ${column} 列没有名字。`, `Column ${column} has no name.`);
-  if (code === "duplicateHeader") return L(`有两列都叫「${field}」。`, `Two columns are both named “${field}”.`);
-  if (code === "nonTextHeader") return L(`第 ${column} 列的名字是数字或日期。`, `The name of column ${column} is a number or a date.`);
+  if (code === "duplicateHeader") return L(`不止一列叫「${field}」。`, `More than one column is named “${field}”.`);
+  if (code === "nonTextHeader") return L(`第 ${column} 列的名字不是文字。`, `The name of column ${column} is not text.`);
   return row
     ? L(`第 ${row} 行比表头多出几格。`, `Row ${row} has more cells than the header.`)
     : L("有一行比表头多出几格。", "A row has more cells than the header.");

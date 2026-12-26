@@ -112,7 +112,7 @@ function suggestHeaderRows(matrix, merges = []) {
 function headerCellText(value) {
   if (isMissing(value)) return "";
   const date = isDateObject(value) ? toDate(value) : null;
-  return normalizeFieldName(date ? formatIsoDate(date) : String(value)).replace(/\s+/g, " ");
+  return normalizeFieldName(date ? formatIsoDate(date) : String(value)).replace(/\s*[\r\n]+\s*/g, " ");
 }
 
 // Column names from count rows at start, one per column of the whole table; "" for a column without
@@ -124,6 +124,8 @@ function buildHeaderNames(matrix, merges, start, count, unnamed) {
   const rows = Array.from({ length: count }, (_, offset) => (
     Array.from({ length: width }, (_unused, column) => headerCellText((matrix[start + offset] || [])[column]))
   ));
+  // A merge can run on over a column that has neither a cell of its own nor any data.
+  const own = new Set(rows.flatMap((cells) => cells.flatMap((text, column) => (text ? [column] : []))));
   const covered = rows.map(() => new Set());
   merges.filter((merge) => merge.s.r >= start && merge.s.r <= last).forEach((merge) => {
     const text = rows[merge.s.r - start][merge.s.c];
@@ -153,7 +155,7 @@ function buildHeaderNames(matrix, merges, start, count, unnamed) {
   return Array.from({ length: width }, (_, column) => {
     const parts = rows.map((cells) => cells[column]).filter((text, row, texts) => text && text !== texts.slice(0, row).filter(Boolean).pop());
     let name = parts.join(" ");
-    if (!name && !hasData[column]) return "";
+    if (!hasData[column] && !own.has(column)) return "";
     if (!name) name = unnamed(column + 1);
     let unique = name;
     for (let copy = 2; taken.has(unique); copy += 1) unique = `${name} (${copy})`;
@@ -193,13 +195,18 @@ function findHeaderDoubt(fields, rows) {
   const mostly = (values, read) => values.filter((value) => read(value) !== null).length >= values.length * 0.8;
   const valuesOf = (field, from) => sample.slice(from).map((row) => row[field]).filter((value) => !isMissing(value));
 
+  // 100, 200, 500 over 0.1, 0.2, 0.5 name their columns: a value is about as large as those below it.
+  const isOfSize = (number, values) => {
+    const sizes = values.map(toNumber).filter((value) => value !== null).map(Math.abs);
+    return Math.abs(number) <= Math.max(...sizes) * 10 && Math.abs(number) * 10 >= Math.min(...sizes);
+  };
   const names = fields.filter((field) => {
     const text = String(field).trim();
     // 1–12 are months and 2010, 2011 years as often as values.
     if (isHeaderYear(text) || /^\d{1,2}$/.test(text)) return false;
     const values = valuesOf(field, 0);
     if (values.length < 2) return false;
-    if (toNumber(text) !== null) return mostly(values, toNumber);
+    if (toNumber(text) !== null) return mostly(values, toNumber) && isOfSize(toNumber(text), values);
     return toDate(text) !== null && mostly(values, (value) => toDate(value));
   });
   if (names.length) return { kind: "data", names };
@@ -227,18 +234,20 @@ function buildHeaderHint(fields, rows, headerRows, rowNumber) {
     : { code: "below", row: rowNumber, names: fields, headerRow: headerRows.first };
 }
 
-// A rare Chinese character in the four bytes GB18030 writes it in. The third byte is none of 0x91–0x97, the
-// quotes, bullet and dashes of Windows-1252: a score such as 8–5–3 has the same four bytes otherwise.
+// A rare Chinese character in the four bytes GB18030 writes it in, 㛃 or 𠮷. After 0x95–0x9A the third byte is none
+// of 0x91–0x97, the quotes, bullet and dashes of Windows-1252: a score such as 8–5–3 has the same four bytes otherwise.
 function isRareChineseAt(bytes, index) {
   const isDigit = (byte) => byte >= 0x30 && byte <= 0x39;
+  const first = bytes[index];
   const third = bytes[index + 2];
-  return bytes[index] >= 0x95 && bytes[index] <= 0x9a && isDigit(bytes[index + 1])
-    && third >= 0x81 && third <= 0xfe && !(third >= 0x91 && third <= 0x97) && isDigit(bytes[index + 3]);
+  if (!isDigit(bytes[index + 1]) || !(third >= 0x81 && third <= 0xfe) || !isDigit(bytes[index + 3])) return false;
+  return first === 0x81 || first === 0x82 || (first >= 0x95 && first <= 0x9a && !(third >= 0x91 && third <= 0x97));
 }
 
-// How to read a CSV whose bytes are not all valid UTF-8: "utf-8" when nearly all of it is (a file cut
-// off, one broken cell), "gb18030" for Chinese, "windows-1252" for Western European. Chinese text is made of GB2312
-// pairs; Western letters stand alone, so their bytes pair up with the letter after them or with nothing.
+// How to read a CSV whose bytes are not all valid UTF-8: "utf-8" when most of it is (a file cut
+// off, one broken cell), "gb18030" for Chinese, "windows-1252" for Western European. Read word by word, a word
+// being letters and bytes from 0x80 on without anything between them: Chinese is made of pairs of bytes, a
+// Western word has its accented letters between plain ones.
 function guessCsvEncoding(bytes) {
   let good = 0;
   let bad = 0;
@@ -255,23 +264,50 @@ function guessCsvEncoding(bytes) {
     else bad += 1;
     index += valid ? more + 1 : 1;
   }
-  if (good >= 10 && good >= bad * 20) return "utf-8";
+  if (good >= 5 && good >= bad * 5) return "utf-8";
+  const isLetter = (byte) => (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a);
   let chinese = 0;
-  let other = 0;
-  for (let index = 0; index < bytes.length;) {
-    const byte = bytes[index];
-    const next = bytes[index + 1];
-    if (byte < 0x80) index += 1;
-    else if (isRareChineseAt(bytes, index)) {
-      chinese += 1;
-      index += 4;
-    } else if (byte >= 0xa1 && byte <= 0xf7 && next >= 0xa1 && next <= 0xfe) {
-      chinese += 1;
-      index += 2;
-    } else {
-      other += 1;
-      index += byte >= 0x81 && byte <= 0xfe && next >= 0x40 && next <= 0xfe && next !== 0x7f ? 2 : 1;
+  let western = 0;
+  // Ten thousand of them tell; a big file is not read to its end.
+  for (let index = 0; index < bytes.length && chinese + western < 10000;) {
+    if (bytes[index] < 0x80 && !isLetter(bytes[index])) {
+      index += 1;
+      continue;
     }
+    let letters = 0;
+    let accents = 0;
+    let pairs = 0;
+    // Pairs that end in a letter or a sign: é and the letter after it as well.
+    let mixedPairs = 0;
+    let afterLetter = false;
+    while (index < bytes.length && (bytes[index] >= 0x80 || isLetter(bytes[index]))) {
+      const byte = bytes[index];
+      const next = bytes[index + 1];
+      const isPair = byte >= 0x81 && byte <= 0xfe && next >= 0x40 && next <= 0xfe && next !== 0x7f;
+      let size = 1;
+      if (byte < 0x80) letters += 1;
+      else if (isRareChineseAt(bytes, index)) {
+        pairs += 1;
+        size = 4;
+      } else if (byte === 0xa0 && next === 0xa0) {
+        // No-break spaces in a row are neither.
+        size = 2;
+        while (bytes[index + size] === 0xa0) size += 1;
+      } else if (!isPair) accents += 1;
+      else {
+        size = 2;
+        if (next < 0x80) mixedPairs += 1;
+        else if (afterLetter && isLetter(bytes[index + 2])) accents += 1;
+        else pairs += 1;
+      }
+      afterLetter = byte < 0x80;
+      index += size;
+    }
+    chinese += pairs;
+    western += accents;
+    if (letters || accents) western += mixedPairs;
+    else chinese += mixedPairs;
   }
-  return chinese >= other ? "gb18030" : "windows-1252";
+  // Without either there are only no-break spaces.
+  return chinese && chinese >= western ? "gb18030" : "windows-1252";
 }

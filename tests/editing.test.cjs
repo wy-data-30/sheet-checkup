@@ -2118,7 +2118,7 @@ for (const [entry, start] of Object.entries(V410_ENTRIES)) {
     page.evaluate("dom.loadSample.focus()");
     start(page);
     await v410Wait(() => !!page.evaluate("isLeaveDialogOpen()"), "the dialog");
-    assert.deepEqual(page.dialog(), [false, "改动还没导出：在“数据表”里改了 1 处，换文件后会丢。", ""]);
+    assert.deepEqual(page.dialog(), [false, "改动还没导出：在“数据表”里改了 1 处，继续的话会丢。", ""]);
     assert.equal(page.elements.get("leaveDialog").classList.contains("hidden"), false);
     assert.equal(page.evaluate("document.activeElement === dom.leaveDialogExport"), true);
     page.fire("leaveDialogCancel", "click");
@@ -2170,7 +2170,7 @@ test("v4.0.0 ⑩ (R9): 换工作表: the same sheet or a page loading returns fi
   scope.evaluate('document.body.classList.remove("is-loading")');
   // 取消.
   let done = scope.evaluate(click(1));
-  assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), textOf(scope, "leaveDialogText")], [false, "改动还没导出：在“数据表”里改了 1 处，换文件后会丢。"]);
+  assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), textOf(scope, "leaveDialogText")], [false, "改动还没导出：在“数据表”里改了 1 处，继续的话会丢。"]);
   scope.evaluate("answerLeaveDialog(false)");
   await done;
   assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), scope.evaluate("state.sourceSheetName"), scope.evaluate("state.editSteps.length")], [true, "甲", 1]);
@@ -2237,7 +2237,7 @@ test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先�
   const page = await v410Page();
   page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }, { index: 1, field: "城市", value: "杭州" }]));
   page.fire("loadSample", "click");
-  assert.equal(textOf(page, "leaveDialogText"), "改动还没导出：在“数据表”里改了 2 处，换文件后会丢。");
+  assert.equal(textOf(page, "leaveDialogText"), "改动还没导出：在“数据表”里改了 2 处，继续的话会丢。");
   put(page.context, "__dialogDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File("表三.csv", "a\n1\n")] } });
   page.evaluate("handleDialogFileDrag(__dialogDrop); handlePageFileDrag(__dialogDrop)");
   assert.deepEqual([textOf(page, "leaveDialogMessage"), page.evaluate("state.sourceFileName")], ["先处理上面的对话框", "表一.csv"]);
@@ -2265,7 +2265,7 @@ test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先�
   english.fire("loadSample", "click");
   put(english.context, "__dialogDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File("t.csv", "a\n1\n")] } });
   english.evaluate("handleDialogFileDrag(__dialogDrop); handlePageFileDrag(__dialogDrop)");
-  assert.deepEqual([textOf(english, "leaveDialogText"), textOf(english, "leaveDialogMessage")], ["The changes are not exported: 1 change in Table will be lost when another file is opened.", "First answer the dialog above."]);
+  assert.deepEqual([textOf(english, "leaveDialogText"), textOf(english, "leaveDialogMessage")], ["The changes are not exported: 1 change in Table will be lost if you continue.", "First answer the dialog above."]);
   english.evaluate("exportBeforeLeaving()");
   assert.equal(textOf(english, "leaveDialogMessage"), "The download has started.");
   await v410Wait(() => english.evaluate("state.sourceFileName") === "sample-orders-en.csv", "the English sample");
@@ -2276,7 +2276,7 @@ test("v4.0.0 ⑩: 先导出整理好的表 with nothing to export (every column 
   page.evaluate('applyTableStep({ kind: "dropField", field: "编号" }); applyTableStep({ kind: "dropField", field: "金额" }); applyTableStep({ kind: "dropField", field: "城市" })');
   page.fire("loadSample", "click");
   page.evaluate("exportBeforeLeaving()");
-  assert.deepEqual([page.dialog(), page.downloads.length], [[false, "改动还没导出：在“数据表”里改了 3 处，换文件后会丢。", "没有导出，改动还在。可以选“不要了，继续”或“取消”。"], 0]);
+  assert.deepEqual([page.dialog(), page.downloads.length], [[false, "改动还没导出：在“数据表”里改了 3 处，继续的话会丢。", "没有导出，改动还在。可以选“不要了，继续”或“取消”。"], 0]);
   page.evaluate("answerLeaveDialog(false)");
   // Changes waiting: checked at once, then exported.
   const waiting = await v410Page();
