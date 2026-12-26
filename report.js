@@ -108,6 +108,7 @@ function buildProblemRowsCsvContent(list, fields) {
 const PROBLEM_KIND_FILE_NAMES = Object.freeze({
   missing: Lp("空值", "blank"),
   conversion: Lp("认不出", "unrecognized"),
+  cutNumber: Lp("长编号写坏", "cut-numbers"),
   outlier: Lp("偏大或偏小", "high-or-low"),
   duplicateRows: Lp("整行重复", "duplicate-rows"),
   idDuplicate: Lp("编号重复", "duplicate-ids"),

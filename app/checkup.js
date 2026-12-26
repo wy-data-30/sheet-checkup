@@ -47,6 +47,7 @@ const CHECKUP_ICON_PATHS = Object.freeze({
   duplicateRows: '<path d="M3 6.5h7v7H3zM6 6.5V3h7v7h-3"/>',
   formulaError: '<path d="M9.5 2.5c-1.6 0-2 1-2.3 2.6L6 12c-.3 1.4-.8 1.8-2 1.8M4.5 6.5h5M9.5 8.5l3.5 4M13 8.5l-3.5 4"/>',
   conversion: '<path d="M5.6 5.6a2.4 2.4 0 1 1 3.3 2.2c-.6.3-.9.8-.9 1.4V10M8 12.6v.2"/>',
+  cutNumber: '<path d="M2.5 5v6M5.5 5v6M8.5 5v6M11 8h.2M13.4 8h.2"/>',
   placeholder: '<path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z" stroke-dasharray="2.4 2"/>',
   dateStyle: '<path d="M2.5 4.5h11v9h-11zM2.5 7.5h11M5.5 2.5v3M10.5 2.5v3"/>',
   lookAlike: '<path d="M2.5 6v4h11V6"/>',
@@ -100,6 +101,7 @@ function checkupViewedRowCount(category, cardRows) {
   switch (category.kind) {
     case "suspectedTotal": return state.suspectedTotals.filter((item) => !isQualityExcluded(item.index)).length;
     case "conversion": return checkupConversionRows(getFieldProfile(category.field), scans).indexes.filter((index) => !isQualityExcluded(index)).length;
+    case "cutNumber": return qualityOf("cutNumbers").find((item) => item.field === category.field).indexes.length;
     case "lookAlike": return getQualityLookAlikeRows(category.field).length;
     case "formulaError":
       return cardRows + excluded.filter((index) => state.sourceFormulaErrors.get(state.rows[index])?.[category.field]).length;
@@ -296,6 +298,15 @@ function buildCheckupCardData(summary) {
         card.action = { type: "batch" };
         break;
       }
+      case "cutNumber": {
+        const fields = checkupFieldsByCount(item.cells);
+        card.samples = fields[0].cells.slice(0, 2).map((cell) => text(cell.index, cell.field));
+        card.places = placesOf(fields[0].cells.slice(0, 2));
+        card.detail = { parts: fields.map((entry) => ({ field: entry.field, count: entry.cells.length })) };
+        // The digits are lost: nothing to change together.
+        card.action = checkupViewAction("cutNumber", item.cells, card.rows);
+        break;
+      }
       case "dateStyle": {
         const [first, ...rest] = item.fields.map((field) => qualityOf("dateStyles").find((entry) => entry.field === field));
         // With some of the kind kept (不用改), the samples come from the cells still on the card.
@@ -420,6 +431,7 @@ function buildCheckupCards() {
       case "duplicateRows": sentence = formatCheckupDuplicateDetail(detail.groups, detail.size, lines(detail.lines), detail.more); break;
       case "formulaError": sentence = formatCheckupFormulaDetail(detail.fields, detail.cells); break;
       case "conversion": sentence = formatCheckupConversionDetail(detail.parts); break;
+      case "cutNumber": sentence = formatCheckupCutDetail(detail.parts); break;
       case "placeholder": sentence = formatCheckupPlaceholderDetail(detail.keys, detail.failing ? { lines: lines(detail.failing.lines), more: detail.failing.more, key: detail.failing.keys.join(Lpick(LIST_SEPARATOR)), date: detail.failing.date } : null); break;
       case "dateStyle": sentence = formatCheckupDateDetail(lines(detail.lines), detail.more, detail.mainCount, detail.mainSample, detail.others); break;
       case "lookAlike": sentence = formatCheckupLookAlikeDetail(detail.parts.map((part) => ({ ...part, example: formatVisibleText(part.example) })), detail.more); break;

@@ -323,17 +323,23 @@ function computeAnalysis(start) {
   if (isCounted) state.analysisCompletedAt = new Date();
 }
 
-// The duplicate IDs, the placeholders, the text columns that look like numbers and the suspected totals.
+// The suspected totals, the long numbers cut short, the duplicate IDs, the placeholders and the text columns that look
+// like numbers. The first two come first: an ID repeated only by them is no duplicate ID.
 function refreshQualityResults() {
+  const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
+  // Total rows whose label repeats, none of which adds up: the check took them for values.
+  const labelled = new Set(totalCheck.labelIndexes);
+  const blankTotals = state.totalLabelRows.filter((item) => !labelled.has(item.index) && isBlankTotalRow(state.rows, state.profiles, item)).map((item) => item.index);
+  state.suspectedTotals = totalCheck.totals;
+  state.suspectedTotalLabelCount = totalCheck.labelRowCount + blankTotals.length;
+  state.suspectedTotalLabelIndexes = [...totalCheck.labelIndexes, ...blankTotals];
+  state.cutNumbers = state.profiles.filter((profile) => profile.typeKey !== "ignore").map(({ field }) => ({ field, indexes: findCutNumbers(state.rows, field) })).filter((item) => item.indexes.length);
+  const told = mapToldIdRows(state.cutNumbers, state.totalLabelRows, state.suspectedTotalLabelIndexes);
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
-  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep);
+  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep, told);
   state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
-  const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
-  state.suspectedTotals = totalCheck.totals;
-  state.suspectedTotalLabelCount = totalCheck.labelRowCount;
-  state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
 }
 
 // The third refresh path: a type changed (changeFieldType()). Nothing is said here.

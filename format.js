@@ -1640,12 +1640,13 @@ function formatStatusNoteSummary(sourceName, count) {
 }
 
 // ---- The checkup (数据体检) ----
-// The names of the eight kinds, as the report and the problem rows name them.
+// The names of the nine kinds, as the report and the problem rows name them.
 const CHECKUP_KIND_NAMES = Object.freeze({
   suspectedTotal: Lp("疑似合计 / 小计行", "Possible total or subtotal rows"),
   duplicateRows: Lp("整行重复", "Duplicate rows"),
   formulaError: Lp("公式错误", "Formula errors"),
   conversion: Lp("认不出的数字或日期", "Numbers or dates not recognized"),
+  cutNumber: Lp("写坏的长编号", "Long numbers cut short"),
   placeholder: Lp("像是空值的写法", "Values that may mean blank"),
   dateStyle: Lp("日期写法混用", "Mixed date formats"),
   lookAlike: Lp("同一个值，写法不一样", "Same value, written differently"),
@@ -1740,6 +1741,14 @@ function formatCheckupFormulaDetail(fields, cellCount) {
   return L(
     `${fields.map((field) => `「${field}」`).join("")}里共 ${formatInteger(cellCount)} 格公式算出了错误，已按空值算，没有算进统计`,
     `${enCount(cellCount, "cell", "cells")} in ${formatEnglishList(fields.map((field) => `“${field}”`))} ${cellCount === 1 ? "holds a formula error, so it counts as blank and is" : "hold formula errors, so they count as blank and are"} left out of the statistics`
+  );
+}
+
+// Long numbers cut short; parts: [{ field, count }], the field with the most cells first.
+function formatCheckupCutDetail([first, ...rest]) {
+  return L(
+    `「${first.field}」有 ${formatInteger(first.count)} 格被表格软件改短了，后面的数字已经丢了，这里补不回来，要回原来的地方重新导出${rest.length ? `；${rest.map((part) => `「${part.field}」还有 ${formatInteger(part.count)} 格`).join("、")}` : ""}`,
+    `${enCount(first.count, "cell", "cells")} in “${first.field}” ${first.count === 1 ? "was" : "were"} shortened by a spreadsheet program; the last digits are gone and must come from the source again${rest.length ? `; ${rest.map((part) => `${formatInteger(part.count)} more in “${part.field}”`).join(", ")}` : ""}`
   );
 }
 
@@ -2440,6 +2449,7 @@ function formatProblemCategoryLabel(category) {
   switch (category.kind) {
     case "missing": return L(`空值 · ${field}（${count} 行）`, `Blanks · ${field} (${rows})`);
     case "conversion": return L(`认不出的数字或日期 · ${field}（${count} 个值）`, `Numbers or dates not recognized · ${field} (${values})`);
+    case "cutNumber": return L(`写坏的长编号 · ${field}（${count} 个值）`, `Long numbers cut short · ${field} (${values})`);
     case "outlier": return L(`偏大或偏小的值 · ${field}（${count} 行）`, `Unusually high or low values · ${field} (${rows})`);
     case "duplicateRows": return L(`整行重复（${count} 行）`, `Duplicate rows (${rows})`);
     case "idDuplicate": return L(`编号重复 · ${field}（${count} 个重复值）`, `Duplicate IDs · ${field} (${enCount(category.count, "duplicate value", "duplicate values")})`);

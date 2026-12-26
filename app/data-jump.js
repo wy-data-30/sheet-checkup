@@ -82,7 +82,7 @@ function dataJumpFindingCategories(finding) {
 }
 
 // Kinds whose rows have one cell to point at: the field of the category.
-const HIGHLIGHTED_PROBLEM_KINDS = new Set(["missing", "conversion", "outlier", "placeholder", "idDuplicate", "formulaError", "dateStyle", "lookAlike"]);
+const HIGHLIGHTED_PROBLEM_KINDS = new Set(["missing", "conversion", "outlier", "placeholder", "idDuplicate", "formulaError", "dateStyle", "lookAlike", "cutNumber"]);
 
 function isSameProblemCategory(a, b) {
   return a.kind === b.kind && a.field === b.field && a.key === b.key;

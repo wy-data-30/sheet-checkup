@@ -634,7 +634,11 @@ function gLayerFull(excluded) {
   const rows = map.map((index) => state.rows[index]);
   const profiles = state.profiles.map((profile) => gQualityProfileFull(profile, rows));
   const idRowIndexes = new Map();
-  const idDuplicates = buildIdDuplicateSummary(rows, state.fields, state.profiles, getSourceRowNumber, idRowIndexes);
+  // The rows told elsewhere (v4.6.0): the cut numbers of the whole file, and the labels of total rows.
+  const told = new Map(state.fields.map((field) => [field, new Set(map.flatMap((index, at) => (
+    (state.cutNumbers.find((item) => item.field === field)?.indexes || []).includes(index)
+    || state.totalLabelRows.some((item) => item.index === index && item.field === field && state.suspectedTotalLabelIndexes.includes(index)) ? [at] : [])))]));
+  const idDuplicates = buildIdDuplicateSummary(rows, state.fields, state.profiles, getSourceRowNumber, idRowIndexes, null, told);
   const counted = new Map(buildPlaceholderSummary(rows, state.fields, state.profiles, getSourceRowNumber)
     .map((entry) => [JSON.stringify([entry.field, entry.key]), entry]));
   const placeholders = state.placeholders.flatMap((entry) => {
@@ -650,6 +654,7 @@ function gLayerFull(excluded) {
     duplicateRows: countDuplicateRows(rows, state.fields),
     idDuplicates,
     idDuplicateRowIndexes: [...idRowIndexes].map(([field, indexes]) => [field, indexes.map((i) => map[i])]),
+    cutNumbers: state.cutNumbers.flatMap(({ field, indexes }) => (indexes.some((index) => !excluded.has(index)) ? [{ field, indexes: map.filter((index) => indexes.includes(index)) }] : [])),
     placeholders,
     numericLooking: buildNumericLookingSummary(profiles),
     constantFields: buildConstantFieldSummary(profiles),
@@ -758,8 +763,28 @@ test("v3.4.1 layer: the incremental layer equals the reference on every fixture,
   assert.ok(compared > 500, `compared ${compared}`);
 });
 
+test("v4.6.0 layer: with long numbers cut short and total rows whose labels repeat, the layer equals the reference", async () => {
+  const line = (id, code, name, number) => `${id},${code},${name},${number}`;
+  const rows = Array.from({ length: 30 }, (_, index) => line(`K${100 + (index % 26)}`, index % 5 ? `77310${20567670431000 + index * 7919}` : "7.73108E+18", index % 3 ? "北京" : "上海", 10 + index));
+  rows.splice(8, 0, line("合计", "", "", 999), line("合计", "", "", 998));
+  rows.splice(20, 0, line("合计", "", "", 997), line("K101", "7.73108E+18", "", 5));
+  const scope = await importCsvFile(`编号,快递单号,城市,数量\n${rows.join("\n")}`, "a.csv");
+  scope.evaluate(V341_REFERENCE);
+  // Three labels, one of them left out: the two others are still no duplicate ID.
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([state.suspectedTotalLabelIndexes, state.cutNumbers.map((item) => [item.field, item.indexes.length])])")), [[8, 9, 20], [["快递单号", 7]]]);
+  const repeated = () => JSON.parse(scope.evaluate('JSON.stringify(qualityOf("idDuplicates").map((item) => [item.field, item.values.map((value) => value.value)]))'));
+  const REPEATED = [["编号", ["K101", "K100", "K102", "K103"]], ["快递单号", []]];
+  assert.deepEqual(repeated(), REPEATED);
+  scope.evaluate("__leaveOut([8])");
+  assert.deepEqual([repeated(), scope.evaluate("gLayerMismatch()")], [REPEATED, ""]);
+  scope.evaluate("__leaveOut([])");
+  const result = JSON.parse(scope.evaluate(V341_LAYER_RUN));
+  assert.deepEqual([result.bad, result.noneAfterImport, result.noneAtEnd], [[], true, true]);
+  assert.ok(result.compared >= 10, String(result.compared));
+});
+
 test("v3.4.1 layer: with nothing left out every getter returns the whole-file object itself", async () => {
-  const NAMES = ["totalMissing", "duplicateRows", "idDuplicates", "idDuplicateRowIndexes", "placeholders", "numericLooking", "constantFields", "formulaErrors", "dateStyles", "lookAlikes", "parseWarnings"];
+  const NAMES = ["totalMissing", "duplicateRows", "idDuplicates", "idDuplicateRowIndexes", "cutNumbers", "placeholders", "numericLooking", "constantFields", "formulaErrors", "dateStyles", "lookAlikes", "parseWarnings"];
   const same = (scope) => JSON.parse(scope.evaluate(`JSON.stringify({
     layer: state.qualityLayer,
     names: ${JSON.stringify(NAMES)}.filter((name) => qualityOf(name) !== state[name]),

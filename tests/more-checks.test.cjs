@@ -1,6 +1,7 @@
 // 更多检查（v4.6.0）：规则（checks.js），号码列、币种和百分数，写坏的长编号，乱码，像是填错的格，两行合计，报告。
 const {
-  test, assert, fs, path, createScriptContext, importCsvFile, switchLanguage, standardizeRowsShown, afterStandardize
+  test, assert, fs, path, createScriptContext, importCsvFile, switchLanguage, standardizeRowsShown, afterStandardize,
+  textOf, htmlText, checkupHtml, checkupClick, isHidden, reportOf, repoFile, cssRule
 } = require("./helpers.cjs");
 
 const CHECK_FIXTURES = path.join(__dirname, "fixtures", "checks");
@@ -163,7 +164,6 @@ const othersOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify((state.che
 const typesOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))"));
 // Not done yet: the cards and the findings of the next commits.
 const CASES_LATER = new Set([
-  "长编号 1.10101E+17", "长编号 末尾变 0", "快递单号夹着写坏的", "两行合计", "两行合计不再报编号重复",
   "手机少一位", "邮编多一位", "身份证少一位、有 X", "学号少一位", "US ZIP 丢了 0", "日期 2099 / 1900", "邮箱", "email EN", "乱码 latin", "乱码 gbk", "乱码 café"
 ]);
 
@@ -377,4 +377,126 @@ test("v4.6.0 scale: the card counts another currency and words apart; a column w
   assert.equal(othersOf(percents)[0].title, "「金额」里混着带 % 的和不带 % 的，没有哪一种占多数");
   switchLanguage(percents, "en");
   assert.equal(othersOf(percents)[0].title, "“金额” mixes cells with % and cells without %, with no main one");
+});
+
+// ---- Long numbers cut short ----
+
+const PARCELS = repeat(12, (index) => `77310${20567670431000 + index * 7919}`);
+// Rows 2-13 whole numbers, two of them cut short (rows 5 and 9), then one cut short in another column too.
+function parcelTable({ cards = false } = {}) {
+  const numbers = PARCELS.map((value, index) => (index === 3 || index === 7 ? "7.73108E+18" : value));
+  return `快递单号,城市,数量${cards ? ",银行卡号" : ""}\n${numbers.map((value, index) => `${value},${index % 2 ? "北京" : "上海"},${index + 1}${cards ? `,${index === 5 ? "6.22202E+18" : `62220${21234567890123 + index}`}` : ""}`).join("\n")}`;
+}
+const cutState = (scope) => JSON.parse(scope.evaluate(`JSON.stringify({ cut: state.cutNumbers, rows: state.checkupSummary.rowCount, kinds: state.checkupSummary.kinds.map((item) => item.kind),
+  bar: state.checkupSummary.segments.reduce((sum, item) => sum + item.rows, 0), total: state.checkupSummary.total })`));
+
+test("v4.6.0 cut numbers: the card has its places and 不用改, nothing to change together; one place, several columns, both languages", async () => {
+  const scope = await importCsvFile(parcelTable(), "a.csv");
+  const buttons = () => [...checkupHtml(scope, "checkupCards").matchAll(/<button class="([^"]+)" type="button" data-checkup-action="(\w+)" data-checkup-kind="(\w+)" aria-label="([^"]+)">([^<]+)<\/button>/g)].map((match) => match.slice(1));
+  assert.deepEqual(cutState(scope), { cut: [{ field: "快递单号", indexes: [3, 7] }], rows: 2, kinds: ["cutNumber"], bar: 12, total: 12 });
+  assert.deepEqual(buttons(), [["checkup-action", "view", "cutNumber", "逐个改：写坏的长编号", "逐个改"], ["checkup-open-data checkup-keep", "keep", "cutNumber", "不用改：写坏的长编号", "不用改"]]);
+  assert.equal(htmlText(scope, "checkupCards"), "写坏的长编号 2 行 5 7.73108E+18 9 7.73108E+18 「快递单号」有 2 格被表格软件改短了，后面的数字已经丢了，这里补不回来，要回原来的地方重新导出 逐个改 不用改");
+  assert.doesNotMatch(checkupHtml(scope, "checkupCards"), /checkup-tag/, "the statistics do not change");
+  switchLanguage(scope, "en");
+  assert.equal(htmlText(scope, "checkupCards"), "Long numbers cut short 2 rows 5 7.73108E+18 9 7.73108E+18 2 cells in “快递单号” were shortened by a spreadsheet program; the last digits are gone and must come from the source again Fix each Keep as is");
+  switchLanguage(scope, "zh");
+  // One of them typed right: one place left, and undone it is back.
+  scope.evaluate(`applyTableStep({ kind: "cells", cells: [{ index: 3, field: "快递单号", value: "${PARCELS[3]}" }] })`);
+  assert.deepEqual([buttons()[0][4], cutState(scope).cut], ["去改这一格", [{ field: "快递单号", indexes: [7] }]]);
+  scope.evaluate("undoTableStep()");
+  assert.deepEqual(cutState(scope).cut, [{ field: "快递单号", indexes: [3, 7] }]);
+  // A column not checked has none; a removed column is on no card.
+  scope.evaluate('changeFieldType("快递单号", "ignore")');
+  assert.deepEqual([cutState(scope).cut, cutState(scope).kinds], [[], []]);
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "快递单号" })');
+  assert.deepEqual(cutState(scope).kinds, []);
+  // Two columns: the one with the most cells first.
+  const two = await importCsvFile(parcelTable({ cards: true }), "a.csv");
+  assert.match(htmlText(two, "checkupCards"), /「快递单号」有 2 格被.*重新导出；「银行卡号」还有 1 格/);
+  switchLanguage(two, "en");
+  assert.match(htmlText(two, "checkupCards"), /source again; 1 more in “银行卡号”/);
+});
+
+test("v4.6.0 cut numbers: 不用改 cell by cell and all at once, 重新提醒, and the kept cell changed", async () => {
+  const scope = await importCsvFile(parcelTable(), "a.csv");
+  assert.equal(scope.evaluate('keepPlaces("cutNumber", [{ index: 3, field: "快递单号" }]).length'), 1);
+  assert.deepEqual([cutState(scope).rows, scope.evaluate('countKeptPlaces("cutNumber")')], [1, 1]);
+  assert.equal(htmlText(scope, "checkupHandled"), "不用改：写坏的长编号 1 处 表里还是原样，不再提醒 重新提醒");
+  checkupClick(scope, { checkupAction: "keep", checkupKind: "cutNumber" });
+  assert.deepEqual([cutState(scope).rows, cutState(scope).bar, textOf(scope, "checkupToastText")], [0, 12, "写坏的长编号 1 处不再提醒，表里还是原样"]);
+  // No duplicate ID comes back for the two: the digits are lost all the same.
+  assert.deepEqual(othersOf(scope), []);
+  // Another content is asked about again only when it is cut short too.
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 3, field: "快递单号", value: "7.73109E+18" }] })');
+  assert.equal(cutState(scope).rows, 1);
+  scope.evaluate("undoTableStep()");
+  assert.equal(cutState(scope).rows, 0);
+  assert.equal(scope.evaluate('remindPlaces("cutNumber")'), true);
+  assert.deepEqual([cutState(scope).rows, isHidden(scope, "checkupHandledSection")], [2, true]);
+  assert.equal(scope.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true);
+});
+
+test("v4.6.0 cut numbers: the jump bar, its category after the numbers not recognized, only the rows with problems, and their export", async () => {
+  // A word among the numbers, so the category before it is there as well.
+  const scope = await importCsvFile(parcelTable().replace(",5\n", ",待定\n"), "a.csv");
+  const kinds = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories.map((item) => [item.kind, item.field, item.count, formatProblemCategoryLabel(item)]))"));
+  assert.deepEqual(kinds, [["conversion", "数量", 1, "认不出的数字或日期 · 数量（1 个值）"], ["cutNumber", "快递单号", 2, "写坏的长编号 · 快递单号（2 个值）"]]);
+  checkupClick(scope, { checkupAction: "view", checkupKind: "cutNumber" });
+  const jump = () => JSON.parse(scope.evaluate("JSON.stringify([state.dataJump.cardKind, state.dataJump.items.map(({ index, field }) => [index, field])])"));
+  assert.deepEqual(jump(), ["cutNumber", [[3, "快递单号"], [7, "快递单号"]]]);
+  assert.equal(textOf(scope, "dataJumpNote"), "后面的数字丢了");
+  // Chosen in the select, without the card, it points at the same cells.
+  scope.evaluate('openDataJump({ category: { kind: "cutNumber", field: "快递单号" } })');
+  assert.deepEqual(jump(), [null, [[3, "快递单号"], [7, "快递单号"]]]);
+  const file = () => JSON.parse(scope.evaluate(`JSON.stringify((() => { const list = listDataJumpExport(state.dataJump); return [buildProblemRowsFileName(list.category, new Date(2026, 11, 26)), buildProblemRowsCsvContent(list, listCleanedFields())]; })())`));
+  const [name, content] = file();
+  assert.equal(name, "a_问题行_长编号写坏_快递单号_20261226.csv");
+  assert.deepEqual(content.trim().split("\r\n").slice(1), ["5,后面的数字丢了,7.73108E+18,北京,4", "9,后面的数字丢了,7.73108E+18,北京,8"]);
+  switchLanguage(scope, "en");
+  assert.deepEqual([file()[0], textOf(scope, "dataJumpNote")], ["a_problem-rows_cut-numbers_快递单号_20261226.csv", "Last digits lost"]);
+  switchLanguage(scope, "zh");
+  scope.evaluate("closeDataJump(); toggleDataView()");
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(listProblemDataRows())")), [3, 4, 7]);
+  assert.match(scope.elements.get("dataTable").innerHTML, /is-view-cell is-view-cutNumber">7\.73108E\+18</);
+  // The color is the card's everywhere.
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(css, /\.checkup-segment\[data-kind="cutNumber"\],\n\.checkup-card\[data-kind="cutNumber"\] \.checkup-card-icon \{ background: #6e7400; \}/);
+  assert.match(cssRule(css, '.sidebar-dot[data-kind="cutNumber"]'), /background: #6e7400;/);
+  assert.match(css, /\n\.data-table \.is-view-cutNumber \{ --data-tint: #f1f1e6; --data-ink: #5f6400; \}/);
+});
+
+test("v4.6.0 cut numbers: a deleted row and a kept total row are in no figure, and a total's label is no duplicate ID", async () => {
+  const table = `${parcelTable()}\n合计,,78\n合计,,78`;
+  const scope = await importCsvFile(table, "a.csv");
+  assert.deepEqual(othersOf(scope).map((item) => item.kind).filter((kind) => kind === "idDuplicate"), []);
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [3] })');
+  assert.deepEqual([cutState(scope).cut[0].indexes, cutState(scope).rows > 0, cutState(scope).bar === cutState(scope).total], [[7], true, true]);
+  assert.equal(scope.evaluate('listProblemRows({ kind: "cutNumber", field: "快递单号" }).count'), 1);
+  scope.evaluate("undoTableStep(); __keepTotals()");
+  assert.deepEqual([cutState(scope).cut[0].indexes, cutState(scope).bar === cutState(scope).total], [[3, 7], true]);
+  assert.deepEqual(othersOf(scope).map((item) => item.kind).filter((kind) => kind === "idDuplicate"), []);
+});
+
+// ---- Two total rows whose numbers do not add up ----
+
+test("v4.6.0 totals: two rows with the same label that do not add up are told everywhere the labelled rows are; a header repeated in the table is not one", async () => {
+  const people = (label, second) => ["姓名,部门,月薪", "张三,销售,100", "李四,客服,200", `${label},,555`, "王五,销售,300", "赵六,客服,400", second].join("\n");
+  const told = async (table) => {
+    const scope = await importCsvFile(table, "a.csv");
+    return [scope, JSON.parse(scope.evaluate("JSON.stringify([listUnmatchedTotalRows(), listCountedTotalRows().map((item) => [item.index, item.label, item.suspected]), state.suspectedTotalLabelCount])"))];
+  };
+  const [scope, both] = await told(people("合计", "合计,,888"));
+  assert.deepEqual(both, [[2, 5], [[2, "合计", false], [5, "合计", false]], 2]);
+  assert.deepEqual(othersOf(scope).find((item) => item.kind === "labelMismatch"), { kind: "labelMismatch", title: "第 4、7 行写着合计或小计", note: "数字和上面的行对不上，按普通数据算" });
+  assert.match(reportOf(scope).html, /第 4、7 行/);
+  // Deleted, one is left: one labelled row that does not add up, as before v4.6.0.
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [5] })');
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(listUnmatchedTotalRows())")), [2]);
+  // The words are over the numbers, the other text cells are filled, or the label comes after the numbers.
+  for (const table of [
+    ["姓名,小计,月薪", "张三,1,100", "姓名,小计,月薪", "李四,2,200", "王五,3,300", "姓名,小计,月薪", "赵六,4,400", "周七,5,500", "吴八,6,600", "郑九,7,700", "冯十,8,800", "陈一,9,900"].join("\n"),
+    people("合计", "合计,销售,888").replace("合计,,555", "合计,客服,555"),
+    ["月薪,姓名", "100,张三", "200,李四", "555,合计", "300,王五", "400,赵六", "888,合计"].join("\n")
+  ]) assert.deepEqual((await told(table))[1][0], [], table);
 });

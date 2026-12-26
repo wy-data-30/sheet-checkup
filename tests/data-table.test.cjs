@@ -744,7 +744,7 @@ test("v3.5.0 entries: the places are in a light tint of their kind's color, with
   const luminance = (color) => { const [r, g, b] = color.map((value) => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
   const tints = new Map([...css.matchAll(/\n\.data-table\[data-kind="([^"]+)"\] \{ --data-tint: (#[0-9a-f]{6}); \}/g)].map((match) => [match[1], match[2]]));
-  assert.deepEqual([...tints.keys()].sort(), [...CHECKUP_KIND_LIST].sort());
+  assert.deepEqual([...tints.keys()].sort(), [...CHECKUP_KIND_LIST, "cutNumber"].sort());
   const plain = css.match(/\n\.data-table \{ --data-tint: (#[0-9a-f]{6}); \}/)[1];
   for (const [kind, tint] of tints) {
     const dot = rgb(css.split(`.sidebar-dot[data-kind="${kind}"] { background: `)[1]);
