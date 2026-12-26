@@ -825,7 +825,7 @@ function buildReportData(now = new Date()) {
   const unreadScales = listUnreadScales(getQualityProfiles(), new Set(numberConversions.filter((item) => item.conflictUnits.length).map((item) => item.field)));
   const otherChecks = buildReportOtherChecks();
   return {
-    version: "v4.5.0",
+    version: "v4.6.0",
     ...(changes.count ? { edits: changes } : {}),
     ...(kept.length ? { kept } : {}),
     fileName: getReportSourceFileName(),
@@ -1054,7 +1054,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v4.5.0",
+    version: reportData.version || "v4.6.0",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Older snapshots have no header detection.
