@@ -425,7 +425,7 @@ test("v3.5.0 jump: every card's places are the checkup's cells, in row then colu
     }
   }
   assert.deepEqual([...seen].sort(), CHECKUP_KIND_LIST.slice().sort(), "all eight kinds");
-  assert.deepEqual(more, ["写法不一致.csv lookAlike 11 10", "公式错误.xlsx formulaError 7 5", "field-inference-edge-cases.csv dateStyle 10 7"]);
+  assert.deepEqual(more, ["写法不一致.csv lookAlike 12 11", "公式错误.xlsx formulaError 7 5", "field-inference-edge-cases.csv dateStyle 10 7"]);
 });
 
 test("v3.5.0 jump: previous and next stop at the ends, open the place's page, mark its kind and say where it is, in both languages", async () => {
@@ -434,12 +434,12 @@ test("v3.5.0 jump: previous and next stop at the ends, open the place's page, ma
   openCard(scope, "lookAlike");
   const { items } = jumpState(scope);
   const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
-  assert.equal(items.length, 11);
+  assert.equal(items.length, 12);
   for (let at = 0; at < items.length; at += 1) {
     const { index, field } = items[at];
     const bar = jumpBar(scope);
     const place = `${index}:${fields.indexOf(field)}`;
-    assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.disabled], [false, "同一个值，写法不一样", `「${field}」`, `第 ${at + 1} / 11 处（10 行）`, [at === 0, at === 10]]);
+    assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.disabled], [false, "同一个值，写法不一样", `「${field}」`, `第 ${at + 1} / 12 处（11 行）`, [at === 0, at === 11]]);
     assert.deepEqual(markedCells(scope).current, [place]);
     assert.deepEqual(markedCells(scope).all, items.map((item) => `${item.index}:${fields.indexOf(item.field)}`));
     // The place is the selected cell, and the focus is on the selected cell's input, put in that very cell.
@@ -448,19 +448,19 @@ test("v3.5.0 jump: previous and next stop at the ends, open the place's page, ma
     assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(state.dataCell)")), scope.context.__cells.focused, scope.evaluate("__cells.parent.get(dom.dataCellInput)"), scope.context.__cells.label],
       [{ row: index, col: fields.indexOf(field) }, "dataCellInput", place, `第 ${line} 行「${field}」：${value || "（空值）"}`]);
     scope.context.__cells.focused = null;
-    assert.equal(bar.live, `第 ${line} 行「${field}」：${value || "（空值）"}，第 ${at + 1} / 11 处`);
+    assert.equal(bar.live, `第 ${line} 行「${field}」：${value || "（空值）"}，第 ${at + 1} / 12 处`);
     assert.equal(bar.note, scope.evaluate(`listProblemRows({ kind: "lookAlike", field: ${JSON.stringify(field)} }).items.find((item) => item.index === ${index}).note`));
     scope.evaluate("stepDataJump(1)");
   }
-  assert.equal(jumpState(scope).position, 10, "no wrapping around");
+  assert.equal(jumpState(scope).position, 11, "no wrapping around");
   assert.deepEqual(log(), []);
   scope.evaluate('setInterfaceLanguage("en")');
   const english = jumpBar(scope);
-  assert.deepEqual([english.kind, english.field, english.position], ["Same value, written differently", `“${items[10].field}”`, "11 of 11 (10 rows)"]);
+  assert.deepEqual([english.kind, english.field, english.position], ["Same value, written differently", `“${items[11].field}”`, "12 of 12 (11 rows)"]);
   scope.evaluate("stepDataJump(-1)");
-  const last = items[9];
-  assert.match(jumpBar(scope).live, new RegExp(`^Row \\d+, “${last.field}”: .*, 10 of 11$`));
-  for (let i = 0; i < 12; i += 1) scope.evaluate("stepDataJump(-1)");
+  const last = items[10];
+  assert.match(jumpBar(scope).live, new RegExp(`^Row \\d+, “${last.field}”: .*, 11 of 12$`));
+  for (let i = 0; i < 13; i += 1) scope.evaluate("stepDataJump(-1)");
   assert.deepEqual([jumpState(scope).position, jumpBar(scope).disabled], [0, [true, false]]);
   // Another page: the place's own.
   const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });

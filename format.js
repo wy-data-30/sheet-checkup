@@ -1743,9 +1743,56 @@ function formatCheckupFormulaDetail(fields, cellCount) {
   );
 }
 
-// parts: [{ field, count, date, example }], the field with the most cells first.
+// The kinds of amount a column has none of as its main one: ["¥", "$"], or with and without %.
+function formatScaleKinds(currencies) {
+  return currencies?.length ? currencies : [L("带 % 的", "cells with %"), L("不带 % 的", "cells without %")];
+}
+
+// Numbers left out for their scale (splitScaleCells(), app/checkup.js): another currency, or percents written two ways.
+function formatScaleDetail({ field, scale, scaleCount, scaleExample }) {
+  const count = formatInteger(scaleCount);
+  const one = scaleCount === 1;
+  if (scale.currency === "mixed" || scale.percent === "mixed") {
+    const kinds = formatScaleKinds(scale.currencies);
+    return L(
+      `「${field}」里${kinds.join("和")}都有，没有哪一种占多数，这 ${count} 格不能直接相加，没有算进统计`,
+      `“${field}” has both ${kinds.join(" and ")}, with no main one, so statistics leave ${one ? "this 1 cell" : `these ${count} cells`} out`
+    );
+  }
+  if (scale.currency) return L(
+    `「${field}」大多是 ${scale.currency}，有 ${count} 格是别的币种，像“${scaleExample}”，不能直接相加，没有算进统计`,
+    `“${field}” is mostly in ${scale.currency}; ${enCount(scaleCount, "cell is", "cells are")} in another currency, like “${scaleExample}”, so statistics leave ${one ? "it" : "them"} out`
+  );
+  if (scale.percent === "percent") return L(
+    `「${field}」大多带 %，有 ${count} 格没带，像“${scaleExample}”，照数字读会差 100 倍，没有算进统计`,
+    `“${field}” is mostly percents; ${enCount(scaleCount, "cell has", "cells have")} no %, like “${scaleExample}”, which would be 100 times off, so statistics leave ${one ? "it" : "them"} out`
+  );
+  return L(
+    `「${field}」大多不带 %，有 ${count} 格带了，像“${scaleExample}”，没有算进统计`,
+    `“${field}” mostly has no %; ${enCount(scaleCount, "cell has", "cells have")} one, like “${scaleExample}”, so statistics leave ${one ? "it" : "them"} out`
+  );
+}
+
+// The other fields of the card: how many more, and what is wrong when it is only the missing %.
+function formatScaleRest(rest) {
+  const noPercent = (part) => part.scale?.percent === "percent" && !part.wordCount;
+  return L(
+    `；${rest.map((part) => `「${part.field}」还有 ${formatInteger(part.count)} 格${noPercent(part) ? `没带 %，像“${part.scaleExample}”` : ""}`).join("、")}`,
+    `; ${rest.map((part) => `${formatInteger(part.count)} more in “${part.field}”${noPercent(part) ? ` without %, like “${part.scaleExample}”` : ""}`).join(", ")}`
+  );
+}
+
+// parts: [{ field, count, date, example }], the field with the most cells first; with scale, scaleCount, scaleExample,
+// wordCount and word where numbers are left out for their scale.
 function formatCheckupConversionDetail(parts) {
   const [first, ...rest] = parts;
+  if (first.scale) {
+    const words = first.wordCount ? L(
+      `；还有 ${formatInteger(first.wordCount)} 格读不成数字，像“${first.word}”`,
+      `; ${enCount(first.wordCount, "more cell", "more cells")} cannot be read as ${first.wordCount === 1 ? "a number" : "numbers"}, like “${first.word}”`
+    ) : "";
+    return formatScaleDetail(first) + words + (rest.length ? formatScaleRest(rest) : "");
+  }
   const enRest = rest.length ? `; ${rest.map((part) => `${formatInteger(part.count)} more in “${part.field}”`).join(", ")}` : "";
   return L(
     `「${first.field}」有 ${formatInteger(first.count)} 格读不成${first.date ? "日期" : "数字"}，像“${first.example}”，没有算进统计${rest.length ? `；${rest.map((part) => `「${part.field}」还有 ${formatInteger(part.count)} 格`).join("、")}` : ""}`,
@@ -2011,7 +2058,14 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
   },
   unitConflict(item) {
     if (item.items.length === 1) {
-      const [{ field, units }] = item.items;
+      const [{ field, units, scale }] = item.items;
+      if (scale) {
+        const kinds = formatScaleKinds(units);
+        return {
+          title: L(`「${field}」里混着${kinds.join("和")}，没有哪一种占多数`, `“${field}” mixes ${kinds.join(" and ")}, with no main one`),
+          note: L("不能直接相加，整列没有求和", "they cannot be added up, so the column has no total")
+        };
+      }
       return {
         title: L(`「${field}」里有几种单位`, `“${field}” mixes units`),
         note: L(`${units.join("、")}，没有按单位读取`, `${units.join(", ")}, so no unit is applied`)

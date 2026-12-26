@@ -253,7 +253,7 @@ function estimateProfileWithBlanks(profile, rows, blankKeys, numberFormatHint = 
     const full = buildColumnProfile(field, rows, numberFormatHint, blankKeys, fixedDateOrder);
     counts = { nonMissingCount: full.nonMissingCount, uniqueCount: full.uniqueCount, numericCount: full.numericCount, dateCount: full.dateCount, estimated: false };
   }
-  const inferredTypeKey = inferFieldTypeKey(field, counts);
+  const inferredTypeKey = readFieldTypeKey(field, counts, profile.numberStrategy, () => rows.map((row) => row[field]).filter((value) => !isMissingOrBlanked(value, blankKeys)));
   const typeKey = manualTypeKey || inferredTypeKey;
   const convertedCount = { numeric: counts.numericCount, date: counts.dateCount }[typeKey];
   return {
@@ -298,7 +298,7 @@ const NUMERIC_LOOKING_MAX_RATIO = 0.8;
 // each profile's numericLooking figures. Only a hint: types stay as they are.
 function buildNumericLookingSummary(profiles) {
   return profiles.flatMap((profile) => {
-    if (profile.typeKey !== "category" || !profile.numericLooking) return [];
+    if (profile.typeKey !== "category" || !profile.numericLooking || isScaleUnread(profile)) return [];
     const { valueCount, numericCount, samples } = profile.numericLooking;
     const ratio = valueCount ? numericCount / valueCount : 0;
     if (valueCount < NUMERIC_LOOKING_MIN_VALUES || ratio < NUMERIC_LOOKING_MIN_RATIO || ratio >= NUMERIC_LOOKING_MAX_RATIO) return [];

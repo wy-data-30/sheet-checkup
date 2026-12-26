@@ -504,7 +504,7 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
     ["conversion", 1, 0, "15 待定", "「下单日期」有 1 格读不成日期，像“待定”，没有算进统计", "batch", "一起改…"],
     ["placeholder", 3, 2, "11 N/A | 12 N/A", "N/A、n/a 常用来表示这一格是空的。改成空以后按空值算", "batch", "一起改…"],
     ["dateStyle", 6, 5, "2024/03/07 | 2024年3月9日", "第 4、8、9、11、13 行等。其余 16 行写成 2024-03-01 这样", "batch", "一起改…"],
-    ["lookAlike", 10, 3, "2 SKU-001 | 3 sku-001", "「商品编号」大小写不一（如「sku-001」）；「区域」有看不见的字符；还有 1 列有类似情况，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
+    ["lookAlike", 11, 3, "2 SKU-001 | 3 sku-001", "「商品编号」大小写不一（如「sku-001」）；「区域」有看不见的字符；还有 1 列有类似情况，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
   ]);
   assert.deepEqual(checkupCards(await importStage3Fixture("en-issues.csv", "en")), [
     ["lookAlike", 3, 0, "4 sales | 7 Sales[zero-width character]", "“Team” mixes upper and lower case, like “sales”; “Note” has cells of only invisible characters, so groups and VLOOKUP may not match", "batch", "Fix all…"],

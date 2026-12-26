@@ -159,6 +159,20 @@ function checkupKeysInRowOrder(cells, runs) {
   return [...new Set(runs.slice().sort((a, b) => cells[a.start].index - cells[b.start].index).map((run) => run.key))];
 }
 
+// The cells of a field that are left out for their scale and those that are no number, with an example of each; {}
+// when none is left out for it. cells: { index, field, key }.
+function splitScaleCells(entry, shown) {
+  const scale = readScaleReason(getFieldProfile(entry.field));
+  if (!scale) return {};
+  const textOf = (cell) => displayValue(shown[cell.index][entry.field]);
+  const left = entry.cells.filter((cell) => isLeftForScale(shown[cell.index][entry.field], scale));
+  if (!left.length) return {};
+  const isLeft = new Set(left);
+  const words = entry.cells.filter((cell) => !isLeft.has(cell));
+  const word = words.find((cell) => !cell.key) || words[0];
+  return { scale, scaleCount: left.length, scaleExample: textOf(left[0]), wordCount: words.length, word: word ? textOf(word) : "" };
+}
+
 // What each card shows, made with the checkup counts (refreshCheckupSummary(): commit, rebuild,
 // 不用改 and 重新提醒) and kept in
 // state.checkupCards: only figures, file rows and cell values, no sentence, so a language
@@ -231,7 +245,8 @@ function buildCheckupCardData(summary) {
             field: entry.field,
             count: entry.cells.length,
             date: getFieldProfile(entry.field)?.typeKey === "date",
-            example: displayValue(shown[(values(entry.cells, 1)[0] || entry.cells[0]).index][entry.field])
+            example: displayValue(shown[(values(entry.cells, 1)[0] || entry.cells[0]).index][entry.field]),
+            ...splitScaleCells(entry, shown)
           }))
         };
         card.action = { type: "batch" };
@@ -566,8 +581,13 @@ function buildCheckupOtherData() {
   if (qualityOf("numericLooking").length) {
     findings.push({ kind: "numericLooking", items: qualityOf("numericLooking").map((item) => ({ field: item.field, valueCount: item.valueCount, numericCount: item.numericCount })) });
   }
-  const conflicts = buildNumberConversionSummary(state.profiles).filter((item) => item.conflictUnits.length);
-  if (conflicts.length) findings.push({ kind: "unitConflict", items: conflicts.map((item) => ({ field: item.field, units: item.conflictUnits.map((unit) => unit.unit) })) });
+  const conflicts = buildNumberConversionSummary(state.profiles).filter((item) => item.conflictUnits.length).map((item) => ({ field: item.field, units: item.conflictUnits.map((unit) => unit.unit) }));
+  // No currency, or way of writing percents, that most of a column has (v4.6.0).
+  const inConflict = new Set(conflicts.map((item) => item.field));
+  state.profiles.filter((profile) => isScaleUnread(profile) && !inConflict.has(profile.field)).forEach(({ field, numberStrategy }) => {
+    conflicts.push({ field, units: numberStrategy.currency === "mixed" ? Object.keys(numberStrategy.currencies) : [], scale: numberStrategy.currency === "mixed" ? "currency" : "percent" });
+  });
+  if (conflicts.length) findings.push({ kind: "unitConflict", items: conflicts });
   return findings;
 }
 

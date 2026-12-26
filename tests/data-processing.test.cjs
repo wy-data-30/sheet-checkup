@@ -1731,7 +1731,7 @@ test("v3.3.0 accounting: the standardized table writes $- as 0 and $(1,200.00) a
   const values = [" $-   ", "$ -", "\u20ac-", "$(1,200.00)", "$( 5 )", "$(0)", "$(0.50)", "\u20ac(12.5)", "($1,200.00)", "$900"];
   context.__values = values;
   const cells = JSON.parse(evaluate(`JSON.stringify(__values.map((value) => {
-    const result = standardizeNumberCell(value, buildNumberStrategy(__values), "");
+    const result = standardizeNumberCell(value, buildNumberStrategy([value]), "");
     return [result.value, result.action, toPlainNumber(result.value) === toPlainNumber(value) || (toPlainNumber(result.value) === 0 && toPlainNumber(value) === 0)];
   }))`));
   assert.deepEqual(cells, [

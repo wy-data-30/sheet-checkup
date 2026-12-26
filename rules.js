@@ -320,6 +320,8 @@ const STANDARDIZE_SAMPLE_LIMIT = 3;
 // "mixed" when the cells the field reads as numbers (percent and scientific ones too) carry
 // two or more currency signs, "single" for one, "" for none. Each distinct text is read once.
 function findCurrencyMode(rows, profile) {
+  // The cells in another currency than most are not read as numbers, so the strategy has to tell.
+  if (Object.keys(profile.numberStrategy?.currencies || {}).length > 1) return "mixed";
   const parse = getNumberParser(profile.numberStrategy);
   const fullwidth = Boolean(profile.numberStrategy && profile.numberStrategy.fullwidth);
   const currencies = new Set();
@@ -514,11 +516,13 @@ function buildBatchFormulaErrorRows(isKept) {
 }
 
 // 认不出的数字或日期: every text of a number or date column its reading fails, by count; never ticked.
-// A placeholder spelling suggests blank; a text with one number in a number column suggests that number.
+// A placeholder spelling suggests blank; a text with one number in a number column suggests that number. A number left
+// out for its scale: 85 suggests 85% in a column of percents; an amount in another currency suggests nothing.
 function buildBatchConversionRows(notes, isKept) {
   const rows = getCurrentTable().rows;
   return state.profiles.filter((profile) => (profile.typeKey === "numeric" || profile.typeKey === "date") && !state.droppedFields.has(profile.field)).flatMap((profile) => {
     const fails = getProfileConversionCheck(profile, profile.typeKey);
+    const scale = readScaleReason(profile);
     const field = profile.field;
     const byText = new Map();
     forEachRuleRow(rows, (index, row) => {
@@ -529,6 +533,7 @@ function buildBatchConversionRows(notes, isKept) {
       byText.get(text).push({ index, field });
     });
     const items = [...byText.entries()].map(([text, cells], order) => {
+      if (isLeftForScale(text, scale)) return { id: `conversion|${field}|${text}`, type: "conversion", field, text, count: cells.length, cells, to: scale.percent === "percent" ? `${text.trim()}%` : "", checked: false, note: "", order };
       const numbers = text.match(/-?\d+(?:\.\d+)?/g) || [];
       const to = placeholderKey(text) ? "" : profile.typeKey === "numeric" && numbers.length === 1 ? numbers[0] : "";
       return { id: `conversion|${field}|${text}`, type: "conversion", field, text, count: cells.length, cells, to, checked: false, note: placeholderKey(text) ? "placeholder" : to ? "oneNumber" : "", order };

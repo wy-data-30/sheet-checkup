@@ -205,32 +205,123 @@ function matchNumberWithUnit(text) {
 
 // A field's number strategy from its non-missing values. Only number-like values
 // decide, never their share of the column: one unit among them is adopted, two or
-// more spellings adopt none (unitConflict, with counts in units).
+// more spellings adopt none (unitConflict, with counts in units). A column whose cells are in two or more
+// currencies, or write percents both with and without %, also has currency, currencies and percent (v4.6.0):
+// the cells of the main kind are read, the others are not.
 function buildNumberStrategy(values) {
   const units = new Map();
+  const currencies = new Map();
+  let percentCount = 0;
   let allowMagnitude = false;
   let fullwidth = false;
+  const add = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1);
   values.forEach((value) => {
     if (typeof value !== "string") return;
     const raw = value.trim();
+    // Plain digits: no unit, no sign, no % and nothing full-width.
+    if (PLAIN_DIGITS_PATTERN.test(raw)) return;
     const text = toHalfwidthNumberText(raw);
     const match = matchNumberWithUnit(text);
     if (text !== raw && (match || toPlainNumber(text) !== null)) fullwidth = true;
-    if (!match) return;
-    if (match.unit) units.set(match.unit, (units.get(match.unit) || 0) + 1);
-    if (match.magnitude) allowMagnitude = true;
+    if (match?.unit) add(units, match.unit);
+    if (match?.magnitude) allowMagnitude = true;
+    if (text.length > 28) return;
+    if (text.endsWith("%")) percentCount += toPlainNumber(text) === null ? 0 : 1;
+    const currency = currencyOfCell(text, match);
+    if (currency) add(currencies, currency);
   });
-  return {
+  const currency = mainScaleOf(currencies);
+  const percent = percentCount ? mainScaleOf(new Map([["percent", percentCount], ["plain", values.filter(isPlainOverOne).length]])) : "";
+  // The few cells in another currency do not keep the column's own unit from being read.
+  if (currency && currency !== "mixed") [...units.keys()].forEach((unit) => { if (CURRENCY_OF_UNIT[unit] && CURRENCY_OF_UNIT[unit] !== currency) units.delete(unit); });
+  const strategy = {
     unit: units.size === 1 ? [...units.keys()][0] : "",
     unitConflict: units.size > 1,
     units: Object.fromEntries(units),
     allowMagnitude,
     fullwidth
   };
+  // Only a column whose cells do not agree has these, so every other strategy is as before.
+  if (currency || percent) {
+    Object.assign(strategy, { currency, currencies: Object.fromEntries(currencies), percent });
+    if (isScaleMixed(strategy)) Object.assign(strategy, { valueCount: values.length, numberCount: values.filter(isWrittenNumber).length });
+  }
+  return strategy;
+}
+
+// ---- Two currencies, or percents with and without %, in one column (v4.6.0) ----
+const PLAIN_DIGITS_PATTERN = /^\d[\d.,]*$/;
+// One kind has this share of the marked cells: the column is written in it. With no such kind none of them is added up.
+const MIXED_SCALE_MAIN_SHARE = 0.8;
+const CURRENCY_OF_UNIT = Object.freeze({ "元": "¥", CNY: "¥", USD: "$", EUR: "€", GBP: "£", JPY: "JPY", CAD: "CAD", AUD: "AUD", HKD: "HKD", CHF: "CHF", INR: "INR", SGD: "SGD" });
+
+// Whether a cell is a number on its own, with any unit, sign or %.
+function isWrittenNumber(value) {
+  const text = toHalfwidthNumberText(String(value).trim());
+  return toPlainNumber(text) !== null || matchNumberWithUnit(text) !== null;
+}
+
+// A number written without % that would be more than 100%.
+function isPlainOverOne(value) {
+  const text = toHalfwidthNumberText(String(value).trim());
+  return !text.endsWith("%") && Math.abs(toPlainNumber(text) ?? 0) > 1;
+}
+
+// The currency written in a cell that is a number, or "".
+function currencyOfCell(text, match = matchNumberWithUnit(text)) {
+  const sign = currencyOfNumberText(text);
+  if (sign) return toPlainNumber(text) === null ? "" : sign;
+  return CURRENCY_OF_UNIT[match?.unit] || "";
+}
+
+// The kind most of the marked cells have: "" when they all agree, "mixed" with no main one.
+function mainScaleOf(counts) {
+  const seen = [...counts].filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1]);
+  if (seen.length < 2) return "";
+  const total = seen.reduce((sum, [, count]) => sum + count, 0);
+  return seen[0][1] >= total * MIXED_SCALE_MAIN_SHARE ? seen[0][0] : "mixed";
+}
+
+function isScaleMixed(strategy) {
+  return strategy?.currency === "mixed" || strategy?.percent === "mixed";
+}
+
+// A text column that would be a number column but for its two currencies, or two ways of writing percents.
+// Told on the whole table, as the strategy is.
+function isScaleUnread(profile) {
+  const strategy = profile.numberStrategy;
+  return profile.typeKey === "category" && isScaleMixed(strategy) && strategy.numberCount >= strategy.valueCount * MIXED_SCALE_MAIN_SHARE;
+}
+
+// Whether a cell is in the column's own currency and way of writing percents.
+function isOwnScale(text, strategy) {
+  if (strategy.currency) {
+    const currency = currencyOfCell(text);
+    if (currency && currency !== strategy.currency) return false;
+  }
+  if (strategy.percent) {
+    const isPercent = /%$/.test(text);
+    if (!isPercent && Math.abs(toPlainNumber(text) ?? 0) <= 1) return true;
+    if (strategy.percent !== (isPercent ? "percent" : "plain")) return false;
+  }
+  return true;
+}
+
+// Why a number column leaves out cells that are numbers: { currency, currencies } or { percent }, null without a
+// reason. Only the currency is named when a column has both.
+function readScaleReason(profile) {
+  const strategy = profile?.typeKey === "numeric" ? profile.numberStrategy : null;
+  if (strategy?.currency) return { currency: strategy.currency, currencies: Object.keys(strategy.currencies) };
+  return strategy?.percent ? { percent: strategy.percent } : null;
+}
+
+// Whether a cell the column does not read is a number left out for that reason.
+function isLeftForScale(value, reason) {
+  return Boolean(reason) && isWrittenNumber(value) && !isOwnScale(toHalfwidthNumberText(String(value).trim()), reason);
 }
 
 function hasNumberStrategySwitch(strategy) {
-  return Boolean(strategy && (strategy.unit || strategy.allowMagnitude || strategy.fullwidth));
+  return Boolean(strategy && (strategy.currency || strategy.percent || strategy.unit || strategy.allowMagnitude || strategy.fullwidth));
 }
 
 // Without a strategy, or with one that has no switch, the plain parser.
@@ -247,6 +338,7 @@ function toNumberWithStrategy(value, strategy) {
   if (isMissing(value)) return null;
   const raw = String(value).trim();
   const text = strategy.fullwidth ? toHalfwidthNumberText(raw) : raw;
+  if ((strategy.currency || strategy.percent) && !isOwnScale(text, strategy)) return null;
   const plain = toPlainNumber(text);
   if (plain !== null) return plain;
   const match = matchNumberWithUnit(text);
@@ -477,11 +569,16 @@ const LOOK_ALIKE_NON_ASCII = /[^\x00-\x7F]/;
 const LOOK_ALIKE_INVISIBLE = new RegExp(`[${INVISIBLE_CHARACTER_CLASS}]`, "g");
 
 // Two writings of one value share this key: NFKC, no invisible characters, runs of whitespace
-// as one space, trimmed, lower case. NFKC and the invisible characters cannot touch a pure
-// ASCII text. "" for a text of nothing but invisible characters.
+// as one space, no space between two Chinese characters (张 三 and 张三), trimmed, lower case. NFKC and the
+// invisible characters cannot touch a pure ASCII text. "" for a text of nothing but invisible characters.
 function lookAlikeKey(text) {
   const base = LOOK_ALIKE_NON_ASCII.test(text) ? text.normalize("NFKC").replace(LOOK_ALIKE_INVISIBLE, "") : text;
-  return base.replace(/\s+/g, " ").trim().toLowerCase();
+  return closeChineseSpaces(base.replace(/\s+/g, " ").trim()).toLowerCase();
+}
+
+const CHINESE_SPACE = /([\u3400-\u4dbf\u4e00-\u9fff]) (?=[\u3400-\u4dbf\u4e00-\u9fff])/g;
+function closeChineseSpaces(text) {
+  return LOOK_ALIKE_NON_ASCII.test(text) ? text.replace(CHINESE_SPACE, "$1") : text;
 }
 
 // Why the writings of one key differ: a step is a reason when, with every other step
@@ -491,7 +588,7 @@ function lookAlikeReasons(texts) {
   const distinct = (read) => new Set(texts.map(read)).size > 1;
   const nfkc = (text) => text.normalize("NFKC");
   const noInvisible = (text) => text.replace(LOOK_ALIKE_INVISIBLE, "");
-  const oneSpace = (text) => text.replace(/\s+/g, " ").trim();
+  const oneSpace = (text) => closeChineseSpaces(text.replace(/\s+/g, " ").trim());
   const lower = (text) => text.toLowerCase();
   const reasons = [];
   if (distinct((text) => lower(oneSpace(noInvisible(text))))) reasons.push("compat");
@@ -614,6 +711,8 @@ function standardizeNumberCell(value, strategy, currencyMode = "") {
   if (common) return common;
   if (typeof value !== "string") return unchangedCell(value);
   if (placeholderKey(value)) return { value, action: "keptPendingPlaceholder" };
+  // Before it is read: a cell in another currency than most is not read as a number.
+  if (currencyMode === "mixed" && currencyOfCell(strategy?.fullwidth ? toHalfwidthNumberText(value.trim()) : value.trim())) return { value, action: "keptCurrencyMix" };
   const number = toNumber(value, strategy);
   if (number === null) return { value, action: "keptNumberUnreadable" };
   const raw = value.trim();

@@ -218,6 +218,7 @@ const I18N_WHITELIST = Object.freeze([
   ["parsing.js", "toHalfwidthNumberText", 1, "全角数字标点"],
   ["parsing.js", "NUMBER_UNITS", 18, "中文单位"],
   ["parsing.js", "NUMBER_WITH_UNIT_PATTERN", 1, "万 / 亿"],
+  ["parsing.js", "CURRENCY_OF_UNIT", 1, "元 是 ¥ 那一种"],
   ["parsing.js", "toNumberWithStrategy", 1, "万"],
   ["parsing.js", "toDate", 1, "只写年份"],
   ["parsing.js", "dateStyleOf", 1, "只写年份"],

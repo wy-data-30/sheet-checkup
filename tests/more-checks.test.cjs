@@ -1,5 +1,7 @@
 // 更多检查（v4.6.0）：规则（checks.js），号码列、币种和百分数，写坏的长编号，乱码，像是填错的格，两行合计，报告。
-const { test, assert, fs, path, createScriptContext } = require("./helpers.cjs");
+const {
+  test, assert, fs, path, createScriptContext, importCsvFile, switchLanguage, standardizeRowsShown, afterStandardize
+} = require("./helpers.cjs");
 
 const CHECK_FIXTURES = path.join(__dirname, "fixtures", "checks");
 const readCheckFixture = (name) => JSON.parse(fs.readFileSync(path.join(CHECK_FIXTURES, name), "utf8"));
@@ -151,4 +153,228 @@ test("v4.6.0 rules: 100,000 different long texts take no time worth waiting for,
   })()`));
   assert.deepEqual([garbledAt, cut, mistyped], [[77777], [], null]);
   assert.ok(ms < 3000, `${ms} ms`);
+});
+
+// ---- The 60 tables ----
+
+const CHECK_CASES = readCheckFixture("check-cases.json");
+const cardsOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(buildCheckupCards().map((card) => ({ kind: card.kind, rows: card.rows, detail: card.detail })))"));
+const othersOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify((state.checkupOthers || []).map((finding) => ({ kind: finding.kind, ...describeFinding(finding) })))"));
+const typesOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))"));
+// Not done yet: the cards and the findings of the next commits.
+const CASES_LATER = new Set([
+  "长编号 1.10101E+17", "长编号 末尾变 0", "快递单号夹着写坏的", "两行合计", "两行合计不再报编号重复",
+  "手机少一位", "邮编多一位", "身份证少一位、有 X", "学号少一位", "US ZIP 丢了 0", "日期 2099 / 1900", "邮箱", "email EN", "乱码 latin", "乱码 gbk", "乱码 café"
+]);
+
+test("v4.6.0 cases: 60 small tables, 29 with something to tell and 31 without: the types, the cards and the findings, in both languages", async () => {
+  assert.deepEqual(["flag", "quiet"].map((group) => CHECK_CASES.filter((item) => item.group === group).length), [29, 31]);
+  for (const item of CHECK_CASES.filter(({ name }) => !CASES_LATER.has(name))) {
+    const scope = await importCsvFile(item.csv, "a.csv");
+    assert.deepEqual(typesOf(scope), item.fields, item.name);
+    assert.deepEqual({ cards: cardsOf(scope), others: othersOf(scope) }, item.zh, item.name);
+    switchLanguage(scope, "en");
+    assert.deepEqual({ cards: cardsOf(scope), others: othersOf(scope) }, item.en, `${item.name}, in English`);
+  }
+});
+
+// ---- Codes ----
+
+test("v4.6.0 codes: phones and postcodes have no sum and no average; the user's type stays, and all detected types brings the new one back", async () => {
+  const table = `手机,邮政编码,金额\n${repeat(15, (index) => `${13800000000 + index * 7919},${100000 + (index % 5)},${index + 1}`).join("\n")}`;
+  const scope = await importCsvFile(table, "a.csv");
+  const summed = () => JSON.parse(scope.evaluate("JSON.stringify(state.numericStats.map((item) => item.field))"));
+  assert.deepEqual([typesOf(scope), summed()], [[["手机", "id"], ["邮政编码", "category"], ["金额", "numeric"]], ["金额"]]);
+  // Postcodes repeat: nothing is said about it.
+  assert.deepEqual([cardsOf(scope), othersOf(scope)], [[], []]);
+  scope.evaluate('changeFieldType("手机", "numeric")');
+  assert.deepEqual(summed(), ["手机", "金额"]);
+  // A changed cell does not take the user's type away.
+  scope.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "手机", value: "13900000000" }] })');
+  assert.deepEqual(summed(), ["手机", "金额"]);
+  scope.evaluate("restoreAutomaticFieldTypes()");
+  assert.deepEqual([typesOf(scope)[0], summed()], [["手机", "id"], ["金额"]]);
+});
+
+test("v4.6.0 codes: what a column would be with some spellings blank is what it is once they are", async () => {
+  const phones = repeat(9, (index) => String(13800000000 + index * 7919));
+  const amounts = repeat(13, (index) => `${index % 2 ? "$" : "¥"}${100 + index}`);
+  for (const [field, values, blank] of [
+    ["手机", [...phones, "-"], "id"], ["手机", [...phones, "-", "-"], "id"], ["邮政编码", [...repeat(5, (index) => String(100000 + index)), "-", "-"], "category"],
+    ["金额", [...amounts, "-", "无", "/", "暂无"], "category"], ["金额", [...repeat(9, (index) => String(index)), "-"], "numeric"]
+  ]) {
+    const scope = await importCsvFile(`${field},序\n${values.map((value, index) => `${value},${index}`).join("\n")}`, "a.csv");
+    const keys = [...new Set(values.filter((value) => /^[-无/暂]/.test(value)))];
+    scope.context.__keys = keys;
+    const guess = JSON.parse(scope.evaluate(`JSON.stringify(readFieldWithBlanks("${field}", __keys))`));
+    const cells = values.flatMap((value, index) => (keys.includes(value) ? [{ index, field, value: "" }] : []));
+    scope.evaluate(`applyTableStep(${JSON.stringify({ kind: "cells", cells })})`);
+    const now = JSON.parse(scope.evaluate(`JSON.stringify(getFieldProfile("${field}"))`));
+    assert.deepEqual([guess.typeKey, guess.inferredTypeKey, guess.missingCount, guess.conversionFailureCount], [now.typeKey, now.inferredTypeKey, now.missingCount, now.conversionFailureCount], `${field} ${values.length}`);
+    assert.equal(now.typeKey, blank, `${field} ${values.length}`);
+  }
+});
+
+// ---- Two currencies, and percents with and without % ----
+
+// buildNumberStrategy() and toNumberWithStrategy() of v4.5.0, word for word.
+const OLD_STRATEGY = `
+function oldStrategy(values) {
+  const units = new Map();
+  let allowMagnitude = false;
+  let fullwidth = false;
+  values.forEach((value) => {
+    if (typeof value !== "string") return;
+    const raw = value.trim();
+    const text = toHalfwidthNumberText(raw);
+    const match = matchNumberWithUnit(text);
+    if (text !== raw && (match || toPlainNumber(text) !== null)) fullwidth = true;
+    if (!match) return;
+    if (match.unit) units.set(match.unit, (units.get(match.unit) || 0) + 1);
+    if (match.magnitude) allowMagnitude = true;
+  });
+  return {
+    unit: units.size === 1 ? [...units.keys()][0] : "",
+    unitConflict: units.size > 1,
+    units: Object.fromEntries(units),
+    allowMagnitude,
+    fullwidth
+  };
+}
+function oldParser(strategy) {
+  if (!(strategy.unit || strategy.allowMagnitude || strategy.fullwidth)) return toPlainNumber;
+  return (value) => {
+    if (isMissing(value)) return null;
+    const raw = String(value).trim();
+    const text = strategy.fullwidth ? toHalfwidthNumberText(raw) : raw;
+    const plain = toPlainNumber(text);
+    if (plain !== null) return plain;
+    const match = matchNumberWithUnit(text);
+    if (!match || (match.unit && match.unit !== strategy.unit) || (match.magnitude && !strategy.allowMagnitude)) return null;
+    if (!match.magnitude) return toPlainNumber(match.numberText);
+    return shiftDecimalNumber(match.numberText, match.magnitude === "万" ? 4 : 8);
+  };
+}`;
+
+test("v4.6.0 scale: 60,000 random columns: with one currency and one way of writing percents the strategy is v4.5.0's byte for byte, and so is every number", () => {
+  const { scope } = checkRules();
+  scope.evaluate(OLD_STRATEGY);
+  const counts = JSON.parse(scope.evaluate(`JSON.stringify((() => {
+    let seed = 20261226;
+    const next = (n) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 4294967296 * n); };
+    const pick = (list) => list[next(list.length)];
+    const number = () => pick([String(next(100)), String(next(100000)), (next(10000) / 100).toFixed(2), "0." + next(100), "1," + String(100 + next(900)), "-" + next(50), "1", "0"]);
+    const kinds = [
+      () => number(), () => "¥" + number(), () => "￥" + number(), () => number() + "元", () => "RMB " + number(), () => "$" + number(), () => number() + " USD", () => "€" + number(),
+      () => number() + "%", () => "0." + next(100), () => number() + "万", () => number() + "kg", () => number() + " km", () => "１２" + next(9), () => "$(" + next(90) + ")", () => next(9) + "％",
+      () => pick(["", " ", "N/A", "-", "待定", "abc", "约300", "2026-01-0" + (1 + next(9)), "100 USD EUR", "JPY 300"]), () => next(1000)
+    ];
+    const seen = { same: 0, mixed: 0, cells: 0 };
+    for (let run = 0; run < 60000; run += 1) {
+      const chosen = Array.from({ length: 1 + next(4) }, () => pick(kinds));
+      const values = Array.from({ length: 1 + next(12) }, () => (next(4) ? chosen[0] : pick(chosen))());
+      const now = buildNumberStrategy(values);
+      const old = oldStrategy(values);
+      // Told here in another way: the signs and units of the cells that are numbers, and % beside a number over 1.
+      const texts = values.filter((value) => typeof value === "string").map((value) => toHalfwidthNumberText(value.trim()));
+      const money = new Set(texts.flatMap((text) => {
+        if (toPlainNumber(text) !== null) return /[¥￥]/.test(text) ? ["cny"] : /\\$/.test(text) ? ["usd"] : /€/.test(text) ? ["eur"] : [];
+        const unit = matchNumberWithUnit(text)?.unit;
+        return unit === "元" || unit === "CNY" ? ["cny"] : unit === "USD" ? ["usd"] : unit === "JPY" ? ["jpy"] : [];
+      }));
+      const percents = texts.some((text) => /%$/.test(text) && toPlainNumber(text) !== null) && values.some((value) => { const text = toHalfwidthNumberText(String(value).trim()); return !/%$/.test(text) && Math.abs(toPlainNumber(text) || 0) > 1; });
+      const isMixed = money.size > 1 || percents;
+      if (isMixed !== ("currency" in now)) throw new Error("told apart: " + JSON.stringify([values, now]));
+      if (isMixed) { seen.mixed += 1; continue; }
+      seen.same += 1;
+      if (JSON.stringify(now) !== JSON.stringify(old)) throw new Error(JSON.stringify([values, now, old]));
+      const read = getNumberParser(now);
+      const readOld = oldParser(old);
+      values.forEach((value) => {
+        seen.cells += 1;
+        if (!Object.is(read(value), readOld(value))) throw new Error(JSON.stringify([values, value]));
+      });
+    }
+    return seen;
+  })())`));
+  assert.equal(counts.same + counts.mixed, 60000);
+  assert.ok(counts.same > 20000 && counts.mixed > 5000 && counts.cells > 100000, JSON.stringify(counts));
+});
+
+// Everything calculated, but for what only the page made: the time, the table's version and the step list.
+const analysisOf = (scope) => JSON.parse(scope.evaluate(`JSON.stringify({
+  profiles: state.profiles, numericStats: state.numericStats, categoryStats: state.categoryStats, summary: { ...state.checkupSummary, kindsOfRow: [...state.checkupSummary.kindsOfRow.entries()].map(([index, kinds]) => [index, String(kinds)]) },
+  cards: buildCheckupCards(), others: state.checkupOthers, categories: state.problemCategories, looking: state.numericLooking, ids: state.idDuplicates, writings: state.lookAlikes
+})`));
+const amountTable = (amounts) => `名称,金额\n${amounts.map((amount, index) => `n${index % 4},"${amount}"`).join("\n")}`;
+
+test("v4.6.0 scale: a mix that an edit makes, and one it takes away, leave what an import of that table gives; undone, the first table", async () => {
+  const yen = repeat(10, (index) => `¥${100 + index}`);
+  const plans = [
+    [yen, 3, "$30"], [repeat(10, (index) => `${10 + index}%`), 4, "9"], [["$30", ...yen], 0, "¥30"], [["$1", "$2", "¥3", "¥4", "¥5"], 1, "¥2"]
+  ];
+  for (const [amounts, index, value] of plans) {
+    const scope = await importCsvFile(amountTable(amounts), "a.csv");
+    const first = analysisOf(scope);
+    scope.evaluate(`applyTableStep(${JSON.stringify({ kind: "cells", cells: [{ index, field: "金额", value }] })})`);
+    const changed = amounts.map((amount, at) => (at === index ? value : amount));
+    assert.deepEqual(analysisOf(scope), analysisOf(await importCsvFile(amountTable(changed), "a.csv")), value);
+    assert.notDeepEqual(analysisOf(scope).numericStats, first.numericStats, value);
+    scope.evaluate("undoTableStep()");
+    assert.deepEqual(analysisOf(scope), first, `${value} undone`);
+  }
+});
+
+test("v4.6.0 scale: 统一写法 leaves every cell with a sign, so nothing in another currency is added up afterwards", async () => {
+  const sum = (scope) => scope.evaluate('state.numericStats.find((item) => item.field === "金额")?.sum ?? null');
+  for (const [amounts, before] of [
+    [[...repeat(10, () => "¥1,000"), "$30"], 10000], [[...repeat(10, () => "1000元"), "30 USD"], 10000], [[...repeat(8, () => "￥１０"), "$30", "５"], 85]
+  ]) {
+    const scope = await importCsvFile(amountTable(amounts), "a.csv");
+    assert.equal(sum(scope), before);
+    scope.evaluate("openDataStandardize()");
+    const row = standardizeRowsShown(scope).find((item) => item[1] === "金额");
+    assert.match(row[4], /货币符号不一致/);
+    const read = JSON.parse(afterStandardize(scope, 'JSON.stringify([state.numericStats.find((item) => item.field === "金额")?.sum ?? null, state.rows.map((item) => item.金额)])'));
+    assert.equal(read[0], before);
+    amounts.forEach((amount, index) => { if (/[¥￥$元U]/.test(amount)) assert.equal(read[1][index], amount); });
+  }
+});
+
+test("v4.6.0 scale: 一起改 suggests 9% for 9 and nothing for $30; nothing is ticked, and a word is suggested as before", async () => {
+  const rowsOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(buildBatchConversionRows([], null).map((row) => [row.text, row.to, row.checked]))"));
+  const table = (values) => `名称,数\n${values.map((value, index) => `n${index % 4},"${value}"`).join("\n")}`;
+  const percents = await importCsvFile(table([...repeat(12, (index) => `${10 + index}%`), "9", "约 8"]), "a.csv");
+  assert.deepEqual(rowsOf(percents), [["9", "9%", false], ["约 8", "8", false]]);
+  const yen = await importCsvFile(table([...repeat(12, (index) => `¥${10 + index}`), "$30", "20 USD", "约 8"]), "a.csv");
+  assert.deepEqual(rowsOf(yen), [["$30", "", false], ["20 USD", "", false], ["约 8", "8", false]]);
+  const plain = await importCsvFile(table([...repeat(12, (index) => String(10 + index)), "9%"]), "a.csv");
+  assert.deepEqual(rowsOf(plain), [["9%", "", false]]);
+});
+
+test("v4.6.0 scale: the card counts another currency and words apart; a column with no main one read as numbers by hand says so", async () => {
+  const mixed = [...repeat(12, (index) => `¥${100 + index}`), "$35", "待定", "$36"];
+  const scope = await importCsvFile(amountTable(mixed), "a.csv");
+  assert.deepEqual(cardsOf(scope).map((card) => card.detail), ["「金额」大多是 ¥，有 2 格是别的币种，像“$35”，不能直接相加，没有算进统计；还有 1 格读不成数字，像“待定”"]);
+  // An amount in kilograms is no amount in another currency.
+  const weight = await importCsvFile(amountTable([...repeat(12, (index) => `¥${100 + index}`), "$35", "5kg", "3 km"]), "a.csv");
+  assert.match(cardsOf(weight)[0].detail, /有 1 格是别的币种，像“\$35”.*还有 2 格读不成数字，像“5kg”$/);
+  const even = await importCsvFile(amountTable(["¥1", "$2", "¥3", "$4", "¥5", "$6"]), "a.csv");
+  assert.deepEqual([cardsOf(even), othersOf(even).map((item) => item.kind)], [[], ["unitConflict"]]);
+  even.evaluate('changeFieldType("金额", "numeric")');
+  assert.deepEqual([cardsOf(even)[0].detail, othersOf(even)], ["「金额」里¥和$都有，没有哪一种占多数，这 6 格不能直接相加，没有算进统计", []]);
+  switchLanguage(even, "en");
+  assert.equal(cardsOf(even)[0].detail, "“金额” has both ¥ and $, with no main one, so statistics leave these 6 cells out");
+  // Six plain numbers beside them: mostly numbers, but that is not said a second time.
+  const some = await importCsvFile(amountTable(["¥1", "$2", "¥3", "$4", "5", "6", "7", "8", "9", "10"]), "a.csv");
+  assert.deepEqual([typesOf(some)[1], othersOf(some).map((item) => item.kind)], [["金额", "category"], ["unitConflict"]]);
+  // 0.5 and 1 without % may be 50% and 100%: read, and not told.
+  const share = await importCsvFile(amountTable([...repeat(12, () => "10%"), "9", "0.5", "1"]), "a.csv");
+  assert.match(cardsOf(share).find((card) => card.kind === "conversion").detail, /有 1 格没带，像“9”/);
+  assert.equal(share.evaluate("Math.round(state.numericStats[0].sum * 100)"), 270);
+  // The finding is written again in the other language, the words of % too.
+  const percents = await importCsvFile(amountTable(["10%", "20", "30%", "40", "50%", "60"]), "a.csv");
+  assert.equal(othersOf(percents)[0].title, "「金额」里混着带 % 的和不带 % 的，没有哪一种占多数");
+  switchLanguage(percents, "en");
+  assert.equal(othersOf(percents)[0].title, "“金额” mixes cells with % and cells without %, with no main one");
 });

@@ -195,8 +195,8 @@
       { "id": "W7", "type": "首尾空格", "field": "区域", "value": "华东 + 半角空格、\u3000 + 华东", "fileLines": [5, 6] },
       { "id": "W8", "type": "不可见字符", "field": "区域", "value": "华东 + \u200B", "fileLines": [7] },
       { "id": "W9", "type": "全角半角 + 大小写", "field": "区域", "value": "HD / \uFF28\uFF24 / hd", "fileLines": [18, 19, 20, 21] },
-      { "id": "W10", "type": "中间空格多少", "field": "区域", "value": "上海 浦东 / 上海两个空格浦东", "fileLines": [22, 23, 24] },
-      { "id": "W11", "type": "反例：不合并", "field": "区域", "value": "华东 / 华东区；上海 浦东 / 上海浦东", "fileLines": [13, 14, 25] },
+      { "id": "W10", "type": "中间空格多少", "field": "区域", "value": "上海 浦东 / 上海两个空格浦东 / 上海浦东", "fileLines": [22, 23, 24, 25] },
+      { "id": "W11", "type": "反例：不合并", "field": "区域", "value": "华东 / 华东区", "fileLines": [13, 14] },
       { "id": "W12", "type": "全角半角 + 大小写", "field": "客户", "value": "ABC公司 / \uFF21\uFF22\uFF23公司 / abc公司", "fileLines": [2, 4, 6, 8, 9, 15, 17, 19, 21, 23], "note": "第 8 行全角，第 9 行小写" },
       { "id": "W13", "type": "反例：疑似缺失值不进写法组，也不算首尾空格", "field": "客户", "value": "N/A、N/A + 尾部空格、n/a", "fileLines": [11, 12, 13] }
     ],
@@ -222,10 +222,10 @@
     ],
     "lookAlikes": [
       { "field": "商品编号", "edgeSpaceCount": 1, "groupCount": 1, "rowCount": 3, "groups": [{ "variants": [["SKU-001", 1], ["sku-001", 1]], "reasons": ["case"], "rowCount": 2 }] },
-      { "field": "区域", "edgeSpaceCount": 2, "groupCount": 3, "rowCount": 6, "groups": [
+      { "field": "区域", "edgeSpaceCount": 2, "groupCount": 3, "rowCount": 7, "groups": [
         { "variants": [["华东", 10], ["华东\u200B", 1]], "reasons": ["invisible"], "rowCount": 11 },
         { "variants": [["HD", 2], ["\uFF28\uFF24", 1], ["hd", 1]], "reasons": ["compat", "case"], "rowCount": 4 },
-        { "variants": [["上海 浦东", 2], ["上海  浦东", 1]], "reasons": ["innerSpace"], "rowCount": 3 }
+        { "variants": [["上海 浦东", 2], ["上海  浦东", 1], ["上海浦东", 1]], "reasons": ["innerSpace"], "rowCount": 4 }
       ] },
       { "field": "客户", "edgeSpaceCount": 0, "groupCount": 1, "rowCount": 2, "groups": [{ "variants": [["ABC公司", 8], ["\uFF21\uFF22\uFF23公司", 1], ["abc公司", 1]], "reasons": ["compat", "case"], "rowCount": 10 }] }
     ]

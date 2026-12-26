@@ -660,7 +660,7 @@ test("v2.9.0 problem rows: look-alike rows go group by group, then the others", 
   assert.deepEqual(problemLinesOf(writing, "lookAlike", "商品编号"), [2, 3, 5]);
   // Only the counted cells; the main writing's rows (区域 line 2 「华东」, 18 「HD」,
   // 22 「上海 浦东」; 客户 line 2 「ABC公司」) are not listed, unless the cell has edge spaces.
-  assert.deepEqual(problemLinesOf(writing, "lookAlike", "区域"), [5, 6, 7, 20, 21, 24]);
+  assert.deepEqual(problemLinesOf(writing, "lookAlike", "区域"), [5, 6, 7, 20, 21, 24, 25]);
   assert.deepEqual(problemLinesOf(writing, "lookAlike", "客户"), [8, 9]);
   assert.ok(![2, 18, 22].some((line) => problemLinesOf(writing, "lookAlike", "区域").includes(line)));
   assert.ok(!problemLinesOf(writing, "lookAlike", "客户").includes(2));
@@ -671,7 +671,8 @@ test("v2.9.0 problem rows: look-alike rows go group by group, then the others", 
     [7, "第 1 组（不可见字符，主写法是「华东」）：「华东[零宽字符]」"],
     [20, "第 2 组（全角半角或兼容写法、大小写，主写法是「HD」）：「\uFF28\uFF24」"],
     [21, "第 2 组（全角半角或兼容写法、大小写，主写法是「HD」）：「hd」"],
-    [24, "第 3 组（中间空格多少，主写法是「上海 浦东」）：「上海␣␣浦东」"]
+    [24, "第 3 组（中间空格多少，主写法是「上海 浦东」）：「上海␣␣浦东」"],
+    [25, "第 3 组（中间空格多少，主写法是「上海 浦东」）：「上海浦东」"]
   ]);
   // A tied group names no main writing.
   assert.deepEqual(problemNotes(writing, "lookAlike", "商品编号"), [[2, "第 1 组（大小写）：「SKU-001」"], [3, "第 1 组（大小写）：「sku-001」"], [5, "首尾空格：「SKU-002␣」"]]);
@@ -740,12 +741,12 @@ test("v2.9.0 problem rows: order of the categories, labels, places and file name
   const kinds = JSON.parse(writing.evaluate("JSON.stringify(state.problemCategories.map((item) => item.kind))"));
   assert.deepEqual(kinds.filter((kind, index) => kind !== kinds[index - 1]), ["missing", "conversion", "dateStyle", "idDuplicate", "lookAlike", "placeholder"]);
   assert.deepEqual(categoryNames(writing).filter((name) => /^(dateStyle|lookAlike)/.test(name)), ["dateStyle 下单日期", "lookAlike 商品编号", "lookAlike 区域", "lookAlike 客户"]);
-  for (const [kind, field] of [["lookAlike", "区域"], ["dateStyle", "下单日期"]]) {
+  for (const [kind, field, places] of [["lookAlike", "区域", 7], ["dateStyle", "下单日期", 6]]) {
     writing.evaluate(`openDataJump({ category: { kind: "${kind}", field: "${field}" } })`);
-    assert.deepEqual([jumpState(writing).items.length, new Set(jumpState(writing).items.map((item) => item.field))], [6, new Set([field])], kind);
+    assert.deepEqual([jumpState(writing).items.length, new Set(jumpState(writing).items.map((item) => item.field))], [places, new Set([field])], kind);
   }
   assert.equal(writing.evaluate('formatProblemCategoryLabel(state.problemCategories.find((item) => item.kind === "dateStyle"))'), "日期写法 · 下单日期（6 个值）");
-  assert.equal(writing.evaluate('formatProblemCategoryLabel(state.problemCategories.find((item) => item.kind === "lookAlike" && item.field === "区域"))'), "写法不一样 · 区域（6 行）");
+  assert.equal(writing.evaluate('formatProblemCategoryLabel(state.problemCategories.find((item) => item.kind === "lookAlike" && item.field === "区域"))'), "写法不一样 · 区域（7 行）");
   assert.equal(writing.evaluate('buildProblemRowsFileName({ kind: "dateStyle", field: "下单日期" }, new Date(2026, 10, 5))'), "写法不一致_问题行_日期写法_下单日期_20261105.csv");
   assert.equal(writing.evaluate('buildProblemRowsFileName({ kind: "lookAlike", field: "区域" }, new Date(2026, 10, 5))'), "写法不一致_问题行_写法不一样_区域_20261105.csv");
   // Exported cells keep the original value, whitespace included.
