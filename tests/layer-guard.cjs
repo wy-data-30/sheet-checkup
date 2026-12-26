@@ -6,11 +6,11 @@
 "use strict";
 
 const LAYERS = Object.freeze([
-  ["rules", ["parsing.js", "profiling.js", "stats.js", "quality.js", "rules.js"]],
+  ["rules", ["parsing.js", "header.js", "profiling.js", "stats.js", "quality.js", "rules.js"]],
   ["words", ["format.js"]],
   ["data", ["app/state.js", "edits.js", "kept.js", "app/refresh.js"]],
   ["files", ["importer.js", "report.js"]],
-  ["pages", ["app/shell.js", "app/checkup.js", "app/findings.js", "app/data-table.js", "app/data-batch.js", "app/data-changes.js", "app/data-jump.js", "app/field-types.js", "app/statistics-page.js", "app/status.js"]],
+  ["pages", ["app/shell.js", "app/header-picker.js", "app/checkup.js", "app/findings.js", "app/data-table.js", "app/data-batch.js", "app/data-changes.js", "app/data-jump.js", "app/field-types.js", "app/statistics-page.js", "app/status.js"]],
   ["startup", ["script.js"]]
 ]);
 

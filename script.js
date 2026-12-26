@@ -14,12 +14,14 @@ ensureDomElementsPresent();
 function ensureDomElementsPresent() {
   const missingScripts = [
     ["parsing.js", typeof toNumber],
+    ["header.js", typeof suggestHeaderRows],
     ["profiling.js", typeof buildColumnProfile],
     ["format.js", typeof L],
     ["stats.js", typeof buildNumericStats],
     ["quality.js", typeof countDuplicateRows],
     ["app/state.js", typeof resetAnalysisState],
     ["app/shell.js", typeof setImportBusy],
+    ["app/header-picker.js", typeof openHeaderPicker],
     ["app/checkup.js", typeof renderCheckup],
     ["app/findings.js", typeof renderCheckupOthers],
     ["app/data-table.js", typeof renderDataArea],
@@ -149,6 +151,19 @@ dom.checkupOthersList.addEventListener("click", handleCheckupFindingClick);
 dom.checkupOpenStats.addEventListener("click", () => showModule("statisticsSection"));
 
 dom.confirmSheetSelection.addEventListener("click", analyzeSelectedExcelSheet);
+
+// 哪几行是表头: the numbers of rows, the rows themselves (a click anywhere on one), the notes at the end, the buttons.
+dom.headerPickerCounts.addEventListener("click", handleHeaderPickerCountClick);
+dom.headerPickerRows.addEventListener("click", handleHeaderPickerRowClick);
+dom.headerPickerMore.addEventListener("click", showMoreHeaderPickerRows);
+dom.headerPickerNotes.addEventListener("change", () => changeHeaderChoice({ dropNotes: dom.headerPickerNotes.checked }));
+// 改 in the sidebar, and the hint on 数据体检.
+dom.sidebarHeaderChange.addEventListener("click", () => reopenHeaderPicker("sidebar"));
+dom.headerHintChoose.addEventListener("click", () => reopenHeaderPicker("hint"));
+dom.headerHintDismiss.addEventListener("click", dismissHeaderHint);
+const headerPickerExits = { toUpload: showUploadPage, toAnalysis: returnToAnalysis };
+dom.headerPickerUse.addEventListener("click", () => useHeaderChoice(headerPickerExits));
+dom.headerPickerBack.addEventListener("click", () => leaveHeaderPicker(headerPickerExits));
 
 // 换一个工作表: each list's button, its items (one delegated listener) and Escape.
 SHEET_SWITCH_PLACES.forEach((place) => {
@@ -382,7 +397,10 @@ function showModule(sectionId, { quiet = false, hash = true } = {}) {
   // style.css shows the import message only on the first module.
   document.body.dataset.module = sectionId;
   // The checkup's toast is about the first screen; another module ends it.
-  if (sectionId !== "overviewSection") clearCheckupToast();
+  if (sectionId !== "overviewSection") {
+    dropCheckupTypeNotice();
+    clearCheckupToast();
+  }
   MODULE_IDS.forEach((id) => {
     const section = document.getElementById(id);
     const isActive = id === sectionId;

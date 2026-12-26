@@ -503,11 +503,12 @@ test("v3.0.0 shell: the sidebar's static parts, and the one 换一个文件 insi
     '<button id="sidebarClose"',
     '<p id="sourceName" class="source-name"></p>',
     'id="sidebarFileSize"',
+    '<p id="sidebarHeaderLine" class="sidebar-header-line hidden"><span id="sidebarHeaderText"></span><button id="sidebarHeaderChange"',
     '<a class="nav-new-analysis secondary-button sidebar-new-analysis" href="#dropZone">换一个文件</a>',
     '<button id="sidebarFieldsToggle"',
     '<ul id="sidebarFieldList"',
     "当前状态",
-    '<div id="sidebarHeaderRow" class="hidden"><dt>表头</dt>',
+    '<div id="sidebarTypesRow" class="hidden"><dt>改过类型</dt>',
     "表格只在这台电脑的浏览器里处理，不会上传。"
   ]);
   assert.match(html, /<div id="sidebarBackdrop" class="sidebar-backdrop" hidden><\/div>/);
@@ -559,27 +560,27 @@ test("v3.0.0 shell: the sidebar lists the file, its size and every field with it
     ["sidebar-field", "金额", "12", "金额", "元", ["像是空值的写法"]],
     ["sidebar-field", "销售代表", "Aa", "销售代表", "", ["像是空值的写法"]]
   ]);
-  assert.equal(hidden("sidebarHeaderRow"), false);
-  assert.equal(text("sidebarHeaderValue"), "第 2 行");
+  assert.equal(hidden("sidebarHeaderLine"), false);
+  assert.equal(text("sidebarHeaderText"), "表头：第 2 行");
 
   // An ignored field greys out with a dash for its mark.
   orders.evaluate('changeFieldType("销售代表", "ignore")');
   assert.deepEqual(sidebarItems(orders).at(-1), ["sidebar-field is-ignored", "销售代表", "–", "销售代表", "", []]);
 
   orders.evaluate("resetAnalysisState()");
-  ["sourceName", "topbarFileName", "sidebarFileSize", "sidebarFieldCount", "sidebarHeaderValue"].forEach((id) => assert.equal(text(id), "", id));
+  ["sourceName", "topbarFileName", "sidebarFileSize", "sidebarFieldCount", "sidebarHeaderText"].forEach((id) => assert.equal(text(id), "", id));
   assert.equal(orders.elements.get("sidebarFieldList").innerHTML, "");
-  assert.equal(hidden("sidebarHeaderRow"), true);
+  assert.equal(hidden("sidebarHeaderLine"), true);
 });
 
-test("v3.0.0 shell: an Excel sheet joins the file name; a header in row 1 shows no header row; field names are escaped", () => {
+test("v3.0.0 shell: an Excel sheet joins the file name; without the file kept there is no header line; field names are escaped", () => {
   const scope = createChartContext();
   put(scope.context, "__sidebarRows", Array.from({ length: 12 }, (_, index) => ({ "字段<script>": index % 2 ? "x" : "y" })));
   scope.evaluate('commitTabularData(["字段<script>"], __sidebarRows, "a<b>.xlsx", beginImport(), [], "表一")');
   assert.equal(scope.elements.get("sourceName").textContent, "a<b>.xlsx · 表一");
   assert.equal(scope.elements.get("sourceName").title, "a<b>.xlsx · 表一");
   assert.equal(scope.elements.get("topbarFileName").textContent, "a<b>.xlsx · 表一");
-  assert.equal(scope.elements.get("sidebarHeaderRow").classList.contains("hidden"), true);
+  assert.equal(scope.elements.get("sidebarHeaderLine").classList.contains("hidden"), true);
   const list = scope.elements.get("sidebarFieldList").innerHTML;
   assert.match(list, /字段&lt;script&gt;/);
   assert.doesNotMatch(list, /字段<script>/);
@@ -1467,7 +1468,7 @@ test("v4.2.0 ⑥b: 当前状态 shows only with a line under it", async () => {
   const html = indexHtmlSource();
   const section = html.match(/<div class="sidebar-section">\s*<h3 class="sidebar-subtitle">当前状态<\/h3>\s*<dl class="sidebar-status">([\s\S]*?)<\/dl>\s*<\/div>/);
   const lines = [...section[1].matchAll(/<div id="(\w+)" class="hidden">/g)].map((match) => match[1]);
-  assert.deepEqual([lines, section[1].match(/<div\b/g).length], [["sidebarHeaderRow", "sidebarTypesRow", "sidebarChangesRow"], 3]);
+  assert.deepEqual([lines, section[1].match(/<div\b/g).length], [["sidebarTypesRow", "sidebarChangesRow"], 2]);
   const shown = (scope) => lines.filter((id) => !isHidden(scope, id));
   const csv = fs.readFileSync(path.join(__dirname, "fixtures", "stage3", "分区小计表.csv"), "utf8");
   const scope = await importCsvFile(csv, "分区小计表.csv");

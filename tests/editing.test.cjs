@@ -191,8 +191,8 @@ test("v4.0.0 ①a: the date order of every date column is kept at import (D4); e
   assert.deepEqual(v400Json(scope, "state.baseDateOrders"), { 日: "dmy", 日2: "mdy" });
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
   // rules.js loads after edits.js, before importer.js; kept.js between them.
-  assert.equal(APP_SCRIPT_FILES[5], "app/state.js");
-  assert.deepEqual(APP_SCRIPT_FILES.slice(16, 21), ["app/status.js", "edits.js", "kept.js", "rules.js", "importer.js"]);
+  assert.equal(APP_SCRIPT_FILES[6], "app/state.js");
+  assert.deepEqual(APP_SCRIPT_FILES.slice(18, 23), ["app/status.js", "edits.js", "kept.js", "rules.js", "importer.js"]);
 });
 
 // ---- refreshRowScans(), the scans of whole rows, out of commitTabularData() ----
@@ -1416,10 +1416,18 @@ test("v4.0.0 ⑥: the menu by a click, Enter or Space on a column name; Esc back
   // Esc in the menu: closed, the focus back on its name; other keys stay.
   scope.evaluate("openDataColumnMenu(1, { focus: false })");
   log();
-  assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "Tab", preventDefault() {} })'), false);
+  assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "x", preventDefault() {} })'), false);
+  assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "Tab", ctrlKey: true, preventDefault() {} })'), false);
   assert.equal(v406Menu(scope)[0], false);
   assert.equal(scope.evaluate('handleDataColumnMenuKeydown({ key: "Escape", preventDefault() {} })'), true);
   assert.deepEqual([v406Menu(scope).slice(0, 2), log()], [[true, null], ['head 1 focus {"preventScroll":true}']]);
+  // v4.5.0: Tab, with Shift too, closes it and goes on from the column name: the key itself is not taken.
+  for (const shift of [false, true]) {
+    scope.evaluate("openDataColumnMenu(1, { focus: false })");
+    log();
+    assert.equal(scope.evaluate(`globalThis.__stopped = 0; handleDataColumnMenuKeydown({ key: "Tab", shiftKey: ${shift}, preventDefault() { __stopped += 1; } })`), true);
+    assert.deepEqual([v406Menu(scope).slice(0, 2), log(), scope.evaluate("__stopped")], [[true, null], ['head 1 focus {"preventScroll":true}'], 0]);
+  }
   // A press in the menu or on a column name keeps it (the name's click decides); anywhere else closes it, the focus left alone.
   scope.evaluate("openDataColumnMenu(1, { focus: false })");
   scope.evaluate('handleDataColumnMenuOutside({ target: { closest: (selector) => (selector === "#dataColumnMenu, #fieldTypeMenu, #dataTable thead th" ? {} : null) } })');
@@ -2110,7 +2118,7 @@ for (const [entry, start] of Object.entries(V410_ENTRIES)) {
     page.evaluate("dom.loadSample.focus()");
     start(page);
     await v410Wait(() => !!page.evaluate("isLeaveDialogOpen()"), "the dialog");
-    assert.deepEqual(page.dialog(), [false, "改动还没导出：在“数据表”里改了 1 处，换文件后会丢。", ""]);
+    assert.deepEqual(page.dialog(), [false, "改动还没导出：在“数据表”里改了 1 处，继续的话会丢。", ""]);
     assert.equal(page.elements.get("leaveDialog").classList.contains("hidden"), false);
     assert.equal(page.evaluate("document.activeElement === dom.leaveDialogExport"), true);
     page.fire("leaveDialogCancel", "click");
@@ -2162,7 +2170,7 @@ test("v4.0.0 ⑩ (R9): 换工作表: the same sheet or a page loading returns fi
   scope.evaluate('document.body.classList.remove("is-loading")');
   // 取消.
   let done = scope.evaluate(click(1));
-  assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), textOf(scope, "leaveDialogText")], [false, "改动还没导出：在“数据表”里改了 1 处，换文件后会丢。"]);
+  assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), textOf(scope, "leaveDialogText")], [false, "改动还没导出：在“数据表”里改了 1 处，继续的话会丢。"]);
   scope.evaluate("answerLeaveDialog(false)");
   await done;
   assert.deepEqual([!scope.evaluate("isLeaveDialogOpen()"), scope.evaluate("state.sourceSheetName"), scope.evaluate("state.editSteps.length")], [true, "甲", 1]);
@@ -2229,7 +2237,7 @@ test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先�
   const page = await v410Page();
   page.evaluate(v404Change([{ index: 0, field: "城市", value: "杭州" }, { index: 1, field: "城市", value: "杭州" }]));
   page.fire("loadSample", "click");
-  assert.equal(textOf(page, "leaveDialogText"), "改动还没导出：在“数据表”里改了 2 处，换文件后会丢。");
+  assert.equal(textOf(page, "leaveDialogText"), "改动还没导出：在“数据表”里改了 2 处，继续的话会丢。");
   put(page.context, "__dialogDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File("表三.csv", "a\n1\n")] } });
   page.evaluate("handleDialogFileDrag(__dialogDrop); handlePageFileDrag(__dialogDrop)");
   assert.deepEqual([textOf(page, "leaveDialogMessage"), page.evaluate("state.sourceFileName")], ["先处理上面的对话框", "表一.csv"]);
@@ -2257,7 +2265,7 @@ test("v4.0.0 ⑩ (R34): while the dialog is open: another file dropped says 先�
   english.fire("loadSample", "click");
   put(english.context, "__dialogDrop", { type: "drop", preventDefault() {}, dataTransfer: { types: ["Files"], files: [v410File("t.csv", "a\n1\n")] } });
   english.evaluate("handleDialogFileDrag(__dialogDrop); handlePageFileDrag(__dialogDrop)");
-  assert.deepEqual([textOf(english, "leaveDialogText"), textOf(english, "leaveDialogMessage")], ["The changes are not exported: 1 change in Table will be lost when another file is opened.", "First answer the dialog above."]);
+  assert.deepEqual([textOf(english, "leaveDialogText"), textOf(english, "leaveDialogMessage")], ["The changes are not exported: 1 change in Table will be lost if you continue.", "First answer the dialog above."]);
   english.evaluate("exportBeforeLeaving()");
   assert.equal(textOf(english, "leaveDialogMessage"), "The download has started.");
   await v410Wait(() => english.evaluate("state.sourceFileName") === "sample-orders-en.csv", "the English sample");
@@ -2268,7 +2276,7 @@ test("v4.0.0 ⑩: 先导出整理好的表 with nothing to export (every column 
   page.evaluate('applyTableStep({ kind: "dropField", field: "编号" }); applyTableStep({ kind: "dropField", field: "金额" }); applyTableStep({ kind: "dropField", field: "城市" })');
   page.fire("loadSample", "click");
   page.evaluate("exportBeforeLeaving()");
-  assert.deepEqual([page.dialog(), page.downloads.length], [[false, "改动还没导出：在“数据表”里改了 3 处，换文件后会丢。", "没有导出，改动还在。可以选“不要了，继续”或“取消”。"], 0]);
+  assert.deepEqual([page.dialog(), page.downloads.length], [[false, "改动还没导出：在“数据表”里改了 3 处，继续的话会丢。", "没有导出，改动还在。可以选“不要了，继续”或“取消”。"], 0]);
   page.evaluate("answerLeaveDialog(false)");
   // Changes waiting: checked at once, then exported.
   const waiting = await v410Page();

@@ -12,7 +12,7 @@
 8. 更新 README 或 `docs/` 中受影响的行为说明（两份 README 一起改）。
 9. 新增或修改显示给用户的文字时中英文一起写（v3.2.0）：脚本里写 `L(中文, 英文)`，常量写 `Lp(中文, 英文)`、用 `Lpick()` 读，带数量的英文用 `enCount()`；`index.html` 的中文加 `data-i18n` / `data-i18n-attr`，英文写进 `format.js` 的 `I18N_EN`。英文按 `docs/ARCHITECTURE.md`“界面语言（v3.2.0）”的术语表和句子规则写，保留中文里的每个数字。不要把会随语言变的文字存进 `state` 或拿来当键：存数据或生成函数，显示时现拼。检测规则里必须保留的中文（如合计标签、单位、空值写法清单）写进静态护栏白名单（`tests/i18n-guard.cjs` 的 `I18N_WHITELIST`，登记“文件 + 声明名 + 字面量个数”），改了个数要同步。改完在英文界面走一遍（`docs/RELEASE_CHECKLIST.md` 第 7 节），无汉字护栏会扫英文示例和英文夹具的全部输出。
 
-浏览器逻辑按职责分在 23 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
+浏览器逻辑按职责分在 25 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
 
 - 新代码放进职责对应的文件；小改动应遵循现有函数边界，不要仅为代码风格进行大范围搬动。
 - 前面的层不用后面的层（见 `docs/ARCHITECTURE.md`“代码分层（v4.2.1）”），`tests/structure.test.cjs` 会拦新加的。
@@ -111,7 +111,7 @@
 项目不需要构建产物，发布目录就是仓库根目录。必须保持：
 
 - 入口为根目录 `index.html`。
-- `style.css`、23 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
+- `style.css`、25 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
 - 不添加本地绝对路径、开发服务器代理或后端 API 依赖。
 - `vendor/` 下两个库文件随仓库发布、线上返回 200，且 SRI 与内容一致；根目录保留 `.nojekyll`，`.gitattributes` 保持 `vendor/** -text` 和 `tests/fixtures/stage3/** -text`，避免换行转换改变文件字节。
 
@@ -141,30 +141,39 @@ https://wy-data-30.github.io/sheet-checkup/
 
 1. 查看浏览器控制台是否有语法错误或 DOM ID 为 `null`。
 2. 在 Network 面板检查 `vendor/` 下两个库文件是否为 200，以及控制台是否出现 SRI（integrity）拒绝；若本地出现 SRI 拒绝，检查文件是否被换行转换改成了 CRLF。
-3. 确认 23 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
+3. 确认 25 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
 4. 逐个文件运行 `node --check`，再运行 `npm run test:regression`。`node --check a.js b.js` 只检查第一个文件，因此要用循环：
 
    ```bash
-   for f in parsing.js profiling.js format.js stats.js quality.js app/*.js edits.js rules.js importer.js report.js script.js; do node --check "$f"; done
+   for f in parsing.js header.js profiling.js format.js stats.js quality.js app/*.js edits.js kept.js rules.js importer.js report.js script.js; do node --check "$f"; done
    ```
 
-### CSV 中文乱码
+### CSV 乱码
 
-1. 手动切换 UTF-8、GBK、GB18030。
+1. 手动切换 UTF-8、GBK、GB18030、西欧（Windows-1252），看哪一种对。
 2. 检查 `decodeCsvBuffer()` 和浏览器 `TextDecoder` 支持。
-3. 自动模式只在 UTF-8 严格解码失败后回退 GB18030，不做统计式编码探测。
+3. 自动模式在 UTF-8 严格解码失败后，由 `guessCsvEncoding()`（`header.js`，v4.5.0）按词判断：大部分是好的 UTF-8 就仍按 UTF-8，不然在 GB18030 和 Windows-1252 里选一个。规则和猜错的几种情况见 `docs/ARCHITECTURE.md` 的“CSV Encoding”和“选表头（v4.5.0）”。改规则时，`tests/header.test.cjs` 里 `v4.5.0 encoding:` 几条的例子一条都不能变。
+4. 载入说明写“文件里有 N 处字读不出来”时，坏的是文件里的那几个字节，或者手动选错了编码。
 
 ### CSV 行列错位或字段丢失
 
 检查 PapaParse 的 `errors`、`TooManyFields`、引号和表头。项目会拒绝可能丢失额外单元格的数据，不应把该错误降级为普通警告。报错和解析警告里的“第 N 行”是记事本里这条记录开始的行；“读取时有疑问”那张卡片的“去看”能逐处走到这些行；没有导入的行不在表里，只算在载入说明的总数里。分号、制表符或竖线分隔的文件被读成 1 列时，警告里会说表头里有哪种分隔符。
 
-表头上方有标题行时：第一次解析报出表头类错误（数据列多于表头、空表头下有数据、重复表头）后，会用 `findCsvHeaderBelowTitleRows()` 自动检测表头行，并从表头行切开文本重新解析一次；检测或重试失败时显示第一次的报错，如果第一个非空行像标题，报错后面会附加“第 N 行看起来像标题……”的提示。规则见 `docs/ARCHITECTURE.md` 的“表头行检测”。
+表头上方有标题行时：第一次解析报出表头类错误（数据列多于表头、空表头下有数据、重复表头）后，会用 `findCsvHeaderBelowTitleRows()` 自动检测表头行，并从表头行切开文本重新解析一次；检测或重试失败时出选表头的面板，写第一次的原因（v4.5.0）。规则见 `docs/ARCHITECTURE.md` 的“表头行检测”和“选表头（v4.5.0）”。
+
+两行并成了一行：看文件里是不是 `\r\n` 和 `\n` 都有。引号外面的由 `unifyLineBreaks()`（v4.5.0）统一；引号没有配好对时它分不清里外。
+
+### 选表头的面板读出来不对
+
+1. 面板的预览和真的读出来都经 `planHeaderRows()`（`importer.js`），先看预览对不对：预览就不对，看 `header.js` 的 `buildHeaderNames()` 和 `findFooterStart()`；预览对、读出来不对，看 `readTableWithHeaderRows()`。
+2. 先选好的那几行不对，看 `suggestHeaderRows()`；该提醒没提醒或者多提醒了，看 `findHeaderDoubt()`。改这两个函数后，全部示例和夹具仍应一份都不提醒。
+3. 侧栏没有“改”：`state.keptSource` 是空的，导入的路径没有在提交前写它。
 
 ### Excel 无法导入
 
 1. 确认扩展名与 ZIP/OLE 签名一致。
 2. 检查工作表 `!ref`、行列上限和是否为空。
-3. 表头默认是第一个非空行；它通不过表头校验时，会在前 10 行内自动跳过标题行、说明行和空行（见 `docs/ARCHITECTURE.md` 的“表头行检测”）。最终选定的表头必须是唯一、非空的文本表头；识别不出时显示原来的报错，第一个非空行像标题时附加删除标题行的提示。
+3. 表头默认是第一个非空行；它通不过表头校验时，会在前 10 行内自动跳过标题行、说明行和空行（见 `docs/ARCHITECTURE.md` 的“表头行检测”）。自动选的表头必须是唯一、非空的文本；识别不出时出选表头的面板（v4.5.0）。扩展名是 .xls、内容是网页的文件照旧报错，请用户另存成 .xlsx。
 4. 多工作表问题重点检查 `pendingExcel`、`keptExcel`（换工作表，v3.2.1）和 `activeImportId` 是否仍有效。
 
 ### 统计和体检对不上

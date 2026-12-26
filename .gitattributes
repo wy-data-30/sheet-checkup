@@ -1,3 +1,4 @@
 vendor/** -text
 tests/fixtures/stage3/** -text
 tests/fixtures/checkup/** -text
+tests/fixtures/header/** -text whitespace=cr-at-eol

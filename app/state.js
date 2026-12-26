@@ -11,7 +11,11 @@ function createSourceState() {
     numberFormatHints: Object.create(null),
     // null, or { headerRowNumber, skippedRows: [{ rowNumber, preview }] } when the
     // import skipped title rows above the header. Only imports replace it.
+    // With header rows the user chose, also { chosen: { last, count, names }, skippedCount, notes }.
     headerDetection: null,
+    // The file rows the column names come from: { first, count }, with last when a line break inside a cell
+    // makes the rows run further; count 0 without a header (first is then the first row of data).
+    headerRows: null,
     // Row object -> file row (Excel row, or the CSV line where the record starts),
     // set only by commitTabularData(); read it through getSourceRowNumber().
     sourceRowNumbers: new WeakMap(),
@@ -34,6 +38,14 @@ function createSourceState() {
     // { bytes, fileName, sheetNames } of the Excel file with more than one worksheet under
     // analysis, for 换一个工作表; null for a CSV, a single-sheet file and after every reset.
     keptExcel: null,
+    // The file under analysis as it was read, for choosing its header rows: { bytes, encoding, broken, meta } of a
+    // CSV ({ text, meta } of the sample), { bytes, sheetName } of an Excel file (the bytes of keptExcel).
+    keptSource: null,
+    // What the import found odd about the header it took ({ code: "data" | "below", row, names, headerRow }), until 没问题.
+    headerHint: null,
+    // The panel that asks for the header rows, open: { file (readHeaderFile()), from, reason, back, first, start, count,
+    // dropNotes, firstRow, listed }; null when it is closed, and with it the file's rows are let go.
+    pendingHeader: null,
     // The import's message { message, tone, hasNote, summary }, set by every commit and
     // put back by returnToAnalysis(); a new import (resetAnalysisState()) clears it.
     importStatus: null
@@ -249,6 +261,23 @@ const dom = {
   excelSheetSelect: document.getElementById("excelSheetSelect"),
   confirmSheetSelection: document.getElementById("confirmSheetSelection"),
   sheetSelectionMessage: document.getElementById("sheetSelectionMessage"),
+  headerPicker: document.getElementById("headerPicker"),
+  headerPickerTitle: document.getElementById("headerPickerTitle"),
+  headerPickerWhy: document.getElementById("headerPickerWhy"),
+  headerPickerHow: document.getElementById("headerPickerHow"),
+  headerPickerCounts: document.getElementById("headerPickerCounts"),
+  headerPickerRows: document.getElementById("headerPickerRows"),
+  headerPickerMore: document.getElementById("headerPickerMore"),
+  headerPickerColumns: document.getElementById("headerPickerColumns"),
+  headerPickerNotesLine: document.getElementById("headerPickerNotesLine"),
+  headerPickerNotes: document.getElementById("headerPickerNotes"),
+  headerPickerNotesText: document.getElementById("headerPickerNotesText"),
+  headerPickerPreview: document.getElementById("headerPickerPreview"),
+  headerPickerNames: document.getElementById("headerPickerNames"),
+  headerPickerLoss: document.getElementById("headerPickerLoss"),
+  headerPickerUse: document.getElementById("headerPickerUse"),
+  headerPickerBack: document.getElementById("headerPickerBack"),
+  headerPickerMessage: document.getElementById("headerPickerMessage"),
   results: document.getElementById("results"),
   returnToAnalysis: document.getElementById("returnToAnalysis"),
   reportTitle: document.getElementById("reportTitle"),
@@ -267,8 +296,9 @@ const dom = {
   sidebarTypesRow: document.getElementById("sidebarTypesRow"),
   sidebarTypesValue: document.getElementById("sidebarTypesValue"),
   sidebarTypesRestore: document.getElementById("sidebarTypesRestore"),
-  sidebarHeaderRow: document.getElementById("sidebarHeaderRow"),
-  sidebarHeaderValue: document.getElementById("sidebarHeaderValue"),
+  sidebarHeaderLine: document.getElementById("sidebarHeaderLine"),
+  sidebarHeaderText: document.getElementById("sidebarHeaderText"),
+  sidebarHeaderChange: document.getElementById("sidebarHeaderChange"),
   sidebarChangesRow: document.getElementById("sidebarChangesRow"),
   sidebarChangesValue: document.getElementById("sidebarChangesValue"),
   leaveDialog: document.getElementById("leaveDialog"),
@@ -280,6 +310,11 @@ const dom = {
   globalFilterStatus: document.getElementById("globalFilterStatus"),
   globalFilterSummary: document.getElementById("globalFilterSummary"),
   checkupPanel: document.getElementById("checkupPanel"),
+  headerHint: document.getElementById("headerHint"),
+  headerHintText: document.getElementById("headerHintText"),
+  headerHintNote: document.getElementById("headerHintNote"),
+  headerHintChoose: document.getElementById("headerHintChoose"),
+  headerHintDismiss: document.getElementById("headerHintDismiss"),
   checkupTotal: document.getElementById("checkupTotal"),
   checkupBar: document.getElementById("checkupBar"),
   checkupLegend: document.getElementById("checkupLegend"),
@@ -483,8 +518,11 @@ function resetAnalysisState() {
   dom.sidebarSearchEmpty.textContent = "";
   dom.sidebarSearchEmpty.classList.add("hidden");
   dom.sidebarFieldsToggle.setAttribute("aria-expanded", "true");
-  dom.sidebarHeaderRow.classList.add("hidden");
-  dom.sidebarHeaderValue.textContent = "";
+  dom.sidebarHeaderLine.classList.add("hidden");
+  dom.sidebarHeaderText.textContent = "";
+  dom.headerHint.classList.add("hidden");
+  dom.headerHintText.textContent = "";
+  dom.headerHintNote.textContent = "";
   dom.sidebarTypeNotice.innerHTML = "";
   dom.sidebarTypeNotice.classList.add("hidden");
   dom.sidebarTypesRow.classList.add("hidden");
@@ -510,6 +548,11 @@ function resetAnalysisState() {
   dom.excelSheetSelect.innerHTML = "";
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
   dom.sheetSelectionPanel.classList.add("hidden");
+  document.body.classList.remove("choosing-header");
+  dom.headerPicker.classList.add("hidden");
+  dom.headerPickerRows.innerHTML = "";
+  dom.headerPickerPreview.innerHTML = "";
+  writeOneOffMessage(dom.headerPickerMessage, "header-picker-message", "");
   showModule("overviewSection", { quiet: true });
   dom.results.classList.add("hidden");
   updateAnalysisScope();

@@ -250,6 +250,7 @@ function setInterfaceLanguage(language) {
 // placed by what is drawn so far.
 // numbers: false when no number changed (不用改 of a kind other than the totals): the statistics and the export panel stay.
 function drawAnalysis({ numbers = true } = {}) {
+  renderHeaderHint();
   renderCheckup();
   renderAnalysisScope();
   // An open panel still good (a language switch) comes before the table, whose open menu is placed under it. Any other
@@ -275,6 +276,7 @@ function rerenderForLanguage() {
   rewriteOneOffMessages();
   rewriteStatusMessage();
   rewriteLanguageTexts();
+  renderHeaderPicker();
   if (!state.rows.length || !state.analysisCompletedAt) return;
 
   // The bar's words only; no place is taken again.
@@ -426,10 +428,7 @@ function renderSidebar() {
     return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(profile.field)}">${square}<button type="button" class="sidebar-field-name" data-name-column="${column}">${escapeHtml(profile.field)}</button>${dropped ? `<span class="sidebar-unit">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>` : ""}${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
   }).join("");
   filterSidebarFields();
-  const headerRowNumber = state.headerDetection?.headerRowNumber;
-  const showsHeader = Boolean(headerRowNumber) && headerRowNumber !== 1;
-  dom.sidebarHeaderRow.classList.toggle("hidden", !showsHeader);
-  dom.sidebarHeaderValue.textContent = showsHeader ? L(`第 ${formatInteger(headerRowNumber)} 行`, `row ${formatInteger(headerRowNumber)}`) : "";
+  renderSidebarHeaderLine();
   renderSidebarTypes();
   renderFieldTypeNotice();
   renderSidebarTableChanges();
@@ -485,12 +484,16 @@ function handleSheetSwitchClick(event, place) {
   if (!button || !state.keptExcel) return undefined;
   const sheetName = state.keptExcel.sheetNames[Number(button.dataset.sheetIndex)];
   if (sheetName === undefined) return undefined;
+  // A worksheet whose header cannot be read opens the panel that asks for its header rows.
+  const run = () => switchExcelSheet(sheetName, place).then((problem) => {
+    if (problem) openHeaderPicker(problem.file, { from: "switch", reason: problem.reason, back: { place, sheetName } });
+  });
   // switchExcelSheet()'s early returns first; then, with changes not exported, the dialog, and
   // back from it the switch only for the same file still.
-  if (!canSwitchExcelSheet(sheetName) || !hasUnexportedChanges()) return switchExcelSheet(sheetName, place);
+  if (!canSwitchExcelSheet(sheetName) || !hasUnexportedChanges()) return run();
   const kept = state.keptExcel;
   const importId = state.activeImportId;
-  return askBeforeReplacing().then((goOn) => (goOn && state.keptExcel === kept && state.activeImportId === importId ? switchExcelSheet(sheetName, place) : undefined));
+  return askBeforeReplacing().then((goOn) => (goOn && state.keptExcel === kept && state.activeImportId === importId ? run() : undefined));
 }
 
 // Escape closes an open list and gives the focus back to its button. It stops there, so the

@@ -32,7 +32,8 @@ function refreshRowScans() {
 // rowNumbers[i] is the file row of rows[i]; null when the import could not tell.
 // formulaErrors[i] is the { field: error text } of rows[i] or null; only Excel imports pass it.
 // dateCells[i] is the { field: true } of the date cells of rows[i] or null; only Excel imports pass it.
-function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [], sheetName = "", numberFormatHints = null, headerDetection = null, rowNumbers = null, formulaErrors = null, dateCells = null) {
+// spaceRows: the file rows that held only spaces and were not imported.
+function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [], sheetName = "", numberFormatHints = null, headerDetection = null, rowNumbers = null, formulaErrors = null, dateCells = null, headerRows = null, spaceRows = []) {
   if (!isCurrentImport(importId)) return;
   if (!fields.length || !rows.length) {
     showError(() => L("文件中没有可分析的数据。请确认数据包含表头和至少一行数据。", "The file has no data to analyze. Make sure it has a header row and at least one row of data."), importId);
@@ -59,6 +60,7 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   // Source-file hints are replaced on every commit; only Excel imports pass them.
   state.numberFormatHints = Object.assign(Object.create(null), numberFormatHints);
   state.headerDetection = buildHeaderDetectionState(headerDetection);
+  state.headerRows = headerRows;
   state.sourceRowNumbers = new WeakMap();
   if (Array.isArray(rowNumbers) && rowNumbers.length === rows.length) {
     rows.forEach((row, index) => state.sourceRowNumbers.set(row, rowNumbers[index]));
@@ -79,6 +81,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   state.profiles = fields.map((field) => buildColumnProfile(field, rows, state.numberFormatHints[field]));
   // The rows as imported, for the editing layer (edits.js).
   initEditState(rows, parseWarnings, hasFormulaErrors, Array.isArray(dateCells) && dateCells.length === rows.length ? dateCells : null);
+  // Header rows the user chose are not doubted.
+  state.headerHint = state.headerDetection?.chosen ? null : buildHeaderHint(fields, rows, headerRows, getSourceRowNumber(rows[0]));
   computeAnalysis("table");
 
   const sourceDisplayName = sheetName ? `${sourceName} · ${sheetName}` : sourceName;
@@ -99,6 +103,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
     warningCount: state.parseWarnings.length,
     affectedRows: new Set(state.parseWarnings.map((warning) => warning.row).filter((row) => row !== null)).size,
     headerDetection: state.headerDetection,
+    spaceRows,
+    brokenCount: state.keptSource?.broken || 0,
     suspectedTotals: state.suspectedTotals,
     formulaErrors: state.formulaErrors
   };
@@ -111,7 +117,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
 }
 
 // state.headerDetection from the importer's { headerRowNumber, skippedRows: [{ rowNumber,
-// cells }] }, or null: each skipped row keeps a short preview of its cells.
+// cells }] }, or null: each skipped row keeps a short preview of its cells. Header rows the user chose
+// add chosen, skippedCount and notes (readTableWithHeaderRows()).
 function buildHeaderDetectionState(headerDetection) {
   return headerDetection
     ? {
@@ -119,7 +126,12 @@ function buildHeaderDetectionState(headerDetection) {
       skippedRows: headerDetection.skippedRows.map((row) => ({
         rowNumber: row.rowNumber,
         preview: formatSkippedRowPreview(row.cells)
-      }))
+      })),
+      ...(headerDetection.chosen ? {
+        chosen: headerDetection.chosen,
+        skippedCount: headerDetection.skippedCount,
+        notes: headerDetection.notes && { count: headerDetection.notes.count, preview: formatSkippedRowPreview(headerDetection.notes.cells) }
+      } : {})
     }
     : null;
 }

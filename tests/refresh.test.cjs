@@ -114,7 +114,7 @@ test("v4.4.1 one drawing: the parts are drawn in this order; the page scrolls an
   const body = code.slice(code.indexOf("function drawAnalysis("), code.indexOf("\n}\n", code.indexOf("function drawAnalysis(")));
   const drawn = body.split("\n").slice(1).filter((line) => !/^\s*\/\//.test(line)).join("\n").match(/\b(?:render|redraw|update)\w+(?=\(\))|!numbers/g);
   assert.deepEqual(drawn, [
-    "renderCheckup", "renderAnalysisScope", "renderDataBatch", "renderDataHowTo", "renderDataArea", "renderDataJump",
+    "renderHeaderHint", "renderCheckup", "renderAnalysisScope", "renderDataBatch", "renderDataHowTo", "renderDataArea", "renderDataJump",
     "renderDataRecheck", "renderSidebar", "!numbers", "redrawStatistics", "updateExportButtons"
   ]);
 });

@@ -317,8 +317,14 @@ test("Excel header row numbers count leading blank rows and the !ref start", () 
   assert.deepEqual(table.headerDetection.skippedRows, [{ rowNumber: 4, cells: ["考勤表"] }]);
 });
 
-// Appended to a header error when the first non-empty row was a skippable title row.
-const TITLE_FALLBACK_HINT = "第 1 行看起来像标题。如果表头不在第 1 行，请删除表头上方的标题行后重新上传。";
+// v4.5.0: a header error opens the panel that asks for the header rows, with its reason (of the first try, when
+// title rows were skipped in vain) and the rows chosen first; no error is shown.
+function assertHeaderAsked(scope, why, label) {
+  assert.equal(scope.evaluate("state.rows.length"), 0, label);
+  assert.equal(scope.elements.get("headerPickerWhy").textContent, why, label);
+  assert.equal(scope.elements.get("headerPicker").classList.contains("hidden"), false, label);
+  assert.deepEqual([scope.elements.get("statusPanel").className, scope.elements.get("statusPanel").textContent], ["status-panel hidden", ""], label);
+}
 
 test("Excel detection falls back when a later data column has no header", async () => {
   // Column E is empty at the header and for the first 250 rows, so only the
@@ -328,21 +334,19 @@ test("Excel detection falls back when a later data column has no header", async 
     rows.push([`员工${index}`, ["销售部", "技术部", "财务部"][index % 3], 20 + (index % 3), index % 4, index > 250 ? "补录" : ""]);
   }
   const scope = await importWorkbookFile(buildXlsxBuffer([{ name: "S1", rows }]));
-  assert.equal(scope.evaluate("state.rows.length"), 0);
-  assert.equal(scope.elements.get("statusPanel").textContent, `工作表「S1」的第 2 列缺少表头，请补充字段名后重新上传。${TITLE_FALLBACK_HINT}`);
+  assertHeaderAsked(scope, "第 2 列没有名字。已经先选了第 2 行，不对就改。");
 });
 
 test("Excel sheets whose first row is not a title keep their header errors", async () => {
-  // A single-cell first row is skippable, so its error also carries the title hint.
+  // A single-cell first row is skippable; its error is still the one of the first row.
   const cases = [
-    [[["姓名"], ["学生1", "销售部"], ["学生2", "技术部"], ["学生3", "销售部"], ["学生4", "财务部"], ["学生5", "技术部"]], 2, TITLE_FALLBACK_HINT],
-    [[["姓名", "部门"], ["张三", "销售部", new Date(Date.UTC(2024, 0, 5)), 90], ["李四", "技术部", new Date(Date.UTC(2024, 1, 6)), 85], ["王五", "财务部", new Date(Date.UTC(2024, 2, 7)), 78]], 3, ""],
-    [[["姓名", "", "出勤天数", "迟到次数"], ...STAGE3_ATTENDANCE_ROWS], 2, ""]
+    [[["姓名"], ["学生1", "销售部"], ["学生2", "技术部"], ["学生3", "销售部"], ["学生4", "财务部"], ["学生5", "技术部"]], 2, "第 2 行"],
+    [[["姓名", "部门"], ["张三", "销售部", new Date(Date.UTC(2024, 0, 5)), 90], ["李四", "技术部", new Date(Date.UTC(2024, 1, 6)), 85], ["王五", "财务部", new Date(Date.UTC(2024, 2, 7)), 78]], 3, "第 1 行"],
+    [[["姓名", "", "出勤天数", "迟到次数"], ...STAGE3_ATTENDANCE_ROWS], 2, "第 1 行"]
   ];
-  for (const [rows, column, hint] of cases) {
+  for (const [rows, column, chosen] of cases) {
     const scope = await importWorkbookFile(buildXlsxBuffer([{ name: "S1", rows }]));
-    assert.equal(scope.evaluate("state.rows.length"), 0);
-    assert.equal(scope.elements.get("statusPanel").textContent, `工作表「S1」的第 ${column} 列缺少表头，请补充字段名后重新上传。${hint}`);
+    assertHeaderAsked(scope, `第 ${column} 列没有名字。已经先选了${chosen}，不对就改。`);
   }
 });
 
@@ -408,8 +412,7 @@ test("a CSV title row above a data row with an extra cell falls back to the firs
   const rows = STAGE3_EIGHT_GRADE_ROWS.map((row) => [...row]);
   rows[6].push("多出");
   const scope = importCsvTextWithPapa(csvLines([["期中成绩"], STAGE3_GRADE_HEADER, ...rows]));
-  assert.equal(scope.evaluate("state.rows.length"), 0);
-  assert.equal(scope.elements.get("statusPanel").textContent, `CSV 第 2 行的数据列多于表头，继续分析会丢失额外单元格。请补全表头或修正该行后重试。${TITLE_FALLBACK_HINT}`);
+  assertHeaderAsked(scope, "第 2 行比表头多出几格。已经先选了第 2 行，不对就改。");
 });
 
 test("CSV parse warning row numbers include the skipped title lines", () => {
@@ -420,20 +423,18 @@ test("CSV parse warning row numbers include the skipped title lines", () => {
 });
 
 test("CSV files whose first row is not a title keep their header errors", () => {
-  const missingHeader = "CSV 存在缺少表头的数据列。请补全每一列的字段名后重试。";
-  // A single-cell first row is skippable, so its error also carries the title hint.
+  const missingHeader = (column, chosen = "第 1 行") => `第 ${column} 列没有名字。已经先选了${chosen}，不对就改。`;
+  // A single-cell first row is skippable; its error is still the one of the first row.
   const cases = [
-    [[["姓名", ""], ["学生1", "61"], ["学生2", "75"], ["学生3", "82"], ["学生4", "90"], ["学生5", "68"]], `${missingHeader}${TITLE_FALLBACK_HINT}`],
-    [[["姓名", ""], ["学生1", "销售部"], ["学生2", "技术部"], ["学生3", "销售部"], ["学生4", "财务部"], ["学生5", "技术部"]], `${missingHeader}${TITLE_FALLBACK_HINT}`],
-    [[["姓名", "性别", "", ""], ["张三", "男", "90", "85"], ["李四", "女", "78", "92"], ["王五", "男", "88", "70"]], missingHeader],
-    [[["姓名", "工号", "", ""], ["张三", "E01", "销售部", "上海"], ["李四", "E02", "技术部", "北京"], ["王五", "E03", "财务部", "广州"]], missingHeader],
-    [[["姓名", "", "出勤天数", "迟到次数"], ["张三", "销售部", "22", "1"], ["李四", "技术部", "21", "0"]], missingHeader],
-    [[["城市"], ["上海"], ["北京"], ["广州", "待核实"], ["深圳"], ["杭州"]], `CSV 第 4 行的数据列多于表头，继续分析会丢失额外单元格。请补全表头或修正该行后重试。${TITLE_FALLBACK_HINT}`]
+    [[["姓名", ""], ["学生1", "61"], ["学生2", "75"], ["学生3", "82"], ["学生4", "90"], ["学生5", "68"]], missingHeader(2, "“没有表头”")],
+    [[["姓名", ""], ["学生1", "销售部"], ["学生2", "技术部"], ["学生3", "销售部"], ["学生4", "财务部"], ["学生5", "技术部"]], missingHeader(2, "第 2 行")],
+    [[["姓名", "性别", "", ""], ["张三", "男", "90", "85"], ["李四", "女", "78", "92"], ["王五", "男", "88", "70"]], missingHeader(3)],
+    [[["姓名", "工号", "", ""], ["张三", "E01", "销售部", "上海"], ["李四", "E02", "技术部", "北京"], ["王五", "E03", "财务部", "广州"]], missingHeader(3)],
+    [[["姓名", "", "出勤天数", "迟到次数"], ["张三", "销售部", "22", "1"], ["李四", "技术部", "21", "0"]], missingHeader(2)],
+    [[["城市"], ["上海"], ["北京"], ["广州", "待核实"], ["深圳"], ["杭州"]], "第 4 行比表头多出几格。已经先选了第 4 行，不对就改。"]
   ];
   for (const [rows, message] of cases) {
-    const scope = importCsvTextWithPapa(csvLines(rows));
-    assert.equal(scope.evaluate("state.rows.length"), 0);
-    assert.equal(scope.elements.get("statusPanel").textContent, message);
+    assertHeaderAsked(importCsvTextWithPapa(csvLines(rows)), message);
   }
 });
 const GRADE_HEADER_NOTE = "表头在第 2 行，已跳过上方 1 行：「初二(3)班期中成绩」。";
@@ -471,20 +472,20 @@ test("field configuration keeps the header detection", async () => {
   assert.equal(scope.evaluate("JSON.stringify(state.headerDetection)"), before);
 });
 
-test("header errors add the title hint only when skipping was tried", async () => {
+test("header errors are asked about with the reason of the first row, skipping tried or not", async () => {
   const numericTitle = importCsvTextWithPapa(csvLines([["2024", "", "", ""], STAGE3_GRADE_HEADER, ...STAGE3_GRADE_ROWS]));
-  assert.equal(numericTitle.elements.get("statusPanel").textContent, "CSV 存在缺少表头的数据列。请补全每一列的字段名后重试。");
+  assertHeaderAsked(numericTitle, "第 2 列没有名字。已经先选了第 2 行，不对就改。");
 
   const vetoed = importCsvTextWithPapa(csvLines([["成绩单", ""], ["姓名", ""], ["学生1", "61"], ["学生2", "75"], ["学生3", "82"], ["学生4", "90"], ["学生5", "68"]]));
-  assert.equal(vetoed.elements.get("statusPanel").textContent, `CSV 存在缺少表头的数据列。请补全每一列的字段名后重试。${TITLE_FALLBACK_HINT}`);
+  assertHeaderAsked(vetoed, "第 2 列没有名字。已经先选了“没有表头”，不对就改。");
 
   const excel = await importWorkbookFile(buildXlsxBuffer([{
     name: "S1", rows: [["成绩单"], ["姓名"], ["学生1", 61], ["学生2", 75], ["学生3", 82], ["学生4", 90], ["学生5", 68]]
   }]));
-  assert.equal(excel.elements.get("statusPanel").textContent, `工作表「S1」的第 2 列缺少表头，请补充字段名后重新上传。${TITLE_FALLBACK_HINT}`);
+  assertHeaderAsked(excel, "第 2 列没有名字。已经先选了“没有表头”，不对就改。");
 });
 
-test("the title hint appears in the sheet selection panel for multi-sheet workbooks", async () => {
+test("a chosen sheet of a multi-sheet workbook asks for its header rows the same way", async () => {
   const scope = await importWorkbookFile(buildXlsxBuffer([
     { name: "说明", rows: [["本工作簿为虚构数据"]] },
     { name: "数据", rows: [["成绩单"], ["姓名"], ["学生1", 61], ["学生2", 75], ["学生3", 82], ["学生4", 90], ["学生5", 68]] }
@@ -494,8 +495,9 @@ test("the title hint appears in the sheet selection panel for multi-sheet workbo
   const reading = scope.evaluate("analyzeSelectedExcelSheet()");
   assert.equal(scope.elements.get("sheetSelectionMessage").textContent, "正在读取并分析工作表「数据」...");
   await reading;
-  assert.equal(scope.elements.get("sheetSelectionMessage").textContent,
-    `工作表「数据」的第 2 列缺少表头，请补充字段名后重新上传。${TITLE_FALLBACK_HINT}`);
+  assert.equal(scope.elements.get("sheetSelectionMessage").textContent, "");
+  assertHeaderAsked(scope, "第 2 列没有名字。已经先选了“没有表头”，不对就改。");
+  assert.equal(scope.elements.get("headerPickerBack").textContent, "选别的工作表");
 });
 
 // File line numbers of data rows: the row a user sees in Excel, or the physical
@@ -614,7 +616,8 @@ test("CSV edge files keep their errors and parse warnings", () => {
     ["a,b\r\n1\r\n", "status-panel warning", "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。", [
       { row: 2, code: "TooFewFields", message: "第 2 行只有 1 列（表头有 2 列），缺少的单元格当作空的。" }
     ]],
-    ["a,b\r\n1,2,3\r\n", "status-panel error", "CSV 第 2 行的数据列多于表头，继续分析会丢失额外单元格。请补全表头或修正该行后重试。", []]
+    // v4.5.0: asked about in the panel, no error.
+    ["a,b\r\n1,2,3\r\n", "status-panel hidden", "", []]
   ];
   for (const [text, className, status, warnings] of cases) {
     const scope = importCsvTextWithPapa(text);
@@ -631,7 +634,7 @@ test("CSV edge files keep their errors and parse warnings", () => {
 const lineWarnings = (scope) => JSON.parse(scope.evaluate(
   'JSON.stringify(state.parseWarnings.filter((warning) => warning.code !== "UndetectableDelimiter").map((warning) => [warning.code, warning.row]))'
 ));
-const EXTRA_CELL_ERROR = "的数据列多于表头，继续分析会丢失额外单元格。请补全表头或修正该行后重试。";
+const extraCellWhy = (line, chosen) => `第 ${line} 行比表头多出几格。已经先选了第 ${chosen} 行，不对就改。`;
 const exactGradeRow = (index) => `S${String(index).padStart(3, "0")},学生${index},80,90`;
 
 test("CSV warnings name the exact line after blank lines, quoted line breaks and any line break", async () => {
@@ -640,7 +643,9 @@ test("CSV warnings name the exact line after blank lines, quoted line breaks and
     ["quoted line break", "a,b\n\"x\ny\",2\n3\n4,5\n", [["TooFewFields", 4]]],
     ["blank line under the header, CRLF", "a,b\r\n1,2\r\n\r\n3\r\n4,5\r\n", [["TooFewFields", 4]]],
     ["quoted line break, lone CR", "a,b\r\"x\ry\",2\r3\r4,5\r", [["TooFewFields", 4]]],
-    ["whitespace-only row after a blank line (dropped from the rows)", "a,b\n1,2\n\n \n3,4\n", [["TooFewFields", 4]]],
+    // v4.5.0: said in the import message, no reading question; a short row of commas only still is one.
+    ["whitespace-only row after a blank line (dropped from the rows)", "a,b\n1,2\n\n \n3,4\n", []],
+    ["short row of commas only after a blank line (dropped from the rows)", "a,b,c\n1,2,3\n\n,\n3,4,5\n", [["TooFewFields", 4]]],
     ["malformed quote", "a,b\n1,2\n\"x\"y\",3\n4,5\n", [["InvalidQuotes", 3]]],
     ["malformed quote after a blank line", "a,b\n1,2\n\n\"x\"y\",3\n4,5\n", [["InvalidQuotes", 4]]],
     ["malformed quote on the first data line", "a,b\n\"x\"y\",3\n4,5\n", [["InvalidQuotes", 2]]],
@@ -654,26 +659,29 @@ test("CSV warnings name the exact line after blank lines, quoted line breaks and
 
 test("CSV errors name the exact line of an extra cell or an unclosed quote", async () => {
   const cases = [
-    ["extra cell after a blank line", "a,b\n1,2\n\n3,4,5\n6,7\n", `CSV 第 4 行${EXTRA_CELL_ERROR}`],
-    ["extra cell after a quoted line break", "a,b\n\"x\ny\",2\n3,4,5\n", `CSV 第 4 行${EXTRA_CELL_ERROR}`],
-    ["extra cell after a blank line, CRLF", "a,b\r\n1,2\r\n\r\n3,4,5\r\n6,7\r\n", `CSV 第 4 行${EXTRA_CELL_ERROR}`],
-    ["title row, blank line, then the header", `期中成绩\n\n学号,姓名,语文,数学\n${[1, 2, 3, 4, 5, 6].map(exactGradeRow).join("\n")}\nS007,学生7,80,90,多出\n`, `CSV 第 3 行${EXTRA_CELL_ERROR}${TITLE_FALLBACK_HINT}`],
+    ["extra cell after a blank line", "a,b\n1,2\n\n3,4,5\n6,7\n", extraCellWhy(4, 1), true],
+    ["extra cell after a quoted line break", "a,b\n\"x\ny\",2\n3,4,5\n", extraCellWhy(4, 1), true],
+    ["extra cell after a blank line, CRLF", "a,b\r\n1,2\r\n\r\n3,4,5\r\n6,7\r\n", extraCellWhy(4, 1), true],
+    ["title row, blank line, then the header", `期中成绩\n\n学号,姓名,语文,数学\n${[1, 2, 3, 4, 5, 6].map(exactGradeRow).join("\n")}\nS007,学生7,80,90,多出\n`, extraCellWhy(3, 3), true],
     ["unclosed quote", "a,b\n1,2\n\"x,3\n4,5\n", "CSV 第 3 行开始的引号没有闭合，之后的内容无法正确分列。请检查该行的引号后重试。"],
     ["unclosed quote after a blank line", "a,b\n\n1,2\n\"x,3\n", "CSV 第 4 行开始的引号没有闭合，之后的内容无法正确分列。请检查该行的引号后重试。"]
   ];
-  for (const [label, text, status] of cases) {
+  for (const [label, text, status, asked] of cases) {
     const scope = await importCsvFile(text);
+    if (asked) {
+      assertHeaderAsked(scope, status, label);
+      continue;
+    }
     assert.equal(scope.evaluate("state.rows.length"), 0, label);
     assert.equal(scope.elements.get("statusPanel").textContent, status, label);
   }
 });
 
-test("an extra cell found only after skipping title rows shows the re-parse's own line and header note", async () => {
+test("an extra cell found only after skipping title rows shows the re-parse's own line", async () => {
   // Header detection reads 210 rows, so the extra cell on line 253 is found by the re-parse.
   const rows = Array.from({ length: 250 }, (_, index) => exactGradeRow(index + 1));
   const scope = await importCsvFile(`期中成绩\n学号,姓名,语文,数学\n${rows.join("\n")}\nS251,学生251,80,90,多出\n`);
-  assert.equal(scope.evaluate("state.rows.length"), 0);
-  assert.equal(scope.elements.get("statusPanel").textContent, `表头在第 2 行，已跳过上方 1 行：「期中成绩」。CSV 第 253 行${EXTRA_CELL_ERROR}`);
+  assertHeaderAsked(scope, extraCellWhy(253, 2));
 });
 
 test("every CSV warning is counted, with thousands separators in the status", async () => {
@@ -727,8 +735,9 @@ test("guard: imports that skip title rows or need no error line call Papa.parse 
 
 test("a shown extra-cell error adds one line pass after the main parse and header detection", async () => {
   const extra = await importCsvFile("a,b\r\n1,2,3\r\n");
-  assert.equal(extra.elements.get("statusPanel").textContent, `CSV 第 2 行${EXTRA_CELL_ERROR}`);
-  assert.deepEqual(extra.papaOptions().map((options) => options.header), [true, false, false]);
+  assertHeaderAsked(extra, extraCellWhy(2, 1));
+  // v4.5.0: and one more, the rows listed in the panel.
+  assert.deepEqual(extra.papaOptions().map((options) => options.header), [true, false, false, false]);
 });
 
 // The text of a warning is written by formatParseWarning() from its code and figures.
@@ -1245,26 +1254,27 @@ test("v3.2.1 commit 1: reading one sheet gives exactly what reading the whole wo
 
 test("v3.2.1 commit 1: the chosen sheet says it is being read; a sheet that fails leaves the list waiting, the error rewritable", async () => {
   const scope = createExcelContext();
-  putWorkbookFile(scope, buildXlsxBuffer([{ name: "好表", rows: V321_GOOD_ROWS }, { name: "表头重复", rows: [["编号", "金额", "金额"], ["a", 1, 2]] }]), "book.xlsx");
+  putWorkbookFile(scope, buildXlsxBuffer([{ name: "好表", rows: V321_GOOD_ROWS }, { name: "只有表头", rows: [["编号", "金额"]] }]), "book.xlsx");
   await scope.evaluate("parseDataFile(__workbookFile)");
   let focused = 0;
   scope.elements.get("confirmSheetSelection").focus = () => { focused += 1; };
-  scope.elements.get("excelSheetSelect").value = "表头重复";
+  // (A header that cannot be read opens the panel instead, v4.5.0.)
+  scope.elements.get("excelSheetSelect").value = "只有表头";
   const pending = scope.evaluate("state.pendingExcel");
   const done = scope.evaluate("analyzeSelectedExcelSheet()");
   // Before the read: the message, the page busy, the switches locked.
-  assert.equal(textOf(scope, "sheetSelectionMessage"), "正在读取并分析工作表「表头重复」...");
+  assert.equal(textOf(scope, "sheetSelectionMessage"), "正在读取并分析工作表「只有表头」...");
   assert.equal(scope.evaluate("document.body.classList.contains('is-loading')"), true);
   assert.equal(scope.elements.get("languageSwitch").disabled, true);
   await done;
-  assert.equal(textOf(scope, "sheetSelectionMessage"), "工作表「表头重复」包含重复表头「金额」，请修改后重新上传。");
+  assert.equal(textOf(scope, "sheetSelectionMessage"), "工作表「只有表头」只有表头，没有可分析的数据行。");
   assert.equal(scope.evaluate("document.body.classList.contains('is-loading')"), false);
   assert.equal(scope.evaluate("state.pendingExcel") === pending, true);
   assert.equal(focused, 1);
   // The error is kept as a function: written again in English (the switch itself is locked while
   // a sheet waits, so the rewrite is called directly).
   scope.evaluate('setInterfaceLanguage("en"); rewriteOneOffMessages()');
-  assert.equal(textOf(scope, "sheetSelectionMessage"), "The worksheet “表头重复” has the header “金额” more than once; change it and upload the file again.");
+  assert.equal(textOf(scope, "sheetSelectionMessage"), "The worksheet “只有表头” has only a header row and no data to analyze.");
   scope.evaluate('setInterfaceLanguage("zh")');
   // A good sheet afterwards: analyzed, and the message is gone, also from the rewrite list.
   scope.elements.get("excelSheetSelect").value = "好表";
@@ -1451,8 +1461,7 @@ test("v3.2.1 commit 2: a sheet that fails leaves the current analysis as it was,
   const importId = scope.evaluate("state.activeImportId");
   const errors = {
     Empty: ["工作表「Empty」为空，请选择包含表头和数据的工作表。", "The worksheet “Empty” is empty; choose one with a header row and data."],
-    HeaderOnly: ["工作表「HeaderOnly」只有表头，没有可分析的数据行。", "The worksheet “HeaderOnly” has only a header row and no data to analyze."],
-    Doubled: ["工作表「Doubled」包含重复表头「Amount」，请修改后重新上传。", "The worksheet “Doubled” has the header “Amount” more than once; change it and upload the file again."]
+    HeaderOnly: ["工作表「HeaderOnly」只有表头，没有可分析的数据行。", "The worksheet “HeaderOnly” has only a header row and no data to analyze."]
   };
   for (const [sheet, [zh, en]] of Object.entries(errors)) {
     const readsBefore = reads.length;
@@ -1470,6 +1479,15 @@ test("v3.2.1 commit 2: a sheet that fails leaves the current analysis as it was,
     assert.equal(scope.evaluate("state.activeImportId"), importId);
     assert.deepEqual(v321WithoutSheetMessages(v321Snapshot(scope)), v321WithoutSheetMessages(before), sheet);
   }
+  // v4.5.0: one whose header cannot be read says nothing under the list; it is given back for the panel.
+  const readsBefore = reads.length;
+  const problem = await scope.evaluate('switchExcelSheet("Doubled", "sidebar")');
+  assert.equal(reads.length, readsBefore + 1);
+  assert.deepEqual([problem.reason.code, problem.reason.field, problem.file.source.sheetName], ["duplicateHeader", "Amount", "Doubled"]);
+  assert.equal(textOf(scope, "sidebarSheetMessage"), "");
+  assert.equal(scope.evaluate("document.body.classList.contains('is-loading')"), false);
+  assert.equal(scope.evaluate("state.activeImportId"), importId);
+  assert.deepEqual(v321WithoutSheetMessages(v321Snapshot(scope)), v321WithoutSheetMessages(before));
   // From the upload page the error goes under that list.
   await scope.evaluate('switchExcelSheet("Empty", "upload")');
   assert.equal(textOf(scope, "uploadSheetMessage"), errors.Empty[0]);

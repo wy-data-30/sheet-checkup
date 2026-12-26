@@ -818,7 +818,7 @@ function buildReportData(now = new Date()) {
   const kept = buildReportKept();
   const scopeRows = listQualityScopeRows();
   return {
-    version: "v4.4.1",
+    version: "v4.5.0",
     ...(changes.count ? { edits: changes } : {}),
     ...(kept.length ? { kept } : {}),
     fileName: getReportSourceFileName(),
@@ -827,7 +827,12 @@ function buildReportData(now = new Date()) {
     headerDetection: state.headerDetection
       ? {
         headerRowNumber: state.headerDetection.headerRowNumber,
-        skippedRows: state.headerDetection.skippedRows.map((row) => ({ ...row }))
+        skippedRows: state.headerDetection.skippedRows.map((row) => ({ ...row })),
+        ...(state.headerDetection.chosen ? {
+          chosen: { ...state.headerDetection.chosen, names: [...state.headerDetection.chosen.names] },
+          skippedCount: state.headerDetection.skippedCount,
+          notes: state.headerDetection.notes && { ...state.headerDetection.notes }
+        } : {})
       }
       : null,
     analysisTime: formatReportDateTime(analysisAt),
@@ -1018,7 +1023,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v4.4.1",
+    version: reportData.version || "v4.5.0",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Older snapshots have no header detection.

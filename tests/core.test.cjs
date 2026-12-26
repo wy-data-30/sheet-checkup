@@ -167,12 +167,14 @@ const appScriptIndex = scriptTags.findIndex(({ src }) => !src.startsWith("vendor
 assert.ok(appScriptIndex >= 0);
 assert.deepEqual(APP_SCRIPT_FILES, [
   "parsing.js",
+  "header.js",
   "profiling.js",
   "format.js",
   "stats.js",
   "quality.js",
   "app/state.js",
   "app/shell.js",
+  "app/header-picker.js",
   "app/checkup.js",
   "app/findings.js",
   "app/data-table.js",

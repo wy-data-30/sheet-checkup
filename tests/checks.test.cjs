@@ -1947,10 +1947,15 @@ test("v3.4.1 import: the import calls every check as often as v3.4.0", async () 
 // ids left out of the hash (and returned on their own).
 // adjust(id, value), when given, gives the value an element has in the page hash (skipped
 // elements keep theirs).
-function v341PageHashes(scope, skip = [], adjust = null) {
+// gone: { id: value } of elements the page no longer has, with what they held.
+function v341PageHashes(scope, skip = [], adjust = null, gone = {}) {
   const elements = {};
   const skipped = {};
-  [...scope.elements.keys()].sort().forEach((id) => {
+  [...scope.elements.keys(), ...Object.keys(gone)].sort().forEach((id) => {
+    if (gone[id]) {
+      elements[id] = gone[id];
+      return;
+    }
     const el = scope.elements.get(id);
     // The fake classList has no values(), so
     // the class hidden is read with contains().
@@ -2010,6 +2015,9 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // listed in the …_IDS above are left out of the page's. A value may change only with a change of the page or the
   // report made on purpose: put that change back in the text and prove the rest is byte for byte the same first.
   const STATISTICS_IDS = ["statisticsScope", "statisticsTypeNotice", "statisticsTypes", "statisticsCards", "statisticsMore", "sidebarSearch", "sidebarSearchEmpty"];
+  // The panel that asks for the header rows, closed and empty (tests/header.test.cjs).
+  const HEADER_IDS = ["headerPicker", "headerPickerTitle", "headerPickerWhy", "headerPickerHow", "headerPickerCounts", "headerPickerRows", "headerPickerMore", "headerPickerColumns", "headerPickerNotesLine", "headerPickerNotes", "headerPickerNotesText", "headerPickerPreview", "headerPickerNames", "headerPickerLoss", "headerPickerUse", "headerPickerBack", "headerPickerMessage",
+    "headerHint", "headerHintText", "headerHintNote", "headerHintChoose", "headerHintDismiss", "sidebarHeaderLine", "sidebarHeaderText", "sidebarHeaderChange"];
   const TYPE_IDS = ["sidebarTypeNotice", "sidebarTypesRow", "sidebarTypesValue", "sidebarTypesRestore", "dataColumnMenuType", "dataColumnMenuTypeLine", "fieldTypeBackdrop", "fieldTypeMenu", "fieldTypeTitle", "fieldTypeClose", "fieldTypeItems"];
   // The toast's second line and two buttons, empty here (nothing kept).
   const KEPT_IDS = ["checkupToastNote", "checkupToastRead", "checkupToastRemind"];
@@ -2072,13 +2080,16 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // The element with 去处理 counts without it (it has some after the import), the bar's 删除这一行 is left out
       // (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS, ...HEADER_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
           if (html !== value[0]) stripped.push(id);
           return [html, ...value.slice(1)];
-        });
+        },
+        // 当前状态's 表头 row, now the line under the file's name.
+        { sidebarHeaderRow: ["", "", "", "", null], sidebarHeaderValue: ["", language === "zh" ? "第 2 行" : "row 2", "", "", null] });
+      assert.equal(hashes.skipped.sidebarHeaderText[1], language === "zh" ? "表头：第 2 行" : "Header: row 2", `${file} ${name}`);
       if (name === "import") assert.deepEqual(stripped, ["checkupOthersList"], `${file} ${name}`);
       assert.equal((hashes.skipped.dataTable[0].match(/<td class="data-line">/g) || []).length, 42, `${file} ${name}`);
       // Without its two additions (the sample rows' buttons, a second button in a foot) the

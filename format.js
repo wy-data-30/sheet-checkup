@@ -87,7 +87,7 @@ const I18N_EN = Object.freeze({
   "sidebar.close": "Close file and columns",
   "sidebar.fields": "Columns",
   "sidebar.status": "Current status",
-  "sidebar.header": "Header",
+  "sidebar.headerChange": "Change the header",
   "sidebar.types": "Types changed",
   "sidebar.typesRestore": "Restore all",
   "sidebar.changes": "Changes",
@@ -106,6 +106,7 @@ const I18N_EN = Object.freeze({
   "upload.choose": "Choose a file",
   "upload.sample": "Use sample data",
   "upload.encoding": "CSV encoding",
+  "upload.encodingWestern": "Western European (Windows-1252)",
   "upload.encodingAuto": "Detect automatically",
   "upload.download": "Download sample CSV",
   "upload.downloadHref": "examples/sample-orders-en.csv",
@@ -117,6 +118,13 @@ const I18N_EN = Object.freeze({
   // 换一个工作表 (the sidebar's list; the upload page uses the same words).
   "sheetSwitch.toggle": "Change worksheet",
   "sheetSwitch.list": "Worksheets in this file",
+  "headerHint.dismiss": "It’s fine",
+  "headerPicker.title": "Which rows are the header?",
+  "headerPicker.count": "The header has",
+  "headerPicker.rows": "The first rows of the file, scrolls sideways",
+  "headerPicker.more": "Show 15 more rows",
+  "headerPicker.preview": "How it will be read",
+  "headerPicker.previewTable": "The column names and the first 3 rows as they will be read, scrolls sideways",
   "sheetSwitch.note": "Switching analyzes that worksheet from scratch: your changes, what you kept as is and the column types you changed here are not kept.",
   "sample.title": "What it finds and helps you fix",
   "sample.note": "A few rows of the sample data",
@@ -1349,10 +1357,10 @@ function formatSidebarTableChanges(count) {
 // The import message shown again (back from 换一个文件) is about the file as it was read.
 const IMPORT_STATUS_AGAIN = Lp("读文件时：", "When the file was read: ");
 
-// The dialog before another file replaces changes not exported. count: the changes in
+// The dialog before another file, worksheet or header replaces changes not exported. count: the changes in
 // the 数据 module (more than 0: the dialog is only asked with one).
 function formatLeaveWarning(count) {
-  return L(`改动还没导出：在“数据表”里改了 ${formatInteger(count)} 处，换文件后会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Table will be lost when another file is opened.`);
+  return L(`改动还没导出：在“数据表”里改了 ${formatInteger(count)} 处，继续的话会丢。`, `The changes are not exported: ${enCount(count, "change", "changes")} in Table will be lost if you continue.`);
 }
 const LEAVE_EXPORT_FAILED = Lp("没有导出，改动还在。可以选“不要了，继续”或“取消”。", "Nothing was exported; the changes are still here. Choose “Discard and continue” or “Cancel”.");
 const LEAVE_DIALOG_FIRST = Lp("先处理上面的对话框", "First answer the dialog above.");
@@ -2263,11 +2271,67 @@ function formatHeaderDetectionNote(headerDetection) {
   const { headerRowNumber, skippedRows = [] } = headerDetection;
   const previews = skippedRows.slice(0, SKIPPED_ROW_PREVIEW_COUNT).map((row) => row.preview);
   const more = skippedRows.length > SKIPPED_ROW_PREVIEW_COUNT;
+  if (headerDetection.chosen) return formatChosenHeaderNote(headerDetection, previews, more);
   const skipped = headerRowNumber - 1;
   return L(
     `表头在第 ${headerRowNumber} 行，已跳过上方 ${skipped} 行${previews.length ? `：${previews.map((preview) => `「${preview}」`).join("")}${more ? "等" : ""}` : ""}。`,
     `The header is on row ${headerRowNumber}; ${skipped === 1 ? "1 row above it was" : `${skipped} rows above it were`} skipped${previews.length ? `: ${previews.map((preview) => `“${preview}”`).join(", ")}${more ? " and more" : ""}` : ""}.`
   );
+}
+
+// "表头是你选的第 2–4 行，上面跳过 1 行：「…」。最后 1 行是说明，没有读进来：「…」。"
+function formatChosenHeaderNote({ headerRowNumber, chosen, skippedCount, notes }, previews, more) {
+  const quoted = previews.length
+    ? L(`：${previews.map((preview) => `「${preview}」`).join("")}${more ? "等" : ""}`, `: ${previews.map((preview) => `“${preview}”`).join(", ")}${more ? " and more" : ""}`)
+    : "";
+  const sentences = chosen.count
+    ? [L(
+      `表头是你选的${formatHeaderRowRange(headerRowNumber, chosen.last)}${skippedCount ? `，上面跳过 ${skippedCount} 行${quoted}` : ""}。`,
+      `You chose ${formatHeaderRowRange(headerRowNumber, chosen.last)} as the header${skippedCount ? `; ${skippedCount === 1 ? "1 row above it was" : `${skippedCount} rows above it were`} skipped${quoted}` : ""}.`
+    )]
+    : [L(
+      `你选了没有表头，列名先叫${chosen.names.map((name) => `“${name}”`).join("")}。${skippedCount ? `上面跳过 ${skippedCount} 行${quoted}。` : ""}`,
+      `You chose no header, so the ${chosen.names.length === 1 ? "column is" : "columns are"} named ${chosen.names.map((name) => `“${name}”`).join(", ")}.${skippedCount ? ` ${skippedCount === 1 ? "1 row above the data was" : `${skippedCount} rows above the data were`} skipped${quoted}.` : ""}`
+    )];
+  if (notes) {
+    sentences.push(L(
+      `最后 ${notes.count} 行是说明，没有读进来：「${notes.preview}」${notes.count > 1 ? "等" : ""}。`,
+      `${notes.count === 1 ? "The last row is a note and was" : `The last ${notes.count} rows are notes and were`} not read: “${notes.preview}”${notes.count > 1 ? " and more" : ""}.`
+    ));
+  }
+  return sentences.join(L("", " "));
+}
+
+function formatBrokenCharactersStatus(count) {
+  return count
+    ? L(`文件里有 ${formatInteger(count)} 处字读不出来，显示成“\uFFFD”。`, `${enCount(count, "character", "characters")} in the file could not be read and ${count === 1 ? "shows" : "show"} as “\uFFFD”.`)
+    : "";
+}
+
+// 第 13、20 行只有空格，没有导入。 At most five rows are named.
+const SPACE_ROWS_LISTED = 5;
+function formatSpaceRowsStatus(rows) {
+  if (!rows?.length) return "";
+  const shown = rows.slice(0, SPACE_ROWS_LISTED);
+  const more = rows.length > shown.length;
+  return L(
+    `第 ${shown.join("、")} 行${more ? `等 ${formatInteger(rows.length)} 行` : ""}只有空格，没有导入。`,
+    rows.length === 1
+      ? `Row ${shown[0]} holds only spaces and was not imported.`
+      : `${more ? `${formatInteger(rows.length)} rows (${formatEnglishRows(shown, true)})` : `Rows ${shown.join(", ")}`} hold only spaces and were not imported.`
+  );
+}
+
+// 第 2 行 / 第 2–4 行; row 2 / rows 2–4.
+function formatHeaderRowRange(first, last) {
+  return first === last
+    ? L(`第 ${first} 行`, `row ${first}`)
+    : L(`第 ${first}–${last} 行`, `rows ${first}–${last}`);
+}
+
+// The name of a column whose header is blank. A column name is data: it stays as it was made after a language switch.
+function formatUnnamedColumn(position) {
+  return L(`列 ${position}`, `Column ${position}`);
 }
 
 // The texts of the kept CSV parse warnings, both languages; one is picked per call, so a file
