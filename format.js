@@ -2144,6 +2144,42 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
   }
 });
 
+// The report's 其他检查, a line for each column: { kind, field, count, lines, more, … }. The rows are left out when lines
+// is empty (a table without row numbers).
+const REPORT_OTHER_CHECKS_TITLE = Lp("其他检查", "Other checks");
+const REPORT_OTHER_CHECK_WORDS = Object.freeze({
+  cutNumber: () => "",
+  garbled(item) {
+    if (!item.fixable) return L("，原来的字已经丢了", ", whose characters are lost");
+    const [text, fixed] = [item.text, item.fixed].map((value) => formatFindingSample(value));
+    const lost = item.count - item.fixable;
+    return L(
+      `，像「${text}」，能还原成「${fixed}」${lost ? `，另外 ${formatInteger(lost)} 格还原不了` : ""}`,
+      `, like “${text}”, which was “${fixed}”${lost ? ` (${formatInteger(lost)} cannot be restored)` : ""}`
+    );
+  },
+  mistyped(item) {
+    const sample = formatFindingSample(item.sample);
+    return L(`，「${sample}」${formatMistypedReason(item)}`, `, “${sample}” (${formatMistypedReason(item)})`);
+  }
+});
+
+function formatReportOtherCheck(item) {
+  const name = Lpick(CHECKUP_KIND_NAMES[item.kind] || CHECKUP_FINDING_NAMES[item.kind]);
+  const words = REPORT_OTHER_CHECK_WORDS[item.kind](item);
+  const rows = item.lines.length ? formatCheckupLines(item.lines.map(formatInteger), item.more) : "";
+  return L(
+    `${name}：「${item.field}」${formatInteger(item.count)} 格${words}${rows ? `，${rows}` : ""}。`,
+    `${name}: “${item.field}”, ${enCount(item.count, "cell", "cells")}${words}${rows ? `, ${rows}` : ""}.`
+  );
+}
+
+// A column with no main currency or no main way of writing percents, in the report: the finding's title and note.
+function formatUnreadScale(item) {
+  const { title, note } = CHECKUP_FINDING_WORDS.unitConflict({ items: [item] });
+  return L(`${title}，${note}`, `${title}; ${note}`);
+}
+
 // The blue word at the right of a finding: where it goes, or that it opens in place.
 const CHECKUP_FINDING_GO = Object.freeze({
   fix: Lp("去处理", "Fix"),

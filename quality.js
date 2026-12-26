@@ -307,6 +307,14 @@ function buildNumberConversionSummary(profiles) {
   });
 }
 
+// The columns with no main currency, or no main way of writing percents, as their finding and the report take them:
+// [{ field, units (the currencies), scale: "currency" | "percent" }]. taken: the fields that have a line of their own.
+function listUnreadScales(profiles, taken) {
+  return profiles.filter((profile) => isScaleUnread(profile) && !taken.has(profile.field)).map(({ field, numberStrategy }) => (
+    numberStrategy.currency === "mixed" ? { field, units: Object.keys(numberStrategy.currencies), scale: "currency" } : { field, units: [], scale: "percent" }
+  ));
+}
+
 // A category field reads as numeric-looking when, without missing values and
 // placeholder spellings, at least this many values remain and their numeric share
 // is at least the minimum but below the automatic numeric threshold.

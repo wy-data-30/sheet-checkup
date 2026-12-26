@@ -820,6 +820,10 @@ function buildReportData(now = new Date()) {
   const deletedRows = countDeletedRows();
   const kept = buildReportKept();
   const scopeRows = listQualityScopeRows();
+  const numberConversions = buildNumberConversionSummary(getQualityProfiles());
+  // Both only when there are some, as the changes.
+  const unreadScales = listUnreadScales(getQualityProfiles(), new Set(numberConversions.filter((item) => item.conflictUnits.length).map((item) => item.field)));
+  const otherChecks = buildReportOtherChecks();
   return {
     version: "v4.5.0",
     ...(changes.count ? { edits: changes } : {}),
@@ -881,7 +885,9 @@ function buildReportData(now = new Date()) {
         values: item.values.map((value) => ({ ...value, rowNumbers: [...value.rowNumbers] }))
       })),
       placeholders: buildReportPlaceholders(),
-      numberConversions: buildNumberConversionSummary(getQualityProfiles()),
+      numberConversions,
+      ...(unreadScales.length ? { unreadScales } : {}),
+      ...(otherChecks.length ? { otherChecks } : {}),
       numericLooking: qualityOf("numericLooking").map((item) => ({ ...item, samples: [...item.samples] })),
       suspectedTotals: state.suspectedTotals.map((item) => ({ ...item, matches: item.matches.map((match) => ({ ...match, fields: [...match.fields] })) })),
       suspectedTotalsKept: countKeptSuspectedTotals(),
@@ -904,6 +910,28 @@ function buildReportData(now = new Date()) {
     dateColumns: buildReportDateColumns(),
     categoryStats
   };
+}
+
+// 其他检查, a line for each column of the three checks (formatReportOtherCheck()): how many cells, an example, and the file
+// rows of the first REPORT_CHECK_LINE_LIMIT (none when one of them has no file row).
+const REPORT_CHECK_LINE_LIMIT = 5;
+function buildReportOtherChecks() {
+  const rowsOf = (kind, field) => {
+    const { items, count } = listProblemRows({ kind, field });
+    const lines = items.slice(0, REPORT_CHECK_LINE_LIMIT).map((item) => item.line);
+    return { count, lines: lines.includes(null) ? [] : lines, more: count > lines.length };
+  };
+  const garbled = qualityOf("garbled");
+  return [
+    ...qualityOf("cutNumbers").map(({ field }) => ({ kind: "cutNumber", field, ...rowsOf("cutNumber", field) })),
+    ...[...new Set(garbled.map((cell) => cell.field))].map((field) => {
+      const cells = garbled.filter((cell) => cell.field === field);
+      const fixable = cells.filter((cell) => cell.fixed);
+      const { text, fixed } = fixable[0] || cells[0];
+      return { kind: "garbled", field, fixable: fixable.length, text, fixed, ...rowsOf("garbled", field) };
+    }),
+    ...qualityOf("mistyped").map(({ field, why, cells, length, low, high }) => ({ kind: "mistyped", field, why, length, low, high, sample: cells[0][0], ...rowsOf("mistyped", field) }))
+  ];
 }
 
 // Percentages are not added up.
@@ -1166,7 +1194,7 @@ function buildReportFieldLabeler(reportData) {
 // empty list for a missing (older snapshot) or empty section.
 function buildReportNumberSections(quality) {
   return {
-    conversions: (quality.numberConversions || []).map(formatNumberConversion),
+    conversions: [...(quality.numberConversions || []).map(formatNumberConversion), ...(quality.unreadScales || []).map(formatUnreadScale)],
     numericLooking: (quality.numericLooking || []).map(formatNumericLookingHint)
   };
 }
@@ -1235,6 +1263,11 @@ function buildHtmlReport(reportData) {
   const formatSectionHtml = formatSections.sections.map(({ title, note, lines }) => `<h3>${title}</h3>
     <p>${escapeHtml(note)}</p>
     <ul class="summary-list">${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`).join("\n    ");
+  // Nothing at all without one, not even its blank line.
+  const otherChecks = reportData.quality.otherChecks || [];
+  const otherCheckHtml = otherChecks.length ? `
+    <h3>${escapeHtml(Lpick(REPORT_OTHER_CHECKS_TITLE))}</h3>
+    <ul class="summary-list">${otherChecks.map((item) => `<li>${escapeHtml(formatReportOtherCheck(item))}</li>`).join("")}</ul>` : "";
   const rowNotes = buildReportRowNoteSections(reportData.quality);
   const rowNoteSummary = `${rowNotes.suspectedTotalCount ? L(`；疑似合计 / 小计行：<strong>${escapeHtml(rowNotes.suspectedTotalCount)}</strong> 行`, `; possible total or subtotal rows: <strong>${escapeHtml(rowNotes.suspectedTotalCount)}</strong>`) : ""}${rowNotes.formulaErrorCount ? L(`；公式错误：<strong>${escapeHtml(rowNotes.formulaErrorCount)}</strong> 个单元格`, `; formula errors: <strong>${escapeHtml(rowNotes.formulaErrorCount)}</strong> ${reportCountUnit(rowNotes.formulaErrorCount, "cell", "cells")}`) : ""}`;
   const rowNoteSectionHtml = rowNotes.sections.map(({ title, note, lines, overflow, extras }) => `<h3>${title}</h3>${note ? `
@@ -1389,7 +1422,7 @@ function buildHtmlReport(reportData) {
       L("无字段质量结果。", "No column results.")
     )}
     ${numberSectionHtml}
-    ${formatSectionHtml}
+    ${formatSectionHtml}${otherCheckHtml}
     ${placeholderSectionHtml}
     <h3>${L("偏大或偏小的值", "Unusually high or low values")}</h3>
     ${buildHtmlReportTable(

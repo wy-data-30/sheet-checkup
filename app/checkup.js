@@ -617,10 +617,7 @@ function buildCheckupOtherData() {
   }
   const conflicts = buildNumberConversionSummary(state.profiles).filter((item) => item.conflictUnits.length).map((item) => ({ field: item.field, units: item.conflictUnits.map((unit) => unit.unit) }));
   // No currency, or way of writing percents, that most of a column has (v4.6.0).
-  const inConflict = new Set(conflicts.map((item) => item.field));
-  state.profiles.filter((profile) => isScaleUnread(profile) && !inConflict.has(profile.field)).forEach(({ field, numberStrategy }) => {
-    conflicts.push({ field, units: numberStrategy.currency === "mixed" ? Object.keys(numberStrategy.currencies) : [], scale: numberStrategy.currency === "mixed" ? "currency" : "percent" });
-  });
+  conflicts.push(...listUnreadScales(state.profiles, new Set(conflicts.map((item) => item.field))));
   if (conflicts.length) findings.push({ kind: "unitConflict", items: conflicts });
   return findings;
 }

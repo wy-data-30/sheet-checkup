@@ -694,3 +694,67 @@ test("v4.6.0 duplicate IDs: columns whose repeats are only the repeated rows are
   const apart = await importCsvFile(table([...rows, rows[15], line(30, 13800000000)]), "a.csv");
   assert.deepEqual(duplicates(apart).map((item) => item.title), ["「订单号」有 1 个值重复出现", "「手机」有 2 个值重复出现"]);
 });
+
+// ---- The report ----
+
+const otherChecks = (scope) => {
+  const section = reportOf(scope).html.match(/\n    <h3>(?:其他检查|Other checks)<\/h3>\n    <ul class="summary-list">(.*?)<\/ul>\n/);
+  return section ? [...section[1].matchAll(/<li>(.*?)<\/li>/g)].map((match) => match[1]) : null;
+};
+
+test("v4.6.0 report: 其他检查 has a line for each column of the three checks, in both languages; a table with none of them has no such section", async () => {
+  const table = `快递单号,城市,手机\n${repeat(24, (index) => [
+    index < 6 ? "7.73108E+18" : `7731020567670431${100 + index}`, index === 7 || index === 9 ? BEIJING : index === 8 ? "锟斤拷" : index % 2 ? "<b>广州" : "深圳", index === 11 ? "1358599177" : 13800000000 + index * 7919
+  ].join(",")).join("\n")}`;
+  const scope = await importCsvFile(table, "a.csv");
+  assert.deepEqual(otherChecks(scope), [
+    "写坏的长编号：「快递单号」6 格，第 2、3、4、5、6 行等。",
+    `乱码：「城市」3 格，像「${BEIJING}」，能还原成「北京」，另外 1 格还原不了，第 9、10、11 行。`,
+    "像是填错的格：「手机」1 格，「1358599177」10 位，别的都是 11 位，第 13 行。"
+  ]);
+  switchLanguage(scope, "en");
+  assert.deepEqual(otherChecks(scope), [
+    "Long numbers cut short: “快递单号”, 6 cells, rows 2, 3, 4, 5, 6 and more.",
+    `Garbled text: “城市”, 3 cells, like “${BEIJING}”, which was “北京” (1 cannot be restored), rows 9, 10, 11.`,
+    "May be mistyped: “手机”, 1 cell, “1358599177” (10 digits, the others have 11), row 13."
+  ]);
+  switchLanguage(scope, "zh");
+  // A deleted row is in no line; without file rows a line ends after its words.
+  scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [7, 9, 0] })');
+  assert.deepEqual(otherChecks(scope).slice(0, 2), ["写坏的长编号：「快递单号」5 格，第 3、4、5、6、7 行。", "乱码：「城市」1 格，原来的字已经丢了，第 10 行。"]);
+  scope.evaluate("state.sourceRowNumbers = new WeakMap()");
+  assert.deepEqual(otherChecks(scope), ["写坏的长编号：「快递单号」5 格。", "乱码：「城市」1 格，原来的字已经丢了。", "像是填错的格：「手机」1 格，「1358599177」10 位，别的都是 11 位。"]);
+  const plain = await importCsvFile("名称,数量\n甲,1\n乙,2\n丙,3", "a.csv");
+  assert.equal(otherChecks(plain), null);
+  assert.deepEqual(["otherChecks", "unreadScales"].map((name) => name in reportOf(plain).report.quality), [false, false]);
+});
+
+test("v4.6.0 report: a column with no main currency or no main way of writing percents is told among the numbers, in the page's words", async () => {
+  const scope = await importCsvFile(`金额,折扣\n${repeat(12, (index) => `${index % 2 ? "$" : "¥"}${index + 5},${index % 2 ? `${index + 20}%` : index + 20}`).join("\n")}`, "a.csv");
+  const numbers = () => [...(reportOf(scope).html.match(/<h3>(?:按单位读取的数字|Numbers read with a unit)<\/h3>\s*<ul class="summary-list">(.*?)<\/ul>/)?.[1] || "").matchAll(/<li>(.*?)<\/li>/g)].map((match) => match[1]);
+  assert.deepEqual(numbers(), ["「金额」里混着¥和$，没有哪一种占多数，不能直接相加，整列没有求和", "「折扣」里混着带 % 的和不带 % 的，没有哪一种占多数，不能直接相加，整列没有求和"]);
+  switchLanguage(scope, "en");
+  assert.deepEqual(numbers(), ["“金额” mixes ¥ and $, with no main one; they cannot be added up, so the column has no total", "“折扣” mixes cells with % and cells without %, with no main one; they cannot be added up, so the column has no total"]);
+  assert.equal(otherChecks(scope), null);
+});
+
+test("v4.6.0 texts: line breaks in codes, columns named __proto__ and constructor, brackets and quotes are shown as they are written, on the page and in the report", async () => {
+  const quoted = (text) => `"${String(text).replaceAll('"', '""')}"`;
+  const bad = `<img src=x onerror="a">${BEIJING}`;
+  const rows = repeat(16, (index) => [
+    index === 2 || index === 3 ? "K\n1<i>" : `K${index}`, index === 4 ? "1358599177" : 13800000000 + index * 7919, index === 5 ? bad : "北京", index === 6 ? "7.73108E+18" : `7731020567670431${100 + index}`, index === 7 ? `"<u>x</u>"` : `u${index}@mail.com`
+  ].map(quoted).join(","));
+  const scope = await importCsvFile(`编号,constructor手机,__proto__,constructor,"邮箱<b>"\n${rows.join("\n")}`, "a.csv");
+  assert.deepEqual(evaluated(scope, "[state.cutNumbers.map((item) => item.field), state.garbled.map((cell) => [cell.field, cell.index, cell.fixed]), state.mistyped.map((item) => [item.field, item.cells[0][1]])]"),
+    [["constructor"], [["__proto__", 5, '<img src=x onerror="a">北京']], [["constructor手机", 4], ["邮箱<b>", 7]]]);
+  assert.deepEqual(othersOf(scope).map((item) => item.kind).slice(0, 3), ["garbled", "mistyped", "idDuplicate"]);
+  findingClick(scope, { findingToggle: "1" });
+  scope.evaluate('openDataBatch("garbled", { module: "overviewSection", kind: "garbled" })');
+  const pages = [checkupHtml(scope, "checkupCards"), checkupHtml(scope, "checkupOthersList"), scope.elements.get("dataBatchTable").innerHTML, reportOf(scope).html];
+  pages.forEach((html, index) => assert.doesNotMatch(html, /<img|<i>|<u>|邮箱<b>/, String(index)));
+  assert.match(pages[1], /邮箱&lt;b&gt;/);
+  assert.match(pages[2], /value="&lt;img src=x onerror=&quot;a&quot;&gt;北京"/);
+  assert.match(pages[3], /写坏的长编号：「constructor」1 格/);
+  scope.evaluate("applyDataBatch()");
+  assert.deepEqual(evaluated(scope, "[state.rows[5].__proto__, state.garbled.length]"), ['<img src=x onerror="a">北京', 0]);
+});
