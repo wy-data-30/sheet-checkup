@@ -343,10 +343,11 @@ function refreshQualityResults() {
   state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
   state.garbled = checked.flatMap((profile) => findGarbled(state.rows, profile));
-  // A long number cut short is not one more mistyped code.
-  const cutFields = new Set(state.cutNumbers.map((item) => item.field));
+  // Neither a long number cut short nor a cell of a total row is one more mistyped cell.
+  const totalRows = [...state.suspectedTotals.map((item) => item.index), ...state.suspectedTotalLabelIndexes];
+  const cutRows = new Map(state.cutNumbers.map((item) => [item.field, item.indexes]));
   state.mistyped = checked.flatMap((profile) => {
-    const found = findMistyped(state.rows, profile, cutFields.has(profile.field) ? told.get(profile.field) : null);
+    const found = findMistyped(state.rows, profile, new Set([...totalRows, ...(cutRows.get(profile.field) || [])]));
     return found ? [{ field: profile.field, ...found }] : [];
   });
 }

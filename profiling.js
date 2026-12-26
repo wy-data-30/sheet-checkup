@@ -115,13 +115,13 @@ function buildColumnProfile(field, rows, numberFormatHint = "", blankKeys = [], 
 // blank (estimateProfileWithBlanks()): from its counts, then (v4.6.0) amounts with no main currency and codes.
 // listValues() gives the non-missing values, asked for only in a column of numbers.
 function readFieldTypeKey(field, counts, numberStrategy, listValues) {
-  const typeKey = inferFieldTypeKey(field, counts);
-  if (typeKey === "id") {
-    // 邮政编码 and ZIP Code are named as IDs are, and repeat as postcodes do.
-    if (findCodeName(field)?.type === "category") return "category";
-    // Every cell differs, but they are amounts: text, and the checkup says why (isScaleUnread()).
-    if (!isIdFieldName(field) && isScaleMixed(numberStrategy) && numberStrategy.numberCount >= counts.nonMissingCount * MIXED_SCALE_MAIN_SHARE) return "category";
-  }
+  // A number left out for its currency or its % is still a number: a few of them do not make the column text or IDs.
+  const left = numberStrategy?.currency || numberStrategy?.percent ? listValues().filter((value) => isLeftForScale(value, numberStrategy)).length : 0;
+  const typeKey = inferFieldTypeKey(field, left ? { ...counts, numericCount: counts.numericCount + left } : counts);
+  // 邮政编码 and ZIP Code are named as IDs are, and repeat as postcodes do.
+  if (typeKey === "id" && findCodeName(field)?.type === "category") return "category";
+  // Amounts with no main currency: text, and the checkup says why (isScaleUnread()).
+  if (left && typeKey === "numeric" && isScaleMixed(numberStrategy)) return inferFieldTypeKey(field, { ...counts, uniqueCount: 0 });
   return typeKey === "numeric" ? readCodeColumn(field, listValues()) || typeKey : typeKey;
 }
 

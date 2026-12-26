@@ -227,7 +227,7 @@ function computeSingleRule(rule, isKept = null) {
         const value = row[rule.field];
         if (typeof value !== "string" || isMissing(value) || placeholderKey(value)) return;
         const trimmed = value.trim();
-        let text = to.has(trimmed) ? to.get(trimmed) : rule.trim ? trimmed : value;
+        let text = to.has(trimmed) ? to.get(trimmed) : rule.trim && hasEdgeWhitespace(value) ? trimmed : value;
         if (rule.invisible && !text.replace(RULE_INVISIBLE, "").trim()) text = "";
         change(index, rule.field, text, value);
       });
@@ -522,7 +522,7 @@ function buildBatchConversionRows(notes, isKept) {
   const rows = getCurrentTable().rows;
   return state.profiles.filter((profile) => (profile.typeKey === "numeric" || profile.typeKey === "date") && !state.droppedFields.has(profile.field)).flatMap((profile) => {
     const fails = getProfileConversionCheck(profile, profile.typeKey);
-    const scale = readScaleReason(profile);
+    const scales = listScaleReasons(profile);
     const field = profile.field;
     const byText = new Map();
     forEachRuleRow(rows, (index, row) => {
@@ -533,7 +533,8 @@ function buildBatchConversionRows(notes, isKept) {
       byText.get(text).push({ index, field });
     });
     const items = [...byText.entries()].map(([text, cells], order) => {
-      if (isLeftForScale(text, scale)) return { id: `conversion|${field}|${text}`, type: "conversion", field, text, count: cells.length, cells, to: scale.percent === "percent" ? `${text.trim()}%` : "", checked: false, note: "", order };
+      const scale = scales.find((reason) => isLeftForScale(text, reason));
+      if (scale) return { id: `conversion|${field}|${text}`, type: "conversion", field, text, count: cells.length, cells, to: scale.percent === "percent" ? `${text.trim()}%` : "", checked: false, note: "", order };
       const numbers = text.match(/-?\d+(?:\.\d+)?/g) || [];
       const to = placeholderKey(text) ? "" : profile.typeKey === "numeric" && numbers.length === 1 ? numbers[0] : "";
       return { id: `conversion|${field}|${text}`, type: "conversion", field, text, count: cells.length, cells, to, checked: false, note: placeholderKey(text) ? "placeholder" : to ? "oneNumber" : "", order };

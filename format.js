@@ -1765,6 +1765,11 @@ function formatScaleKinds(currencies) {
   return currencies?.length ? currencies : [L("带 % 的", "cells with %"), L("不带 % 的", "cells without %")];
 }
 
+// ¥和$; ¥、$和€ (at least two).
+function formatKindList(kinds) {
+  return L(`${kinds.slice(0, -1).join("、")}和${kinds[kinds.length - 1]}`, formatEnglishList(kinds));
+}
+
 // Numbers left out for their scale (splitScaleCells(), app/checkup.js): another currency, or percents written two ways.
 function formatScaleDetail({ field, scale, scaleCount, scaleExample }) {
   const count = formatInteger(scaleCount);
@@ -1772,8 +1777,8 @@ function formatScaleDetail({ field, scale, scaleCount, scaleExample }) {
   if (scale.currency === "mixed" || scale.percent === "mixed") {
     const kinds = formatScaleKinds(scale.currencies);
     return L(
-      `「${field}」里${kinds.join("和")}都有，没有哪一种占多数，这 ${count} 格不能直接相加，没有算进统计`,
-      `“${field}” has both ${kinds.join(" and ")}, with no main one, so statistics leave ${one ? "this 1 cell" : `these ${count} cells`} out`
+      `「${field}」里${formatKindList(kinds)}都有，没有哪一种占多数，这 ${count} 格不能直接相加，没有算进统计`,
+      `“${field}” has ${kinds.length === 2 ? "both " : ""}${formatKindList(kinds)}, with no main one, so statistics leave ${one ? "this 1 cell" : `these ${count} cells`} out`
     );
   }
   if (scale.currency) return L(
@@ -1790,6 +1795,19 @@ function formatScaleDetail({ field, scale, scaleCount, scaleExample }) {
   );
 }
 
+// The cells of the same column left out for their % where others are for their currency.
+function formatScaleSecond({ scale, scaleCount, scaleExample }) {
+  const count = formatInteger(scaleCount);
+  const more = enCount(scaleCount, "more cell", "more cells");
+  if (scale.percent === "mixed") return L(
+    `；还有 ${count} 格有的带 %、有的不带，像“${scaleExample}”`,
+    `; ${more} ${scaleCount === 1 ? "is" : "are"} written with or without %, like “${scaleExample}”`
+  );
+  return scale.percent === "percent"
+    ? L(`；还有 ${count} 格没带 %，像“${scaleExample}”`, `; ${more} ${scaleCount === 1 ? "has" : "have"} no %, like “${scaleExample}”`)
+    : L(`；还有 ${count} 格带了 %，像“${scaleExample}”`, `; ${more} ${scaleCount === 1 ? "has" : "have"} a %, like “${scaleExample}”`);
+}
+
 // The other fields of the card: how many more, and what is wrong when it is only the missing %.
 function formatScaleRest(rest) {
   const noPercent = (part) => part.scale?.percent === "percent" && !part.wordCount;
@@ -1800,7 +1818,7 @@ function formatScaleRest(rest) {
 }
 
 // parts: [{ field, count, date, example }], the field with the most cells first; with scale, scaleCount, scaleExample,
-// wordCount and word where numbers are left out for their scale.
+// second (the same three), wordCount and word where numbers are left out for their scale.
 function formatCheckupConversionDetail(parts) {
   const [first, ...rest] = parts;
   if (first.scale) {
@@ -1808,7 +1826,7 @@ function formatCheckupConversionDetail(parts) {
       `；还有 ${formatInteger(first.wordCount)} 格读不成数字，像“${first.word}”`,
       `; ${enCount(first.wordCount, "more cell", "more cells")} cannot be read as ${first.wordCount === 1 ? "a number" : "numbers"}, like “${first.word}”`
     ) : "";
-    return formatScaleDetail(first) + words + (rest.length ? formatScaleRest(rest) : "");
+    return formatScaleDetail(first) + (first.second ? formatScaleSecond(first.second) : "") + words + (rest.length ? formatScaleRest(rest) : "");
   }
   const enRest = rest.length ? `; ${rest.map((part) => `${formatInteger(part.count)} more in “${part.field}”`).join(", ")}` : "";
   return L(
@@ -2126,7 +2144,7 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
       if (scale) {
         const kinds = formatScaleKinds(units);
         return {
-          title: L(`「${field}」里混着${kinds.join("和")}，没有哪一种占多数`, `“${field}” mixes ${kinds.join(" and ")}, with no main one`),
+          title: L(`「${field}」里混着${formatKindList(kinds)}，没有哪一种占多数`, `“${field}” mixes ${formatKindList(kinds)}, with no main one`),
           note: L("不能直接相加，整列没有求和", "they cannot be added up, so the column has no total")
         };
       }

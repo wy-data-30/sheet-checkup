@@ -162,17 +162,21 @@ function checkupKeysInRowOrder(cells, runs) {
 }
 
 // The cells of a field that are left out for their scale and those that are no number, with an example of each; {}
-// when none is left out for it. cells: { index, field, key }.
+// when none is left out for it. second: those of the missing %, in a column with two currencies too. cells: { index, field, key }.
 function splitScaleCells(entry, shown) {
-  const scale = readScaleReason(getFieldProfile(entry.field));
-  if (!scale) return {};
+  const reasons = listScaleReasons(getFieldProfile(entry.field));
+  if (!reasons.length) return {};
   const textOf = (cell) => displayValue(shown[cell.index][entry.field]);
-  const left = entry.cells.filter((cell) => isLeftForScale(shown[cell.index][entry.field], scale));
-  if (!left.length) return {};
-  const isLeft = new Set(left);
-  const words = entry.cells.filter((cell) => !isLeft.has(cell));
+  let words = entry.cells;
+  // A cell is left out for the first of its reasons.
+  const [first, second] = reasons.map((scale) => {
+    const left = new Set(words.filter((cell) => isLeftForScale(shown[cell.index][entry.field], scale)));
+    words = words.filter((cell) => !left.has(cell));
+    return left.size ? { scale, scaleCount: left.size, scaleExample: textOf([...left][0]) } : null;
+  }).filter(Boolean);
+  if (!first) return {};
   const word = words.find((cell) => !cell.key) || words[0];
-  return { scale, scaleCount: left.length, scaleExample: textOf(left[0]), wordCount: words.length, word: word ? textOf(word) : "" };
+  return { ...first, ...(second ? { second } : {}), wordCount: words.length, word: word ? textOf(word) : "" };
 }
 
 // What each card shows, made with the checkup counts (refreshCheckupSummary(): commit, rebuild,

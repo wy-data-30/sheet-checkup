@@ -99,6 +99,178 @@ test("v4.6.0 rules: mistyped cells: a length, a far date, an address, each with 
   assert.equal(find("邮箱", [...mails.slice(0, 4), "a", "b", "c"]), null);
 });
 
+// ---- After the review ----
+
+const tableOf = (field, values) => `${field},部门,序\n${values.map((value, index) => `"${value}",部${index},${index % 7 + 1}`).join("\n")}\n`;
+// One column of a table that goes through the import: its type, its sum, the cards and the findings.
+async function readColumn(field, values) {
+  const scope = await importCsvFile(tableOf(field, values), "a.csv");
+  const read = (expression) => JSON.parse(scope.evaluate(`JSON.stringify(${expression} ?? null)`));
+  return {
+    scope, read,
+    type: read("state.profiles[0].typeKey"),
+    sum: Math.round(read("state.numericStats.find((item) => item.field === state.fields[0])?.sum") ?? -1),
+    cards: read("buildCheckupCards().map((card) => [card.kind, card.rows, card.detail])").filter(([kind]) => kind !== "outlier"),
+    others: read("state.checkupOthers.map((item) => [item.kind, describeFinding(item).title])").filter(([kind]) => kind !== "outliers")
+  };
+}
+const TALK = ["待定", "见合同", "未定", "另议", "面谈", "电询"];
+
+test("v4.6.0 review: US$80 is in dollars: never added to an amount in ¥, and counted among the dollars", async () => {
+  const few = await readColumn("金额", [...repeat(20, (index) => `¥${100 + index}`), "US$80", "US$90"]);
+  assert.deepEqual([few.type, few.sum], ["numeric", 2190]);
+  assert.deepEqual(few.cards, [["conversion", 2, "「金额」大多是 ¥，有 2 格是别的币种，像“US$80”，不能直接相加，没有算进统计"]]);
+  assert.deepEqual(few.read('buildBatchPanel("conversion").rows.map((row) => [row.text, row.to])'), [["US$80", ""], ["US$90", ""]]);
+  const half = await readColumn("金额", [...repeat(8, (index) => `¥${100 + index}`), ...repeat(8, (index) => `US$${100 + index}`)]);
+  assert.deepEqual([half.type, half.others], ["category", [["unitConflict", "「金额」里混着¥和$，没有哪一种占多数"]]]);
+  // $ and US$ are one kind: 16 of 20 are ¥ with them, 16 of 18 without.
+  const both = await readColumn("金额", [...repeat(15, (index) => `¥${100 + index}`), "$5", "$6", "US$7", "US$8"]);
+  assert.equal(both.type, "category");
+});
+
+test("v4.6.0 review: a column of 1.2E+12 without a code's name holds quantities, and stays a number", async () => {
+  for (const field of ["浓度", "活性", "CFU"]) {
+    const { type, cards, others } = await readColumn(field, repeat(30, (index) => `${1 + index % 9}.${index}E+${11 + index % 5}`));
+    assert.deepEqual([type, cards, others], ["numeric", [], []], field);
+  }
+});
+
+test("v4.6.0 review: a few amounts in another currency and a few words do not make the column text or IDs", async () => {
+  const main = await readColumn("报价", [...repeat(20, (index) => `¥${100 + index}`), ...repeat(4, (index) => `$${9 + index}`), ...TALK]);
+  assert.deepEqual([main.type, main.sum], ["numeric", 2190]);
+  assert.deepEqual(main.cards, [["conversion", 10, "「报价」大多是 ¥，有 4 格是别的币种，像“$9”，不能直接相加，没有算进统计；还有 6 格读不成数字，像“待定”"]]);
+  const percent = await readColumn("比例", [...repeat(20, (index) => `${30 + index}%`), ...repeat(4, (index) => String(9 + index)), ...TALK]);
+  assert.deepEqual([percent.type, percent.cards.length], ["numeric", 1]);
+  // Ten and ten, six words: seven in ten are numbers.
+  const mixed = await readColumn("报价", [...repeat(10, (index) => `¥${100 + index}`), ...repeat(10, (index) => `$${9 + index}`), ...TALK]);
+  assert.deepEqual([mixed.type, mixed.others], ["category", [["unitConflict", "「报价」里混着¥和$，没有哪一种占多数"]]]);
+});
+
+test("v4.6.0 review: amounts and codes that end in zeros of their own were not cut short", async () => {
+  const digits = (count, seed) => repeat(count, (index) => String((seed * 7 + index * index * 3 + index * seed) % 9 + 1)).join("");
+  for (const [field, values, type] of [
+    ["Budget (IDR)", repeat(32, (index) => `${digits(13, index)}000`), "numeric"],
+    ["拨款", repeat(32, (index) => `${digits(13, index)}000`), "numeric"],
+    ["GDP（本币）", repeat(30, (index) => digits(16, index)), "numeric"],
+    ["GDP", [...repeat(27, (index) => digits(12, index)), "1.3E+13", "1.4E+13", "2.3E+13"], "numeric"],
+    ["金额", [...repeat(32, (index) => digits(5, index)), ...repeat(4, (index) => `${digits(13, index)}000`)], "numeric"],
+    ["菌落", repeat(30, (index) => (index % 2 ? digits(12, index) : `${1 + index % 8}.${index % 9}E+12`)), "numeric"],
+    ["物料编码", repeat(20, (index) => `${digits(8, index)}00000000`), "id"],
+    ["快递单号", [...repeat(12, (index) => digits(14, index)), `${digits(15, 3)}0`], "id"]
+  ]) {
+    const read = await readColumn(field, values);
+    assert.deepEqual([read.type, read.cards.filter(([kind]) => kind === "cutNumber")], [type, []], field);
+  }
+  // Still told: the digits past the 15th gone in every one.
+  for (const [field, values] of [["身份证号", repeat(9, (index) => `${digits(15, index)}000`)], ["银行卡号", repeat(9, (index) => `${digits(15, index)}0`)]]) {
+    assert.deepEqual((await readColumn(field, values)).cards.map(([kind, rows]) => [kind, rows]), [["cutNumber", 9]], field);
+  }
+});
+
+test("v4.6.0 review: a few identity or bank cards typed as numbers among texts are told by their check digit", () => {
+  const { call, column } = checkRules();
+  const identity = (index) => {
+    const body = `11010119900307${100 + index}`;
+    const sum = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2].reduce((total, weight, position) => total + weight * Number(body[position]), 0);
+    return body + "10X98765432"[sum % 11];
+  };
+  const people = repeat(30, identity);
+  const cut = (text) => `${text.slice(0, 15)}000`;
+  assert.deepEqual(call("findCutNumbers", column([...people, cut(people[3])], "身份证号"), "身份证号"), [30]);
+  assert.deepEqual(call("findCutNumbers", column(people, "身份证号"), "身份证号"), []);
+  // No name that says which check digit, or numbers that keep none.
+  assert.deepEqual(call("findCutNumbers", column([...people, cut(people[3])], "会员编号"), "会员编号"), []);
+  assert.deepEqual(call("findCutNumbers", column([...repeat(30, (index) => `11010119900307${1000 + index}`), cut(people[3])], "身份证号"), "身份证号"), []);
+  const bank = (index) => {
+    const body = `622202020000${123456 + index * 37}`;
+    for (let check = 0; check < 10; check += 1) {
+      const text = body + check;
+      const sum = [...text].reverse().reduce((total, char, position) => total + (position % 2 ? [0, 2, 4, 6, 8, 1, 3, 5, 7, 9][char] : Number(char)), 0);
+      if (sum % 10 === 0) return text;
+    }
+    return "";
+  };
+  const cards = repeat(20, bank);
+  const cutCard = (text) => `${text.slice(0, 15)}0000`;
+  const found = repeat(20, (index) => call("findCutNumbers", column([...cards, cutCard(cards[index])], "银行卡号"), "银行卡号").length);
+  // One in ten keeps the check digit by chance.
+  assert.ok(found.filter(Boolean).length >= 15, String(found));
+});
+
+test("v4.6.0 review: a garbled text that ends in a no-break space keeps it: 无 is E6 97 A0", async () => {
+  const NBSP = String.fromCharCode(0xa0);
+  const none = `æ—${NBSP}`;
+  const { call } = checkRules();
+  assert.equal(call("readGarbled", none), "无");
+  const { scope, read, cards } = await readColumn("状态", [...repeat(9, () => "有"), none, `æš‚æ—${NBSP}`, "有 "]);
+  // Only the real space at an end is told, taken off and counted.
+  assert.deepEqual(cards.map(([kind, rows]) => [kind, rows]), [["lookAlike", 1]]);
+  assert.deepEqual(read('buildBatchPanel("lookAlike").rows.map((row) => [row.type, row.count])'), [["trim", 1]]);
+  assert.deepEqual(read('buildStandardizeCheck(["状态"])[0].cells.map((cell) => cell.index)'), [11]);
+  scope.evaluate('(() => { const rule = buildBatchRule(buildBatchPanel("lookAlike")); const step = computeRuleStep(rule); applyTableStep({ kind: "cells", source: "batch", rule, cells: step.cells }); })()');
+  assert.deepEqual(read("[state.rows[9][state.fields[0]], state.rows[11][state.fields[0]], state.garbled.map((cell) => cell.fixed)]"), [none, "有", ["无", "暂无"]]);
+});
+
+test("v4.6.0 review: a cell of a total row is not mistyped", async () => {
+  const total = repeat(20, (index) => 100 + index).reduce((sum, value) => sum + value, 0);
+  for (const csv of [
+    `手机,姓名,金额\n${repeat(20, (index) => `${13800000000 + index * 7919},员${index},${100 + index}`).join("\n")}\n1203,合计,${total}\n`,
+    `邮箱,金额\n${repeat(20, (index) => `u${index}@x.com,${100 + index}`).join("\n")}\n合计,${total}\n`
+  ]) {
+    const scope = await importCsvFile(csv, "a.csv");
+    assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([state.suspectedTotals.length, state.mistyped])")), [1, []]);
+  }
+});
+
+test("v4.6.0 review: everyday words and signs are not garbled; names with a dot, 日 and 新 still are", () => {
+  const { call } = checkRules();
+  const garble = (text, encoding) => new TextDecoder(encoding).decode(Buffer.from(text, "utf8"));
+  for (const text of ["楠村北路", "鋼板方位", "Café™®", "Olé”»", "Nestlé®°"]) assert.equal(call("readGarbled", text), null, text);
+  for (const text of ["日期", "新文", "无", "A栋"]) assert.equal(call("readGarbled", garble(text, "windows-1252")), text, text);
+  for (const text of ["买买提·艾力江", "北京", "上海"]) assert.equal(call("readGarbled", garble(text, "gbk")), text, text);
+});
+
+test("v4.6.0 review: dates that may well be far off, and addresses written in other ways, are not mistyped", async () => {
+  const day = (year, index) => `${year}-0${1 + index % 9}-15`;
+  const told = async (field, values) => (await readColumn(field, values)).read("state.mistyped.flatMap((item) => item.cells.map(([text]) => text))");
+  const joined = repeat(40, (index) => day(2015 + index % 10, index));
+  const born = repeat(40, (index) => day(1990 + index % 13, index));
+  assert.deepEqual(await told("合同到期日", [...repeat(20, (index) => day(2025 + index % 3, index)), "2099-12-31", "2040-12-31"]), []);
+  assert.deepEqual(await told("入职日期", [...joined, "1996-03-01"]), []);
+  assert.deepEqual(await told("入职日期", [...joined, "2062-03-01"]), ["2062-03-01"]);
+  assert.deepEqual(await told("入职日期", [...joined, "1900-01-01"]), ["1900-01-01"]);
+  assert.deepEqual(await told("生日", [...born, "1935-03-01", "1945-02-01"]), []);
+  assert.deepEqual(await told("生日", [...born, "1900-01-01"]), ["1900-01-01"]);
+  // A cell with @ in a date column does not turn the check of dates off.
+  assert.deepEqual(await told("日期", [...repeat(20, (index) => day(2024, index)), "2062-01-01", "a@b.com"]), ["2062-01-01"]);
+  const mails = repeat(20, (index) => `u${index}@x.com`);
+  assert.deepEqual(await told("邮箱", [...mails, "a@x.com;b@x.com", "Tom <tom@x.com>", "info@例子.中国"]), []);
+  assert.deepEqual(await told("邮箱", [...mails, "a@x,com", "b@x"]), ["a@x,com", "b@x"]);
+});
+
+test("v4.6.0 review: the reasons: (500%) has its %, a column may lack both, three currencies in English", async () => {
+  const minus = await readColumn("比例", [...repeat(20, (index) => `${30 + index}%`), "(500%)"]);
+  assert.deepEqual([minus.type, minus.cards], ["numeric", []]);
+  const amounts = await readColumn("金额", [...repeat(20, (index) => `¥${100 + index}`), "$30", "9%", "待查"]);
+  assert.deepEqual([amounts.sum, amounts.cards], [2190, [["conversion", 3, "「金额」大多是 ¥，有 1 格是别的币种，像“$30”，不能直接相加，没有算进统计；还有 1 格带了 %，像“9%”；还有 1 格读不成数字，像“待查”"]]]);
+  const rates = await readColumn("比例", [...repeat(20, (index) => `$${30 + index}%`), "¥5%", "9"]);
+  assert.deepEqual(rates.read('buildBatchPanel("conversion").rows.map((row) => [row.text, row.to])'), [["¥5%", ""], ["9", "9%"]]);
+  switchLanguage(rates.scope, "en");
+  assert.match(rates.read("buildCheckupCards()[0].detail"), /in another currency, like “¥5%”, so statistics leave it out; 1 more cell has no %, like “9”$/);
+  const three = await readColumn("金额", ["¥", "$", "€"].flatMap((sign) => repeat(4, (index) => `${sign}${100 + index}`)));
+  assert.equal(three.others[0][1], "「金额」里混着¥、$和€，没有哪一种占多数");
+  switchLanguage(three.scope, "en");
+  assert.equal(three.read("describeFinding(state.checkupOthers[0]).title"), "“金额” mixes ¥, $ and €, with no main one");
+});
+
+test("v4.6.0 review: full-width amounts with a sign stay in 统一写法; a step is 乱码's only when all its texts are garbled", async () => {
+  const { read } = await readColumn("金额", [...repeat(12, (index) => `¥${100 + index}`), "１０元", "$30"]);
+  assert.deepEqual(read('buildStandardizeCheck(["金额"])[0].cells'), []);
+  const card = (...pairs) => read(`describeRuleCard({ v: 1, kind: "list", rules: ${JSON.stringify(pairs.map(([text, to]) => ({ v: 1, kind: "mapValues", field: "金额", pairs: [[text, to]] })))} })`);
+  assert.equal(card(["åŒ—äº¬", "北京"], ["鍖椾含", "北京"]), "garbled");
+  assert.equal(card(["åŒ—äº¬", "北京"], ["待定", ""]), "conversion");
+});
+
 test("v4.6.0 rules: a total row that repeats counts only with the label first, real numbers and the other texts mostly blank", () => {
   const { scope } = checkRules();
   const ask = (last, label = "合计", field = "部门") => {

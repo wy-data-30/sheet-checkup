@@ -226,7 +226,7 @@ function buildNumberStrategy(values) {
     if (match?.unit) add(units, match.unit);
     if (match?.magnitude) allowMagnitude = true;
     if (text.length > 28) return;
-    if (text.endsWith("%")) percentCount += toPlainNumber(text) === null ? 0 : 1;
+    if (text.includes("%") && hasPercentToken(text)) percentCount += toPlainNumber(text) === null ? 0 : 1;
     const currency = currencyOfCell(text, match);
     if (currency) add(currencies, currency);
   });
@@ -253,6 +253,8 @@ function buildNumberStrategy(values) {
 const PLAIN_DIGITS_PATTERN = /^\d[\d.,]*$/;
 // One kind has this share of the marked cells: the column is written in it. With no such kind none of them is added up.
 const MIXED_SCALE_MAIN_SHARE = 0.8;
+// From this share of numbers on, a column whose cells all differ is no column of IDs (inferFieldTypeKey()).
+const MIXED_SCALE_NUMBER_SHARE = 0.7;
 const CURRENCY_OF_UNIT = Object.freeze({ "元": "¥", CNY: "¥", USD: "$", EUR: "€", GBP: "£", JPY: "JPY", CAD: "CAD", AUD: "AUD", HKD: "HKD", CHF: "CHF", INR: "INR", SGD: "SGD" });
 
 // Whether a cell is a number on its own, with any unit, sign or %.
@@ -264,13 +266,14 @@ function isWrittenNumber(value) {
 // A number written without % that would be more than 100%.
 function isPlainOverOne(value) {
   const text = toHalfwidthNumberText(String(value).trim());
-  return !text.endsWith("%") && Math.abs(toPlainNumber(text) ?? 0) > 1;
+  return !hasPercentToken(text) && Math.abs(toPlainNumber(text) ?? 0) > 1;
 }
 
 // The currency written in a cell that is a number, or "".
 function currencyOfCell(text, match = matchNumberWithUnit(text)) {
   const sign = currencyOfNumberText(text);
-  if (sign) return toPlainNumber(text) === null ? "" : sign;
+  if (sign && toPlainNumber(text) !== null) return sign;
+  // US$80 has a sign and is read with its unit.
   return CURRENCY_OF_UNIT[match?.unit] || "";
 }
 
@@ -290,7 +293,7 @@ function isScaleMixed(strategy) {
 // Told on the whole table, as the strategy is.
 function isScaleUnread(profile) {
   const strategy = profile.numberStrategy;
-  return profile.typeKey === "category" && isScaleMixed(strategy) && strategy.numberCount >= strategy.valueCount * MIXED_SCALE_MAIN_SHARE;
+  return profile.typeKey === "category" && isScaleMixed(strategy) && strategy.numberCount >= strategy.valueCount * MIXED_SCALE_NUMBER_SHARE;
 }
 
 // Whether a cell is in the column's own currency and way of writing percents.
@@ -300,19 +303,21 @@ function isOwnScale(text, strategy) {
     if (currency && currency !== strategy.currency) return false;
   }
   if (strategy.percent) {
-    const isPercent = /%$/.test(text);
+    const isPercent = hasPercentToken(text);
     if (!isPercent && Math.abs(toPlainNumber(text) ?? 0) <= 1) return true;
     if (strategy.percent !== (isPercent ? "percent" : "plain")) return false;
   }
   return true;
 }
 
-// Why a number column leaves out cells that are numbers: { currency, currencies } or { percent }, null without a
-// reason. Only the currency is named when a column has both.
-function readScaleReason(profile) {
+// Why a number column leaves out cells that are numbers: { currency, currencies }, { percent }, both in this order,
+// or none.
+function listScaleReasons(profile) {
   const strategy = profile?.typeKey === "numeric" ? profile.numberStrategy : null;
-  if (strategy?.currency) return { currency: strategy.currency, currencies: Object.keys(strategy.currencies) };
-  return strategy?.percent ? { percent: strategy.percent } : null;
+  const reasons = [];
+  if (strategy?.currency) reasons.push({ currency: strategy.currency, currencies: Object.keys(strategy.currencies) });
+  if (strategy?.percent) reasons.push({ percent: strategy.percent });
+  return reasons;
 }
 
 // Whether a cell the column does not read is a number left out for that reason.
@@ -562,7 +567,9 @@ function hasEdgeWhitespace(text) {
   const first = text.charCodeAt(0);
   const last = text.charCodeAt(text.length - 1);
   const keeps = (code) => code > 32 && code !== 160 && (code < 0x1680 || (code > 0x3000 && code !== 0xfeff));
-  return !(keeps(first) && keeps(last)) && text.trim() !== text;
+  if ((keeps(first) && keeps(last)) || text.trim() === text) return false;
+  // The no-break space at the end of a garbled text is the last byte of its last character (无).
+  return !(last === 160 && readGarbled(text));
 }
 
 const LOOK_ALIKE_NON_ASCII = /[^\x00-\x7F]/;
@@ -578,7 +585,7 @@ function lookAlikeKey(text) {
 
 const CHINESE_SPACE = /([\u3400-\u4dbf\u4e00-\u9fff]) (?=[\u3400-\u4dbf\u4e00-\u9fff])/g;
 function closeChineseSpaces(text) {
-  return LOOK_ALIKE_NON_ASCII.test(text) ? text.replace(CHINESE_SPACE, "$1") : text;
+  return text.includes(" ") && LOOK_ALIKE_NON_ASCII.test(text) ? text.replace(CHINESE_SPACE, "$1") : text;
 }
 
 // Why the writings of one key differ: a step is a reason when, with every other step

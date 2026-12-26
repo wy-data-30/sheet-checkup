@@ -773,19 +773,21 @@ test("v4.6.0 layer: with long numbers cut short and total rows whose labels repe
   const rows = Array.from({ length: 30 }, (_, index) => line(`K${100 + (index % 26)}`, index % 5 ? `77310${20567670431000 + index * 7919}` : "7.73108E+18", index === 4 || index === 12 ? "åŒ—äº¬" : index % 3 ? "北京" : "上海", 10 + index));
   rows.splice(8, 0, line("合计", "", "", 999), line("合计", "", "", 998));
   rows.splice(20, 0, line("合计", "", "", 997), line("K101", "7.73108E+18", "锟斤拷", 5));
-  // 邮编: two of another length, one of them on a labelled row.
-  const codes = rows.map((row, index) => `${row},${index === 8 || index === 25 ? "20003" : 200030 + index}`);
+  // 邮编: three of another length, one of them on a labelled row, which is not told.
+  const codes = rows.map((row, index) => `${row},${index === 8 || index === 25 || index === 26 ? "20003" : 200030 + index}`);
   const scope = await importCsvFile(`编号,快递单号,城市,数量,邮编\n${codes.join("\n")}`, "a.csv");
   scope.evaluate(V341_REFERENCE);
   // Three labels, one of them left out: the two others are still no duplicate ID.
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([state.suspectedTotalLabelIndexes, state.cutNumbers.map((item) => [item.field, item.indexes.length])])")), [[8, 9, 20], [["快递单号", 7]]]);
-  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([state.garbled.map((cell) => cell.index), state.mistyped.map((item) => item.cells)])")), [[4, 14, 21], [[["20003", 8], ["20003", 25]]]]);
+  assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([state.garbled.map((cell) => cell.index), state.mistyped.map((item) => item.cells)])")), [[4, 14, 21], [[["20003", 25], ["20003", 26]]]]);
   const repeated = () => JSON.parse(scope.evaluate('JSON.stringify(qualityOf("idDuplicates").map((item) => [item.field, item.values.map((value) => value.value)]))'));
   const REPEATED = [["编号", ["K101", "K100", "K102", "K103"]], ["快递单号", []]];
   assert.deepEqual(repeated(), REPEATED);
   scope.evaluate("__leaveOut([8])");
   assert.deepEqual([repeated(), scope.evaluate("gLayerMismatch()")], [REPEATED, ""]);
-  assert.equal(scope.evaluate('listProblemRows({ kind: "mistyped", field: "邮编" }).count'), 1);
+  assert.equal(scope.evaluate('listProblemRows({ kind: "mistyped", field: "邮编" }).count'), 2);
+  scope.evaluate("__leaveOut([8, 25])");
+  assert.deepEqual([scope.evaluate('listProblemRows({ kind: "mistyped", field: "邮编" }).count'), scope.evaluate("gLayerMismatch()")], [1, ""]);
   scope.evaluate("__leaveOut([])");
   const result = JSON.parse(scope.evaluate(V341_LAYER_RUN));
   assert.deepEqual([result.bad, result.noneAfterImport, result.noneAtEnd], [[], true, true]);
