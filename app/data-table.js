@@ -67,7 +67,7 @@ function describeDataCellOriginal(index, field) {
 }
 
 // ---- 只看有问题的行 ----
-// The rows listed are those of the checkup's 8 kinds (state.checkupSummary.kindsOfRow, the rows 数据体检 counts),
+// The rows listed are those of the checkup's 9 kinds (state.checkupSummary.kindsOfRow, the rows 数据体检 counts),
 // in table order. They only get more while it is on: a row repaired stays, marked 已改好, until 收起改好的 or the
 // next time it is turned on. Everything that goes by rows asks the next three functions; a cell's data-row is
 // still the index into state.rows.

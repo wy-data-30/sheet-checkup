@@ -453,7 +453,7 @@ test("v3.4.0 cards: the kinds in their order, only those with rows, with counts,
   assert.deepEqual(cardTitles(messyEn).map(([kind, title, count]) => `${title} ${count}`), ["Duplicate rows 24 rows", "Numbers or dates not recognized 24 rows", "Values that may mean blank 10 rows", "Mixed date formats 10 rows", "Same value, written differently 12 rows", "Reading issues 1 row"]);
   assert.deepEqual([...checkupHtml(messyEn, "checkupCards").matchAll(/<p class="checkup-others">([^<]*)<\/p>/g)].map((match) => match[1]),
     ["2 of them also have other problems", "6 of them also have other problems", "4 of them also have other problems"]);
-  // Formula errors are a card of their own (8 kinds in all: the order is fixed).
+  // Formula errors are a card of their own (9 kinds in all: the order is fixed).
   const errors = await importStage3Fixture("公式错误.xlsx");
   assert.deepEqual(cardTitles(errors), [["formulaError", "公式错误", "5 行"]]);
   // Nothing to fix: no cards.

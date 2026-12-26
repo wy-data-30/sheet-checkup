@@ -424,7 +424,7 @@ test("v3.5.0 jump: every card's places are the checkup's cells, in row then colu
       assert.equal(jumpBar(scope).position, `第 1 / ${cells.length} 处${rows === cells.length ? "" : `（${rows} 行）`}`, `${file} ${kind}`);
     }
   }
-  assert.deepEqual([...seen].sort(), CHECKUP_KIND_LIST.slice().sort(), "all eight kinds");
+  assert.deepEqual([...seen].sort(), CHECKUP_KIND_LIST.slice().sort(), "every kind but cutNumber, which none of these files has");
   assert.deepEqual(more, ["写法不一致.csv lookAlike 12 11", "公式错误.xlsx formulaError 7 5", "field-inference-edge-cases.csv dateStyle 10 7"]);
 });
 
