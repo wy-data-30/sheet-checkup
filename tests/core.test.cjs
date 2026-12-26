@@ -168,6 +168,7 @@ assert.ok(appScriptIndex >= 0);
 assert.deepEqual(APP_SCRIPT_FILES, [
   "parsing.js",
   "header.js",
+  "checks.js",
   "profiling.js",
   "format.js",
   "stats.js",

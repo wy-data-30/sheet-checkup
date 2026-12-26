@@ -199,7 +199,7 @@ const HAN_ALL = /\p{Script=Han}/gu;
 const CJK_PUNCT_STRICT = /[\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/u;
 
 const APP_SCRIPT_NAMES = [
-  "parsing.js", "header.js", "profiling.js", "format.js", "stats.js", "quality.js",
+  "parsing.js", "header.js", "checks.js", "profiling.js", "format.js", "stats.js", "quality.js",
   "app/state.js", "app/shell.js", "app/header-picker.js", "app/checkup.js", "app/findings.js", "app/data-table.js", "app/data-batch.js", "app/data-changes.js",
   "app/data-jump.js", "app/field-types.js", "app/refresh.js", "app/statistics-page.js", "app/status.js",
   "edits.js", "kept.js", "rules.js", "importer.js", "report.js", "script.js"
@@ -225,6 +225,12 @@ const I18N_WHITELIST = Object.freeze([
   ["header.js", "isHeaderYear", 1, "年份作列名 2005年"],
   ["header.js", "isTitleRow", 1, "标题下面的 单位：元 里的冒号"],
   ["header.js", "FOOTER_NOTE_PATTERN", 1, "表尾说明的开头 注：/ 资料来源："],
+  ["checks.js", "CODE_NAMES", 7, "编码列的字段名：邮编、区号、证件号、手机……"],
+  ["checks.js", "CODE_PHONE_NAME", 1, "电话的字段名"],
+  ["checks.js", "CODE_STUDENT_NAME", 1, "学号的字段名"],
+  ["checks.js", "CODE_NOT_NAME", 1, "不是编码的字段名：数、量、费……"],
+  ["checks.js", "readGarbled", 1, "乱码里常见的字 锟斤 / 烫烫烫 / 屯屯屯"],
+  ["checks.js", "PLAIN_TOTAL_LABEL", 1, "合计字样"],
   ["profiling.js", "isIdFieldName", 3, "编号字段名"],
   ["profiling.js", "isYearFieldName", 1, "年份字段名"],
   ["profiling.js", "buildDateStrategy", 1, "只写年份"],
