@@ -859,7 +859,7 @@ test("v3.5.1 findings: several spellings of 像是空值的写法 in several col
 
 test("v3.5.1 findings: the bar has the finding's short name, a dot of no kind and 这条发现的全部 first; the select goes to a category and back", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
-  const names = { idDuplicate: ["编号重复", "Duplicate IDs"], blanks: ["空值", "Blanks"], maybe: ["像是空值的写法", "Values that may mean blank"], outliers: ["偏大或偏小", "Unusually high or low"], labelMismatch: ["写着合计或小计", "Labelled as totals"] };
+  const names = { idDuplicate: ["编号重复", "Duplicate IDs"], blanks: ["空值", "Blanks"], maybe: ["像是空值的写法", "Values that may mean blank"], outliers: ["偏大或偏小", "Unusually high or low"], labelMismatch: ["写着合计或小计", "Labelled as totals"], garbled: ["乱码", "Garbled text"], mistyped: ["像是填错的格", "May be mistyped"] };
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.entries(CHECKUP_FINDING_NAMES).map(([kind, words]) => [kind, words]))")).map(([kind, words]) => [kind, words.zh ?? words[0], words.en ?? words[1]]), Object.entries(names).map(([kind, [zh, en]]) => [kind, zh, en]));
   const labels = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories.map(formatProblemCategoryLabel))"));
   for (const kind of JSON.parse(scope.evaluate("JSON.stringify(state.checkupOthers.map((item) => item.kind))")).filter((kind) => names[kind])) {

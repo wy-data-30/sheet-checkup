@@ -2209,6 +2209,11 @@ button.sidebar-type::after {
   grid-template-columns: 148px minmax(0, 1fr) auto;
 }
 
+.finding-reason {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .finding-name {
   overflow: hidden;
   color: var(--text);
@@ -3391,6 +3396,16 @@ button.sidebar-type::after {
   white-space: normal;
 }
 
+/* Under the rows of 还原乱码: the cells that cannot be restored. */
+.data-batch-table tfoot td {
+  height: auto;
+  padding-top: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  white-space: normal;
+}
+
 .data-batch-table input[type="text"],
 .data-batch-table select {
   width: 10em;
@@ -3480,6 +3495,12 @@ button.sidebar-type::after {
 
   .data-batch-table :is(th, td):nth-child(6) {
     grid-area: lines;
+  }
+
+  .data-batch-table tfoot,
+  .data-batch-table tfoot :is(tr, td) {
+    display: block;
+    border-bottom: 0;
   }
 
   .data-batch-table td:nth-child(2) {
@@ -4843,7 +4864,8 @@ select:focus-visible,
   }
 
   .finding-line .finding-bar,
-  .finding-line .finding-range {
+  .finding-line .finding-range,
+  .finding-line .finding-reason {
     grid-row: 2;
     grid-column: 1 / -1;
   }

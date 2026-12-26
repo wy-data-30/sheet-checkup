@@ -547,6 +547,28 @@ function buildBatchConversionRows(notes, isKept) {
 }
 const BATCH_SCATTERED_TEXTS = 20;
 
+// 乱码, one row for each garbled text of a column whose characters can be told; notes: the cells whose characters are
+// lost. The cells are the check's (garbled: findGarbled()'s of the columns not removed), and those a mapValues rule of
+// the text finds.
+function buildBatchGarbledRows(garbled, notes, isKept) {
+  const found = new Map();
+  let lost = 0;
+  garbled.forEach(({ index, field, text, fixed }) => {
+    if (isKept && isKept(index, field)) return;
+    if (!fixed) {
+      lost += 1;
+      return;
+    }
+    const id = `garbled|${field}|${text}`;
+    if (!found.has(id)) found.set(id, { id, type: "garbled", field, text, count: 0, cells: [], to: fixed, checked: true, note: "" });
+    const item = found.get(id);
+    item.cells.push({ index, field });
+    item.count += 1;
+  });
+  if (lost) notes.push({ code: "garbledLost", count: lost });
+  return [...found.values()];
+}
+
 // 同一个值，写法不一样: per column one row for the ends, one for the cells of nothing but invisible
 // characters, one per group of the counted rows' writings (to its main writing; its options are the group's
 // own writings, the suggested one first; a tie suggests the tied one that appears first, tied: those).
@@ -698,7 +720,7 @@ function buildBatchDateRows(notes, kept, isKept) {
   });
 }
 
-// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). Or
+// buildBatchPanel(kind): kind is a checkup card's kind, or garbled (其他发现). null for a kind without one (parseWarnings). Or
 // a tool of the 数据 module: standardize (field: that column, null all), fillDown and replace (field: the column
 // of its menu). The panel of replace has no rows: its boxes make the rule (choices.replace: { find, with, all,
 // whole, matchCase }). isKept: what 一起改 leaves alone (createKeptCheck()), null for the tools. tier: only the
@@ -711,6 +733,7 @@ function buildBatchPanel(kind, field = null, isKept = null, tier = null) {
     case "placeholder": rows = buildBatchPlaceholderRows(isKept).filter((row) => tier === null || row.tier === tier); break;
     case "formulaError": rows = buildBatchFormulaErrorRows(isKept); break;
     case "conversion": rows = buildBatchConversionRows(notes, isKept); break;
+    case "garbled": rows = buildBatchGarbledRows(state.garbled.filter((cell) => !state.droppedFields.has(cell.field)), notes, isKept); break;
     case "lookAlike": rows = buildBatchWritingRows(isKept); break;
     case "dateStyle": rows = buildBatchDateRows(notes, kept, isKept); break;
     case "standardize": rows = buildBatchStandardizeRows(field, notes); break;
@@ -782,6 +805,7 @@ function buildBatchRule(panel, choices = {}) {
         rules.push({ v, kind: "formulaError", field, errors: items.map((item) => ({ error: item.row.error, to: item.to })) });
         break;
       case "conversion":
+      case "garbled":
         rules.push({ v, kind: "mapValues", field, pairs: items.map((item) => [item.row.text, item.to]) });
         break;
       case "lookAlike":

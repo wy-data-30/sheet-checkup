@@ -1,7 +1,7 @@
 // 更多检查（v4.6.0）：规则（checks.js），号码列、币种和百分数，写坏的长编号，乱码，像是填错的格，两行合计，报告。
 const {
   test, assert, fs, path, createScriptContext, importCsvFile, switchLanguage, standardizeRowsShown, afterStandardize,
-  textOf, htmlText, checkupHtml, checkupClick, isHidden, reportOf, repoFile, cssRule
+  textOf, htmlText, checkupHtml, checkupClick, isHidden, reportOf, repoFile, cssRule, v410Page
 } = require("./helpers.cjs");
 
 const CHECK_FIXTURES = path.join(__dirname, "fixtures", "checks");
@@ -162,14 +162,10 @@ const CHECK_CASES = readCheckFixture("check-cases.json");
 const cardsOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(buildCheckupCards().map((card) => ({ kind: card.kind, rows: card.rows, detail: card.detail })))"));
 const othersOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify((state.checkupOthers || []).map((finding) => ({ kind: finding.kind, ...describeFinding(finding) })))"));
 const typesOf = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => [profile.field, profile.typeKey]))"));
-// Not done yet: the cards and the findings of the next commits.
-const CASES_LATER = new Set([
-  "手机少一位", "邮编多一位", "身份证少一位、有 X", "学号少一位", "US ZIP 丢了 0", "日期 2099 / 1900", "邮箱", "email EN", "乱码 latin", "乱码 gbk", "乱码 café"
-]);
 
 test("v4.6.0 cases: 60 small tables, 29 with something to tell and 31 without: the types, the cards and the findings, in both languages", async () => {
   assert.deepEqual(["flag", "quiet"].map((group) => CHECK_CASES.filter((item) => item.group === group).length), [29, 31]);
-  for (const item of CHECK_CASES.filter(({ name }) => !CASES_LATER.has(name))) {
+  for (const item of CHECK_CASES) {
     const scope = await importCsvFile(item.csv, "a.csv");
     assert.deepEqual(typesOf(scope), item.fields, item.name);
     assert.deepEqual({ cards: cardsOf(scope), others: othersOf(scope) }, item.zh, item.name);
@@ -499,4 +495,202 @@ test("v4.6.0 totals: two rows with the same label that do not add up are told ev
     people("合计", "合计,销售,888").replace("合计,,555", "合计,客服,555"),
     ["月薪,姓名", "100,张三", "200,李四", "555,合计", "300,王五", "400,赵六", "888,合计"].join("\n")
   ]) assert.deepEqual((await told(table))[1][0], [], table);
+});
+
+// ---- Garbled text, and cells that may be mistyped ----
+
+const evaluated = (scope, code) => JSON.parse(scope.evaluate(`JSON.stringify(${code})`));
+const BEIJING = "åŒ—äº¬";
+const SHANGHAI = "ä¸Šæµ·";
+const findingPosition = (scope, kind) => evaluated(scope, "state.checkupOthers.map((item) => item.kind)").indexOf(kind);
+const findingClick = (scope, dataset) => scope.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: ${JSON.stringify(dataset)} }) } })`);
+const jumpCells = (scope) => evaluated(scope, "state.dataJump.items.map(({ index, field }) => [index, field])");
+// 14 rows: 城市 with 北京 garbled twice, 上海 once and one cell whose characters are lost; 店名 with one more.
+function cityTable(extra = []) {
+  const cities = { 2: BEIJING, 5: SHANGHAI, 6: "锟斤拷", 9: BEIJING };
+  return ["名称,城市,店名,数量", ...repeat(14, (index) => `甲${index},${cities[index] || (index % 2 ? "广州" : "深圳")},${index === 9 ? "CafÃ© Roma" : `店${index}`},${index + 1}`), ...extra].join("\n");
+}
+
+test("v4.6.0 garbled: told first, with a button to its cells and one to its panel; the bar, the select and the file have its words, in both languages", async () => {
+  const scope = await importCsvFile(cityTable(), "a.csv");
+  assert.deepEqual(othersOf(scope)[0], { kind: "garbled", title: "2 列里有 5 格乱码", note: `「${BEIJING}」能还原成「北京」，另外 1 格还原不了` });
+  assert.equal(scope.evaluate("state.checkupSummary.rowCount"), 0);
+  const line = () => checkupHtml(scope, "checkupOthersList").match(/^<div class="checkup-finding is-pair" data-checkup-finding="0">.*?<\/div>/)[0];
+  assert.deepEqual([...line().matchAll(/<button type="button" class="finding-go" (data-[a-z-]+)="0" aria-label="([^"]*)">([^<]*)</g)].map((match) => match.slice(1)), [
+    ["data-checkup-finding", "去核对：2 列里有 5 格乱码", "去核对"], ["data-finding-restore", "还原：2 列里有 5 格乱码", "还原…"]
+  ]);
+  findingClick(scope, { checkupFinding: "0" });
+  assert.deepEqual(jumpCells(scope), [[2, "城市"], [5, "城市"], [6, "城市"], [9, "城市"], [9, "店名"]]);
+  assert.deepEqual([textOf(scope, "dataJumpKind"), textOf(scope, "dataJumpNote")], ["乱码", "乱码"]);
+  const file = () => evaluated(scope, "(() => { const list = listDataJumpExport(state.dataJump); return [buildProblemRowsFileName(list.category, new Date(2026, 11, 26)), buildProblemRowsCsvContent(list, listCleanedFields())]; })()");
+  assert.equal(file()[0], "a_问题行_乱码_20261226.csv");
+  assert.match(file()[1], /\r\n11,「城市」乱码；「店名」乱码,甲9,/);
+  scope.evaluate('openDataJump({ category: { kind: "garbled", field: "城市" } })');
+  assert.deepEqual([jumpCells(scope).length, textOf(scope, "dataJumpNote"), file()[0]], [4, "乱码", "a_问题行_乱码_城市_20261226.csv"]);
+  assert.deepEqual(evaluated(scope, 'state.problemCategories.filter((item) => item.kind === "garbled").map(formatProblemCategoryLabel)'), ["乱码 · 城市（4 个值）", "乱码 · 店名（1 个值）"]);
+  switchLanguage(scope, "en");
+  assert.deepEqual([othersOf(scope)[0].title, othersOf(scope)[0].note], ["5 garbled cells in 2 columns", `“${BEIJING}” was “北京”; 1 cannot be restored`]);
+  assert.match(line(), />Check<.*>Restore…</);
+  assert.deepEqual([textOf(scope, "dataJumpNote"), file()[0]], ["Garbled", "a_problem-rows_garbled_城市_20261226.csv"]);
+  // A category with nothing left: its name stays on the bar.
+  const one = await importCsvFile(`名称,城市\n甲,北京\n乙,${BEIJING}\n丙,上海`, "a.csv");
+  one.evaluate('openDataJump({ category: { kind: "garbled", field: "城市" } }); applyTableStep({ kind: "cells", source: "typed", cells: [{ index: 1, field: "城市", value: "北京" }] })');
+  assert.deepEqual([jumpCells(one), textOf(one, "dataJumpKind")], [[], "乱码"]);
+  // Nothing to restore: one button, to the cells.
+  const lost = await importCsvFile("名称,城市\n甲,北京\n乙,锟斤拷\n丙,上海", "a.csv");
+  assert.deepEqual(othersOf(lost)[0], { kind: "garbled", title: "「城市」有 1 格乱码", note: "原来的字已经丢了，要回原来的地方核对" });
+  assert.match(checkupHtml(lost, "checkupOthersList"), /^<button type="button" class="checkup-finding" data-checkup-finding="0">.*?去核对<\/span><\/button>/);
+  assert.doesNotMatch(checkupHtml(lost, "checkupOthersList"), /data-finding-restore/);
+  // A column that is not checked, or removed, says nothing.
+  scope.evaluate('changeFieldType("城市", "ignore")');
+  assert.equal(othersOf(scope)[0].title, "1 garbled cell in “店名”");
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "店名" })');
+  assert.equal(findingPosition(scope, "garbled"), -1);
+});
+
+test("v4.6.0 restore: a row for each garbled text, ticked, and a line on what is lost; one step that can be undone and is in the list; then the finding is gone", async () => {
+  const page = await v410Page({ text: cityTable() });
+  const open = () => findingClick(page, { findingRestore: "0" });
+  open();
+  const rows = () => [...page.elements.get("dataBatchTable").innerHTML.matchAll(/data-batch-check="\d+"( checked)?[^>]*><\/td><td>([^<]*)<\/td><td>([^<]*)<\/td><td class="data-batch-count">(\d+)<\/td><td><input type="text"[^>]* value="([^"]*)"/g)].map((match) => [Boolean(match[1]), ...match.slice(2)]);
+  assert.deepEqual([textOf(page, "dataBatchTitle"), htmlText(page, "dataBatchNotes")], ["还原乱码", ""]);
+  assert.deepEqual(rows(), [[true, "城市", BEIJING, "2", "北京"], [true, "城市", SHANGHAI, "1", "上海"], [true, "店名", "CafÃ© Roma", "1", "Café Roma"]]);
+  const foot = () => page.elements.get("dataBatchTable").innerHTML.match(/<tfoot><tr><td colspan="6">(.*?)<\/td>/)?.[1];
+  assert.equal(foot(), "另外 1 格还原不了，原来的字已经丢了。");
+  assert.equal(textOf(page, "dataBatchSummary"), "将改 4 格，算一步，可以撤销。");
+  switchLanguage(page, "en");
+  assert.deepEqual([textOf(page, "dataBatchTitle"), foot()], ["Restore garbled text", "1 more cell cannot be restored; its characters are lost."]);
+  switchLanguage(page, "zh");
+  // 取消 goes back to the button.
+  page.evaluate("globalThis.__asked = []; dom.checkupOthersList.querySelector = (selector) => ({ focus() { __asked.push(selector); } })");
+  page.fire("dataBatch", "keydown", { key: "Escape", preventDefault() {} });
+  assert.deepEqual([page.context.document.body.dataset.module, evaluated(page, "__asked")], ["overviewSection", ["button[data-finding-restore]"]]);
+  // A text corrected by hand, then all of them in one step.
+  open();
+  page.fire("dataBatchTable", "input", { target: { closest: (selector) => (selector === "input[data-batch-to]" ? { dataset: { batchTo: "1" }, value: "上海市" } : null) } });
+  page.evaluate("applyDataBatch()");
+  assert.deepEqual(evaluated(page, "[2, 5, 6, 9].map((index) => [state.rows[index][\"城市\"], state.rows[index][\"店名\"]])"), [["北京", "店2"], ["上海市", "店5"], ["锟斤拷", "店6"], ["北京", "Café Roma"]]);
+  assert.deepEqual(evaluated(page, "state.editSteps.map((step) => [step.source, step.kind, step.cells.length, step.rule.kind, step.rule.rules.map((rule) => rule.kind)])"), [["batch", "cells", 4, "list", ["mapValues", "mapValues"]]]);
+  assert.equal(isHidden(page, "dataBatch"), true);
+  assert.deepEqual(othersOf(page)[0], { kind: "garbled", title: "「城市」有 1 格乱码", note: "原来的字已经丢了，要回原来的地方核对" });
+  const listed = () => { page.evaluate("toggleDataChangeList(true)"); return htmlText(page, "dataChangeItems"); };
+  assert.equal(listed(), "一起改：乱码，2 列 4 格");
+  switchLanguage(page, "en");
+  assert.equal(listed(), "Fix all: Garbled text, 2 columns, 4 cells");
+  switchLanguage(page, "zh");
+  page.evaluate("undoTableStep()");
+  assert.equal(page.evaluate("state.rows.every((row, index) => row === state.baseRows[index])"), true);
+  assert.equal(othersOf(page)[0].title, "2 列里有 5 格乱码");
+  // One text: what became what.
+  open();
+  for (const position of ["1", "2"]) page.fire("dataBatchTable", "change", { target: { closest: (selector) => (selector === "input[data-batch-check]" ? { dataset: { batchCheck: position }, checked: false } : null) } });
+  page.evaluate("applyDataBatch()");
+  assert.equal(listed(), `一起改：「城市」${BEIJING} → 北京，2 格`);
+  // The texts not read of a number column are still that card's.
+  const numbers = await importCsvFile(`金额,数量\n${repeat(20, (index) => `${index + 1},${index}`).join("\n")}\n待定,1\n不详,2`, "a.csv");
+  numbers.evaluate('openDataBatch("conversion", { kind: "conversion" }); state.dataBatch.panel.rows.forEach((row) => { state.dataBatch.choices[row.id] = { checked: true }; }); computeDataBatch(); applyDataBatch(); toggleDataChangeList(true)');
+  assert.equal(htmlText(numbers, "dataChangeItems"), "一起改：认不出的数字或日期，「金额」2 格");
+});
+
+test("v4.6.0 restore: cells and total rows the user keeps are left, and with nothing left the line has one button; a change, a type or another file closes the panel", async () => {
+  const total = `小计,${SHANGHAI},,105`;
+  const scope = await importCsvFile(cityTable([total]), "a.csv");
+  const panel = () => evaluated(scope, 'buildBatchPanel("garbled", null, createKeptCheck("garbled")).rows.map((row) => [row.text, row.count])');
+  assert.deepEqual(panel(), [[BEIJING, 2], [SHANGHAI, 2], ["CafÃ© Roma", 1]]);
+  scope.evaluate("__keepTotals()");
+  assert.deepEqual(evaluated(scope, "state.keptTotals"), [14]);
+  assert.equal(othersOf(scope)[0].title, "2 列里有 5 格乱码");
+  assert.deepEqual(panel(), [[BEIJING, 2], [SHANGHAI, 1], ["CafÃ© Roma", 1]]);
+  scope.evaluate('openDataBatch("garbled", { module: "overviewSection", kind: "garbled" }); applyDataBatch()');
+  assert.equal(scope.evaluate('state.rows[14]["城市"]'), SHANGHAI);
+  assert.equal(othersOf(scope)[0].title, "「城市」有 1 格乱码");
+  // The only garbled cell kept as a writing: nothing for the panel, so no button for it.
+  const kept = await importCsvFile(`名称,城市\n${repeat(8, (index) => `甲${index},${index === 1 ? ` ${BEIJING}` : "广州"}`).join("\n")}`, "a.csv");
+  assert.match(checkupHtml(kept, "checkupOthersList"), /data-finding-restore/);
+  kept.evaluate('keepPlaces("lookAlike", [{ index: 1, field: "城市" }])');
+  assert.doesNotMatch(checkupHtml(kept, "checkupOthersList"), /data-finding-restore/);
+  assert.equal(othersOf(kept)[0].title, "「城市」有 1 格乱码");
+  // The open panel.
+  const other = await importCsvFile(cityTable(), "b.csv");
+  const opens = () => { other.evaluate('openDataBatch("garbled", { module: "overviewSection", kind: "garbled" })'); assert.equal(isHidden(other, "dataBatch"), false); };
+  for (const code of ['changeFieldType("数量", "category")', 'applyTableStep({ kind: "cells", source: "typed", cells: [{ index: 0, field: "数量", value: "9" }] })', "undoTableStep()"]) {
+    opens();
+    other.evaluate(code);
+    assert.deepEqual([other.evaluate("getOpenDataBatch()"), isHidden(other, "dataBatch")], [null, true], code);
+  }
+});
+
+test("v4.6.0 mistyped: one finding for its three checks, a column a line when opened, which stays open in the other language; each cell has its reason", async () => {
+  const table = `手机,邮箱,下单日期,数量\n${repeat(16, (index) => [
+    index === 3 ? "1358599177" : 13800000000 + index * 7919, index === 4 ? "a b<i>" : `user${index}@mail.com`, index === 5 ? "2062-03-19" : `2026-03-${10 + index}`, index
+  ].join(",")).join("\n")}`;
+  const scope = await importCsvFile(table, "a.csv");
+  assert.deepEqual(othersOf(scope)[0], { kind: "mistyped", title: "3 格像是填错了", note: "在「手机」「邮箱」「下单日期」里" });
+  assert.equal(scope.evaluate("state.checkupSummary.rowCount"), 0);
+  assert.match(checkupHtml(scope, "checkupOthersList"), /^<div class="finding-fold" data-checkup-finding="0"><button type="button" class="checkup-finding is-fold" data-finding-toggle="0" aria-expanded="false">/);
+  findingClick(scope, { findingToggle: "0" });
+  const lines = () => [...checkupHtml(scope, "checkupOthersList").matchAll(/<li class="finding-line is-range"><b class="finding-name"[^>]*>([^<]*)<\/b><span class="finding-reason"><span class="checkup-sample">([^<]*)<\/span> ([^<]*)<\/span><span class="finding-figure">([^<]*)<\/span><button type="button" class="finding-go" data-finding-go="0" data-column="(\d)"[^>]*>([^<]*)</g)].map((match) => match.slice(1));
+  assert.deepEqual(lines(), [
+    ["手机", "1358599177", "10 位，别的都是 11 位", "1 格", "0", "去核对"],
+    ["邮箱", "a b&lt;i&gt;", "不像邮箱地址", "1 格", "1", "去核对"],
+    ["下单日期", "2062-03-19", "别的都在 2026 年前后", "1 格", "2", "去核对"]
+  ]);
+  switchLanguage(scope, "en");
+  assert.deepEqual([othersOf(scope)[0].title, othersOf(scope)[0].note], ["3 cells may be mistyped", "in “手机”, “邮箱” and “下单日期”"]);
+  assert.deepEqual(lines().map((line) => line.slice(2, 4)), [["10 digits, the others have 11", "1 cell"], ["not an email address", "1 cell"], ["the others are around 2026", "1 cell"]]);
+  switchLanguage(scope, "zh");
+  // A line goes to its column, the whole finding to all of them.
+  findingClick(scope, { findingGo: "0", column: "2" });
+  assert.deepEqual([jumpCells(scope), textOf(scope, "dataJumpNote")], [[[5, "下单日期"]], "别的都在 2026 年前后"]);
+  assert.equal(scope.evaluate("listDataJumpExport(state.dataJump).category.kind"), "mistyped");
+  assert.equal(scope.evaluate("buildProblemRowsFileName(listDataJumpExport(state.dataJump).category, new Date(2026, 11, 26))"), "a_问题行_像是填错_下单日期_20261226.csv");
+  scope.evaluate("openDataJump({ finding: state.checkupOthers[0] })");
+  assert.deepEqual([jumpCells(scope), textOf(scope, "dataJumpKind"), textOf(scope, "dataJumpNote")], [[[3, "手机"], [4, "邮箱"], [5, "下单日期"]], "像是填错的格", "10 位，别的都是 11 位"]);
+  assert.deepEqual(evaluated(scope, "listDataJumpExport(state.dataJump).items.map((item) => item.note)"), ["「手机」10 位，别的都是 11 位", "「邮箱」不像邮箱地址", "「下单日期」别的都在 2026 年前后"]);
+  assert.deepEqual(evaluated(scope, 'state.problemCategories.filter((item) => item.kind === "mistyped").map(formatProblemCategoryLabel)'), ["像是填错的格 · 手机（1 个值）", "像是填错的格 · 邮箱（1 个值）", "像是填错的格 · 下单日期（1 个值）"]);
+  // Corrected, a column is left out; with one left the line goes straight to it.
+  scope.evaluate('applyTableStep({ kind: "cells", source: "typed", cells: [{ index: 3, field: "手机", value: "13585991770" }] }); applyTableStep({ kind: "cells", source: "typed", cells: [{ index: 4, field: "邮箱", value: "a@b.com" }] })');
+  assert.deepEqual(othersOf(scope)[0], { kind: "mistyped", title: "「下单日期」有 1 格像是填错了", note: "「2062-03-19」别的都在 2026 年前后" });
+  assert.match(checkupHtml(scope, "checkupOthersList"), /^<button type="button" class="checkup-finding" data-checkup-finding="0">.*?去核对<\/span><\/button>/);
+});
+
+test("v4.6.0 mistyped: years over a span, a long number cut short is no mistyped code, more than three columns, and a table without row numbers", async () => {
+  const years = await importCsvFile(`日期,数量\n${repeat(20, (index) => `${2016 + (index % 10)}-05-${10 + index},${index}`).join("\n")}\n1899-01-01,3`, "a.csv");
+  assert.deepEqual(othersOf(years).find((item) => item.kind === "mistyped"), { kind: "mistyped", title: "「日期」有 1 格像是填错了", note: "「1899-01-01」别的多在 2016–2024 年" });
+  switchLanguage(years, "en");
+  assert.equal(othersOf(years).find((item) => item.kind === "mistyped").note, "“1899-01-01”: most others are in 2016–2024");
+  const cards = await importCsvFile(`身份证号,数量\n${repeat(14, (index) => `${index === 4 ? "1.10101E+17" : `1101011990030${10000 + index * 7}`},${index}`).join("\n")}`, "a.csv");
+  assert.deepEqual([evaluated(cards, "state.cutNumbers.map((item) => item.indexes)"), evaluated(cards, "state.mistyped.length")], [[[4]], 0]);
+  // Nor does it count among the codes: with them, too few would have one length.
+  const several = await importCsvFile(`身份证号,数量\n${repeat(18, (index) => `${index < 3 ? "1.10101E+17" : index === 9 ? "1101011990030712" : `1101011990030${10000 + index * 7}`},${index}`).join("\n")}`, "a.csv");
+  assert.deepEqual(evaluated(several, "[state.cutNumbers[0].indexes, state.mistyped.map((item) => item.cells)]"), [[0, 1, 2], [[["1101011990030712", 9]]]]);
+  const four = await importCsvFile(`手机,邮编,联系手机,家庭邮编\n${repeat(16, (index) => [index === 3 ? "1358599177" : 13800000000 + index * 7919, index === 4 ? "20003" : 200030 + index, index === 5 ? "138000" : 13900000000 + index * 7919, index === 6 ? "31001" : 310010 + index].join(",")).join("\n")}`, "a.csv");
+  assert.equal(othersOf(four)[0].note, "在「手机」「邮编」「联系手机」等里");
+  switchLanguage(four, "en");
+  assert.equal(othersOf(four)[0].note, "in “手机”, “邮编” and “联系手机” and more");
+  // Without file rows the finding and its cells are the same.
+  four.evaluate("state.sourceRowNumbers = new WeakMap(); refreshCheckupSummary(); renderCheckup(); openDataJump({ finding: state.checkupOthers[0] })");
+  assert.deepEqual(jumpCells(four), [[3, "手机"], [4, "邮编"], [5, "联系手机"], [6, "家庭邮编"]]);
+});
+
+test("v4.6.0 duplicate IDs: columns whose repeats are only the repeated rows are one finding, with all their rows, that goes to the first; one column, and one repeated elsewhere, are as before", async () => {
+  const line = (index, phone = 13800000000 + index * 7919) => `D${1000 + index},${phone},甲${index}`;
+  const rows = repeat(16, (index) => line(index));
+  const table = (list) => `订单号,手机,名称\n${list.join("\n")}`;
+  const duplicates = (scope) => othersOf(scope).filter((item) => item.kind === "idDuplicate");
+  const both = await importCsvFile(table([...rows.slice(0, 4), rows[3], ...rows.slice(4)]), "a.csv");
+  assert.deepEqual(duplicates(both), [{ kind: "idDuplicate", title: "「订单号」「手机」有重复的值", note: "就是整行重复的第 5、6 行，处理好就没有了" }]);
+  const position = String(findingPosition(both, "idDuplicate"));
+  assert.match(checkupHtml(both, "checkupOthersList"), new RegExp(`data-checkup-finding="${position}"><b class="checkup-finding-title">「订单号」「手机」有重复的值</b>.*?去看</span></button>`));
+  findingClick(both, { checkupFinding: position });
+  assert.deepEqual(jumpCells(both), [[3, "订单号"], [4, "订单号"]]);
+  switchLanguage(both, "en");
+  assert.deepEqual(duplicates(both), [{ kind: "idDuplicate", title: "Values repeat in “订单号” and “手机”", note: "the duplicate rows 5, 6; gone once you deal with them" }]);
+  // The second column repeats in another pair of rows too: the line has the rows of both.
+  const blank = line(20).replace("D1020", "");
+  const rowsOfBoth = await importCsvFile(table([...rows, blank, blank, rows[15]]), "a.csv");
+  assert.match(duplicates(rowsOfBoth)[0].note, /第 17、18、19、20 行/);
+  // One repeats on other rows as well: two findings.
+  const apart = await importCsvFile(table([...rows, rows[15], line(30, 13800000000)]), "a.csv");
+  assert.deepEqual(duplicates(apart).map((item) => item.title), ["「订单号」有 1 个值重复出现", "「手机」有 2 个值重复出现"]);
 });

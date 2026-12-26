@@ -933,18 +933,18 @@ test("v3.2.0 report.js: English file names use the label words of the plan; the 
   // The report's name as the others'.
   assert.deepEqual([names.zh.cleaned, names.zh.changes, names.zh.xlsx, names.zh.report],
     ["orders_整理好的表_20261025.csv", "orders_改动清单_20261025.csv", "orders_整理好的表_20261025.xlsx", "orders_体检报告_20261025.html"]);
-  const words = { missing: "blank", conversion: "unrecognized", outlier: "high-or-low", duplicateRows: "duplicate-rows", idDuplicate: "duplicate-ids", placeholder: "blank-like", parseWarnings: "reading-issues", suspectedTotal: "possible-totals", formulaError: "formula-errors", dateStyle: "mixed-date-formats", lookAlike: "variants", labelMismatch: "labelled-totals", cutNumber: "cut-numbers" };
+  const words = { missing: "blank", conversion: "unrecognized", outlier: "high-or-low", duplicateRows: "duplicate-rows", idDuplicate: "duplicate-ids", placeholder: "blank-like", parseWarnings: "reading-issues", suspectedTotal: "possible-totals", formulaError: "formula-errors", dateStyle: "mixed-date-formats", lookAlike: "variants", labelMismatch: "labelled-totals", cutNumber: "cut-numbers", garbled: "garbled", mistyped: "mistyped" };
   names.en.problems.forEach(([kind, name], index) => {
     assert.ok(name.startsWith(`orders_problem-rows_${words[kind]}`) && name.endsWith("_20261025.csv"), name);
     // The same name with the Chinese labels in their place.
     const zhName = names.zh.problems[index][1];
     assert.equal(name.replace(`_problem-rows_${words[kind]}`, ""), zhName.replace(/_问题行_[^_]+/, ""), `${name} / ${zhName}`);
   });
-  // The words, each a pair (v4.6.0: and the long numbers cut short).
+  // The words, each a pair (v4.6.0: and the three new kinds).
   const scope = createScriptContext({ language: "en" });
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.fromEntries(Object.entries(PROBLEM_KIND_FILE_NAMES).map(([kind, pair]) => [kind, pair[1]])))")), words);
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.values(PROBLEM_KIND_FILE_NAMES).map((pair) => pair[0]))")),
-    ["空值", "认不出", "长编号写坏", "偏大或偏小", "整行重复", "编号重复", "像是空值的写法", "读取有疑问", "疑似合计", "公式错误", "日期写法", "写法不一样", "写着合计"]);
+    ["空值", "认不出", "长编号写坏", "偏大或偏小", "整行重复", "编号重复", "乱码", "像是填错", "像是空值的写法", "读取有疑问", "疑似合计", "公式错误", "日期写法", "写法不一样", "写着合计"]);
 });
 
 test("v3.2.0 report.js: long English names keep their label words (R1)", async () => {

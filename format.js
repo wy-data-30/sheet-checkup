@@ -585,7 +585,9 @@ const CHECKUP_FINDING_NAMES = Object.freeze({
   blanks: Lp("空值", "Blanks"),
   maybe: Lp("像是空值的写法", "Values that may mean blank"),
   outliers: Lp("偏大或偏小", "Unusually high or low"),
-  labelMismatch: Lp("写着合计或小计", "Labelled as totals")
+  labelMismatch: Lp("写着合计或小计", "Labelled as totals"),
+  garbled: Lp("乱码", "Garbled text"),
+  mistyped: Lp("像是填错的格", "May be mistyped")
 });
 // One place in the note of an exported row whose places are in several columns: 「日期」空值.
 function formatExportedPlace(field, note) {
@@ -621,7 +623,9 @@ const DATA_JUMP_HANDLED = Lp("这一类都处理了。", "All of these are handl
 const DATA_JUMP_KIND_NAMES = Object.freeze({
   missing: Lp("空值", "Blanks"),
   outlier: Lp("偏大或偏小的值", "Unusually high or low values"),
-  idDuplicate: Lp("编号重复", "Duplicate IDs")
+  idDuplicate: Lp("编号重复", "Duplicate IDs"),
+  garbled: CHECKUP_FINDING_NAMES.garbled,
+  mistyped: CHECKUP_FINDING_NAMES.mistyped
 });
 
 function formatDataJumpPosition(position, count, rowCount) {
@@ -704,7 +708,7 @@ function formatDataRuleChange({ source, card, field, columns, change, count }, f
       ? L(`${name}${was} → ${now}，${named} ${cells}`, `${name}${was} → ${now}, ${named}, ${cells}`)
       : L(`${name}${named}${was} → ${now}，${cells}`, `${name}${named} ${was} → ${now}, ${cells}`);
   }
-  const kind = Lpick(CHECKUP_KIND_NAMES[card]);
+  const kind = Lpick(CHECKUP_KIND_NAMES[card] || CHECKUP_FINDING_NAMES[card]);
   return L(`${name}${kind}，${named}${field === null ? " " : ""}${cells}`, `${name}${kind}, ${named}, ${cells}`);
 }
 
@@ -972,6 +976,7 @@ const DATA_COLUMN_RESTORE = Lp("恢复这一列", "Restore this column");
 // Or a tool of the 数据 module, on one column (field) or on all.
 function formatDataBatchTitle(kind, field = null) {
   if (kind === "replace") return L("查找替换", "Find and replace");
+  if (kind === "garbled") return L("还原乱码", "Restore garbled text");
   if (kind === "standardize") return field === null ? L("统一写法", "Standardize") : L(`统一写法：「${field}」`, `Standardize: “${field}”`);
   if (kind === "fillDown") return L(`空格用上面一格填上：「${field}」`, `Fill blanks from the cell above: “${field}”`);
   return L(`一起改：${Lpick(CHECKUP_KIND_NAMES[kind])}`, `Fix all: ${Lpick(CHECKUP_KIND_NAMES[kind])}`);
@@ -1230,6 +1235,9 @@ function formatDataBatchNote(note) {
   }
   if (note.code === "fillLeft") {
     return L(`最上面 ${formatInteger(note.count)} 格的上面没有内容，留空。`, `${enCount(note.count, "blank cell at the top has", "blank cells at the top have")} nothing above, so ${note.count === 1 ? "it stays" : "they stay"} blank.`);
+  }
+  if (note.code === "garbledLost") {
+    return L(`另外 ${formatInteger(note.count)} 格还原不了，原来的字已经丢了。`, `${enCount(note.count, "more cell", "more cells")} cannot be restored; ${note.count === 1 ? "its" : "their"} characters are lost.`);
   }
   if (note.code === "scattered") {
     return note.oldYears
@@ -1945,10 +1953,57 @@ const CHECKUP_OUTLIER_WORDS = Lp({ high: "偏大的值", low: "偏小的值", bo
 // After the note of a finding whose places are all on a card above.
 const CHECKUP_FINDING_GONE_WITH = Lp("，处理好就没有了", "; gone once you deal with them");
 
+// A cell's text in a finding: line breaks and extra spaces shown, a long one cut.
+function formatFindingSample(text, limit = 40) {
+  const chars = Array.from(formatVisibleText(text));
+  return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : chars.join("");
+}
+
+// Why the sample of a column of 像是填错的格 is one: the note its row has.
+function formatMistypedReason(item) {
+  return Lpick(PROBLEM_ROW_NOTES).mistyped(item.sample, item);
+}
+
 // Each finding: { title, note } in the current language from its figures (app/checkup.js).
 const CHECKUP_FINDING_WORDS = Object.freeze({
+  garbled(item) {
+    const cells = enCount(item.count, "garbled cell", "garbled cells");
+    const lost = item.count - item.fixable;
+    const [text, fixed] = [item.text, item.fixed].map((value) => formatFindingSample(value, 18));
+    return {
+      title: item.fields.length === 1
+        ? L(`「${item.fields[0]}」有 ${formatInteger(item.count)} 格乱码`, `${cells} in “${item.fields[0]}”`)
+        : L(`${formatInteger(item.fields.length)} 列里有 ${formatInteger(item.count)} 格乱码`, `${cells} in ${formatInteger(item.fields.length)} columns`),
+      note: item.fixable
+        ? L(`「${text}」能还原成「${fixed}」${lost ? `，另外 ${formatInteger(lost)} 格还原不了` : ""}`, `“${text}” was “${fixed}”${lost ? `; ${formatInteger(lost)} cannot be restored` : ""}`)
+        : L("原来的字已经丢了，要回原来的地方核对", "the characters are lost; check the source")
+    };
+  },
+  mistyped(item) {
+    const cells = enCount(item.count, "cell", "cells");
+    if (item.items.length === 1) {
+      const [only] = item.items;
+      const sample = formatFindingSample(only.sample);
+      return {
+        title: L(`「${only.field}」有 ${formatInteger(only.count)} 格像是填错了`, `${cells} in “${only.field}” may be mistyped`),
+        note: L(`「${sample}」${formatMistypedReason(only)}`, `“${sample}”: ${formatMistypedReason(only)}`)
+      };
+    }
+    const names = item.fields.slice(0, 3);
+    const more = item.fields.length > 3;
+    return {
+      title: L(`${formatInteger(item.count)} 格像是填错了`, `${cells} may be mistyped`),
+      note: L(`在${formatChineseFields(names)}${more ? "等" : ""}里`, `in ${formatEnglishFields(names)}${more ? " and more" : ""}`)
+    };
+  },
   idDuplicate(item) {
     const lines = formatCheckupLines(item.lines.map(formatInteger), item.more);
+    if (item.fields) {
+      return {
+        title: L(`${formatChineseFields(item.fields)}有重复的值`, `Values repeat in ${formatEnglishFields(item.fields)}`),
+        note: L(`就是整行重复的${lines}`, `the duplicate ${lines}`) + Lpick(CHECKUP_FINDING_GONE_WITH)
+      };
+    }
     return {
       title: L(`「${item.field}」有 ${formatInteger(item.values)} 个值重复出现`, item.values === 1 ? `1 value repeats in “${item.field}”` : `${formatInteger(item.values)} values repeat in “${item.field}”`),
       note: item.duplicateRows ? L(`就是整行重复的${lines}`, `the duplicate ${lines}`) + Lpick(CHECKUP_FINDING_GONE_WITH) : L(`在${lines}`, `in ${lines}`)
@@ -2101,11 +2156,12 @@ const CHECKUP_FINDING_GO = Object.freeze({
 // By kind; the other three words come from what the finding has.
 const CHECKUP_FINDING_GO_OF = Object.freeze({
   idDuplicate: "fix", emptyColumns: "fix", blanks: "fix", maybe: "check", outliers: "check",
-  labelMismatch: "check", constant: "check", numericLooking: "check", unitConflict: "check"
+  labelMismatch: "check", garbled: "check", mistyped: "check", constant: "check", numericLooking: "check", unitConflict: "check"
 });
 
 // ---- An open finding ----
 const CHECKUP_FINDING_BATCH = Lp("一起改…", "Fix all…");
+const CHECKUP_FINDING_RESTORE = Lp("还原…", "Restore…");
 const CHECKUP_FINDING_EACH = Lp("逐个去看", "View one by one");
 
 // A column's button for a screen reader: 去处理：「品类」.
@@ -2453,6 +2509,8 @@ function formatProblemCategoryLabel(category) {
     case "outlier": return L(`偏大或偏小的值 · ${field}（${count} 行）`, `Unusually high or low values · ${field} (${rows})`);
     case "duplicateRows": return L(`整行重复（${count} 行）`, `Duplicate rows (${rows})`);
     case "idDuplicate": return L(`编号重复 · ${field}（${count} 个重复值）`, `Duplicate IDs · ${field} (${enCount(category.count, "duplicate value", "duplicate values")})`);
+    case "garbled": return L(`乱码 · ${field}（${count} 个值）`, `Garbled text · ${field} (${values})`);
+    case "mistyped": return L(`像是填错的格 · ${field}（${count} 个值）`, `May be mistyped · ${field} (${values})`);
     case "placeholder": return L(`像是空值的写法 · ${field} · 「${category.key}」（${count} 行）`, `Values that may mean blank · ${field} · “${category.key}” (${rows})`);
     case "suspectedTotal": return L(`疑似合计 / 小计行（${count} 行）`, `Possible total or subtotal rows (${rows})`);
     case "formulaError": return L(`公式错误 · ${field}（${count} 个值）`, `Formula errors · ${field} (${values})`);

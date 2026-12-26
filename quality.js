@@ -774,7 +774,7 @@ function buildLookAlikeSummary(rows, profiles, scans = createFormatScans()) {
 }
 // ---- Problem rows: the rows behind each quality count ----
 // A category is { kind, field, key } with kind one of missing, formulaError, conversion,
-// dateStyle, outlier, duplicateRows, suspectedTotal, idDuplicate, lookAlike, placeholder, parseWarnings. Every
+// cutNumber, dateStyle, outlier, duplicateRows, suspectedTotal, idDuplicate, garbled, mistyped, lookAlike, placeholder, parseWarnings. Every
 // list comes from the same checks as its quality count and reads the original rows (state.rows). Items are { index (into state.rows, or null), line (file row or
 // null), note, ... }, in file order; the duplicate kinds go group by group.
 
@@ -789,6 +789,10 @@ const PROBLEM_ROW_NOTES = Lp({
   missing: "空值",
   pending: "待确认",
   cutNumber: "后面的数字丢了",
+  garbled: "乱码",
+  mistyped: (text, { why, length, low, high }) => (why === "length" ? `${text.length} 位，别的都是 ${length} 位`
+    : why === "date" ? (low === high ? `别的都在 ${low} 年前后` : `别的多在 ${low}–${high} 年`)
+      : "不像邮箱地址"),
   notDate: "认不出是日期",
   notNumber: "认不出是数字",
   above: (bound) => `高于上界 ${bound}`,
@@ -802,6 +806,10 @@ const PROBLEM_ROW_NOTES = Lp({
   missing: "Blank",
   pending: "Needs checking",
   cutNumber: "Last digits lost",
+  garbled: "Garbled",
+  mistyped: (text, { why, length, low, high }) => (why === "length" ? `${text.length} digits, the others have ${length}`
+    : why === "date" ? (low === high ? `the others are around ${low}` : `most others are in ${low}–${high}`)
+      : "not an email address"),
   notDate: "Not recognized as a date",
   notNumber: "Not recognized as a number",
   above: (bound) => `Above the upper bound ${bound}`,
@@ -980,6 +988,22 @@ function listCutNumberRows(field) {
   return { items: summary.indexes.map((index) => problemRowItem(index, note)), count: summary.indexes.length };
 }
 
+// The garbled cells of a field, in file order.
+function listGarbledRows(field) {
+  const cells = qualityOf("garbled").filter((cell) => cell.field === field);
+  if (!cells.length) return null;
+  const note = Lpick(PROBLEM_ROW_NOTES).garbled;
+  return { items: cells.map(({ index }) => problemRowItem(index, note)), count: cells.length };
+}
+
+// The cells of a field that may be mistyped, in file order, each with its reason.
+function listMistypedRows(field) {
+  const found = qualityOf("mistyped").find((item) => item.field === field);
+  if (!found) return null;
+  const notes = Lpick(PROBLEM_ROW_NOTES);
+  return { items: found.cells.map(([text, index]) => problemRowItem(index, notes.mistyped(text, found))), count: found.cells.length };
+}
+
 // Rows whose readable date is not in the main style of a mixed field, in file order: the
 // same classification as the summary (forEachDateStyle()).
 function listDateStyleRows(field) {
@@ -1045,6 +1069,9 @@ function listProblemCategories() {
     ...(totals ? [{ kind: "suspectedTotal", count: totals, unit: "row" }] : []),
     ...qualityOf("idDuplicates").filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0)
       .map((item) => ({ kind: "idDuplicate", field: item.field, count: item.duplicateValueCount, unit: "duplicateValue" })),
+    ...[...new Set(qualityOf("garbled").map((cell) => cell.field))]
+      .map((field) => ({ kind: "garbled", field, count: qualityOf("garbled").filter((cell) => cell.field === field).length, unit: "value" })),
+    ...qualityOf("mistyped").map((item) => ({ kind: "mistyped", field: item.field, count: item.cells.length, unit: "value" })),
     ...qualityOf("lookAlikes").map((item) => ({ kind: "lookAlike", field: item.field, count: item.rowCount, unit: "row" })),
     ...qualityOf("placeholders").map((entry) => ({ kind: "placeholder", field: entry.field, key: entry.key, count: entry.count, unit: "row" })),
     ...(parseWarnings.length ? [{ kind: "parseWarnings", count: parseWarnings.length, unit: "warning" }] : [])
@@ -1060,6 +1087,8 @@ function listProblemRows(category) {
     case "outlier": return listOutlierRows(category.field);
     case "duplicateRows": return listDuplicateRowGroups();
     case "idDuplicate": return listIdDuplicateRows(category.field);
+    case "garbled": return listGarbledRows(category.field);
+    case "mistyped": return listMistypedRows(category.field);
     case "placeholder": return listPlaceholderRows(category.field, category.key);
     case "parseWarnings": return listParseWarningRows();
     case "suspectedTotal": return listSuspectedTotalRows();
@@ -1745,6 +1774,8 @@ function buildQualityLayer(excluded) {
     idDuplicateRowIndexes,
     idGroups,
     cutNumbers: listCountedCells(state.cutNumbers, excluded),
+    garbled: state.garbled.filter((cell) => !excluded.has(cell.index)),
+    mistyped: state.mistyped.map((item) => ({ ...item, cells: item.cells.filter(([, index]) => !excluded.has(index)) })).filter((item) => item.cells.length),
     placeholders: buildQualityPlaceholders(split, excluded),
     numericLooking: buildNumericLookingSummary(profiles),
     constantFields: buildConstantFieldSummary(profiles),
@@ -1766,7 +1797,7 @@ function getQualityLayer() {
 
 // One figure of the quality checks: the layer's while rows are left out, else the whole file's
 // (the state object itself). name: totalMissing, duplicateRows, idDuplicates, idDuplicateRowIndexes,
-// cutNumbers, placeholders, numericLooking, constantFields, formulaErrors, dateStyles, lookAlikes, parseWarnings.
+// cutNumbers, garbled, mistyped, placeholders, numericLooking, constantFields, formulaErrors, dateStyles, lookAlikes, parseWarnings.
 function qualityOf(name) {
   const layer = getQualityLayer();
   return layer ? layer[name] : state[name];

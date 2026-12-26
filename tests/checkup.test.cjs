@@ -728,8 +728,8 @@ test("v3.4.0 also noticed: rows left out of the analysis are in no finding", asy
 
 test("v3.4.0 also noticed: each finding goes to the data module (v3.5.1)", async () => {
   const kinds = JSON.parse(createScriptContext().evaluate("JSON.stringify([Object.keys(CHECKUP_FINDING_NAMES), [...DATA_JUMP_COLUMN_KINDS], Object.keys(CHECKUP_FINDING_GO_OF)])"));
-  assert.deepEqual(kinds.slice(0, 2), [["idDuplicate", "blanks", "maybe", "outliers", "labelMismatch"], ["emptyColumns", "constant", "numericLooking", "unitConflict"]]);
-  assert.deepEqual([...kinds[2]].sort(), [...kinds[0], ...kinds[1]].sort(), "all nine kinds");
+  assert.deepEqual(kinds.slice(0, 2), [["idDuplicate", "blanks", "maybe", "outliers", "labelMismatch", "garbled", "mistyped"], ["emptyColumns", "constant", "numericLooking", "unitConflict"]]);
+  assert.deepEqual([...kinds[2]].sort(), [...kinds[0], ...kinds[1]].sort(), "all eleven kinds");
   const messy = await importCheckupFixture("messy.csv");
   messy.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "5" } }) } })`);
   assert.equal(messy.context.document.body.dataset.module, "dataSection");

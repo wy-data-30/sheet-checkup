@@ -507,20 +507,42 @@ function buildCheckupOtherData() {
   const rowTotal = getQualityRowCount();
   const totalSet = new Set(state.suspectedTotals.map((item) => item.index));
   const findings = [];
+  // 乱码 first: nothing else can be read until the text is right. restore: whether its panel has a line (a kept cell is
+  // not in it).
+  const garbled = qualityOf("garbled");
+  if (garbled.length) {
+    const fixable = garbled.filter((cell) => cell.fixed);
+    const { text, fixed } = fixable[0] || garbled[0];
+    findings.push({
+      kind: "garbled", fields: [...new Set(garbled.map((cell) => cell.field))], count: garbled.length, fixable: fixable.length, text, fixed,
+      restore: fixable.length > 0 && buildBatchPanel("garbled", null, createKeptCheck("garbled")).rows.length > 0
+    });
+  }
+  // 像是填错的格: one finding for its three checks, a column each when opened.
+  const mistyped = qualityOf("mistyped").map(({ field, why, cells, length, low, high }) => ({ field, why, length, low, high, count: cells.length, sample: cells[0][0] }));
+  if (mistyped.length) findings.push({ kind: "mistyped", fields: mistyped.map((item) => item.field), items: mistyped, count: mistyped.reduce((sum, item) => sum + item.count, 0) });
   // 编号重复: per ID field, its duplicate values' rows; "就是整行重复的…" when they are all duplicate rows.
   const duplicateRowSet = new Set((state.duplicateRowGroups || []).flat());
+  const onRows = [];
   qualityOf("idDuplicates").filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0).forEach((item) => {
     const reported = listReportedIdRows(item.field);
     if (reported && !reported.values) return;
     const sorted = reported ? reported.rows : qualityOf("idDuplicateRowIndexes").get(item.field) || [];
-    findings.push({
+    const finding = {
       kind: "idDuplicate",
       field: item.field,
       values: reported ? reported.values : item.duplicateValueCount,
       duplicateRows: sorted.length > 0 && sorted.every((index) => duplicateRowSet.has(index)),
       ...checkupLines(sorted, CHECKUP_FINDING_LINE_LIMIT)
-    });
+    };
+    // The columns whose repeats are only the repeated rows are one finding, with all their rows; it goes to the first.
+    if (finding.duplicateRows) onRows.push({ finding, sorted });
+    if (!finding.duplicateRows || onRows.length === 1) findings.push(finding);
   });
+  if (onRows.length > 1) {
+    const all = [...new Set(onRows.flatMap(({ sorted }) => sorted))].sort((a, b) => a - b);
+    Object.assign(onRows[0].finding, { fields: onRows.map(({ finding }) => finding.field), ...checkupLines(all, CHECKUP_FINDING_LINE_LIMIT) });
+  }
   // 整列为空 and 空值 (the blanks of the other columns), as the quality results count them.
   const emptyFields = qualityProfiles.filter((profile) => profile.typeKey !== "ignore" && rowTotal > 0 && profile.missingCount === rowTotal).map((profile) => profile.field);
   const blankProfiles = qualityProfiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field) && !isFieldDropped(profile.field));

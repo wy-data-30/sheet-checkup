@@ -324,7 +324,8 @@ function computeAnalysis(start) {
 }
 
 // The suspected totals, the long numbers cut short, the duplicate IDs, the placeholders and the text columns that look
-// like numbers. The first two come first: an ID repeated only by them is no duplicate ID.
+// like numbers, the garbled text and the cells that may be mistyped. The first two come first: an ID repeated only by
+// them is no duplicate ID.
 function refreshQualityResults() {
   const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
   // Total rows whose label repeats, none of which adds up: the check took them for values.
@@ -333,13 +334,21 @@ function refreshQualityResults() {
   state.suspectedTotals = totalCheck.totals;
   state.suspectedTotalLabelCount = totalCheck.labelRowCount + blankTotals.length;
   state.suspectedTotalLabelIndexes = [...totalCheck.labelIndexes, ...blankTotals];
-  state.cutNumbers = state.profiles.filter((profile) => profile.typeKey !== "ignore").map(({ field }) => ({ field, indexes: findCutNumbers(state.rows, field) })).filter((item) => item.indexes.length);
+  const checked = state.profiles.filter((profile) => profile.typeKey !== "ignore");
+  state.cutNumbers = checked.map(({ field }) => ({ field, indexes: findCutNumbers(state.rows, field) })).filter((item) => item.indexes.length);
   const told = mapToldIdRows(state.cutNumbers, state.totalLabelRows, state.suspectedTotalLabelIndexes);
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
   state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep, told);
   state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
+  state.garbled = checked.flatMap((profile) => findGarbled(state.rows, profile));
+  // A long number cut short is not one more mistyped code.
+  const cutFields = new Set(state.cutNumbers.map((item) => item.field));
+  state.mistyped = checked.flatMap((profile) => {
+    const found = findMistyped(state.rows, profile, cutFields.has(profile.field) ? told.get(profile.field) : null);
+    return found ? [{ field: profile.field, ...found }] : [];
+  });
 }
 
 // The third refresh path: a type changed (changeFieldType()). Nothing is said here.

@@ -112,6 +112,8 @@ const PROBLEM_KIND_FILE_NAMES = Object.freeze({
   outlier: Lp("偏大或偏小", "high-or-low"),
   duplicateRows: Lp("整行重复", "duplicate-rows"),
   idDuplicate: Lp("编号重复", "duplicate-ids"),
+  garbled: Lp("乱码", "garbled"),
+  mistyped: Lp("像是填错", "mistyped"),
   placeholder: Lp("像是空值的写法", "blank-like"),
   parseWarnings: Lp("读取有疑问", "reading-issues"),
   suspectedTotal: Lp("疑似合计", "possible-totals"),
