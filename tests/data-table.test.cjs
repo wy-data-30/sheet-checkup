@@ -424,8 +424,8 @@ test("v3.5.0 jump: every card's places are the checkup's cells, in row then colu
       assert.equal(jumpBar(scope).position, `第 1 / ${cells.length} 处${rows === cells.length ? "" : `（${rows} 行）`}`, `${file} ${kind}`);
     }
   }
-  assert.deepEqual([...seen].sort(), CHECKUP_KIND_LIST.slice().sort(), "all eight kinds");
-  assert.deepEqual(more, ["写法不一致.csv lookAlike 11 10", "公式错误.xlsx formulaError 7 5", "field-inference-edge-cases.csv dateStyle 10 7"]);
+  assert.deepEqual([...seen].sort(), CHECKUP_KIND_LIST.slice().sort(), "every kind but cutNumber, which none of these files has");
+  assert.deepEqual(more, ["写法不一致.csv lookAlike 12 11", "公式错误.xlsx formulaError 7 5", "field-inference-edge-cases.csv dateStyle 10 7"]);
 });
 
 test("v3.5.0 jump: previous and next stop at the ends, open the place's page, mark its kind and say where it is, in both languages", async () => {
@@ -434,12 +434,12 @@ test("v3.5.0 jump: previous and next stop at the ends, open the place's page, ma
   openCard(scope, "lookAlike");
   const { items } = jumpState(scope);
   const fields = JSON.parse(scope.evaluate("JSON.stringify(state.fields)"));
-  assert.equal(items.length, 11);
+  assert.equal(items.length, 12);
   for (let at = 0; at < items.length; at += 1) {
     const { index, field } = items[at];
     const bar = jumpBar(scope);
     const place = `${index}:${fields.indexOf(field)}`;
-    assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.disabled], [false, "同一个值，写法不一样", `「${field}」`, `第 ${at + 1} / 11 处（10 行）`, [at === 0, at === 10]]);
+    assert.deepEqual([bar.hidden, bar.kind, bar.field, bar.position, bar.disabled], [false, "同一个值，写法不一样", `「${field}」`, `第 ${at + 1} / 12 处（11 行）`, [at === 0, at === 11]]);
     assert.deepEqual(markedCells(scope).current, [place]);
     assert.deepEqual(markedCells(scope).all, items.map((item) => `${item.index}:${fields.indexOf(item.field)}`));
     // The place is the selected cell, and the focus is on the selected cell's input, put in that very cell.
@@ -448,19 +448,19 @@ test("v3.5.0 jump: previous and next stop at the ends, open the place's page, ma
     assert.deepEqual([JSON.parse(scope.evaluate("JSON.stringify(state.dataCell)")), scope.context.__cells.focused, scope.evaluate("__cells.parent.get(dom.dataCellInput)"), scope.context.__cells.label],
       [{ row: index, col: fields.indexOf(field) }, "dataCellInput", place, `第 ${line} 行「${field}」：${value || "（空值）"}`]);
     scope.context.__cells.focused = null;
-    assert.equal(bar.live, `第 ${line} 行「${field}」：${value || "（空值）"}，第 ${at + 1} / 11 处`);
+    assert.equal(bar.live, `第 ${line} 行「${field}」：${value || "（空值）"}，第 ${at + 1} / 12 处`);
     assert.equal(bar.note, scope.evaluate(`listProblemRows({ kind: "lookAlike", field: ${JSON.stringify(field)} }).items.find((item) => item.index === ${index}).note`));
     scope.evaluate("stepDataJump(1)");
   }
-  assert.equal(jumpState(scope).position, 10, "no wrapping around");
+  assert.equal(jumpState(scope).position, 11, "no wrapping around");
   assert.deepEqual(log(), []);
   scope.evaluate('setInterfaceLanguage("en")');
   const english = jumpBar(scope);
-  assert.deepEqual([english.kind, english.field, english.position], ["Same value, written differently", `“${items[10].field}”`, "11 of 11 (10 rows)"]);
+  assert.deepEqual([english.kind, english.field, english.position], ["Same value, written differently", `“${items[11].field}”`, "12 of 12 (11 rows)"]);
   scope.evaluate("stepDataJump(-1)");
-  const last = items[9];
-  assert.match(jumpBar(scope).live, new RegExp(`^Row \\d+, “${last.field}”: .*, 10 of 11$`));
-  for (let i = 0; i < 12; i += 1) scope.evaluate("stepDataJump(-1)");
+  const last = items[10];
+  assert.match(jumpBar(scope).live, new RegExp(`^Row \\d+, “${last.field}”: .*, 11 of 12$`));
+  for (let i = 0; i < 13; i += 1) scope.evaluate("stepDataJump(-1)");
   assert.deepEqual([jumpState(scope).position, jumpBar(scope).disabled], [0, [true, false]]);
   // Another page: the place's own.
   const messy = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
@@ -744,7 +744,7 @@ test("v3.5.0 entries: the places are in a light tint of their kind's color, with
   const luminance = (color) => { const [r, g, b] = color.map((value) => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
   const tints = new Map([...css.matchAll(/\n\.data-table\[data-kind="([^"]+)"\] \{ --data-tint: (#[0-9a-f]{6}); \}/g)].map((match) => [match[1], match[2]]));
-  assert.deepEqual([...tints.keys()].sort(), [...CHECKUP_KIND_LIST].sort());
+  assert.deepEqual([...tints.keys()].sort(), [...CHECKUP_KIND_LIST, "cutNumber"].sort());
   const plain = css.match(/\n\.data-table \{ --data-tint: (#[0-9a-f]{6}); \}/)[1];
   for (const [kind, tint] of tints) {
     const dot = rgb(css.split(`.sidebar-dot[data-kind="${kind}"] { background: `)[1]);
@@ -859,7 +859,7 @@ test("v3.5.1 findings: several spellings of 像是空值的写法 in several col
 
 test("v3.5.1 findings: the bar has the finding's short name, a dot of no kind and 这条发现的全部 first; the select goes to a category and back", async () => {
   const scope = await importRepoFile("tests/fixtures/checkup/messy.csv", { language: "zh" });
-  const names = { idDuplicate: ["编号重复", "Duplicate IDs"], blanks: ["空值", "Blanks"], maybe: ["像是空值的写法", "Values that may mean blank"], outliers: ["偏大或偏小", "Unusually high or low"], labelMismatch: ["写着合计或小计", "Labelled as totals"] };
+  const names = { idDuplicate: ["编号重复", "Duplicate IDs"], blanks: ["空值", "Blanks"], maybe: ["像是空值的写法", "Values that may mean blank"], outliers: ["偏大或偏小", "Unusually high or low"], labelMismatch: ["写着合计或小计", "Labelled as totals"], garbled: ["乱码", "Garbled text"], mistyped: ["像是填错的格", "May be mistyped"] };
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.entries(CHECKUP_FINDING_NAMES).map(([kind, words]) => [kind, words]))")).map(([kind, words]) => [kind, words.zh ?? words[0], words.en ?? words[1]]), Object.entries(names).map(([kind, [zh, en]]) => [kind, zh, en]));
   const labels = JSON.parse(scope.evaluate("JSON.stringify(state.problemCategories.map(formatProblemCategoryLabel))"));
   for (const kind of JSON.parse(scope.evaluate("JSON.stringify(state.checkupOthers.map((item) => item.kind))")).filter((kind) => names[kind])) {

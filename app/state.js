@@ -141,6 +141,14 @@ function createResultState() {
     // buildSuspectedTotalSummary() of the original rows; imports and a type changed
     // rebuild it.
     suspectedTotals: [],
+    // Long numbers cut short by a spreadsheet program: [{ field, indexes }]; imports, changes and a type changed
+    // rebuild it.
+    cutNumbers: [],
+    // Garbled cells: [{ index, field, text, fixed }], fixed "" when the characters are lost; made with cutNumbers.
+    garbled: [],
+    // Cells that may be mistyped, one check a column: [{ field, why, cells: [[text, index]], … }] (findMistyped());
+    // made with cutNumbers.
+    mistyped: [],
     // The labelled rows the totals check ended with (checkSuspectedTotals()), without
     // the label groups that mostly do not add up; written with suspectedTotals, for "另有 N 行".
     suspectedTotalLabelCount: 0,

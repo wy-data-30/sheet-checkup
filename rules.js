@@ -227,7 +227,7 @@ function computeSingleRule(rule, isKept = null) {
         const value = row[rule.field];
         if (typeof value !== "string" || isMissing(value) || placeholderKey(value)) return;
         const trimmed = value.trim();
-        let text = to.has(trimmed) ? to.get(trimmed) : rule.trim ? trimmed : value;
+        let text = to.has(trimmed) ? to.get(trimmed) : rule.trim && hasEdgeWhitespace(value) ? trimmed : value;
         if (rule.invisible && !text.replace(RULE_INVISIBLE, "").trim()) text = "";
         change(index, rule.field, text, value);
       });
@@ -320,6 +320,8 @@ const STANDARDIZE_SAMPLE_LIMIT = 3;
 // "mixed" when the cells the field reads as numbers (percent and scientific ones too) carry
 // two or more currency signs, "single" for one, "" for none. Each distinct text is read once.
 function findCurrencyMode(rows, profile) {
+  // The cells in another currency than most are not read as numbers, so the strategy has to tell.
+  if (Object.keys(profile.numberStrategy?.currencies || {}).length > 1) return "mixed";
   const parse = getNumberParser(profile.numberStrategy);
   const fullwidth = Boolean(profile.numberStrategy && profile.numberStrategy.fullwidth);
   const currencies = new Set();
@@ -514,11 +516,13 @@ function buildBatchFormulaErrorRows(isKept) {
 }
 
 // 认不出的数字或日期: every text of a number or date column its reading fails, by count; never ticked.
-// A placeholder spelling suggests blank; a text with one number in a number column suggests that number.
+// A placeholder spelling suggests blank; a text with one number in a number column suggests that number. A number left
+// out for its scale: 85 suggests 85% in a column of percents; an amount in another currency suggests nothing.
 function buildBatchConversionRows(notes, isKept) {
   const rows = getCurrentTable().rows;
   return state.profiles.filter((profile) => (profile.typeKey === "numeric" || profile.typeKey === "date") && !state.droppedFields.has(profile.field)).flatMap((profile) => {
     const fails = getProfileConversionCheck(profile, profile.typeKey);
+    const scales = listScaleReasons(profile);
     const field = profile.field;
     const byText = new Map();
     forEachRuleRow(rows, (index, row) => {
@@ -529,6 +533,8 @@ function buildBatchConversionRows(notes, isKept) {
       byText.get(text).push({ index, field });
     });
     const items = [...byText.entries()].map(([text, cells], order) => {
+      const scale = scales.find((reason) => isLeftForScale(text, reason));
+      if (scale) return { id: `conversion|${field}|${text}`, type: "conversion", field, text, count: cells.length, cells, to: scale.percent === "percent" ? `${text.trim()}%` : "", checked: false, note: "", order };
       const numbers = text.match(/-?\d+(?:\.\d+)?/g) || [];
       const to = placeholderKey(text) ? "" : profile.typeKey === "numeric" && numbers.length === 1 ? numbers[0] : "";
       return { id: `conversion|${field}|${text}`, type: "conversion", field, text, count: cells.length, cells, to, checked: false, note: placeholderKey(text) ? "placeholder" : to ? "oneNumber" : "", order };
@@ -541,6 +547,28 @@ function buildBatchConversionRows(notes, isKept) {
   });
 }
 const BATCH_SCATTERED_TEXTS = 20;
+
+// 乱码, one row for each garbled text of a column whose characters can be told; notes: the cells whose characters are
+// lost. The cells are the check's (garbled: findGarbled()'s of the columns not removed), and those a mapValues rule of
+// the text finds.
+function buildBatchGarbledRows(garbled, notes, isKept) {
+  const found = new Map();
+  let lost = 0;
+  garbled.forEach(({ index, field, text, fixed }) => {
+    if (isKept && isKept(index, field)) return;
+    if (!fixed) {
+      lost += 1;
+      return;
+    }
+    const id = `garbled|${field}|${text}`;
+    if (!found.has(id)) found.set(id, { id, type: "garbled", field, text, count: 0, cells: [], to: fixed, checked: true, note: "" });
+    const item = found.get(id);
+    item.cells.push({ index, field });
+    item.count += 1;
+  });
+  if (lost) notes.push({ code: "garbledLost", count: lost });
+  return [...found.values()];
+}
 
 // 同一个值，写法不一样: per column one row for the ends, one for the cells of nothing but invisible
 // characters, one per group of the counted rows' writings (to its main writing; its options are the group's
@@ -693,7 +721,7 @@ function buildBatchDateRows(notes, kept, isKept) {
   });
 }
 
-// buildBatchPanel(kind): kind is a checkup card's kind. null for a kind without one (parseWarnings). Or
+// buildBatchPanel(kind): kind is a checkup card's kind, or garbled (其他发现). null for a kind without one (parseWarnings). Or
 // a tool of the 数据 module: standardize (field: that column, null all), fillDown and replace (field: the column
 // of its menu). The panel of replace has no rows: its boxes make the rule (choices.replace: { find, with, all,
 // whole, matchCase }). isKept: what 一起改 leaves alone (createKeptCheck()), null for the tools. tier: only the
@@ -706,6 +734,7 @@ function buildBatchPanel(kind, field = null, isKept = null, tier = null) {
     case "placeholder": rows = buildBatchPlaceholderRows(isKept).filter((row) => tier === null || row.tier === tier); break;
     case "formulaError": rows = buildBatchFormulaErrorRows(isKept); break;
     case "conversion": rows = buildBatchConversionRows(notes, isKept); break;
+    case "garbled": rows = buildBatchGarbledRows(state.garbled.filter((cell) => !state.droppedFields.has(cell.field)), notes, isKept); break;
     case "lookAlike": rows = buildBatchWritingRows(isKept); break;
     case "dateStyle": rows = buildBatchDateRows(notes, kept, isKept); break;
     case "standardize": rows = buildBatchStandardizeRows(field, notes); break;
@@ -777,6 +806,7 @@ function buildBatchRule(panel, choices = {}) {
         rules.push({ v, kind: "formulaError", field, errors: items.map((item) => ({ error: item.row.error, to: item.to })) });
         break;
       case "conversion":
+      case "garbled":
         rules.push({ v, kind: "mapValues", field, pairs: items.map((item) => [item.row.text, item.to]) });
         break;
       case "lookAlike":

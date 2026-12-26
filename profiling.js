@@ -53,12 +53,12 @@ function buildColumnProfile(field, rows, numberFormatHint = "", blankKeys = [], 
   });
   const numericRatio = nonMissingCount ? numericValues.length / nonMissingCount : 0;
   const dateRatio = nonMissingCount ? dateValues.length / nonMissingCount : 0;
-  const typeKey = inferFieldTypeKey(field, {
+  const typeKey = readFieldTypeKey(field, {
     nonMissingCount,
     uniqueCount,
     numericCount: numericValues.length,
     dateCount: dateValues.length
-  });
+  }, numberStrategy, () => nonMissingValues);
   const type = FIELD_TYPE_LABELS[typeKey][0];
   const conversionFailuresByType = {
     numeric: nonMissingCount - numericValues.length,
@@ -111,8 +111,21 @@ function buildColumnProfile(field, rows, numberFormatHint = "", blankKeys = [], 
   };
 }
 
-// The automatic type from a field's counts, shared by buildColumnProfile() and the
-// placeholder preview: ID by name, or by at least 12 values that are 98% unique and
+// The automatic type of a field, for buildColumnProfile() and for what the column would be with some spellings
+// blank (estimateProfileWithBlanks()): from its counts, then (v4.6.0) amounts with no main currency and codes.
+// listValues() gives the non-missing values, asked for only in a column of numbers.
+function readFieldTypeKey(field, counts, numberStrategy, listValues) {
+  // A number left out for its currency or its % is still a number: a few of them do not make the column text or IDs.
+  const left = numberStrategy?.currency || numberStrategy?.percent ? listValues().filter((value) => isLeftForScale(value, numberStrategy)).length : 0;
+  const typeKey = inferFieldTypeKey(field, left ? { ...counts, numericCount: counts.numericCount + left } : counts);
+  // 邮政编码 and ZIP Code are named as IDs are, and repeat as postcodes do.
+  if (typeKey === "id" && findCodeName(field)?.type === "category") return "category";
+  // Amounts with no main currency: text, and the checkup says why (isScaleUnread()).
+  if (left && typeKey === "numeric" && isScaleMixed(numberStrategy)) return inferFieldTypeKey(field, { ...counts, uniqueCount: 0 });
+  return typeKey === "numeric" ? readCodeColumn(field, listValues()) || typeKey : typeKey;
+}
+
+// The type from a field's counts: ID by name, or by at least 12 values that are 98% unique and
 // below 70% numbers and dates; then date or numeric at 80%; otherwise category.
 function inferFieldTypeKey(field, { nonMissingCount, uniqueCount, numericCount, dateCount }) {
   const uniqueRatio = nonMissingCount ? uniqueCount / nonMissingCount : 0;

@@ -323,17 +323,33 @@ function computeAnalysis(start) {
   if (isCounted) state.analysisCompletedAt = new Date();
 }
 
-// The duplicate IDs, the placeholders, the text columns that look like numbers and the suspected totals.
+// The suspected totals, the long numbers cut short, the duplicate IDs, the placeholders and the text columns that look
+// like numbers, the garbled text and the cells that may be mistyped. The first two come first: an ID repeated only by
+// them is no duplicate ID.
 function refreshQualityResults() {
+  const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
+  // Total rows whose label repeats, none of which adds up: the check took them for values.
+  const labelled = new Set(totalCheck.labelIndexes);
+  const blankTotals = state.totalLabelRows.filter((item) => !labelled.has(item.index) && isBlankTotalRow(state.rows, state.profiles, item)).map((item) => item.index);
+  state.suspectedTotals = totalCheck.totals;
+  state.suspectedTotalLabelCount = totalCheck.labelRowCount + blankTotals.length;
+  state.suspectedTotalLabelIndexes = [...totalCheck.labelIndexes, ...blankTotals];
+  const checked = state.profiles.filter((profile) => profile.typeKey !== "ignore");
+  state.cutNumbers = checked.map(({ field }) => ({ field, indexes: findCutNumbers(state.rows, field) })).filter((item) => item.indexes.length);
+  const told = mapToldIdRows(state.cutNumbers, state.totalLabelRows, state.suspectedTotalLabelIndexes);
   state.idDuplicateRowIndexes = new Map();
   state.idDuplicateKeep = new Map();
-  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep);
+  state.idDuplicates = buildIdDuplicateSummary(state.rows, state.fields, state.profiles, getSourceRowNumber, state.idDuplicateRowIndexes, state.idDuplicateKeep, told);
   state.placeholders = buildPlaceholderSummary(state.rows, state.fields, state.profiles, getSourceRowNumber);
   state.numericLooking = buildNumericLookingSummary(state.profiles);
-  const totalCheck = checkSuspectedTotals(state.rows, state.fields, state.profiles, getSourceRowNumber, state.totalLabelRows, getAppliedDeletedRows());
-  state.suspectedTotals = totalCheck.totals;
-  state.suspectedTotalLabelCount = totalCheck.labelRowCount;
-  state.suspectedTotalLabelIndexes = totalCheck.labelIndexes;
+  state.garbled = checked.flatMap((profile) => findGarbled(state.rows, profile));
+  // Neither a long number cut short nor a cell of a total row is one more mistyped cell.
+  const totalRows = [...state.suspectedTotals.map((item) => item.index), ...state.suspectedTotalLabelIndexes];
+  const cutRows = new Map(state.cutNumbers.map((item) => [item.field, item.indexes]));
+  state.mistyped = checked.flatMap((profile) => {
+    const found = findMistyped(state.rows, profile, new Set([...totalRows, ...(cutRows.get(profile.field) || [])]));
+    return found ? [{ field: profile.field, ...found }] : [];
+  });
 }
 
 // The third refresh path: a type changed (changeFieldType()). Nothing is said here.

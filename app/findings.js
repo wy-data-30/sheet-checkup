@@ -4,6 +4,8 @@
 const FINDING_LINE_LIMIT = 8;
 const FINDING_ROW_NUMBER_LIMIT = 6;
 const FINDING_NAME_LIMIT = 3;
+// The problem kind a column's line of a finding goes to.
+const FINDING_COLUMN_KINDS = Object.freeze({ blanks: "missing", outliers: "outlier", mistyped: "mistyped" });
 
 // A finding goes on by its kind (and ID column): a check makes the findings again.
 function findingKeyOf(finding) {
@@ -25,6 +27,7 @@ function describeFinding(finding) {
 // Whether a finding opens in place; blanks of one column have nothing to compare.
 function isFindingFoldable(finding) {
   if (isFindingOnCard(finding)) return false;
+  if (finding.kind === "mistyped") return finding.items.length > 1;
   return finding.kind === "idDuplicate" || finding.kind === "outliers" || (finding.kind === "blanks" && finding.fields.length > 1);
 }
 
@@ -36,6 +39,7 @@ function listFindingItems(finding) {
     const items = getQualityProfiles().filter((profile) => named.has(profile.field)).sort((a, b) => b.missingCount - a.missingCount);
     return { items, total: items.length, fields: items.map((profile) => profile.field) };
   }
+  if (finding.kind === "mistyped") return { items: finding.items, total: finding.items.length, fields: finding.fields };
   if (finding.kind === "outliers") {
     const counts = new Map(finding.parts.map((part) => [part.field, part.count]));
     const items = getQualityNumericStats().filter((stat) => counts.has(stat.field)).sort((a, b) => b.outlierCount - a.outlierCount);
@@ -92,10 +96,18 @@ function buildIdLineHtml(item, position) {
     + `<span class="finding-rows">${rows}</span><span class="finding-figure">${escapeHtml(formatFindingSameRows(item))}</span></li>`;
 }
 
+// A column of 像是填错的格: one of its cells and why, laid out as a range.
+function buildMistypedLineHtml(item, position) {
+  return `<li class="finding-line is-range">${buildFindingNameHtml(item.field)}`
+    + `<span class="finding-reason"><span class="checkup-sample">${checkupSampleHtml(formatFindingSample(item.sample))}</span> ${escapeHtml(formatMistypedReason(item))}</span>`
+    + `<span class="finding-figure">${escapeHtml(formatFindingCells(item.count))}</span>`
+    + `${buildFindingGoHtml(position, item.field, true)}</li>`;
+}
+
 // What is under the title of an open finding.
 function buildFindingBodyHtml(finding, position) {
   const { items, total, fields } = listFindingItems(finding);
-  const build = { blanks: buildBlankLineHtml, outliers: buildRangeLineHtml, idDuplicate: buildIdLineHtml }[finding.kind];
+  const build = { blanks: buildBlankLineHtml, outliers: buildRangeLineHtml, mistyped: buildMistypedLineHtml, idDuplicate: buildIdLineHtml }[finding.kind];
   const shown = state.openFindings.get(findingKeyOf(finding)) === "all" ? items : items.slice(0, FINDING_LINE_LIMIT);
   const rest = total - shown.length;
   const names = fields.slice(shown.length, shown.length + FINDING_NAME_LIMIT);
@@ -107,11 +119,12 @@ function buildFindingBodyHtml(finding, position) {
     + `${more || each ? `<p class="finding-foot">${more}${each}</p>` : ""}</div>`;
 }
 
-// 像是空值的写法 that may be real values: its two buttons, look at each or change them together.
-function buildMaybeFindingHtml(position, title, words) {
+// 像是空值的写法 that may be real values, and 乱码 that can be restored: two buttons, look at each or change them
+// together (name and text: the second one's).
+function buildPairFindingHtml(position, title, words, batchName, batchText) {
   const button = (name, text) => `<button type="button" class="finding-go" ${name}="${position}" aria-label="${escapeHtml(formatFindingButtonLabel(text, title))}">${escapeHtml(text)}</button>`;
   return `<div class="checkup-finding is-pair" data-checkup-finding="${position}">${words}<span class="finding-pair">`
-    + `${button("data-checkup-finding", Lpick(CHECKUP_FINDING_GO.check))}${button("data-finding-batch", Lpick(CHECKUP_FINDING_BATCH))}</span></div>`;
+    + `${button("data-checkup-finding", Lpick(CHECKUP_FINDING_GO.check))}${button(batchName, batchText)}</span></div>`;
 }
 
 // Whether the panel of 一起改… on 像是空值的写法 that may be real has a line: every cell of it may be kept on 认不出's
@@ -127,7 +140,8 @@ function buildFindingHtml(finding, position) {
   const { title, note } = describeFinding(finding);
   const words = `<b class="checkup-finding-title">${escapeHtml(title)}</b><span class="checkup-finding-note">${escapeHtml(note)}</span>`;
   const go = (name) => `<span class="checkup-finding-go">${escapeHtml(Lpick(CHECKUP_FINDING_GO[name]))}</span>`;
-  if (finding.kind === "maybe" && state.maybeBatch) return buildMaybeFindingHtml(position, title, words);
+  if (finding.kind === "maybe" && state.maybeBatch) return buildPairFindingHtml(position, title, words, "data-finding-batch", Lpick(CHECKUP_FINDING_BATCH));
+  if (finding.kind === "garbled" && finding.restore) return buildPairFindingHtml(position, title, words, "data-finding-restore", Lpick(CHECKUP_FINDING_RESTORE));
   if (!isFindingFoldable(finding)) {
     return `<button type="button" class="checkup-finding" data-checkup-finding="${position}">${words}${go(isFindingOnCard(finding) ? "view" : CHECKUP_FINDING_GO_OF[finding.kind])}</button>`;
   }
@@ -160,18 +174,19 @@ function showWholeFinding(finding, position) {
   dom.checkupOthersList.querySelector?.(`#findingBody${position} li:nth-child(${FINDING_LINE_LIMIT + 1}) button`)?.focus?.({ preventScroll: true });
 }
 
-// A finding opens here, opens the 一起改 panel, or goes to the bar of the 数据 module: at its places or columns, at one column of it, or at a row.
+// A finding opens here, opens the 一起改 or the 还原 panel, or goes to the bar of the 数据 module: at its places or columns, at one column of it, or at a row.
 function handleCheckupFindingClick(event) {
-  const button = event.target.closest("button[data-checkup-finding], button[data-finding-toggle], button[data-finding-more], button[data-finding-go], button[data-finding-batch]");
+  const button = event.target.closest("button[data-checkup-finding], button[data-finding-toggle], button[data-finding-more], button[data-finding-go], button[data-finding-batch], button[data-finding-restore]");
   if (!button) return;
-  const { checkupFinding, findingToggle, findingMore, findingGo, findingBatch, column, row } = button.dataset;
-  const position = Number(findingToggle ?? findingMore ?? findingGo ?? findingBatch ?? checkupFinding);
+  const { checkupFinding, findingToggle, findingMore, findingGo, findingBatch, findingRestore, column, row } = button.dataset;
+  const position = Number(findingToggle ?? findingMore ?? findingGo ?? findingBatch ?? findingRestore ?? checkupFinding);
   const finding = (state.checkupOthers || [])[position];
   if (!finding) return;
   if (findingToggle !== undefined) toggleFinding(finding, position);
   else if (findingMore !== undefined) showWholeFinding(finding, position);
   else if (findingBatch !== undefined) openDataBatch("placeholder", { module: "overviewSection", kind: "placeholder", tier: "maybe" });
+  else if (findingRestore !== undefined) openDataBatch("garbled", { module: "overviewSection", kind: "garbled" });
   else if (row !== undefined) openDataJump({ finding, index: Number(row), field: finding.field });
-  else if (column !== undefined) openDataJump({ finding, category: { kind: finding.kind === "blanks" ? "missing" : "outlier", field: state.fields[Number(column)] } });
+  else if (column !== undefined) openDataJump({ finding, category: { kind: FINDING_COLUMN_KINDS[finding.kind], field: state.fields[Number(column)] } });
   else openDataJump({ finding });
 }

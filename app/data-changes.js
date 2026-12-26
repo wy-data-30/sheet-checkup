@@ -64,10 +64,13 @@ function describeTableStep(step) {
   return { kind: step.kind, field: step.field };
 }
 
-// The kind of the card a rule of 一起改 comes from (its rules are all of one card), or null (a tool's).
+// The kind of the card a rule of 一起改 comes from (its rules are all of one card), or null (a tool's). A rule that
+// changes texts one by one is 还原's when every text is garbled.
 const RULE_CARD_KINDS = Object.freeze({ placeholder: "placeholder", formulaError: "formulaError", mapValues: "conversion", writings: "lookAlike", dates: "dateStyle", deleteRepeated: "duplicateRows", deleteTotals: "suspectedTotal" });
 function describeRuleCard(rule) {
-  return RULE_CARD_KINDS[rule.kind === "list" ? rule.rules[0].kind : rule.kind] || null;
+  const rules = rule.kind === "list" ? rule.rules : [rule];
+  if (rules.every((item) => item.kind === "mapValues" && item.pairs.every(([text]) => readGarbled(text) !== null))) return "garbled";
+  return RULE_CARD_KINDS[rules[0].kind] || null;
 }
 
 // What became what, when the rule says it once: 查找替换's two texts, or one writing of one column in 一起改

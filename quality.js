@@ -123,14 +123,16 @@ const ID_DUPLICATE_ROW_NUMBER_LIMIT = 10;
 // keep (a Map, optional) receives per ID field what the quality layer needs to count the
 // rows in analysis without grouping the column again: the duplicates (sorted, every row), the
 // non-missing and the distinct counts.
-function buildIdDuplicateSummary(rows, fields, profiles, getRowNumber, rowIndexes = null, keep = null) {
+// told (a Map, field -> Set of rows, mapToldIdRows()): the values whose every row is in it are said elsewhere.
+function buildIdDuplicateSummary(rows, fields, profiles, getRowNumber, rowIndexes = null, keep = null, told = new Map()) {
   const rowKeys = new Array(rows.length);
   const rowKeyAt = (index) => (rowKeys[index] ??= buildExactRowKey(rows[index], fields));
   const idFields = fields.filter((field) => profiles.some((profile) => profile.field === field && profile.typeKey === "id"));
   return idFields.map((field) => {
     const { indexesByValue, nonMissingCount } = groupIdValueIndexes(rows, field);
-    const duplicates = sortIdDuplicates(indexesByValue);
-    if (keep) keep.set(field, { duplicates, nonMissingCount, distinctCount: indexesByValue.size });
+    const repeated = sortIdDuplicates(indexesByValue);
+    const duplicates = leaveToldIds(repeated, told.get(field));
+    if (keep) keep.set(field, { duplicates, nonMissingCount, distinctCount: indexesByValue.size, ...(duplicates.length < repeated.length ? { all: repeated } : {}) });
     const uniqueRatio = nonMissingCount ? indexesByValue.size / nonMissingCount : 0;
     const mostlyRepeated = nonMissingCount >= ID_MOSTLY_REPEATED_MIN_VALUES && uniqueRatio < ID_MOSTLY_REPEATED_UNIQUE_RATIO;
     if (rowIndexes && !mostlyRepeated && duplicates.length) rowIndexes.set(field, duplicates.flatMap(([, indexes]) => indexes).sort((a, b) => a - b));
@@ -179,6 +181,24 @@ function groupIdValueIndexes(rows, field) {
 function sortIdDuplicates(indexesByValue) {
   return [...indexesByValue].filter(([, indexes]) => indexes.length > 1)
     .sort(([, a], [, b]) => b.length - a.length || a[0] - b[0]);
+}
+
+// The cells whose repeats are no duplicate IDs: a long number cut short, and the label of a total row. cutNumbers:
+// [{ field, indexes }]; labelRows: findTotalLabelRows(), of which those in labelIndexes count.
+function mapToldIdRows(cutNumbers, labelRows, labelIndexes) {
+  const told = new Map(cutNumbers.map(({ field, indexes }) => [field, new Set(indexes)]));
+  const labelled = new Set(labelIndexes);
+  labelRows.forEach(({ index, field }) => {
+    if (!labelled.has(index)) return;
+    if (!told.has(field)) told.set(field, new Set());
+    told.get(field).add(index);
+  });
+  return told;
+}
+
+// sortIdDuplicates() without the values whose every row is told elsewhere.
+function leaveToldIds(duplicates, told) {
+  return told && told.size ? duplicates.filter(([, indexes]) => !indexes.every((index) => told.has(index))) : duplicates;
 }
 
 // ID fields that list duplicate values; mostly repeated fields do not count.
@@ -253,7 +273,7 @@ function estimateProfileWithBlanks(profile, rows, blankKeys, numberFormatHint = 
     const full = buildColumnProfile(field, rows, numberFormatHint, blankKeys, fixedDateOrder);
     counts = { nonMissingCount: full.nonMissingCount, uniqueCount: full.uniqueCount, numericCount: full.numericCount, dateCount: full.dateCount, estimated: false };
   }
-  const inferredTypeKey = inferFieldTypeKey(field, counts);
+  const inferredTypeKey = readFieldTypeKey(field, counts, profile.numberStrategy, () => rows.map((row) => row[field]).filter((value) => !isMissingOrBlanked(value, blankKeys)));
   const typeKey = manualTypeKey || inferredTypeKey;
   const convertedCount = { numeric: counts.numericCount, date: counts.dateCount }[typeKey];
   return {
@@ -287,6 +307,14 @@ function buildNumberConversionSummary(profiles) {
   });
 }
 
+// The columns with no main currency, or no main way of writing percents, as their finding and the report take them:
+// [{ field, units (the currencies), scale: "currency" | "percent" }]. taken: the fields that have a line of their own.
+function listUnreadScales(profiles, taken) {
+  return profiles.filter((profile) => isScaleUnread(profile) && !taken.has(profile.field)).map(({ field, numberStrategy }) => (
+    numberStrategy.currency === "mixed" ? { field, units: Object.keys(numberStrategy.currencies), scale: "currency" } : { field, units: [], scale: "percent" }
+  ));
+}
+
 // A category field reads as numeric-looking when, without missing values and
 // placeholder spellings, at least this many values remain and their numeric share
 // is at least the minimum but below the automatic numeric threshold.
@@ -298,7 +326,7 @@ const NUMERIC_LOOKING_MAX_RATIO = 0.8;
 // each profile's numericLooking figures. Only a hint: types stay as they are.
 function buildNumericLookingSummary(profiles) {
   return profiles.flatMap((profile) => {
-    if (profile.typeKey !== "category" || !profile.numericLooking) return [];
+    if (profile.typeKey !== "category" || !profile.numericLooking || isScaleUnread(profile)) return [];
     const { valueCount, numericCount, samples } = profile.numericLooking;
     const ratio = valueCount ? numericCount / valueCount : 0;
     if (valueCount < NUMERIC_LOOKING_MIN_VALUES || ratio < NUMERIC_LOOKING_MIN_RATIO || ratio >= NUMERIC_LOOKING_MAX_RATIO) return [];
@@ -754,7 +782,7 @@ function buildLookAlikeSummary(rows, profiles, scans = createFormatScans()) {
 }
 // ---- Problem rows: the rows behind each quality count ----
 // A category is { kind, field, key } with kind one of missing, formulaError, conversion,
-// dateStyle, outlier, duplicateRows, suspectedTotal, idDuplicate, lookAlike, placeholder, parseWarnings. Every
+// cutNumber, dateStyle, outlier, duplicateRows, suspectedTotal, idDuplicate, garbled, mistyped, lookAlike, placeholder, parseWarnings. Every
 // list comes from the same checks as its quality count and reads the original rows (state.rows). Items are { index (into state.rows, or null), line (file row or
 // null), note, ... }, in file order; the duplicate kinds go group by group.
 
@@ -768,6 +796,11 @@ const PROBLEM_ROW_NOTES = Lp({
   formulaError: (error) => `公式错误 ${error}`,
   missing: "空值",
   pending: "待确认",
+  cutNumber: "后面的数字丢了",
+  garbled: "乱码",
+  mistyped: (text, { why, length, low, high }) => (why === "length" ? `${text.length} 位，别的都是 ${length} 位`
+    : why === "date" ? (low === high ? `别的都在 ${low} 年前后` : `别的多在 ${low}–${high} 年`)
+      : "不像邮箱地址"),
   notDate: "认不出是日期",
   notNumber: "认不出是数字",
   above: (bound) => `高于上界 ${bound}`,
@@ -780,6 +813,11 @@ const PROBLEM_ROW_NOTES = Lp({
   formulaError: (error) => `Formula error ${error}`,
   missing: "Blank",
   pending: "Needs checking",
+  cutNumber: "Last digits lost",
+  garbled: "Garbled",
+  mistyped: (text, { why, length, low, high }) => (why === "length" ? `${text.length} digits, the others have ${length}`
+    : why === "date" ? (low === high ? `the others are around ${low}` : `most others are in ${low}–${high}`)
+      : "not an email address"),
   notDate: "Not recognized as a date",
   notNumber: "Not recognized as a number",
   above: (bound) => `Above the upper bound ${bound}`,
@@ -885,7 +923,7 @@ function listIdDuplicateRows(field) {
   const profile = getFieldProfile(field);
   if (!summary || !profile || summary.mostlyRepeated || !summary.duplicateValueCount) return null;
   const layer = getQualityLayer();
-  const sorted = layer ? layer.idGroups.get(field) : sortIdDuplicates(groupIdValueIndexes(state.rows, field).indexesByValue);
+  const sorted = layer ? layer.idGroups.get(field) : state.idDuplicateKeep.get(field).duplicates;
   const notes = Lpick(PROBLEM_ROW_NOTES);
   const items = [];
   sorted.forEach(([value, indexes], position) => {
@@ -950,6 +988,30 @@ function listFormulaErrorRows(field) {
   return { items, count: summary.count };
 }
 
+// The long numbers of a field cut short by a spreadsheet program, in file order.
+function listCutNumberRows(field) {
+  const summary = qualityOf("cutNumbers").find((item) => item.field === field);
+  if (!summary) return null;
+  const note = Lpick(PROBLEM_ROW_NOTES).cutNumber;
+  return { items: summary.indexes.map((index) => problemRowItem(index, note)), count: summary.indexes.length };
+}
+
+// The garbled cells of a field, in file order.
+function listGarbledRows(field) {
+  const cells = qualityOf("garbled").filter((cell) => cell.field === field);
+  if (!cells.length) return null;
+  const note = Lpick(PROBLEM_ROW_NOTES).garbled;
+  return { items: cells.map(({ index }) => problemRowItem(index, note)), count: cells.length };
+}
+
+// The cells of a field that may be mistyped, in file order, each with its reason.
+function listMistypedRows(field) {
+  const found = qualityOf("mistyped").find((item) => item.field === field);
+  if (!found) return null;
+  const notes = Lpick(PROBLEM_ROW_NOTES);
+  return { items: found.cells.map(([text, index]) => problemRowItem(index, notes.mistyped(text, found))), count: found.cells.length };
+}
+
 // Rows whose readable date is not in the main style of a mixed field, in file order: the
 // same classification as the summary (forEachDateStyle()).
 function listDateStyleRows(field) {
@@ -991,7 +1053,7 @@ function listLookAlikeRows(field) {
   return { items: [...byGroup.flat(), ...others], count: summary.rowCount };
 }
 
-// Categories with rows to show, in this order: missing, formula errors, format problems,
+// Categories with rows to show, in this order: missing, formula errors, format problems, long numbers cut short,
 // date styles (per field), outliers (per field), duplicate rows, suspected totals, ID duplicates
 // (per field), look-alike values (per field), placeholders (per field and key), parse warnings. count / unit describe the quality figure for labels:
 // row, value, duplicateRow (without each group's kept row), duplicateValue, warning.
@@ -1007,6 +1069,7 @@ function listProblemCategories() {
     ...qualityOf("formulaErrors").map((item) => ({ kind: "formulaError", field: item.field, count: item.count, unit: "value" })),
     ...profiles.filter((profile) => profile.conversionFailureCount > 0)
       .map((profile) => ({ kind: "conversion", field: profile.field, count: profile.conversionFailureCount, unit: "value" })),
+    ...qualityOf("cutNumbers").map((item) => ({ kind: "cutNumber", field: item.field, count: item.indexes.length, unit: "value" })),
     ...qualityOf("dateStyles").map((item) => ({ kind: "dateStyle", field: item.field, count: item.otherCount, unit: "value" })),
     ...getQualityNumericStats().filter((stat) => stat.outlierCount > 0)
       .map((stat) => ({ kind: "outlier", field: stat.field, count: stat.outlierCount, unit: "value" })),
@@ -1014,6 +1077,9 @@ function listProblemCategories() {
     ...(totals ? [{ kind: "suspectedTotal", count: totals, unit: "row" }] : []),
     ...qualityOf("idDuplicates").filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0)
       .map((item) => ({ kind: "idDuplicate", field: item.field, count: item.duplicateValueCount, unit: "duplicateValue" })),
+    ...[...new Set(qualityOf("garbled").map((cell) => cell.field))]
+      .map((field) => ({ kind: "garbled", field, count: qualityOf("garbled").filter((cell) => cell.field === field).length, unit: "value" })),
+    ...qualityOf("mistyped").map((item) => ({ kind: "mistyped", field: item.field, count: item.cells.length, unit: "value" })),
     ...qualityOf("lookAlikes").map((item) => ({ kind: "lookAlike", field: item.field, count: item.rowCount, unit: "row" })),
     ...qualityOf("placeholders").map((entry) => ({ kind: "placeholder", field: entry.field, key: entry.key, count: entry.count, unit: "row" })),
     ...(parseWarnings.length ? [{ kind: "parseWarnings", count: parseWarnings.length, unit: "warning" }] : [])
@@ -1025,9 +1091,12 @@ function listProblemRows(category) {
   switch (category?.kind) {
     case "missing": return listMissingRows(category.field);
     case "conversion": return listConversionFailureRows(category.field);
+    case "cutNumber": return listCutNumberRows(category.field);
     case "outlier": return listOutlierRows(category.field);
     case "duplicateRows": return listDuplicateRowGroups();
     case "idDuplicate": return listIdDuplicateRows(category.field);
+    case "garbled": return listGarbledRows(category.field);
+    case "mistyped": return listMistypedRows(category.field);
     case "placeholder": return listPlaceholderRows(category.field, category.key);
     case "parseWarnings": return listParseWarningRows();
     case "suspectedTotal": return listSuspectedTotalRows();
@@ -1039,9 +1108,9 @@ function listProblemRows(category) {
 }
 
 // ---- The checkup (数据体检) ----
-// The eight kinds of the first screen, in the order of its cards; the first five change the
+// The nine kinds of the first screen, in the order of its cards; CHECKUP_AFFECTS_STATISTICS are those that change the
 // statistics. The other problem-row kinds (missing, outliers, ID duplicates) are not counted.
-const CHECKUP_KINDS = Object.freeze(["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder", "dateStyle", "lookAlike", "parseWarnings"]);
+const CHECKUP_KINDS = Object.freeze(["suspectedTotal", "duplicateRows", "formulaError", "conversion", "cutNumber", "placeholder", "dateStyle", "lookAlike", "parseWarnings"]);
 const CHECKUP_AFFECTS_STATISTICS = new Set(["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder"]);
 
 // The rows of a field failing its applied type: listConversionFailureRows()'s check, made once per
@@ -1223,6 +1292,9 @@ function buildCheckupSummary({ isKept = () => false, isGroupKept = () => false }
         });
         break;
       }
+      case "cutNumber":
+        qualityOf("cutNumbers").find((item) => item.field === field).indexes.forEach((index) => add("cutNumber", index, field));
+        break;
       case "placeholder": {
         if (!pendingCommon.get(field)?.has(category.key)) break;
         const placeholderCells = checkupPlaceholderCells(field, scans);
@@ -1452,14 +1524,17 @@ function buildQualityProfile(profile, split, excluded, total) {
 // Identical rows are told by the duplicate groups, not by row keys. rowIndexes and groupsByField
 // receive what idDuplicateRowIndexes and the problem rows read.
 function buildQualityIdDuplicates(split, excluded, cache, rowIndexes, groupsByField) {
+  const told = mapToldIdRows(state.cutNumbers, state.totalLabelRows, state.suspectedTotalLabelIndexes);
   return state.idDuplicates.map((whole) => {
     const field = whole.field;
     const kept = state.idDuplicateKeep.get(field);
+    // With the values told elsewhere: their rows count as values all the same.
+    const all = kept.all || kept.duplicates;
     let nonMissingCount = kept.nonMissingCount;
     let distinctCount = kept.distinctCount;
     let repeated = kept.repeated;
     if (!repeated) {
-      repeated = new Map(kept.duplicates);
+      repeated = new Map(all);
       Object.defineProperty(kept, "repeated", { value: repeated });
     }
     const touched = new Set();
@@ -1470,16 +1545,17 @@ function buildQualityIdDuplicates(split, excluded, cache, rowIndexes, groupsByFi
       if (repeated.has(value)) touched.add(value);
       else distinctCount -= 1;
     });
-    const duplicates = [];
-    kept.duplicates.forEach(([value, indexes]) => {
+    const repeats = [];
+    all.forEach(([value, indexes]) => {
       let counted = indexes;
       if (touched.has(value)) {
         counted = indexes.filter((index) => !excluded.has(index));
         if (!counted.length) distinctCount -= 1;
       }
-      if (counted.length > 1) duplicates.push([value, counted]);
+      if (counted.length > 1) repeats.push([value, counted]);
     });
-    duplicates.sort(([, a], [, b]) => b.length - a.length || a[0] - b[0]);
+    repeats.sort(([, a], [, b]) => b.length - a.length || a[0] - b[0]);
+    const duplicates = leaveToldIds(repeats, told.get(field));
     groupsByField.set(field, duplicates);
     const uniqueRatio = nonMissingCount ? distinctCount / nonMissingCount : 0;
     const mostlyRepeated = nonMissingCount >= ID_MOSTLY_REPEATED_MIN_VALUES && uniqueRatio < ID_MOSTLY_REPEATED_UNIQUE_RATIO;
@@ -1650,6 +1726,11 @@ function buildQualityWritings(field, split, excluded, cache) {
   return { edgeTexts, invisibleOnlyTexts: base.invisibleOnlyTexts, groupOf, groups: sortedGroups, edgeSpaceCount, invisibleOnlyCount, rowCount };
 }
 
+// [{ field, indexes }] without the rows left out, and without the fields that have none then.
+function listCountedCells(items, excluded) {
+  return items.map((item) => ({ ...item, indexes: item.indexes.filter((index) => !excluded.has(index)) })).filter((item) => item.indexes.length);
+}
+
 // The layer: every quality figure on the counted rows. excluded: a Set of state.rows indexes. Its
 // numericStats are set by refreshQualityLayer().
 function buildQualityLayer(excluded) {
@@ -1700,6 +1781,9 @@ function buildQualityLayer(excluded) {
     idDuplicates,
     idDuplicateRowIndexes,
     idGroups,
+    cutNumbers: listCountedCells(state.cutNumbers, excluded),
+    garbled: state.garbled.filter((cell) => !excluded.has(cell.index)),
+    mistyped: state.mistyped.map((item) => ({ ...item, cells: item.cells.filter(([, index]) => !excluded.has(index)) })).filter((item) => item.cells.length),
     placeholders: buildQualityPlaceholders(split, excluded),
     numericLooking: buildNumericLookingSummary(profiles),
     constantFields: buildConstantFieldSummary(profiles),
@@ -1721,7 +1805,7 @@ function getQualityLayer() {
 
 // One figure of the quality checks: the layer's while rows are left out, else the whole file's
 // (the state object itself). name: totalMissing, duplicateRows, idDuplicates, idDuplicateRowIndexes,
-// placeholders, numericLooking, constantFields, formulaErrors, dateStyles, lookAlikes, parseWarnings.
+// cutNumbers, garbled, mistyped, placeholders, numericLooking, constantFields, formulaErrors, dateStyles, lookAlikes, parseWarnings.
 function qualityOf(name) {
   const layer = getQualityLayer();
   return layer ? layer[name] : state[name];

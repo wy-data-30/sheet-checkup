@@ -76,13 +76,15 @@ function dataJumpFindingCategories(finding) {
     case "idDuplicate": return [{ kind: "idDuplicate", field: finding.field }];
     case "blanks": return finding.fields.map((field) => ({ kind: "missing", field }));
     case "maybe": return finding.entries.map(({ field, key }) => ({ kind: "placeholder", field, key }));
+    case "garbled":
+    case "mistyped": return finding.fields.map((field) => ({ kind: finding.kind, field }));
     case "outliers": return finding.parts.map(({ field }) => ({ kind: "outlier", field }));
     default: return [];
   }
 }
 
 // Kinds whose rows have one cell to point at: the field of the category.
-const HIGHLIGHTED_PROBLEM_KINDS = new Set(["missing", "conversion", "outlier", "placeholder", "idDuplicate", "formulaError", "dateStyle", "lookAlike"]);
+const HIGHLIGHTED_PROBLEM_KINDS = new Set(["missing", "conversion", "outlier", "placeholder", "idDuplicate", "formulaError", "dateStyle", "lookAlike", "cutNumber", "garbled", "mistyped"]);
 
 function isSameProblemCategory(a, b) {
   return a.kind === b.kind && a.field === b.field && a.key === b.key;

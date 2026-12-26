@@ -2,7 +2,7 @@
 // 留着的合计行在表里、导出里都有，统计和检查不算它。界面在 app/checkup.js 和 app/data-jump.js。
 
 // The kinds whose place is a cell. The other kinds' place is a whole row.
-const KEPT_CELL_KINDS = new Set(["formulaError", "conversion", "placeholder", "dateStyle", "lookAlike"]);
+const KEPT_CELL_KINDS = new Set(["formulaError", "conversion", "cutNumber", "placeholder", "dateStyle", "lookAlike"]);
 
 // state.keptPlaces: kind → field (null for whole rows) → row index → the content the place had when it was kept:
 // one text, or a Set of texts when it was kept with several. A record counts only while the place still has that

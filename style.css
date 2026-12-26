@@ -1598,6 +1598,7 @@ button.sidebar-type::after {
 .sidebar-dot[data-kind="duplicateRows"] { background: #af52de; }
 .sidebar-dot[data-kind="formulaError"] { background: #c93400; }
 .sidebar-dot[data-kind="conversion"] { background: #ff2d55; }
+.sidebar-dot[data-kind="cutNumber"] { background: #6e7400; }
 .sidebar-dot[data-kind="placeholder"] { background: #148a9e; }
 .sidebar-dot[data-kind="dateStyle"] { background: #a86400; }
 .sidebar-dot[data-kind="lookAlike"] { background: #22973f; }
@@ -2208,6 +2209,11 @@ button.sidebar-type::after {
   grid-template-columns: 148px minmax(0, 1fr) auto;
 }
 
+.finding-reason {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .finding-name {
   overflow: hidden;
   color: var(--text);
@@ -2367,6 +2373,8 @@ button.sidebar-type::after {
 .checkup-card[data-kind="formulaError"] .checkup-card-icon { background: #c93400; }
 .checkup-segment[data-kind="conversion"],
 .checkup-card[data-kind="conversion"] .checkup-card-icon { background: #ff2d55; }
+.checkup-segment[data-kind="cutNumber"],
+.checkup-card[data-kind="cutNumber"] .checkup-card-icon { background: #6e7400; }
 .checkup-segment[data-kind="placeholder"],
 .checkup-card[data-kind="placeholder"] .checkup-card-icon { background: #148a9e; }
 .checkup-segment[data-kind="dateStyle"],
@@ -3199,6 +3207,7 @@ button.sidebar-type::after {
 .data-table[data-kind="duplicateRows"] { --data-tint: #f6ecfb; }
 .data-table[data-kind="formulaError"] { --data-tint: #faede8; }
 .data-table[data-kind="conversion"] { --data-tint: #ffeaee; }
+.data-table[data-kind="cutNumber"] { --data-tint: #f1f1e6; }
 .data-table[data-kind="placeholder"] { --data-tint: #e5f2f4; }
 .data-table[data-kind="dateStyle"] { --data-tint: #f6f0e6; }
 .data-table[data-kind="lookAlike"] { --data-tint: #e4f3e8; }
@@ -3215,6 +3224,7 @@ button.sidebar-type::after {
 .data-table .is-view-duplicateRows { --data-tint: #f6ecfb; }
 .data-table .is-view-formulaError { --data-tint: #faede8; --data-ink: #a82c00; }
 .data-table .is-view-conversion { --data-tint: #ffeaee; --data-ink: #c4123a; }
+.data-table .is-view-cutNumber { --data-tint: #f1f1e6; --data-ink: #5f6400; }
 .data-table .is-view-placeholder { --data-tint: #e5f2f4; --data-ink: #0b6b7c; }
 .data-table .is-view-dateStyle { --data-tint: #f6f0e6; --data-ink: #8a5200; }
 .data-table .is-view-lookAlike { --data-tint: #e4f3e8; --data-ink: #17702d; }
@@ -3386,6 +3396,16 @@ button.sidebar-type::after {
   white-space: normal;
 }
 
+/* Under the rows of 还原乱码: the cells that cannot be restored. */
+.data-batch-table tfoot td {
+  height: auto;
+  padding-top: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  white-space: normal;
+}
+
 .data-batch-table input[type="text"],
 .data-batch-table select {
   width: 10em;
@@ -3475,6 +3495,12 @@ button.sidebar-type::after {
 
   .data-batch-table :is(th, td):nth-child(6) {
     grid-area: lines;
+  }
+
+  .data-batch-table tfoot,
+  .data-batch-table tfoot :is(tr, td) {
+    display: block;
+    border-bottom: 0;
   }
 
   .data-batch-table td:nth-child(2) {
@@ -4838,7 +4864,8 @@ select:focus-visible,
   }
 
   .finding-line .finding-bar,
-  .finding-line .finding-range {
+  .finding-line .finding-range,
+  .finding-line .finding-reason {
     grid-row: 2;
     grid-column: 1 / -1;
   }

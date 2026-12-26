@@ -158,7 +158,8 @@ function computeDataBatch() {
 function describeDataBatchWriting(batch, row, shown) {
   switch (row.type) {
     case "formulaError": return row.error;
-    case "conversion": return formatVisibleText(row.text);
+    case "conversion":
+    case "garbled": return formatVisibleText(row.text);
     case "style": return formatDataBatchLike(row.sample.before);
     case "allDates": return formatDataBatchAllDates(row.sample.after, row.count);
     case "time": return formatDataBatchTimed(row.sample.before);
@@ -296,7 +297,7 @@ function renderDataBatch() {
     dom.dataReplaceScope.value = form.all ? "all" : "one";
     dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
   }
-  dom.dataBatchNotes.innerHTML = [...batch.panel.notes.map(formatDataBatchNote), replacing ? Lpick(DATA_REPLACE_NOTE) : "", state.dataView ? Lpick(DATA_VIEW_WHOLE_TABLE) : ""].filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
+  dom.dataBatchNotes.innerHTML = [...batch.panel.notes.filter((note) => note.code !== "garbledLost").map(formatDataBatchNote), replacing ? Lpick(DATA_REPLACE_NOTE) : "", state.dataView ? Lpick(DATA_VIEW_WHOLE_TABLE) : ""].filter(Boolean).map((text) => `<p>${escapeHtml(text)}</p>`).join("");
   const rows = batch.all ? batch.panel.rows : batch.panel.rows.slice(0, BATCH_PANEL_ROW_LIMIT);
   const deletes = batch.panel.rows.some(isBatchRowDeleting);
   const standardizing = batch.kind === "standardize";
@@ -304,9 +305,11 @@ function renderDataBatch() {
   const heads = Lpick(deletes ? DATA_BATCH_DELETE_HEADS : standardizing ? DATA_STANDARDIZE_HEADS : DATA_BATCH_HEADS);
   dom.dataBatchTable.classList.toggle("is-rows", deletes);
   const shown = getDataAreaRows();
+  // 还原乱码's line under its rows: the cells that are not in it.
+  const lost = batch.panel.notes.find((note) => note.code === "garbledLost");
   // The panels of 查找替换 and 空格用上面一格填上 have no table, nor has one of 统一写法 with nothing to say.
   dom.dataBatchTable.innerHTML = replacing || batch.kind === "fillDown" || !rows.length ? "" : `<thead><tr><th><span class="visually-hidden">${escapeHtml(heads[0])}</span></th>${heads.slice(1).map((head) => `<th>${escapeHtml(head)}</th>`).join("")}</tr></thead>`
-    + `<tbody>${rows.map((row, position) => buildRow(batch, row, position, shown)).join("")}</tbody>`;
+    + `<tbody>${rows.map((row, position) => buildRow(batch, row, position, shown)).join("")}</tbody>${lost ? `<tfoot><tr><td colspan="${heads.length}">${escapeHtml(formatDataBatchNote(lost))}</td></tr></tfoot>` : ""}`;
   const more = batch.panel.rows.length - rows.length;
   dom.dataBatchMore.classList.toggle("hidden", !more);
   dom.dataBatchMore.textContent = more ? formatDataBatchMore(more, standardizing) : "";
@@ -468,7 +471,7 @@ function closeDataBatch({ focus = false } = {}) {
     return;
   }
   if (batch.opener && batch.opener.module && batch.opener.module !== "dataSection") showModule(batch.opener.module);
-  const opener = batch.opener && batch.opener.tier ? dom.checkupOthersList.querySelector?.("button[data-finding-batch]") : batch.opener && batch.opener.kind ? document.getElementById(`checkupCard-${batch.opener.kind}`)?.querySelector?.('button[data-checkup-action="batch"]') : null;
+  const opener = batch.opener && batch.opener.kind === "garbled" ? dom.checkupOthersList.querySelector?.("button[data-finding-restore]") : batch.opener && batch.opener.tier ? dom.checkupOthersList.querySelector?.("button[data-finding-batch]") : batch.opener && batch.opener.kind ? document.getElementById(`checkupCard-${batch.opener.kind}`)?.querySelector?.('button[data-checkup-action="batch"]') : null;
   if (opener) opener.focus?.();
   else dom.dataTableWrap.focus?.();
 }

@@ -6,7 +6,7 @@
 "use strict";
 
 const LAYERS = Object.freeze([
-  ["rules", ["parsing.js", "header.js", "profiling.js", "stats.js", "quality.js", "rules.js"]],
+  ["rules", ["parsing.js", "header.js", "checks.js", "profiling.js", "stats.js", "quality.js", "rules.js"]],
   ["words", ["format.js"]],
   ["data", ["app/state.js", "edits.js", "kept.js", "app/refresh.js"]],
   ["files", ["importer.js", "report.js"]],

@@ -56,16 +56,16 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const withoutAdditions = stripI18nAttributes(raw)
     .replace(/ {2}<!-- v3\.2\.0: the one script[\s\S]*?<\/script>\n/, "")
     .replace(/\n\s*<button id="(?:languageSwitch|sidebarLanguageSwitch)"[^>]*>English<\/button>/g, "");
-  // The 26 cache parameters (?v=x.y.z of style.css and the 25 scripts) are written as ?v=VERSION
+  // The 27 cache parameters (?v=x.y.z of style.css and the 26 scripts) are written as ?v=VERSION
   // before hashing, as the report hash blanks the version: a release changes them and nothing else,
   // and the version itself is pinned place by place by the version test (data-processing). So a
-  // release stays 33 places, and this hash still sees every other character of the page.
+  // release stays 34 places, and this hash still sees every other character of the page.
   const cacheParameters = withoutAdditions.match(/\?v=\d+\.\d+\.\d+"/g) || [];
-  assert.equal(cacheParameters.length, 26);
+  assert.equal(cacheParameters.length, 27);
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // It may change only with a change of the page made on purpose: put that change back in the page and prove the rest is byte for byte
   // the same first, then change the hash. What each change was is in this file's git history.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "f990a8649a669a9adb3a8fd8244c23410ae8198676e547ab4b7c3bac0773c493");
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "acef3698625f824ea10f665dffe4a3d1ec7163585ea68f19e9fb0d584361f6ca");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -98,8 +98,8 @@ test("v3.2.0 static guard: rules 1 and 2 in every script (no Chinese outside L()
   // Every file, without a list of finished ones.
   assert.equal("I18N_DONE_FILES" in i18nGuard, false);
   // app.js became the twelve files of app/ (findings.js in the place of quality-page.js); kept.js; header.js;
-  // app/header-picker.js.
-  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 25);
+  // app/header-picker.js; checks.js.
+  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 26);
   for (const file of i18nGuard.APP_SCRIPT_NAMES) {
     const { problems } = i18nGuard.checkScriptTokens(file, i18nGuard.lex(repoFile(file)), whitelist);
     assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.decl} ${problem.kind}: ${problem.text}`), [], file);
@@ -933,18 +933,18 @@ test("v3.2.0 report.js: English file names use the label words of the plan; the 
   // The report's name as the others'.
   assert.deepEqual([names.zh.cleaned, names.zh.changes, names.zh.xlsx, names.zh.report],
     ["orders_整理好的表_20261025.csv", "orders_改动清单_20261025.csv", "orders_整理好的表_20261025.xlsx", "orders_体检报告_20261025.html"]);
-  const words = { missing: "blank", conversion: "unrecognized", outlier: "high-or-low", duplicateRows: "duplicate-rows", idDuplicate: "duplicate-ids", placeholder: "blank-like", parseWarnings: "reading-issues", suspectedTotal: "possible-totals", formulaError: "formula-errors", dateStyle: "mixed-date-formats", lookAlike: "variants", labelMismatch: "labelled-totals" };
+  const words = { missing: "blank", conversion: "unrecognized", outlier: "high-or-low", duplicateRows: "duplicate-rows", idDuplicate: "duplicate-ids", placeholder: "blank-like", parseWarnings: "reading-issues", suspectedTotal: "possible-totals", formulaError: "formula-errors", dateStyle: "mixed-date-formats", lookAlike: "variants", labelMismatch: "labelled-totals", cutNumber: "cut-numbers", garbled: "garbled", mistyped: "mistyped" };
   names.en.problems.forEach(([kind, name], index) => {
     assert.ok(name.startsWith(`orders_problem-rows_${words[kind]}`) && name.endsWith("_20261025.csv"), name);
     // The same name with the Chinese labels in their place.
     const zhName = names.zh.problems[index][1];
     assert.equal(name.replace(`_problem-rows_${words[kind]}`, ""), zhName.replace(/_问题行_[^_]+/, ""), `${name} / ${zhName}`);
   });
-  // The twelve words, each a pair.
+  // The words, each a pair (v4.6.0: and the three new kinds).
   const scope = createScriptContext({ language: "en" });
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.fromEntries(Object.entries(PROBLEM_KIND_FILE_NAMES).map(([kind, pair]) => [kind, pair[1]])))")), words);
   assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(Object.values(PROBLEM_KIND_FILE_NAMES).map((pair) => pair[0]))")),
-    ["空值", "认不出", "偏大或偏小", "整行重复", "编号重复", "像是空值的写法", "读取有疑问", "疑似合计", "公式错误", "日期写法", "写法不一样", "写着合计"]);
+    ["空值", "认不出", "长编号写坏", "偏大或偏小", "整行重复", "编号重复", "乱码", "像是填错", "像是空值的写法", "读取有疑问", "疑似合计", "公式错误", "日期写法", "写法不一样", "写着合计"]);
 });
 
 test("v3.2.0 report.js: long English names keep their label words (R1)", async () => {

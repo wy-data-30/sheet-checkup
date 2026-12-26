@@ -991,7 +991,10 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
     "A9,1.5e3,8kg,2025-07-06,t",
     "A10,约300,9kg,2025-07-07,s",
     "A11,-0.5,1kg,2025-07-08,r",
-    "A12,12,1kg,2025-07-09,q"
+    "A12,12,1kg,2025-07-09,q",
+    "A13,13,1kg,2025-07-10,x",
+    "A14,14,1kg,2025-07-11,y",
+    "A15,16,1kg,2025-07-12,n"
   ].join("\n"), "数.csv");
   assert.deepEqual(v403(scope, '["金额", "重量", "日期", "说明"].map((f) => getFieldProfile(f).typeKey)'), ["numeric", "numeric", "date", "category"]);
   const downloads = v408Downloads(scope);
@@ -1004,13 +1007,14 @@ test("v4.0.0 ⑧ (D6, R8, R43): Excel: a number the page reads in a number colum
   assert.equal(file.type, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   assert.deepEqual([...file.bytes.subarray(0, 2)], [0x50, 0x4b]);
   const sheet = v408Sheet(file.bytes);
-  assert.deepEqual([sheet.names, sheet.ref], [["Sheet1"], "A1:E13"]);
+  assert.deepEqual([sheet.names, sheet.ref], [["Sheet1"], "A1:E16"]);
   const at = (row) => sheet.cells.filter(([address]) => /^[B-E]\d+$/.test(address) && Number(address.slice(1)) === row).map(([address, t, v, z]) => [address.charAt(0), t, v, z]);
   assert.deepEqual(at(1), [["B", "s", "金额", null], ["C", "s", "重量", null], ["D", "s", "日期", null], ["E", "s", "说明", null]]);
   assert.deepEqual(at(2), [["B", "n", 300, null], ["C", "n", 10, '0"kg"'], ["D", "n", 45839, "yyyy-mm-dd"], ["E", "s", "2025-07-01", null]]);
   assert.deepEqual(at(3), [["B", "n", 1234.5, "#,##0.00"], ["C", "n", 2.5, '0.0"kg"'], ["D", "n", 61, "yyyy-mm-dd"], ["E", "s", "x", null]]);
   // 1900-02-28 is before 1900-03-01: text; a blank cell is not written.
-  assert.deepEqual(at(4), [["B", "n", 0.15, "0%"], ["C", "n", 1, '0"kg"'], ["D", "s", "1900-02-28", null]]);
+  // 15% among whole numbers is not read as one, so it is text too.
+  assert.deepEqual(at(4), [["B", "s", "15%", null], ["C", "n", 1, '0"kg"'], ["D", "s", "1900-02-28", null]]);
   assert.deepEqual(at(5), [["B", "n", 0.1, "0.00"], ["C", "n", 3, '0"kg"'], ["D", "s", "2025/7/1", null], ["E", "s", "y", null]]);
   assert.deepEqual(at(6), [["B", "n", 1200, '"$"#,##0'], ["C", "n", 4, '0"kg"'], ["D", "n", 45840, "yyyy-mm-dd"], ["E", "s", "z", null]]);
   assert.deepEqual(at(7), [["B", "n", -1200, "0;(0)"], ["C", "n", 5, '0"kg"'], ["D", "n", 45841, "yyyy-mm-dd"], ["E", "s", "w", null]]);
@@ -1911,7 +1915,8 @@ test("v4.3.0 (口径四) a lone - or -- is in every CSV as it is in the table: t
 
 // ---- Numbers that start with 0, in the Excel file ----
 
-const ZIP_TABLE = "城市,邮编\n波士顿,02139\n纽约,10001\n霍博肯,07030\n";
+// 门牌: a column of numbers. 邮编 is text by its name.
+const DOOR_TABLE = "城市,门牌\n波士顿,02139\n纽约,10001\n霍博肯,07030\n";
 const exportNote = (scope, format = "xlsx") => {
   scope.evaluate(`setExportFormat("${format}"); openExportPanel()`);
   const text = textOf(scope, "cleanedExportQuotes");
@@ -1930,11 +1935,11 @@ const asText = (...texts) => texts.map((text) => ["s", text]);
 const asNumbers = (...numbers) => numbers.map((number) => ["n", number]);
 
 test("a number column with numbers that start with 0 is text in the Excel file, every cell as in the table; the CSV, the type and the statistics are as before", async () => {
-  const scope = await importCsvFile(ZIP_TABLE, "a.csv");
-  assert.equal(scope.evaluate('getFieldProfile("邮编").typeKey'), "numeric");
-  assert.deepEqual(xlsxColumn(scope, "邮编"), asText("02139", "10001", "07030"));
+  const scope = await importCsvFile(DOOR_TABLE, "a.csv");
+  assert.equal(scope.evaluate('getFieldProfile("门牌").typeKey'), "numeric");
+  assert.deepEqual(xlsxColumn(scope, "门牌"), asText("02139", "10001", "07030"));
   assert.deepEqual(Papa.parse(scope.evaluate("buildCleanedCsvContent(buildCleanedTable())")).data.slice(1).map((row) => row[1]), ["02139", "10001", "07030"]);
-  assert.equal(scope.evaluate('state.numericStats.find((item) => item.field === "邮编").sum'), 2139 + 10001 + 7030);
+  assert.equal(scope.evaluate('state.numericStats.find((item) => item.field === "门牌").sum'), 2139 + 10001 + 7030);
 });
 
 test("the same from an Excel file with the numbers as text; the file written reads back as it was", async () => {
@@ -1956,16 +1961,17 @@ test("which texts are numbers that start with 0: read as a number by the column,
     return { cells: xlsxColumn(scope, "量"), note: exportNote(scope) };
   };
   const plain = Array.from({ length: 9 }, (_, i) => String(i + 11));
-  for (const text of ["02139", "001", "05.5", "-05", "00", "0,123", "05%", "$05", "(05)", " 07"]) {
+  for (const text of ["02139", "001", "05.5", "-05", "00", "0,123", "$05", "(05)", " 07"]) {
     const { cells, note } = await column([text, ...plain]);
     assert.deepEqual(cells, asText(text, ...plain), text);
     assert.ok(note.startsWith("「量」里有以 0 开头的数"), text);
   }
   const wide = ["０２１３９", ...Array.from({ length: 9 }, () => "１２")];
   assert.deepEqual((await column(wide)).cells, asText(...wide));
+  assert.deepEqual((await column(["05%", ...plain.map((text) => `${text}%`)])).cells, asText("05%", ...plain.map((text) => `${text}%`)));
   assert.deepEqual((await column(["05kg", ...plain.map((text) => `${text}kg`)])).cells, asText("05kg", ...plain.map((text) => `${text}kg`)));
   for (const text of ["0", "-0", "0.5", "0.05", ".05", "0%", "0.05%", "100", "10.05", "1,005", "1e05", "0kg"]) {
-    const { cells, note } = await column([text, ...(text === "0kg" ? plain.map((item) => `${item}kg`) : plain)]);
+    const { cells, note } = await column([text, ...plain.map((item) => item + (text.match(/kg|%/)?.[0] || ""))]);
     assert.ok(cells.every(([type]) => type === "n"), `${text}: ${JSON.stringify(cells)}`);
     assert.equal(note, "", text);
   }
@@ -1983,34 +1989,34 @@ test("dates, texts and IDs that start with 0 are written as ever and named by no
 });
 
 test("only the rows and columns exported count, as they are now: the last such number changed, deleted or its column removed, the numbers are numbers again; undone, text", async () => {
-  const scope = await importCsvFile("城市,邮编\n波士顿,02139\n纽约,10001\n芝加哥,60601\n", "a.csv");
-  const text = [asText("02139", "10001", "60601"), "「邮编」里有以 0 开头的数，这一列在 Excel 里写成文字，免得开头的 0 丢掉。"];
-  const now = () => [xlsxColumn(scope, "邮编"), exportNote(scope)];
+  const scope = await importCsvFile("城市,门牌\n波士顿,02139\n纽约,10001\n芝加哥,60601\n", "a.csv");
+  const text = [asText("02139", "10001", "60601"), "「门牌」里有以 0 开头的数，这一列在 Excel 里写成文字，免得开头的 0 丢掉。"];
+  const now = () => [xlsxColumn(scope, "门牌"), exportNote(scope)];
   assert.deepEqual(now(), text);
-  scope.evaluate(v404Change([{ index: 0, field: "邮编", value: "2139" }]));
+  scope.evaluate(v404Change([{ index: 0, field: "门牌", value: "2139" }]));
   assert.deepEqual(now(), [asNumbers(2139, 10001, 60601), ""]);
   scope.evaluate("undoTableStep()");
   assert.deepEqual(now(), text);
   scope.evaluate('applyTableStep({ kind: "deleteRows", rows: [0] })');
   assert.deepEqual(now(), [asNumbers(10001, 60601), ""]);
   scope.evaluate("undoTableStep()");
-  scope.evaluate('applyTableStep({ kind: "dropField", field: "邮编" })');
+  scope.evaluate('applyTableStep({ kind: "dropField", field: "门牌" })');
   assert.equal(exportNote(scope), "");
   scope.evaluate("undoTableStep()");
   assert.deepEqual(now(), text);
   // Read another way: a text column is written as ever.
-  scope.evaluate('changeFieldType("邮编", "category")');
+  scope.evaluate('changeFieldType("门牌", "category")');
   assert.deepEqual(now(), [text[0], ""]);
-  scope.evaluate('changeFieldType("邮编", "numeric")');
+  scope.evaluate('changeFieldType("门牌", "numeric")');
   assert.deepEqual(now(), text);
 });
 
 test("the note of the open panel: one column, several, in both languages, for Excel only; the cells are read once a version and never on a refresh", async () => {
-  const scope = await importCsvFile("邮编,分机,量\n02139,001,5\n10001,002,6\n07030,103,7\n", "a.csv");
-  assert.deepEqual([exportNote(scope), exportNote(scope, "csv")], ["「邮编」等 2 列里有以 0 开头的数，这几列在 Excel 里写成文字，免得开头的 0 丢掉。", ""]);
+  const scope = await importCsvFile("门牌,分机,量\n02139,001,5\n10001,002,6\n07030,103,7\n", "a.csv");
+  assert.deepEqual([exportNote(scope), exportNote(scope, "csv")], ["「门牌」等 2 列里有以 0 开头的数，这几列在 Excel 里写成文字，免得开头的 0 丢掉。", ""]);
   assert.deepEqual([xlsxColumn(scope, "分机"), xlsxColumn(scope, "量")], [asText("001", "002", "103"), asNumbers(5, 6, 7)]);
   switchLanguage(scope, "en");
-  assert.equal(exportNote(scope), "2 columns, “邮编” among them, have numbers that start with 0. The Excel file keeps these columns as text, so the zeros are not lost.");
+  assert.equal(exportNote(scope), "2 columns, “门牌” among them, have numbers that start with 0. The Excel file keeps these columns as text, so the zeros are not lost.");
   assert.equal(scope.evaluate('formatLeadingZeroColumns(["ZIP"])'), "“ZIP” has numbers that start with 0. The Excel file keeps this column as text, so the zeros are not lost.");
   scope.evaluate("var __reads = 0; const __has = hasLeadingZero; hasLeadingZero = (...given) => { __reads += 1; return __has(...given); }");
   const reads = () => scope.evaluate("(() => { const n = __reads; __reads = 0; return n; })()");

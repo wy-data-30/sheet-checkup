@@ -453,7 +453,7 @@ test("v3.4.0 cards: the kinds in their order, only those with rows, with counts,
   assert.deepEqual(cardTitles(messyEn).map(([kind, title, count]) => `${title} ${count}`), ["Duplicate rows 24 rows", "Numbers or dates not recognized 24 rows", "Values that may mean blank 10 rows", "Mixed date formats 10 rows", "Same value, written differently 12 rows", "Reading issues 1 row"]);
   assert.deepEqual([...checkupHtml(messyEn, "checkupCards").matchAll(/<p class="checkup-others">([^<]*)<\/p>/g)].map((match) => match[1]),
     ["2 of them also have other problems", "6 of them also have other problems", "4 of them also have other problems"]);
-  // Formula errors are a card of their own (8 kinds in all: the order is fixed).
+  // Formula errors are a card of their own (9 kinds in all: the order is fixed).
   const errors = await importStage3Fixture("公式错误.xlsx");
   assert.deepEqual(cardTitles(errors), [["formulaError", "公式错误", "5 行"]]);
   // Nothing to fix: no cards.
@@ -504,7 +504,7 @@ test("v3.4.0 cards: every card's samples, sentence and action, in Chinese and in
     ["conversion", 1, 0, "15 待定", "「下单日期」有 1 格读不成日期，像“待定”，没有算进统计", "batch", "一起改…"],
     ["placeholder", 3, 2, "11 N/A | 12 N/A", "N/A、n/a 常用来表示这一格是空的。改成空以后按空值算", "batch", "一起改…"],
     ["dateStyle", 6, 5, "2024/03/07 | 2024年3月9日", "第 4、8、9、11、13 行等。其余 16 行写成 2024-03-01 这样", "batch", "一起改…"],
-    ["lookAlike", 10, 3, "2 SKU-001 | 3 sku-001", "「商品编号」大小写不一（如「sku-001」）；「区域」有看不见的字符；还有 1 列有类似情况，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
+    ["lookAlike", 11, 3, "2 SKU-001 | 3 sku-001", "「商品编号」大小写不一（如「sku-001」）；「区域」有看不见的字符；还有 1 列有类似情况，分组和 VLOOKUP 可能对不上", "batch", "一起改…"]
   ]);
   assert.deepEqual(checkupCards(await importStage3Fixture("en-issues.csv", "en")), [
     ["lookAlike", 3, 0, "4 sales | 7 Sales[zero-width character]", "“Team” mixes upper and lower case, like “sales”; “Note” has cells of only invisible characters, so groups and VLOOKUP may not match", "batch", "Fix all…"],
@@ -728,8 +728,8 @@ test("v3.4.0 also noticed: rows left out of the analysis are in no finding", asy
 
 test("v3.4.0 also noticed: each finding goes to the data module (v3.5.1)", async () => {
   const kinds = JSON.parse(createScriptContext().evaluate("JSON.stringify([Object.keys(CHECKUP_FINDING_NAMES), [...DATA_JUMP_COLUMN_KINDS], Object.keys(CHECKUP_FINDING_GO_OF)])"));
-  assert.deepEqual(kinds.slice(0, 2), [["idDuplicate", "blanks", "maybe", "outliers", "labelMismatch"], ["emptyColumns", "constant", "numericLooking", "unitConflict"]]);
-  assert.deepEqual([...kinds[2]].sort(), [...kinds[0], ...kinds[1]].sort(), "all nine kinds");
+  assert.deepEqual(kinds.slice(0, 2), [["idDuplicate", "blanks", "maybe", "outliers", "labelMismatch", "garbled", "mistyped"], ["emptyColumns", "constant", "numericLooking", "unitConflict"]]);
+  assert.deepEqual([...kinds[2]].sort(), [...kinds[0], ...kinds[1]].sort(), "all eleven kinds");
   const messy = await importCheckupFixture("messy.csv");
   messy.evaluate(`handleCheckupFindingClick({ target: { closest: () => ({ dataset: { checkupFinding: "5" } }) } })`);
   assert.equal(messy.context.document.body.dataset.module, "dataSection");

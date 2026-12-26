@@ -233,14 +233,14 @@ test("English dates keep the correct calendar day in profiling", () => {
   assert.deepEqual(idsWrittenOn(evaluate, "date", "2025-01-01"), [1]);
 });
 
-test("public current version markers agree on v4.5.0", () => {
+test("public current version markers agree on v4.6.0", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.5.0");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.5\.0/);
-  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.5\.0/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.6.0");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.6\.0/);
+  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.6\.0/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate("buildReportData().version"), "v4.5.0");
-  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.5.0");
+  assert.equal(evaluate("buildReportData().version"), "v4.6.0");
+  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.6.0");
 
   // index.html cache-busting parameters must follow package.json.
   const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -1731,7 +1731,7 @@ test("v3.3.0 accounting: the standardized table writes $- as 0 and $(1,200.00) a
   const values = [" $-   ", "$ -", "\u20ac-", "$(1,200.00)", "$( 5 )", "$(0)", "$(0.50)", "\u20ac(12.5)", "($1,200.00)", "$900"];
   context.__values = values;
   const cells = JSON.parse(evaluate(`JSON.stringify(__values.map((value) => {
-    const result = standardizeNumberCell(value, buildNumberStrategy(__values), "");
+    const result = standardizeNumberCell(value, buildNumberStrategy([value]), "");
     return [result.value, result.action, toPlainNumber(result.value) === toPlainNumber(value) || (toPlainNumber(result.value) === 0 && toPlainNumber(value) === 0)];
   }))`));
   assert.deepEqual(cells, [

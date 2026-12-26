@@ -47,6 +47,7 @@ const CHECKUP_ICON_PATHS = Object.freeze({
   duplicateRows: '<path d="M3 6.5h7v7H3zM6 6.5V3h7v7h-3"/>',
   formulaError: '<path d="M9.5 2.5c-1.6 0-2 1-2.3 2.6L6 12c-.3 1.4-.8 1.8-2 1.8M4.5 6.5h5M9.5 8.5l3.5 4M13 8.5l-3.5 4"/>',
   conversion: '<path d="M5.6 5.6a2.4 2.4 0 1 1 3.3 2.2c-.6.3-.9.8-.9 1.4V10M8 12.6v.2"/>',
+  cutNumber: '<path d="M2.5 5v6M5.5 5v6M8.5 5v6M11 8h.2M13.4 8h.2"/>',
   placeholder: '<path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z" stroke-dasharray="2.4 2"/>',
   dateStyle: '<path d="M2.5 4.5h11v9h-11zM2.5 7.5h11M5.5 2.5v3M10.5 2.5v3"/>',
   lookAlike: '<path d="M2.5 6v4h11V6"/>',
@@ -100,6 +101,7 @@ function checkupViewedRowCount(category, cardRows) {
   switch (category.kind) {
     case "suspectedTotal": return state.suspectedTotals.filter((item) => !isQualityExcluded(item.index)).length;
     case "conversion": return checkupConversionRows(getFieldProfile(category.field), scans).indexes.filter((index) => !isQualityExcluded(index)).length;
+    case "cutNumber": return qualityOf("cutNumbers").find((item) => item.field === category.field).indexes.length;
     case "lookAlike": return getQualityLookAlikeRows(category.field).length;
     case "formulaError":
       return cardRows + excluded.filter((index) => state.sourceFormulaErrors.get(state.rows[index])?.[category.field]).length;
@@ -157,6 +159,24 @@ function checkupCellRuns(cells) {
 // The distinct keys of some runs, in the order of their first row (ties: run order).
 function checkupKeysInRowOrder(cells, runs) {
   return [...new Set(runs.slice().sort((a, b) => cells[a.start].index - cells[b.start].index).map((run) => run.key))];
+}
+
+// The cells of a field that are left out for their scale and those that are no number, with an example of each; {}
+// when none is left out for it. second: those of the missing %, in a column with two currencies too. cells: { index, field, key }.
+function splitScaleCells(entry, shown) {
+  const reasons = listScaleReasons(getFieldProfile(entry.field));
+  if (!reasons.length) return {};
+  const textOf = (cell) => displayValue(shown[cell.index][entry.field]);
+  let words = entry.cells;
+  // A cell is left out for the first of its reasons.
+  const [first, second] = reasons.map((scale) => {
+    const left = new Set(words.filter((cell) => isLeftForScale(shown[cell.index][entry.field], scale)));
+    words = words.filter((cell) => !left.has(cell));
+    return left.size ? { scale, scaleCount: left.size, scaleExample: textOf([...left][0]) } : null;
+  }).filter(Boolean);
+  if (!first) return {};
+  const word = words.find((cell) => !cell.key) || words[0];
+  return { ...first, ...(second ? { second } : {}), wordCount: words.length, word: word ? textOf(word) : "" };
 }
 
 // What each card shows, made with the checkup counts (refreshCheckupSummary(): commit, rebuild,
@@ -231,7 +251,8 @@ function buildCheckupCardData(summary) {
             field: entry.field,
             count: entry.cells.length,
             date: getFieldProfile(entry.field)?.typeKey === "date",
-            example: displayValue(shown[(values(entry.cells, 1)[0] || entry.cells[0]).index][entry.field])
+            example: displayValue(shown[(values(entry.cells, 1)[0] || entry.cells[0]).index][entry.field]),
+            ...splitScaleCells(entry, shown)
           }))
         };
         card.action = { type: "batch" };
@@ -279,6 +300,15 @@ function buildCheckupCardData(summary) {
         card.detail = { keys: checkupKeysInRowOrder(cells, runs), failing };
         // 一起改… really blanks them.
         card.action = { type: "batch" };
+        break;
+      }
+      case "cutNumber": {
+        const fields = checkupFieldsByCount(item.cells);
+        card.samples = fields[0].cells.slice(0, 2).map((cell) => text(cell.index, cell.field));
+        card.places = placesOf(fields[0].cells.slice(0, 2));
+        card.detail = { parts: fields.map((entry) => ({ field: entry.field, count: entry.cells.length })) };
+        // The digits are lost: nothing to change together.
+        card.action = checkupViewAction("cutNumber", item.cells, card.rows);
         break;
       }
       case "dateStyle": {
@@ -405,6 +435,7 @@ function buildCheckupCards() {
       case "duplicateRows": sentence = formatCheckupDuplicateDetail(detail.groups, detail.size, lines(detail.lines), detail.more); break;
       case "formulaError": sentence = formatCheckupFormulaDetail(detail.fields, detail.cells); break;
       case "conversion": sentence = formatCheckupConversionDetail(detail.parts); break;
+      case "cutNumber": sentence = formatCheckupCutDetail(detail.parts); break;
       case "placeholder": sentence = formatCheckupPlaceholderDetail(detail.keys, detail.failing ? { lines: lines(detail.failing.lines), more: detail.failing.more, key: detail.failing.keys.join(Lpick(LIST_SEPARATOR)), date: detail.failing.date } : null); break;
       case "dateStyle": sentence = formatCheckupDateDetail(lines(detail.lines), detail.more, detail.mainCount, detail.mainSample, detail.others); break;
       case "lookAlike": sentence = formatCheckupLookAlikeDetail(detail.parts.map((part) => ({ ...part, example: formatVisibleText(part.example) })), detail.more); break;
@@ -480,20 +511,42 @@ function buildCheckupOtherData() {
   const rowTotal = getQualityRowCount();
   const totalSet = new Set(state.suspectedTotals.map((item) => item.index));
   const findings = [];
+  // 乱码 first: nothing else can be read until the text is right. restore: whether its panel has a line (a kept cell is
+  // not in it).
+  const garbled = qualityOf("garbled");
+  if (garbled.length) {
+    const fixable = garbled.filter((cell) => cell.fixed);
+    const { text, fixed } = fixable[0] || garbled[0];
+    findings.push({
+      kind: "garbled", fields: [...new Set(garbled.map((cell) => cell.field))], count: garbled.length, fixable: fixable.length, text, fixed,
+      restore: fixable.length > 0 && buildBatchPanel("garbled", null, createKeptCheck("garbled")).rows.length > 0
+    });
+  }
+  // 像是填错的格: one finding for its three checks, a column each when opened.
+  const mistyped = qualityOf("mistyped").map(({ field, why, cells, length, low, high }) => ({ field, why, length, low, high, count: cells.length, sample: cells[0][0] }));
+  if (mistyped.length) findings.push({ kind: "mistyped", fields: mistyped.map((item) => item.field), items: mistyped, count: mistyped.reduce((sum, item) => sum + item.count, 0) });
   // 编号重复: per ID field, its duplicate values' rows; "就是整行重复的…" when they are all duplicate rows.
   const duplicateRowSet = new Set((state.duplicateRowGroups || []).flat());
+  const onRows = [];
   qualityOf("idDuplicates").filter((item) => !item.mostlyRepeated && item.duplicateValueCount > 0).forEach((item) => {
     const reported = listReportedIdRows(item.field);
     if (reported && !reported.values) return;
     const sorted = reported ? reported.rows : qualityOf("idDuplicateRowIndexes").get(item.field) || [];
-    findings.push({
+    const finding = {
       kind: "idDuplicate",
       field: item.field,
       values: reported ? reported.values : item.duplicateValueCount,
       duplicateRows: sorted.length > 0 && sorted.every((index) => duplicateRowSet.has(index)),
       ...checkupLines(sorted, CHECKUP_FINDING_LINE_LIMIT)
-    });
+    };
+    // The columns whose repeats are only the repeated rows are one finding, with all their rows; it goes to the first.
+    if (finding.duplicateRows) onRows.push({ finding, sorted });
+    if (!finding.duplicateRows || onRows.length === 1) findings.push(finding);
   });
+  if (onRows.length > 1) {
+    const all = [...new Set(onRows.flatMap(({ sorted }) => sorted))].sort((a, b) => a - b);
+    Object.assign(onRows[0].finding, { fields: onRows.map(({ finding }) => finding.field), ...checkupLines(all, CHECKUP_FINDING_LINE_LIMIT) });
+  }
   // 整列为空 and 空值 (the blanks of the other columns), as the quality results count them.
   const emptyFields = qualityProfiles.filter((profile) => profile.typeKey !== "ignore" && rowTotal > 0 && profile.missingCount === rowTotal).map((profile) => profile.field);
   const blankProfiles = qualityProfiles.filter((profile) => profile.missingCount > 0 && !emptyFields.includes(profile.field) && !isFieldDropped(profile.field));
@@ -566,8 +619,10 @@ function buildCheckupOtherData() {
   if (qualityOf("numericLooking").length) {
     findings.push({ kind: "numericLooking", items: qualityOf("numericLooking").map((item) => ({ field: item.field, valueCount: item.valueCount, numericCount: item.numericCount })) });
   }
-  const conflicts = buildNumberConversionSummary(state.profiles).filter((item) => item.conflictUnits.length);
-  if (conflicts.length) findings.push({ kind: "unitConflict", items: conflicts.map((item) => ({ field: item.field, units: item.conflictUnits.map((unit) => unit.unit) })) });
+  const conflicts = buildNumberConversionSummary(state.profiles).filter((item) => item.conflictUnits.length).map((item) => ({ field: item.field, units: item.conflictUnits.map((unit) => unit.unit) }));
+  // No currency, or way of writing percents, that most of a column has (v4.6.0).
+  conflicts.push(...listUnreadScales(state.profiles, new Set(conflicts.map((item) => item.field))));
+  if (conflicts.length) findings.push({ kind: "unitConflict", items: conflicts });
   return findings;
 }
 

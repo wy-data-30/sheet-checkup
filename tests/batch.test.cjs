@@ -6,7 +6,7 @@ const {
   repoFile, standardizeCheckOf, standardizedCounts, standardizedCellCount, afterStandardize, standardizedCsv,
   standardizeRowsShown, commitGuardRows, sampleWithRowsOut, textOf, htmlText, isHidden, importCheckupFixture,
   importEveryCheckupFile, checkupClick, withFakeDataCells, v400Commit, v400Json, v403Open, v403, v405Line, v406Heads,
-  v410File, v410Wait, v410Page, V41D_TABLE, v41hPage, v41hPaste, csvOfRows, importRepoFile
+  v410File, v410Wait, v410Page, V41D_TABLE, v41hPage, v41hPaste, csvOfRows, importRepoFile, setFieldType
 } = require("./helpers.cjs");
 
 
@@ -56,7 +56,7 @@ const STANDARDIZE_CSV = [
   "E05,2024年5月9日, 300 ,华南,2023,e",
   "E06,2024-05-10,400,N/A,—,f",
   "E07,06/06/2024,500元,华东,2019,g",
-  "E08,2024/5/11,$12,华南,2020,=1+1",
+  "E08,2024/5/11,¥12,华南,2020,=1+1",
   "E09,2024/5/12,600,华北,2021,i",
   "E10,2024/5/13,700,华东,2022,j",
   "E11,2024/5/14,800,华南,2023,k",
@@ -110,13 +110,18 @@ test("v2.10.0 currency: one sign is dropped, two or more keep every cell with a 
   const mixed = await importCsvFile(column(["$12", "￥13", "1,400", "15", "16"]), "mixed.csv");
   // A percent cell's sign counts too, though the cell itself is never rewritten.
   const percent = await importCsvFile(column(["$50%", "￥12", "13", "14", "15"]), "percent.csv");
+  // Neither sign is the main one, so those cells are no numbers and the column is text: read as numbers by hand.
+  [mixed, percent].forEach((scope) => {
+    assert.equal(scope.evaluate('getFieldProfile("价格").typeKey'), "category");
+    setFieldType(scope, "价格", "numeric");
+  });
   [single, yen, mixed, percent].forEach((scope) => {
     assert.equal(scope.evaluate('getFieldProfile("价格").typeKey'), "numeric");
   });
   assert.deepEqual(standardizedActions(single), { 价格: { number: 2 }, 门店: {} });
   assert.deepEqual(standardizedActions(yen), { 价格: { number: 2 }, 门店: {} });
   assert.deepEqual(standardizedActions(mixed), { 价格: { number: 1, keptCurrencyMix: 2 }, 门店: {} });
-  assert.deepEqual(standardizedActions(percent), { 价格: { keptPercent: 1, keptCurrencyMix: 1 }, 门店: {} });
+  assert.deepEqual(standardizedActions(percent), { 价格: { keptCurrencyMix: 2 }, 门店: {} });
   assert.deepEqual([single, yen, mixed, percent].map((scope) => standardizedCellRows(scope).map((row) => row[0])), [
     ["12", "13", "1400", "15", "16"], ["12", "13", "14", "15", "16"], ["$12", "￥13", "1400", "15", "16"], ["$50%", "￥12", "13", "14", "15"]
   ]);
@@ -356,7 +361,7 @@ const STANDARDIZE_CHANGE_LINES = [
   ["8", "日期", "06/06/2024", "2024-06-06"],
   ["8", "金额", "500元", "500"],
   ["9", "日期", "2024/5/11", "2024-05-11"],
-  ["9", "金额", "$12", "12"],
+  ["9", "金额", "¥12", "12"],
   ["10", "日期", "2024/5/12", "2024-05-12"],
   ["11", "日期", "2024/5/13", "2024-05-13"],
   ["12", "日期", "2024/5/14", "2024-05-14"],

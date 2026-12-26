@@ -1427,10 +1427,10 @@ test("v2.9.0 lookAlikeKey: what merges and what stays apart", () => {
   for (const [a, b] of [
     ["ABC公司", "\uFF21\uFF22\uFF23公司"], ["ABC公司", "abc公司"], ["华东（一）", "华东(一)"], ["华东", "华东\u200B"], ["华东", "\u200B华东"], ["华东", "华\u200B东"],
     ["华东", "华\u200C东"], ["华东", "华\u200D东"], ["华东", "华\u2060东"], ["华东", "华\uFEFF东"], ["华东", "华东\u00AD"], ["华东", "华\u00AD东"], ["华东", "华东\u200E"], ["华东", "华东\u200F"],
-    ["上海  浦东", "上海 浦东"], ["上海\u3000浦东", "上海 浦东"], ["上海\t浦东", "上海 浦东"],
+    ["上海  浦东", "上海 浦东"], ["上海\u3000浦东", "上海 浦东"], ["上海\t浦东", "上海 浦东"], ["上海 浦东", "上海浦东"], ["张 三", "张三"], ["总  计", "总计"],
     ["Ⅱ", "II"], ["①", "1"], ["ﾃｽﾄ", "テスト"], ["İ", "i̇"], ["K", "k"], ["㎡", "m2"], ["华东 \u200B", "华东"]
   ]) assert.equal(same(a, b), true, `${a} / ${b}`);
-  for (const [a, b] of [["上海 浦东", "上海浦东"], ["华东", "华东区"], ["華东", "华东"], ["张 三", "张三"], ["ı", "i"], ["华东", "华东\uFE0F"]]) assert.equal(same(a, b), false, `${a} / ${b}`);
+  for (const [a, b] of [["华东", "华东区"], ["華东", "华东"], ["ı", "i"], ["Sales rep", "Salesrep"], ["张 A", "张A"], ["テスト ケース", "テストケース"], ["华东", "华东\uFE0F"]]) assert.equal(same(a, b), false, `${a} / ${b}`);
   for (const text of ["\u200B\u200C", "\u00AD", "\u200E", "\u200F", "\u2060"]) {
     put(context, "__text", text);
     assert.equal(evaluate("lookAlikeKey(__text)"), "", text);
@@ -1486,7 +1486,7 @@ test("v2.9.0 look-alike values: the fixture and the sample button's file (v2.11.
   assert.equal(summary[0].edgeSpaceCount, 1);
   // The main writing of each group (null when tied) is not counted, and the line marks it.
   assert.deepEqual(JSON.parse(writing.evaluate("JSON.stringify(state.lookAlikes.map((item) => item.groups.map(lookAlikeMainText)))")), [[null], ["华东", "HD", "上海 浦东"], ["ABC公司"]]);
-  assert.equal(writing.evaluate("formatLookAlikeLine(state.lookAlikes[1])"), "「区域」共 6 行：首尾空格 2 格（如「华东␣」）；3 组写法不一样：「华东」10 个（主写法） / 「华东[零宽字符]」1 个（不可见字符）；「HD」2 个（主写法） / 「\uFF28\uFF24」1 个 / 「hd」1 个（全角半角或兼容写法、大小写）；「上海 浦东」2 个（主写法） / 「上海␣␣浦东」1 个（中间空格多少）。");
+  assert.equal(writing.evaluate("formatLookAlikeLine(state.lookAlikes[1])"), "「区域」共 7 行：首尾空格 2 格（如「华东␣」）；3 组写法不一样：「华东」10 个（主写法） / 「华东[零宽字符]」1 个（不可见字符）；「HD」2 个（主写法） / 「\uFF28\uFF24」1 个 / 「hd」1 个（全角半角或兼容写法、大小写）；「上海 浦东」2 个（主写法） / 「上海␣␣浦东」1 个 / 「上海浦东」1 个（中间空格多少）。");
   // A tied group has no main writing and no mark.
   assert.equal(writing.evaluate("formatLookAlikeLine(state.lookAlikes[0])"), "「商品编号」共 3 行：首尾空格 1 格（如「SKU-002␣」）；1 组写法不一样：「SKU-001」1 个 / 「sku-001」1 个（大小写）。");
 });
