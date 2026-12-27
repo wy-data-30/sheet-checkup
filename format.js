@@ -2489,6 +2489,69 @@ function formatBrokenCharactersStatus(count) {
     : "";
 }
 
+// ---- Files called .xls that are something else (v4.7.0) ----
+
+// What the import message says first: the file is a web page or a text, and what was done with it.
+function formatDisguiseStatus(disguise) {
+  if (!disguise) return "";
+  if (disguise.kind === "text") return L("这份文件其实是文字，不是真的 Excel，按 CSV 读的。", "This file is plain text, not a true Excel file, and was read as a CSV.");
+  const { left, leftText, pages, held, heldSample, cut } = disguise;
+  const parts = [L("这份文件其实是一张网页，读的是里面的文字，颜色和格式没有读。", "This file is a web page: its text was read, not its colors and formats.")];
+  if (pages > 1) parts.push(L(`这张表在网页里分成了 ${formatInteger(pages)} 段，已经接成一张。`, `The page has this table in ${formatInteger(pages)} parts; they were joined.`));
+  if (held) {
+    parts.push(L(
+      `有 ${formatInteger(held)} 格显示的数和文件里存的不完全一样，读的是存的数，像 ${heldSample[0]} 读成 ${heldSample[1]}。`,
+      `${enCount(held, "cell shows", "cells show")} a number not quite the one the file holds; the one it holds was read, like ${heldSample[1]} for ${heldSample[0]}.`
+    ));
+  }
+  if (cut) parts.push(L(`有 ${formatInteger(cut)} 格太长，只读了前 32,767 个字。`, `${enCount(cut, "cell was", "cells were")} too long, and only the first 32,767 characters were read.`));
+  if (left) {
+    const sample = leftText.length > 30 ? `${leftText.slice(0, 30)}…` : leftText;
+    parts.push(L(`另有 ${formatInteger(left)} 张小表没有列出来，像“${sample}”。`, `${enCount(left, "small table is", "small tables are")} left out, like “${sample}”.`));
+  }
+  return parts.join(L("", " "));
+}
+
+function formatWebSheetName(position) {
+  return L(`表格 ${position}`, `Table ${position}`);
+}
+
+// A worksheet in the list to choose from. The tables of a web page have no names to go by, so their rows and first column
+// names follow: 表格 1：14 行，节次/周次、星期一、星期二.
+function formatSheetOption(sheetName, disguise) {
+  const sheet = disguise?.sheets?.[sheetName];
+  if (!sheet) return sheetName;
+  const names = sheet.names.map((name) => name.replace(/\s+/g, " ")).map((name) => (name.length > 12 ? `${name.slice(0, 12)}…` : name));
+  return L(`${sheetName}：${formatInteger(sheet.rows)} 行，${names.join("、")}`, `${sheetName}: ${enCount(sheet.rows, "row", "rows")}, ${names.join(", ")}`);
+}
+
+function fileExtensionOf(fileName) {
+  return fileName.match(/\.[^.]+$/)?.[0].toLowerCase() || "";
+}
+
+// A web page with no table to read: { problem: "frames" | "none", title }.
+function formatWebPageProblem({ problem, title }, fileName) {
+  const type = fileExtensionOf(fileName);
+  if (problem === "frames") {
+    return Lp(
+      `这份 ${type} 只是一张网页的目录，表在旁边同名的文件夹里，这里读不到。请用 Excel 打开，另存为 .xlsx 再上传。`,
+      `This ${type} is only the frame of a web page; its tables are in a folder beside it and cannot be read from here. Open it in Excel, save it as .xlsx and upload that.`
+    );
+  }
+  return Lp(
+    `这份 ${type} 其实是一张网页，里面没有表格${title ? `，网页的标题是“${title}”` : ""}，没有能检查的数据。本来应该有表的话，多半是下载时出了错，请回原来的网站重新导出。`,
+    `This ${type} is a web page without a table${title ? `, titled “${title}”` : ""}, so there is no data to check. If it should have one, the download probably went wrong; export it again from the site.`
+  );
+}
+
+// Files that Excel opens and this page does not: kind of sniffExcelFile().
+function formatNotWorkbookError(kind, fileName) {
+  const type = fileExtensionOf(fileName);
+  if (kind === "locked") return Lp("这份 Excel 文件设了密码，读不了。请在 Excel 里去掉密码再上传。", "This Excel file has a password and cannot be read. Remove the password in Excel and upload it again.");
+  if (kind === "xml") return Lp(`这份 ${type} 其实是 XML 表格，这里读不了。请用 Excel 或 WPS 打开，另存为 .xlsx 再上传。`, `This ${type} is an XML spreadsheet, which cannot be read here. Open it in Excel or WPS, save it as .xlsx and upload that.`);
+  return Lp(`这份 ${type} 其实是单个文件网页（MHTML），这里读不了。请用 Excel 打开，另存为 .xlsx 再上传。`, `This ${type} is a single-file web page (MHTML), which cannot be read here. Open it in Excel, save it as .xlsx and upload that.`);
+}
+
 // 第 13、20 行只有空格，没有导入。 At most five rows are named.
 const SPACE_ROWS_LISTED = 5;
 function formatSpaceRowsStatus(rows) {

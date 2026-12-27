@@ -476,7 +476,7 @@ test("v4.5.0 panel: when the rows under a title fail too, the reason is the firs
   assert.deepEqual([pageOf(scope), textIn(scope, "headerPickerWhy")], [ASKED, "第 2 行比表头多出几格。已经先选了第 2 行，不对就改。"]);
 });
 
-test("v4.5.0 panel: other errors stay errors, a web page saved as .xls among them", async () => {
+test("v4.5.0 panel: other errors stay errors, a web page without a table among them", async () => {
   const wide = Array.from({ length: 201 }, (_, index) => (index ? `c${index}` : "")).join(",");
   const cases = [
     ["a.csv", "", "CSV 中没有可分析的数据。请确认文件包含表头和至少一行数据。"],
@@ -490,8 +490,8 @@ test("v4.5.0 panel: other errors stay errors, a web page saved as .xls among the
     ["a.csv", `甲,甲\n${"1,2\n".repeat(100001)}`, "CSV 超过 100,000 行数据限制，请拆分文件后重试。"],
     ["a.xlsx", buildSheetFile([{ rows: [["甲", "乙"]] }]), "工作表「表」只有表头，没有可分析的数据行。"],
     ["a.xlsx", Buffer.from("not a workbook"), "Excel 文件格式与扩展名不匹配或文件已损坏。请重新导出为有效的 XLSX 或 XLS 文件后再上传。"],
-    // As the sites of two of the trial's tables save them: a table of HTML with the extension .xls.
-    ["a.xls", "<html><body><table><tr><td colspan=\"2\">收入</td></tr><tr><td>上年</td><td>本年</td></tr><tr><td>1</td><td>2</td></tr></table></body></html>", "Excel 文件格式与扩展名不匹配或文件已损坏。请重新导出为有效的 XLSX 或 XLS 文件后再上传。"]
+    // A web page with a table is read (v4.7.0, web-page.test.cjs); one without is not.
+    ["a.xls", "<html><body><p>收入</p></body></html>", "这份 .xls 其实是一张网页，里面没有表格，没有能检查的数据。本来应该有表的话，多半是下载时出了错，请回原来的网站重新导出。"]
   ];
   for (const [name, content, message] of cases) {
     const scope = headerScope();

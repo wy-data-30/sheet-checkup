@@ -406,7 +406,7 @@ function leaveHeaderPicker({ toUpload, toAnalysis }) {
   closeHeaderPicker();
   if (from === "file") {
     if (file.workbook) {
-      showExcelSheetSelection(file.workbook.bytes, file.workbook.fileName, file.workbook.sheetNames, state.activeImportId);
+      showExcelSheetSelection(file.workbook.bytes, file.workbook.fileName, file.workbook.sheetNames, state.activeImportId, file.workbook.disguise);
       dom.excelSheetSelect.value = file.source.sheetName;
       dom.excelSheetSelect.focus();
       return;

@@ -84,17 +84,31 @@ async function parseExcelFile(file) {
   try {
     assertRuntimeDependency("XLSX", Lp("Excel 解析组件加载失败，请刷新页面重试。", "The Excel reader failed to load; refresh the page and try again."));
     setStatus(L(`正在读取 ${file.name} ...`, `Reading ${file.name} ...`));
-    const buffer = await readFileAsArrayBuffer(file, importId);
+    const read = await readFileAsArrayBuffer(file, importId);
     if (!isCurrentImport(importId)) return;
     setStatus(L(`正在解析 ${file.name} ...`, `Reading ${file.name} ...`));
-    validateExcelFileSignature(buffer, file.name);
+    const kind = sniffExcelFile(read);
+    if (kind === "text") {
+      parseTextNamedExcel(read, file.name, importId);
+      return;
+    }
+    let buffer = read;
+    let disguise = null;
+    if (kind === "html") {
+      // Reading a big page is a long task: the message first.
+      await yieldToBrowser();
+      if (!isCurrentImport(importId)) return;
+      ({ bytes: buffer, disguise } = readWebPageAsWorkbook(read, file.name));
+    } else {
+      validateExcelFileSignature(read, file.name);
+    }
     // The names first (bookSheets parses no cell), then only the sheet to analyze. A single
     // sheet is read this way too, so every Excel import reads the file twice.
     const sheetNames = readExcelSheetNames(buffer);
     if (!sheetNames.length) throw languageError(Lp("Excel 文件中没有可读取的工作表。", "The Excel file has no worksheet to read."));
 
     if (sheetNames.length > 1) {
-      showExcelSheetSelection(buffer, file.name, sheetNames, importId);
+      showExcelSheetSelection(buffer, file.name, sheetNames, importId, disguise);
       return;
     }
 
@@ -102,13 +116,78 @@ async function parseExcelFile(file) {
     try {
       table = readExcelSheet(buffer, sheetNames[0]);
     } catch (error) {
-      showError(errorMessageBuilder(error), importId, buildExcelHeaderProblem(error, buffer, sheetNames[0], file.name));
+      showError(errorMessageBuilder(error), importId, buildExcelHeaderProblem(error, buffer, sheetNames[0], file.name, null, disguise));
       return;
     }
-    importExcelSheet(table, file.name, sheetNames[0], importId, null, buffer);
+    importExcelSheet(table, file.name, sheetNames[0], importId, null, buffer, disguise);
   } catch (error) {
     showError(errorMessageBuilder(error), importId);
   }
+}
+
+// ---- 名不副实的 Excel（v4.7.0）: files called .xls or .xlsx that hold something else (webpage.js tells what) ----
+
+// Rows of text under the name .xls, as stock-trading programs export them: read as the CSV they are, with the
+// encoding picked on the page. UTF-16, which that way does not take, goes in as UTF-8.
+function parseTextNamedExcel(buffer, fileName, importId) {
+  const mark = readUtf16Mark(new Uint8Array(buffer));
+  const bytes = mark ? new TextEncoder().encode(new TextDecoder(mark).decode(buffer)).buffer : buffer;
+  const decoded = decodeCsvBuffer(bytes, mark ? "utf-8" : dom.fileEncoding.value || "auto");
+  parseCsvText(decoded.text, fileName, importId, null, false, {
+    bytes,
+    encoding: decoded.encoding,
+    broken: decoded.encoding === "utf-8" ? countBrokenCharacters(decoded.text) : 0,
+    disguise: { kind: "text" }
+  });
+}
+
+// A web page under the name .xls or .xlsx: { bytes, disguise }, the bytes of a true workbook with its tables, every cell
+// a text, so that the header rows, the worksheets and the limits work as for any workbook; and what the import message
+// says about it, figures only: broken characters, small tables left out, and by worksheet its rows, first names,
+// pages joined, numbers read from what the page holds beside them, and cells cut. Throws when it has no table.
+function readWebPageAsWorkbook(buffer, fileName) {
+  const html = decodeWebPage(buffer, dom.fileEncoding.value || "auto");
+  // One row more than validateExcelWorksheetLimits() lets through, so that it says the table is too long.
+  const page = readWebPage(html, IMPORT_LIMITS.maxRows + HEADER_SCAN_ROWS + 1);
+  if (page.problem) throw languageError(formatWebPageProblem(page, fileName));
+  const book = XLSX.utils.book_new();
+  const sheets = {};
+  page.tables.forEach((table, position) => {
+    const name = page.names?.[position] ?? formatWebSheetName(position + 1);
+    XLSX.utils.book_append_sheet(book, buildWebWorksheet(table), name);
+    const names = table.rows.find((row) => countWebCells(row) >= 2) || table.rows.find((row) => row.length);
+    sheets[name] = {
+      rows: table.rows.filter((row) => row.length).length,
+      names: names.filter(Boolean).slice(0, 3),
+      pages: table.pages,
+      held: table.held.length,
+      heldSample: table.held[0] || null,
+      cut: table.cut
+    };
+  });
+  return {
+    // bookSST: without it SheetJS 0.20.3 reads a text back decoded twice, &lt; as <.
+    bytes: XLSX.write(book, { type: "array", bookType: "xlsx", bookSST: true }),
+    disguise: { kind: "html", broken: countBrokenCharacters(html), left: page.left, leftText: page.leftText, sheets }
+  };
+}
+
+function buildWebWorksheet({ rows, merges }) {
+  const sheet = {};
+  let width = 1;
+  rows.forEach((row, r) => row.forEach((text, c) => {
+    // _x0041_ in a workbook is an A; written so, it stays the text it is.
+    sheet[XLSX.utils.encode_cell({ r, c })] = { t: "s", v: text.replace(/_(?=x[\da-f]{4}_)/gi, "_x005F_") };
+    if (c >= width) width = c + 1;
+  }));
+  // What a merge covers beyond the last row or column holds nothing.
+  const last = { r: rows.length - 1, c: width - 1 };
+  sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: last });
+  sheet["!merges"] = merges
+    .filter(({ s }) => s.c <= last.c)
+    .map(({ s, e }) => ({ s, e: { r: Math.min(e.r, last.r), c: Math.min(e.c, last.c) } }))
+    .filter(({ s, e }) => e.r > s.r || e.c > s.c);
+  return sheet;
 }
 
 const EXCEL_MALFORMED_ERROR = Lp("Excel 文件格式异常或文件已损坏，无法解析。请确认文件是有效的 XLSX 或 XLS 文件。", "The Excel file is malformed or damaged and cannot be read. Make sure it is a valid XLSX or XLS file.");
@@ -143,12 +222,12 @@ function readExcelSheet(buffer, sheetName) {
 
 // What an error about the header becomes: { reason, file } for the panel that asks for the header rows
 // (openHeaderPicker()), or null for any other error of readExcelSheet().
-function buildExcelHeaderProblem(error, bytes, sheetName, fileName, workbook = null) {
+function buildExcelHeaderProblem(error, bytes, sheetName, fileName, workbook = null, disguise = workbook?.disguise ?? null) {
   if (!error?.headerError) return null;
   const { code, columnIndex, field } = error.headerError;
   return {
     reason: { code, column: columnIndex + 1, field },
-    file: buildExcelHeaderFile(error.worksheet, { bytes, sheetName }, fileName, workbook)
+    file: buildExcelHeaderFile(error.worksheet, { bytes, sheetName, ...(disguise ? { disguise } : {}) }, fileName, workbook)
   };
 }
 
@@ -208,16 +287,17 @@ function yieldToBrowser() {
   return new Promise((resolve) => window.requestAnimationFrame(() => setTimeout(resolve, 0)));
 }
 
-function showExcelSheetSelection(bytes, fileName, sheetNames, importId) {
+// disguise: of a web page (readWebPageAsWorkbook()), null for a true workbook.
+function showExcelSheetSelection(bytes, fileName, sheetNames, importId, disguise = null) {
   if (!isCurrentImport(importId)) return;
   setImportBusy(false);
-  state.pendingExcel = { bytes, fileName, sheetNames, importId };
+  state.pendingExcel = { bytes, fileName, sheetNames, importId, ...(disguise ? { disguise } : {}) };
   dom.excelWorkbookName.textContent = L(`${fileName} · 共 ${sheetNames.length} 个工作表`, `${fileName} · ${sheetNames.length} worksheets`);
   dom.excelSheetSelect.innerHTML = "";
   sheetNames.forEach((sheetName) => {
     const option = document.createElement("option");
     option.value = sheetName;
-    option.textContent = sheetName;
+    option.textContent = formatSheetOption(sheetName, disguise);
     dom.excelSheetSelect.appendChild(option);
   });
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", () => L("请选择一个工作表，确认后再生成分析结果。", "Choose a worksheet, then confirm to analyze it."));
@@ -245,7 +325,7 @@ async function analyzeSelectedExcelSheet() {
   await yieldToBrowser();
   // A file dropped meanwhile began another import.
   if (state.pendingExcel !== pending || !isCurrentImport(pending.importId)) return;
-  const workbook = { bytes: pending.bytes, fileName: pending.fileName, sheetNames: pending.sheetNames };
+  const workbook = { bytes: pending.bytes, fileName: pending.fileName, sheetNames: pending.sheetNames, ...(pending.disguise ? { disguise: pending.disguise } : {}) };
   let table;
   try {
     table = readExcelSheet(pending.bytes, sheetName);
@@ -271,15 +351,15 @@ async function analyzeSelectedExcelSheet() {
 
 // table: what readExcelSheet() returned. kept: { bytes, fileName, sheetNames } of the file, kept
 // for 换一个工作表 when it has more than one worksheet; null otherwise. bytes: the same bytes, kept
-// for choosing the header rows of any file.
-function importExcelSheet(table, fileName, sheetName, importId, kept = null, bytes = kept?.bytes ?? null) {
+// for choosing the header rows of any file. disguise: what readWebPageAsWorkbook() says of a web page.
+function importExcelSheet(table, fileName, sheetName, importId, kept = null, bytes = kept?.bytes ?? null, disguise = kept?.disguise ?? null) {
   if (!isCurrentImport(importId)) return;
   const { fields, rows, rowNumbers, numberFormatHints, headerDetection = null, headerRows = null, formulaErrors = null, dateCells = null, spaceRows = [] } = table;
 
   state.pendingExcel = null;
   // Before the commit: what it draws may show the worksheets, and a commit that fails resets it.
   state.keptExcel = kept && kept.sheetNames.length > 1 ? kept : null;
-  state.keptSource = bytes ? { bytes, sheetName } : null;
+  state.keptSource = bytes ? { bytes, sheetName, ...(disguise ? { disguise } : {}) } : null;
   // The list's message (“正在读取并分析…”) goes with the list.
   writeOneOffMessage(dom.sheetSelectionMessage, "sheet-selection-message", "");
   dom.sheetSelectionPanel.classList.add("hidden");
@@ -620,20 +700,12 @@ function normalizeExcelCellValue(formattedValue, rawValue) {
     : String(formattedValue);
 }
 
+// A true workbook, .xlsx or .xls, whichever of the two it is called (v4.7.0: SheetJS goes by the bytes too). Anything else
+// is refused, with what it is when that can be told.
 function validateExcelFileSignature(buffer, fileName) {
-  const bytes = new Uint8Array(buffer);
-  const isXlsx = /\.xlsx$/i.test(fileName);
-  const isXls = /\.xls$/i.test(fileName);
-  const hasZipSignature = bytes.length >= 4
-    && bytes[0] === 0x50
-    && bytes[1] === 0x4b
-    && [[0x03, 0x04], [0x05, 0x06], [0x07, 0x08]]
-      .some(([third, fourth]) => bytes[2] === third && bytes[3] === fourth);
-  const oleSignature = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
-  const hasOleSignature = bytes.length >= oleSignature.length
-    && oleSignature.every((value, index) => bytes[index] === value);
-
-  if ((isXlsx && !hasZipSignature) || (isXls && !hasOleSignature)) {
+  const kind = sniffExcelFile(buffer);
+  if (kind === "locked" || kind === "xml" || kind === "mhtml") throw languageError(formatNotWorkbookError(kind, fileName));
+  if (kind !== "xlsx" && kind !== "xls") {
     throw languageError(Lp("Excel 文件格式与扩展名不匹配或文件已损坏。请重新导出为有效的 XLSX 或 XLS 文件后再上传。", "The Excel file does not match its extension or is damaged. Export it again as a valid XLSX or XLS file and upload it."));
   }
 }
@@ -1407,7 +1479,7 @@ function importWithHeaderRows(file, choice) {
   // An unexpected error in the commit ends the import with the error (nothing is left loading).
   try {
     if (file.source.sheetName) {
-      importExcelSheet(table, file.fileName, file.source.sheetName, importId, file.workbook, file.source.bytes);
+      importExcelSheet(table, file.fileName, file.source.sheetName, importId, file.workbook, file.source.bytes, file.source.disguise ?? null);
       return;
     }
     state.keptSource = file.source;

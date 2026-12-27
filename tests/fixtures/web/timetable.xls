@@ -1,0 +1,7 @@
+<table style="width: 100%;"><tr><td colspan="4">学生课表</td></tr><tr><td colspan="4">学号:0001&nbsp;&nbsp; 姓名:某某</td></tr></table>
+<table id="courses" border="1"><thead><tr><th>节次/周次</th><th>星期一</th><th>星期二</th><th>星期三</th></tr></thead>
+<tr><td> 第一节 </td><td rowspan="2">
+统计学
+<br style="mso-data-placement: same-cell">
+(1-8 教101)</td><td></td><td>英语</td></tr><tr><td>第二节</td><td>会计学</td><td>&nbsp;</td></tr><tr><td>第三节</td><td></td><td>会计学</td><td>体育</td></tr></table>
+<table><tr><td>校区</td><td>第一节</td><td>第二节</td></tr><tr><td>东区</td><td>08:00~ 08:45</td><td>08:55~ 09:40</td></tr><tr><td>西区</td><td>08:10~ 08:55</td><td>09:05~ 09:50</td></tr></table>
