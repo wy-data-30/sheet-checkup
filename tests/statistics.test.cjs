@@ -62,7 +62,7 @@ test("the statistics table takes the median from its sorted values instead of so
 });
 
 test("v3.0.0 statistics: each value of a text card has a bar as long as its share and its whole text as a tooltip; so has the column's name", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const html = statisticsCard(orders, "地区");
   const rows = [...html.matchAll(/<li><span class="statistics-value" title="([^"]*)">([^<]*)<\/span><span class="statistics-share" aria-hidden="true"><span style="width: ([\d.]+)%"><\/span><\/span><strong>([^<]*)<\/strong><span>([^<]*)<\/span><\/li>/g)];
   assert.ok(rows.length > 0);
@@ -362,7 +362,7 @@ test("v4.2.0 ② (spec 3.10): the old names of the types are in no text of the p
   // Written wrong on purpose: the old name in a text is caught, in a comment it is not.
   assert.deepEqual(shown('// 数值字段\nconst a = L("数值字段", "Number columns"), b = L("编号列", "Ignored columns");'), ["数值字段", "Ignored columns"]);
   // What is drawn and written, with every type in use.
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   orders.evaluate('changeFieldType("销售代表", "ignore")');
   const keys = v403(orders, "state.profiles.map((profile) => profile.typeKey)");
   assert.deepEqual([...new Set(keys)].sort(), ["category", "date", "id", "ignore", "numeric"]);
@@ -391,7 +391,7 @@ const v423Click = (scope, dataset) => {
 const v423Leave = (scope) => scope.evaluate('document.body.dataset.module = "overviewSection"');
 
 test("v4.2.0 ③ (spec 4): the sample's cards: their order, every number of them, in both languages", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const fields = v403(orders, "state.fields");
   // Numbers, dates, text, IDs; as in the table within a kind.
   assert.deepEqual(v423Columns(orders).map((column) => fields[column]), ["数量", "金额", "下单日期", "地区", "品类", "产品", "客户类型", "销售代表", "订单编号"]);
@@ -664,7 +664,7 @@ test("v4.2.0 ③ (spec 4.12): the cards are drawn only while their page shows: e
 });
 
 test("v4.2.0 ③ (spec 4.2): the strip over the cards goes to its card in the checkup; the scope line counts the rows", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   assert.equal(textOf(orders, "statisticsScope"), "42 行");
   const note = orders.elements.get("statisticsContainsNote").innerHTML;
   assert.match(note, /^这些数里算进了 1 行像是合计的行、1 行重复的行。 <button type="button" class="text-button" data-checkup-target="suspectedTotal">去数据体检处理<\/button>$/);
@@ -712,7 +712,7 @@ test("v4.2.0 review R5: 全部恢复 counts and changes the columns of the table
 });
 
 test("v4.2.0 ③ (spec 5): the report has the number columns with their totals and the sentence, the date columns or no such section, and no picture", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const headings = (html) => [...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map((match) => match[1]);
   const { html } = reportOf(orders);
   assert.deepEqual(headings(html), ["数据规模", "字段类型结果", "数据质量报告", "数字列统计", "日期列", "文字列 Top 10"]);

@@ -567,7 +567,7 @@ test("v3.5.0 jump (v4.3.0: 不用改 and 重新提醒 in place of 不计入分�
   assert.equal(scope.evaluate('__deleteRepeats()'), true);
   assert.equal(jumpBar(scope).position, "这一类都处理了。");
   // A total too, and a kind of cells.
-  const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  const orders = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { language: "zh" });
   for (const kind of ["suspectedTotal", "dateStyle"]) {
     openCard(orders, kind);
     assert.ok(jumpState(orders).items.length > 0, kind);
@@ -971,7 +971,7 @@ test("v3.5.1 findings: a rebuild and rows left out take the places again at the 
   assert.deepEqual([jumpState(scope).items.length, findingPlaces(scope, scope.evaluate('state.checkupOthers.findIndex((item) => item.kind === "blanks")')).count], [finding().count, finding().count]);
   scope.evaluate('undoTableStep()');
   assert.deepEqual(jumpState(scope), original);
-  const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  const orders = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { language: "zh" });
   clickFinding(orders, "blanks");
   assert.equal(jumpState(orders).items.length, 6);
   orders.evaluate('__keepTotals()');
@@ -1190,7 +1190,7 @@ test("v3.5.1 columns: the head has the blue outline, the column the gray of no k
 });
 
 test("v4.1.0 ①: ⋯ by a row number on hover, ▾ by a column name, neither in the text", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
   assert.match(css, /\n\.data-table tbody td\.data-line:hover::after,\n\.data-table tbody td\.data-line:focus-visible::after \{\n  content: "⋯" \/ "";/);
   assert.match(css, /\n\.data-table thead th:not\(\.data-line-head\):not\(\.is-dropped\)::after \{\n  content: "▾" \/ "";/);
@@ -1199,7 +1199,7 @@ test("v4.1.0 ①: ⋯ by a row number on hover, ▾ by a column name, neither in
 });
 
 test("v4.1.0 ①: the bar on a whole-row place offers 删除这一行, one step as the row menu's", async () => {
-  const orders = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  const orders = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { language: "zh" });
   assert.match(indexHtmlSource(), /<button id="dataJumpDeleteRow" class="secondary-button hidden" type="button"><\/button>/);
   cardEntry(orders, { checkupAction: "open", checkupKind: "duplicateRows" });
   const button = orders.elements.get("dataJumpDeleteRow");
@@ -1230,14 +1230,14 @@ test("v4.1.0 ①: the bar on a whole-row place offers 删除这一行, one step 
   assert.equal(orders.evaluate("deleteDataJumpRow()"), null);
   assert.equal(orders.evaluate("state.editPosition"), steps);
   // The totals' card too, and in English.
-  const english = await importRepoFile("examples/sample-orders-en.csv", { language: "en" });
+  const english = await importRepoFile("tests/fixtures/examples/orders-2025-en.csv", { language: "en" });
   cardEntry(english, { checkupAction: "open", checkupKind: "suspectedTotal" });
   assert.equal(english.elements.get("dataJumpDeleteRow").textContent, "Delete this row");
   assert.equal(english.elements.get("dataJumpDeleteRow").classList.contains("hidden"), false);
 });
 
 test("v4.1.0 ①b: the bar offers 删除这一行 on the rows more than a group keeps, never on the row it keeps (（保留）)", async () => {
-  for (const [file, language, kept] of [["tests/fixtures/checkup/messy.csv", "zh", "（保留）"], ["examples/sample-orders.csv", "zh", "（保留）"], ["tests/fixtures/checkup/messy-en.csv", "en", "(kept)"]]) {
+  for (const [file, language, kept] of [["tests/fixtures/checkup/messy.csv", "zh", "（保留）"], ["tests/fixtures/examples/orders-2025.csv", "zh", "（保留）"], ["tests/fixtures/checkup/messy-en.csv", "en", "(kept)"]]) {
     const scope = await importRepoFile(file, { language });
     const button = scope.elements.get("dataJumpDeleteRow");
     // From the card and from the quality check's category: every place, the button iff the note does not say kept.
@@ -1289,7 +1289,7 @@ test("v4.1.0 ①b: the bar offers 删除这一行 on the rows more than a group 
   assert.equal(scope.evaluate("getCurrentTable().isDeleted(4)"), true);
   assert.deepEqual(offered(), [[0, false], [2, true], [3, true]]);
   // The totals and the reading issues: every place offered.
-  const totals = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  const totals = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { language: "zh" });
   cardEntry(totals, { checkupAction: "open", checkupKind: "suspectedTotal" });
   const count = jumpState(totals).items.length;
   assert.ok(count >= 1);
@@ -1573,7 +1573,7 @@ test("v4.2.0 ⑤ style: the module uses the window's width; rows 42, lines of �
 const v426Problems = (scope) => v403(scope, "[...state.checkupSummary.kindsOfRow.keys()].sort((a, b) => a - b)");
 
 test("v4.2.0 ⑥ (spec 8.1): the rows are the union of the checkup's kinds, the number of 数据体检; their order and file numbers as they were; off, the page is as before", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const before = orders.elements.get("dataTable").innerHTML;
   assert.equal(textOf(orders, "dataOnlyProblemsCount"), "12");
   assert.equal(orders.evaluate("state.checkupSummary.rowCount"), 12);

@@ -246,7 +246,7 @@ test("v2.10.0 all fixtures and examples: rows and exports unchanged, counts = li
   }
   assert.deepEqual(totals, {
     "en-formula-errors.xlsx": 0, "en-issues.csv": 20, "en-subtotal.csv": 0, "公式错误.xlsx": 0, "写法不一致.csv": 13, "分区小计表.csv": 14, "成绩表-标题无逗号.csv": 3, "成绩表.csv": 3, "花名册.xlsx": 8, "订单表.csv": 36, "门店报表.xlsx": 0,
-    "sample-data.csv": 0, "sample-orders-en.csv": 12, "sample-orders.csv": 11, "sample-sales.csv": 0, "sample-students.csv": 0, "sample-survey.csv": 0, "sample-used-products.csv": 0, "sample-user-behavior.csv": 119
+    "orders-2025-en.csv": 12, "orders-2025.csv": 11, "sample-data.csv": 0, "sample-orders-en.csv": 87, "sample-orders.csv": 87, "sample-sales.csv": 0, "sample-students.csv": 0, "sample-survey.csv": 0, "sample-used-products.csv": 0, "sample-user-behavior.csv": 119
   });
 });
 
@@ -664,7 +664,7 @@ test("v4.1.0 ②b (spec 4): the clipboard of Excel or WPS: tabs and line breaks,
 
 test("v4.1.0 ②b (spec 6.2): every card of every fixture, its panel's defaults and every row ticked: the rule worked again is the step; the card's cells were changed or explained; what is left is explained", async () => {
   const scopes = await importEveryCheckupFile();
-  assert.equal(scopes.length, 22);
+  assert.equal(scopes.length, 25);
   const seen = new Set();
   let runs = 0;
   for (const [name, scope] of scopes) {

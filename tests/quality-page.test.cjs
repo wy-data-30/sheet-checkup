@@ -175,8 +175,8 @@ test("the report has the number parts even without numeric fields", () => {
 
 test("every problem-row list matches its quality count on the stage3 fixtures and examples", async () => {
   const scopes = await importEveryQualityFile();
-  // 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
-  assert.equal(scopes.length, 19);
+  // 11 stage3 fixtures (en-subtotal.csv) and 10 examples.
+  assert.equal(scopes.length, 21);
   for (const [fileName, scope] of scopes) {
     const { names, mismatches } = problemRowCheck(scope);
     assert.deepEqual(mismatches, [], fileName);

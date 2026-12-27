@@ -155,7 +155,7 @@ test("v3.1.0 counted rows: left-out rows of another data set never count", async
 
 test("v3.1.0 counted rows: an import builds each row key as often as v3.0.1 did", async () => {
   const counts = {};
-  for (const [name, file] of [["sample-orders.csv", path.join(REPO_ROOT, "examples", "sample-orders.csv")],
+  for (const [name, file] of [["sample-orders.csv", path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025.csv")],
     ["花名册.xlsx", path.join(STAGE3_FIXTURES, "花名册.xlsx")], ["sample-students.csv", path.join(__dirname, "fixtures", "examples", "sample-students.csv")]]) {
     const scope = createExcelContext();
     put(scope.context, "Papa", Papa);
@@ -807,7 +807,7 @@ test("v3.4.1 layer: with nothing left out every getter returns the whole-file ob
     writings: state.profiles.filter((profile) => isLookAlikeField(profile)).every((profile) => getQualityWritings(profile.field) === readFieldWritings(state.rows, profile.field, state.formatScans))
   })`));
   const WHOLE = { layer: null, names: [], profiles: true, profile: true, stats: true, rows: true, excluded: false, writings: true };
-  for (const file of ["examples/sample-orders.csv", "tests/fixtures/checkup/messy.csv"]) {
+  for (const file of ["tests/fixtures/examples/orders-2025.csv", "tests/fixtures/checkup/messy.csv"]) {
     const scope = await importRepoFile(file);
     assert.deepEqual(same(scope), WHOLE, `${file} import`);
     const field = scope.evaluate(`state.profiles.find((profile) => profile.typeKey === "numeric").field`);
@@ -826,7 +826,7 @@ test("v3.4.1 layer: with nothing left out every getter returns the whole-file ob
 
 test("v3.4.1 layer: leaving rows out builds no row key, no profile, no writings; one numeric statistics", async () => {
   const COUNTED = ["buildColumnProfile", "collectFieldWritings", "buildExactRowKey", "groupIdValueIndexes", "forEachDateStyle", "totalRowLabel", "buildNumericStats"];
-  for (const file of ["examples/sample-orders.csv", "tests/fixtures/checkup/messy.csv"]) {
+  for (const file of ["tests/fixtures/examples/orders-2025.csv", "tests/fixtures/checkup/messy.csv"]) {
     const scope = await importRepoFile(file, { count: COUNTED });
     scope.calls();
     // The layer itself, for each kind left out (the repeated rows are shadowed: no writings again).
@@ -943,7 +943,7 @@ test("v3.4.1 viewer: no row left out is listed, and no note says （不计入分
 
 
 test("v3.4.1 layer: leaving rows out builds the statistics once, shared with the analysis", async () => {
-  const scope = await importRepoFile("examples/sample-orders.csv", { count: ["buildNumericStats"] });
+  const scope = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { count: ["buildNumericStats"] });
   scope.evaluate(V341_REFERENCE);
   for (const kind of ["state.suspectedTotals.map((item) => item.index)", "listRepeatedRowIndexes()"]) {
     scope.calls();

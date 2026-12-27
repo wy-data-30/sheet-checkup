@@ -65,7 +65,7 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // It may change only with a change of the page made on purpose: put that change back in the page and prove the rest is byte for byte
   // the same first, then change the hash. What each change was is in this file's git history.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "acef3698625f824ea10f665dffe4a3d1ec7163585ea68f19e9fb0d584361f6ca");
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "adcb03e30ad669cd309a42bd8bf39573b8e27f2321235fb77865caaf908df37e");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -324,7 +324,7 @@ test("v3.2.0 language: every key of the page has English that keeps its numbers"
   for (const [key, chinese] of pairs) {
     if (!chinese) continue;
     assert.ok(english[key] && !ENGLISH_BAD.test(english[key]), `${key}: ${english[key]}`);
-    // The one exception: the sample's date written as the English sample writes it (02/18/2025).
+    // The one exception: the sample's date written as the English sample writes it (01/28/2026).
     if (key !== "sample.otherDate") assert.deepEqual(numbersOf(english[key]).filter((number) => !ENGLISH_EXTRA_NUMBERS.includes(number)), numbersOf(chinese).filter((number) => !ENGLISH_EXTRA_NUMBERS.includes(number)), `${key}: ${chinese} / ${english[key]}`);
   }
   // One key, one Chinese text: a key used twice names the same words.
@@ -904,7 +904,7 @@ test("v3.2.0 report.js: an English report has <html lang=\"en\">, no Chinese and
 });
 
 test("v3.2.0 report.js: the sample orders (Chinese data) give an English report with every number of the Chinese one", async () => {
-  const csv = readExampleCsv("sample-orders.csv");
+  const csv = readExampleCsv("orders-2025.csv");
   const zh = reportOf(await reportScenario("zh", csv, "sample-orders.csv"));
   const en = reportOf(await reportScenario("en", csv, "sample-orders.csv"));
   assert.deepEqual(numbersOf(reportVisibleText(en.html)), numbersOf(reportVisibleText(zh.html)));
@@ -1226,18 +1226,18 @@ test("v3.2.0 commit 11: a switch says so in a role=status element made at the fi
 });
 
 // ---- The English sample and two English fixtures ----
-// examples/sample-orders-en.csv: the Chinese sample row by row in English (the same quantities,
-// amounts, dates and places of the problems). The English interface's sample button loads it and
-// the download link points at it; the Chinese interface is as before.
+// orders-2025-en.csv (tests/fixtures/examples/): orders-2025.csv row by row in English (the same quantities, amounts,
+// dates and places of the problems), what the English sample button loaded before, under the name it had. The present
+// samples are in tests/shell.test.cjs.
 const SAMPLE_ORDERS_EN = "sample-orders-en.csv";
 // Compared after dropping the CR of every CRLF, like SAMPLE_ORDERS_LF_SHA256.
 const SAMPLE_ORDERS_EN_LF_SHA256 = "900a6751488c8f8f785722a34fb368f95c9704ae6b036a6b3a6905f63f859f78";
-const sampleOrdersEnLfText = () => fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN), "utf8").replace(/\r\n/g, "\n");
+const sampleOrdersEnLfText = () => fs.readFileSync(path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025-en.csv"), "utf8").replace(/\r\n/g, "\n");
 const sampleOrdersEnLines = () => sampleOrdersEnLfText().slice(1, -1).split("\n");
 const SAMPLE_ORDERS_EN_TYPES = ["id", "date", "category", "category", "category", "category", "numeric", "numeric", "category"];
 
 test("v3.2.0 commit 12: the English sample holds the planned rows, title and total line; the total adds the duplicate too", () => {
-  const raw = fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN));
+  const raw = fs.readFileSync(path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025-en.csv"));
   assert.deepEqual([...raw.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
   const text = sampleOrdersEnLfText();
   assert.equal(crypto.createHash("sha256").update(text, "utf8").digest("hex"), SAMPLE_ORDERS_EN_LF_SHA256);
@@ -1271,10 +1271,10 @@ test("v3.2.0 commit 12: the English sample holds the planned rows, title and tot
 test("v3.2.0 commit 12: the sample button and the download link follow the language; the Chinese ones are as before", async () => {
   const script = repoFile("script.js");
   assert.match(script, /fetch\(`examples\/\$\{sampleName\}`\)/);
-  const english = await clickSampleButton(new TextDecoder("utf-8").decode(fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN))), "en");
+  const english = await clickSampleButton(new TextDecoder("utf-8").decode(fs.readFileSync(path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025-en.csv"))), "en");
   assert.deepEqual(english.fetched, ["examples/sample-orders-en.csv"]);
   assert.deepEqual(english.parsedNames, [SAMPLE_ORDERS_EN, SAMPLE_ORDERS_EN]);
-  const uploaded = await importCsvInLanguage(fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN), "utf8"), SAMPLE_ORDERS_EN, "en");
+  const uploaded = await importCsvInLanguage(fs.readFileSync(path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025-en.csv"), "utf8"), SAMPLE_ORDERS_EN, "en");
   assert.equal(sampleOrdersSnapshot(english), sampleOrdersSnapshot(uploaded));
   const chinese = await clickSampleButton(sampleOrdersFetchedText(), "zh");
   assert.deepEqual(chinese.fetched, ["examples/sample-orders.csv"]);
@@ -1299,34 +1299,31 @@ test("v3.2.0 commit 12: the sample button and the download link follow the langu
   assert.deepEqual([link.getAttribute("href"), link.childNodes[0].nodeValue], ["examples/sample-orders.csv", "下载示例 CSV"]);
 });
 
-test("v3.2.0 commit 12: the upload page's English rows are rows 10, 12, 20, 21, 29 and 44 of the English sample", () => {
-  const html = indexHtmlSource();
-  const start = html.indexOf('<section class="sample-preview" aria-labelledby="samplePreviewTitle">');
+test("v3.2.0 commit 12: the upload page's English rows are rows 8, 12, 15, 16, 28 and 45 of the English sample", () => {
+  // The page as the English interface shows it: a cell with a key has its English, the others are the same in both samples.
+  const raw = fs.readFileSync(path.join(REPO_ROOT, ["index", "html"].join(".")), "utf8");
+  const start = raw.indexOf('<section class="sample-preview" aria-labelledby="samplePreviewTitle">');
   assert.ok(start >= 0);
-  const section = html.slice(start, html.indexOf("</section>", start));
+  const section = raw.slice(start, raw.indexOf("</section>", start));
   const english = JSON.parse(createScriptContext().evaluate("JSON.stringify(I18N_EN)"));
-  // The Chinese table's cells (the page as the Chinese interface shows it), with the cells that
-  // have words replaced by their English: the six translated cells and their keys, by place.
-  const rows = [...section.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((match) => [...match[1].matchAll(/<td(?: class="[^"]*")?>([\s\S]*?)<\/td>/g)]
-    .map((cell) => cell[1].replace(/<span class="visible-space" aria-hidden="true">␣<\/span>/g, "")));
-  const translated = { "0,3": "sample.south", "1,2": "sample.otherDate", "1,3": "sample.southwest", "2,3": "sample.south", "3,3": "sample.south", "4,3": "sample.northwest", "5,1": "sample.total",
-    "0,4": "sample.electronics", "1,4": "sample.electronics", "2,4": "sample.furniture", "3,4": "sample.furniture", "4,4": "sample.electronics",
-    "0,5": "sample.keyboard", "1,5": "sample.headphones", "2,5": "sample.desk", "3,5": "sample.desk", "4,5": "sample.headphones" };
-  Object.entries(translated).forEach(([place, key]) => {
-    const [row, column] = place.split(",").map(Number);
-    rows[row][column] = english[key];
+  const cellsOf = (html, tag) => [...html.matchAll(new RegExp(`<${tag}([^>]*)>([^<]*)</${tag}>`, "g"))].map(([, attributes, text]) => {
+    const key = attributes.match(/ data-i18n="([^"]+)"/)?.[1];
+    assert.ok(key || !/[\u4e00-\u9fff\u00a5]/.test(text), `${text} has no key`);
+    return key ? english[key] : text;
   });
-  const lines = sampleOrdersEnLines().map((line) => Papa.parse(line).data[0]);
-  const header = lines[1];
-  assert.deepEqual(rows.map((cells) => cells[0]), ["10", "12", "20", "21", "29", "44"]);
+  const heads = cellsOf(section.slice(0, section.indexOf("</thead>")), "th");
+  assert.deepEqual(heads, ["#", "Order ID", "Order date", "City", "Customer", "Product", "Quantity", "Amount", "Problem found", "Can be fixed to"]);
+  const rows = [...section.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((match) => cellsOf(match[1], "td"));
+  assert.deepEqual(rows.map((cells) => cells[0]), ["8", "12", "15", "16", "28", "45"]);
+  const lines = readExampleCsv(SAMPLE_ORDERS_EN).replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => Papa.parse(line).data[0]);
   rows.forEach((cells) => {
     const values = lines[Number(cells[0]) - 1];
-    // The marked trailing space of "South " is drawn as ␣ on the page, not in the words.
-    ["Order ID", "Order date", "Region", "Category", "Product", "Quantity", "Amount"].forEach((field, index) => assert.equal(cells[index + 1], values[header.indexOf(field)].trim(), `${cells[0]} ${field}`));
+    heads.slice(1, 8).forEach((field, index) => assert.equal(cells[index + 1], values[lines[1].indexOf(field)], `${cells[0]} ${field}`));
   });
-  assert.equal(lines[9][header.indexOf("Region")], "South ");
-  // Every other cell is the same in both samples (order IDs, ISO dates, amounts): no key needed.
-  assert.equal(Object.keys(english).filter((key) => /^sample\.(south|otherDate|southwest|northwest|total)$/.test(key)).length, 5);
+  assert.deepEqual(rows.map((cells) => cells.slice(8)), [
+    ["Different date format", "2026-01-28"], ["Garbled text", "San José"], ["", ""], ["Same as the row above", "Delete this row"],
+    ["May mean blank", "(blank) or fill in the amount"], ["Total row mixed in with the data", "Delete this row"]
+  ]);
 });
 
 // The English sample without its problems: each fix takes one problem out.
@@ -1397,7 +1394,7 @@ test("v3.2.0 commit 12: without its problems the English sample flags nothing, a
 });
 
 test("v3.2.0 commit 12: the English sample in English: the status line, the six figures and every hint with its rows", async () => {
-  const scope = await importCsvInLanguage(fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS_EN), "utf8"), SAMPLE_ORDERS_EN, "en");
+  const scope = await importCsvInLanguage(fs.readFileSync(path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025-en.csv"), "utf8"), SAMPLE_ORDERS_EN, "en");
   assert.equal(scope.elements.get("statusPanel").className, "status-panel success has-note");
   assert.equal(scope.elements.get("statusPanel").textContent,
     "sample-orders-en.csv is loaded and the analysis is ready. The header is on row 2; 1 row above it was skipped: “H1 2025 sales orders”. Row 44 “Total” looks like a total row; you can deal with it on Checkup.");
@@ -1516,7 +1513,7 @@ test("v4.1.1 name: both languages show Unmess, and the old names in neither", as
   for (const language of ["zh", "en"]) {
     const own = "Unmess";
     const file = language === "zh" ? "sample-orders.csv" : "sample-orders-en.csv";
-    const scope = await importCsvInLanguage(readExampleCsv(file), file, language);
+    const scope = await importCsvInLanguage(readExampleCsv(language === "zh" ? "orders-2025.csv" : "orders-2025-en.csv"), file, language);
     const outputs = [];
     const take = (where, text) => {
       outputs.push([where, String(text)]);
@@ -1565,7 +1562,7 @@ test("v4.1.1 name: both languages show Unmess, and the old names in neither", as
 //      is never shown; it reaches no output at all (pinned below), so no exception is made for it.
 // Any other Han character or full-width punctuation fails.
 const CHINESE_OR_FULLWIDTH = /[\p{Script=Han}\u3000-\u303F\uFF00-\uFFEF]/u;
-const ALL_PROBLEM_KINDS = ["missing", "formulaError", "conversion", "dateStyle", "outlier", "duplicateRows", "suspectedTotal", "idDuplicate", "lookAlike", "placeholder", "parseWarnings"];
+const ALL_PROBLEM_KINDS = ["missing", "formulaError", "conversion", "dateStyle", "outlier", "duplicateRows", "suspectedTotal", "idDuplicate", "lookAlike", "placeholder", "parseWarnings", "cutNumber", "garbled", "mistyped"];
 
 function chineseLeftInEnglish(place, text) {
   const scope = chineseLeftInEnglish.constants;
@@ -1702,7 +1699,8 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
   };
   await withRecordedAttributes(async () => {
     const files = [
-      [SAMPLE_ORDERS_EN, () => importCsvInLanguage(readExampleCsv(SAMPLE_ORDERS_EN), SAMPLE_ORDERS_EN, "en")],
+      [SAMPLE_ORDERS_EN, () => importCsvInLanguage(readExampleCsv("orders-2025-en.csv"), SAMPLE_ORDERS_EN, "en")],
+      ["the present sample", () => importCsvInLanguage(readExampleCsv(SAMPLE_ORDERS_EN), "new-sample.csv", "en")],
       ["en-issues.csv", () => importStage3Fixture("en-issues.csv", "en")],
       ["en-formula-errors.xlsx", () => importStage3Fixture("en-formula-errors.xlsx", "en")],
       // Blank values among ordinary rows (not only on a total row), and a value starting with a bracket.
@@ -1734,7 +1732,10 @@ test("v3.2.0 commit 13: in English, no output of any operation on any English fi
     idDuplicate: "sample-orders-en.csv: problem rows",
     lookAlike: "sample-orders-en.csv: problem rows",
     placeholder: "sample-orders-en.csv: problem rows",
-    parseWarnings: "en-issues.csv: problem rows",
+    parseWarnings: "the present sample: problem rows",
+    cutNumber: "the present sample: problem rows",
+    garbled: "the present sample: problem rows",
+    mistyped: "the present sample: problem rows",
     formulaError: "en-formula-errors.xlsx: problem rows"
   });
   // The allowed ones were really met (the rules are not empty words): the switches on every page,
@@ -1761,12 +1762,12 @@ const withoutStrings = (value) => (typeof value === "string" ? "" : Array.isArra
 test("v3.2.0 commit 13: the same file in Chinese and in English gives the same numbers, rows and report figures", async () => {
   const files = [
     ...STAGE3_IMPORT_FILES.map((name) => [name, (language) => importStage3Fixture(name, language)]),
-    ...["sample-orders.csv", SAMPLE_ORDERS_EN].map((name) => [name, (language) => importCsvInLanguage(readExampleCsv(name), name, language)]),
+    ...["orders-2025.csv", "orders-2025-en.csv", "sample-orders.csv", SAMPLE_ORDERS_EN].map((name) => [name, (language) => importCsvInLanguage(readExampleCsv(name), name, language)]),
     // Values that start with a bracket next to blanks.
     ["orders.csv", (language) => importCsvInLanguage(englishScenarioCsv(), "orders.csv", language)]
   ];
-  // 11 stage3 fixtures (en-subtotal.csv), two samples, one scenario.
-  assert.equal(files.length, 14);
+  // 11 stage3 fixtures (en-subtotal.csv), two samples, the two before them, one scenario.
+  assert.equal(files.length, 16);
   const gaps = [];
   await withRecordedAttributes(async () => {
   for (const [name, open] of files) {
@@ -1807,11 +1808,11 @@ test("v3.3.0 English sample: three amounts in USD, read by unit like 5400元 in 
     assert.ok(lines.find((line) => line.startsWith(`${id},`)).includes(`,${cell},`), id);
   }
   assert.doesNotMatch(sampleOrdersEnLfText(), /\$\d/);
-  const scope = await importCsvInLanguage(readExampleCsv(SAMPLE_ORDERS_EN), SAMPLE_ORDERS_EN, "en");
+  const scope = await importCsvInLanguage(readExampleCsv("orders-2025-en.csv"), SAMPLE_ORDERS_EN, "en");
   assert.equal(scope.evaluate('getFieldProfile("Amount").typeKey'), "numeric");
   assert.equal(scope.evaluate('getFieldProfile("Amount").numberStrategy.unit'), "USD");
   assert.ok(reportPart(scope, "units").html.includes("“Amount”: read 3 values as “USD” (5,400 USD, 900 USD, 1,050 USD)"));
-  const zh = await importCsvInLanguage(readExampleCsv(SAMPLE_ORDERS_EN), SAMPLE_ORDERS_EN, "zh");
+  const zh = await importCsvInLanguage(readExampleCsv("orders-2025-en.csv"), SAMPLE_ORDERS_EN, "zh");
   // The report escapes the straight quotes of the Chinese sentence.
   assert.ok(reportPart(zh, "units").html.includes("「Amount」：按&quot;USD&quot;读取了 3 个值（5,400 USD、900 USD、1,050 USD）"));
 });

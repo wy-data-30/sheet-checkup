@@ -687,7 +687,7 @@ body.is-loading .file-button {
 .mark-duplicate { --mark: #af52de; --mark-soft: rgba(175, 82, 222, 0.12); }
 .mark-placeholder { --mark: #148a9e; --mark-soft: rgba(20, 138, 158, 0.12); }
 .mark-date { --mark: #a86400; --mark-soft: rgba(168, 100, 0, 0.12); }
-.mark-look-alike { --mark: #22973f; --mark-soft: rgba(34, 151, 63, 0.12); }
+.mark-garbled { --mark: #636366; --mark-soft: rgba(99, 99, 102, 0.12); }
 
 .sample-preview-table td.mark {
   background: var(--mark-soft);
@@ -718,7 +718,7 @@ body.is-loading .file-button {
   color: var(--text-secondary);
 }
 
-/* Where ten columns do not fit, 品类, 产品 and 数量 go first, so the two columns that say what is
+/* Where ten columns do not fit, 客户, 产品 and 数量 go first, so the two columns that say what is
    found and what it can become stay in view. */
 @media (max-width: 1140px) {
   .sample-preview-table {
@@ -4229,7 +4229,7 @@ tbody tr:last-child td {
 
 .statistics-values li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(40px, 29%) minmax(2.5em, auto) 3.6em;
+  grid-template-columns: minmax(0, 1fr) minmax(40px, 29%) minmax(2.5em, auto) minmax(3.6em, max-content);
   align-items: center;
   gap: 10px;
   min-height: 28px;
