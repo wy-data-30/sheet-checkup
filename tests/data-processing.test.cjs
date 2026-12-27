@@ -236,8 +236,8 @@ test("English dates keep the correct calendar day in profiling", () => {
 test("public current version markers agree on v4.6.1", () => {
   const root = path.join(__dirname, "..");
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.6.1");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*Current release:\*\* v4\.6\.1/);
-  assert.match(fs.readFileSync(path.join(root, "README.zh-CN.md"), "utf8"), /\*\*当前版本：\*\* v4\.6\.1/);
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*当前版本：\*\* v4\.6\.1/);
+  assert.match(fs.readFileSync(path.join(root, "README.en.md"), "utf8"), /\*\*Current release:\*\* v4\.6\.1/);
   const { evaluate } = createScriptContext();
   assert.equal(evaluate("buildReportData().version"), "v4.6.1");
   assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.6.1");
