@@ -183,7 +183,7 @@ test("v4.7.0 rules: cells over several rows and columns, tables inside cells, ta
   assert.deepEqual(call("readWebTables", "<table><tr><td colspan=3 style='mso-ignore:colspan'></td><td>x</td></tr></table>", 100)[0].merges, []);
   assert.deepEqual(rowsOf("<table><tr><td>甲<td>乙<tr><td>1<td>2</table>"), [[["甲", "乙"], ["1", "2"]]]);
   assert.deepEqual(rowsOf("<table><tr><td>甲</td><td>乙<table><tr><td>里1</td><td>里2</td></tr><tr><td>3</td><td>4</td></tr></table>尾</td></tr><tr><td>1</td><td>2</td></tr></table>"),
-    [[["甲", "乙尾\n里1 里2\n3 4"], ["1", "2"]], [["里1", "里2"], ["3", "4"]]]);
+    [[["甲", "乙尾"], ["1", "2"]], [["里1", "里2"], ["3", "4"]]]);
   // After </tr> a cell begins a row; rowspan=0 goes down to the end; data-colspan is no colspan.
   assert.deepEqual(rowsOf("<table><tr><td>a</td><td>b</td></tr><td>1</td><td>2</td></tr><td>3</td><td>4</td></tr></table>"), [[["a", "b"], ["1", "2"], ["3", "4"]]]);
   assert.deepEqual(rowsOf("<table><tr><td rowspan=0>a<td>1<tr><td>2<tr><td>3</table>"), [[["a", "1"], ["", "2"], ["", "3"]]]);
@@ -671,7 +671,7 @@ test("v4.7.0 rules: a rounded number in any way of writing it is read as the num
   }).filter(([held, , , number, isUnfit]) => number !== Number(held) || isUnfit))`));
   assert.deepEqual(wrong.slice(0, 5), []);
   const { call } = webRules();
-  const percent = [["-0.12345", "(12.3%)", "-12.345%"], ["0.05", "5,0%", "5%"], ["0", "0,00", "0"], ["12", "No.12", "No.12"], ["1234.56", "Rs.1,235", "Rs.1234.56"], ["3", "第003名", "第003名"], ["5", "(5", "(5"]];
+  const percent = [["-0.12345", "(12.3%)", "-12.345%"], ["0.05", "5,0%", "5%"], ["0", "0,00", "0"], ["12", "No.12", "No.12"], ["1234.56", "Rs.1,235", "Rs.1234.56"], ["3", "第003名", "第003名"], ["5", "(5", "(5"], ["-5", "▼5", "-5"], ["5", "5-", "5"], ["-12.345", "12.3 kg-", "-12.345 kg"], ["-12345", "1.2万-", "-1.2345万"]];
   for (const [held, shown, read] of percent) assert.equal(call("readWebNumber", held, shown), read, shown);
   for (const [held, shown] of [["0.5", "12"], ["45413", "2024.5"], ["45413", "24/5/1"], ["12", "No.12"]]) assert.equal(call("isWebNumberUnfit", held, shown), false, shown);
 });
@@ -685,6 +685,11 @@ test("v4.7.0 rules: what is no header, no key to sort by and no next page is lef
   assert.equal(tables(htmlOf([["销售部", "甲组长", "早班"]]) + htmlOf(days))[0][0], "姓名,1,2");
   assert.equal(tables(htmlOf([["单位：元", "2 班"]], "th") + htmlOf(pay))[0][0], "姓名,工资");
   assert.equal(tables(htmlOf([["本月", "2 班"]], "th") + htmlOf(pay))[0][0], "姓名,工资");
+  // Codes and days not one after another; a table of one row; a whole table of <th>.
+  assert.equal(tables(htmlOf([["销售部", "甲组长", "早班"]]) + htmlOf([["姓名", "1001", "1002"], ["张三", "500", "600"]]))[0][0], "姓名,1001,1002");
+  assert.equal(tables(htmlOf([["销售部", "早班"]]) + htmlOf([["姓名", "15"], ["张三", "√"], ["李四", "×"]]))[0][0], "姓名,15");
+  assert.equal(tables(htmlOf([["姓名", "张三"]]) + htmlOf([["生日", "2000-01-01"]])).length, 2);
+  assert.equal(tables(htmlOf([["姓名", "部门"], ["张三", "销售"], ["李四", "财务"], ["王五", "人事"]], "th") + htmlOf([["赵六", "2024-01-01"], ["钱七", "2024-01-02"]])).length, 2);
   // The foot of a page is not the header of the next.
   assert.deepEqual(tables(htmlOf(pay) + htmlOf([["制表人", "审核人"]]) + htmlOf([["丙", "300"], ["丁", "400"]])).map(([first]) => first), ["姓名,工资", "丙,300"]);
   // Names above dates, and above words that come again.
@@ -702,4 +707,107 @@ test("v4.7.0 rules: what is no header, no key to sort by and no next page is lef
   assert.equal(tables(`<p>第 1 页</p>${page(() => "第 1 页")}`).length, 2);
   assert.equal(tables(page(() => "第 5 页")).length, 2);
   assert.equal(tables(`<p>第 1 页 共 3 页</p>${page(() => "第 1 页 共 3 页")}`).length, 2);
+});
+
+// ---- What the third look found ----
+
+test("v4.7.0 rules: tables inside tables at random: every text is in a table offered, or in a small one said to be left out", () => {
+  const { call } = webRules();
+  let seed = 4701;
+  const random = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const among = (low, high) => low + Math.floor(random() * (high - low + 1));
+  for (let round = 0; round < 500; round += 1) {
+    const texts = [];
+    const add = (text) => {
+      texts.push(text);
+      return text;
+    };
+    const word = () => add(`字${texts.length}。`);
+    const number = () => add(`${100000 + texts.length}.25`);
+    const cellOf = (depth) => {
+      if (random() < [0.35, 0.3, 0.2, 0][depth]) return `<td>${random() < 0.2 ? word() : ""}${tableOfDepth(depth + 1)}${random() < 0.1 ? word() : ""}</td>`;
+      const kind = random();
+      // A number only held, one held and shown rounded, a blank cell, a hidden text.
+      if (kind < 0.08) return `<td x:num="${number()}"></td>`;
+      if (kind < 0.16) {
+        const held = number();
+        return `<td x:num="${held}">${Math.round(Number(held))}</td>`;
+      }
+      if (kind < 0.24) return "<td></td>";
+      return kind < 0.28 ? `<td><span style="display:none">${word()}</span>${word()}</td>` : `<td>${word()}</td>`;
+    };
+    const tableOfDepth = (depth) => {
+      const width = among(1, 3);
+      return `<table>${Array.from({ length: among(1, 5) }, () => `<tr>${Array.from({ length: width }, () => cellOf(depth)).join("")}</tr>`).join("")}</table>`;
+    };
+    const html = Array.from({ length: among(1, 3) }, () => tableOfDepth(0)).join(random() < 0.5 ? "" : "<p>x</p>");
+    const { tables, left } = call("readWebPage", html, 1000);
+    const offered = tables.map(({ rows }) => rows.flat().join("|")).join("|");
+    const missing = texts.filter((text) => !offered.includes(text));
+    assert.ok(!missing.length || left > 0, `round ${round}: ${missing.slice(0, 5)}\n${html}`);
+  }
+});
+
+test("v4.7.0 import: a table inside a table inside a table, and numbers only held, are read into the cell; what was done is counted", async () => {
+  const card = (phone, mail) => htmlOf([["电话", phone], ["邮箱", mail]]);
+  const people = (...rows) => htmlOf([["姓名", "联系方式"], ...rows]);
+  const scope = await openWeb("a.xls", htmlOf([["部门", "人员"], ["销售", people(["张三", card("139", "a@x")], ["李四", card("138", "b@x")])], ["财务", people(["王五", card("137", "c@x")], ["赵六", card("136", "d@x")])]]));
+  assert.deepEqual(tableOf(scope)[1], [["销售", "姓名 联系方式\n张三 电话 139\n邮箱 a@x\n李四 电话 138\n邮箱 b@x"], ["财务", "姓名 联系方式\n王五 电话 137\n邮箱 c@x\n赵六 电话 136\n邮箱 d@x"]]);
+  assert.match(textOf(scope, "statusPanel"), /有 6 张小表套在格里，字都读进了那一格。$/);
+  const pay = (base, bonus) => `<table><tr><td>基本</td><td x:num="${base}"></td></tr><tr><td>奖金</td><td x:num="${bonus}">${Math.round(bonus)}</td></tr></table>`;
+  const paid = await openWeb("a.xls", htmlOf([["姓名", "工资"], ["张三", pay(5000, 800.25)], ["李四", pay(5200, 600)]]));
+  assert.deepEqual(tableOf(paid)[1], [["张三", "基本 5000\n奖金 800.25"], ["李四", "基本 5200\n奖金 600"]]);
+  assert.match(textOf(paid, "statusPanel"), /有 1 格显示的数和文件里存的不完全一样，读的是存的数，像 800 读成 800\.25。/);
+  const small = await openWeb("a.xls", htmlOf([["姓名", "工资"], ["张三", "<table><tr><td x:num=\"5000\"></td></tr></table>"], [htmlOf([["李四 &amp;lt;"]]), "<table><tr><td x:num=\"5200.4\">5,200</td></tr></table>"]]));
+  assert.deepEqual(tableOf(small)[1], [["张三", "5000"], ["李四 &lt;", "5200.4"]]);
+  assert.match(textOf(small, "statusPanel"), /像 5,200 读成 5200\.4。/);
+  // Cells that all hold a table, and one of them a long one.
+  const boxed = (value) => htmlOf([[value]]);
+  const orders = await openWeb("a.xls", htmlOf([["单号", "明细"].map(boxed), [boxed("D1"), boxed("无")], [boxed("D2"), htmlOf([["品名", "数量"], ...Array.from({ length: 9 }, (_, index) => [`货${index}`, index + 1])])], [boxed("D3"), boxed("无")]]));
+  assert.equal(readJson(orders, "state.pendingExcel.sheetNames").length, 2);
+});
+
+test("v4.7.0 rules: a hidden text goes only when it is the number or the date shown, whole", () => {
+  const { cell } = webRules();
+  const hidden = (text, shown, attributes = "") => cell(`<span style="display:none">${text}</span>${shown}`, attributes);
+  const cases = [
+    ["2024-", "01-05", "2024-01-05"], ["1,", "234", "1,234"], ["20", "24", "2024"], ["-", "5", "-5"], ["13912345678", "139****5678", "13912345678139****5678"],
+    ["1001", "张三", "1001张三"], ["20240102", "1 月 2 日", "1 月 2 日"], ["2024-01-02T08:30:00Z", "2024/1/2 8:30", "2024/1/2 8:30"], ["2024-01-02", "1 月 3 日", "2024-01-021 月 3 日"], ["2024-01-02", "2 件", "2024-01-022 件"],
+    ["0005000", "¥5,000", "¥5,000"], ["-12.5", "(12.5)", "(12.5)"], ["5000.4", "5,000", "5000.4"], ["1234", "1.234 €", "1234 €"], ["0.35", "35%", "35%"]
+  ];
+  for (const [text, shown, read] of cases) assert.equal(hidden(text, shown), read, `${text} | ${shown}`);
+});
+
+test("v4.7.0 rules: two classes stay two in more ways of laying out a page, and no table gets the title of another", () => {
+  const { call } = webRules();
+  const rowsOf = (first, second) => htmlOf([["姓名", "分数"], [first, "90"], [second, "80"]]);
+  const [one, two, three, four] = [rowsOf("甲", "乙"), rowsOf("丙", "丁"), rowsOf("戊", "己"), rowsOf("庚", "辛")];
+  const box = (html) => htmlOf([[html]]);
+  const titles = (html) => call("readWebPage", html, 1000).tables.map(({ title, rows }) => `${title}:${rows[1][0]}`);
+  assert.deepEqual(titles(htmlOf([["一班", "二班"], [one, two]])), ["一班:甲", "二班:丙"]);
+  assert.deepEqual(titles(htmlOf([["一班", "二班"], [box(one), box(box(two))]])).length, 2);
+  assert.deepEqual(titles(htmlOf([["一班", "二班"], [one, two], [three, four]])), ["一班:甲", "二班:丙", ":戊", ":庚"]);
+  assert.deepEqual(titles(htmlOf([["一班", one], ["二班", two]])), ["一班:甲", "二班:丙"]);
+  assert.deepEqual(titles(`<table><tr><td>${one}</td></tr>二班<tr><td>${two}</td></tr></table>`).length, 2);
+  assert.deepEqual(titles(htmlOf([["一班"], [one], ["二班"]]) + two), ["一班:甲", "二班:丙"]);
+  assert.deepEqual(titles(`<table><tr><td x:num="1"></td></tr><tr><td>${one}</td></tr><tr><td x:num="2"></td></tr><tr><td>${two}</td></tr></table>`), ["1:甲", "2:丙"]);
+  // Below or right of its table a line names no other.
+  assert.deepEqual(titles(`${one}<p>一班</p>${two}<p>二班</p>`), [":甲", ":丙"]);
+  assert.deepEqual(titles(htmlOf([[one, "一班"], [two, "二班"]])), [":甲", ":丙"]);
+  assert.deepEqual(titles(`${one}<h3>二班</h3>${two}`), [":甲", "二班:丙"]);
+  // A second table in the cell does not take the title above the first; a header beside a name is one still.
+  const goods = htmlOf([["品名", "数量"], ["笔", "5"], ["本", "6"]]);
+  assert.deepEqual(titles(htmlOf([["一班"], [one + goods]])), ["一班:甲", ":笔"]);
+  assert.deepEqual(titles(htmlOf([["一班", htmlOf([["姓名", "分数"]]) + htmlOf([["甲", "90"], ["乙", "80"]])], ["二班", two]])), ["一班:甲", "二班:丙"]);
+  // Parts of a row: not two pages of one table, not a row of tables alone, not a long one.
+  const offered = (html) => call("readWebPage", html, 1000).tables.map(({ rows }) => rows.length);
+  const short = (name) => htmlOf([["姓名", "分数"], [name, "90"]]);
+  assert.deepEqual(offered(htmlOf([["班", "成绩"], ["一班", short("甲") + short("乙")], ["二班", short("丙") + short("丁")]])), [3, 3, 3]);
+  assert.deepEqual(offered(htmlOf([["日报", "一月"], ["周报", "二月"], [short("甲"), htmlOf([["品名", "数量"], ["笔", "5"]])]])), [3, 2, 2]);
+  assert.deepEqual(offered(htmlOf([["季度", "收入"], ["一季度", one], ["二季度", two]])), [3, 3, 3]);
+  const words = (name) => htmlOf(Array.from({ length: 6 }, (_, index) => [`${name}${index}`, "在"]));
+  assert.deepEqual(offered(htmlOf([["部门", "人员"], ["销售", words("甲")], ["财务", words("乙")]])), [3, 6, 6]);
 });

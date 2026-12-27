@@ -9,10 +9,13 @@ const WEB_MAX_CELL_TEXT = 32767;
 const WEB_HEAD_BYTES = 65536;
 // Worksheets a page gives at most: those with the most rows. Pay slips are a table for each person.
 const WEB_MAX_TABLES = 200;
+const WEB_MAX_TITLE = 40;
 // One column is a table worth a worksheet from this many rows on; shorter, it is notes.
 const WEB_MIN_LIST_ROWS = 20;
 // The longest table, as text, that is also read into the cell around it.
 const WEB_MAX_INNER_TEXT = 1000;
+// The rows of a table that is only the header of the next one, at most.
+const WEB_MAX_HEADER_ROWS = 3;
 // The rows of a table that is only a part of the row it stands in, at most.
 const WEB_MAX_PART_ROWS = 4;
 // Tables inside tables, this deep at most, have their text read into the cell around them.
@@ -183,13 +186,9 @@ function readWebNumber(held, shown) {
   // x:num="00.45" is how Excel writes 0.45.
   const plain = held.replace(/^\+/, "").replace(/^(-?)0+(?=\d)/, "$1");
   if (shown === "" || /^#+$/.test(shown) || (/^[-\u2013\u2014]$/.test(shown) && value === 0)) return plain;
-  const parts = splitWebNumber(shown);
-  if (!parts) return shown;
-  const { before, after, exponent, percent, large, isNegative } = parts;
-  const target = percent || large > 1 ? Number((Math.abs(value) * (percent ? 100 : 1) / large).toPrecision(15)) : Math.abs(value);
-  const scale = 10 ** exponent;
-  const reading = parts.readings.find(({ number, decimals }) => Math.abs(target - number * scale) <= 0.5000001 * scale * 10 ** -decimals + target * 1e-14);
-  if (!reading) return shown;
+  const match = matchWebNumber(value, shown);
+  if (!match) return shown;
+  const { reading, target, parts: { before, after, exponent, percent, large, isNegative } } = match;
   // What is left of a sum that should be 0.
   const isZero = reading.number === 0 && target < 1e-12;
   // The same number, the same sign: as it is shown, with its separators.
@@ -201,6 +200,29 @@ function readWebNumber(held, shown) {
   const sign = value < 0 && !isZero ? "-" : "";
   // US$-5 is a number the page reads, -US$5 is not.
   return /[a-z]/i.test(before) ? `${before}${sign}${number}${after}` : `${sign}${before}${number}${after}`;
+}
+
+// How a text shows this value, rounded or not: { parts, target, reading }, target being the value on the scale of the text
+// (percent, 万) without its sign; or null.
+function matchWebNumber(value, shown) {
+  const parts = splitWebNumber(shown);
+  if (!parts) return null;
+  const { exponent, percent, large } = parts;
+  const target = percent || large > 1 ? Number((Math.abs(value) * (percent ? 100 : 1) / large).toPrecision(15)) : Math.abs(value);
+  const scale = 10 ** exponent;
+  const reading = parts.readings.find(({ number, decimals }) => Math.abs(target - number * scale) <= 0.5000001 * scale * 10 ** -decimals + target * 1e-14);
+  return reading ? { parts, target, reading } : null;
+}
+
+// Whether a hidden text before the one shown is that number or date again, written to sort by: 0005000 before 5,000,
+// 20240102 before 1 月 2 日. Half of one (2024- before 01-05) is a part of the text.
+function isWebSortKey(hidden, shown) {
+  if (WEB_HELD_NUMBER.test(hidden) && matchWebNumber(Number(hidden), shown)) return true;
+  const date = hidden.match(/^(\d{4})([-/.]?)(\d{1,2})\2(\d{1,2})(?:[T ]?([\d:.]+)Z?)?$/);
+  if (!date) return false;
+  const known = new Set([date[1], date[1].slice(2), date[3], date[4], ...(date[5] || "").split(/\D/)].filter(Boolean).map(Number));
+  const numbers = shown.match(/\d+/g) || [];
+  return numbers.length >= 2 && numbers.every((number) => known.has(Number(number)));
 }
 
 // Nothing, ¥ or US$.
@@ -225,10 +247,9 @@ function splitWebNumber(shown) {
   }
   const inBrackets = front.includes("(") && back.includes(")");
   if (/[()]/.test(front + back) && !inBrackets) return null;
-  const isAfter = back.trim() === "-";
-  const before = front.replace(/[-+(\s\u25b2\u25b3]/g, "");
+  const before = front.replace(/[-+(\s\u25b2\u25b3\u25bc\u25bd]/g, "");
   // A sign alone, beside a currency or in brackets; A-12 is a code.
-  if (/[-+\u25b2\u25b3]/.test(front) && !WEB_MONEY_PREFIX.test(before)) return null;
+  if (/[-+\u25b2\u25b3\u25bc\u25bd]/.test(front) && !WEB_MONEY_PREFIX.test(before)) return null;
   const core = written.trim();
   const readings = [];
   if (/^(?:\d+|\d{1,3}(?:[,'\u2019\s]\d{2,3})*[,'\u2019\s]\d{3})?(?:\.\d*)?$/.test(core)) {
@@ -240,9 +261,9 @@ function splitWebNumber(shown) {
     readings.push({ number: Number(german), decimals: (german.split(".")[1] || "").length, isGerman: true });
   }
   const space = /\s$/.test(written) ? " " : "";
-  const after = isAfter ? "" : `${space}${inBrackets ? back.replace(")", "") : back}`.trimEnd();
+  const after = `${space}${inBrackets ? back.replace(")", "") : back.replace(/-\s*$/, "")}`.trimEnd();
   const large = WEB_LARGE_UNITS.get(after.trim()[0]) || 1;
-  return { readings, exponent: Number(exponent), before, after, percent: after.includes("%"), large, isNegative: inBrackets || isAfter || /[-\u25b2\u25b3]/.test(front) };
+  return { readings, exponent: Number(exponent), before, after, percent: after.includes("%"), large, isNegative: inBrackets || /[-\u25b2\u25b3\u25bc\u25bd]/.test(front) };
 }
 
 // Whether a cell shows a number that is not the one it holds, and not a part of the date it holds either (2024 or
@@ -296,8 +317,6 @@ function readWebChoice(inner) {
 }
 
 const WEB_SUPERSCRIPTS = new Map([..."0123456789+-"].map((sign, index) => [sign, "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079\u207a\u207b"[index]]));
-// A key to sort by: a number or a date, no word.
-const WEB_SORT_KEY = /^[\d\s.,:/+\-T]*\d[\d\s.,:/+\-TZ]*$/;
 
 // Where the tag beginning at open ends: the first > that is not between quotes. A quote never closed is no quote.
 function findWebTagEnd(html, open) {
@@ -318,7 +337,7 @@ function findWebTagEnd(html, open) {
 // Every table of a page, in order. rows: arrays of texts with holes where a cell is blank or covered; merges as SheetJS
 // has them; width: its columns, blank ones too; headRows: how many rows at its top have only <th>; held: [shown, read]
 // of each number read from x:num though another was shown; unfit: [shown, held] where the one shown was read; cut: cells
-// longer than a workbook takes; before: the text since the last table beside it, its <caption> too.
+// longer than a workbook takes; title: what names a table inside a cell; before: the text since the last table beside it, its <caption> too.
 // A table inside a cell: a small one is text of that cell (isInner), a table of data is one of its own, and when it is
 // short also text of that cell. It stops after maxRows + 1 rows of one table.
 function readWebTables(html, maxRows) {
@@ -327,15 +346,25 @@ function readWebTables(html, maxRows) {
   let table = null;
   let between = [];
   let at = 0;
+  // The text after the last table of data.
+  let trailing = "";
 
+  // What a table has said since the last table of data in it, and since the last table of any kind.
+  const addSince = (outer, sinceData, sinceInner) => {
+    outer.sinceData = `${outer.sinceData}\n${sinceData}`.trim().slice(-200);
+    outer.sinceInner = `${outer.sinceInner}\n${sinceInner}`.trim().slice(-200);
+  };
   const closeCell = () => {
     const cell = table?.cell;
     if (!cell) return;
     table.cell = null;
-    // A hidden number at the start with something to see after it is a key to sort by: 0005000 before 5000. Any other
-    // hidden text is read: a note behind a link, or what Excel had no room to show.
-    if (cell.hiddenEnd && !cell.hasInner && WEB_SORT_KEY.test(cleanWebText(cell.pieces.slice(0, cell.hiddenEnd))) && cleanWebText(cell.pieces.slice(cell.hiddenEnd))) {
-      cell.pieces.splice(0, cell.hiddenEnd);
+    // Any other hidden text is read: a note behind a link, or what Excel had no room to show.
+    if (cell.hiddenEnd && !cell.hasInner) {
+      const hidden = cleanWebText(cell.pieces.slice(0, cell.hiddenEnd));
+      if (isWebSortKey(hidden, cleanWebText(cell.pieces.slice(cell.hiddenEnd)))) {
+        cell.pieces.splice(0, cell.hiddenEnd);
+        cell.held ??= hidden;
+      }
     }
     const shown = cleanWebText(cell.pieces);
     let value = shown;
@@ -359,12 +388,7 @@ function readWebTables(html, maxRows) {
     // Excel lets a blank run of cells span without merging them.
     if (cell.merge && (value !== "" || !cell.isLoose)) table.merges.push(cell.merge);
     if (table.sinceData !== null) {
-      table.sinceData = `${table.sinceData}\n${cleanWebText(cell.pieces.slice(cell.dataEnd))}`.trim().slice(-200);
-      table.sinceInner = `${table.sinceInner}\n${cleanWebText(cell.pieces.slice(cell.innerEnd))}`.trim().slice(-200);
-    }
-    if (open.length > 1 && open.length <= WEB_MAX_INNER_DEPTH) {
-      table.pieces.push(cell.column ? " " : WEB_LINE_MARK);
-      cell.pieces.forEach((piece) => table.pieces.push(piece));
+      addSince(table, cell.hasInner ? cleanWebText(cell.pieces.slice(cell.dataEnd)) : value, cell.hasInner ? cleanWebText(cell.pieces.slice(cell.innerEnd)) : value);
     }
   };
   const openRow = () => {
@@ -412,6 +436,8 @@ function readWebTables(html, maxRows) {
     let before;
     let gap;
     let place = null;
+    let title = "";
+    let isTitleBeside = false;
     if (outer) {
       const textFrom = (start) => (outer.cell ? cleanWebText(outer.cell.pieces.slice(start)) : "");
       const own = textFrom(outer.cell?.innerEnd);
@@ -421,14 +447,17 @@ function readWebTables(html, maxRows) {
       before = `${above}\n${textFrom(outer.cell?.dataEnd)}`.trim();
       gap = `${outer.sinceInner || ""}\n${own}`.trim();
       place = { outer: outer.index, row: outer.cell?.row ?? -1, column: outer.cell?.column ?? -1 };
+      title = textFrom(outer.cell?.dataEnd);
+      isTitleBeside = !title && Boolean(outer.cell && outer.rows[outer.cell.row].slice(0, outer.cell.column).some(Boolean));
+      if (!title && outer.cell) title = readWebTitle(outer);
     } else {
       before = cleanWebText(between);
       gap = before;
       between = [];
     }
     table = {
-      index: tables.length, rows: [], merges: [], width: 0, headRows: 0, held: [], unfit: [], cut: 0, before, gap, place, isInner: false, isPart: false, parts: 0,
-      busy: [], column: 0, isRowOpen: false, cell: null, loose: [], pieces: [], borrowed: [], short: [], innerRows: 0, sinceInner: null, sinceData: null
+      index: tables.length, rows: [], merges: [], width: 0, headRows: 0, held: [], unfit: [], cut: 0, before, gap, place, title, isTitleBeside, isInner: false, isPart: false, parts: 0,
+      busy: [], column: 0, isRowOpen: false, cell: null, loose: [], dataRows: [], firstRows: [], borrowed: [], short: [], innerRows: 0, sinceInner: null, sinceData: null
     };
     tables.push(table);
     open.push(table);
@@ -440,39 +469,52 @@ function readWebTables(html, maxRows) {
     open.pop();
     table = open[open.length - 1] || null;
     if (inner.loose.length) ["before", "gap"].forEach((name) => { inner[name] = [inner[name], cleanWebText(inner.loose)].filter(Boolean).join("\n"); });
+    if (inner.loose.length && inner.place) inner.title = cleanWebText(inner.loose);
     // Around a table with more rows than its own, a table that is one of data only by the small ones inside it lays out
     // the page.
-    if (inner.innerRows > inner.rows.length && inner.borrowed.length) {
+    if (inner.innerRows > inner.rows.length && inner.borrowed.length && inner.rows.filter((row) => countWebCells(row) >= 2).length < 3) {
       const own = inner.rows.map((row) => row.slice());
       inner.borrowed.forEach(([row, column]) => delete own[row][column]);
       inner.isLayout = !isWebDataTable({ rows: own });
     }
-    // Short tables of data inside, read into cells too, when another cell of the row says something: a person beside the
-    // ways to reach them. Else the row lays out the page.
+    // Short tables of data inside, read into cells too, when their cell says nothing else and another one of the row
+    // does: a person beside the ways to reach them. Else the row lays out the page.
     if (inner.short.length && isWebDataTable(inner)) {
-      const short = inner.short.filter(({ row, column }) => inner.rows[row].some((value, at) => at !== column));
-      // Of a few rows, and one in every other row or more: a part of the row, not a table to offer too.
+      const short = inner.short.filter(({ row, column }) => inner.rows[row][column] === undefined && inner.rows[row].some((value) => value));
+      // Of a few rows without names of columns, and one in every other row or more: a part of the row, not a table to offer
+      // too.
       const isUsual = short.length >= 2 && short.length * 2 >= inner.rows.length - 1;
       short.forEach(({ row, column, text, source }) => {
         inner.rows[row][column] = [inner.rows[row][column], text].filter(Boolean).join("\n");
-        source.isPart = isUsual && source.rows.length <= WEB_MAX_PART_ROWS;
-        if (source.isPart) inner.parts += 1;
+        // Two in one cell with the same first row are pages of one.
+        const isAlone = inner.firstRows.filter((first) => first.row === row && first.column === column && first.text === webRowText(source.rows[0])).length === 1;
+        source.isPart = isUsual && isAlone && source.rows.length <= WEB_MAX_PART_ROWS && (source.rows.length < 3 || !hasOwnWebHeader(source));
+        if (source.isPart) inner.parts += 1 + source.parts;
+        addWebFigures(inner, source);
       });
     }
+    const isData = isWebDataTable(inner);
+    // What a table that lays out the page says at its end stands before the next one.
+    if (!table && inner.innerRows && inner.sinceData) between.push(inner.sinceData.replace(/&/g, "&amp;").replace(/\n/g, WEB_LINE_MARK), WEB_LINE_MARK);
+    if (isData) trailing = inner.sinceData || "";
+    else trailing = `${trailing}\n${inner.sinceData ?? joinWebRows(inner.rows, WEB_MAX_INNER_TEXT) ?? ""}`.trim().slice(-200);
     if (table) {
-      const isData = isWebDataTable(inner);
       const isDeep = depth > WEB_MAX_INNER_DEPTH;
       table.sinceInner = "";
       if (isData || table.sinceData === null) table.sinceData = "";
-      if (isData) {
-        table.innerRows = Math.max(table.innerRows, inner.rows.length);
-        if (table.cell && !isDeep && inner.pieces.reduce((length, piece) => length + piece.length, 0) <= WEB_MAX_INNER_TEXT) {
-          table.short.push({ row: table.cell.row, column: table.cell.column, text: cleanWebText(inner.pieces), source: inner });
+      if (isData) table.innerRows = Math.max(table.innerRows, inner.rows.length);
+      if (table.cell && !isDeep) {
+        // The text as it was read, numbers of x:num and the text of the tables inside too.
+        const text = joinWebRows(inner.rows, isData ? WEB_MAX_INNER_TEXT : Infinity);
+        if (isData) {
+          table.dataRows[table.cell.column] = table.cell.row;
+          table.firstRows.push({ row: table.cell.row, column: table.cell.column, text: webRowText(inner.rows[0]) });
+          if (text !== null) table.short.push({ row: table.cell.row, column: table.cell.column, text, source: inner });
+        } else {
+          inner.isInner = true;
+          addWebFigures(table, inner);
+          table.cell.pieces.push(WEB_LINE_MARK, text.replace(/&/g, "&amp;").replace(/\n/g, WEB_LINE_MARK), WEB_LINE_MARK);
         }
-      } else if (table.cell && !isDeep) {
-        inner.isInner = true;
-        inner.pieces.forEach((piece) => table.cell.pieces.push(piece));
-        table.cell.pieces.push(WEB_LINE_MARK);
       }
       if (table.cell) {
         table.cell.hasInner = true;
@@ -480,7 +522,7 @@ function readWebTables(html, maxRows) {
         if (isData) table.cell.dataEnd = table.cell.innerEnd;
       }
     }
-    ["busy", "cell", "loose", "pieces", "borrowed", "short"].forEach((name) => delete inner[name]);
+    ["busy", "cell", "loose", "dataRows", "firstRows", "borrowed", "short"].forEach((name) => delete inner[name]);
   };
   const readHiding = (cell, name, tag, isClose) => {
     const { hiding } = cell;
@@ -501,7 +543,10 @@ function readWebTables(html, maxRows) {
       table.cell.pieces.push(isRaised ? text.trim().replace(/./g, (sign) => WEB_SUPERSCRIPTS.get(sign)) : text);
       if (table.cell.hasInner && /\S/.test(text)) table.cell.hasOwn = true;
     } else if (!table) between.push(text);
-    else if (/\S/.test(text)) table.loose.push(text);
+    else if (/\S/.test(text)) {
+      table.loose.push(text);
+      if (table.sinceData !== null) addSince(table, cleanWebText([text]), cleanWebText([text]));
+    }
   };
 
   while (at < html.length) {
@@ -556,10 +601,44 @@ function readWebTables(html, maxRows) {
     }
   }
   while (table) closeTable();
+  tables.trailing = `${trailing}\n${cleanWebText(between)}`.trim();
   return tables;
 }
 
 const countWebCells = (row) => row.reduce((count) => count + 1, 0);
+
+// The texts of a table as one, a line for each row; null when it is longer than most.
+function joinWebRows(rows, most) {
+  const lines = [];
+  let length = 0;
+  for (const row of rows) {
+    const line = row.filter(Boolean).join(" ");
+    length += line.length;
+    if (length > most) return null;
+    if (line) lines.push(line);
+  }
+  return lines.join("\n");
+}
+
+// What is said of the numbers and texts of a table goes with them into another one.
+function addWebFigures(target, { held, unfit, cut }) {
+  held.forEach((pair) => target.held.push(pair));
+  unfit.forEach((pair) => target.unfit.push(pair));
+  target.cut += cut;
+}
+
+// What names a table that a cell of outer is about to hold: the text left of it, else the one above it in the same column,
+// or alone in its row; nothing when a table of data stands between.
+function readWebTitle({ rows, cell: { row, column }, dataRows }) {
+  if (dataRows[column] === row) return "";
+  const beside = rows[row].slice(0, column).filter(Boolean).pop();
+  if (beside) return beside.includes("\n") ? "" : beside;
+  for (let index = row - 1; index > Math.max(-1, ...dataRows.filter((at) => at !== undefined && at < row)); index -= 1) {
+    const texts = rows[index].filter(Boolean);
+    if (texts.length) return texts.length === 1 ? texts[0] : rows[index][column] || "";
+  }
+  return "";
+}
 
 // At least two rows, one of them with two cells, or a long list in one column. A title, 单位 or 资料来源 is often a table of
 // its own. Not a table that only lays out the page.
@@ -580,6 +659,8 @@ function isWebDataTable({ rows, isLayout }) {
 const WEB_CONTINUED_TEXT = /^(?:[（(]?\s*(?:续\s*表|續\s*表|接上表|continued)\s*[\d一二三四五六七八九十]*\s*[）)]?)?$/i;
 // 第 1 页 共 2 页, Page 1 of 2.
 const WEB_PAGE_NUMBER = /^(?:第\d+[页頁]|共\d+[页頁]|page\d+(?:of\d+)?|[\/,，、|-])+$/i;
+// 续表 or a page number: no title.
+const isWebPageNote = (text) => WEB_CONTINUED_TEXT.test(text) || WEB_PAGE_NUMBER.test(text.replace(/\s+/g, ""));
 const WEB_PAGE_AT = /(?:第|page)(\d+)/gi;
 const WEB_PAGE_TOTAL = /(?:共|of)(\d+)/gi;
 
@@ -622,19 +703,21 @@ function hasRepeatedWord([first, ...rest]) {
   return first.some((text, column) => !readWebKind(text) && rest.slice(0, 50).some((row) => row[column] === text));
 }
 
-// Whether the first row of a table names its columns: words above numbers, or days and years in a row.
+// Whether the first row of a table names its columns: words above numbers, days, years or codes in a row, or numbers above
+// something else.
 function hasOwnWebHeader({ rows }) {
-  const [first, second = []] = rows;
+  const [first] = rows;
   if (hasRepeatedWord(rows)) return false;
   const kinds = Array.from(first, (text) => readWebKind(text));
-  if (kinds.includes("figure")) return false;
   if (!kinds.some(Boolean)) return rows.slice(1, 21).some((row) => row.some((text, column) => first[column] && readWebKind(text)));
-  const days = first.filter((text, column) => kinds[column] === "small").map(Number);
-  if (days.length >= 2 && days.every((day, index) => !index || day === days[index - 1] + 1)) return true;
-  // The same kind below: a row of data like the next.
+  const numbers = first.filter((text, column) => kinds[column] && kinds[column] !== "date").map(Number);
+  if (numbers.length >= 2 && numbers.every((number, index) => !index || number === numbers[index - 1] + 1)) return true;
+  // The same kind below, a number or a date: a row of data like the others.
+  const isDate = (kind) => kind === "date";
   return rows.length > 1 && !kinds.some((kind, column) => {
-    const below = readWebKind(second[column]);
-    return kind && (kind === "small" ? below === "small" || below === "figure" : kind === below);
+    if (!kind) return false;
+    const below = readWebKind(rows.slice(1, 21).find((row) => row[column])?.[column]);
+    return below && isDate(kind) === isDate(below) && !(kind === "year" && below === "figure");
   });
 }
 
@@ -643,36 +726,44 @@ function hasOwnWebHeader({ rows }) {
 // all <th>, or one full row above a row with a number, a date or a word
 // that comes again. previous: the table above; a row under its last page is
 // its foot, not a header.
-function isWebHeaderOf(table, next, previous) {
+function isWebHeaderOf(table, next, previous, places) {
   const [row] = table.rows;
   const width = table.rows.reduce((most, cells) => Math.max(most, cells.length), 0);
-  if (!next || next.gap || width < 2 || (table.width !== next.width && width !== next.width) || isWebBeside(table, next)) return false;
+  if (!next || next.gap || next.rows.length < 2 || table.rows.length > WEB_MAX_HEADER_ROWS || width < 2 || (table.width !== next.width && width !== next.width)) return false;
   if (next.headRows || table.rows.some((cells) => hasWebFigure(cells) || cells.some((text) => /[:\uff1a]/.test(text))) || hasOwnWebHeader(next)) return false;
-  if (previous && !table.gap && previous.width === table.width && !previous.rows.slice(0, 5).some((cells) => webRowText(cells) === webRowText(row))) return false;
+  if (previous && !table.gap && previous.place?.outer === table.place?.outer && previous.width === table.width && !previous.rows.slice(0, 5).some((cells) => webRowText(cells) === webRowText(row))) return false;
+  if (isWebBeside(table, next, places)) return false;
   if (table.headRows === table.rows.length) return true;
   return table.rows.length === 1 && countWebCells(row) === width && (next.rows[0].some((text) => readWebKind(text)) || hasRepeatedWord(next.rows));
 }
 
-// Two tables side by side: in one row of the table around them, not in one cell.
-function isWebBeside(a, b) {
-  return Boolean(a.place && b.place) && a.place.outer === b.place.outer && a.place.row === b.place.row && a.place.column !== b.place.column;
+// Two tables side by side: followed out to the table that holds both, they are in different columns of it. places: the
+// place of every table of the page, by index.
+function isWebBeside(a, b, places) {
+  const readPath = (place) => {
+    const path = [];
+    for (let at = place; at; at = places[at.outer]) path.unshift(at);
+    return path;
+  };
+  const [first, second] = [readPath(a.place), readPath(b.place)];
+  const level = first.findIndex((place, index) => place.outer !== second[index]?.outer || place.row !== second[index].row || place.column !== second[index].column);
+  return level >= 0 && first[level].outer === second[level]?.outer && first[level].column !== second[level].column;
 }
 
 const webRowText = (row) => JSON.stringify(Array.from(row || [], (value) => value ?? ""));
 
 // The rows of a table put under those of the one above, without its first ones.
-function addWebRows(above, { rows, merges, held, unfit, cut }, skipped) {
+function addWebRows(above, source, skipped) {
+  const { rows, merges } = source;
   const shift = above.rows.length - skipped;
   rows.slice(skipped).forEach((row) => above.rows.push(row));
   merges.filter(({ s }) => s.r >= skipped).forEach(({ s, e }) => above.merges.push({ s: { r: s.r + shift, c: s.c }, e: { r: e.r + shift, c: e.c } }));
-  held.forEach((pair) => above.held.push(pair));
-  unfit.forEach((pair) => above.unfit.push(pair));
-  above.cut += cut;
+  addWebFigures(above, source);
 }
 
 // The tables that hold something, each header put on top of its rows. What stood before a blank table stands before the
 // next one. A small table inside a cell goes: the cell has its text.
-function placeWebHeaders(tables) {
+function placeWebHeaders(tables, places) {
   const filled = [];
   let carried = "";
   tables.forEach((table) => {
@@ -685,7 +776,7 @@ function placeWebHeaders(tables) {
   const placed = [];
   for (let index = 0; index < filled.length; index += 1) {
     const table = filled[index];
-    if (isWebHeaderOf(table, filled[index + 1], placed.at(-1))) {
+    if (isWebHeaderOf(table, filled[index + 1], placed.at(-1), places)) {
       index += 1;
       addWebRows(table, filled[index], 0);
       Object.assign(table, { isInner: filled[index].isInner, isLayout: filled[index].isLayout, hasHeaderAbove: true, parts: filled[index].parts, place: filled[index].place });
@@ -719,7 +810,7 @@ function countRepeatedHeader(table, next) {
 
 // A table cut into pages joined again: the same header and the same width as the table before it, with nothing or
 // only 续表 between them. Its rows go on under the first one, without the header; pages counts them.
-function joinWebPages(tables) {
+function joinWebPages(tables, places) {
   const joined = [];
   const widthOf = ({ rows }) => rows.reduce((width, row) => Math.max(width, row.length), 0);
   let last = null;
@@ -733,7 +824,7 @@ function joinWebPages(tables) {
       return;
     }
     const width = widthOf(table);
-    const header = last && width === lastWidth && !isWebBeside(last, table) && isWebContinued(table.before, last.before, last.pages) ? countRepeatedHeader(last, table) : 0;
+    const header = last && width === lastWidth && isWebContinued(table.before, last.before, last.pages) && !isWebBeside(last, table, places) ? countRepeatedHeader(last, table) : 0;
     if (header) {
       addWebRows(last, table, header);
       last.pages += 1;
@@ -755,10 +846,12 @@ function joinWebPages(tables) {
 // leftText the text of the first one; more: how many tables are not offered because there are too many. problem when
 // there is no table: "frames" for the page Excel saves beside a folder that holds the tables, else "none", with title.
 function readWebPage(html, maxRows) {
-  const placed = placeWebHeaders(readWebTables(html, maxRows)).map((table) => ({ ...table, pages: 1 }));
+  const read = readWebTables(html, maxRows);
+  const places = read.map(({ place }) => place);
+  const placed = placeWebHeaders(read, places).map((table) => ({ ...table, pages: 1 }));
   // A page that names every table means them as they are: 1月 and 2月 are not one.
   const apart = readWebSheetNames(html, placed.filter(isWebDataTable).length);
-  const all = apart && apart.length > 1 ? placed : joinWebPages(placed);
+  const all = apart && apart.length > 1 ? placed : joinWebPages(placed, places);
   const data = all.filter(isWebDataTable);
   if (!all.length) {
     return {
@@ -771,10 +864,14 @@ function readWebPage(html, maxRows) {
   all.forEach((table, index) => {
     const above = all[index - 1];
     const isTitle = above && !table.before && !table.place && !above.place && !isWebDataTable(above) && above.rows.every((row) => countWebCells(row) <= 1);
-    const title = (isTitle ? above.rows.flat().filter(Boolean).pop() : table.before.split("\n").pop()).replace(/\s+/g, " ").trim();
-    table.title = WEB_PAGE_NUMBER.test(title.replace(/ /g, "")) || WEB_CONTINUED_TEXT.test(title) ? "" : title;
+    const text = isTitle ? above.rows.flat().filter(Boolean).pop() : table.place ? table.title : table.before;
+    const title = text.split("\n").pop().replace(/\s+/g, " ").trim();
+    table.title = isWebPageNote(title) ? "" : title;
   });
   const offered = (data.length ? data : all).map((table, position) => ({ ...table, position }));
+  // Nothing above the first, a line above each other one and one after the last: the lines may stand below their tables.
+  // Not so for one that stands left of its table.
+  if (!offered[0].title && read.trailing && read.trailing.length <= WEB_MAX_TITLE && !isWebPageNote(read.trailing)) offered.forEach((table) => { if (!table.isTitleBeside) table.title = ""; });
   const names = readWebSheetNames(html, offered.length);
   const tables = offered.length > WEB_MAX_TABLES
     ? offered.slice().sort((a, b) => b.rows.length - a.rows.length || a.position - b.position).slice(0, WEB_MAX_TABLES).sort((a, b) => a.position - b.position)
