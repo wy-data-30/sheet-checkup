@@ -53,7 +53,7 @@ GitHub Actions 在每次 push 和 Pull Request 时使用 Node.js 22 运行 `npm 
 | `tests/i18n-guard.cjs` | v3.2.0 静态护栏的分词器和规则（不是测试入口，由 `language.test.cjs` 等读取）：把 26 个应用脚本切成注释、字符串、模板和代码，找出含汉字或全角标点的字面量，判断它是不是 `L` / `Lp` 的中文参数或白名单（按“文件 + 声明名 + 字面量个数”登记）里的数据；`checkIndexHtml()` 检查 `index.html` 每段含汉字的文字和属性都有键、每个键都有英文；带审查时的 13 个自测用例。LF 换行。 |
 | `tests/core.test.cjs` | 启动自检、应用脚本顺序和顶层名字唯一性、DOM ID、相对资源路径、vendor 依赖与 SRI、许可证、`.nojekyll`、字段修正、报告生成和其他静态/集成断言。 |
 | `tests/fixtures/` | `english-date-corpus.cjs` 被 `tests/data-processing.test.cjs` 引用，用于英文日期解析断言；`stage3/` 见下文；其余 CSV/XLSX 文件目前只用于手工回归，自动测试没有读取。 |
-| `tests/fixtures/examples/` | `sample-data.csv`、`sample-sales.csv`、`sample-students.csv`、`sample-survey.csv`、`sample-used-products.csv`、`sample-user-behavior.csv`：只给测试用的 6 个示例（后 5 个 v2.7.0 从 `examples/` 移来，`sample-data.csv` v2.11.0 移来，字节不变）；`examples/` 里只有“使用示例数据”按钮加载的 `sample-orders.csv` 和 v3.2.0 英文界面加载的 `sample-orders-en.csv`。`basic-data-processing.test.cjs` 经 `listExampleCsvFiles()` / `readExampleCsv()` 读两个目录，覆盖 8 个文件。内容按 utf8 文本读取，LF 和 CRLF 都通过（v2.11.0 的内容测试去掉 CR 后再比较），所以不需要 `.gitattributes` 规则。 |
+| `tests/fixtures/examples/` | `sample-data.csv`、`sample-sales.csv`、`sample-students.csv`、`sample-survey.csv`、`sample-used-products.csv`、`sample-user-behavior.csv`、`orders-2025.csv`、`orders-2025-en.csv`：只给测试用的 8 个示例（后两个是 v4.6.1 以前按钮加载的，移来时改了名，字节都没变）；`examples/` 里只有按钮加载的 `sample-orders.csv` 和 `sample-orders-en.csv`。测试经 `listExampleCsvFiles()` / `readExampleCsv()` 读两个目录，覆盖 10 个文件。内容按 utf8 文本读取，LF 和 CRLF 都通过（v2.11.0 的内容测试去掉 CR 后再比较），所以不需要 `.gitattributes` 规则。 |
 | `tests/fixtures/stage3/` | 表头检测的验收夹具，内容全部虚构、固定。`订单表.csv`（GBK、CRLF，表头在第 1 行）和 `花名册.xlsx`（表头在第 1 行）是“不能误跳表头”的反例；`成绩表.csv`（UTF-8 BOM，标题行补了逗号）、`成绩表-标题无逗号.csv` 和 `门店报表.xlsx`（合并单元格标题 + 制表日期 + 空行，第 4 行是表头，含 0.00% 毛利率和合计行）是正例。`分区小计表.csv`（5 行小计 / 总计，带空格、冒号和括号注释的标签）和 `公式错误.xlsx`（4 个字段 7 个错误格，含 #SPILL! 和整行错误的行）是 v2.8.0 加的。`known-issues.json` 是按构造方式手写的已知问题清单和字段类型预期，手工加条目，保持一行一条的格式，不要用 `JSON.stringify` 重写；v2.8.0 的测试读取其中合计行和公式错误的预期，其余条目仍供人工核对；v2.5.0 起订单表金额按“元”读取 2200元、3500元，金额那条预期改为数值率 29/30，`expectedTotals.formatProblems` 从 5 改为 3。`写法不一致.csv`（UTF-8 BOM、CRLF，表头在第 1 行，24 行：日期写法混用、常量列和写法细节不同的值，不可见字符在生成脚本里写 `\u` 转义）是 v2.9.0 加的，它的预期（`dateStyles`、`constantFields`、`lookAlikes`）由测试读取。v3.2.0 加了两个英文夹具：`en-issues.csv`（UTF-8 BOM、CRLF，20 行：按单位读取 kg、像是数字的文本列、整列只有一个值、写法不一样、只有不可见字符的格、读取时有疑问 2 处）和 `en-formula-errors.xlsx`（Margin 列 4 个公式错误，最后一行 Subtotal），预期都在 `known-issues.json`。v3.3.0 加了 `en-subtotal.csv`（UTF-8 BOM、CRLF，20 行：Excel 分类汇总导出的 4 行“East Total”这类小计和一行 Grand Total，另有一列 Report 里的“Weekly Total”是报表名、不是合计），预期也在 `known-issues.json`。`tests/basic-data-processing.test.cjs` 经 `importStage3Fixture()` 读取这 11 个夹具（可选第二个参数是界面语言）；它用真实 PapaParse 包一层计数，并记下每次调用的 `header` 选项，表头在第 1 行的 CSV 正好调用两次（主解析一次，`header: false` 的行号扫描一次）。 |
 | `tests/fixtures/checks/` | 更多检查的例子（v4.6.0，`-text`）：`check-cases.json` 是 60 张小表和它们应有的类型、卡片、其他发现（中英文），`garbled-words.json` 是乱码和它原来的字、不是乱码的真词。只给 `more-checks.test.cjs` 用，不按目录枚举。 |
 | `tests/fixtures/stage3/gen-fixtures.cjs` | 重新生成上述 11 个夹具：在仓库根目录运行 `node tests/fixtures/stage3/gen-fixtures.cjs [输出目录]`，不带参数时写回本目录。只依赖 `vendor/` 里的 SheetJS 和 Node 自带的 `TextDecoder`（反推 GBK 编码表），输出与已提交文件逐字节一致，与运行时区无关（SheetJS 写出的 xlsx 在同一台机器上两次生成也逐字节相同）。不单独在 CI 中运行；v3.2.0 起有一条测试在临时目录里跑它，逐字节比较全部夹具。 |
@@ -150,7 +150,7 @@ v2.7.0 只做删减和把“主要发现”降级为图表下的两句结论。�
 
 | 测试 | 固定的内容 |
 | --- | --- |
-| `v2.7.0 examples: …` | `examples/` 恰好只有 `sample-orders.csv`（v2.11.0 起；之前是 `sample-data.csv`）；`tests/fixtures/examples/` 恰好是另外 6 个；两个目录的并集是 7 个名字（比只数个数的 `examples.length === 7` 更能发现文件静默丢失） |
+| `v2.7.0 examples: …` | `examples/` 恰好只有按钮加载的两个；`tests/fixtures/examples/` 恰好是另外 8 个；两个目录的并集是 10 个名字（比只数个数更能发现文件静默丢失） |
 | `v2.7.0 workflow: …` | `index.html` 没有 `workflow-status` / `workflowStep`，`style.css` 没有 `workflow-` / `.step-*`，`updateWorkflowSteps` 未定义，`dom` 没有 `workflowStep*` |
 | `v2.7.0 quick grouping: the advanced settings block…` | 页面没有快速分组的 id 和“高级设置 / 快速分组”字样，`renderCustomAnalysisChart` 未定义，`dom` 和 `REPORT_CHART_TITLES` / `REPORT_CHART_HEADING_IDS` 里没有对应项，`script.js` 没有 `dom.metricField` 等 |
 | `v2.7.0 quick grouping: the report has a custom-analysis section only after…` | 没点“生成自定义分析”时 `buildReportData().customAnalysis.completed` 为 `false`，点过之后为 `true`。它在 v2.7.0 之前的版本上会失败，是因为当时的报告用快速分组的下拉框回推这一节；假 DOM 不会像浏览器那样默认选第一项，所以测试里有一行“如果还有这些下拉框就给它们赋值”，在删除之后只是空操作 |
@@ -303,6 +303,8 @@ v2.10.0 加了“标准化数据”导出（v2.12.0 起叫“写法统一的表�
 假 DOM 不算样式：检查表是否可见、1280 / 390 宽度有没有横向滚动、打印时按钮是否隐藏，要靠浏览器验证（见 `docs/RELEASE_CHECKLIST.md`）。v3.0.0 起还要在浏览器里看：停在别的模块时导出 HTML 报告，看不见的模块里的图表仍按原尺寸导出（假 DOM 没有尺寸）。
 
 ## 11. v2.11.0 新增测试固定了什么
+
+> v4.6.1 又换了一次（第 34 节）。这一节说的 `examples/sample-orders.csv` 现在是 `tests/fixtures/examples/orders-2025.csv`，下面的测试都还在，读的是它。
 
 v2.11.0 换了“使用示例数据”加载的文件：新的 `examples/sample-orders.csv` 是虚构的 2025 年上半年订单明细（40 笔订单 + 1 行整行重复 + 1 行合计 = 42 行数据，9 列，UTF-8 BOM + LF），故意放了七类问题：第 1 行标题行（带尾随逗号）、第 44 行合计、SO-1018 第 20、21 行整行重复、金额「N/A」（第 29 行）和销售代表「—」（第 16 行）、金额「5400元」等 3 个、5 个非主写法的日期、地区「华南 」「华东 」两个结尾空格。旧的 `sample-data.csv` 字节不变地移到 `tests/fixtures/examples/`，原来引用它的测试照常通过。应用代码的判断规则一条没改；新增 6 条测试（453 → 459），都在 `basic-data-processing.test.cjs` 末尾；`v2.8.1-guard.json` 不变。下表按顺序称为测试 ①–⑥。
 
@@ -1055,7 +1057,7 @@ node equiv44.cjs --compare <旧.json> <新.json>
 
 ## 33. v4.6.0 更多检查
 
-见 `docs/ARCHITECTURE.md`“更多检查（v4.6.0）”。测试文件从 19 个变成 20 个（加 `more-checks.test.cjs`），完整回归从 1163 条变成 1204 条：新增 41 条（`more-checks.test.cjs` 40 条，`exclusion.test.cjs` 1 条），改了 22 条，没有删。
+见 `docs/ARCHITECTURE.md`“更多检查（v4.6.0）”。测试文件从 19 个变成 20 个（加 `more-checks.test.cjs`），完整回归从 1163 条变成 1204 条：新增 41 条（`more-checks.test.cjs` 40 条，`exclusion.test.cjs` 1 条），改了 23 条（其中 1 条只改了注释里的数），没有删。
 
 ### 新增的测试钉住什么
 
@@ -1104,3 +1106,28 @@ node equiv44.cjs --compare <旧.json> <新.json>
 - `TextDecoder("gbk")` 在各浏览器和 Node 上是否处处一样，只比过例子里的字。
 - 整份都是乱码的大表有多慢，没有测试守着。
 - 真手机、Safari、Firefox 没有测。
+
+## 34. v4.6.1 示例数据
+
+见 `docs/ARCHITECTURE.md`“示例数据（v4.6.1）”。规则一条没有改，完整回归从 1204 条变成 1208 条：新增 4 条，都在 `shell.test.cjs`，没有删。
+
+### 新增的测试钉住什么
+
+| 位置 | 钉住什么 |
+| --- | --- |
+| `v4.6.1 samples: the bytes…` | 两份的 sha256 和字节数（去掉 CR 后比）、标题、列名、合计等于读得出的数之和；号码和邮箱不是真人的；两份逐行的编号、数量、金额、折扣、快递单号相同 |
+| `v4.6.1 samples: the button…` | 每种语言的按钮取自己的那份，和上传同一份文件结果相同；载入说明逐字 |
+| `v4.6.1 samples: 14 rows…` | 8 类卡片各在哪几行、12 条其他发现逐字、没有一行有两种问题；CSV 能有的种类一种不少（和 `CHECKUP_KIND_ORDER`、`CHECKUP_FINDING_WORDS` 比） |
+| `v4.6.1 samples: without the problems…` | 去掉全部问题一句不报；26 种问题单独留一种时，只出它自己带来的卡片和发现 |
+
+### 改过的旧测试
+
+- 写在旧示例上的测试（`shell`、`language`、`data-table`、`kept`、`statistics`、`exclusion`、`refresh`、`checks`、`checkup`、`export-report`）只改了从哪里取文件，期望值不动。旧示例仍以 `sample-orders.csv` 这个名字导入，所以报告哈希 `GUARD_REPORT_SHA256` 和整页的哈希都没有换。
+- 按目录列文件的护栏多了两个文件：个数和名单跟着变（示例 8 → 10，`scopes.length` 19 → 21、22 → 25）。新示例因此也走一遍每张卡片的一起改、问题行、统一写法、中英文对比和旧词检查。
+- 以前没有夹具有写坏的长编号、乱码、像是填错的格，这几条护栏因此补了这三类：`CHECKUP_KIND_ORDER`、`problemRowCheck()`、`ALL_PROBLEM_KINDS`。
+- 首页示例表的三条测试换成新的 6 行；英文那条改成逐格读 `data-i18n` 的键，不再手写哪一格用哪个键。`index.html` 的哈希换了：和 v4.6.0 只差示例表的表头和 6 行。
+
+### 测不到的
+
+- 首页示例表、卡片、统计在各种宽度下的样子，要在无头 Edge 里看。
+- 下载的示例用 Excel 打开是什么样子，没有自动检查；15 位的快递单号可能显示成科学计数，那是 Excel 的显示方式。

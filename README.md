@@ -17,7 +17,7 @@ English | [中文](./README.zh-CN.md)
 
 Open the demo and choose **Use sample data** to complete an analysis without preparing a file. The interface is in English or Chinese (see Interface Language below); in English the button loads `examples/sample-orders-en.csv`, in Chinese it loads `examples/sample-orders.csv`.
 
-The sample is a fictional order list for the first half of 2025 with a few common problems put in on purpose — a title row above the header, a total row, a duplicated order, "N/A" and "—" placeholders, amounts written in a different way ("5,400 USD" in the English sample, "5400元" in the Chinese one), mixed date formats, and leading or trailing spaces — so the Checkup has something to show. The two samples hold the same orders and the same numbers. The total row is still counted by default, which inflates the totals and the averages; the Stats page says which row it is and what the total is without it.
+The sample is a fictional order list for the first half of 2026, 40 orders in 15 columns. Every kind of problem that a CSV can show is put in on purpose, each on a row of its own: 14 rows need attention, with a card for each of 8 kinds, and the rest is under “Also noticed”. Only formula errors are missing, because they come from Excel files. The two samples hold the same orders and quantities, in $ in English and in ¥ in Chinese. The customers are made up: the phone numbers use 555-01xx, which is kept for fiction (in the Chinese sample, a prefix given to no carrier), and the addresses are at `example.com`. The total and subtotal rows are counted by default, which inflates the totals and the averages; the Stats page says how many such rows it counted and what the total is without them.
 
 ## Interface Language
 
@@ -81,7 +81,7 @@ Drop a CSV or Excel file anywhere on the page, or start with the built-in sample
 
 ### Checkup
 
-One number says how many rows need attention; the cards show each kind of problem, and a row number opens that cell in the table. Further down, “Also noticed” expands blank cells, high or low values, and duplicate IDs into bars, ranges, and lists (in the sample data these all come from the total row and the duplicate row, and are gone once those cards are dealt with, so none is expanded in the picture).
+One number says how many rows need attention; the cards show each kind of problem, and a row number opens that cell in the table. Further down, “Also noticed” expands blank cells, high or low values, and duplicate IDs into bars, ranges, and lists.
 
 ![Unmess Checkup](./assets/checkup-en.png)
 
@@ -182,7 +182,7 @@ npm run test:regression
 │   └── sample-orders.csv        # Loaded by "使用示例数据" in Chinese
 ├── assets/
 ├── docs/
-├── tests/                       # Tests and fixtures (tests/fixtures/examples/ holds the other sample CSVs, including the former sample-data.csv)
+├── tests/                       # Tests and fixtures (tests/fixtures/examples/ holds the other sample CSVs, including those the button loaded before)
 └── package.json
 ```
 
@@ -214,7 +214,7 @@ npm run test:regression
 - Excel cells are read by their stored value: an ID shown as 001012 through a number format is checked and shown as 1012, and the number 1012 and the text 1012 count as the same ID.
 - Format inconsistencies are only hints. Writings that differ in more than width, case, invisible characters, or spacing are not grouped: 华东 and 华东区, and simplified and traditional characters (華东 and 华东) count as different values; a space between Chinese characters does not make a difference (v4.6.0), while one between English words does. Zero padding and a time part do not make a new date style (2024-5-6 and 2024-05-06 10:30 are both year-month-day). A number column with 1 and 1.0 is not a constant column. Case-sensitive IDs such as AbC and aBc are reported as written in more than one way.
 - Garbled column names are not checked, and Western European text misread as Chinese (`Caf茅`) or misread Korean and Russian are not recognized (v4.6.0). A large file that is garbled throughout takes noticeably longer to import.
-- Long numbers cut short are inferred (v4.6.0): 16-digit codes that all end in 0 cannot be told from cut ones and are reported; about one in ten cut identity or bank card numbers still passes its check digit and is missed.
+- Long numbers cut short are inferred (v4.6.0): 16-digit codes that all end in 0 cannot be told from cut ones and are reported; when only a few cells of a column such as tracking numbers have zeros after the 15th digit and the rest are intact, they are not found, as at least nine in ten must have them (cells written as `7.73108E+18` are found however few); a few cells are found in identity and bank card columns, but about one in ten cut numbers there still passes its check digit and is missed.
 - A column whose name says nothing and whose cells are all whole numbers of 15 digits or more is read as IDs, and so is a pivot table’s column named 手机 or 电话 that holds quantities of just that length (v4.6.0). Change the type when that is wrong.
 - An Excel cell that holds only a time (formatted hh:mm) is a number cell and reads as the date 1899-12-31.
 - An Excel date cell with a time (formatted yyyy-mm-dd hh:mm, for example) imports as its date only; the time is in neither the analysis nor any CSV export.
