@@ -2495,10 +2495,11 @@ function formatBrokenCharactersStatus(count) {
 function formatDisguiseStatus(disguise) {
   if (!disguise) return "";
   if (disguise.kind === "text") return L("这份文件其实是文字，不是真的 Excel，按 CSV 读的。", "This file is plain text, not a true Excel file, and was read as a CSV.");
-  const { left, leftText, more, pages, hasHeaderAbove, held, heldSample, unfit, unfitSample, cut } = disguise;
+  const { left, leftText, more, pages, hasHeaderAbove, parts: inner, held, heldSample, unfit, unfitSample, cut } = disguise;
   const parts = [L("这份文件其实是一张网页，读的是里面的文字，颜色和格式没有读。", "This file is a web page: its text was read, not its colors and formats.")];
   if (pages > 1) parts.push(L(`这张表在网页里分成了 ${formatInteger(pages)} 段，已经接成一张。`, `The page has this table in ${formatInteger(pages)} parts; they were joined.`));
   if (hasHeaderAbove) parts.push(L("列名在网页里单独是一张表，已经接在上面。", "The page keeps the column names in a table of their own; they were put on top."));
+  if (inner) parts.push(L(`有 ${formatInteger(inner)} 张小表套在格里，字都读进了那一格。`, `${enCount(inner, "small table inside a cell was", "small tables inside cells were")} read as text of the cell.`));
   if (held) {
     parts.push(L(
       `有 ${formatInteger(held)} 格显示的数和文件里存的不完全一样，读的是存的数，像 ${heldSample[0]} 读成 ${heldSample[1]}。`,

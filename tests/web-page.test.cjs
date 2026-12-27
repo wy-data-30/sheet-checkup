@@ -344,7 +344,7 @@ test("v4.7.0 import: a table over two pages of a report is one table, and it say
 test("v4.7.0 import: tables that differ are worksheets, listed with their rows and first names; switching equals uploading again", async () => {
   const scope = await openWeb("课表.xls", webFixture("timetable.xls"));
   assert.deepEqual(readJson(scope, "state.pendingExcel.sheetNames"), ["表格 1", "表格 2"]);
-  assert.deepEqual(scope.evaluate("dom.excelSheetSelect.options").slice(-2).map((option) => [option.value, option.textContent]), [["表格 1", "表格 1：4 行，节次/周次、星期一、星期二"], ["表格 2", "表格 2：3 行，校区、第一节、第二节"]]);
+  assert.deepEqual(scope.evaluate("dom.excelSheetSelect.options").slice(-2).map((option) => [option.value, option.textContent]), [["表格 1", "表格 1（学号:0001 姓名:某某）：4 行，节次/周次、星期一、星期二"], ["表格 2", "表格 2：3 行，校区、第一节、第二节"]]);
   const choose = async (page, name) => {
     page.evaluate(`dom.excelSheetSelect.value = ${JSON.stringify(name)}`);
     await page.evaluate("analyzeSelectedExcelSheet()");
@@ -567,4 +567,139 @@ test("v4.7.0 import: what is said counts the table read: numbers that do not fit
   many.evaluate("dom.excelSheetSelect.value = state.pendingExcel.sheetNames[0]");
   await many.evaluate("analyzeSelectedExcelSheet()");
   assert.match(textOf(many, "statusPanel"), /网页里的表太多，还有 4,800 张行数少的没有列出来。/);
+});
+
+// ---- What the second look found ----
+
+test("v4.7.0 rules: tables that a table lays out are offered as they are, whatever their titles are written in", () => {
+  const { call } = webRules();
+  const one = [["姓名", "分数"], ["张三", "90"], ["李四", "80"]];
+  const two = [["姓名", "分数"], ["王五", "70"], ["赵六", "60"]];
+  const read = (html) => call("readWebPage", html, 1000).tables.map(({ rows, title }) => [title, rows]);
+  const small = (text) => htmlOf([[text]]);
+  const both = [["一班", one], ["二班", two]];
+  // One row each: small tables, texts, blocks, all of it in one cell.
+  assert.deepEqual(read(htmlOf([[small("一班")], [htmlOf(one)], [small("二班")], [htmlOf(two)]])), both);
+  assert.deepEqual(read(htmlOf([["一班"], [htmlOf(one)], ["二班"], [htmlOf(two)]])), both);
+  assert.deepEqual(read(htmlOf([[`<div>一班</div>${htmlOf(one)}`], [`<div>二班</div>${htmlOf(two)}`]])), both);
+  assert.deepEqual(read(htmlOf([[small("一班") + htmlOf(one) + small("二班") + htmlOf(two)]])), both);
+  assert.deepEqual(read(small("一班") + htmlOf(one) + small("二班") + htmlOf(two)), both);
+  // Side by side they are two, one above the other two pages.
+  assert.equal(read(htmlOf([[htmlOf(one), htmlOf(two)]])).length, 2);
+  assert.equal(read(htmlOf([[htmlOf(one)], [htmlOf(two)]])).length, 1);
+  // Words in one row and 续表 in the next: the words count.
+  assert.equal(read(htmlOf([[htmlOf(one)], ["二班"], [small("续表")], [htmlOf(two)]])).length, 2);
+  // Two cells in the first row do not make the tables below parts of it.
+  const goods = [["品名", "数量"], ["笔", "5"], ["本", "6"]];
+  assert.deepEqual(read(htmlOf([["日报", "2024-01-05"], [htmlOf(goods)], [htmlOf(one)]])).map(([, rows]) => rows), [goods, one]);
+  // A person and a long table in a row: the text goes into the cell, the table is offered too.
+  const long = (name) => [["月", "工资"], ...Array.from({ length: 6 }, (_, index) => [`${name}${index}`, "5000"])];
+  assert.equal(read(htmlOf([["部门", "人员"], ["销售", htmlOf(long("甲"))], ["财务", htmlOf(long("乙"))]])).length, 3);
+});
+
+test("v4.7.0 rules: pages put together at random: every table comes out whole, none mixed, none lost", () => {
+  const { call } = webRules();
+  let seed = 47;
+  const random = (count) => {
+    seed = (seed * 48271) % 2147483647;
+    return Math.floor((seed / 2147483647) * count);
+  };
+  const pick = (list) => list[random(list.length)];
+  const names = ["张三", "李四", "王五", "赵六", "钱七"];
+  const kinds = [
+    [["姓名", "分数"], () => [pick(names), String(40 + random(60))]],
+    [["姓名", "城市", "日期"], () => [pick(names), pick(["北京", "上海"]), `2024-0${1 + random(9)}-1${random(10)}`]],
+    [["品名", "数量", "单价"], () => [pick(["笔", "本"]), String(1 + random(30)), (random(9999) / 100 + 1).toFixed(2)]],
+    [["姓名", "1", "2", "3"], () => [pick(names), pick(["√", "×"]), pick(["√", "×"]), pick(["√", "×"])]],
+    [["地区", "2022", "2023"], () => [pick(["华东", "华北"]), String(100 + random(900)), String(100 + random(900))]],
+    [["组别", "人数"], () => [pick(["一组", "二组", "三组"]), String(1 + random(30))]]
+  ];
+  const htmlWith = (rows, isNamed, caption) => {
+    const cells = (row, tag) => `<tr>${row.map((value) => `<${tag}>${value}</${tag}>`).join("")}</tr>`;
+    return `<table>${caption ? `<caption>${caption}</caption>` : ""}${rows.map((row, index) => cells(row, isNamed && !index ? "th" : "td")).join("")}</table>`;
+  };
+  let count = 0;
+  for (let round = 0; round < 400; round += 1) {
+    const blocks = Array.from({ length: 1 + random(4) }, () => {
+      count += 1;
+      const title = `标题${count}`;
+      const [header, line] = pick(kinds);
+      const rows = Array.from({ length: 2 + random(6) }, line);
+      const isNamed = random(2) === 1;
+      const style = random(5);
+      const caption = style === 0 ? title : "";
+      const above = ["", `<h3>${title}</h3>`, `<div>${title}</div>`, htmlOf([[title]]), title][style];
+      const info = () => (random(6) ? "" : htmlWith([["销售部", "甲组长", "2 班", "一季度"].slice(0, header.length)], random(3) === 0));
+      const mode = random(4);
+      const cut = 1 + random(rows.length - 1);
+      const between = pick(["", "<p>续表</p>", "<p>第 1 页 共 2 页</p>", htmlOf([["续表"]])]);
+      const body = mode === 0 ? [htmlWith([header], isNamed, caption), htmlWith(rows)]
+        : mode === 1 ? [htmlWith([header, ...rows.slice(0, cut)], isNamed, caption) + between, htmlWith([header, ...rows.slice(cut)], isNamed)]
+          : [info() + htmlWith([header, ...rows], isNamed, caption)];
+      return { parts: [above, ...body, info()].filter(Boolean), rows: [header, ...rows] };
+    });
+    const html = [
+      () => blocks.flatMap(({ parts }) => parts).join("\n"),
+      () => htmlOf(blocks.flatMap(({ parts }) => parts.map((part) => [part]))),
+      () => htmlOf(blocks.map(({ parts }) => [parts.join("")])),
+      () => htmlOf([blocks.map(({ parts }) => parts.join(""))]),
+      () => htmlOf([[htmlOf([["单位名称", "2024 年"]]), "单位：元"], ...blocks.map(({ parts }) => [parts.join("")]), ["制表：王", "审核：李"]])
+    ][random(5)]();
+    const offered = call("readWebPage", html, 1000).tables.map(({ rows }) => JSON.stringify(rows));
+    for (const { rows } of blocks) assert.ok(offered.includes(JSON.stringify(rows)), `round ${round}\n${JSON.stringify(rows)}\n${html}`);
+  }
+});
+
+test("v4.7.0 rules: a rounded number in any way of writing it is read as the number held, sign and unit too", () => {
+  const { scope } = webRules();
+  const group = (value, decimals, mark, point) => {
+    const [whole, part] = Math.abs(value).toFixed(decimals).split(".");
+    return whole.replace(/\B(?=(\d{3})+$)/g, mark) + (part ? point + part : "");
+  };
+  const writings = [[",", "."], ["", "."], [".", ","], [" ", ","], ["\u202f", ","], ["'", "."]];
+  const wraps = [
+    (text, isBelow) => `${isBelow ? "-" : ""}${text}`, (text, isBelow) => `${isBelow ? "\u2212" : ""}${text}`, (text, isBelow) => (isBelow ? `(${text})` : text),
+    (text, isBelow) => `${text}${isBelow ? "-" : ""}`, (text) => text, (text, isBelow) => `${isBelow ? "▲" : ""}${text}`,
+    (text, isBelow) => `${isBelow ? "-" : ""}¥${text}`, (text, isBelow) => `¥${isBelow ? "-" : ""}${text}`, (text, isBelow) => (isBelow ? `$ (${text})` : `$ ${text}`),
+    (text, isBelow) => `${isBelow ? "-" : ""}${text} €`, (text, isBelow) => (isBelow ? `(${text}元)` : `${text}元`), (text, isBelow) => `${isBelow ? "-" : ""}US$${text}`
+  ];
+  scope.context.__cases = [0, 0.5, 5, 12.345, 88.4, 950.5, 1234.56, 1234567.891, 31750, -0.4, -7, -45.678, -1234.56, -2000000].flatMap((value) =>
+    [0, 1, 2, 3].flatMap((decimals) => writings.flatMap(([mark, point]) => wraps.map((wrap) => [String(value), wrap(group(value, decimals, mark, point), value < 0)]))));
+  const wrong = JSON.parse(scope.evaluate(`JSON.stringify(__cases.map(([held, shown]) => {
+    const read = readWebNumber(held, shown);
+    return [held, shown, read, toPlainNumber(read) ?? toPlainNumber(matchNumberWithUnit(read)?.numberText ?? ""), isWebNumberUnfit(held, shown)];
+  }).filter(([held, , , number, isUnfit]) => number !== Number(held) || isUnfit))`));
+  assert.deepEqual(wrong.slice(0, 5), []);
+  const { call } = webRules();
+  const percent = [["-0.12345", "(12.3%)", "-12.345%"], ["0.05", "5,0%", "5%"], ["0", "0,00", "0"], ["12", "No.12", "No.12"], ["1234.56", "Rs.1,235", "Rs.1234.56"], ["3", "第003名", "第003名"], ["5", "(5", "(5"]];
+  for (const [held, shown, read] of percent) assert.equal(call("readWebNumber", held, shown), read, shown);
+  for (const [held, shown] of [["0.5", "12"], ["45413", "2024.5"], ["45413", "24/5/1"], ["12", "No.12"]]) assert.equal(call("isWebNumberUnfit", held, shown), false, shown);
+});
+
+test("v4.7.0 rules: what is no header, no key to sort by and no next page is left as it is", async () => {
+  const { call, cell } = webRules();
+  const tables = (html) => call("readWebPage", html, 1000).tables.map(({ rows }) => rows.map((row) => row.join()));
+  const days = [["姓名", "1", "2"], ["张三", "√", "√"], ["李四", "√", "×"]];
+  const pay = [["姓名", "工资"], ["甲", "100"], ["乙", "200"]];
+  assert.equal(tables(htmlOf([["部门：销售", "组长：甲", "班次：早"]]) + htmlOf(days))[0][0], "姓名,1,2");
+  assert.equal(tables(htmlOf([["销售部", "甲组长", "早班"]]) + htmlOf(days))[0][0], "姓名,1,2");
+  assert.equal(tables(htmlOf([["单位：元", "2 班"]], "th") + htmlOf(pay))[0][0], "姓名,工资");
+  assert.equal(tables(htmlOf([["本月", "2 班"]], "th") + htmlOf(pay))[0][0], "姓名,工资");
+  // The foot of a page is not the header of the next.
+  assert.deepEqual(tables(htmlOf(pay) + htmlOf([["制表人", "审核人"]]) + htmlOf([["丙", "300"], ["丁", "400"]])).map(([first]) => first), ["姓名,工资", "丙,300"]);
+  // Names above dates, and above words that come again.
+  assert.equal(tables(htmlOf([["日期", "客户"]]) + htmlOf([["2024-01-01", "甲"], ["2024-01-02", "乙"]]))[0][0], "日期,客户");
+  assert.equal(tables(htmlOf([["客户", "备注"]]) + htmlOf([["甲", "好"], ["乙", "好"]]))[0][0], "客户,备注");
+  assert.equal(tables(htmlOf([["品名", "数量"]]) + htmlOf([["笔", "无"], ["笔", "5"]]))[0][0], "品名,数量");
+  const hidden = (text, shown) => cell(`<span style="display:none">${text}</span>${shown}`);
+  assert.deepEqual([hidden("货到付款，周末送", "展开"), hidden("-", "5"), hidden("2024-01-02", "1 月 2 日"), hidden("0005000", "5000")], ["货到付款，周末送展开", "-5", "1 月 2 日", "5000"]);
+  assert.deepEqual([cell("<sup>5</sup>"), cell("10<sup>-3</sup>"), cell("<textarea>要发票</textarea>"), cell("<input type=date value=2024-01-02>")], ["5", "10\u207b\u00b3", "要发票", "2024-01-02"]);
+  const page = (text, count = 2) => Array.from({ length: count }, (_, index) => htmlOf([["名", "数"], ["甲", String(100 + index)]]) + `<p>${text(index + 1)}</p>`).join("");
+  assert.equal(tables(page((index) => `第 ${index} 页 共 3 页`, 3)).length, 1);
+  assert.equal(tables(page(() => "第 1 页 共 1 页")).length, 2);
+  assert.equal(tables(page(() => "第 1 页")).length, 2);
+  assert.equal(tables(page((index) => `第 ${index + 1} 页`)).length, 1);
+  assert.equal(tables(`<p>第 1 页</p>${page(() => "第 1 页")}`).length, 2);
+  assert.equal(tables(page(() => "第 5 页")).length, 2);
+  assert.equal(tables(`<p>第 1 页 共 3 页</p>${page(() => "第 1 页 共 3 页")}`).length, 2);
 });

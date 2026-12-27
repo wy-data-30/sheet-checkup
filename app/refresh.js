@@ -121,8 +121,8 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
 // The figures of the import message for a file that is not what its name says: { kind } of a text, and for a web page
 // also those of the worksheet read.
 function readDisguiseFigures({ kind, left = 0, leftText = "", more = 0, sheets = {} }, sheetName) {
-  const { pages = 1, hasHeaderAbove = false, held = 0, heldSample = null, unfit = 0, unfitSample = null, cut = 0 } = sheets[sheetName] || {};
-  return kind === "html" ? { kind, left, leftText, more, pages, hasHeaderAbove, held, heldSample, unfit, unfitSample, cut } : { kind };
+  const { pages = 1, hasHeaderAbove = false, parts = 0, held = 0, heldSample = null, unfit = 0, unfitSample = null, cut = 0 } = sheets[sheetName] || {};
+  return kind === "html" ? { kind, left, leftText, more, pages, hasHeaderAbove, parts, held, heldSample, unfit, unfitSample, cut } : { kind };
 }
 
 // state.headerDetection from the importer's { headerRowNumber, skippedRows: [{ rowNumber,

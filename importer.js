@@ -162,9 +162,10 @@ function readWebPageAsWorkbook(buffer, fileName) {
       rows: table.rows.filter((row) => row.length).length,
       names: names.filter(Boolean).slice(0, 3),
       // The last line above it, 一班 or 2 月: what tells it from the others.
-      title: page.names ? "" : table.before.split("\n").pop(),
+      title: page.names ? "" : table.title,
       pages: table.pages,
       hasHeaderAbove: Boolean(table.hasHeaderAbove),
+      parts: table.parts,
       held: table.held.length,
       heldSample: table.held[0] || null,
       unfit: table.unfit.length,
