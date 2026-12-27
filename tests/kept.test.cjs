@@ -235,7 +235,7 @@ test("v4.3.0 (口径二 2) while changes wait, 不用改 and 重新提醒 check 
 // ---- The kept total rows ----
 
 test("v4.3.0 (口径二 4, 三 5) the sample's total kept: 金额 sums to 123,440 again, the total's blanks and high value are no finding, the cards and the scope say so", async () => {
-  const scope = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  const scope = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { language: "zh" });
   const findings = findingsOf(scope);
   assert.ok(findings.some((line) => line.includes("空值")) && findings.some((line) => line.includes("偏大")));
   keep(scope, "suspectedTotal");
@@ -248,7 +248,7 @@ test("v4.3.0 (口径二 4, 三 5) the sample's total kept: 金额 sums to 123,44
 });
 
 test("v4.3.0 (口径二 4, 四) kept total and repeated rows are in the cleaned table, CSV and Excel", async () => {
-  const scope = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  const scope = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { language: "zh" });
   const downloads = v408Downloads(scope);
   keep(scope, "suspectedTotal");
   keep(scope, "duplicateRows");
@@ -901,7 +901,7 @@ test("v4.3.0 (口径四) the report says what was kept, per kind: how many place
   scope.evaluate('remindPlaces("conversion"); remindPlaces("placeholder")');
   assert.equal(keptSection(scope), null);
 
-  const orders = await importRepoFile("examples/sample-orders.csv");
+  const orders = await importRepoFile("tests/fixtures/examples/orders-2025.csv");
   orders.evaluate("CHECKUP_KINDS.forEach((kind) => keepPlaces(kind))");
   assert.deepEqual(keptSection(orders).slice(0, 2), ["疑似合计 / 小计行 1 行（第 44 行）：表里和导出都有，统计没算", "整行重复 2 行（第 20、21 行）"]);
   switchLanguage(orders, "en");
@@ -963,7 +963,7 @@ test("一起改 on repeated rows without a kept total row is as ever: the first 
 const quietNow = (scope, kind) => v403(scope, `(state.keptFound.places[${JSON.stringify(kind)}] || []).map(checkupLineOf)`);
 
 test("重新提醒 on the toast takes back the places and the contents of that click, whatever they hold now: one changed, then undone, is reported again", async () => {
-  const scope = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  const scope = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { language: "zh" });
   keep(scope, "placeholder");
   assert.equal(textOf(scope, "checkupToastText"), "“N/A”、“—”2 处不再提醒，表里还是原样");
   change(scope, 26, "金额", "待定");
@@ -974,7 +974,7 @@ test("重新提醒 on the toast takes back the places and the contents of that c
 });
 
 test("重新提醒 on the toast when none of its places counts now: taken back all the same, and the toast says so in both languages", async () => {
-  const scope = await importRepoFile("examples/sample-orders.csv", { language: "zh" });
+  const scope = await importRepoFile("tests/fixtures/examples/orders-2025.csv", { language: "zh" });
   keep(scope, "placeholder");
   scope.evaluate(v404Change([{ index: 26, field: "金额", value: "1" }, { index: 13, field: "销售代表", value: "王" }]));
   scope.evaluate("handleCheckupToastRemind()");

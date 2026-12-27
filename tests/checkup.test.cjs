@@ -156,7 +156,7 @@ test("v3.4.0 checkup: rows left out of the analysis are not counted", async () =
 
 test("v3.4.0 checkup: the bar adds up, every row in one segment", async () => {
   const scopes = await importEveryCheckupFile();
-  assert.equal(scopes.length, 22);
+  assert.equal(scopes.length, 25);
   for (const [name, scope] of scopes) {
     const check = JSON.parse(scope.evaluate(`(() => {
       const s = buildCheckupSummary();
@@ -304,7 +304,7 @@ const checkupLegend = (scope) => [...checkupHtml(scope, "checkupLegend").matchAl
   .map(([, multi, label, rows]) => `${multi ? "■ " : ""}${label} ${rows}`);
 
 test("v3.4.0 status fold: the import message starts folded, a warning too; #statusPanel is read as before", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const note = orders.elements.get("statusNote");
   const panel = orders.elements.get("statusPanel");
   assert.deepEqual([note.classList.contains("can-collapse"), note.classList.contains("is-collapsed")], [true, true]);
@@ -1282,7 +1282,7 @@ test("v4.1.0 ①: a card's left button is 逐个改 (去改这一格 / 去看这
 
 test("v4.1.0 ①: every other finding ends in a blue 去处理, 去核对 for the ones worth checking, 展开 for the ones that open and 去看 for the ones that go with a card (v4.4.0)", async () => {
   const seen = new Set();
-  for (const file of ["tests/fixtures/checkup/messy.csv", "tests/fixtures/checkup/messy-en.csv", "examples/sample-orders.csv", "tests/fixtures/field-inference-edge-cases.csv", "tests/fixtures/stage3/分区小计表.csv"]) {
+  for (const file of ["tests/fixtures/checkup/messy.csv", "tests/fixtures/checkup/messy-en.csv", "tests/fixtures/examples/orders-2025.csv", "tests/fixtures/field-inference-edge-cases.csv", "tests/fixtures/stage3/分区小计表.csv"]) {
     for (const language of ["zh", "en"]) {
       const scope = await importRepoFile(file, { language });
       const kinds = JSON.parse(scope.evaluate("JSON.stringify((state.checkupOthers || []).map((item) => item.kind))"));

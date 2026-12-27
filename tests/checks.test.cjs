@@ -6,7 +6,8 @@ const {
   placeholderEntries, commitColumns, AMOUNT_WITH_NA, YEARS_WITH_DASHES,
   STAGE3_IMPORT_FILES, EXAMPLE_CSV_FILES, importEveryQualityFile, knownIssues, formulaErrors, suspectedTotals,
   totalsCsv, setFieldType, constantsOf, lookAlikesOf, standardizeCheckOf, standardizeRowsShown, typeNotice, htmlText,
-  isHidden, taskTableCsv, importCsvInLanguage, seededPick, csvOfRows, NORMAL_TOTAL_TABLES, importRepoFile
+  isHidden, taskTableCsv, importCsvInLanguage, seededPick, csvOfRows, NORMAL_TOTAL_TABLES, importRepoFile,
+  importNameOf
 } = require("./helpers.cjs");
 
 
@@ -304,19 +305,22 @@ test("the order fixture lists its five placeholder cells with tiers and file row
   ]);
 });
 
-test("the grade fixtures and the bundled examples have no placeholder candidates, except the two the sample button's file holds", async () => {
+test("the grade fixtures and the bundled examples have no placeholder candidates, except those the sample button's files hold, now and before", async () => {
   for (const fileName of ["成绩表.csv", "成绩表-标题无逗号.csv"]) {
     const scope = await importStage3Fixture(fileName);
     assert.equal(scope.evaluate("state.rows.length"), 30, fileName);
     assert.deepEqual(placeholderEntries(scope.evaluate), [], fileName);
   }
   const examples = listExampleCsvFiles();
-  assert.equal(examples.length, 8);
+  assert.equal(examples.length, 10);
   for (const fileName of examples) {
     const scope = await importCsvFile(readExampleCsv(fileName), fileName);
     assert.ok(scope.evaluate("state.rows.length") > 0, fileName);
     const fieldsAndKeys = placeholderEntries(scope.evaluate).map(([field, key]) => [field, key]);
-    const expected = { "sample-orders.csv": [["金额", "N/A"], ["销售代表", "\u2014"]], "sample-orders-en.csv": [["Amount", "N/A"], ["Sales rep", "\u2014"]] }[fileName] || [];
+    const expected = {
+      "orders-2025.csv": [["金额", "N/A"], ["销售代表", "\u2014"]], "orders-2025-en.csv": [["Amount", "N/A"], ["Sales rep", "\u2014"]],
+      "sample-orders.csv": [["手机", "\u2014"], ["金额", "N/A"], ["快递单号", "无"]], "sample-orders-en.csv": [["Phone", "\u2014"], ["Amount", "N/A"], ["Tracking number", "None"]]
+    }[fileName] || [];
     assert.deepEqual(fieldsAndKeys, expected, fileName);
   }
 });
@@ -778,8 +782,8 @@ const conversionCheckCounts = (scope) => JSON.parse(scope.evaluate(`JSON.stringi
 
 test("guard: the shared conversion check counts every field's failures as its profile does, for both types", async () => {
   const scopes = await importEveryQualityFile();
-  // 11 stage3 fixtures (en-subtotal.csv) and 8 examples.
-  assert.equal(scopes.length, 19);
+  // 11 stage3 fixtures (en-subtotal.csv) and 10 examples.
+  assert.equal(scopes.length, 21);
   const orders = scopes.find(([fileName]) => fileName === "订单表.csv")[1];
   orders.evaluate("__clearCommonWritings()");
   scopes.push(["订单表.csv（常见写法清空后）", orders]);
@@ -929,9 +933,9 @@ test("v2.8.0 fixtures: the store report's row 33 and the region table match know
   assert.equal(region.evaluate("state.totalMissing"), knownIssues["分区小计表.csv"].expectedTotals.totalMissing);
 });
 
-test("v2.8.0 fixtures: no other fixture or example has a suspected total or a formula error (v2.11.0: the sample button's file has one total)", async () => {
+test("v2.8.0 fixtures: no other fixture or example has a suspected total or a formula error (the sample button's files have one total each)", async () => {
   const scopes = await importEveryQualityFile();
-  assert.deepEqual(scopes.filter(([, scope]) => suspectedTotals(scope).length).map(([fileName]) => fileName), ["en-formula-errors.xlsx", "en-subtotal.csv", "分区小计表.csv", "门店报表.xlsx", "sample-orders-en.csv", "sample-orders.csv"]);
+  assert.deepEqual(scopes.filter(([, scope]) => suspectedTotals(scope).length).map(([fileName]) => fileName), ["en-formula-errors.xlsx", "en-subtotal.csv", "分区小计表.csv", "门店报表.xlsx", "orders-2025-en.csv", "orders-2025.csv", "sample-orders-en.csv", "sample-orders.csv"]);
   assert.deepEqual(scopes.filter(([, scope]) => formulaErrors(scope).length).map(([fileName]) => fileName), ["en-formula-errors.xlsx", "公式错误.xlsx"]);
 });
 
@@ -1121,8 +1125,8 @@ test("v2.9.0 guard: everything v2.8.1 computed stays the same on the stage3 fixt
     actual[fileName] = v281GuardDigest(scope);
   }
   for (const fileName of EXAMPLE_CSV_FILES) {
-    // The new sample is newer than the guard, like 写法不一致.csv above.
-    if (["sample-orders.csv", "sample-orders-en.csv"].includes(fileName)) continue;
+    // The samples of the button are newer than the guard, like 写法不一致.csv above.
+    if (["orders-2025.csv", "orders-2025-en.csv", "sample-orders.csv", "sample-orders-en.csv"].includes(fileName)) continue;
     const scope = await importCsvFile(readExampleCsv(fileName), fileName);
     actual[fileName] = v281GuardDigest(scope);
   }
@@ -1198,7 +1202,7 @@ test("v2.9.0 guard: dateStyleOf() is null exactly when toDate() is null", () => 
   assert.deepEqual(result.styles, ["chinese", "dayMonthSame", "dmy", "english", "mdy", "twoDigitYear", "yearOnly", "ymdDash", "ymdDot", "ymdSlash"]);
 });
 
-test("v2.9.0 date styles: the fixture, the roster and the sample button's file (v2.11.0), and no other file", async () => {
+test("v2.9.0 date styles: the fixture, the roster and the sample button's files, now and before, and no other file", async () => {
   const scopes = await importEveryQualityFile();
   const expected = knownIssues["写法不一致.csv"].dateStyles;
   const writing = scopes.find(([name]) => name === "写法不一致.csv")[1];
@@ -1213,7 +1217,7 @@ test("v2.9.0 date styles: the fixture, the roster and the sample button's file (
       { key: "ymdDot", count: 2, sample: "2021.03.05", firstLine: 15 }
     ]
   }]);
-  assert.deepEqual(scopes.filter(([, scope]) => dateStylesOf(scope).length).map(([name]) => name), ["写法不一致.csv", "花名册.xlsx", "sample-orders-en.csv", "sample-orders.csv"]);
+  assert.deepEqual(scopes.filter(([, scope]) => dateStylesOf(scope).length).map(([name]) => name), ["写法不一致.csv", "花名册.xlsx", "orders-2025-en.csv", "orders-2025.csv", "sample-orders-en.csv", "sample-orders.csv"]);
 });
 
 test("v2.9.0 date styles: the most frequent style is the main one, ties go to the first seen", async () => {
@@ -1322,13 +1326,13 @@ test("v2.9.0 texts: the date style line and how whitespace is shown", async () =
   assert.equal(shown("\u2003x"), "[空白]x");
 });
 
-test("v2.9.0 constant columns: the fixture and the formula-error sheet, and no other file", async () => {
+test("v2.9.0 constant columns: the fixture, the formula-error sheet and the sample button's files, and no other file", async () => {
   const scopes = await importEveryQualityFile();
   assert.deepEqual(constantsOf(scopes.find(([name]) => name === "写法不一致.csv")[1]), knownIssues["写法不一致.csv"].constantFields);
   const errors = scopes.find(([name]) => name === "公式错误.xlsx")[1];
   assert.deepEqual(constantsOf(errors), [{ field: "备注", value: "正常", count: 6, missingCount: 3 }]);
   assert.equal(errors.evaluate("formatConstantField(state.constantFields[0])"), "「备注」：只有一种取值「正常」（6 行），另有 3 行是空值。");
-  assert.deepEqual(scopes.filter(([, scope]) => constantsOf(scope).length).map(([name]) => name), ["en-issues.csv", "公式错误.xlsx", "写法不一致.csv"]);
+  assert.deepEqual(scopes.filter(([, scope]) => constantsOf(scope).length).map(([name]) => name), ["en-issues.csv", "公式错误.xlsx", "写法不一致.csv", "sample-orders-en.csv", "sample-orders.csv"]);
   assert.equal(scopes.find(([name]) => name === "写法不一致.csv")[1].evaluate("formatConstantField(state.constantFields[0])"), "「状态」：只有一种取值「正常」（24 行）。");
 });
 
@@ -1470,7 +1474,7 @@ test("v2.9.0 lookAlikeReasons: one writing's difference names only its own reaso
   assert.deepEqual(reasons(["K", "K"]), ["compat"]);
 });
 
-test("v2.9.0 look-alike values: the fixture and the sample button's file (v2.11.0), and no other file", async () => {
+test("v2.9.0 look-alike values: the fixture and the sample button's files, now and before, and no other file", async () => {
   const scopes = await importEveryQualityFile();
   const writing = scopes.find(([name]) => name === "写法不一致.csv")[1];
   const summary = lookAlikesOf(writing);
@@ -1479,7 +1483,7 @@ test("v2.9.0 look-alike values: the fixture and the sample button's file (v2.11.
     groups: groups.map(({ variants, reasons, rowCount: count }) => ({ variants: variants.map(({ text, count: n }) => [text, n]), reasons, rowCount: count }))
   })), knownIssues["写法不一致.csv"].lookAlikes);
   assert.ok(summary.every((item) => item.invisibleOnlyCount === 0));
-  assert.deepEqual(scopes.filter(([, scope]) => lookAlikesOf(scope).length).map(([name]) => name), ["en-issues.csv", "写法不一致.csv", "sample-orders-en.csv", "sample-orders.csv"]);
+  assert.deepEqual(scopes.filter(([, scope]) => lookAlikesOf(scope).length).map(([name]) => name), ["en-issues.csv", "写法不一致.csv", "orders-2025-en.csv", "orders-2025.csv", "sample-orders-en.csv", "sample-orders.csv"]);
   // ID duplicates and look-alikes count apart: SKU-002 with a space is a duplicate value and
   // an edge space, SKU-001 and sku-001 are a look-alike and no duplicate.
   assert.deepEqual(idDuplicates(writing.evaluate)[0].values.map((value) => value.value), ["SKU-002"]);
@@ -1925,8 +1929,8 @@ test("v3.4.1 import: the import calls every check as often as v3.4.0", async () 
   // How often each is called in an import; placeholderKey may only go down; an
   // import works out no field with its writings as blanks.
   const V340 = {
-    "examples/sample-orders.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 991, lookAlikeKey: 70, dateStyleOf: 41, estimateProfileWithBlanks: 0 },
-    "examples/sample-orders-en.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 993, lookAlikeKey: 71, dateStyleOf: 41, estimateProfileWithBlanks: 0 },
+    "tests/fixtures/examples/orders-2025.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 991, lookAlikeKey: 70, dateStyleOf: 41, estimateProfileWithBlanks: 0 },
+    "tests/fixtures/examples/orders-2025-en.csv": { buildColumnProfile: 9, collectFieldWritings: 6, groupIdValueIndexes: 1, buildExactRowKey: 44, placeholderKey: 993, lookAlikeKey: 71, dateStyleOf: 41, estimateProfileWithBlanks: 0 },
     "tests/fixtures/checkup/messy.csv": { buildColumnProfile: 7, collectFieldWritings: 4, groupIdValueIndexes: 1, buildExactRowKey: 318, placeholderKey: 5101, lookAlikeKey: 294, dateStyleOf: 190, estimateProfileWithBlanks: 0 },
     "tests/fixtures/stage3/en-formula-errors.xlsx": { buildColumnProfile: 4, collectFieldWritings: 1, groupIdValueIndexes: 0, buildExactRowKey: 11, placeholderKey: 66, lookAlikeKey: 11, dateStyleOf: 0, estimateProfileWithBlanks: 0 }
   };
@@ -2065,14 +2069,14 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
     ? [" 行 × ", " 列", "还没有改动", "整理好的表", "改动清单", "体检报告"]
     : [" rows × ", " columns", "No changes yet", "cleaned", "changes", "checkup-report"]);
   const PINNED = [
-    ["examples/sample-orders.csv", "import", "0714c6734432340bca473ba34af80d1a95f9266cf453dbf1f9f53bf7c9e0250b", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "ad47d7c79524f0453e64a6a08556df91d3632e32ac2a94a3f9d2ef45a45600c5"],
-    ["examples/sample-orders.csv", "retyped", "94dd99ea2bed2961a296113f33131eeff5ae66c352ff647d5c7c7ee477d8b27a", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "0f557d7c864494fea3f514e6db96f15a75a2e05138ee525217367974a3928fab"],
-    ["examples/sample-orders-en.csv", "import", "fa0a456b563635327e5488dc982ba42addea984cab3a4007d2e7a64c984e89f6", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "82f20637023fe389814d690209183b13c1b13d7689c4daf0cbdabaa99aa9ba61"],
-    ["examples/sample-orders-en.csv", "retyped", "209ca9477c294a9e689f3980a82b5ffa969608a648c133e140323f589b908abf", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "81a0549e29352e228b71da80f5b1c39bf95616a5a666e85ee10562feb9d7dd81"]
+    ["tests/fixtures/examples/orders-2025.csv", "import", "0714c6734432340bca473ba34af80d1a95f9266cf453dbf1f9f53bf7c9e0250b", "cd8c8c035e704bf223dca50939e3128eb2167e532f14a178ac89e27744ab150e", "8e41e2de81d9ecdaa355214e8c24c2d5ab2accc6c5b45c6c8179390a1d36c78f", "ad47d7c79524f0453e64a6a08556df91d3632e32ac2a94a3f9d2ef45a45600c5"],
+    ["tests/fixtures/examples/orders-2025.csv", "retyped", "94dd99ea2bed2961a296113f33131eeff5ae66c352ff647d5c7c7ee477d8b27a", "d93ecddabd08c20d975b5c421286e84cb33fd2e64d5f39ca3ce955e5b4bbe278", "2bc7b0c9275ee7f19a184ec0926098af95ddaa51cf79e37c56a58e843966af7d", "0f557d7c864494fea3f514e6db96f15a75a2e05138ee525217367974a3928fab"],
+    ["tests/fixtures/examples/orders-2025-en.csv", "import", "fa0a456b563635327e5488dc982ba42addea984cab3a4007d2e7a64c984e89f6", "8582010070631fcd74c374d4b98f265e9cea1592d829b9be917786e07ed4430b", "e411c56a76947156577e93c17c15565132ef56eac698521b93f93a3605c2b273", "82f20637023fe389814d690209183b13c1b13d7689c4daf0cbdabaa99aa9ba61"],
+    ["tests/fixtures/examples/orders-2025-en.csv", "retyped", "209ca9477c294a9e689f3980a82b5ffa969608a648c133e140323f589b908abf", "03d5f71cfcf4a3fa60e713dcaecf1adb3003a6271ec098fc7d7f6ff8a15ac9ff", "a577147b590acaf4f49523e2f8ecba049248b988b9829acca4969bb41cfb6109", "81a0549e29352e228b71da80f5b1c39bf95616a5a666e85ee10562feb9d7dd81"]
   ];
   const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
   let row = 0;
-  for (const [file, language] of [["examples/sample-orders.csv", "zh"], ["examples/sample-orders-en.csv", "en"]]) {
+  for (const [file, language] of [["tests/fixtures/examples/orders-2025.csv", "zh"], ["tests/fixtures/examples/orders-2025-en.csv", "en"]]) {
     const scope = await importRepoFile(file, { language });
     for (const [name, code] of V341_STEPS) {
       if (code) scope.evaluate(code);
@@ -2111,7 +2115,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       const [rowsWord, columnsWord, noChange, ...labels] = cleanedWords(language);
       const blank = ["", "", "", "", null];
       const said = (text) => ["", text, "", "", null];
-      const stem = file.replace(/^examples\/|\.csv$/g, "");
+      const stem = importNameOf(file).replace(/\.csv$/, "");
       const [cleanedFile, changesFile, reportFile] = labels.map((label, position) => said(`${stem}_${label}_${scope.evaluate("formatReportFileDate(new Date())")}.${["xlsx", "csv", "html"][position]}`));
       assert.deepEqual(CLEANED_IDS.map((id) => hashes.skipped[id]), [blank, said(`42${rowsWord}${scope.evaluate("state.fields.length")}${columnsWord}`), blank, blank, cleanedFile, blank, blank, said(noChange), blank, changesFile,
         blank, blank, reportFile, blank, blank, blank, blank, blank, blank], `${file} ${name}`);

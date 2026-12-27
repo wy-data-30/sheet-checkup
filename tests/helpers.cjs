@@ -66,8 +66,9 @@ function statisticsCard(scope, field) {
 const statisticsText = (scope, field) => statisticsCard(scope, field).replace(/^[^>]*>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const statisticsFacts = (scope, field) => Object.fromEntries([...statisticsCard(scope, field).matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((match) => [match[1], match[2]]));
 
-// The bundled examples: sample-orders.csv stays in examples/ (the "use sample data" button
-// loads it), the other six, sample-data.csv among them, live in tests/fixtures/examples/.
+// The bundled examples: sample-orders.csv and sample-orders-en.csv stay in examples/ (the "use sample data" button
+// loads them), the other eight live in tests/fixtures/examples/. orders-2025.csv and orders-2025-en.csv are the two
+// samples the button loaded before; the tests written on them import them under the names they had (IMPORTED_AS).
 // Every reader goes through these two helpers, so a file in either directory is found and listed once.
 const EXAMPLE_DIRS = [path.join(__dirname, "..", "examples"), path.join(__dirname, "fixtures", "examples")];
 
@@ -311,6 +312,9 @@ const problemRowCheck = (scope) => JSON.parse(scope.evaluate(`JSON.stringify((()
     if (category.kind === "formulaError") expected = state.formulaErrors.find((item) => item.field === category.field).count;
     if (category.kind === "dateStyle") expected = state.dateStyles.find((item) => item.field === category.field).otherCount;
     if (category.kind === "lookAlike") expected = state.lookAlikes.find((item) => item.field === category.field).rowCount;
+    if (category.kind === "cutNumber") expected = state.cutNumbers.find((item) => item.field === category.field).indexes.length;
+    if (category.kind === "garbled") expected = state.garbled.filter((cell) => cell.field === category.field).length;
+    if (category.kind === "mistyped") expected = state.mistyped.find((item) => item.field === category.field).cells.length;
     if (category.kind === "duplicateRows") {
       // The quality count leaves out the first row of each group, which is kept.
       expected = state.duplicateRows + result.groupCount;
@@ -450,10 +454,10 @@ const standardizeRowsShown = (scope) => [...scope.elements.get("dataBatchTable")
   .map(([, checked, disabled, ...cells]) => [disabled ? null : Boolean(checked), ...cells.slice(0, 4).map((cell) => cell.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/^\||\|$/g, "")), cells[4].replace(/<[^>]+>/g, "").trim()]);
 
 // ---------------------------------------------------------------------------------------
-// The file the sample button loads (examples/sample-orders.csv).
+// The sample before the present one (tests/fixtures/examples/orders-2025.csv), imported under the name the button gives.
 // ---------------------------------------------------------------------------------------
 const SAMPLE_ORDERS = "sample-orders.csv";
-const sampleOrdersLfText = () => fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS), "utf8").replace(/\r\n/g, "\n");
+const sampleOrdersLfText = () => fs.readFileSync(path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025.csv"), "utf8").replace(/\r\n/g, "\n");
 
 // The six figures of qualityFigures() in one line: blanks, repeated rows, values not recognized, columns with high or low
 // values, columns with repeated IDs, columns with writings that may mean blank.
@@ -496,8 +500,8 @@ async function clickSampleButton(fetchedText, language) {
   return { ...scope, fetched, parsedNames };
 }
 
-// What fetch().text() gives: UTF-8 decoded, BOM removed.
-const sampleOrdersFetchedText = () => new TextDecoder("utf-8").decode(fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS)));
+// What fetch().text() gives: UTF-8 decoded, BOM removed. The table is orders-2025.csv.
+const sampleOrdersFetchedText = () => new TextDecoder("utf-8").decode(fs.readFileSync(path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025.csv")));
 
 // Everything a quality check shows for one import, for comparing two entries.
 const sampleOrdersSnapshot = (scope) => JSON.stringify({
@@ -781,13 +785,14 @@ const checkupOf = (scope) => JSON.parse(scope.evaluate(`(() => {
   });
 })()`));
 
-const sampleOrdersEn = () => importCsvInLanguage(readExampleCsv("sample-orders-en.csv"), "sample-orders-en.csv", "en");
+const sampleOrdersEn = () => importCsvInLanguage(readExampleCsv("orders-2025-en.csv"), "sample-orders-en.csv", "en");
 
-const CHECKUP_KIND_ORDER = ["suspectedTotal", "duplicateRows", "formulaError", "conversion", "placeholder", "dateStyle", "lookAlike", "parseWarnings"];
+const CHECKUP_KIND_ORDER = ["suspectedTotal", "duplicateRows", "formulaError", "conversion", "cutNumber", "placeholder", "dateStyle", "lookAlike", "parseWarnings"];
 
 async function importEveryCheckupFile() {
   const scopes = await importEveryQualityFile();
-  scopes.push(["sample-orders-en.csv (en)", await sampleOrdersEn()]);
+  scopes.push(["sample-orders-en.csv (en)", await importCsvInLanguage(readExampleCsv("sample-orders-en.csv"), "sample-orders-en.csv", "en")]);
+  scopes.push(["orders-2025-en.csv (en)", await sampleOrdersEn()]);
   scopes.push(["messy.csv", await importCheckupFixture("messy.csv")]);
   scopes.push(["messy-en.csv", await importCheckupFixture("messy-en.csv", "en")]);
   return scopes;
@@ -812,13 +817,16 @@ const withoutQuoted = (text) => text.replace(/「[^」]*」/g, "「」").replace
 // functions counted from before the import (they call each other through the global object).
 // Also sheet (one worksheet of a workbook, read as the sheet panel's 分析所选工作表 reads
 // it) and bytes (a table made in the test, relPath then only names it).
+const IMPORTED_AS = { "orders-2025.csv": "sample-orders.csv", "orders-2025-en.csv": "sample-orders-en.csv" };
+const importNameOf = (relPath) => IMPORTED_AS[path.basename(relPath)] || path.basename(relPath);
+
 async function importRepoFile(relPath, { language, count = [], sheet, bytes: given } = {}) {
   const scope = createExcelContext(language === undefined ? {} : { language });
   put(scope.context, "Papa", Papa);
   scope.context.window.Papa = Papa;
   const bytes = given || fs.readFileSync(path.join(__dirname, "..", relPath));
   const buffer = () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
-  put(scope.context, "__repoFile", { name: path.basename(relPath), size: bytes.length, arrayBuffer: async () => buffer() });
+  put(scope.context, "__repoFile", { name: importNameOf(relPath), size: bytes.length, arrayBuffer: async () => buffer() });
   scope.evaluate(`globalThis.__calls = {}; ${JSON.stringify(count)}.forEach((name) => { const f = globalThis[name]; __calls[name] = 0; globalThis[name] = function (...args) { __calls[name] += 1; return f.apply(this, args); }; })`);
   if (sheet === undefined) await scope.evaluate("parseDataFile(__repoFile)");
   else {
@@ -945,7 +953,7 @@ const jumpBar = (scope) => ({
   hidden: isHidden(scope, "dataJumpBar"), kind: textOf(scope, "dataJumpKind"), field: textOf(scope, "dataJumpField"), position: textOf(scope, "dataJumpPosition"), note: textOf(scope, "dataJumpNote"),
   disabled: [scope.elements.get("dataJumpPrev").disabled, scope.elements.get("dataJumpNext").disabled], live: textOf(scope, "dataJumpLive")
 });
-const JUMP_FILES = ["tests/fixtures/checkup/messy.csv", "tests/fixtures/checkup/messy-en.csv", "examples/sample-orders.csv", "examples/sample-orders-en.csv", "tests/fixtures/stage3/写法不一致.csv", "tests/fixtures/stage3/公式错误.xlsx", "tests/fixtures/field-inference-edge-cases.csv", "tests/fixtures/stage3/分区小计表.csv"];
+const JUMP_FILES = ["tests/fixtures/checkup/messy.csv", "tests/fixtures/checkup/messy-en.csv", "tests/fixtures/examples/orders-2025.csv", "tests/fixtures/examples/orders-2025-en.csv", "tests/fixtures/stage3/写法不一致.csv", "tests/fixtures/stage3/公式错误.xlsx", "tests/fixtures/field-inference-edge-cases.csv", "tests/fixtures/stage3/分区小计表.csv"];
 const cardHtml = (scope, kind) => { const html = checkupHtml(scope, "checkupCards"); const at = html.indexOf(`<article id="checkupCard-${kind}"`); return html.slice(at, html.indexOf("</article>", at)); };
 
 // ---- The findings with places open the bar of the data module ----
@@ -1157,7 +1165,7 @@ const v426Table = (scope) => [...scope.elements.get("dataTable").innerHTML.match
 const v426Rows = (scope) => v426Table(scope).map(([index]) => index);
 const v426On = (scope) => scope.evaluate("Boolean(state.dataView)");
 async function v426Open(text = null) {
-  const scope = text === null ? await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv") : await importCsvFile(text, "t.csv");
+  const scope = text === null ? await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv") : await importCsvFile(text, "t.csv");
   withFakeDataCells(scope);
   v406Heads(scope);
   put(scope.context, "__key", v403Key);
@@ -1172,7 +1180,7 @@ const V426_TEXT = "a,b\n" + Array.from({ length: 30 }, (_, index) => `${index % 
 
 // The sample with file row 6 deleted: the total row 44 is no longer the sum of the rows above.
 async function v42rSample(language = "zh") {
-  const scope = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const scope = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   if (language !== "zh") switchLanguage(scope, language);
   return scope;
 }
@@ -1199,7 +1207,7 @@ module.exports = {
   reportScenario, countXlsxReads, putWorkbookFile, V321_GOOD_ROWS, v321ScenarioRows, v321ScenarioBook,
   v321ImportSheet, seededPick, csvOfRows, NORMAL_TOTAL_TABLES, CHECKUP_FIXTURES, importCheckupFixture, checkupOf,
   sampleOrdersEn, CHECKUP_KIND_ORDER, importEveryCheckupFile, checkupHtml, checkupClick, findingsOf, switchLanguage,
-  withoutQuoted, importRepoFile, v341SyntheticTables, v341CrossTables,
+  withoutQuoted, importRepoFile, importNameOf, v341SyntheticTables, v341CrossTables,
   V341_SYNTHETIC_PICK, v341LayerTables, withFakeDataCells, jumpState, openCard, jumpBar, JUMP_FILES, cardHtml,
   clickFinding, COLUMN_FIELDS, wholeColumnRows, commitWholeColumns, columnJump, markedColumn, v400Commit, v400Json,
   V403_TABLE, v403Key, v403Open, v403, v403Steps, v404Change, v405Line, v406Heads, V407_TABLE, v407Open, v407Frame,

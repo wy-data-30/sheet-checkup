@@ -9,7 +9,7 @@ const {
   clickSampleButton, sampleOrdersFetchedText, sampleOrdersSnapshot, sampleOrdersLines, HAN_SPACE_HAN,
   findOldInterfaceWords, commitGuardRows, sidebarItems, cssRule, RENAME_REPO_URL, findOldProductWords, textOf,
   htmlText, isHidden, containsNotes, importCsvInLanguage, checkupClick, switchLanguage, v404Change, v410File,
-  v410Wait, v410Page, v411Drag, v411Drop, V41D_TABLE, v423Card
+  v410Wait, v410Page, v411Drag, v411Drop, V41D_TABLE, v423Card, checkupHtml, findingsOf, CHECKUP_KIND_ORDER
 } = require("./helpers.cjs");
 
 
@@ -33,13 +33,13 @@ function createChartContext() {
   return scope;
 }
 
-test("v2.7.0 examples: examples/ keeps only the file the sample button loads, the other six are test fixtures (v2.11.0)", () => {
+test("v2.7.0 examples: examples/ keeps only the two files the sample button loads, the other eight are test fixtures", () => {
   assert.deepEqual(fs.readdirSync(path.join(REPO_ROOT, "examples")).sort(), ["sample-orders-en.csv", "sample-orders.csv"]);
   assert.deepEqual(fs.readdirSync(path.join(REPO_ROOT, "tests", "fixtures", "examples")).sort(), [
-    "sample-data.csv", "sample-sales.csv", "sample-students.csv", "sample-survey.csv", "sample-used-products.csv", "sample-user-behavior.csv"
+    "orders-2025-en.csv", "orders-2025.csv", "sample-data.csv", "sample-sales.csv", "sample-students.csv", "sample-survey.csv", "sample-used-products.csv", "sample-user-behavior.csv"
   ]);
   assert.deepEqual(["examples", path.join("tests", "fixtures", "examples")].flatMap((dir) => fs.readdirSync(path.join(REPO_ROOT, dir))).sort(), [
-    "sample-data.csv", "sample-orders-en.csv", "sample-orders.csv", "sample-sales.csv", "sample-students.csv", "sample-survey.csv", "sample-used-products.csv", "sample-user-behavior.csv"
+    "orders-2025-en.csv", "orders-2025.csv", "sample-data.csv", "sample-orders-en.csv", "sample-orders.csv", "sample-sales.csv", "sample-students.csv", "sample-survey.csv", "sample-used-products.csv", "sample-user-behavior.csv"
   ]);
 });
 const typesOf = (scope, names) => JSON.parse(scope.evaluate("JSON.stringify(" + JSON.stringify(names) + ".map((name) => typeof globalThis[name]))"));
@@ -81,12 +81,13 @@ test("v2.7.0 statistics helpers: the five functions only the removed features us
     ["undefined", "undefined", "undefined", "undefined", "undefined"]
   );
 });
-// Compared after dropping the CR of every CRLF: examples/ has no -text rule, so a Windows
+// ---- orders-2025.csv, the file the sample button loaded before (tests/fixtures/examples/), under the name it had ----
+// Compared after dropping the CR of every CRLF: the folder has no -text rule, so a Windows
 // checkout with core.autocrlf=true has CRLF while the repository and GitHub Pages have LF.
 const SAMPLE_ORDERS_LF_SHA256 = "39eec2fe25c23d5ede7411b699c2aef6f1d723f877c29f40d43faa0f60d9b947";
 
 test("v2.11.0 sample: the file holds the planned rows, title and total line", () => {
-  const raw = fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLE_ORDERS));
+  const raw = fs.readFileSync(path.join(REPO_ROOT, "tests", "fixtures", "examples", "orders-2025.csv"));
   assert.deepEqual([...raw.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
   const text = sampleOrdersLfText();
   assert.equal(crypto.createHash("sha256").update(text, "utf8").digest("hex"), SAMPLE_ORDERS_LF_SHA256);
@@ -99,7 +100,7 @@ test("v2.11.0 sample: the file holds the planned rows, title and total line", ()
   assert.equal(lines[19], lines[20]);
 });
 
-test("v2.11.0 sample: the button fetches the new file and names the import after it, like an upload", async () => {
+test("v2.11.0 sample: the button fetches its file and names the import after it, like an upload", async () => {
   const script = repoFile("script.js");
   assert.match(script, /fetch\(`examples\/\$\{sampleName\}`\)/);
   assert.match(script, /const sampleName = L\("sample-orders\.csv", "sample-orders-en\.csv"\);/);
@@ -109,12 +110,12 @@ test("v2.11.0 sample: the button fetches the new file and names the import after
   assert.deepEqual(clicked.fetched, ["examples/sample-orders.csv"]);
   // The handler calls parseCsvText() once; the title-row retry calls it again with the same name.
   assert.deepEqual(clicked.parsedNames, [SAMPLE_ORDERS, SAMPLE_ORDERS]);
-  const uploaded = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
+  const uploaded = await importCsvFile(readExampleCsv("orders-2025.csv"), SAMPLE_ORDERS);
   assert.equal(sampleOrdersSnapshot(clicked), sampleOrdersSnapshot(uploaded));
 });
 
 test("v2.11.0 sample: the status line, the six figures and every hint with its rows", async () => {
-  const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
+  const scope = await importCsvFile(readExampleCsv("orders-2025.csv"), SAMPLE_ORDERS);
   assert.equal(scope.elements.get("statusPanel").className, "status-panel success has-note");
   assert.equal(scope.elements.get("statusPanel").textContent,
     "sample-orders.csv 已成功载入，分析结果已生成。表头在第 2 行，已跳过上方 1 行：「2025年上半年销售订单明细」。第 44 行「合计」疑似合计行，可以在“数据体检”里处理。");
@@ -145,7 +146,7 @@ test("v2.11.0 sample: the status line, the six figures and every hint with its r
 });
 
 test("v2.11.0 sample: clearing every common placeholder moves the two values to missing and keeps the total", async () => {
-  const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
+  const scope = await importCsvFile(readExampleCsv("orders-2025.csv"), SAMPLE_ORDERS);
   scope.evaluate("__clearCommonWritings()");
   assert.equal(sampleOrdersFigures(scope), "8 1 0 2 1 0");
   assert.equal(scope.evaluate("state.suspectedTotals.length"), 1);
@@ -153,7 +154,7 @@ test("v2.11.0 sample: clearing every common placeholder moves the two values to 
 });
 
 test("v2.11.0 sample: the standardized check counts 11 cells, 10 once the common writings are cleared", async () => {
-  const scope = await importCsvFile(readExampleCsv(SAMPLE_ORDERS), SAMPLE_ORDERS);
+  const scope = await importCsvFile(readExampleCsv("orders-2025.csv"), SAMPLE_ORDERS);
   const changed = (counts) => Object.fromEntries(Object.entries(counts).filter(([, [, ...numbers]]) => numbers.some(Boolean)));
   assert.deepEqual(changed(standardizedCounts(scope)), {
     下单日期: ["date", 5, 0, 0, 0], 地区: ["text", 0, 0, 2, 0], 金额: ["number", 0, 3, 0, 1]
@@ -218,6 +219,192 @@ test("v2.11.0 sample: without its problems nothing is flagged, and each problem 
   for (const [name, fix] of Object.entries(SAMPLE_ORDERS_FIXES)) assert.notDeepEqual(fix(full), full, name);
   assert.equal(sampleOrdersVariant(null).split("\n").length, 1 + 40 + 1);
 });
+// ---- The two samples the button loads: examples/sample-orders.csv and sample-orders-en.csv (v4.6.1) ----
+// The same 40 made-up orders in both languages, with every problem a CSV can show put in, each on a row of its own.
+// Compared after dropping the CR of every CRLF, like orders-2025.csv above; a change of a sample made on purpose changes its hash.
+const SAMPLES = {
+  zh: { file: "sample-orders.csv", sha256: "f76b16cfc2723ecaad5521379f731ab2a6ff82a99dd92c53cf225602d28a7cdb", bytes: 5170 },
+  en: { file: "sample-orders-en.csv", sha256: "81b3a8952540f5707328af2f45a9e39c3bc1865432e3fe17428a35145d9ac5ec", bytes: 5076 }
+};
+const sampleText = (language) => readExampleCsv(SAMPLES[language].file).replace(/\r\n/g, "\n");
+// Its cells by file row: rows[8] is row 8. No cell of a sample but the English date has a comma.
+const sampleRows = (language) => ["", ...sampleText(language).slice(1, -1).split("\n")].map((line) => line.replace(/"([^"]*)"/g, (all, inner) => inner.replace(/,/g, "\u0001")).split(",").map((cell) => cell.replace(/\u0001/g, ",")));
+const sampleCsv = (rows) => "\uFEFF" + rows.map((cells) => cells.map((cell) => (cell.includes(",") ? `"${cell}"` : cell)).join(",")).join("\n") + "\n";
+const importSample = (language, text = readExampleCsv(SAMPLES[language].file)) => importCsvInLanguage(text, SAMPLES[language].file, language);
+
+test("v4.6.1 samples: the bytes, the title, the header and the totals; nobody's phone or address; the same orders in both languages", () => {
+  const tables = {};
+  for (const [language, { file, sha256, bytes }] of Object.entries(SAMPLES)) {
+    const raw = fs.readFileSync(path.join(REPO_ROOT, "examples", file));
+    assert.deepEqual([...raw.subarray(0, 3)], [0xef, 0xbb, 0xbf], file);
+    const text = sampleText(language);
+    assert.equal(crypto.createHash("sha256").update(text, "utf8").digest("hex"), sha256, file);
+    assert.equal(Buffer.byteLength(text, "utf8"), bytes, file);
+    const rows = sampleRows(language);
+    tables[language] = rows;
+    assert.equal(rows.length, 1 + 45, file);
+    // The status line's preview of a skipped row shows the title whole.
+    assert.ok(rows[1][0].length <= createScriptContext().evaluate("SKIPPED_ROW_PREVIEW_LENGTH"), file);
+    // The total adds up every quantity and amount that can be read, the repeated order too, not the subtotal.
+    const orders = rows.slice(3, 45).filter((cells) => /^SO-/.test(cells[0]));
+    assert.equal(orders.length, 41, file);
+    const sum = (column, sign) => orders.reduce((total, cells) => total + (cells[column].startsWith(sign) && Number(cells[column].slice(sign.length)) || 0), 0);
+    assert.deepEqual([rows[45][7], rows[45][8]], [String(sum(7, "")), `${language === "zh" ? "¥" : "$"}${sum(8, language === "zh" ? "¥" : "$")}`], file);
+    assert.deepEqual(rows[16], rows[15], file);
+    // 154 is given to no carrier; 555-0100 to 555-0199 are kept for fiction; example.com belongs to nobody.
+    const phone = language === "zh" ? /^1540000\d{3,4}$/ : /^\d{3}55501\d{1,2}$/;
+    assert.deepEqual(orders.map((cells) => cells[3]).filter((value) => !phone.test(value)), ["\u2014"], file);
+    assert.deepEqual(orders.map((cells) => cells[4]).filter((value) => !/^[a-z]+\d+@?example\.com$/.test(value)), [], file);
+  }
+  assert.deepEqual(tables.zh[1].concat(tables.zh[2]).filter(Boolean), ["2026年上半年订单明细", "订单编号", "下单日期", "客户", "手机", "邮箱", "城市", "产品", "数量", "金额", "折扣", "运费", "重量", "快递单号", "发货仓", "发票号"]);
+  assert.deepEqual(tables.en[1].concat(tables.en[2]).filter(Boolean), ["H1 2026 shop orders", "Order ID", "Order date", "Customer", "Phone", "Email", "City", "Product", "Quantity", "Amount", "Discount", "Shipping", "Weight", "Tracking number", "Warehouse", "Invoice no."]);
+  // Row by row: the same numbers, but for the amount in another currency.
+  for (let row = 3; row <= 45; row += 1) {
+    for (const column of [0, 7, 8, 9, 12]) {
+      if (row === 14 && column === 8) continue;
+      const [zh, en] = [tables.zh, tables.en].map((rows) => rows[row][column] ?? "missing");
+      if (/\d/.test(zh)) assert.equal(zh.replace("¥", "$"), en, `${row} ${column}`);
+    }
+  }
+});
+
+test("v4.6.1 samples: the button loads the one of the language, like an upload; the line on top says what was skipped and what to look at", async () => {
+  const said = {
+    zh: "CSV 已载入，但读取时有 1 处疑问，涉及 1 行。请在“数据表”里核对这几行和列数。表头在第 2 行，已跳过上方 1 行：「2026年上半年订单明细」。第 45 行「合计」疑似合计行，可以在“数据体检”里处理。",
+    en: "The CSV is loaded, but there is 1 reading issue in 1 row. Check those rows and the number of columns in Table. The header is on row 2; 1 row above it was skipped: “H1 2026 shop orders”. Row 45 “Total” looks like a total row; you can deal with it on Checkup."
+  };
+  for (const language of ["zh", "en"]) {
+    const clicked = await clickSampleButton(new TextDecoder("utf-8").decode(fs.readFileSync(path.join(REPO_ROOT, "examples", SAMPLES[language].file))), language);
+    assert.deepEqual(clicked.fetched, [`examples/${SAMPLES[language].file}`]);
+    assert.equal(textOf(clicked, "statusPanel"), said[language]);
+    assert.equal(sampleOrdersSnapshot(clicked), sampleOrdersSnapshot(await importSample(language)));
+  }
+});
+
+// What 数据体检 shows: [kind, its file rows], then 其他发现 word for word.
+const sampleKinds = (scope) => JSON.parse(scope.evaluate("JSON.stringify(state.checkupSummary.kinds.map((item) => [item.kind, item.rows.map((index) => getSourceRowNumber(state.rows[index]))]))"));
+const SAMPLE_KINDS = [["suspectedTotal", [45]], ["duplicateRows", [15, 16]], ["conversion", [4, 14, 40]], ["cutNumber", [24]], ["placeholder", [28, 36]], ["dateStyle", [8, 26]], ["lookAlike", [6, 32]], ["parseWarnings", [44]]];
+
+test("v4.6.1 samples: 14 rows, a card of every kind a CSV can have and a line of every other finding, the same rows in both languages", async () => {
+  const findings = {
+    zh: [
+      "garbled: 「城市」有 1 格乱码 · 「åŒ—äº¬」能还原成「北京」",
+      "mistyped: 3 格像是填错了 · 在「下单日期」「手机」「邮箱」里",
+      "idDuplicate: 「订单编号」有 2 个值重复出现 · 在第 15、16、29、30 行",
+      "idDuplicate: 「手机」「快递单号」有重复的值 · 就是整行重复的第 15、16 行，处理好就没有了",
+      "emptyColumns: 「发票号」整列为空 · 43 行都没有填，下面的空值不算它",
+      "blanks: 空值 25 个 · 最多的是「城市」3 个，其次「快递单号」3 个",
+      "maybe: 「快递单号」里有 1 个「无」 · 可能就是正常内容，也可能表示没有填",
+      "outliers: 偏大的值 6 个 · 在 2 列里，不一定是错误",
+      "labelMismatch: 第 22 行写着合计或小计 · 数字和上面的行对不上，按普通数据算",
+      "constant: 「发货仓」整列只有一个值「一号仓」 · 另有 3 行是空值",
+      "numericLooking: 「运费」大多是数字，但按文本算 · 41 个值里有 31 个能读成数字",
+      "unitConflict: 「重量」里有几种单位 · kg、克、斤，没有按单位读取"
+    ],
+    en: [
+      "garbled: 1 garbled cell in “City” · “San JosÃ©” was “San José”",
+      "mistyped: 3 cells may be mistyped · in “Order date”, “Phone” and “Email”",
+      "idDuplicate: 2 values repeat in “Order ID” · in rows 15, 16, 29, 30",
+      "idDuplicate: Values repeat in “Phone” and “Tracking number” · the duplicate rows 15, 16; gone once you deal with them",
+      "emptyColumns: “Invoice no.” is blank in every row · none of the 43 rows has a value; not counted in the blanks below",
+      "blanks: 25 blank cells · most in “City” (3), then “Tracking number” (3)",
+      "maybe: 1 cell in “Tracking number” says “None” · may be real content, or may mean blank",
+      "outliers: 6 unusually high values · in 2 columns, not necessarily wrong",
+      "labelMismatch: Row 22 is labelled as a total · its numbers do not add up to the rows above, so it counts as data",
+      "constant: “Warehouse” has one value only, “Main” · 3 more rows are blank",
+      "numericLooking: “Shipping” is mostly numbers but counts as text · 31 of 41 values can be read as numbers",
+      "unitConflict: “Weight” mixes units · kg, lb, oz, so no unit is applied"
+    ]
+  };
+  for (const language of ["zh", "en"]) {
+    const scope = await importSample(language);
+    assert.equal(scope.evaluate("state.checkupSummary.rowCount"), 14, language);
+    assert.deepEqual(sampleKinds(scope), SAMPLE_KINDS, language);
+    // No row has two problems, and formula errors come from Excel files only.
+    assert.equal(scope.evaluate("state.checkupSummary.multiRows"), 0, language);
+    assert.deepEqual(CHECKUP_KIND_ORDER.filter((kind) => !SAMPLE_KINDS.some(([name]) => name === kind)), ["formulaError"]);
+    assert.deepEqual(findingsOf(scope), findings[language], language);
+    assert.deepEqual(problemRowCheck(scope).mismatches, [], language);
+    assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify(state.profiles.map((profile) => profile.typeKey))")),
+      ["id", "date", "category", "id", "category", "category", "category", "numeric", "numeric", "numeric", "category", "category", "id", "category", language === "zh" ? "category" : "id"], language);
+  }
+  // Every kind of finding the page can write is one of them.
+  const written = Object.keys(JSON.parse(createScriptContext().evaluate("JSON.stringify(Object.fromEntries(Object.keys(CHECKUP_FINDING_WORDS).map((kind) => [kind, 1])))")));
+  assert.deepEqual([...new Set(findings.zh.map((line) => line.split(":")[0]))].sort(), written.sort());
+});
+
+// The samples without their problems, made here (no clean file is committed). Each takes one problem out, by its file row.
+const SAMPLE_FIXES = {
+  percent: (rows) => { rows[4][9] = "90%"; },
+  space: (rows) => { rows[6][5] = rows[6][5].trimEnd(); },
+  date: (rows) => { rows[8][1] = "2026-01-28"; rows[26][1] = "2026-04-13"; },
+  phone: (rows) => { rows[10][3] += "9"; },
+  garbled: (rows, zh) => { rows[12][5] = zh ? "北京" : "San José"; },
+  currency: (rows, zh) => { rows[14][8] = zh ? "¥600" : "$600"; },
+  mail: (rows) => { rows[18][4] = rows[18][4].replace("example", "@example"); },
+  none: (rows) => { rows[20][12] = "900271964337725"; },
+  cut: (rows) => { rows[24][12] = "900274119182846"; },
+  blankAmount: (rows, zh) => { rows[28][8] = zh ? "¥640" : "$640"; },
+  sameId: (rows) => { rows[30][0] = "SO-1026"; },
+  writing: (rows, zh) => { rows[32][6] = zh ? "无线鼠标" : "Mouse"; },
+  many: (rows, zh) => { rows[34][7] = "16"; rows[34][8] = zh ? "¥240" : "$240"; },
+  blankPhone: (rows, zh) => { rows[36][3] = zh ? "15400002289" : "4085550122"; },
+  year: (rows) => { rows[38][1] = "2026-06-02"; },
+  word: (rows, zh) => { rows[40][8] = zh ? "¥480" : "$480"; },
+  blank: (rows, zh) => { rows[42][5] = zh ? "广州" : "Boston"; },
+  short: (rows, zh) => { rows[44].push("900288484816860", zh ? "一号仓" : "Main", ""); },
+  units: (rows) => { rows.slice(3, 45).forEach((cells) => { if (cells[11] && !/kg$/.test(cells[11])) cells[11] = "1kg"; }); },
+  shipping: (rows) => { rows.slice(3, 45).forEach((cells) => { if (cells[10] && !/^\d+$/.test(cells[10])) cells[10] = "10"; }); },
+  constant: (rows, zh) => { rows.slice(3, 45).forEach((cells, index) => { if (cells[13] && index % 2) cells[13] = zh ? "二号仓" : "East"; }); },
+  empty: (rows) => { rows.slice(3, 45).forEach((cells, index) => { if (/^SO-/.test(cells[0]) && cells.length > 14) cells[14] = `INV-${3001 + index}`; }); },
+  repeated: (rows) => { rows[16] = null; },
+  subtotal: (rows) => { rows[22] = null; },
+  total: (rows) => { rows[45] = null; },
+  title: (rows) => { rows[1] = null; }
+};
+
+function sampleVariant(language, keep) {
+  const zh = language === "zh";
+  const rows = sampleRows(language);
+  for (const [name, fix] of Object.entries(SAMPLE_FIXES)) if (name !== keep) fix(rows, zh);
+  if (keep === "total") {
+    const sum = (column) => rows.slice(3, 45).filter(Boolean).reduce((total, cells) => total + Number(cells[column].replace(/^[¥$]/, "")), 0);
+    rows[45][7] = String(sum(7));
+    rows[45][8] = `${zh ? "¥" : "$"}${sum(8)}`;
+  }
+  // The whole row twice: the invoice number too.
+  if (keep === "repeated") rows[16] = [...rows[15]];
+  return sampleCsv(rows.slice(1).filter(Boolean));
+}
+
+test("v4.6.1 samples: without the problems nothing is said, and each problem alone brings its own card or finding only", async () => {
+  // [cards, other findings]; what else a problem brings is because of it: a total row's blanks and high sums, the IDs of
+  // a repeated row, the blanks of a short row.
+  const cases = {
+    clean: [[], []],
+    percent: [["conversion"], []], space: [["lookAlike"], []], date: [["dateStyle"], []], phone: [[], ["mistyped"]], garbled: [[], ["garbled"]],
+    currency: [["conversion"], []], mail: [[], ["mistyped"]], none: [[], ["maybe"]], cut: [["cutNumber"], []], blankAmount: [["placeholder"], []],
+    sameId: [[], ["idDuplicate"]], writing: [["lookAlike"], []], many: [[], ["outliers"]], blankPhone: [["placeholder"], []], year: [[], ["mistyped"]],
+    word: [["conversion"], []], blank: [[], ["blanks"]], short: [["parseWarnings"], ["blanks"]], units: [[], ["unitConflict"]], shipping: [[], ["numericLooking"]],
+    constant: [[], ["constant"]], empty: [[], ["emptyColumns"]], repeated: [["duplicateRows"], ["idDuplicate"]], subtotal: [[], ["blanks", "outliers", "labelMismatch"]],
+    total: [["suspectedTotal"], ["blanks", "outliers"]], title: [[], []]
+  };
+  assert.deepEqual(Object.keys(cases).slice(1).sort(), Object.keys(SAMPLE_FIXES).sort());
+  for (const language of ["zh", "en"]) {
+    for (const [name, expected] of Object.entries(cases)) {
+      const scope = await importSample(language, sampleVariant(language, name));
+      assert.deepEqual([sampleKinds(scope).map(([kind]) => kind), JSON.parse(scope.evaluate("JSON.stringify(state.checkupOthers.map((finding) => finding.kind))"))], expected, `${language} ${name}`);
+      assert.equal(scope.evaluate("state.rows.length"), 40 + (["repeated", "subtotal", "total"].includes(name) ? 1 : 0), `${language} ${name}`);
+    }
+    // Every fix changes the file by itself.
+    for (const [name, fix] of Object.entries(SAMPLE_FIXES)) {
+      const rows = sampleRows(language);
+      fix(rows, language === "zh");
+      assert.notDeepEqual(rows, sampleRows(language), name);
+    }
+  }
+});
+
 // The notes of the reports: no space between two Chinese characters.
 // (the constants are [中文, English] pairs; [0] is the Chinese.)
 const SHARED_NOTE_NAMES = ["SUSPECTED_TOTAL_NOTE[0]", "FORMULA_ERROR_NOTE[0]", "DATE_STYLE_NOTE[0]", "CONSTANT_FIELD_NOTE[0]", "LOOK_ALIKE_NOTE[0]", "PLACEHOLDER_MAYBE_NOTE[0]", "PLACEHOLDER_DASH_NOTE[0]",
@@ -326,7 +513,7 @@ test("v3.0.0 guard: every empty-state sentence still appears under its trigger",
 // the same first (many files, states and both languages, not this sample alone), then change the hash.
 const GUARD_REPORT_SHA256 = "f984a6a93ce355f12d43c3ef912d8743dc866ca63f8e79e47d262d957c45c79e";
 test("v3.0.1 guard: the sample's report text is pinned, as imported and with the total kept and the repeated row deleted", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const version = orders.evaluate("buildReportData().version");
   const texts = [];
   const snapshot = () => {
@@ -456,7 +643,7 @@ test("v3.0.0 modules: an import shows the overview, scrolls up and focuses its t
 });
 
 test("v3.0.0 modules: a type changed and cells cleared stay in the current module", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const record = withModuleNavigation(orders);
   orders.evaluate('showModule("dataSection")');
   record.clear();
@@ -528,7 +715,7 @@ test("v3.0.0 shell: the analysis range is on the first screen and the statistics
 });
 
 test("v3.0.0 shell: the statistics' range follows #globalFilterSummary; with no row left out it is the number of rows", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const scopeText = () => orders.elements.get("statisticsScope").textContent;
   assert.equal(scopeText(), "42 行");
   const summary = () => orders.elements.get("globalFilterSummary").textContent;
@@ -541,7 +728,7 @@ test("v3.0.0 shell: the statistics' range follows #globalFilterSummary; with no 
 });
 
 test("v3.0.0 shell: the sidebar lists the file, its size and every field with its applied type, and the state rows", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const text = (id) => orders.elements.get(id).textContent;
   const hidden = (id) => orders.elements.get(id).classList.contains("hidden");
   assert.equal(text("sourceName"), "sample-orders.csv");
@@ -670,7 +857,7 @@ test("v3.0.0 status note: a wrapper around the unchanged #statusPanel, folded by
 });
 
 test("v3.0.0 status note: a success with notes folds to 〈file〉已载入，有 N 条说明 (v3.4.0: folded on import); #statusPanel never changes", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const panel = orders.elements.get("statusPanel");
   const note = orders.elements.get("statusNote");
   const toggle = orders.elements.get("statusNoteToggle");
@@ -736,7 +923,7 @@ test("v3.0.0 status note: showModule marks the current module on <body>, so the 
 });
 
 test("v3.0.0 status note: on another module, setStatus marks warnings and errors so they show; #statusPanel is as setStatus wrote it", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const note = orders.elements.get("statusNote");
   const panel = orders.elements.get("statusPanel");
   assert.equal(note.dataset.tone, "success");
@@ -786,39 +973,39 @@ test("v3.0.0 upload page: the new title, the drop area and the encoding line; th
 });
 
 // The six rows of examples/sample-orders.csv shown on the upload page, as they are in the file. Seven
-// of its nine fields (without 客户类型 and 销售代表).
-const SAMPLE_PREVIEW_FIELDS = ["订单编号", "下单日期", "地区", "品类", "产品", "数量", "金额"];
-test("v3.0.0 upload page: the sample table shows rows 10, 12, 20, 21, 29 and 44 of sample-orders.csv with their marks", () => {
+// of its fifteen fields.
+const SAMPLE_PREVIEW_FIELDS = ["订单编号", "下单日期", "城市", "客户", "产品", "数量", "金额"];
+test("v3.0.0 upload page: the sample table shows rows 8, 12, 15, 16, 28 and 45 of sample-orders.csv with their marks", () => {
   const html = indexHtmlSource();
   const start = html.indexOf('<section class="sample-preview" aria-labelledby="samplePreviewTitle">');
   assert.ok(start >= 0);
   assert.ok(start > html.indexOf('<div id="statusNote"'), "below the upload card and the status");
   const section = html.slice(start, html.indexOf("</section>", start));
   assertInOrder(section, ['<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉</h2>', '<a href="examples/sample-orders.csv" download>下载示例 CSV</a>', '<button id="loadSample" class="secondary-button" type="button">使用示例数据</button>', '<table class="sample-preview-table" aria-label="示例数据里的几行">']);
-  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th class="col-extra">品类<\/th><th class="col-extra">产品<\/th><th class="col-extra">数量<\/th><th>金额<\/th><th>查出来的问题<\/th><th>可以改成<\/th><\/tr><\/thead>/);
+  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>城市<\/th><th class="col-extra">客户<\/th><th class="col-extra">产品<\/th><th class="col-extra">数量<\/th><th>金额<\/th><th>查出来的问题<\/th><th>可以改成<\/th><\/tr><\/thead>/);
   const rows = [...section.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((match) => [...match[1].matchAll(/<td(?: class="([^"]*)")?>([\s\S]*?)<\/td>/g)]
-    .map((cell) => [cell[1] || "", cell[2].replace(/<span class="visible-space" aria-hidden="true">␣<\/span>/g, " ")]));
-  assert.deepEqual(rows.map((cells) => cells[0][1]), ["10", "12", "20", "21", "29", "44"]);
-  const lines = readExampleCsv("sample-orders.csv").replace(/^\uFEFF/, "").split(/\r?\n/);
+    .map((cell) => [cell[1] || "", cell[2]]));
+  assert.deepEqual(rows.map((cells) => cells[0][1]), ["8", "12", "15", "16", "28", "45"]);
+  const lines = readExampleCsv(SAMPLE_ORDERS).replace(/^\uFEFF/, "").split(/\r?\n/);
   const header = lines[1].split(",");
   rows.forEach((cells) => {
     const values = lines[Number(cells[0][1]) - 1].split(",");
     SAMPLE_PREVIEW_FIELDS.forEach((field, index) => assert.equal(cells[index + 1][1], values[header.indexOf(field)], `${cells[0][1]} ${field}`));
   });
-  // 品类, 产品 and 数量 carry col-extra (hidden where ten columns do not fit) in every row.
+  // 客户, 产品 and 数量 carry col-extra (hidden where ten columns do not fit) in every row.
   rows.forEach((cells) => assert.deepEqual(cells.map(([className]) => className.startsWith("col-extra")), [false, false, false, false, true, true, true, false, false, false], cells[0][1]));
   const marks = rows.map((cells) => cells.slice(1, 8).map(([className], index) => [SAMPLE_PREVIEW_FIELDS[index], className.replace(/^col-extra ?/, "")]).filter(([, className]) => className).map((item) => item.join(":")));
   assert.deepEqual(marks, [
-    ["地区:mark mark-look-alike"],
     ["下单日期:mark mark-date"],
+    ["城市:mark mark-garbled"],
     [],
     SAMPLE_PREVIEW_FIELDS.map((field) => `${field}:mark mark-duplicate`),
     ["金额:mark mark-placeholder"],
     SAMPLE_PREVIEW_FIELDS.map((field) => `${field}:mark mark-total`)
   ]);
   assert.deepEqual(rows.map((cells) => cells[8]), [
-    ["mark-note mark-look-alike", "后面多了一个空格"],
     ["mark-note mark-date", "日期写法不一样"],
+    ["mark-note mark-garbled", "乱码"],
     ["mark-note", ""],
     ["mark-note mark-duplicate", "和上一行完全相同"],
     ["mark-note mark-placeholder", "像是空值"],
@@ -854,7 +1041,7 @@ function withRenderCounts(scope) {
 }
 
 test("v3.0.0 way back: 换一个文件 keeps the analysis, offers 回到「名」的分析, and coming back restores the module and the message without recalculating", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const record = withModuleNavigation(orders);
   const entry = orders.elements.get("returnToAnalysis");
   const focused = [];
@@ -1086,7 +1273,7 @@ test("v3.0.0 look2: module titles are 17 px without a rule; no aside next to any
 });
 
 test("v3.0.0 look2: the report's tables carry no class for number columns", async () => {
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   const report = orders.evaluate("buildHtmlReport(buildReportData(new Date(2026, 0, 1)))");
   assert.doesNotMatch(report, /class="num/);
 });
@@ -1147,7 +1334,7 @@ test("v3.0.1 rename: the old product name and report title never appear; the new
   }
   assert.doesNotMatch(css, /brand-copy/);
 
-  const orders = await importCsvFile(readExampleCsv("sample-orders.csv"), "sample-orders.csv");
+  const orders = await importCsvFile(readExampleCsv("orders-2025.csv"), "sample-orders.csv");
   findOldWordsInProductScope(orders, hits);
   const { html: reportHtml } = reportOf(orders);
   findOldProductWords("html report", reportHtml, hits);
@@ -1282,7 +1469,7 @@ test("v4.1.0 ①: the home page and the hidden title say what the page does now;
   assert.match(html, /<h2 id="samplePreviewTitle">会帮你查出来，也能一起改掉<\/h2>/);
   assert.match(html, /<h2 id="reportTitle" class="visually-hidden" tabindex="-1">表格工作区<\/h2>/);
   const section = html.slice(html.indexOf('<section class="sample-preview"'), html.indexOf("</section>", html.indexOf('<section class="sample-preview"')));
-  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>地区<\/th><th class="col-extra">品类<\/th><th class="col-extra">产品<\/th><th class="col-extra">数量<\/th><th>金额<\/th><th>查出来的问题<\/th><th>可以改成<\/th><\/tr><\/thead>/);
+  assert.match(section, /<thead><tr><th>行<\/th><th>订单编号<\/th><th>下单日期<\/th><th>城市<\/th><th class="col-extra">客户<\/th><th class="col-extra">产品<\/th><th class="col-extra">数量<\/th><th>金额<\/th><th>查出来的问题<\/th><th>可以改成<\/th><\/tr><\/thead>/);
   const rows = [...section.matchAll(/<tr><td>(\d+)<\/td>.*?<\/tr>/g)].map((match) => {
     const cells = [...match[0].matchAll(/<td( class="[^"]*")?>(.*?)<\/td>/g)];
     assert.equal(cells.length, 10, match[1]);
@@ -1290,25 +1477,25 @@ test("v4.1.0 ①: the home page and the hidden title say what the page does now;
     return [match[1], last[1] || "", last[2]];
   });
   assert.deepEqual(rows, [
-    ["10", ' class="sample-fix"', "华南"],
-    ["12", ' class="sample-fix"', "2025-02-18"],
-    ["20", ' class="sample-fix"', ""],
-    ["21", ' class="sample-fix"', "删除这一行"],
-    ["29", ' class="sample-fix"', "（空值）或填上金额"],
-    ["44", ' class="sample-fix"', "删除这一行"]
+    ["8", ' class="sample-fix"', "2026-01-28"],
+    ["12", ' class="sample-fix"', "北京"],
+    ["15", ' class="sample-fix"', ""],
+    ["16", ' class="sample-fix"', "删除这一行"],
+    ["28", ' class="sample-fix"', "（空值）或填上金额"],
+    ["45", ' class="sample-fix"', "删除这一行"]
   ]);
   assert.match(indexHtmlSource(), /<th>可以改成<\/th>/);
-  const scope = await importCsvInLanguage(readExampleCsv("sample-orders-en.csv"), "sample-orders-en.csv", "en");
+  const scope = await importCsvInLanguage(readExampleCsv("orders-2025-en.csv"), "sample-orders-en.csv", "en");
   const english = JSON.parse(scope.evaluate("JSON.stringify(I18N_EN)"));
-  assert.deepEqual(["page.title", "hero.title", "hero.description", "sample.title", "workspace.title", "sample.fixedTo", "sample.fixSouth", "sample.fixDate", "sample.fixDelete", "sample.fixBlank"].map((key) => english[key]), [
+  assert.deepEqual(["page.title", "hero.title", "hero.description", "sample.title", "workspace.title", "sample.fixedTo", "sample.fixGarbled", "sample.fixDate", "sample.fixDelete", "sample.fixBlank"].map((key) => english[key]), [
     "Unmess | Find and fix problems in CSV and Excel files",
     "Clean up your spreadsheet",
     "Find the problems, fix them, export a clean table. Nothing to install; your file never leaves this computer.",
     "What it finds and helps you fix",
     "Workspace",
     "Can be fixed to",
-    "South",
-    "2025-02-18",
+    "San José",
+    "2026-01-28",
     "Delete this row",
     "(blank) or fill in the amount"
   ]);

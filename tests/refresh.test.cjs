@@ -3,7 +3,7 @@
 const { test, assert, fs, path, importCsvFile, importRepoFile, putWorkbookFile, v403 } = require("./helpers.cjs");
 
 const FILES = [
-  "examples/sample-orders.csv", "tests/fixtures/checkup/messy.csv", "tests/fixtures/stage3/公式错误.xlsx",
+  "tests/fixtures/examples/orders-2025.csv", "tests/fixtures/checkup/messy.csv", "tests/fixtures/stage3/公式错误.xlsx",
   "tests/fixtures/stage3/分区小计表.csv", "tests/fixtures/stage3/写法不一致.csv"
 ];
 // What a user can do to the analysis, in an order where each step stands on the ones before it. A step with nothing to
@@ -138,7 +138,7 @@ test("v4.4.1 one drawing: a panel still good is drawn before the table; one the 
 });
 
 test("v4.4.1 what follows a change: the sentence about a file exported before goes when a number may have changed, and only then", async () => {
-  const scope = await importRepoFile("examples/sample-orders.csv");
+  const scope = await importRepoFile("tests/fixtures/examples/orders-2025.csv");
   const said = () => scope.elements.get("cleanedExportStatus").textContent;
   const paths = [
     ["a cell changed", 'applyTableStep({ kind: "cells", cells: [{ index: 0, field: state.fields[3], value: "x" }] })', false],
@@ -156,7 +156,7 @@ test("v4.4.1 what follows a change: the sentence about a file exported before go
 });
 
 test("v4.4.1 what follows a change: 不用改 of a kind that changes no number leaves the statistics cards as they are", async () => {
-  const scope = await importRepoFile("examples/sample-orders.csv");
+  const scope = await importRepoFile("tests/fixtures/examples/orders-2025.csv");
   scope.evaluate('showModule("statisticsSection")');
   scope.evaluate('showModule("overviewSection")');
   const cards = scope.elements.get("statisticsCards").innerHTML;
@@ -172,7 +172,7 @@ test("v4.4.1 what follows a change: 不用改 of a kind that changes no number l
 });
 
 test("v4.4.1 what follows a change: a calculation that stops halfway leaves nothing to export a report from", async () => {
-  const scope = await importRepoFile("examples/sample-orders.csv");
+  const scope = await importRepoFile("tests/fixtures/examples/orders-2025.csv");
   assert.equal(scope.evaluate("canExportReport()"), true);
   scope.evaluate('const __real = buildCategoryStats; buildCategoryStats = () => { throw new Error("stopped"); }');
   assert.throws(() => scope.evaluate('changeFieldType(state.fields[3], "id")'), /stopped/);
