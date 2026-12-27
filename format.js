@@ -2495,13 +2495,20 @@ function formatBrokenCharactersStatus(count) {
 function formatDisguiseStatus(disguise) {
   if (!disguise) return "";
   if (disguise.kind === "text") return L("这份文件其实是文字，不是真的 Excel，按 CSV 读的。", "This file is plain text, not a true Excel file, and was read as a CSV.");
-  const { left, leftText, pages, held, heldSample, cut } = disguise;
+  const { left, leftText, more, pages, hasHeaderAbove, held, heldSample, unfit, unfitSample, cut } = disguise;
   const parts = [L("这份文件其实是一张网页，读的是里面的文字，颜色和格式没有读。", "This file is a web page: its text was read, not its colors and formats.")];
   if (pages > 1) parts.push(L(`这张表在网页里分成了 ${formatInteger(pages)} 段，已经接成一张。`, `The page has this table in ${formatInteger(pages)} parts; they were joined.`));
+  if (hasHeaderAbove) parts.push(L("列名在网页里单独是一张表，已经接在上面。", "The page keeps the column names in a table of their own; they were put on top."));
   if (held) {
     parts.push(L(
       `有 ${formatInteger(held)} 格显示的数和文件里存的不完全一样，读的是存的数，像 ${heldSample[0]} 读成 ${heldSample[1]}。`,
       `${enCount(held, "cell shows", "cells show")} a number not quite the one the file holds; the one it holds was read, like ${heldSample[1]} for ${heldSample[0]}.`
+    ));
+  }
+  if (unfit) {
+    parts.push(L(
+      `有 ${formatInteger(unfit)} 格显示的数和文件里存的对不上，读的是显示的数，像 ${unfitSample[0]}（存的是 ${unfitSample[1]}）。`,
+      `${enCount(unfit, "cell shows", "cells show")} a number that does not match the one the file holds; the one shown was read, like ${unfitSample[0]} (held: ${unfitSample[1]}).`
     ));
   }
   if (cut) parts.push(L(`有 ${formatInteger(cut)} 格太长，只读了前 32,767 个字。`, `${enCount(cut, "cell was", "cells were")} too long, and only the first 32,767 characters were read.`));
@@ -2509,6 +2516,7 @@ function formatDisguiseStatus(disguise) {
     const sample = leftText.length > 30 ? `${leftText.slice(0, 30)}…` : leftText;
     parts.push(L(`另有 ${formatInteger(left)} 张小表没有列出来，像“${sample}”。`, `${enCount(left, "small table is", "small tables are")} left out, like “${sample}”.`));
   }
+  if (more) parts.push(L(`网页里的表太多，还有 ${formatInteger(more)} 张行数少的没有列出来。`, `The page has too many tables; ${enCount(more, "shorter one is", "shorter ones are")} left out.`));
   return parts.join(L("", " "));
 }
 
@@ -2521,8 +2529,10 @@ function formatWebSheetName(position) {
 function formatSheetOption(sheetName, disguise) {
   const sheet = disguise?.sheets?.[sheetName];
   if (!sheet) return sheetName;
-  const names = sheet.names.map((name) => name.replace(/\s+/g, " ")).map((name) => (name.length > 12 ? `${name.slice(0, 12)}…` : name));
-  return L(`${sheetName}：${formatInteger(sheet.rows)} 行，${names.join("、")}`, `${sheetName}: ${enCount(sheet.rows, "row", "rows")}, ${names.join(", ")}`);
+  const cutTo = (text, length) => (text.length > length ? `${text.slice(0, length)}…` : text);
+  const names = sheet.names.map((name) => cutTo(name.replace(/\s+/g, " "), 12));
+  const title = sheet.title ? L(`（${cutTo(sheet.title, 16)}）`, ` (${cutTo(sheet.title, 16)})`) : "";
+  return L(`${sheetName}${title}：${formatInteger(sheet.rows)} 行，${names.join("、")}`, `${sheetName}${title}: ${enCount(sheet.rows, "row", "rows")}, ${names.join(", ")}`);
 }
 
 function fileExtensionOf(fileName) {
@@ -2547,7 +2557,7 @@ function formatWebPageProblem({ problem, title }, fileName) {
 // Files that Excel opens and this page does not: kind of sniffExcelFile().
 function formatNotWorkbookError(kind, fileName) {
   const type = fileExtensionOf(fileName);
-  if (kind === "locked") return Lp("这份 Excel 文件设了密码，读不了。请在 Excel 里去掉密码再上传。", "This Excel file has a password and cannot be read. Remove the password in Excel and upload it again.");
+  if (kind === "locked") return Lp("这份 Excel 文件加了密，读不了。请用 Excel 打开，另存为 .xlsx 再上传；打开时要输密码的，先去掉密码。", "This Excel file is encrypted and cannot be read. Open it in Excel, save it as .xlsx and upload that; if it asks for a password, remove the password first.");
   if (kind === "xml") return Lp(`这份 ${type} 其实是 XML 表格，这里读不了。请用 Excel 或 WPS 打开，另存为 .xlsx 再上传。`, `This ${type} is an XML spreadsheet, which cannot be read here. Open it in Excel or WPS, save it as .xlsx and upload that.`);
   return Lp(`这份 ${type} 其实是单个文件网页（MHTML），这里读不了。请用 Excel 打开，另存为 .xlsx 再上传。`, `This ${type} is a single-file web page (MHTML), which cannot be read here. Open it in Excel, save it as .xlsx and upload that.`);
 }

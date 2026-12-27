@@ -242,6 +242,8 @@ const I18N_WHITELIST = Object.freeze([
   ["profiling.js", "buildDateStrategy", 1, "只写年份"],
   ["rules.js", "formatRuleDate", 3, "中文日期 年月日（一起改写日期，数据）"],
   ["webpage.js", "WEB_CONTINUED_TEXT", 1, "网页里分了页的表，中间写的“续表”"],
+  ["webpage.js", "WEB_PAGE_NUMBER", 1, "网页里分了页的表，中间写的“第 1 页”"],
+  ["webpage.js", "WEB_LARGE_UNITS", 2, "显示的数带的万、亿"],
   ["importer.js", "isSkippableHeaderRow", 1, "说明：两格行"],
   ["format.js", "LANGUAGE_NAME_ZH", 1, "切换按钮上的“中文”"],
   ["format.js", "formatFieldLabelWithUnit", 2, "字段名结尾已有单位的识别规则：【单位】"],

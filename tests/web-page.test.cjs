@@ -45,6 +45,15 @@ test("v4.7.0 rules: what a file is, by its bytes and not its name", () => {
     ["a,b\n1,2\n", "text"],
     [utf16("甲\t乙\r\n1\t2\r\n"), "text"],
     ["one line, that is all", ""],
+    // HTML inside a cell of a text; a page after a line of words.
+    ["编号\t说明\n1\t<table><tr><td>长</td></tr></table>\n", "text"],
+    ["a,b\n1,<div>x</div>\n2,y\n", "text"],
+    ["导出时间, 2024\n<table><tr><td>1</td></tr></table>", "html"],
+    [Buffer.from("<table><tr><td>1</td></tr></table>", "utf16le"), "html"],
+    ["id;name\n1;a\n", "text"],
+    ["学号\n2024001\n2024002\n", "text"],
+    ["an error came up\nplease try again\nor call us\n", ""],
+    [`${"列名\t".repeat(3000)}\n${"1\t".repeat(3000)}\n`, "text"],
     ["%PDF-1.7\n1,2\n3,4\n", ""],
     ["{\"a\": 1,\n\"b\": 2,\n\"c\": 3}", ""],
     [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x2c, 0x0a, 0x2c, 0x0a]), ""],
@@ -69,6 +78,14 @@ test("v4.7.0 rules: the encoding: UTF-8 when it fits, then what the page says, t
   // 隆 of GBK, C2 A1, is ¡ in UTF-8.
   assert.equal(read("gbk", Buffer.from([0xc2, 0xa1])), "隆");
   assert.equal(read("utf-8", "¡"), "¡");
+  // UTF-8 under gb2312 without a Chinese character; GBK under names that cannot be true.
+  for (const text of ["José", "20 °C", "€5"]) assert.equal(read("gb2312", text), text);
+  for (const charset of ["utf-16", "unicode", "iso-8859-1"]) assert.equal(read(charset, gbk), "姓名，成绩表", charset);
+  // The name far down, in <?xml …?>, and one of a script before it.
+  const big5 = Buffer.from([0xa9, 0x6d, 0xa6, 0x57, 0xa5, 0x78, 0xa5, 0x5f]); // 姓名台北
+  for (const head of [`<style>${"a{b:c}".repeat(2000)}</style><meta charset=big5>`, "<?xml version=\"1.0\" encoding=\"big5\"?>", "<script charset=\"utf-8\"></script><meta charset=\"big5\">"]) {
+    assert.equal(call("decodeWebPage", bufferOf(Buffer.concat([Buffer.from(`${head}<td>`), big5]))).replace(/^[^]*<td>/, ""), "姓名台北", head.slice(0, 20));
+  }
   assert.equal(read("big5", Buffer.from([0xa9, 0x6d, 0xa6, 0x57])), "姓名");
   assert.equal(read("iso-8859-1", Buffer.from([0x63, 0x61, 0x66, 0xe9])), "café");
   assert.equal(read("utf-8", "é", "windows-1252"), "Ã©");
@@ -102,6 +119,17 @@ test("v4.7.0 rules: the text of a cell as the page shows it", () => {
     ["一、国家机关<span style='display:none'>、党群组织</span>", "一、国家机关、党群组织"]
   ];
   for (const [inner, text] of cases) assert.equal(cell(inner), text, inner);
+  // A footnote is not a digit of the number; a list and a box show what is in them.
+  assert.equal(cell("2189<sup>1</sup>"), "2189\u00b9");
+  assert.equal(cell("m<sup> 2 </sup>人<sup>注</sup>"), "m\u00b2人注");
+  assert.equal(cell("<select><option>男</option><option selected>女</option></select>"), "女");
+  assert.equal(cell("<select><option value=1>男<option value=2>女</select>人"), "男人");
+  assert.equal(cell("<input value=\"95 &amp; 1\"><input type=hidden value=7><input type='checkbox' value=on>"), "95 & 1");
+  // Hidden before what is seen: a key to sort by. Hidden alone or after it: text.
+  assert.equal(cell("<span style=\"display:none\">000<span>5</span>000</span>5000"), "5000");
+  assert.equal(cell("<span style='display: none'>5000</span>"), "5000");
+  assert.equal(cell("=\"000651\""), "000651");
+  assert.deepEqual(["&pi;&Delta;&omega;&Omega;", "&hearts;", "&AMP;"].map((inner) => cell(inner)), ["\u03c0\u0394\u03c9\u03a9", "\u2665", "&"]);
   assert.equal(cell("1", " title=\"a > b\" class='c'"), "1");
   assert.equal(cell("1", " title=\"never closed"), "1");
   // 18 digits, a date and a leading 0 stay as they are written.
@@ -112,7 +140,7 @@ test("v4.7.0 rules: the number a cell holds is read when the one shown is it, ro
   const { call, cell } = webRules();
   const cases = [
     // held, shown, read
-    ["231760.5", "231761", "231760.5"], ["84.5", "85", "84.5"], ["1234.5678", "1,234.57", "1234.5678"], ["1234.5", "¥1,235", "1234.5"],
+    ["231760.5", "231761", "231760.5"], ["84.5", "85", "84.5"], ["1234.5678", "1,234.57", "1234.5678"], ["1234.5", "¥1,235", "¥1234.5"],
     ["8", "", "8"], ["00.45", "", "0.45"], ["-0.5", "", "-0.5"], [".5", "", ".5"],
     ["0", "-", "0"], ["0", "–", "0"], ["5", "-", "-"],
     // The same number: as it is shown.
@@ -123,13 +151,26 @@ test("v4.7.0 rules: the number a cell holds is read when the one shown is it, ro
     ["110101199001010000", "1.10101E+17", "110101199001010000"], ["6.02E23", "6.0E+23", "6.02E23"],
     // Dates, words, units, thousands: what is shown.
     ["36526", "2000-1-1", "2000-1-1"], ["36526", "2000", "2000"], ["36526", "20000101", "20000101"], ["0.5", "12:00", "12:00"],
-    ["1", "合格", "合格"], ["1234567", "1,235", "1,235"], ["2.4", "3", "3"], ["12", "12 kg", "12 kg"], ["", "7", "7"], ["abc", "7", "7"]
+    ["1", "合格", "合格"], ["1234567", "1,235", "1,235"], ["2.4", "3", "3"], ["12", "12 kg", "12 kg"], ["", "7", "7"], ["abc", "7", "7"],
+    // What stands around the number stays; the sign goes in front.
+    ["1234.56", "1,235元", "1234.56元"], ["12.345", "12 kg", "12.345 kg"], ["-1234.56", "$ (1,235)", "-$1234.56"], ["-1234.56", "(1,235)", "-1234.56"],
+    ["-5.4", "\u22125", "-5.4"], ["0.12345", "12.3\uff05", "12.345%"], ["12345", "1.2万", "1.2345万"], ["12", "A-12", "A-12"], ["12.4", "A-12", "A-12"],
+    // The German way: . between thousands, , before decimals.
+    ["1234", "1.234", "1234"], ["31750", "31.750 €", "31750 €"], ["1.234", "1,234", "1.234"], ["0.5", "0,500", "0.5"], ["1234567.891", "1.234.567,89", "1234567.891"],
+    ["1234.5", "1'235", "1234.5"], ["1.234", "1.234", "1.234"], ["1234", "1,234", "1,234"],
+    // A column too narrow; what is left of a sum that should be 0.
+    ["231760.5", "########", "231760.5"], ["1.1102230246251565E-16", "0.00%", "0.00%"], ["1.1102230246251565E-16", "0.00", "0.00"]
   ];
   for (const [held, shown, read] of cases) assert.equal(call("readWebNumber", held, shown), read, `${held} | ${shown}`);
   assert.equal(cell("231761", " class=xl24 align=right x:num=\"231760.5\""), "231760.5");
   assert.equal(cell("231761", " x:num='231760.5'"), "231760.5");
   assert.equal(cell("231761", " x:num=231760.5"), "231760.5");
   assert.equal(cell("7", " x:num"), "7");
+  assert.equal(cell("7", " data-x:num=\"7.4\""), "7");
+  // A number that does not fit is counted, a part of a date is not.
+  const unfit = (held, shown) => call("isWebNumberUnfit", held, shown);
+  assert.deepEqual([["1234567", "1,235"], ["2.4", "3"], ["45413", "2024"], ["45413", "20240501"], ["45413", "5"], ["45413", "2024-5-1"], ["7", "7"], ["0", "3"], ["7.2", "7"], ["1", "合格"]].map(([held, shown]) => unfit(held, shown)),
+    [true, true, false, false, false, false, false, false, false, false]);
   assert.equal(cell("&nbsp;", " x:num=\"3\""), "3");
 });
 
@@ -142,7 +183,11 @@ test("v4.7.0 rules: cells over several rows and columns, tables inside cells, ta
   assert.deepEqual(call("readWebTables", "<table><tr><td colspan=3 style='mso-ignore:colspan'></td><td>x</td></tr></table>", 100)[0].merges, []);
   assert.deepEqual(rowsOf("<table><tr><td>甲<td>乙<tr><td>1<td>2</table>"), [[["甲", "乙"], ["1", "2"]]]);
   assert.deepEqual(rowsOf("<table><tr><td>甲</td><td>乙<table><tr><td>里1</td><td>里2</td></tr><tr><td>3</td><td>4</td></tr></table>尾</td></tr><tr><td>1</td><td>2</td></tr></table>"),
-    [[["甲", "乙尾"], ["1", "2"]], [["里1", "里2"], ["3", "4"]]]);
+    [[["甲", "乙尾\n里1 里2\n3 4"], ["1", "2"]], [["里1", "里2"], ["3", "4"]]]);
+  // After </tr> a cell begins a row; rowspan=0 goes down to the end; data-colspan is no colspan.
+  assert.deepEqual(rowsOf("<table><tr><td>a</td><td>b</td></tr><td>1</td><td>2</td></tr><td>3</td><td>4</td></tr></table>"), [[["a", "b"], ["1", "2"], ["3", "4"]]]);
+  assert.deepEqual(rowsOf("<table><tr><td rowspan=0>a<td>1<tr><td>2<tr><td>3</table>"), [[["a", "1"], ["", "2"], ["", "3"]]]);
+  assert.deepEqual(rowsOf("<table><tr><td data-colspan=2 data-rowspan='3'>a<td>1<tr><td>b<td>2</table>"), [[["a", "1"], ["b", "2"]]]);
   assert.deepEqual(rowsOf("<table><td>没有行标签</td></table></table><table><tr><td>后面的</td></tr>"), [[["没有行标签"]], [["后面的"]]]);
   assert.deepEqual(rowsOf("<p>没有表</p>"), []);
   assert.deepEqual(rowsOf("<table><tr><td>1</td></tr><!-- never closed <tr><td>2</td></tr>"), [[["1"]]]);
@@ -158,6 +203,9 @@ test("v4.7.0 rules: broken and hostile pages end soon", () => {
   call("readWebTables", `<table><tr><td title="${"x>".repeat(200000)}`, 1000);
   call("readWebTables", `<table><tr><td>${"<".repeat(500000)}`, 1000);
   call("readWebTables", `<table><tr>${"<td a='".repeat(20000)}`, 1000);
+  call("readWebTables", `<table><tr><td>a${"&nbsp;".repeat(300000)}<br>b</td></tr></table>`, 1000);
+  call("readWebPage", `<p>a${"&nbsp;".repeat(300000)}b</p><table>${"<tr><td>1</td><td colspan=1000>2</td></tr>".repeat(20000)}</table>`, 100000);
+  call("readWebPage", Array.from({ length: 20000 }, (_, index) => `<table><tr><td>名${index}</td><td>数</td></tr><tr><td>1</td><td>2</td></tr></table>`).join(""), 1000);
   assert.ok(Date.now() - start < 8000, `${Date.now() - start} ms`);
   // It stops at the limit given, one row above it.
   assert.equal(call("readWebTables", `<table>${"<tr><td>1</td></tr>".repeat(500)}</table>`, 100)[0].rows.length, 101);
@@ -183,6 +231,18 @@ test("v4.7.0 rules: pages of one table are joined; two tables that only look ali
   const titled = (rows) => tableOf([["工资表"], ["名", "数"], ...rows]);
   assert.deepEqual(read(titled([["甲", 1]]) + titled([["乙", 2]]) + titled([["丙", 3]])), [[3, ["工资表", "名,数", "甲,1", "乙,2", "丙,3"]]]);
   assert.equal(read(tableOf([["1 月"], ["名", "数"], ["甲", 1]]) + tableOf([["2 月"], ["名", "数"], ["甲", 1]])).length, 2);
+  // Page numbers; words in a caption, or before a blank table; first rows that are data.
+  for (const between of ["<p>第 1 页 共 2 页</p>", "第1页/共2页", "Page 1 of 2"]) assert.deepEqual(read(first + between + second), joined, between);
+  // 3/5 and 3/6 are days.
+  for (const between of ["3/6", "- 1 -", "-"]) assert.equal(read(first + between + second).length, 2, between);
+  assert.equal(read(first + second.replace("<table>", "<table><caption>二班</caption>")).length, 2);
+  assert.equal(read(`${first}<h3>二班</h3>${tableOf([["&nbsp;"]])}${second}`).length, 2);
+  assert.deepEqual(read(first + tableOf([["&nbsp;"]]) + second), joined);
+  assert.equal(read(tableOf([["2024-01-01", "甲", 100], ["2024-01-02", "乙", 200]]) + tableOf([["2024-01-01", "甲", 100], ["2024-01-03", "丙", 300]])).length, 2);
+  assert.equal(read(tableOf([["城市", 2022, 2023], ["甲", 100, 200]]) + tableOf([["城市", 2022, 2023], ["乙", 300, 400]])).length, 1);
+  // Two rows of header, the second told by the columns the first spans.
+  const spans = (rows) => `<table><tr><td>地区</td><td colspan=2>收入</td></tr><tr><td></td><td>上年</td><td>本年</td></tr>${rows.map((row) => `<tr>${row.map((value) => `<td>${value}</td>`).join("")}</tr>`).join("")}</table>`;
+  assert.deepEqual(read(spans([["甲", 1, 2]]) + spans([["乙", 3, 4]])), [[2, ["地区,收入", ",上年,本年", "甲,1,2", "乙,3,4"]]]);
 });
 
 test("v4.7.0 rules: the tables offered, the names of a page, and a page without a table", () => {
@@ -194,9 +254,18 @@ test("v4.7.0 rules: the tables offered, the names of a page, and a page without 
   assert.deepEqual([page(note + two + note).tables.length, page(note + two + note).left, page(note + two + note).leftText], [1, 2, "资料来源：虚构"]);
   // Nothing but small tables: they are offered.
   assert.deepEqual([page(note).tables.length, page(note).left], [1, 0]);
-  const names = (...list) => list.map((name) => `<x:Name>${name}</x:Name>`).join("");
+  const names = (...list) => list.map((name) => `<x:ExcelWorksheet>\n <x:Name>${name}</x:Name></x:ExcelWorksheet>`).join("");
   assert.deepEqual(page(names("课表", "作息") + two + other).names, ["课表", "作息"]);
   for (const list of [["课表"], ["课表", "作息", "说明"], ["课表", "课表", "作息"], ["A", "a"], ["a/b", "c"], ["x".repeat(32), "c"], ["'a", "c"]]) assert.equal(page(names(...list) + two + other).names, null, list.join());
+  // The name of a range is not one of a worksheet, and two tables with a name each are two.
+  assert.equal(page(`${names("课表")}<x:ExcelName><x:Name>Print_Titles</x:Name></x:ExcelName>${two}${other}`).names, null);
+  assert.deepEqual([page(two + two).tables.length, page(names("1月", "2月") + two + two).names], [1, ["1月", "2月"]]);
+  // A long list in one column is a table, a short one is notes.
+  const list = (count) => `<table>${"<tr><td>20240001</td></tr>".repeat(count)}</table>`;
+  assert.deepEqual([page(two + list(19)).tables.length, page(two + list(20)).tables.length], [1, 2]);
+  // At most 200, the longest, each with its own place in the name.
+  const many = page(Array.from({ length: 230 }, (_, index) => `<table><tr><td>名${index}</td><td>数</td></tr>${"<tr><td>1</td><td>2</td></tr>".repeat(index < 30 ? 1 : 2)}</table>`).join(""));
+  assert.deepEqual([many.tables.length, many.more, many.tables[0].position, many.tables.at(-1).position], [200, 30, 30, 229]);
   assert.deepEqual(page("<title>502 Proxy Error</title><h1>Proxy Error</h1>"), { tables: [], problem: "none", title: "502 Proxy Error" });
   assert.equal(page("<table><tr><td>&nbsp;</td></tr></table>").problem, "none");
   assert.equal(page("<frameset rows=\"*,39\"><frame src=\"a.files/sheet001.htm\" name=\"frSheet\"></frameset>").problem, "frames");
@@ -353,13 +422,19 @@ test("v4.7.0 import: files that cannot be read say what they are, in both langua
   const mhtml = "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"x\"\r\n\r\n";
   const locked = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(1528)]);
   locked.write("EncryptedPackage", 640, "utf16le");
+  // An .xls with a password: a workbook of the first test whose first record after BOF says FILEPASS.
+  const lockedXls = workbookOf([["甲", "乙"], ["1", "2"]], "biff8");
+  let bof = 512;
+  while (lockedXls.readUInt32LE(bof) !== 0x00100809) bof += 64;
+  lockedXls.writeUInt16LE(0x2f, bof + 20);
   const cases = [
     ["a.xls", "<html><head><title>502 Proxy Error</title></head><h1>Proxy Error</h1></html>", "这份 .xls 其实是一张网页，里面没有表格，网页的标题是“502 Proxy Error”，没有能检查的数据。本来应该有表的话，多半是下载时出了错，请回原来的网站重新导出。", /^This \.xls is a web page without a table, titled “502 Proxy Error”, so there/],
     ["a.XLSX", "<html><body>请先登录</body></html>", "这份 .xlsx 其实是一张网页，里面没有表格，没有能检查的数据。本来应该有表的话，多半是下载时出了错，请回原来的网站重新导出。", /^This \.xlsx is a web page without a table, so there/],
     ["a.xls", "<html><frameset><frame src=\"a.files/sheet001.htm\"></frameset></html>", "这份 .xls 只是一张网页的目录，表在旁边同名的文件夹里，这里读不到。请用 Excel 打开，另存为 .xlsx 再上传。", /only the frame/],
     ["a.xls", xml, "这份 .xls 其实是 XML 表格，这里读不了。请用 Excel 或 WPS 打开，另存为 .xlsx 再上传。", /XML spreadsheet/],
     ["a.xls", mhtml, "这份 .xls 其实是单个文件网页（MHTML），这里读不了。请用 Excel 打开，另存为 .xlsx 再上传。", /MHTML/],
-    ["a.xlsx", locked, "这份 Excel 文件设了密码，读不了。请在 Excel 里去掉密码再上传。", /password/],
+    ["a.xlsx", locked, "这份 Excel 文件加了密，读不了。请用 Excel 打开，另存为 .xlsx 再上传；打开时要输密码的，先去掉密码。", /encrypted/],
+    ["a.xls", lockedXls, "这份 Excel 文件加了密，读不了。请用 Excel 打开，另存为 .xlsx 再上传；打开时要输密码的，先去掉密码。", /encrypted/],
     ["a.xls", "not a workbook", "Excel 文件格式与扩展名不匹配或文件已损坏。请重新导出为有效的 XLSX 或 XLS 文件后再上传。", /does not match its extension/]
   ];
   for (const [name, content, chinese, english] of cases) {
@@ -415,4 +490,81 @@ test("v4.7.0 import: a file opened while a page is being read wins", async () =>
   await slow;
   await tick();
   assert.deepEqual([scope.evaluate("state.sourceFileName"), scope.evaluate("state.pendingHeader"), tableOf(scope)], ["快.csv", null, [["甲", "乙"], [["1", "2"]]]]);
+});
+
+// ---- What the review of the first version found ----
+
+const htmlOf = (rows, tag = "td") => `<table>${rows.map((row) => `<tr>${row.map((value) => `<${tag}>${value}</${tag}>`).join("")}</tr>`).join("")}</table>`;
+
+test("v4.7.0 import: a header in a table of its own goes on top of its rows, and that is said; other rows of names do not", async () => {
+  const names = [["姓名", "学号", "分数"]];
+  const body = [["张三", "001", "90"], ["李四", "002", "80"], ["王五", "003", "70"]];
+  const whole = [names[0], body];
+  const scope = await openWeb("a.xls", `<div>${htmlOf(names)}</div><div>${htmlOf(body)}</div>`);
+  assert.deepEqual(tableOf(scope), whole);
+  assert.match(textOf(scope, "statusPanel"), /颜色和格式没有读。列名在网页里单独是一张表，已经接在上面。$/);
+  switchLanguage(scope, "en");
+  assert.match(scope.evaluate("buildImportStatus(state.importStatus).message"), /The page keeps the column names in a table of their own; they were put on top\./);
+  // A blank cell over the scroll bar; <th> above rows of words; years as names; both inside a table that lays out the page.
+  assert.deepEqual(tableOf(await openWeb("a.xls", htmlOf([[...names[0], "&nbsp;"]]) + htmlOf(body))), whole);
+  assert.deepEqual(tableOf(await openWeb("a.xls", htmlOf([["姓名", "城市"]], "th") + htmlOf([["张三", "北京"], ["李四", "上海"]]))), [["姓名", "城市"], [["张三", "北京"], ["李四", "上海"]]]);
+  assert.deepEqual(tableOf(await openWeb("a.xls", htmlOf([["地区", "2022", "2023"]]) + htmlOf([["甲", 100, 200], ["乙", 101, 201]])))[0], ["地区", "2022", "2023"]);
+  assert.deepEqual(tableOf(await openWeb("a.xls", `<table><tr><td>${htmlOf(names)}</td></tr><tr><td>${htmlOf(body)}</td></tr></table>`)), whole);
+  // Words between them, another width, a table with its own header, a row of figures: not a header.
+  const links = [["首页", "上一页", "下一页"]];
+  for (const html of [`${htmlOf(names)}<p>一班</p>${htmlOf(body)}`, htmlOf([["甲", "乙"]]) + htmlOf(body), htmlOf(links) + htmlOf([...names, ...body]), htmlOf([["合计", "3", "240"]]) + htmlOf(body)]) {
+    assert.doesNotMatch(textOf(await openWeb("a.xls", html), "statusPanel"), /已经接在上面/, html.slice(0, 60));
+  }
+});
+
+test("v4.7.0 import: two classes on one page stay two tables, told apart by what stands above them", async () => {
+  const one = [["姓名", "分数"], ["张三", "90"], ["李四", "80"]];
+  const two = [["姓名", "分数"], ["王五", "70"], ["赵六", "60"]];
+  const titled = (rows, title) => htmlOf(rows).replace("<table>", `<table><caption>${title}</caption>`);
+  const scope = await openWeb("a.xls", titled(one, "一班") + titled(two, "二班"));
+  assert.deepEqual(scope.evaluate("dom.excelSheetSelect.options").slice(-2).map((option) => option.textContent), ["表格 1（一班）：3 行，姓名、分数", "表格 2（二班）：3 行，姓名、分数"]);
+  const english = await openWeb("a.xls", `<h2>Class A</h2>${htmlOf(one)}<h2>All of the second class of 2024</h2>${htmlOf(two)}`, { language: "en" });
+  assert.deepEqual(english.evaluate("dom.excelSheetSelect.options").slice(-2).map((option) => option.textContent), ["Table 1 (Class A): 3 rows, 姓名, 分数", "Table 2 (All of the secon…): 3 rows, 姓名, 分数"]);
+});
+
+test("v4.7.0 import: a small table inside a cell is text of that cell", async () => {
+  const small = (value) => htmlOf([[value]]);
+  const expected = [["姓名", "分数"], [["张三", "90"], ["李四", "80"]]];
+  assert.deepEqual(tableOf(await openWeb("a.xls", htmlOf([["姓名", "分数"], [small("张三"), "90"], [small("李四"), "80"]]))), expected);
+  assert.deepEqual(tableOf(await openWeb("a.xls", htmlOf([["姓名", "分数"], ["张三", "90"], ["李四", "80"]].map((row) => row.map(small))))), expected);
+  const contact = (index) => htmlOf([["电话", `139${index}`], ["邮箱", `a${index}@x.com`]]);
+  const scope = await openWeb("a.xls", htmlOf([["姓名", "联系方式"], ["张三", contact(1)], ["李四", contact(2)]]));
+  assert.deepEqual(tableOf(scope)[1], [["张三", "电话 1391\n邮箱 a1@x.com"], ["李四", "电话 1392\n邮箱 a2@x.com"]]);
+  // A table that only lays out the page is not offered for the texts of the small ones in it.
+  const rows = [["名", "数"], ...Array.from({ length: 5 }, (_, index) => [`甲${index}`, index * 40])];
+  const laid = await openWeb("a.xls", `<table><tr><td>${small("报表")}</td><td>${small("单位：元")}</td></tr><tr><td>${htmlOf(rows)}</td><td>${small("制表人")}</td></tr></table>`);
+  assert.deepEqual([tableOf(laid)[0], laid.evaluate("state.rows.length")], [["名", "数"], 5]);
+});
+
+test("v4.7.0 import: a text with a table in one of its cells keeps its rows; codes written =\"000001\" are the codes", async () => {
+  const text = ["编号\t名称\t说明", ...Array.from({ length: 40 }, (_, index) => `${index + 1}\t商品${index + 1}\t${index === 3 ? "<table><tr><td>长</td><td>10</td></tr><tr><td>宽</td><td>5</td></tr></table>" : "好用"}`)].join("\n");
+  const scope = await openWeb("a.xls", text);
+  assert.deepEqual([scope.evaluate("state.rows.length"), scope.evaluate("state.importStatus.disguise.kind")], [40, "text"]);
+  const codes = await openWeb("a.xls", "代码\t名称\n=\"000001\"\t虚构甲\n=\"000651\"\t虚构乙\n");
+  assert.deepEqual(tableOf(codes), [["代码", "名称"], [["000001", "虚构甲"], ["000651", "虚构乙"]]]);
+  codes.evaluate("importWithHeaderRows(readHeaderFile(state.keptSource, state.sourceFileName, state.keptExcel), { start: 0, count: 1, dropNotes: true })");
+  assert.equal(tableOf(codes)[1][0][0], "000001");
+});
+
+test("v4.7.0 import: what is said counts the table read: numbers that do not fit, broken characters, tables left out", async () => {
+  const page = (rows) => `<table><tr><td>名</td><td>数</td></tr>${rows}</table>`;
+  const german = await openWeb("a.xls", page("<tr><td>A</td><td x:num=1234>1.234 €</td></tr><tr><td>B</td><td x:num=2500.4>2.500 €</td></tr><tr><td>C</td><td x:num=31750>31.750 €</td></tr>"));
+  assert.equal(Math.round(german.evaluate("state.numericStats[0].sum") * 10) / 10, 35484.4);
+  const unfit = await openWeb("a.xls", page("<tr><td>A</td><td x:num=1234567>1,235</td></tr><tr><td>B</td><td x:num=5>5</td></tr>"));
+  assert.match(textOf(unfit, "statusPanel"), /有 1 格显示的数和文件里存的对不上，读的是显示的数，像 1,235（存的是 1234567）。/);
+  switchLanguage(unfit, "en");
+  assert.match(unfit.evaluate("buildImportStatus(state.importStatus).message"), /1 cell shows a number that does not match the one the file holds; the one shown was read, like 1,235 \(held: 1234567\)\./);
+  // Broken bytes in a tag are not in the table.
+  const broken = await openWeb("a.xls", Buffer.concat([Buffer.from("<meta charset=gb2312><table><tr><td class=\""), Buffer.from([0xff, 0xff, 0xff]), Buffer.from("\">a</td><td>b</td></tr><tr><td>1</td><td>2</td></tr></table>")]));
+  assert.doesNotMatch(textOf(broken, "statusPanel"), /读不出来/);
+  const many = await openWeb("a.xls", Array.from({ length: 5000 }, (_, index) => `<h3>员工${index}</h3>${htmlOf([["项目", `金额${index}`], ["工资", index]])}`).join(""));
+  assert.equal(many.evaluate("state.pendingExcel.sheetNames.length"), 200);
+  many.evaluate("dom.excelSheetSelect.value = state.pendingExcel.sheetNames[0]");
+  await many.evaluate("analyzeSelectedExcelSheet()");
+  assert.match(textOf(many, "statusPanel"), /网页里的表太多，还有 4,800 张行数少的没有列出来。/);
 });

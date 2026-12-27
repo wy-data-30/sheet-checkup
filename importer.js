@@ -128,17 +128,19 @@ async function parseExcelFile(file) {
 // ---- 名不副实的 Excel（v4.7.0）: files called .xls or .xlsx that hold something else (webpage.js tells what) ----
 
 // Rows of text under the name .xls, as stock-trading programs export them: read as the CSV they are, with the
-// encoding picked on the page. UTF-16, which that way does not take, goes in as UTF-8.
+// encoding picked on the page. UTF-16, which that way does not take, goes in as UTF-8, and so does a text with codes
+// written ="000651", which is how these programs keep the zeros in Excel; without the =" ".
 function parseTextNamedExcel(buffer, fileName, importId) {
   const mark = readUtf16Mark(new Uint8Array(buffer));
-  const bytes = mark ? new TextEncoder().encode(new TextDecoder(mark).decode(buffer)).buffer : buffer;
-  const decoded = decodeCsvBuffer(bytes, mark ? "utf-8" : dom.fileEncoding.value || "auto");
-  parseCsvText(decoded.text, fileName, importId, null, false, {
-    bytes,
-    encoding: decoded.encoding,
-    broken: decoded.encoding === "utf-8" ? countBrokenCharacters(decoded.text) : 0,
-    disguise: { kind: "text" }
-  });
+  let decoded = mark ? { text: new TextDecoder(mark).decode(buffer), encoding: "" } : decodeCsvBuffer(buffer, dom.fileEncoding.value || "auto");
+  const broken = decoded.encoding === "utf-8" ? countBrokenCharacters(decoded.text) : 0;
+  const text = decoded.text.replace(/(^|[\t,;\r\n])="([^"\t,;\r\n]*)"(?=[\t,;\r\n]|$)/g, "$1$2");
+  let bytes = buffer;
+  if (mark || text !== decoded.text) {
+    bytes = new TextEncoder().encode(text).buffer;
+    decoded = decodeCsvBuffer(bytes, "utf-8");
+  }
+  parseCsvText(decoded.text, fileName, importId, null, false, { bytes, encoding: decoded.encoding, broken, disguise: { kind: "text" } });
 }
 
 // A web page under the name .xls or .xlsx: { bytes, disguise }, the bytes of a true workbook with its tables, every cell
@@ -152,23 +154,29 @@ function readWebPageAsWorkbook(buffer, fileName) {
   if (page.problem) throw languageError(formatWebPageProblem(page, fileName));
   const book = XLSX.utils.book_new();
   const sheets = {};
-  page.tables.forEach((table, position) => {
-    const name = page.names?.[position] ?? formatWebSheetName(position + 1);
+  page.tables.forEach((table) => {
+    const name = page.names?.[table.position] ?? formatWebSheetName(table.position + 1);
     XLSX.utils.book_append_sheet(book, buildWebWorksheet(table), name);
     const names = table.rows.find((row) => countWebCells(row) >= 2) || table.rows.find((row) => row.length);
     sheets[name] = {
       rows: table.rows.filter((row) => row.length).length,
       names: names.filter(Boolean).slice(0, 3),
+      // The last line above it, 一班 or 2 月: what tells it from the others.
+      title: page.names ? "" : table.before.split("\n").pop(),
       pages: table.pages,
+      hasHeaderAbove: Boolean(table.hasHeaderAbove),
       held: table.held.length,
       heldSample: table.held[0] || null,
-      cut: table.cut
+      unfit: table.unfit.length,
+      unfitSample: table.unfit[0] || null,
+      cut: table.cut,
+      broken: table.rows.reduce((count, row) => row.reduce((sum, text) => sum + countBrokenCharacters(text), count), 0)
     };
   });
   return {
     // bookSST: without it SheetJS 0.20.3 reads a text back decoded twice, &lt; as <.
     bytes: XLSX.write(book, { type: "array", bookType: "xlsx", bookSST: true }),
-    disguise: { kind: "html", broken: countBrokenCharacters(html), left: page.left, leftText: page.leftText, sheets }
+    disguise: { kind: "html", left: page.left, leftText: page.leftText, more: page.more, sheets }
   };
 }
 
@@ -199,7 +207,7 @@ function readExcelSheetNames(buffer) {
   try {
     names = XLSX.read(buffer, { type: "array", bookSheets: true }).SheetNames;
   } catch {
-    throw languageError(EXCEL_MALFORMED_ERROR);
+    throw languageError(isLockedXls(buffer) ? formatNotWorkbookError("locked", "") : EXCEL_MALFORMED_ERROR);
   }
   return Array.isArray(names) ? names.filter(Boolean) : [];
 }

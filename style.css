@@ -5026,6 +5026,10 @@ select:focus-visible,
     min-height: 44px;
   }
 
+  .sheet-switch-item {
+    min-height: 44px;
+  }
+
   .sidebar-field {
     min-height: 44px;
     padding: 0;
