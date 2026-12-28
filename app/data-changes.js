@@ -53,8 +53,8 @@ function describeTableStep(step) {
   }
   if (step.kind === "cells") {
     if (step.cells.length > 1) {
-      if (step.source === "paste") return { kind: "paste", lines: [lineOf(step.cells[0].index), lineOf(step.cells[step.cells.length - 1].index)], count: step.cells.length };
-      return { kind: "cells", count: step.cells.length };
+      if (step.source === "paste") return { kind: "paste", lines: [...new Set(step.cells.map((cell) => cell.index))].sort((a, b) => a - b).map(lineOf), count: step.cells.length };
+      return { kind: "cells", ...describeStepFill(step), count: step.cells.length };
     }
     const { index, field, before, after } = step.cells[0];
     const original = describeDataCellOriginal(index, field).text;
@@ -62,6 +62,15 @@ function describeTableStep(step) {
   }
   if (step.kind === "deleteRows" || step.kind === "restoreRows") return { kind: step.kind, card: step.rule ? describeRuleCard(step.rule) : null, lines: step.rows.map(lineOf) };
   return { kind: step.kind, field: step.field };
+}
+
+// A step that gave several cells one text (填同一个值…, 清空): { value, field (null: several), columns }, else {}.
+function describeStepFill(step) {
+  const textOf = ({ index, field, after }) => (after === undefined ? describeDataCellOriginal(index, field).text : after);
+  const value = textOf(step.cells[0]);
+  if (!step.cells.every((cell) => textOf(cell) === value)) return {};
+  const fields = new Set(step.cells.map((cell) => cell.field));
+  return { value, field: fields.size === 1 ? step.cells[0].field : null, columns: fields.size };
 }
 
 // The kind of the card a rule of 一起改 comes from (its rules are all of one card), or null (a tool's). A rule that
@@ -511,7 +520,7 @@ function openDataColumnMenu(column, { focus = true, cell = null } = {}) {
 // Back to what the column menu was opened from: the cell, or the column name.
 function focusDataColumnOpener(column) {
   const cell = state.dataColumnMenuCell;
-  if (cell && cell.col === column) selectDataCell(cell.row, cell.col);
+  if (cell && cell.col === column) selectDataCell(cell.row, cell.col, { keepRange: true });
   else getDataHeadCell(column)?.focus?.({ preventScroll: true });
 }
 

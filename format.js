@@ -186,6 +186,12 @@ const I18N_EN = Object.freeze({
   "data.howToClose": "Hide",
   "data.tableWrap": "Data table, scrolls both ways",
   "data.goTo": "Go",
+  "data.rangeFill": "Fill with one value…",
+  "data.rangeCopy": "Copy",
+  "data.rangeClear": "Clear",
+  "data.rangeValue": "Fill with",
+  "data.rangeCancel": "Cancel",
+  "data.rangeUndo": "Undo",
   "data.jump": "One place at a time",
   "data.jumpCategory": "Kind of problem",
   "data.jumpKeep": "Keep as is",
@@ -558,8 +564,9 @@ function listDataHowTo({ touch = false, mac = false } = {}) {
   return [
     [L("直接打字", "Just type"), L("换掉这一格", "Replaces the cell")],
     [L("双击，或按 Enter", "Double-click or Enter"), L("在原来的字上改", "Edits what is there")],
+    [L("拖动，或按住 Shift 点", "Drag, or hold Shift and click"), L("选一片，一起填、清空", "Selects a block to fill or clear")],
     [L("打完按 Enter / Tab", "Then Enter / Tab"), L("往下 / 往右", "Goes down / right")],
-    ["Delete", L("清空这一格", "Clears the cell")],
+    ["Delete", L("清空选中的格", "Clears the selected cells")],
     [`${key} + V`, L("从 Excel 粘贴，可以多格", "Paste from Excel, many cells at once")],
     [`${key} + Z / Y`, L("撤销 / 重做", "Undo / redo")],
     [L("点行号", "Click a row number"), L("删除；按住 Shift 选多行", "Delete; hold Shift for several")],
@@ -727,19 +734,27 @@ function formatDataCardRowsDeleted(card, count) {
     : L(`删除 ${formatInteger(count)} 行疑似合计`, `Deleted ${enCount(count, "possible total row", "possible total rows")}`);
 }
 
-// 粘贴：第 24–26 行，6 格; without file rows, the cells alone.
-function formatDataPasteChange([from, to], count) {
+// 粘贴：第 24–26 行，6 格, the rows it changed; without file rows, the cells alone.
+function formatDataPasteChange(lines, count) {
   const cells = L(`${formatInteger(count)} 格`, enCount(count, "cell", "cells"));
-  if (from === null || to === null) return L(`粘贴：${cells}`, `Paste: ${cells}`);
-  return from === to
-    ? L(`粘贴：第 ${formatInteger(from)} 行，${cells}`, `Paste: row ${formatInteger(from)}, ${cells}`)
-    : L(`粘贴：第 ${formatInteger(from)}–${formatInteger(to)} 行，${cells}`, `Paste: rows ${formatInteger(from)}–${formatInteger(to)}, ${cells}`);
+  const rows = formatDataRowRanges(lines);
+  return rows ? L(`粘贴：${rows}，${cells}`, `Paste: ${rows}, ${cells}`) : L(`粘贴：${cells}`, `Paste: ${cells}`);
+}
+
+// Several cells given one text: 「月薪」填成 8000，5 格 / 「月薪」清空，5 格 / 3 列清空，15 格.
+function formatDataFillChange({ value, field, columns, count }, full) {
+  const cells = L(`${formatInteger(count)} 格`, enCount(count, "cell", "cells"));
+  const named = field === null ? L(`${formatInteger(columns)} 列`, enCount(columns, "column", "columns")) : L(`「${field}」`, `“${field}”`);
+  const text = formatDataChangeText(value, full);
+  return value === ""
+    ? L(`${named}清空，${cells}`, `Cleared ${named}, ${cells}`)
+    : L(`${named}填成 ${text}，${cells}`, `Filled ${named} with ${text}, ${cells}`);
 }
 
 // One step of the list of the changes. change: from describeTableStep(): one cell “第 24 行「金额」约300 → 300”
-// (pasted: “粘贴：…” before it), several “改了 100 格”, rows “删除第 28 行” / “删除 3 行（第 7–9 行）”, “恢复第 28 行”,
+// (pasted: “粘贴：…” before it), several “「月薪」填成 8000，5 格”, or “改了 100 格” of several texts, rows “删除第 28 行” / “删除 3 行（第 7–9 行）”, “恢复第 28 行”,
 // a column “去掉「备注」” / “恢复「备注」”, the rest as above. undone: “（已撤销）” after it.
-function formatDataChange({ kind, source, line, field, before, after, count, lines, card, columns, change }, undone, full = false) {
+function formatDataChange({ kind, source, line, field, before, after, value, count, lines, card, columns, change }, undone, full = false) {
   let text;
   if (kind === "rule") {
     text = formatDataRuleChange({ source, card, field, columns, change, count }, full);
@@ -753,6 +768,8 @@ function formatDataChange({ kind, source, line, field, before, after, count, lin
       `${line === null ? "A row without a number" : `Row ${line}`}, “${field}”: ${was} → ${now}`
     );
     if (source === "paste") text = L(`粘贴：${text}`, `Paste: ${text}`);
+  } else if (kind === "cells" && value !== undefined) {
+    text = formatDataFillChange({ value, field, columns, count }, full);
   } else if (kind === "cells") {
     text = L(`改了 ${formatInteger(count)} 格`, `Changed ${enCount(count, "cell", "cells")}`);
   } else if (kind === "deleteRows" || kind === "restoreRows") {
@@ -1169,6 +1186,37 @@ function formatDataPasteSame(paste) {
 
 function formatDataPasteAsk(count) {
   return L(`要粘贴 ${formatInteger(count)} 格，确定吗？`, `Paste ${enCount(count, "cell", "cells")}?`);
+}
+
+// ---- A block of cells ----
+// The row under the table: 选了 5 行 × 1 列, with the cells of deleted rows and removed columns, which stay.
+function formatDataRange(rows, columns, skipped, none) {
+  if (none) return L("选中的格都在删掉的行或去掉的列里", "All selected cells are in deleted rows or removed columns");
+  const size = L(`选了 ${formatInteger(rows)} 行 × ${formatInteger(columns)} 列`, `${enCount(rows, "row", "rows")} × ${enCount(columns, "column", "columns")} selected`);
+  return skipped
+    ? `${size}${L(`，其中 ${formatInteger(skipped)} 格在删掉的行或去掉的列里，不会改`, `; ${enCount(skipped, "cell", "cells")} in deleted rows or removed columns will not change`)}`
+    : size;
+}
+
+function formatDataRangeApply(count) {
+  return L(`填上 ${formatInteger(count)} 格`, `Fill ${enCount(count, "cell", "cells")}`);
+}
+
+// While its first cell is changed.
+function formatDataRangeTyping(count, mac) {
+  const key = mac ? "⌘" : "Ctrl";
+  return L(`Enter 只改这一格，${key} + Enter 填上选中的 ${formatInteger(count)} 格`, `Enter changes this cell; ${key} + Enter fills the ${count === 1 ? "selected cell" : `${formatInteger(count)} selected cells`}`);
+}
+
+// What was done, or why nothing was. said: "filled", "cleared", "copied", "same", "copyFailed" or "refused".
+function formatDataRangeSaid({ said, count, rows, columns }, mac) {
+  const key = mac ? "⌘" : "Ctrl";
+  if (said === "filled") return L(`填上了 ${formatInteger(count)} 格`, `Filled ${enCount(count, "cell", "cells")}`);
+  if (said === "cleared") return L(`清空了 ${formatInteger(count)} 格`, `Cleared ${enCount(count, "cell", "cells")}`);
+  if (said === "copied") return L(`复制了 ${formatInteger(rows)} 行 × ${formatInteger(columns)} 列`, `Copied ${enCount(rows, "row", "rows")} × ${enCount(columns, "column", "columns")}`);
+  if (said === "same") return L("这些格已经是这样了，没有要改的。", "These cells are already like this; nothing changed.");
+  if (said === "refused") return formatStepSizeRefused(count);
+  return L(`没有复制成，请按 ${key} + C。`, `Could not copy. Press ${key} + C.`);
 }
 
 // One of the first cells a tool changes: 第 11 行「门店」东城店␣ → 东城店; long texts from a little before where

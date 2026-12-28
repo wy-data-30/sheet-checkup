@@ -1345,11 +1345,11 @@ test("v4.2.0 ⑤ (spec 7.1–7.3): the table's box is 42 + 84 × k high, k whole
   }
 });
 
-test("v4.2.0 ⑤ (spec 7.4): 怎么操作 has eight lines in both languages, ⌘ on a Mac, four on a touch screen; its first words and what they do", () => {
+test("v4.2.0 ⑤ (spec 7.4): 怎么操作 has nine lines in both languages, ⌘ on a Mac, four on a touch screen; its first words and what they do", () => {
   const scope = createScriptContext();
   const list = (language, options) => { scope.evaluate(`setInterfaceLanguage("${language}")`); return v403(scope, `listDataHowTo(${options})`); };
-  assert.deepEqual(list("zh", "{}"), [["直接打字", "换掉这一格"], ["双击，或按 Enter", "在原来的字上改"], ["打完按 Enter / Tab", "往下 / 往右"], ["Delete", "清空这一格"], ["Ctrl + V", "从 Excel 粘贴，可以多格"], ["Ctrl + Z / Y", "撤销 / 重做"], ["点行号", "删除；按住 Shift 选多行"], ["点列名", "查找替换、改类型、去掉"]]);
-  assert.deepEqual(list("en", "{}"), [["Just type", "Replaces the cell"], ["Double-click or Enter", "Edits what is there"], ["Then Enter / Tab", "Goes down / right"], ["Delete", "Clears the cell"], ["Ctrl + V", "Paste from Excel, many cells at once"], ["Ctrl + Z / Y", "Undo / redo"], ["Click a row number", "Delete; hold Shift for several"], ["Click a column name", "Replace, change type, remove"]]);
+  assert.deepEqual(list("zh", "{}"), [["直接打字", "换掉这一格"], ["双击，或按 Enter", "在原来的字上改"], ["拖动，或按住 Shift 点", "选一片，一起填、清空"], ["打完按 Enter / Tab", "往下 / 往右"], ["Delete", "清空选中的格"], ["Ctrl + V", "从 Excel 粘贴，可以多格"], ["Ctrl + Z / Y", "撤销 / 重做"], ["点行号", "删除；按住 Shift 选多行"], ["点列名", "查找替换、改类型、去掉"]]);
+  assert.deepEqual(list("en", "{}"), [["Just type", "Replaces the cell"], ["Double-click or Enter", "Edits what is there"], ["Drag, or hold Shift and click", "Selects a block to fill or clear"], ["Then Enter / Tab", "Goes down / right"], ["Delete", "Clears the selected cells"], ["Ctrl + V", "Paste from Excel, many cells at once"], ["Ctrl + Z / Y", "Undo / redo"], ["Click a row number", "Delete; hold Shift for several"], ["Click a column name", "Replace, change type, remove"]]);
   for (const language of ["zh", "en"]) {
     const plain = list(language, "{}");
     assert.deepEqual(list(language, "{ mac: true }"), plain.map(([press, does]) => [press.replace("Ctrl", "⌘"), does]));
@@ -1366,7 +1366,7 @@ test("v4.2.0 ⑤ (spec 7.3): 怎么操作 is open when the window is 1280 px wid
   const shown = () => v400Json(page, '[!dom.dataHowTo.classList.contains("hidden"), !dom.dataHowToOpen.classList.contains("hidden"), __expanded, dom.dataHowTo.classList.contains("is-sheet"), dom.dataHowToBackdrop.hidden]');
   page.evaluate("handleDataHowToResize()");
   assert.deepEqual(shown(), [true, false, "true", false, true], "wide: open, the button not shown");
-  assert.equal((page.elements.get("dataHowToItems").innerHTML.match(/<dt>/g) || []).length, 8);
+  assert.equal((page.elements.get("dataHowToItems").innerHTML.match(/<dt>/g) || []).length, 9);
   page.evaluate("__wide = false; handleDataHowToResize()");
   assert.deepEqual(shown(), [false, true, "false", false, true], "narrower: the button");
   // Opened there, over the table; Esc closes it, the focus goes between the two.

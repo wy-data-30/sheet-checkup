@@ -57,6 +57,7 @@ function openDataBatch(kind, opener) {
     writeCheckupToast(() => Lpick(DATA_BATCH_NOTHING), "warning");
     return false;
   }
+  cancelDataRange();
   state.dataBatch = { kind, panel, choices: Object.create(null), all: false, version: state.dataVersion, summary: state.checkupSummary, rows: state.baseRows, opener, input: null, preview: new Map(), deleting: new Set(), count: 0, excludedCount: 0, size: "ok", asking: false, looking: false };
   if (kind === "replace") openDataReplaceBoxes();
   computeDataBatch();

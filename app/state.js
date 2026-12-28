@@ -187,6 +187,13 @@ function createViewState() {
     // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
     dataCell: null,
     dataCellEdit: null,
+    // The block of cells from dataCell to this cell { row, col }, or null; the rows listed (dataView) when it was
+    // chosen; the row under the table: null (how many), { filling }, { ask } (over 200,000 cells) or { said, … } (what
+    // was done, as codes); the block copied last { text, grid }.
+    dataRange: null,
+    dataRangeView: null,
+    dataRangeBar: null,
+    dataRangeCopied: null,
     // The cell selected before the focus left the cells; the cell the column menu was opened from.
     dataCellLast: null,
     dataColumnMenuCell: null,
@@ -435,6 +442,20 @@ const dom = {
   dataBatchAskConfirm: document.getElementById("dataBatchAskConfirm"),
   dataBatchAskCancel: document.getElementById("dataBatchAskCancel"),
   dataTableWrap: document.getElementById("dataTableWrap"),
+  // The block's frame over the table, and what the pager's row has for it.
+  dataRangeBox: document.getElementById("dataRangeBox"),
+  dataRangeBar: document.getElementById("dataRangeBar"),
+  dataRangeText: document.getElementById("dataRangeText"),
+  dataRangeUndo: document.getElementById("dataRangeUndo"),
+  dataRangeFill: document.getElementById("dataRangeFill"),
+  dataRangeCopy: document.getElementById("dataRangeCopy"),
+  dataRangeClear: document.getElementById("dataRangeClear"),
+  dataRangeValueLabel: document.getElementById("dataRangeValueLabel"),
+  dataRangeValue: document.getElementById("dataRangeValue"),
+  dataRangeApply: document.getElementById("dataRangeApply"),
+  dataRangeCancel: document.getElementById("dataRangeCancel"),
+  dataRangeYes: document.getElementById("dataRangeYes"),
+  dataRangeNo: document.getElementById("dataRangeNo"),
   // The line over the table, a refusal or the editor's keys, the selected cell's input and
   // the editor (both wait in their holder while no cell of the page drawn is selected).
   dataEditNotice: document.getElementById("dataEditNotice"),

@@ -3290,6 +3290,34 @@ button.sidebar-type::after {
   color: var(--text-secondary);
 }
 
+/* A block of cells: one frame over them, under the head and the row column (their z-index is 1 and more), that lets the
+   pointer through; dashed where it goes on on another page. The cell it starts from has a thin line. */
+.data-range-box {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  border: 2px solid var(--primary);
+  background: rgba(0, 104, 224, 0.1);
+  pointer-events: none;
+}
+
+.data-range-box.hidden {
+  display: none;
+}
+
+.data-range-box.goes-up {
+  border-top-style: dashed;
+}
+
+.data-range-box.goes-down {
+  border-bottom-style: dashed;
+}
+
+.data-table.has-range td.is-selected {
+  outline-width: 1px;
+  outline-offset: -1px;
+}
+
 .data-cell-input {
   position: absolute;
   top: 0;
@@ -3636,6 +3664,53 @@ button.sidebar-type::after {
 
 .data-recheck-message:not(:empty) {
   margin-bottom: 12px;
+}
+
+/* What a block of cells can do, in the pager's row in the place of the page and 跳到第 N 行. */
+.data-range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-range-bar.hidden,
+.data-range-bar .hidden,
+.row-pager.has-range > .row-pager-info,
+.row-pager.has-range > .data-go-to {
+  display: none;
+}
+
+.data-range-text:empty {
+  display: none;
+}
+
+.data-range-text.is-count {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.data-range-bar button {
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.data-range-bar input {
+  width: 150px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+
+.data-range-bar input:focus-visible {
+  outline-offset: -2px;
 }
 
 /* The line of the editor's keys is in the pager row under the table: empty, it takes no room;
@@ -5101,6 +5176,11 @@ select:focus-visible,
     min-height: 44px;
   }
 
+  .data-range-bar button,
+  .data-range-bar input {
+    min-height: 44px;
+  }
+
   #dataUndo,
   #dataRedo {
     width: 44px;
@@ -5367,6 +5447,15 @@ select:focus-visible,
   .checkup-action,
   .checkup-finding-go {
     display: none !important;
+  }
+
+  .data-range-box,
+  .data-range-bar {
+    display: none !important;
+  }
+
+  .row-pager.has-range > .row-pager-info {
+    display: block;
   }
 
   /* No button at all, so a new one is not printed either; kept are the row numbers (the quality

@@ -192,7 +192,7 @@ test("v4.0.0 ①a: the date order of every date column is kept at import (D4); e
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
   // rules.js loads after edits.js, before importer.js; kept.js between them. webpage.js (v4.7.0) is importer.js's reader of pages.
   assert.equal(APP_SCRIPT_FILES[7], "app/state.js");
-  assert.deepEqual(APP_SCRIPT_FILES.slice(19, 25), ["app/status.js", "edits.js", "kept.js", "rules.js", "webpage.js", "importer.js"]);
+  assert.deepEqual(APP_SCRIPT_FILES.slice(20, 26), ["app/status.js", "edits.js", "kept.js", "rules.js", "webpage.js", "importer.js"]);
 });
 
 // ---- refreshRowScans(), the scans of whole rows, out of commitTabularData() ----
@@ -855,7 +855,7 @@ test("v4.0.0 ③b: the 数据 table's row column takes only the width it needs (
 
 test("v4.0.0 ③b: the editor's line is in the pager row under the table and takes no room while empty, so the table never moves", () => {
   const html = indexHtmlSource();
-  const pager = html.match(/<div id="dataPager" class="row-pager">\s*<p id="dataPageInfo"[^>]*><\/p>\s*<div class="data-go-to">[^\n]*<\/div>\s*<p id="dataEditMessage" class="data-edit-message" role="status"><\/p>\s*<div class="row-pager-buttons">/);
+  const pager = html.match(/<div id="dataPager" class="row-pager">\s*<p id="dataPageInfo"[^>]*><\/p>\s*<div class="data-go-to">[^\n]*<\/div>\s*<div id="dataRangeBar" class="data-range-bar hidden">[\s\S]*?<\/div>\s*<p id="dataEditMessage" class="data-edit-message" role="status"><\/p>\s*<div class="row-pager-buttons">/);
   assert.ok(pager, "#dataEditMessage between #dataPageInfo and the buttons");
   assert.equal((html.match(/id="dataEditMessage"/g) || []).length, 1);
   const css = repoFile("style.css");
@@ -2711,7 +2711,7 @@ test("v4.1.0 ⑨ (spec 5): a paste says the file rows it filled, one cell what i
   switchLanguage(page, "en");
   assert.deepEqual(v41jList(page), ["Restored 2 rows (rows 6–7)", "Deleted 3 rows (rows 6–7, 9)", "Deleted 2 extra rows (duplicate rows)", "Paste: Row 7, “值”: f → 单", "Paste: row 6, 2 cells"]);
   switchLanguage(page, "zh");
-  assert.deepEqual(v403(page, `[formatDataCardRowsDeleted("suspectedTotal", 5), formatDataPasteChange([null, 4], 6), formatDataPasteChange([1999, 2005], 1200), formatDataChange({ kind: "deleteRows", card: null, lines: [3, null] }, false)]`),
+  assert.deepEqual(v403(page, `[formatDataCardRowsDeleted("suspectedTotal", 5), formatDataPasteChange([null, 4], 6), formatDataPasteChange([1999, 2000, 2001, 2002, 2003, 2004, 2005], 1200), formatDataChange({ kind: "deleteRows", card: null, lines: [3, null] }, false)]`),
     ["删除 5 行疑似合计", "粘贴：6 格", "粘贴：第 1,999–2,005 行，1,200 格", "删除 2 行"]);
 });
 

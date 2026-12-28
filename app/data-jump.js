@@ -432,7 +432,10 @@ function locateDataJump() {
   if (!item) return;
   openDataViewRow(item.index);
   // A place in a cell is the selected cell (drawn so), so typing there changes it.
-  if (item.field !== null) state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
+  if (item.field !== null) {
+    cancelDataRange();
+    state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
+  }
   renderDataArea();
   renderDataJump();
   const row = getDataAreaRows()[item.index];

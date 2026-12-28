@@ -347,6 +347,7 @@ function switchInterfaceLanguage() {
   if (isLanguageSwitchLocked()) return;
   // An open editor's text is kept before the words change.
   finishDataCellEdit();
+  cancelDataRangeFill({ focus: false });
   setInterfaceLanguage(currentLanguage === "en" ? "zh" : "en");
   announceLanguageSwitch();
   if (window.location && window.history && typeof URL === "function") {
