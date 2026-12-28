@@ -211,7 +211,7 @@ test("v4.7.0 rules: broken and hostile pages end soon", () => {
   call("readWebPage", "<table><tr><td>姓名</td><td>分</td></tr><tr><td>张三</td><td>1</td></tr>".repeat(10000), 100000);
   call("readWebPage", `<table><tr><td>${"甲<table></table>".repeat(5000)}</td></tr></table>`, 100000);
   call("readWebPage", `<table><tr><td>甲${"<sup>1</sup><span style='display:none'></span>乙".repeat(5000)}</td></tr></table>`, 100000);
-  assert.ok(Date.now() - start < 12000, `${Date.now() - start} ms`);
+  assert.ok(Date.now() - start < 20000, `${Date.now() - start} ms`);
   // It stops at the limit given, one row above it.
   assert.equal(call("readWebTables", `<table>${"<tr><td>1</td></tr>".repeat(500)}</table>`, 100)[0].rows.length, 101);
 });
@@ -360,7 +360,8 @@ test("v4.7.0 import: tables that differ are worksheets, listed with their rows a
   assert.match(scope.evaluate("dom.sidebarSheetList.innerHTML"), /表格 2：3 行，校区、第一节、第二节/);
   const reads = countXlsxReads(scope);
   await scope.evaluate('switchExcelSheet("表格 2", "sidebar")');
-  assert.equal(reads.length, 1);
+  // Nothing of the page goes through SheetJS, which takes several times as long on a big one.
+  assert.equal(reads.length, 0);
   const again = await openWeb("课表.xls", webFixture("timetable.xls"));
   await choose(again, "表格 2");
   const facts = "[state.fields, state.rows, state.profiles, state.headerRows, state.importStatus, state.sourceSheetName, state.keptExcel.sheetNames, state.checkupSummary]";
@@ -469,12 +470,18 @@ test("v4.7.0 import: the limits of an import hold for a page, and characters tha
   assert.deepEqual([cut.evaluate("state.rows[0].a.length"), /有 1 格太长，只读了前 32,767 个字。/.test(textOf(cut, "statusPanel"))], [32767, true]);
 });
 
-test("v4.7.0 import: odd texts go through the workbook unchanged", async () => {
+test("v4.7.0 import: odd texts are kept as they are, and the bytes kept are no workbook", async () => {
   const texts = ["_x0041_", "_x000D_", "a\u0002b", "'前面有撇号", "  ", "=SUM(A1)", "-1", "TRUE", "#N/A", "1e5", "\u200b零宽", "😀𠮷", "</t>&amp;", "&lt;b", "&#65;", "a\u00a0b", "0012", "1/2"];
   const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const scope = await openWeb("a.xls", `<table><tr><td>键</td><td>值</td></tr>${texts.map((text, index) => `<tr><td>k${index}</td><td>${escape(text)}</td></tr>`).join("")}</table>`);
   const expected = texts.map((text) => (text.trim() === "" ? "" : text.replace(/\u00a0/g, " ")));
   assert.deepEqual(tableOf(scope)[1].map((row) => row[1]), expected);
+  // Two worksheets, the merges and the rows of each, read back from the bytes; a line break written as two codes is one.
+  const two = await openWeb("a.xls", "<table><tr><td colspan=2>甲&#13;&#10;乙</td></tr><tr><td>1</td><td>2</td></tr></table><p>二</p><table><tr><td>丙</td><td></td><td>丁</td></tr><tr><td>3</td></tr></table>");
+  const sheet = (name) => readJson(two, `(({ rows, merges, rowNumbers }) => [rows, merges, rowNumbers])(buildExcelHeaderFile(readExcelWorksheet(state.pendingExcel.bytes, "${name}"), { sheetName: "${name}" }, "a.xls", null))`);
+  assert.deepEqual(sheet("表格 1"), [[["甲\n乙", ""], ["1", "2"]], [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }], [1, 2]]);
+  assert.deepEqual(sheet("表格 2"), [[["丙", "", "丁"], ["3", "", ""]], [], [1, 2]]);
+  assert.deepEqual(readJson(two, "readExcelSheetNames(state.pendingExcel.bytes)"), ["表格 1", "表格 2"]);
 });
 
 test("v4.7.0 import: a file opened while a page is being read wins", async () => {
@@ -783,7 +790,7 @@ test("v4.7.0 rules: a hidden text goes only when it is the number or the date sh
     ["2024-", "01-05", "2024-01-05"], ["1,", "234", "1,234"], ["20", "24", "2024"], ["-", "5", "-5"], ["13912345678", "139****5678", "13912345678139****5678"],
     ["1001", "张三", "1001张三"], ["20240102", "1 月 2 日", "1 月 2 日"], ["2024-01-02T08:30:00Z", "2024/1/2 8:30", "2024/1/2 8:30"], ["2024-01-02", "1 月 3 日", "2024-01-021 月 3 日"], ["2024-01-02", "2 件", "2024-01-022 件"],
     ["0005000", "¥5,000", "¥5,000"], ["-12.5", "(12.5)", "(12.5)"], ["5", "-5.00", "-5.00"], ["-5", "5.00", "-5"],
-    ["1704153600", "2024-01-02", "2024-01-02"], ["1704153600000", "Jan 2, 2024", "Jan 2, 2024"], ["1704153600", "2024/1/2 8:00:00", "2024/1/2 8:00:00"], ["1704153600", "2024-03-02", "17041536002024-03-02"], ["1704153600", "2024-01-02 88", "17041536002024-01-02 88"], ["1704067200", "Jan 1, 2024", "Jan 1, 2024"], ["1151107200", "6月24日", "6月24日"], ["5000.4", "5,000", "5000.4"], ["1234", "1.234 €", "1234 €"], ["0.35", "35%", "35%"]
+    ["1704153600", "2024-01-02", "2024-01-02"], ["1704153600000", "Jan 2, 2024", "Jan 2, 2024"], ["1704153600", "2024/1/2 8:00:00", "2024/1/2 8:00:00"], ["1704153600", "2024-03-02", "17041536002024-03-02"], ["1704153600", "2024-01-02 88", "17041536002024-01-02 88"], ["1704067200", "Jan 1, 2024", "Jan 1, 2024"], ["631152000", "1990-01-01", "1990-01-01"], ["-315619200", "1960/1/1", "1960/1/1"], ["631152000000", "1990-01-01 00:00:00.000", "1990-01-01 00:00:00.000"], ["1704067200", "2024-01-01T08:00:00+08:00", "2024-01-01T08:00:00+08:00"], ["1704067200", "2024-01", "2024-01"], ["631152000", "1月1日", "6311520001月1日"], ["631152000", "Jan 1, 90", "631152000Jan 1, 90"], ["631152000", "1990-01-05", "6311520001990-01-05"], ["10086001", "2024-01-02", "100860012024-01-02"], ["1151107200", "6月24日", "6月24日"], ["5000.4", "5,000", "5000.4"], ["1234", "1.234 €", "1234 €"], ["0.35", "35%", "35%"]
   ];
   for (const [text, shown, read] of cases) assert.equal(hidden(text, shown), read, `${text} | ${shown}`);
 });

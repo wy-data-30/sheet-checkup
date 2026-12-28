@@ -235,7 +235,7 @@ function isWebSortKey(hidden, shown) {
   if (WEB_HELD_NUMBER.test(hidden) && matchWebNumber(Number(hidden), shown)) return true;
   const numbers = (shown.match(/\d+/g) || []).map(Number);
   if (numbers.length < 2) return false;
-  if (/^\d{10}(?:\d{3})?$/.test(hidden)) return isWebTimestamp(Number(hidden.slice(0, 10)), numbers, shown);
+  if (/^-?\d{7,13}$/.test(hidden) && isWebTimestamp(hidden, shown)) return true;
   const date = hidden.match(/^(\d{4})([-/.]?)(\d{1,2})\2(\d{1,2})(?:[T ]?([\d:.]+)Z?)?$/);
   if (!date) return false;
   const known = new Set([date[1], date[1].slice(2), date[3], date[4], ...(date[5] || "").split(/\D/)].filter(Boolean).map(Number));
@@ -244,7 +244,13 @@ function isWebSortKey(hidden, shown) {
 
 // Whether the numbers of a date shown are the day of a timestamp, 1704153600 for 2024-01-02, wherever its clock stood;
 // what is left over can only be a time.
-function isWebTimestamp(seconds, numbers, shown) {
+function isWebTimestamp(hidden, shown) {
+  // From 1970 on in seconds, 10 digits since 2001, or in thousandths. An older one, 631152000 of a birthday in 1990, may as
+  // well be a code: then the year has to be there too.
+  const seconds = hidden.replace("-", "").length > 10 ? Number(hidden) / 1000 : Number(hidden);
+  const isUsual = /^(?:\d{10}|\d{13})$/.test(hidden);
+  // Neither the thousandths of a second nor +08:00 is a part of the day.
+  const numbers = (shown.replace(/(:\d{2})(?:[.,]\d+)?\s*(?:Z|[-+]\d{2}:?\d{2})?$/i, "$1").match(/\d+/g) || []).map(Number);
   return [-14, 0, 14].some((hours) => {
     const [year, month, day] = new Date((seconds + hours * 3600) * 1000).toISOString().slice(0, 10).split("-").map(Number);
     // What is left of the numbers without these, null when one of them is not there.
@@ -253,9 +259,10 @@ function isWebTimestamp(seconds, numbers, shown) {
       return wanted.every((number) => rest.includes(number) && rest.splice(rest.indexOf(number), 1)) ? rest : null;
     };
     const isTime = (rest) => rest !== null && rest.length <= 3 && rest.every((number) => number < 60);
-    if (isTime(without(year, month, day)) || isTime(without(year % 100, month, day)) || isTime(without(month, day))) return true;
+    if (isTime(without(year, month, day)) || without(year, month)?.length === 0) return true;
+    if (isUsual && (isTime(without(year % 100, month, day)) || isTime(without(month, day)))) return true;
     // Without its number, the month can only be a word: Jan 2, 2024.
-    return /[a-z]{3}/i.test(shown) && (without(year, day) || without(year % 100, day))?.length === 0;
+    return /[a-z]{3}/i.test(shown) && (without(year, day) || (isUsual && without(year % 100, day)))?.length === 0;
   });
 }
 
@@ -412,6 +419,8 @@ function readWebTables(html, maxRows) {
       // ="000651", how a program keeps the zeros of a code in Excel.
       value = value.replace(/^="([^"]*)"$/, "$1");
     }
+    // &#13;&#10; is one line break.
+    if (value.includes("\r")) value = value.replace(/\r\n/g, "\n");
     if (value.length > WEB_MAX_CELL_TEXT) {
       table.cut += 1;
       // Not in the middle of a character of two units.
@@ -428,6 +437,7 @@ function readWebTables(html, maxRows) {
     }
   };
   const openRow = () => {
+    if (table.rows.at(-1)?.length) table.filledRow = table.rows.length - 1;
     table.rows.push([]);
     table.column = 0;
     table.isRowOpen = true;
@@ -479,7 +489,7 @@ function readWebTables(html, maxRows) {
       const own = textFrom(outer.cell?.innerEnd);
       if (own) outer.cell.hasOwn = true;
       // Above the first one: the last row with a text.
-      const above = outer.sinceData ?? (outer.rows.findLast((row) => row.length) || []).filter(Boolean).join("\n").slice(-200);
+      const above = outer.sinceData ?? ((outer.rows.at(-1)?.length ? outer.rows.at(-1) : outer.rows[outer.filledRow]) || []).filter(Boolean).join("\n").slice(-200);
       const since = outer.cell ? readWebTail(outer.cell.pieces, outer.cell.dataEnd) : "";
       before = `${above}\n${since}`.trim();
       gap = `${outer.sinceInner || ""}\n${own}`.trim();
@@ -498,7 +508,7 @@ function readWebTables(html, maxRows) {
     }
     table = {
       index: tables.length, rows: [], merges: [], width: 0, headRows: 0, held: [], unfit: [], cut: 0, before, gap, place, title, isTitleBeside, isInner: false, isPart: false, parts: 0,
-      busy: [], column: 0, isRowOpen: false, cell: null, loose: [], dataRows: [], firstRows: [], borrowed: [], short: [], innerRows: 0, sinceInner: null, sinceData: null
+      busy: [], column: 0, isRowOpen: false, cell: null, loose: [], dataRows: [], firstRows: [], borrowed: [], short: [], innerRows: 0, sinceInner: null, sinceData: null, filledRow: -1
     };
     tables.push(table);
     open.push(table);
@@ -564,7 +574,7 @@ function readWebTables(html, maxRows) {
         if (isData) table.cell.dataEnd = table.cell.innerEnd;
       }
     }
-    ["busy", "cell", "loose", "dataRows", "firstRows", "borrowed", "short"].forEach((name) => delete inner[name]);
+    ["busy", "cell", "loose", "dataRows", "firstRows", "borrowed", "short", "filledRow"].forEach((name) => delete inner[name]);
   };
   const readHiding = (cell, name, tag, isClose) => {
     const { hiding } = cell;
@@ -671,15 +681,14 @@ function addWebFigures(target, { held, unfit, cut }) {
 
 // What names a table that a cell of outer is about to hold: the text left of it, else the one above it in the same column,
 // or alone in its row; nothing when a table of data stands between.
-function readWebTitle({ rows, cell: { row, column }, dataRows }) {
+function readWebTitle({ rows, cell: { row, column }, dataRows, filledRow }) {
   if (dataRows[column] === row) return "";
   const beside = rows[row].slice(0, column).filter(Boolean).pop();
   if (beside) return beside.includes("\n") ? "" : beside;
-  for (let index = row - 1; index > Math.max(-1, ...dataRows.filter((at) => at !== undefined && at < row)); index -= 1) {
-    const texts = rows[index].filter(Boolean);
-    if (texts.length) return texts.length === 1 ? texts[0] : rows[index][column] || "";
-  }
-  return "";
+  // The last row above with a text, unless a table of data stands in it or below it.
+  if (filledRow <= Math.max(-1, ...dataRows.filter((at) => at !== undefined && at < row))) return "";
+  const texts = rows[filledRow].filter(Boolean);
+  return texts.length === 1 ? texts[0] : rows[filledRow][column] || "";
 }
 
 // At least two rows, one of them with two cells, or a long list in one column. A title, 单位 or 资料来源 is often a table of

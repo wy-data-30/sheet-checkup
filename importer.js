@@ -143,8 +143,7 @@ function parseTextNamedExcel(buffer, fileName, importId) {
   parseCsvText(decoded.text, fileName, importId, null, false, { bytes, encoding: decoded.encoding, broken, disguise: { kind: "text" } });
 }
 
-// A web page under the name .xls or .xlsx: { bytes, disguise }, the bytes of a true workbook with its tables, every cell
-// a text, so that the header rows, the worksheets and the limits work as for any workbook; and what the import message
+// A web page under the name .xls or .xlsx: { bytes, disguise }, its tables as a workbook of texts (writeWebWorkbook()), so that the header rows, the worksheets and the limits work as for any workbook; and what the import message
 // says about it, figures only: broken characters, small tables left out, and by worksheet its rows, first names,
 // pages joined, numbers read from what the page holds beside them, and cells cut. Throws when it has no table.
 function readWebPageAsWorkbook(buffer, fileName) {
@@ -152,11 +151,11 @@ function readWebPageAsWorkbook(buffer, fileName) {
   // One row more than validateExcelWorksheetLimits() lets through, so that it says the table is too long.
   const page = readWebPage(html, IMPORT_LIMITS.maxRows + HEADER_SCAN_ROWS + 1);
   if (page.problem) throw languageError(formatWebPageProblem(page, fileName));
-  const book = XLSX.utils.book_new();
+  const book = [];
   const sheets = {};
   page.tables.forEach((table) => {
     const name = page.names?.[table.position] ?? formatWebSheetName(table.position + 1);
-    XLSX.utils.book_append_sheet(book, buildWebWorksheet(table), name);
+    book.push({ name, ...buildWebWorksheet(table) });
     const names = table.rows.find((row) => countWebCells(row) >= 2) || table.rows.find((row) => row.length);
     sheets[name] = {
       rows: table.rows.filter((row) => row.length).length,
@@ -175,28 +174,45 @@ function readWebPageAsWorkbook(buffer, fileName) {
     };
   });
   return {
-    // bookSST: without it SheetJS 0.20.3 reads a text back decoded twice, &lt; as <.
-    bytes: XLSX.write(book, { type: "array", bookType: "xlsx", bookSST: true }),
+    bytes: writeWebWorkbook(book),
     disguise: { kind: "html", left: page.left, leftText: page.leftText, more: page.more, sheets }
   };
 }
 
+// The rows, as wide as the widest, and the merges inside them.
 function buildWebWorksheet({ rows, merges }) {
-  const sheet = {};
-  let width = 1;
-  rows.forEach((row, r) => row.forEach((text, c) => {
-    // _x0041_ in a workbook is an A; written so, it stays the text it is.
-    sheet[XLSX.utils.encode_cell({ r, c })] = { t: "s", v: text.replace(/_(?=x[\da-f]{4}_)/gi, "_x005F_") };
-    if (c >= width) width = c + 1;
-  }));
+  const width = rows.reduce((most, row) => Math.max(most, row.length), 1);
   // What a merge covers beyond the last row or column holds nothing.
   const last = { r: rows.length - 1, c: width - 1 };
-  sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: last });
-  sheet["!merges"] = merges
-    .filter(({ s }) => s.c <= last.c)
-    .map(({ s, e }) => ({ s, e: { r: Math.min(e.r, last.r), c: Math.min(e.c, last.c) } }))
-    .filter(({ s, e }) => e.r > s.r || e.c > s.c);
-  return sheet;
+  return {
+    ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: last }),
+    merges: merges
+      .filter(({ s }) => s.c <= last.c)
+      .map(({ s, e }) => ({ s, e: { r: Math.min(e.r, last.r), c: Math.min(e.c, last.c) } }))
+      .filter(({ s, e }) => e.r > s.r || e.c > s.c),
+    rows
+  };
+}
+
+// The tables of a web page as bytes to keep and to read again, as those of an Excel file are: a line of JSON with the
+// names, then one for each worksheet. Not an .xlsx: writing one and reading it back takes longer than all the rest.
+function writeWebWorkbook(sheets) {
+  const lines = [JSON.stringify(sheets.map(({ name }) => name)), ...sheets.map(({ ref, merges, rows }) => JSON.stringify({ ref, merges, rows }))];
+  return new TextEncoder().encode(lines.join("\n")).buffer;
+}
+
+// An .xlsx begins with PK, an .xls with a byte that is no letter.
+function isWebWorkbook(buffer) {
+  return new Uint8Array(buffer, 0, Math.min(1, buffer.byteLength))[0] === 0x5b;
+}
+
+// The names, or a worksheet as SheetJS gives one but for its cells: webRows has them, all texts.
+function readWebWorkbook(buffer, sheetName = null) {
+  const lines = new TextDecoder().decode(buffer).split("\n");
+  const names = JSON.parse(lines[0]);
+  if (sheetName === null) return names;
+  const { ref, merges, rows } = JSON.parse(lines[names.indexOf(sheetName) + 1]);
+  return { "!ref": ref, "!merges": merges, webRows: rows };
 }
 
 const EXCEL_MALFORMED_ERROR = Lp("Excel 文件格式异常或文件已损坏，无法解析。请确认文件是有效的 XLSX 或 XLS 文件。", "The Excel file is malformed or damaged and cannot be read. Make sure it is a valid XLSX or XLS file.");
@@ -204,6 +220,7 @@ const EXCEL_MALFORMED_ERROR = Lp("Excel 文件格式异常或文件已损坏，�
 // The worksheet names alone. bookSheets stops after the workbook part, so a large file shows
 // its list of worksheets without parsing a cell.
 function readExcelSheetNames(buffer) {
+  if (isWebWorkbook(buffer)) return readWebWorkbook(buffer);
   let names;
   try {
     names = XLSX.read(buffer, { type: "array", bookSheets: true }).SheetNames;
@@ -241,6 +258,7 @@ function buildExcelHeaderProblem(error, bytes, sheetName, fileName, workbook = n
 }
 
 function readExcelWorksheet(buffer, sheetName) {
+  if (isWebWorkbook(buffer)) return readWebWorkbook(buffer, sheetName);
   let workbook;
   try {
     workbook = XLSX.read(buffer, { type: "array", cellDates: true, cellNF: true, sheets: sheetName });
@@ -399,6 +417,10 @@ function readExcelSheetTable(worksheet, sheetName) {
 // The worksheet's own values, one array per row from the !ref start.
 function readExcelRawRows(worksheet, sheetName) {
   validateExcelWorksheetLimits(worksheet, sheetName);
+  if (worksheet.webRows) {
+    const width = XLSX.utils.decode_range(worksheet["!ref"]).e.c + 1;
+    return worksheet.webRows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? ""));
+  }
 
   const rawRows = XLSX.utils.sheet_to_json(worksheet, {
     header: 1,
