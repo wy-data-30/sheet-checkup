@@ -206,7 +206,12 @@ test("v4.7.0 rules: broken and hostile pages end soon", () => {
   call("readWebTables", `<table><tr><td>a${"&nbsp;".repeat(300000)}<br>b</td></tr></table>`, 1000);
   call("readWebPage", `<p>a${"&nbsp;".repeat(300000)}b</p><table>${"<tr><td>1</td><td colspan=1000>2</td></tr>".repeat(20000)}</table>`, 100000);
   call("readWebPage", Array.from({ length: 20000 }, (_, index) => `<table><tr><td>名${index}</td><td>数</td></tr><tr><td>1</td><td>2</td></tr></table>`).join(""), 1000);
-  assert.ok(Date.now() - start < 8000, `${Date.now() - start} ms`);
+  // A list with a table for each line, in one cell or never closed, and other things that come again and again in one cell.
+  call("readWebPage", `<table><tr><td>${"<table><tr><td>张三</td><td>1</td></tr></table>".repeat(10000)}</td></tr></table>`, 100000);
+  call("readWebPage", "<table><tr><td>姓名</td><td>分</td></tr><tr><td>张三</td><td>1</td></tr>".repeat(10000), 100000);
+  call("readWebPage", `<table><tr><td>${"甲<table></table>".repeat(5000)}</td></tr></table>`, 100000);
+  call("readWebPage", `<table><tr><td>甲${"<sup>1</sup><span style='display:none'></span>乙".repeat(5000)}</td></tr></table>`, 100000);
+  assert.ok(Date.now() - start < 12000, `${Date.now() - start} ms`);
   // It stops at the limit given, one row above it.
   assert.equal(call("readWebTables", `<table>${"<tr><td>1</td></tr>".repeat(500)}</table>`, 100)[0].rows.length, 101);
 });
@@ -778,7 +783,7 @@ test("v4.7.0 rules: a hidden text goes only when it is the number or the date sh
     ["2024-", "01-05", "2024-01-05"], ["1,", "234", "1,234"], ["20", "24", "2024"], ["-", "5", "-5"], ["13912345678", "139****5678", "13912345678139****5678"],
     ["1001", "张三", "1001张三"], ["20240102", "1 月 2 日", "1 月 2 日"], ["2024-01-02T08:30:00Z", "2024/1/2 8:30", "2024/1/2 8:30"], ["2024-01-02", "1 月 3 日", "2024-01-021 月 3 日"], ["2024-01-02", "2 件", "2024-01-022 件"],
     ["0005000", "¥5,000", "¥5,000"], ["-12.5", "(12.5)", "(12.5)"], ["5", "-5.00", "-5.00"], ["-5", "5.00", "-5"],
-    ["1704153600", "2024-01-02", "2024-01-02"], ["1704153600000", "Jan 2, 2024", "Jan 2, 2024"], ["1704153600", "2024/1/2 8:00:00", "2024/1/2 8:00:00"], ["1704153600", "2024-03-02", "17041536002024-03-02"], ["5000.4", "5,000", "5000.4"], ["1234", "1.234 €", "1234 €"], ["0.35", "35%", "35%"]
+    ["1704153600", "2024-01-02", "2024-01-02"], ["1704153600000", "Jan 2, 2024", "Jan 2, 2024"], ["1704153600", "2024/1/2 8:00:00", "2024/1/2 8:00:00"], ["1704153600", "2024-03-02", "17041536002024-03-02"], ["1704153600", "2024-01-02 88", "17041536002024-01-02 88"], ["1704067200", "Jan 1, 2024", "Jan 1, 2024"], ["1151107200", "6月24日", "6月24日"], ["5000.4", "5,000", "5000.4"], ["1234", "1.234 €", "1234 €"], ["0.35", "35%", "35%"]
   ];
   for (const [text, shown, read] of cases) assert.equal(hidden(text, shown), read, `${text} | ${shown}`);
 });
