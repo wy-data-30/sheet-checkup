@@ -6,18 +6,18 @@
 
 - [ ] 发布内容与项目定位一致：无需注册、浏览器本地处理、支持中文 CSV/Excel。
 - [ ] 没有加入后端、数据库、账号、云存储或其他范围外依赖。
-- [ ] `package.json`、README 当前版本、`report.js` 中的两处报告版本，以及 `index.html` 中 `style.css?v=` 和全部 26 个应用脚本 `?v=` 的版本参数保持一致。v4.6.0 起发版同步 34 处 / 39 行（`package.json`、两份 README、`report.js` 两处、`docs/ARCHITECTURE.md` 标题、`tests/data-processing.test.cjs` 的版本测试、`index.html` 27 处 `?v=`），逐处编辑，描述历史版本的句子不动。
-- [ ] README、中文 README 和 `docs/` 与实际行为一致。
+- [ ] `package.json`、README 当前版本、`report.js` 中的两处报告版本，以及 `index.html` 中 `style.css?v=` 和全部 27 个应用脚本 `?v=` 的版本参数保持一致。v4.7.0 起发版同步 35 处 / 40 行（`package.json`、两份 README、`report.js` 两处、`docs/ARCHITECTURE.md` 标题、`tests/data-processing.test.cjs` 的版本测试、`index.html` 28 处 `?v=`），逐处编辑，描述历史版本的句子不动。
+- [ ] `README.md`（中文）、`README.en.md` 和 `docs/` 与实际行为一致。
 - [ ] 新增或修改的用户文件、测试夹具和截图不含真实个人数据。
 
 ## 2. 静态结构与依赖（核心）
 
-- [ ] 根目录存在 `index.html`、`style.css` 和 13 个应用脚本，`app/` 里有另外 13 个（清单见 `docs/ARCHITECTURE.md` 的“应用脚本”表）：`parsing.js`、`header.js`、`checks.js`、`profiling.js`、`format.js`、`stats.js`、`quality.js`、`edits.js`、`kept.js`、`rules.js`、`importer.js`、`report.js`、`script.js`。
+- [ ] 根目录存在 `index.html`、`style.css` 和 14 个应用脚本，`app/` 里有另外 13 个（清单见 `docs/ARCHITECTURE.md` 的“应用脚本”表）：`parsing.js`、`header.js`、`checks.js`、`profiling.js`、`format.js`、`stats.js`、`quality.js`、`edits.js`、`kept.js`、`rules.js`、`importer.js`、`report.js`、`script.js`。
 - [ ] HTML 中本地资源使用相对路径，且文件实际存在。
 - [ ] PapaParse、SheetJS 使用 `vendor/` 中的固定版本文件，页面没有 http(s) 外部脚本。
 - [ ] 两个 vendor 文件的 SRI 哈希与实际文件一致，`vendor/licenses/` 中有对应许可证，根目录存在 `.nojekyll`。
 - [ ] 页面不依赖构建步骤、后端接口或本地绝对路径。
-- [ ] 26 个应用脚本逐个运行 `node --check` 都通过（`node --check a.js b.js` 只检查第一个文件，需要循环逐个检查）。
+- [ ] 27 个应用脚本逐个运行 `node --check` 都通过（`node --check a.js b.js` 只检查第一个文件，需要循环逐个检查）。
 
 ## 3. 自动化测试（核心）
 
@@ -35,6 +35,8 @@
 - [ ] GBK 和 GB18030 CSV 可通过编码选择导入；编码选项里有西欧（Windows-1252），中英文界面都看得到（v4.5.0）。
 - [ ] 自动识别（v4.5.0）：西欧表（`Descrição`、`créée`、`Peñón`）的字母正常；繁体中文的 GBK 表、只有一两个中文字的英文 GBK 表按中文读；坏了一两个字节的 UTF-8 表仍按 UTF-8，坏的显示成一个问号方块（U+FFFD），载入说明写有几处字读不出来。
 - [ ] `.xlsx` 和 `.xls` 可导入。
+- [ ] 网页存成的 .xls（v4.7.0），用 `tests/fixtures/web/`：`yearbook.xls` 出选表头的面板、已经选好两行，用了以后 6 行 5 列；`excel-gbk.xls` 直接打开，第一行人数是 `1312173.5`，说明写 7 格读的是存的数；`two-pages-gbk.xls` 5 行，说明写分成了 2 段；`timetable.xls` 先选工作表，名字后面有行数和前几个列名，换到另一张也对；`trades-gbk.xls` 证券代码是 `000651`，说明写其实是文字。
+- [ ] 读不了的说准是什么（v4.7.0）：没有表格的网页（带标题）、XML 表格、加了密的 Excel（.xls 和 .xlsx 都要试）。
 - [ ] 多工作表 Excel 可选择工作表；空表给出错误；表头读不出来的表出选表头的面板（v4.5.0）。
 - [ ] 多工作表 Excel 选一张分析后（v3.2.1）：侧栏显示“工作表：X（共 N 个）”；“换一个工作表”能换到另一张，结果和重新上传选那张相同，点过的“不用改”和改过的字段类型都被清空；换到空表时报错写在列表下面、原来的分析不变；换到表头读不出来的表时出选表头的面板，点“取消”回到原来的分析（v4.5.0）；上传页“回到「…」的分析”旁边有同一个按钮，在那里换失败时留在上传页、“回到”仍能用；20 MB 级文件换表时先看到“正在读取并分析工作表「X」...”；四种导出文件名（整理好的表、改动清单、问题行、报告）带“_表名”；改过磁盘上的文件后仍能换表（用的是导入时的内容）。
 - [ ] 空 CSV、只有表头时报错；缺失表头、重复表头和多余单元格出选表头的面板（v4.5.0），不会静默丢失数据。
@@ -204,7 +206,7 @@
 
 - [ ] GitHub Pages 来源分支和目录配置正确。
 - [ ] CI workflow 没有部署步骤，不会覆盖 Pages 发布设置。
-- [ ] 在线首页、`style.css`、26 个应用脚本、`vendor/papaparse-5.4.1.min.js`、`vendor/xlsx-0.20.3.full.min.js`、示例 CSV、截图资源和 `assets/icons/` 的三个图标（`favicon.svg`、`favicon-32.png`、`apple-touch-icon.png`）返回 200。
+- [ ] 在线首页、`style.css`、27 个应用脚本、`vendor/papaparse-5.4.1.min.js`、`vendor/xlsx-0.20.3.full.min.js`、示例 CSV、截图资源和 `assets/icons/` 的三个图标（`favicon.svg`、`favicon-32.png`、`apple-touch-icon.png`）返回 200。
 - [ ] 在线演示可以加载 `examples/sample-orders.csv`，状态栏可见；“下载示例 CSV”下载的也是它（LF，5170 字节）。`?lang=en` 下 “Use sample data” 加载、“Download sample CSV” 下载的是 `examples/sample-orders-en.csv`（LF，5076 字节）。
 - [ ] 在线演示可以上传一份中文 CSV 和一份多工作表 Excel。
 - [ ] README Live Demo 指向当前仓库的 Pages 地址。

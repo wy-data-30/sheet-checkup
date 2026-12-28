@@ -1,0 +1,17 @@
+<html xmlns:x="urn:schemas-microsoft-com:office:excel">
+<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8" /></head>
+<body>
+<table><tr><td colspan="5">单位:人</td></tr></table>
+<table border="1">
+<tr><th rowspan="2">地区</th><th rowspan="2">人员总数</th><th colspan="3">其中</th></tr>
+<tr><th>医师</th><th>护士</th><th>其他</th></tr>
+<tr><td>北京</td><td>1204</td><td>731</td><td>308</td><td>165</td></tr>
+<tr><td>天津</td><td>986</td><td>512</td><td>291</td><td>183</td></tr>
+<tr><td>河北</td><td>2377</td><td>1190</td><td>734</td><td>453</td></tr>
+<tr><td>山西</td><td>1518</td><td>802</td><td>466</td><td>250</td></tr>
+<tr><td>内蒙古</td><td>1093</td><td>577</td><td>325</td><td>191</td></tr>
+<tr><td>辽宁</td><td>1764</td><td>921</td><td>540</td><td>303</td></tr>
+</table>
+<table><tr><td>注:本表为虚构数字.</td></tr></table>
+</body>
+</html>

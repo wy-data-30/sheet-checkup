@@ -36,6 +36,7 @@ function ensureDomElementsPresent() {
     ["edits.js", typeof applyTableStep],
     ["kept.js", typeof keepPlaces],
     ["rules.js", typeof computeRuleStep],
+    ["webpage.js", typeof sniffExcelFile],
     ["importer.js", typeof parseDataFile],
     ["report.js", typeof buildReportData]
   ].filter(([, type]) => type !== "function").map(([file]) => file);

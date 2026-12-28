@@ -104,9 +104,11 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
     affectedRows: new Set(state.parseWarnings.map((warning) => warning.row).filter((row) => row !== null)).size,
     headerDetection: state.headerDetection,
     spaceRows,
-    brokenCount: state.keptSource?.broken || 0,
+    brokenCount: state.keptSource?.broken || state.keptSource?.disguise?.sheets?.[sheetName]?.broken || 0,
     suspectedTotals: state.suspectedTotals,
-    formulaErrors: state.formulaErrors
+    formulaErrors: state.formulaErrors,
+    // A web page or a text under the name .xls: what is said of it, and of this worksheet.
+    ...(state.keptSource?.disguise ? { disguise: readDisguiseFigures(state.keptSource.disguise, sheetName) } : {})
   };
   showImportStatus(state.importStatus);
 
@@ -114,6 +116,13 @@ function commitTabularData(fields, rows, sourceName, importId, parseWarnings = [
   renderDataBatch();
   drawAnalysis();
   showResultsWorkspace();
+}
+
+// The figures of the import message for a file that is not what its name says: { kind } of a text, and for a web page
+// also those of the worksheet read.
+function readDisguiseFigures({ kind, left = 0, leftText = "", more = 0, sheets = {} }, sheetName) {
+  const { pages = 1, hasHeaderAbove = false, parts = 0, held = 0, heldSample = null, unfit = 0, unfitSample = null, cut = 0 } = sheets[sheetName] || {};
+  return kind === "html" ? { kind, left, leftText, more, pages, hasHeaderAbove, parts, held, heldSample, unfit, unfitSample, cut } : { kind };
 }
 
 // state.headerDetection from the importer's { headerRowNumber, skippedRows: [{ rowNumber,

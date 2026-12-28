@@ -38,6 +38,7 @@ GitHub Actions 在每次 push 和 Pull Request 时使用 Node.js 22 运行 `npm 
 | `tests/kept.test.cjs` | 不用改、重新提醒、按数字读（v4.3.0）。 |
 | `tests/header.test.cjs` | 选表头、表头的提醒、只有空格的行、编码、换行混用（v4.5.0）。 |
 | `tests/more-checks.test.cjs` | 更多检查（v4.6.0）：号码列、币种和 % 混用、写坏的长编号、乱码和还原、像是填错的格、两行合计，和报告里的“其他检查”。 |
+| `tests/web-page.test.cjs` | 网页和文字存成的 .xls（v4.7.0）：认内容、编码、读格子、存的数、几张表、续表，和从导入到换表的整条路。 |
 | `tests/refresh.test.cjs` | 算和画、`state` 的四组（v4.4.1）：任何一步以后从头再算、再画一遍，什么都不变。 |
 | `tests/data-table.test.cjs` | 数据表：表格、跳转条、只看有问题的行、怎么操作。 |
 | `tests/editing.test.cjs` | 改数据：改格、撤销、删行、去掉列、攒着改、离开前的提醒。 |
@@ -50,12 +51,13 @@ GitHub Actions 在每次 push 和 Pull Request 时使用 Node.js 22 运行 `npm 
 | `tests/helpers.cjs` | 两个以上测试文件共用的造表、导入、读页面；只有一个文件用的留在那个文件里。不是测试入口。 |
 | `basic-data-processing.test.cjs`（v4.2.1 起没有这个文件） | 上面 `import` 到 `language` 这 12 个文件的前身，一条没改地拆开。以下各章说“在 `basic-data-processing.test.cjs`”（或简称 `basic`）的测试，按名字找：`node --test --test-name-pattern="…" "tests/*.test.cjs"`（Node 21 起认通配符，更早的版本把文件名写全）。它固定的内容：CSV/Excel 行转换、中文数据、统计联动、原始质量视角和 CSV 导出的集成测试；包括跳过表头上方标题行的端到端导入、文件行号换算、状态栏与报告的“表头位置”、`state.headerDetection` 的清空与保持，以及回退提示。数据行的文件行号：Excel 的 `!ref` 偏移和中间空行、stage3 夹具、同一份 CSV 内容的 LF / 单独 CR / CRLF+BOM 三种写法、表头单元格里的引号内换行、第二遍扫描条数对不上时全部为 `null`、没经过导入的行查不到行号。护栏：只有表头、空文件、少一列、多一列这几种 CSV 的报错和解析警告与改前逐字相同；超过行数上限的 CSV 只调用一次 `Papa.parse`。ID 重复值：stage3 夹具和 `sample-user-behavior.csv` 的结果、Excel 数字与文本合并、截断写法、字段配置和筛选下的变化、新导入清空；质量页的 pill 与详情（含没有数值字段的表和转义）；HTML 报告的“编号重复”一节、摘要、转义和旧快照兼容。疑似缺失值（文件末尾）：订单表的 5 条检出和行号、成绩表和全部示例（`examples/` 与 `tests/fixtures/examples/`）无检出（v2.11.0 起按钮示例 `sample-orders.csv` 恰好检出金额「N/A」和销售代表「—」两条）、忽略字段、新导入清空；确认 / 撤销 / 全部确认后的 profile、`totalMissing`、Top 10、筛选选项与匹配、分组、ID 重复值和年份列的日期策略；手动类型记录（含“确认后再对别的字段应用配置，撤销后手动类型仍在”）、有草稿时拒绝、恢复自动识别不撤销确认；`comparePlaceholderPreviews()` 逐条和整字段比较预估与完整重跑的 `buildColumnProfile()`；护栏：确认前后 `state.rows`、数据区（v3.5.0 前是数据预览）、CSV 导出和 `duplicateRows` 不变；兜底测试“after confirming every order placeholder, no analysis output shows N/A or a placeholder dash”在全部确认后检查分析区所有元素和图表标签（用替身 Chart 记录），只剥掉应用自己写的“当前类型无需转换”那个“—”，漏改后会让 N/A 或占位符「—」出现在分析区或图表里的，它都会失败；只影响计数的地方由各自的测试覆盖；质量页的静态小节、pill、详情文字、委托的点击处理，以及报告的“像是空值的写法”一节、摘要、转义和旧快照兼容。数字策略（文件末尾，v2.5.0）：订单表金额按“元”读取、格式问题 3 个值、金额统计值，其余 stage3 夹具不变；15 个“xx元”从 ID 变成数值，4G / 5G 和 8G 类写法不变；万/亿列的直方图按值计数；带单位的列上 `comparePlaceholderPreviews()` 和确认 / 撤销前后 `numberStrategy` 不变；数值筛选的范围和判定同口径；手动改类型；表头检测把 5kg 当文本；CSV 导出的 `-2200元` 仍加 `'`；主分析按大区、按日的元金额合计。疑似数值列：排除疑似缺失值后的口径、样例不含疑似写法、跟随已应用类型和确认、筛选不重算、重置清空。显示单位：字段标签的“已含单位”规则，统计表、图表标题和 y 轴带“（元）”而下拉框仍是原字段名，质量页两个小节的文字和隐藏，报告快照的三个新字段、两节内容、摘要只有“像是数字的文本列”的计数、旧快照兼容和转义。v2.6.0：空记录占满行数预览（6 万行每行后跟空行导入全部 60,000 行、首末行号正确；表头下 5 个空行 + 100,001 行报超限；正好 10 万行 + 结尾空行为护栏；带标题行的重试路径同样成立；第一次主解析仍带 `preview: 100001`，调用顺序固定为主解析、计数、整份重解析、行号）。精确行号：表头下空行、引号内换行、CRLF / 单独 CR、只有空白被丢掉的行、InvalidQuotes（`row` 计入表头和空记录）、带标题行的重试，警告和“第 N 行”报错（多一列、引号没有闭合）都按记事本的行号断言；重试里才发现的多一列显示重试自己的第 253 行和表头说明；25 行列数不足计 25 条、状态栏千分位、条数对不上时行号为 `null`。调用次数护栏：订单表 2 次、两个成绩表各 4 次（`成绩表-标题无逗号.csv` 第一次解析就报多一列，行号惰性求值才保持不变），第一行是表头又多一列时为主解析、表头检测、行号 3 次。中文警告：每个 code 有 / 无行号的消息（纯函数在 `data-processing`），分号 / 制表符 / 竖线两列文件各一条 `UndetectableDelimiter` 中文提示，单列“字段”文件 0 条（护栏），逗号多列文件不再列出分隔符警告。共用判断（护栏）：stage3 全部夹具和全部示例 CSV（`examples/` 加 `tests/fixtures/examples/`，加订单表全部确认后）上每个字段的数值、日期两种类型，`getProfileConversionCheck()` 数出的失败数都等于 `conversionFailuresByType[类型]`；profile 的 `confirmedKeys` 跟随确认 / 撤销且是副本；`groupIdValueIndexes()` / `sortIdDuplicates()` 的分组和排序，用“次数最多的值不最先出现”的数据（A/B/A/B/C/B/C）区分排序规则，`buildIdDuplicateSummary()` 同序。问题行：`problemRowCheck()` 在 15 个文件上逐类核对“列出的数量 = 质量页计数”（整行重复为列出行数 − 组数，ID 重复核对值的个数、前 10 个值的顺序、行数和行号）和顺序，订单表“全部确认 → 改类型 → 撤销”每一步都核对；ID 重复按表格顺序且超过 10 个值时完整列出；整行重复的“保留”；各类说明文字；解析警告含被丢掉的空白行和没有行号的条目。数据区分页（v3.5.0 前是数据预览）：每页 50 行、翻页和按钮禁用、筛选和字段配置停在原页、页码夹取和没有分页 state、静态结构和绑定。查看区：每个“查看”按钮只带 `data-problem-index` 并打开自己的类别，“查看”列每行都有元素，分页、四种计数单位的摘要、下拉框文字、焦点、字段配置 / 确认 / 撤销后的找回和关闭（含没有数值字段、`renderQuality()` 提前 return 的数据）、导入关闭、筛选不影响、转义、关闭后焦点回到“查看”按钮。问题行导出：经真实下载路径捕获 Blob，核对 BOM、列顺序、“说明”列、公式中和（含额外列和表头）、`-2200元` 仍加 `'`、列名冲突、整类而不是当前页、没有对应行的解析警告、文件名（N/A、长字段名不截掉日期）、门禁和状态行；数据导出经新的共用函数逐字节不变（护栏；v3.1.0 起只有“当前分析的行”一种，另加有不计入分析的行时 40 行的一例）。v2.8.0 的测试见第 7 节。v2.8.1 的测试见第 8 节。 |
 | `tests/destructive-qa.test.cjs` | 空数据、异常表头、编码、极端数值、连续上传、报告后继续分析和 100,000 行压力测试。 |
-| `tests/i18n-guard.cjs` | v3.2.0 静态护栏的分词器和规则（不是测试入口，由 `language.test.cjs` 等读取）：把 26 个应用脚本切成注释、字符串、模板和代码，找出含汉字或全角标点的字面量，判断它是不是 `L` / `Lp` 的中文参数或白名单（按“文件 + 声明名 + 字面量个数”登记）里的数据；`checkIndexHtml()` 检查 `index.html` 每段含汉字的文字和属性都有键、每个键都有英文；带审查时的 13 个自测用例。LF 换行。 |
+| `tests/i18n-guard.cjs` | v3.2.0 静态护栏的分词器和规则（不是测试入口，由 `language.test.cjs` 等读取）：把 27 个应用脚本切成注释、字符串、模板和代码，找出含汉字或全角标点的字面量，判断它是不是 `L` / `Lp` 的中文参数或白名单（按“文件 + 声明名 + 字面量个数”登记）里的数据；`checkIndexHtml()` 检查 `index.html` 每段含汉字的文字和属性都有键、每个键都有英文；带审查时的 13 个自测用例。LF 换行。 |
 | `tests/core.test.cjs` | 启动自检、应用脚本顺序和顶层名字唯一性、DOM ID、相对资源路径、vendor 依赖与 SRI、许可证、`.nojekyll`、字段修正、报告生成和其他静态/集成断言。 |
 | `tests/fixtures/` | `english-date-corpus.cjs` 被 `tests/data-processing.test.cjs` 引用，用于英文日期解析断言；`stage3/` 见下文；其余 CSV/XLSX 文件目前只用于手工回归，自动测试没有读取。 |
 | `tests/fixtures/examples/` | `sample-data.csv`、`sample-sales.csv`、`sample-students.csv`、`sample-survey.csv`、`sample-used-products.csv`、`sample-user-behavior.csv`、`orders-2025.csv`、`orders-2025-en.csv`：只给测试用的 8 个示例（后两个是 v4.6.1 以前按钮加载的，移来时改了名，字节都没变）；`examples/` 里只有按钮加载的 `sample-orders.csv` 和 `sample-orders-en.csv`。测试经 `listExampleCsvFiles()` / `readExampleCsv()` 读两个目录，覆盖 10 个文件。内容按 utf8 文本读取，LF 和 CRLF 都通过（v2.11.0 的内容测试去掉 CR 后再比较），所以不需要 `.gitattributes` 规则。 |
 | `tests/fixtures/stage3/` | 表头检测的验收夹具，内容全部虚构、固定。`订单表.csv`（GBK、CRLF，表头在第 1 行）和 `花名册.xlsx`（表头在第 1 行）是“不能误跳表头”的反例；`成绩表.csv`（UTF-8 BOM，标题行补了逗号）、`成绩表-标题无逗号.csv` 和 `门店报表.xlsx`（合并单元格标题 + 制表日期 + 空行，第 4 行是表头，含 0.00% 毛利率和合计行）是正例。`分区小计表.csv`（5 行小计 / 总计，带空格、冒号和括号注释的标签）和 `公式错误.xlsx`（4 个字段 7 个错误格，含 #SPILL! 和整行错误的行）是 v2.8.0 加的。`known-issues.json` 是按构造方式手写的已知问题清单和字段类型预期，手工加条目，保持一行一条的格式，不要用 `JSON.stringify` 重写；v2.8.0 的测试读取其中合计行和公式错误的预期，其余条目仍供人工核对；v2.5.0 起订单表金额按“元”读取 2200元、3500元，金额那条预期改为数值率 29/30，`expectedTotals.formatProblems` 从 5 改为 3。`写法不一致.csv`（UTF-8 BOM、CRLF，表头在第 1 行，24 行：日期写法混用、常量列和写法细节不同的值，不可见字符在生成脚本里写 `\u` 转义）是 v2.9.0 加的，它的预期（`dateStyles`、`constantFields`、`lookAlikes`）由测试读取。v3.2.0 加了两个英文夹具：`en-issues.csv`（UTF-8 BOM、CRLF，20 行：按单位读取 kg、像是数字的文本列、整列只有一个值、写法不一样、只有不可见字符的格、读取时有疑问 2 处）和 `en-formula-errors.xlsx`（Margin 列 4 个公式错误，最后一行 Subtotal），预期都在 `known-issues.json`。v3.3.0 加了 `en-subtotal.csv`（UTF-8 BOM、CRLF，20 行：Excel 分类汇总导出的 4 行“East Total”这类小计和一行 Grand Total，另有一列 Report 里的“Weekly Total”是报表名、不是合计），预期也在 `known-issues.json`。`tests/basic-data-processing.test.cjs` 经 `importStage3Fixture()` 读取这 11 个夹具（可选第二个参数是界面语言）；它用真实 PapaParse 包一层计数，并记下每次调用的 `header` 选项，表头在第 1 行的 CSV 正好调用两次（主解析一次，`header: false` 的行号扫描一次）。 |
 | `tests/fixtures/checks/` | 更多检查的例子（v4.6.0，`-text`）：`check-cases.json` 是 60 张小表和它们应有的类型、卡片、其他发现（中英文），`garbled-words.json` 是乱码和它原来的字、不是乱码的真词。只给 `more-checks.test.cjs` 用，不按目录枚举。 |
+| `tests/fixtures/web/` | 网页和文字存成的 .xls（v4.7.0，`-text`），内容全部虚构：`yearbook.xls`（年鉴式，UTF-8）、`excel-gbk.xls`（照 Excel 存网页的写法，GBK，有 `x:num`）、`two-pages-gbk.xls`（续表）、`timetable.xls`（两张不一样的表）、`trades-gbk.xls`（制表符文字）。只给 `web-page.test.cjs` 用。 |
 | `tests/fixtures/stage3/gen-fixtures.cjs` | 重新生成上述 11 个夹具：在仓库根目录运行 `node tests/fixtures/stage3/gen-fixtures.cjs [输出目录]`，不带参数时写回本目录。只依赖 `vendor/` 里的 SheetJS 和 Node 自带的 `TextDecoder`（反推 GBK 编码表），输出与已提交文件逐字节一致，与运行时区无关（SheetJS 写出的 xlsx 在同一台机器上两次生成也逐字节相同）。不单独在 CI 中运行；v3.2.0 起有一条测试在临时目录里跑它，逐字节比较全部夹具。 |
 
 测试环境不是完整浏览器：PapaParse、SheetJS、FileReader 或下载 API 会按测试需要注入替身。真实浏览器布局、触控交互和 Excel/WPS 打开效果仍需手工回归。
@@ -1131,3 +1133,32 @@ node equiv44.cjs --compare <旧.json> <新.json>
 
 - 首页示例表、卡片、统计在各种宽度下的样子，要在无头 Edge 里看。
 - 下载的示例用 Excel 打开是什么样子，没有自动检查；15 位的快递单号可能显示成科学计数，那是 Excel 的显示方式。
+
+## 35. v4.7.0 网页存成的 .xls
+
+见 `docs/ARCHITECTURE.md`“网页存成的 .xls（v4.7.0）”。完整回归从 1208 条变成 1241 条：新增 33 条，都在新文件 `tests/web-page.test.cjs`，没有删。
+
+### 新增的测试钉住什么
+
+| 位置 | 钉住什么 |
+| --- | --- |
+| `v4.7.0 rules:`（15 条） | 按字节认出 7 种文件，图片、PDF、JSON 不当文字；编码的先后；格里的字；存的数和显示的数 30 多组；合并格、套表、没闭合的标签；坏文件很快读完；续表接和不接的各种情形；列哪几张、用谁的名字、没有表时说什么；400 个随机拼的网页（标题的写法、排版的外层表、续表、单独的列名都随机），每张表都要原样列出来，不混、不丢；4,000 多种写法的数，读出来都要等于存的数；一格里有一万张小表、一万张没闭合的表也很快读完；不该接的列名、不该去掉的藏起来的字、对不上的页码；500 个随机套了几层的网页，每个字都要找得到 |
+| `v4.7.0 import:`（18 条） | 五份夹具从文件到表：列名、每一格、行号、类型、载入说明（中英文）；换工作表、换表头等于重新上传；网页和同样内容的工作簿分析相同；后缀写反的真 Excel；每种报错的原文；上限；怪字符原样；读到一半又开了别的文件；审查第一版时发现的：列名单独一张表、两个班的表不接、格里套着的表、文字表里写着网页代码、说明里的数只数读进来的这张 |
+
+### 改过的旧测试
+
+- 脚本名单和个数：`core`、`editing`、`language`、`i18n-guard.cjs`、`layer-guard.cjs`，26 个变 27 个，`?v=` 27 处变 28 处。`index.html` 的哈希换了：去掉新加的那一行脚本，哈希和 v4.6.1 相同。
+- `header.test.cjs` 里“网页存成的 .xls 照旧报错”换成“网页里没有表格的照旧报错”，句子变了。
+
+### 故意改坏
+
+改坏 104 处，抓到 103 处。没抓到的是让出一帧以后再确认是不是同一次导入：后面提交时还会再确认一次，是双保险。
+
+### 怎么证明别的没变
+
+3,657 份真的 .xls、.xlsx 和 CSV（仓库的夹具和示例，加公开表），v4.6.1 和这一版各走一遍 `parseDataFile()`，比全部 `state`、载入说明和报告，读得出来的 0 处不同；以前就打不开、加了密的 617 份，报错从“已损坏”换成了“加了密”。脚本不进仓库，在 `.claude\v4.7.0-work\scripts\eq470.cjs`。
+
+### 测不到的
+
+- 和浏览器自己的解析逐格比，要在真的 Chromium 里跑（`cmp470.cjs`，同上）。
+- Excel、WPS 打开同一份网页是什么样子，没有自动检查。
