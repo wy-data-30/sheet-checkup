@@ -218,11 +218,27 @@ function matchWebNumber(value, shown) {
 // 20240102 before 1 月 2 日. Half of one (2024- before 01-05) is a part of the text.
 function isWebSortKey(hidden, shown) {
   if (WEB_HELD_NUMBER.test(hidden) && matchWebNumber(Number(hidden), shown)) return true;
+  const numbers = (shown.match(/\d+/g) || []).map(Number);
+  if (numbers.length < 2) return false;
+  if (/^\d{10}(?:\d{3})?$/.test(hidden)) return isWebTimestamp(Number(hidden.slice(0, 10)), numbers, shown);
   const date = hidden.match(/^(\d{4})([-/.]?)(\d{1,2})\2(\d{1,2})(?:[T ]?([\d:.]+)Z?)?$/);
   if (!date) return false;
   const known = new Set([date[1], date[1].slice(2), date[3], date[4], ...(date[5] || "").split(/\D/)].filter(Boolean).map(Number));
-  const numbers = shown.match(/\d+/g) || [];
-  return numbers.length >= 2 && numbers.every((number) => known.has(Number(number)));
+  return numbers.every((number) => known.has(number));
+}
+
+// Whether the numbers of a date shown are the day of a timestamp, 1704153600 for 2024-01-02, wherever its clock stood;
+// what is left over can only be a time.
+function isWebTimestamp(seconds, numbers, shown) {
+  return [-14, 0, 14].some((hours) => {
+    const [year, month, day] = new Date((seconds + hours * 3600) * 1000).toISOString().slice(0, 10).split("-").map(Number);
+    const rest = numbers.slice();
+    const take = (number) => rest.includes(number) && rest.splice(rest.indexOf(number), 1).length === 1;
+    const hasYear = take(year) || take(year % 100);
+    const hasMonth = take(month);
+    // Without its number, the month can only be a word: Jan 2, 2024.
+    return take(day) && (hasMonth ? rest.length <= 3 && rest.every((number) => number < 60) : hasYear && !rest.length && /[a-z]{3}/i.test(shown));
+  });
 }
 
 // Nothing, ¥ or US$.
@@ -361,9 +377,11 @@ function readWebTables(html, maxRows) {
     // Any other hidden text is read: a note behind a link, or what Excel had no room to show.
     if (cell.hiddenEnd && !cell.hasInner) {
       const hidden = cleanWebText(cell.pieces.slice(0, cell.hiddenEnd));
-      if (isWebSortKey(hidden, cleanWebText(cell.pieces.slice(cell.hiddenEnd)))) {
+      const seen = cleanWebText(cell.pieces.slice(cell.hiddenEnd));
+      if (isWebSortKey(hidden, seen)) {
         cell.pieces.splice(0, cell.hiddenEnd);
-        cell.held ??= hidden;
+        // 5 before -5.00 sorts by the size alone: it is not the number held.
+        if (Number(hidden) < 0 || !splitWebNumber(seen)?.isNegative) cell.held ??= hidden;
       }
     }
     const shown = cleanWebText(cell.pieces);
@@ -447,9 +465,14 @@ function readWebTables(html, maxRows) {
       before = `${above}\n${textFrom(outer.cell?.dataEnd)}`.trim();
       gap = `${outer.sinceInner || ""}\n${own}`.trim();
       place = { outer: outer.index, row: outer.cell?.row ?? -1, column: outer.cell?.column ?? -1 };
-      title = textFrom(outer.cell?.dataEnd);
-      isTitleBeside = !title && Boolean(outer.cell && outer.rows[outer.cell.row].slice(0, outer.cell.column).some(Boolean));
-      if (!title && outer.cell) title = readWebTitle(outer);
+      // Out through tables that hold only this one so far.
+      for (let level = open.length - 1; !title && level >= Math.max(0, open.length - WEB_MAX_INNER_DEPTH) && open[level].cell; level -= 1) {
+        const { rows, cell, dataRows } = open[level];
+        title = cleanWebText(cell.pieces.slice(cell.dataEnd));
+        isTitleBeside = !title && rows[cell.row].slice(0, cell.column).some(Boolean);
+        if (!title) title = readWebTitle(open[level]);
+        if (dataRows.length) break;
+      }
     } else {
       before = cleanWebText(between);
       gap = before;
@@ -729,7 +752,7 @@ function hasOwnWebHeader({ rows }) {
 function isWebHeaderOf(table, next, previous, places) {
   const [row] = table.rows;
   const width = table.rows.reduce((most, cells) => Math.max(most, cells.length), 0);
-  if (!next || next.gap || next.rows.length < 2 || table.rows.length > WEB_MAX_HEADER_ROWS || width < 2 || (table.width !== next.width && width !== next.width)) return false;
+  if (!next || next.gap || (next.rows.length < 2 && table.headRows < table.rows.length) || table.rows.length > WEB_MAX_HEADER_ROWS || width < 2 || (table.width !== next.width && width !== next.width)) return false;
   if (next.headRows || table.rows.some((cells) => hasWebFigure(cells) || cells.some((text) => /[:\uff1a]/.test(text))) || hasOwnWebHeader(next)) return false;
   if (previous && !table.gap && previous.place?.outer === table.place?.outer && previous.width === table.width && !previous.rows.slice(0, 5).some((cells) => webRowText(cells) === webRowText(row))) return false;
   if (isWebBeside(table, next, places)) return false;

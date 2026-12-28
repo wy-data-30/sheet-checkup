@@ -689,6 +689,7 @@ test("v4.7.0 rules: what is no header, no key to sort by and no next page is lef
   assert.equal(tables(htmlOf([["销售部", "甲组长", "早班"]]) + htmlOf([["姓名", "1001", "1002"], ["张三", "500", "600"]]))[0][0], "姓名,1001,1002");
   assert.equal(tables(htmlOf([["销售部", "早班"]]) + htmlOf([["姓名", "15"], ["张三", "√"], ["李四", "×"]]))[0][0], "姓名,15");
   assert.equal(tables(htmlOf([["姓名", "张三"]]) + htmlOf([["生日", "2000-01-01"]])).length, 2);
+  assert.deepEqual(tables(htmlOf([["姓名", "分数"]], "th") + htmlOf([["张三", "90"]])), [["姓名,分数", "张三,90"]]);
   assert.equal(tables(htmlOf([["姓名", "部门"], ["张三", "销售"], ["李四", "财务"], ["王五", "人事"]], "th") + htmlOf([["赵六", "2024-01-01"], ["钱七", "2024-01-02"]])).length, 2);
   // The foot of a page is not the header of the next.
   assert.deepEqual(tables(htmlOf(pay) + htmlOf([["制表人", "审核人"]]) + htmlOf([["丙", "300"], ["丁", "400"]])).map(([first]) => first), ["姓名,工资", "丙,300"]);
@@ -776,7 +777,8 @@ test("v4.7.0 rules: a hidden text goes only when it is the number or the date sh
   const cases = [
     ["2024-", "01-05", "2024-01-05"], ["1,", "234", "1,234"], ["20", "24", "2024"], ["-", "5", "-5"], ["13912345678", "139****5678", "13912345678139****5678"],
     ["1001", "张三", "1001张三"], ["20240102", "1 月 2 日", "1 月 2 日"], ["2024-01-02T08:30:00Z", "2024/1/2 8:30", "2024/1/2 8:30"], ["2024-01-02", "1 月 3 日", "2024-01-021 月 3 日"], ["2024-01-02", "2 件", "2024-01-022 件"],
-    ["0005000", "¥5,000", "¥5,000"], ["-12.5", "(12.5)", "(12.5)"], ["5000.4", "5,000", "5000.4"], ["1234", "1.234 €", "1234 €"], ["0.35", "35%", "35%"]
+    ["0005000", "¥5,000", "¥5,000"], ["-12.5", "(12.5)", "(12.5)"], ["5", "-5.00", "-5.00"], ["-5", "5.00", "-5"],
+    ["1704153600", "2024-01-02", "2024-01-02"], ["1704153600000", "Jan 2, 2024", "Jan 2, 2024"], ["1704153600", "2024/1/2 8:00:00", "2024/1/2 8:00:00"], ["1704153600", "2024-03-02", "17041536002024-03-02"], ["5000.4", "5,000", "5000.4"], ["1234", "1.234 €", "1234 €"], ["0.35", "35%", "35%"]
   ];
   for (const [text, shown, read] of cases) assert.equal(hidden(text, shown), read, `${text} | ${shown}`);
 });
@@ -788,6 +790,8 @@ test("v4.7.0 rules: two classes stay two in more ways of laying out a page, and 
   const box = (html) => htmlOf([[html]]);
   const titles = (html) => call("readWebPage", html, 1000).tables.map(({ title, rows }) => `${title}:${rows[1][0]}`);
   assert.deepEqual(titles(htmlOf([["一班", "二班"], [one, two]])), ["一班:甲", "二班:丙"]);
+  assert.deepEqual(titles(htmlOf([["一班"], [box(box(one))], ["二班"], [box(box(two))]])), ["一班:甲", "二班:丙"]);
+  assert.deepEqual(titles(htmlOf([["名单"], [htmlOf([["一班"], [one], ["二班"], [two], [htmlOf([["品名", "数量"], ["笔", "5"], ["本", "6"]])]])]])), ["一班:甲", "二班:丙", ":笔"]);
   assert.deepEqual(titles(htmlOf([["一班", "二班"], [box(one), box(box(two))]])).length, 2);
   assert.deepEqual(titles(htmlOf([["一班", "二班"], [one, two], [three, four]])), ["一班:甲", "二班:丙", ":戊", ":庚"]);
   assert.deepEqual(titles(htmlOf([["一班", one], ["二班", two]])), ["一班:甲", "二班:丙"]);
