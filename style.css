@@ -3791,6 +3791,59 @@ button.sidebar-type::after {
   cursor: pointer;
 }
 
+/* A renamed column: a changed cell's corner. */
+.data-table thead th.is-renamed {
+  background-image: linear-gradient(225deg, var(--primary) 6px, transparent 6px);
+  background-repeat: no-repeat;
+}
+
+/* The box of a new name, over the name's cell (the column does not move), and why a name cannot be used, under it. */
+.data-table thead th.is-naming {
+  z-index: 3;
+  overflow: visible;
+}
+
+.data-name-editor {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  box-sizing: border-box;
+  width: calc(100% - 8px);
+  min-width: 120px;
+  height: 32px;
+  min-height: 0;
+  padding: 0 7px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  cursor: text;
+}
+
+.data-table thead th.is-naming:last-child .data-name-editor {
+  right: 4px;
+  left: auto;
+}
+
+.data-name-problem {
+  position: absolute;
+  z-index: 20;
+  max-width: min(360px, calc(100vw - 48px));
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-name-problem.hidden {
+  display: none;
+}
+
 .data-table thead th:not(.data-line-head):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;

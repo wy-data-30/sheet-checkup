@@ -404,7 +404,7 @@ function renderDataJump() {
       + (jump.finding && jump.finding.kind === "labelMismatch" ? [] : state.problemCategories).map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
     : "";
   dom.dataJumpCategory.value = item && chosen >= 0 ? String(chosen) : "";
-  dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
+  dom.dataJumpField.textContent = item && item.field !== null ? L(`「${fieldName(item.field)}」`, `“${fieldName(item.field)}”`) : "";
   if (jump && jump.columns) dom.dataJumpPosition.textContent = columnCount > 1 ? formatDataJumpColumn(jump.position + 1, columnCount) : columnCount ? "" : Lpick(DATA_JUMP_FINDING_GONE);
   else dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
   // While changes wait the bar still goes through the last check's places, and says so.
@@ -658,8 +658,9 @@ function clearDataArea() {
   renderDataEditBar();
   // The row menu closed (resetEditState() has forgotten its row).
   closeDataRowMenu({ focus: false });
-  // And the column menu.
+  // And the column menu, and the box of a name.
   closeDataColumnMenu({ focus: false });
+  paintDataNameEditor();
   // No strip, no sentence of a check.
   renderDataRecheck();
   setDataRecheckMessage("");

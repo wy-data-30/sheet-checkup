@@ -309,12 +309,16 @@ function renderDataArea() {
   // into the new ones, with the focus they had.
   const focused = document.activeElement;
   const hadFocus = Boolean(focused) && (focused === dom.dataCellInput || focused === dom.dataCellEditor);
+  const wasNaming = Boolean(focused) && focused === dom.dataNameEditor;
   dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => {
-    const classes = [field === currentColumn ? "is-current-column" : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
+    const classes = [field === currentColumn ? "is-current-column" : "", dropped.has(field) ? "is-dropped" : "", state.fieldNames.has(field) ? "is-renamed" : ""].filter(Boolean).join(" ");
     // A removed column's struck-through name and 已去掉 by it, like 已删除 by a deleted row's number.
+    // A renamed column's has a changed cell's corner, and what it was called on hover.
+    const name = escapeHtml(fieldName(field));
+    const was = state.fieldNames.has(field) ? ` title="${escapeHtml(formatDataNameWas(field))}"` : "";
     return dropped.has(field)
-      ? `<th class="${classes}"><span class="data-dropped-name">${escapeHtml(field)}</span>${droppedTag}</th>`
-      : `<th${classes ? ` class="${classes}"` : ""}>${escapeHtml(field)}</th>`;
+      ? `<th class="${classes}"${was}><span class="data-dropped-name">${name}</span>${droppedTag}</th>`
+      : `<th${classes ? ` class="${classes}"` : ""}${was}>${name}</th>`;
   }).join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
   paintDataCellSelection({ focus: hadFocus });
   renderDataEditNotice();
@@ -330,6 +334,7 @@ function renderDataArea() {
   }
   // The column names open the column's menu; an open one follows its column.
   markDataHeadCells();
+  paintDataNameEditor({ focus: wasNaming });
   if (state.dataColumnMenu !== null) {
     if (getDataHeadCell(state.dataColumnMenu)) {
       renderDataColumnMenu();
@@ -636,8 +641,10 @@ function fillDataRangeFromEditor() {
   return fillDataRange(text);
 }
 
-// Any way out of the editor that keeps its text (a page, a module, the language): one call each.
+// Any way out of the editor that keeps its text (a page, a module, the language): one call each. The name of a
+// column being typed too.
 function finishDataCellEdit() {
+  commitDataNameEdit("blur");
   return state.dataCellEdit ? commitDataCellEdit("blur") : null;
 }
 
@@ -874,12 +881,12 @@ function handleDataCellEditorKeydown(event) {
 // A press on a cell (pointerdown, before any blur): an open editor elsewhere is done, the cell selected; with Shift
 // the block's other end goes there. Held, the pointer draws a block (startDataRangeDrag()).
 function handleDataTablePointerDown(event) {
-  if (event.target.closest?.("#dataCellEditor")) return;
+  if (event.target.closest?.("#dataCellEditor, #dataNameEditor")) return;
   // A press on a row cell while the editor is open: the row is taken now (the draw that ends the edit
   // takes the cell away before its click), the change is done, then the row's menu opens as always.
   state.dataRowMenuTaken = false;
   const line = event.target.closest?.("td.data-line");
-  if (line && state.dataCellEdit) {
+  if (line && (state.dataCellEdit || state.dataNameEdit)) {
     const index = getDataLineRow(line);
     event.preventDefault();
     finishDataCellEdit();
@@ -894,7 +901,7 @@ function handleDataTablePointerDown(event) {
   // The same for a column name.
   state.dataColumnMenuTaken = false;
   const head = event.target.closest?.(DATA_HEAD_SELECTOR);
-  if (head && state.dataCellEdit) {
+  if (head && (state.dataCellEdit || state.dataNameEdit)) {
     const column = getDataHeadColumn(head);
     event.preventDefault();
     finishDataCellEdit();

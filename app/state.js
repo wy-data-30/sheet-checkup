@@ -60,6 +60,9 @@ function createChangeState() {
     // effect (editStepSerial numbers them); dataVersion / columnVersions: +1 per step, undo or redo; recheckPending: the
     // changes waiting for a check, or null (holdTableChanges()), recheckRunning: those being checked now; checkedSteps:
     // the step ids in effect at the last check; exportedFingerprint: at the last export of the cleaned table.
+    // fieldNames: field (its name at import, the key everything uses) -> its name now, only of the columns renamed; read
+    // through fieldName() (format.js), which has this very Map (setFieldNames()).
+    fieldNames: new Map(),
     cellEdits: new Map(),
     deletedRows: new Set(),
     droppedFields: new Set(),
@@ -190,6 +193,8 @@ function createViewState() {
     // The block of cells from dataCell to this cell { row, col }, or null; the rows listed (dataView) when it was
     // chosen; the row under the table: null (how many), { filling }, { ask } (over 200,000 cells) or { said, … } (what
     // was done, as codes); the block copied last { text, grid }.
+    // The column whose name is being typed { field, shown (the name as the box began), problem (why the name cannot be used) }, or null.
+    dataNameEdit: null,
     dataRange: null,
     dataRangeView: null,
     dataRangeBar: null,
@@ -389,6 +394,9 @@ const dom = {
   // A column name's menu, its item and its note; the bar's 去掉这一列.
   dataColumnMenu: document.getElementById("dataColumnMenu"),
   // Its tools, and the line before 去掉这一列.
+  dataColumnMenuRename: document.getElementById("dataColumnMenuRename"),
+  dataNameEditor: document.getElementById("dataNameEditor"),
+  dataNameProblem: document.getElementById("dataNameProblem"),
   dataColumnMenuType: document.getElementById("dataColumnMenuType"),
   dataColumnMenuTypeLine: document.getElementById("dataColumnMenuTypeLine"),
   dataColumnMenuReplace: document.getElementById("dataColumnMenuReplace"),
@@ -526,6 +534,7 @@ function resetAnalysisState() {
   closeExportPanel({ focus: false });
   // The open sheet of 怎么操作 is closed by clearDataArea() below, which gives back what it made inert.
   Object.assign(state, createAnalysisState(), { dataHowToSheet: state.dataHowToSheet });
+  setFieldNames(state.fieldNames);
   clearStatisticsCards();
   clearCheckupToast();
   clearSheetSwitches();

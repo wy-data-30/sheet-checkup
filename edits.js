@@ -5,6 +5,25 @@
 // A table comes in: no change, no result, nothing open yet. The fields are those of app/state.js, defined only there.
 function resetEditState() {
   Object.assign(state, createChangeState(), createResultState(), createViewState());
+  setFieldNames(state.fieldNames);
+}
+
+// The column (not a removed one, not except) that has this name now, or undefined; upper and lower case are two names,
+// as at import.
+function findFieldNamed(name, except) {
+  return state.fields.find((field) => field !== except && !state.droppedFields.has(field) && fieldName(field) === name);
+}
+
+// A name typed or pasted as the page keeps it: as the import cleans one, its line breaks as spaces.
+function cleanFieldName(text) {
+  return normalizeFieldName(String(text).replace(/\s*[\r\n]+\s*/g, " "));
+}
+
+// Why a column cannot get a name: { kind: "blank" }, { kind: "taken", name } or null.
+function findFieldNameProblem(field, text) {
+  const name = cleanFieldName(text);
+  if (!name) return { kind: "blank" };
+  return findFieldNamed(name, field) === undefined ? null : { kind: "taken", name };
 }
 
 // On commit, after the profiles: the rows as imported, their reading warnings, whether the import
@@ -124,8 +143,8 @@ function recordCleanedExport() {
 
 // The one way in. input: { kind: "cells", cells: [{ index, field, value }] } (value undefined: back to
 // the imported text), { kind: "deleteRows" | "restoreRows", rows: [index] }, { kind: "dropField" |
-// "restoreField", field }. Returns the step, or null when refused (a cell of a
-// removed column, a row or column that is not there) or when nothing would change.
+// "restoreField", field }, { kind: "renameField", field, name }. Returns the step, or null when refused (a cell of a
+// removed column, a row or column that is not there, a name another column has) or when nothing would change.
 // input.source ("typed" when left out) and input.rule (null when left out) go into
 // the step; a source or rule validateStepRule() refuses returns false and changes nothing.
 function applyTableStep(input) {
@@ -136,7 +155,7 @@ function applyTableStep(input) {
   state.editStepSerial += 1;
   step.id = state.editStepSerial;
   // A new change drops the steps undone.
-  holdTableChanges();
+  holdTableChanges(step);
   state.editSteps.length = state.editPosition;
   state.editSteps.push(step);
   state.editPosition += 1;
@@ -185,31 +204,41 @@ function buildTableStep(input) {
   if (input.kind === "dropField" || input.kind === "restoreField") {
     const dropping = input.kind === "dropField";
     if (!state.fields.includes(input.field) || state.droppedFields.has(input.field) === dropping) return null;
+    if (!dropping && findFieldNamed(fieldName(input.field), input.field) !== undefined) return null;
     return { kind: input.kind, ...base, field: input.field };
+  }
+  if (input.kind === "renameField") {
+    const { field } = input;
+    if (!state.fields.includes(field) || state.droppedFields.has(field) || findFieldNameProblem(field, input.name)) return null;
+    const name = cleanFieldName(input.name);
+    const before = state.fieldNames.get(field);
+    // The name of the import again is no change kept.
+    const after = name === field ? undefined : name;
+    return before === after ? null : { kind: input.kind, ...base, field, before, after };
   }
   return null;
 }
 
 function undoTableStep() {
   if (!state.editPosition) return false;
-  holdTableChanges();
+  const step = state.editSteps[state.editPosition - 1];
+  holdTableChanges(step);
   state.editPosition -= 1;
-  const step = state.editSteps[state.editPosition];
   finishTableStep(applyStepToEdits(step, false), describeStepCause("undo", step));
   return true;
 }
 
 function redoTableStep() {
   if (state.editPosition >= state.editSteps.length) return false;
-  holdTableChanges();
+  const step = state.editSteps[state.editPosition];
+  holdTableChanges(step);
   state.editPosition += 1;
-  const step = state.editSteps[state.editPosition - 1];
   finishTableStep(applyStepToEdits(step, true), describeStepCause("redo", step));
   return true;
 }
 
-// One step forward or back on cellEdits / deletedRows / droppedFields; returns the rows and the
-// columns it touched.
+// One step forward or back on cellEdits / deletedRows / droppedFields / fieldNames; returns the rows and the
+// columns it touched, or null when only a name changed.
 function applyStepToEdits(step, forward) {
   const rows = new Set();
   const fields = new Set();
@@ -243,6 +272,12 @@ function applyStepToEdits(step, forward) {
       rows.add(index);
     });
     state.fields.forEach((field) => fields.add(field));
+  } else if (step.kind === "renameField") {
+    const name = forward ? step.after : step.before;
+    if (name === undefined) state.fieldNames.delete(step.field);
+    else state.fieldNames.set(step.field, name);
+    setFieldNames(state.fieldNames);
+    return null;
   } else {
     const dropping = (step.kind === "dropField") === forward;
     if (dropping) state.droppedFields.add(step.field);
@@ -257,6 +292,10 @@ function applyStepToEdits(step, forward) {
 // differs from the last check any more (back at its steps, or a cell typed back), nothing waits:
 // the steps now count as checked.
 function finishTableStep(touched, cause = null) {
+  if (!touched) {
+    finishRenameStep();
+    return;
+  }
   state.dataVersion += 1;
   // The rows chosen by their numbers were of the table before.
   state.dataRowPick = null;
@@ -292,6 +331,19 @@ function finishTableStep(touched, cause = null) {
   refreshFieldTypeMenu();
 }
 
+// After a name changed (or changed back): no cell did, so nothing is checked or counted again and nothing waits, only
+// the page is drawn. Changes that wait already go on waiting.
+function finishRenameStep() {
+  state.dataVersion += 1;
+  state.dataRowPick = null;
+  setDataRecheckMessage("");
+  setDataViewMessage("");
+  if (!state.recheckPending) state.checkedSteps = listEffectiveStepIds();
+  if (state.dataJump) state.dataJump.notes = null;
+  clearExportStatuses();
+  drawAnalysis();
+}
+
 // A table of more than this many cells (rows × columns) keeps its changes waiting.
 const EDIT_BATCH_CELLS = 200000;
 
@@ -301,9 +353,9 @@ function shouldBatchEdits() {
 
 // Before a step, an undo or a redo: on a large table the first change that waits takes copies of the
 // deleted rows and the removed columns of the last check. rows / fields: what the waiting changes
-// touched, for the check; view: the edited table drawn from them (getWaitingRows()).
-function holdTableChanges() {
-  if (state.recheckPending || !shouldBatchEdits()) return;
+// touched, for the check; view: the edited table drawn from them (getWaitingRows()). A new name has nothing to check.
+function holdTableChanges(step) {
+  if (step.kind === "renameField" || state.recheckPending || !shouldBatchEdits()) return;
   state.recheckPending = {
     rows: new Set(),
     fields: new Set(),

@@ -1,7 +1,8 @@
-// 编辑更顺手（v4.8.0）：选一片格。
+// 编辑更顺手（v4.8.0）：选一片格、改列名。
 const {
-  test, assert, textOf, isHidden, v400Json, v41hPage, v41hPaste, v406Heads, switchLanguage, repoFile
+  test, assert, XLSX, textOf, isHidden, v400Json, v41hPage, v41hPaste, v406Heads, v407Open, v407Frame, importCsvFile, switchLanguage, repoFile
 } = require("./helpers.cjs");
+const { compareWalks, withHeads, openNamesPage, renameAll, walkFieldNames, withAttributes, withoutOldNames } = require("./field-names.cjs");
 
 // ---- A block of cells ----
 const RANGE_TABLE = "a,b,c,d\n1,x,10,p\n2,y,20,q\n3,z,30,r\n4,w,40,s\n5,v,50,t\n";
@@ -267,4 +268,190 @@ test("v4.8.0 ① style: the frame lets the pointer through and lies under the he
   assert.match(print, /\n  \.data-range-box,\n  \.data-range-bar \{\n    display: none !important;/);
   assert.match(css, /\n  \.data-range-bar button,\n  \.data-range-bar input \{\n    min-height: 44px;/);
   assert.doesNotMatch(repoFile("app/data-range.js"), /querySelectorAll/);
+});
+
+// ---- Renaming a column ----
+const NAME_FILES = [
+  ["zh", repoFile("examples/sample-orders.csv")], ["en", repoFile("examples/sample-orders-en.csv")],
+  ...JSON.parse(repoFile("tests/fixtures/checks/check-cases.json")).map((item, at) => [at % 2 ? "en" : "zh", item.csv])
+];
+const rename = (page, field, name) => page.evaluate(`Boolean(renameDataColumn(${JSON.stringify(field)}, ${JSON.stringify(name)}))`);
+const nameOf = (page, field) => page.evaluate(`fieldName(${JSON.stringify(field)})`);
+const importedRows = (page) => page.evaluate("state.rows.every((row, index) => row === state.baseRows[index])");
+const typeName = (page, name, key = "Enter") => {
+  page.evaluate(`dom.dataNameEditor.value = ${JSON.stringify(name)}`);
+  page.fire("dataNameEditor", "keydown", { key, preventDefault() {}, stopPropagation() {} });
+};
+const pressHead = (page, column, type = "click") => {
+  page.context.__head = { closest: (selector) => (selector.includes("thead") || selector.includes("th") ? page.evaluate(`dom.dataTable.tHead.rows[0].cells[${column + 1}]`) : null) };
+  return page.fire("dataTable", type, { target: page.context.__head, detail: type === "dblclick" ? 2 : 1, preventDefault() {} });
+};
+
+test("v4.8.0 ② scan: with every column renamed no page, panel, menu, report, export or file name says an old name, only the head's hover, its step and the change list's original", async () => {
+  await withAttributes(async () => {
+    for (const [at, [language, csv]] of NAME_FILES.entries()) {
+      const { text, names } = withHeads(csv, (name, column) => `z${column}q${name}`);
+      const page = await openNamesPage(text, { language });
+      renameAll(page, names.map((_, column) => `新名${column}w`));
+      const said = await walkFieldNames(page);
+      assert.ok(said.length > 500);
+      const old = said.filter(([, words]) => /z\d+q/.test(withoutOldNames(words)));
+      assert.deepEqual(old.slice(0, 5).map(([place, words]) => { const left = withoutOldNames(words); const from = left.search(/z\d+q/); return [at, place, left.slice(Math.max(0, from - 40), from + 20)]; }), []);
+    }
+  });
+});
+
+test("v4.8.0 ② scan: a table whose names were passed round (each column has the name another had) says all that the file with those names says", async () => {
+  await withAttributes(async () => {
+    for (const [language, csv] of NAME_FILES.filter((_, at) => at < 2 || at % 6 === 0)) {
+      const { names } = withHeads(csv, (name, column) => `y${column}q`);
+      const passed = names.map((_, column) => names[(column + 1) % names.length]);
+      const renamed = await openNamesPage(withHeads(csv, (name, column) => names[column]).text, { language });
+      assert.deepEqual(renameAll(renamed, passed), passed);
+      const imported = await openNamesPage(withHeads(csv, (name, column) => passed[column]).text, { language });
+      assert.deepEqual(compareWalks(await walkFieldNames(renamed), await walkFieldNames(imported)).slice(0, 5), []);
+    }
+  });
+});
+
+test("v4.8.0 ②: a name is a step of its own: nothing is checked again, no cell, type or figure changes; undone it is the import's name again", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  page.evaluate("globalThis.__checked = 0; { const f = computeAnalysis; computeAnalysis = (...args) => { __checked += 1; return f(...args); }; }");
+  const before = v400Json(page, "[state.profiles, state.numericStats, state.checkupSummary, state.fields]");
+  assert.equal(rename(page, "b", "  城市\r\n名  "), true);
+  assert.deepEqual([nameOf(page, "b"), page.evaluate("__checked"), importedRows(page)], ["城市 名", 0, true]);
+  assert.deepEqual(v400Json(page, "[state.profiles, state.numericStats, state.checkupSummary, state.fields]"), before);
+  assert.deepEqual(v400Json(page, "[state.editSteps.map(({ id, ...step }) => step), describeTableChanges(), hasUnexportedChanges()]"), [[{ kind: "renameField", source: "typed", rule: null, field: "b", after: "城市 名" }], { count: 1, cells: 0, rows: 0, columns: 0, names: 1 }, true]);
+  // The same name, and the import's name again, are no step more than they are.
+  assert.equal(rename(page, "b", "城市 名"), false);
+  assert.equal(rename(page, "b", "b"), true);
+  assert.deepEqual(v400Json(page, "[state.editSteps.length, state.fieldNames.size, describeTableChanges()]"), [2, 0, { count: 0, cells: 0, rows: 0, columns: 0 }]);
+  page.evaluate("undoTableStep()");
+  assert.equal(nameOf(page, "b"), "城市 名");
+  page.evaluate("undoTableStep()");
+  assert.deepEqual([nameOf(page, "b"), page.evaluate("state.fieldNames.size"), page.evaluate("hasUnexportedChanges()")], ["b", 0, false]);
+  page.evaluate("redoTableStep()");
+  assert.equal(nameOf(page, "b"), "城市 名");
+  // Another file has its own names.
+  page.evaluate("resetAnalysisState()");
+  assert.equal(nameOf(page, "b"), "b");
+});
+
+test("v4.8.0 ②: the names a column can have: blank ones and another column's are refused, __proto__, constructor, =1+1, tags, quotes, 80 characters and 文件行号 are names", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  for (const name of ["", "   ", "\r\n", "\u3000", "c", " c "]) assert.equal(rename(page, "b", name), false, JSON.stringify(name));
+  assert.equal(page.evaluate("state.editSteps.length"), 0);
+  const names = ["C", "__proto__", "constructor", "=1+1", "<b>粗</b>", "\"x\" 'y'", "长".repeat(80), "文件行号"];
+  for (const name of names) {
+    assert.equal(rename(page, "b", name), true, name);
+    assert.equal(nameOf(page, "b"), name);
+    const head = page.elements.get("dataTable").innerHTML;
+    assert.ok(!head.includes("<b>粗"), name);
+    assert.ok(head.includes('title="原来叫：b"'), name);
+    const [first, ...rest] = page.evaluate("buildCleanedCsvContent(buildCleanedTable())").replace(/^\ufeff/, "").split("\r\n");
+    assert.equal(first, `a,${name === "=1+1" ? "'=1+1" : name.includes('"') ? `"${name.replace(/"/g, '""')}"` : name},c,d`);
+    assert.equal(rest[0], "1,x,10,p");
+    const book = XLSX.read(Buffer.from(page.evaluate("writeCleanedXlsx(buildCleanedTable())")), { type: "buffer" });
+    assert.deepEqual(XLSX.utils.sheet_to_json(book.Sheets.Sheet1, { header: 1 })[0], ["a", name, "c", "d"]);
+    // Read again, the file has the names and the rows.
+    const again = await importCsvFile(page.evaluate("buildCleanedCsvContent(buildCleanedTable())"), "again.csv");
+    assert.deepEqual(v400Json(again, "[state.fields, state.rows.length]"), [["a", name === "=1+1" ? "'=1+1" : name, "c", "d"], 5]);
+  }
+  assert.equal(page.evaluate("buildProblemRowsCsvHeaders(state.fields).join()"), "文件行号（2）,说明,a,文件行号,c,d");
+  assert.equal(page.evaluate("countCsvQuotedCells()"), 0);
+  rename(page, "c", "=2");
+  assert.equal(page.evaluate("countCsvQuotedCells()"), 1);
+});
+
+test("v4.8.0 ②: a removed column's name is free, and it does not come back under a name another column has now", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  page.evaluate('toggleDataColumn("b")');
+  assert.equal(rename(page, "b", "x"), false);
+  assert.equal(rename(page, "c", "b"), true);
+  for (const act of ['Boolean(toggleDataColumn("b"))', 'Boolean(applyTableStep({ kind: "restoreField", field: "b" }))']) assert.equal(page.evaluate(act), false);
+  assert.equal(textOf(page, "dataEditMessage"), "已经有一列叫「b」了，先给它改个名字，再恢复这一列。");
+  switchLanguage(page, "en");
+  assert.equal(textOf(page, "dataEditMessage"), "There is already a column named “b”. Rename it first, then restore this one.");
+  switchLanguage(page, "zh");
+  assert.equal(page.evaluate("buildCleanedCsvContent(buildCleanedTable())").split("\r\n")[0].replace(/^\ufeff/, ""), "a,b,d");
+  page.evaluate("undoTableStep(); undoTableStep()");
+  assert.deepEqual([nameOf(page, "b"), nameOf(page, "c"), page.evaluate("state.droppedFields.size"), importedRows(page)], ["b", "c", 0, true]);
+});
+
+test("v4.8.0 ②: 改列名… and a double-click open the box; Enter takes the name, Esc and a name that cannot be used left behind do not; why is said under it", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  v406Heads(page);
+  page.evaluate("openDataColumnMenu(1)");
+  assert.equal(textOf(page, "dataColumnMenuRename"), "改列名…");
+  assert.equal(page.evaluate("listDataColumnMenuItems()[0] === dom.dataColumnMenuRename"), true);
+  page.fire("dataColumnMenuRename", "click");
+  assert.deepEqual(v400Json(page, "[state.dataColumnMenu, state.dataNameEdit, dom.dataNameEditor.value]"), [null, { field: "b", shown: "b", problem: null }, "b"]);
+  typeName(page, "c");
+  assert.deepEqual([textOf(page, "dataNameProblem"), isHidden(page, "dataNameProblem"), page.evaluate("state.editSteps.length")], ["已经有一列叫「c」了", false, 0]);
+  page.fire("dataNameEditor", "input", {});
+  assert.equal(isHidden(page, "dataNameProblem"), true);
+  typeName(page, " ");
+  assert.equal(textOf(page, "dataNameProblem"), "列名不能是空的");
+  page.fire("dataNameEditor", "blur", {});
+  assert.deepEqual([page.evaluate("state.dataNameEdit"), isHidden(page, "dataNameProblem"), nameOf(page, "b")], [null, true, "b"]);
+  pressHead(page, 1, "dblclick");
+  assert.equal(page.evaluate("state.dataNameEdit.field"), "b");
+  typeName(page, "乙", "Escape");
+  assert.deepEqual([page.evaluate("state.dataNameEdit"), nameOf(page, "b")], [null, "b"]);
+  // A key while an input method composes is its own.
+  pressHead(page, 1, "dblclick");
+  page.fire("dataNameEditor", "keydown", { key: "Enter", isComposing: true, preventDefault() {}, stopPropagation() {} });
+  assert.equal(page.evaluate("state.dataNameEdit.field"), "b");
+  typeName(page, "乙");
+  assert.equal(nameOf(page, "b"), "乙");
+  // The language switched while a name is typed takes it, as a click elsewhere does.
+  page.evaluate("startDataNameEdit(2); dom.dataNameEditor.value = '丙'");
+  page.evaluate('switchInterfaceLanguage("en")');
+  assert.deepEqual([page.evaluate("state.dataNameEdit"), nameOf(page, "c")], [null, "丙"]);
+  page.evaluate('switchInterfaceLanguage("zh"); toggleDataColumn("d"); startDataNameEdit(3)');
+  assert.deepEqual([page.evaluate("state.dataNameEdit"), textOf(page, "dataEditMessage")], [null, "「d」这一列已去掉，恢复这一列后才能改。"]);
+});
+
+test("v4.8.0 ②: the change list, its file and the counts say a new name; the other lines have the names of now", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  page.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "b", value: "改" }] })');
+  rename(page, "b", "城市");
+  rename(page, "c", "数量");
+  page.evaluate('toggleDataColumn("c"); toggleDataChangeList(true)');
+  const list = () => page.elements.get("dataChangeItems").innerHTML.replace(/<[^>]+>/g, " ");
+  assert.match(list(), /列名「b」改成「城市」/);
+  assert.match(list(), /第 3 行「城市」y → 改/);
+  assert.equal(page.evaluate("buildEditChangesCsvContent()").replace(/^\ufeff/, ""), "文件行号,字段,原值,改后,怎么改的\r\n3,城市,y,改,改了这一格（手动）\r\n—,城市,b,城市,改列名（手动）\r\n—,数量,c,数量,改列名（手动）\r\n—,数量,,,去掉这一列");
+  assert.equal(page.evaluate("countEditChanges()"), 4);
+  assert.match(page.evaluate("formatReportTableChanges(describeCheckedTableChanges())"), /改了 4 处（.*改了 2 个列名）/);
+  switchLanguage(page, "en");
+  assert.match(list(), /Renamed “b” to “城市”/);
+  assert.match(page.evaluate("formatReportTableChanges(describeCheckedTableChanges())"), /2 columns renamed/);
+});
+
+test("v4.8.0 ②: the hint about the header says the names of now", async () => {
+  const page = await v41hPage({ text: "001,8200\n002,9100\n003,7600\n004,8800\n" });
+  assert.match(textOf(page, "headerHintNote"), /现在「001」「8200」被当成了列名/);
+  assert.equal(rename(page, "001", "工号"), true);
+  assert.match(textOf(page, "headerHintNote"), /现在「工号」「8200」被当成了列名/);
+  switchLanguage(page, "en");
+  assert.match(textOf(page, "headerHintNote"), /“工号” and “8200” are used as column names/);
+});
+
+test("v4.8.0 ②: on a large table a new name waits for no check, nor its undo; changes that wait go on waiting", async () => {
+  const page = await v407Open();
+  assert.equal(rename(page, "b", "乙"), true);
+  assert.equal(page.evaluate("state.recheckPending"), null);
+  page.evaluate("undoTableStep(); redoTableStep()");
+  assert.deepEqual([page.evaluate("state.recheckPending"), nameOf(page, "b")], [null, "乙"]);
+  page.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 1, field: "b", value: "改" }] })');
+  assert.equal(page.evaluate("Boolean(state.recheckPending)"), true);
+  rename(page, "a", "甲");
+  assert.equal(page.evaluate("Boolean(state.recheckPending)"), true);
+  assert.match(page.elements.get("sidebarFieldList").innerHTML, /title="甲"/);
+  assert.deepEqual(v400Json(page, "[describeCheckedTableChanges(), describeTableChanges()]"), [{ count: 2, cells: 0, rows: 0, columns: 0, names: 2 }, { count: 3, cells: 1, rows: 0, columns: 0, names: 2 }]);
+  page.evaluate("startRecheck(() => {})");
+  await v407Frame();
+  assert.deepEqual([page.evaluate("state.recheckPending"), nameOf(page, "a")], [null, "甲"]);
+  assert.equal(page.evaluate("describeCheckedTableChanges().count"), 3);
 });

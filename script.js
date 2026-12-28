@@ -310,6 +310,7 @@ dom.dataReplace.addEventListener("input", handleDataReplaceInput);
 
 dom.dataBatchSamples.addEventListener("click", handleDataBatchTableClick);
 
+dom.dataColumnMenuRename.addEventListener("click", renameDataColumnFromMenu);
 dom.dataColumnMenuReplace.addEventListener("click", () => openDataColumnTool("replace"));
 dom.dataColumnMenuStandardize.addEventListener("click", () => openDataColumnTool("standardize"));
 dom.dataColumnMenuFill.addEventListener("click", () => openDataColumnTool("fillDown"));
@@ -349,6 +350,11 @@ window.addEventListener("pointerdown", handleDataRowMenuOutside);
 
 // A column name's menu, as a row cell's; the bar's 去掉这一列.
 dom.dataTable.addEventListener("click", handleDataHeadClick);
+dom.dataTable.addEventListener("dblclick", handleDataHeadDoubleClick);
+dom.dataNameEditor.addEventListener("keydown", handleDataNameKeydown);
+dom.dataNameEditor.addEventListener("input", handleDataNameInput);
+dom.dataNameEditor.addEventListener("paste", handleDataNamePaste);
+dom.dataNameEditor.addEventListener("blur", handleDataNameBlur);
 
 dom.dataTable.addEventListener("keydown", handleDataHeadKeydown);
 

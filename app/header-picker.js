@@ -339,7 +339,8 @@ function renderHeaderHint() {
   dom.headerHintNote.textContent = "";
   dom.headerHintChoose.textContent = L("选表头", "Choose header");
   if (!hint) return;
-  const { code, row, names, headerRow } = hint;
+  const { code, row, headerRow } = hint;
+  const names = hint.names.map(fieldName);
   if (code === "data") {
     dom.headerHintText.textContent = L(`第 ${row} 行看起来是数据，不是表头。`, `Row ${row} looks like data, not a header.`);
     dom.headerHintNote.textContent = L(

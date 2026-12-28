@@ -93,10 +93,10 @@ function readStatisticsColumn(profile) {
 function buildStatisticsCard(profile) {
   const { field, typeKey } = profile;
   const column = state.fields.indexOf(field);
-  const unit = typeKey === "numeric" && formatFieldLabel(field) !== field ? getFieldNumberUnit(field) : "";
+  const unit = typeKey === "numeric" && formatFieldLabel(field) !== fieldName(field) ? getFieldNumberUnit(field) : "";
   const build = { numeric: buildNumberCardHtml, date: buildDateCardHtml, category: buildTextCardHtml, id: buildIdCardHtml }[typeKey];
   return `<article class="statistics-card" data-statistics-column="${column}" tabindex="-1" aria-labelledby="statisticsColumn${column}">
-    <div class="statistics-head"><button type="button" class="sidebar-type" data-type-column="${column}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(formatFieldTypeSquare(field, typeKey))}">${escapeHtml(Lpick(SIDEBAR_TYPE_MARKS[typeKey]))}</button><h3 id="statisticsColumn${column}" title="${escapeHtml(field)}">${escapeHtml(field)}</h3>${unit ? `<span class="statistics-unit">${escapeHtml(unit)}</span>` : ""}</div>
+    <div class="statistics-head"><button type="button" class="sidebar-type" data-type-column="${column}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(formatFieldTypeSquare(field, typeKey))}">${escapeHtml(Lpick(SIDEBAR_TYPE_MARKS[typeKey]))}</button><h3 id="statisticsColumn${column}" title="${escapeHtml(fieldName(field))}">${escapeHtml(fieldName(field))}</h3>${unit ? `<span class="statistics-unit">${escapeHtml(unit)}</span>` : ""}</div>
     ${build(field, readStatisticsColumn(profile))}
   </article>`;
 }

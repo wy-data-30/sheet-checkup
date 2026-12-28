@@ -243,7 +243,7 @@ function buildDataBatchRowHtml(batch, row, position, shown) {
     : formatDataBatchRowNote(row.type === "trim" && !cells.length ? "inGroups" : row.note);
   const lines = buildDataBatchLinesHtml(cells, shown);
   return `<tr><td><input type="checkbox" data-batch-check="${position}"${checked ? " checked" : ""} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, written))}"></td>`
-    + `<td>${escapeHtml(row.field)}</td>`
+    + `<td>${escapeHtml(fieldName(row.field))}</td>`
     + `<td>${escapeHtml(written)}${note ? `<span class="data-batch-row-note">${escapeHtml(note)}</span>` : ""}</td>`
     + `<td class="data-batch-count">${escapeHtml(formatInteger(cells.length))}</td>`
     + `<td>${buildDataBatchToHtml(batch, row, position, formatDataBatchRowLabel(row.field, written, true))}</td>`
@@ -256,7 +256,7 @@ function buildDataStandardizeRowHtml(batch, row, position, shown) {
   const parts = formatDataStandardizeParts(row);
   const small = (texts) => texts.filter(Boolean).map((text) => `<span class="data-batch-row-note">${escapeHtml(text)}</span>`).join("");
   return `<tr><td><input type="checkbox" data-batch-check="${position}"${isBatchRowTicked(row, batch.choices) ? " checked" : ""}${row.count ? "" : " disabled"} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, parts))}"></td>`
-    + `<td>${escapeHtml(row.field)}</td>`
+    + `<td>${escapeHtml(fieldName(row.field))}</td>`
     + `<td>${escapeHtml(parts)}${small(formatDataStandardizeNotes(row))}</td>`
     + `<td class="data-batch-count">${escapeHtml(formatInteger(row.count))}</td>`
     + `<td>${escapeHtml(formatDataStandardizeKept(row))}${small([formatDataStandardizeKeptSamples(row.keptSamples)])}</td>`

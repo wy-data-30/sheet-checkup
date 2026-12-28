@@ -2048,6 +2048,8 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   const ROW_MENU_IDS = ["dataRowMenu", "dataRowMenuAction", "dataRowMenuNote", "dataRowMenuRestore"];
   // A column's menu, closed (hidden) and empty here; the bar's 去掉这一列, hidden and empty.
   const COLUMN_MENU_IDS = ["dataColumnMenu", "dataColumnMenuAction", "dataColumnMenuNote", "dataJumpDropColumn"];
+  // The box of a column's name, its reason and the menu's 改列名…, empty here.
+  const NAME_IDS = ["dataNameEditor", "dataNameProblem", "dataColumnMenuRename"];
   // The strip of the changes waiting (hidden: nothing waits here) and the sentence after a check (empty).
   const RECHECK_IDS = ["dataRecheck", "dataRecheckText", "dataRecheckButton", "dataRecheckMessage"];
   // The list's 导出改动清单. The export panel, closed, with what each file holds, its name and an
@@ -2086,7 +2088,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // The element with 去处理 counts without it (it has some after the import), the bar's 删除这一行 is left out
       // (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS, ...HEADER_IDS, ...RANGE_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS, ...HEADER_IDS, ...RANGE_IDS, ...NAME_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
@@ -2107,6 +2109,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(BATCH_IDS.map((id) => hashes.skipped[id]), BATCH_IDS.map((id) => ["", "", "", id === "dataBatch" ? "hidden" : "", null]), `${file} ${name}`);
       assert.deepEqual(TOOL_IDS.map((id) => hashes.skipped[id]), TOOL_IDS.map((id) => ["", "", "", id === "dataBatchSamples" ? "hidden" : "", null]), `${file} ${name}`);
       assert.deepEqual(RANGE_IDS.map((id) => hashes.skipped[id]), RANGE_IDS.map((id) => ["", "", "", id === "dataRangeText" ? "" : "hidden", null]), `${file} ${name}`);
+      assert.deepEqual(NAME_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(KEPT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ...Array(2).fill(["", "", "", "hidden", null])], `${file} ${name}`);
       assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
       assert.deepEqual(KEEP_BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);

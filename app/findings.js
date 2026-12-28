@@ -62,7 +62,7 @@ function buildFindingGoHtml(position, field, check) {
 }
 
 function buildFindingNameHtml(field) {
-  return `<b class="finding-name" title="${escapeHtml(field)}">${escapeHtml(field)}</b>`;
+  return `<b class="finding-name" title="${escapeHtml(fieldName(field))}">${escapeHtml(fieldName(field))}</b>`;
 }
 
 function buildBlankLineHtml(profile, position) {

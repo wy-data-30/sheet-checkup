@@ -7,7 +7,7 @@ function countTableChanges() {
   return describeTableChanges().count;
 }
 
-// The changes by kind: { count, cells, rows, columns }. Steps too, how many are in effect, only
+// The changes by kind: { count, cells, rows, columns }, with columns renamed also names. Steps too, how many are in effect, only
 // when one of them changed several places (the cells are counted, never listed one by one).
 function describeTableChanges() {
   let cells = 0;
@@ -16,14 +16,23 @@ function describeTableChanges() {
   });
   const rows = state.deletedRows.size;
   const columns = state.droppedFields.size;
+  const names = state.fieldNames.size;
   const many = state.editSteps.slice(0, state.editPosition).some((step) => (step.cells || step.rows || []).length > 1);
-  return { count: cells + rows + columns, cells, rows, columns, ...(many ? { steps: state.editPosition } : {}) };
+  return { count: cells + rows + columns + names, cells, rows, columns, ...(names ? { names } : {}), ...(many ? { steps: state.editPosition } : {}) };
 }
 
 // The changes of the table the checks read: while changes wait, those of the last check (the
-// checkup's 已处理 and the report are of that table); the 数据 module's bar and the sidebar say the live ones.
+// checkup's 已处理 and the report are of that table); the 数据 module's bar and the sidebar say the live ones. A name
+// waits for no check: the names are those of now.
 function describeCheckedTableChanges() {
-  return state.recheckPending ? state.recheckPending.changes : describeTableChanges();
+  if (!state.recheckPending) return describeTableChanges();
+  const { names: before = 0, ...then } = state.recheckPending.changes;
+  const names = state.fieldNames.size;
+  if (names === before) return state.recheckPending.changes;
+  const checked = new Set(state.checkedSteps.split(",").filter(Boolean).map(Number));
+  const renames = (steps) => steps.filter((step) => step.kind === "renameField").length;
+  const steps = then.steps ? { steps: then.steps + renames(state.editSteps.slice(0, state.editPosition)) - renames(state.editSteps.filter((step) => checked.has(step.id))) } : {};
+  return { ...then, ...steps, count: then.count - before + names, ...(names ? { names } : {}) };
 }
 
 // The bar on the 数据 module's first line, drawn with the table: undo and redo gray when there is
@@ -61,6 +70,7 @@ function describeTableStep(step) {
     return { kind: "cell", source: step.source, line: lineOf(index), field, before: before === undefined ? original : before, after: after === undefined ? original : after };
   }
   if (step.kind === "deleteRows" || step.kind === "restoreRows") return { kind: step.kind, card: step.rule ? describeRuleCard(step.rule) : null, lines: step.rows.map(lineOf) };
+  if (step.kind === "renameField") return { kind: step.kind, before: step.before ?? step.field, after: step.after ?? step.field };
   return { kind: step.kind, field: step.field };
 }
 
@@ -461,10 +471,10 @@ function markDataHeadCells() {
   });
 }
 
-// The menu's items in order: 按什么读, 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
+// The menu's items in order: 改列名…, 按什么读, 查找替换…, 统一写法… (gray with nothing to change), 空格用上面一格
 // 填上…, 去掉这一列; a removed column has 恢复这一列 alone.
 function listDataColumnMenuItems() {
-  return [dom.dataColumnMenuType, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
+  return [dom.dataColumnMenuRename, dom.dataColumnMenuType, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].filter((item) => !item.disabled && !item.classList.contains("hidden"));
 }
 
 // The menu's words for its column: 恢复这一列 on a removed column, else the tools, 去掉这一列 and its note.
@@ -475,12 +485,13 @@ function renderDataColumnMenu() {
   // How many cells 统一写法 would change here; not said while changes wait (the panel checks them first).
   const count = dropped || state.recheckPending ? null : buildStandardizeCheck([field])[0].cells.length;
   const [reads, name] = formatDataColumnType(getFieldProfile(field).typeKey);
+  dom.dataColumnMenuRename.textContent = dropped ? "" : Lpick(DATA_COLUMN_RENAME);
   dom.dataColumnMenuType.innerHTML = dropped ? "" : `<span>${escapeHtml(reads)}<b>${escapeHtml(name)}</b></span><span aria-hidden="true">›</span>`;
   dom.dataColumnMenuReplace.textContent = dropped ? "" : Lpick(DATA_COLUMN_REPLACE);
   dom.dataColumnMenuStandardize.textContent = dropped ? "" : formatDataColumnStandardize(count);
   dom.dataColumnMenuStandardize.disabled = count === 0;
   dom.dataColumnMenuFill.textContent = dropped ? "" : Lpick(DATA_COLUMN_FILL);
-  [dom.dataColumnMenuType, dom.dataColumnMenuTypeLine, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuLine].forEach((item) => item.classList.toggle("hidden", dropped));
+  [dom.dataColumnMenuRename, dom.dataColumnMenuType, dom.dataColumnMenuTypeLine, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuLine].forEach((item) => item.classList.toggle("hidden", dropped));
   dom.dataColumnMenuAction.textContent = Lpick(dropped ? DATA_COLUMN_RESTORE : DATA_COLUMN_DROP);
   dom.dataColumnMenuNote.textContent = dropped ? "" : Lpick(DATA_COLUMN_DROP_NOTE);
   dom.dataColumnMenuNote.classList.toggle("hidden", dropped);
@@ -489,8 +500,13 @@ function renderDataColumnMenu() {
 
 // Under the column name, inside the module's width.
 function placeDataColumnMenu() {
-  const head = getDataHeadCell(state.dataColumnMenu);
-  const menu = dom.dataColumnMenu;
+  placeUnderDataHead(dom.dataColumnMenu, state.dataColumnMenu);
+  // The menu of the types stays beside it.
+  placeFieldTypeMenu();
+}
+
+function placeUnderDataHead(menu, column) {
+  const head = getDataHeadCell(column);
   const parent = menu.offsetParent;
   if (!head || !parent || !head.getBoundingClientRect || !menu.style) return;
   const at = head.getBoundingClientRect();
@@ -498,8 +514,6 @@ function placeDataColumnMenu() {
   const left = Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth));
   menu.style.left = `${left}px`;
   menu.style.top = `${at.bottom - box.top + 2}px`;
-  // The menu of the types stays beside it.
-  placeFieldTypeMenu();
 }
 
 // Opens the menu of a column in the table drawn (the row menu closes); the focus goes to its item. cell: the
@@ -532,17 +546,22 @@ function closeDataColumnMenu({ focus = true } = {}) {
   state.dataColumnMenu = null;
   dom.dataColumnMenu.classList.add("hidden");
   dom.dataColumnMenuType.innerHTML = "";
-  [dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].forEach((item) => { item.textContent = ""; });
+  [dom.dataColumnMenuRename, dom.dataColumnMenuReplace, dom.dataColumnMenuStandardize, dom.dataColumnMenuFill, dom.dataColumnMenuAction].forEach((item) => { item.textContent = ""; });
   dom.dataColumnMenuNote.textContent = "";
   markDataHeadCells();
   if (focus && column !== null) focusDataColumnOpener(column);
 }
 
 // One step: the column removed, or restored. say: the line it clears (the 数据 module's, or the bar's).
-// Returns the step, or null.
+// Returns the step, or null. A column whose name another has now does not come back: say which to rename first.
 function toggleDataColumn(field, say = setDataEditMessage) {
   const removing = !getCurrentTable().isDropped(field);
   say("");
+  const name = fieldName(field);
+  if (!removing && findFieldNamed(name, field) !== undefined) {
+    say(() => formatDataColumnTaken(name), "warning");
+    return null;
+  }
   return applyTableStep({ kind: removing ? "dropField" : "restoreField", field });
 }
 
@@ -555,6 +574,140 @@ function applyDataColumnMenu() {
   renderDataArea();
   focusDataColumnOpener(column);
   return step;
+}
+
+// ---- Renaming a column ----
+// 改列名… or a double-click on a name: #dataNameEditor in the name's cell, with the name now, all selected. Enter or
+// the focus gone elsewhere takes the name, Esc does not. state.dataNameEdit: { field, shown, problem } or null; problem: why
+// the name typed cannot be used, under the cell until it is changed (after Enter; left with one, the name stays as it was).
+function startDataNameEdit(column) {
+  const field = state.fields[column];
+  if (field === undefined || !getDataHeadCell(column)) return false;
+  closeDataColumnMenu({ focus: false });
+  const refusal = getDataCellRefusal(field);
+  if (refusal) {
+    setDataEditMessage(refusal, "warning");
+    return false;
+  }
+  finishDataCellEdit();
+  setDataEditMessage("");
+  // A name of the file with a line break has a space for it here; left as shown, it stays as it was.
+  const shown = fieldName(field).replace(/\s*[\r\n]+\s*/g, " ");
+  state.dataNameEdit = { field, shown, problem: null };
+  dom.dataNameEditor.value = shown;
+  dom.dataNameEditor.setAttribute("aria-label", formatDataNameLabel(field));
+  paintDataNameEditor();
+  getDataHeadCell(column).scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
+  dom.dataNameEditor.focus?.({ preventScroll: true });
+  dom.dataNameEditor.select?.();
+  return true;
+}
+
+function renameDataColumnFromMenu() {
+  const column = state.dataColumnMenu;
+  return column === null ? false : startDataNameEdit(column);
+}
+
+// The box in its name's cell of the table drawn, and the reason under it; without an edit, back in the holder.
+function paintDataNameEditor({ focus = false } = {}) {
+  const edit = state.dataNameEdit;
+  const column = edit ? state.fields.indexOf(edit.field) : -1;
+  const head = edit ? getDataHeadCell(column) : null;
+  dom.dataNameProblem.textContent = edit?.problem ? formatDataNameProblem(edit.problem) : "";
+  dom.dataNameProblem.classList.toggle("hidden", !edit?.problem);
+  dom.dataNameEditor.setAttribute("aria-invalid", String(Boolean(edit?.problem)));
+  if (!head) {
+    dom.dataCellHolder.append?.(dom.dataNameEditor);
+    return;
+  }
+  if (dom.dataNameEditor.parentElement !== head) {
+    head.classList?.add("is-naming");
+    head.append?.(dom.dataNameEditor);
+  }
+  if (edit.problem) placeUnderDataHead(dom.dataNameProblem, column);
+  if (focus) dom.dataNameEditor.focus?.({ preventScroll: true });
+}
+
+// The box closes; back: the focus goes to what the edit began from. The name's cell has its words again.
+function closeDataNameEdit({ back = false } = {}) {
+  const edit = state.dataNameEdit;
+  if (!edit) return;
+  const column = state.fields.indexOf(edit.field);
+  state.dataNameEdit = null;
+  getDataHeadCell(column)?.classList?.remove("is-naming");
+  paintDataNameEditor();
+  if (back) focusDataColumnOpener(column);
+}
+
+// One step, or null: the name it has already, or one it cannot have.
+function renameDataColumn(field, name) {
+  return applyTableStep({ kind: "renameField", field, name });
+}
+
+// The name typed. how: "enter" (a name that cannot be used stays in the box, with why) or "blur" (it is dropped).
+function commitDataNameEdit(how) {
+  const edit = state.dataNameEdit;
+  if (!edit) return null;
+  const name = String(dom.dataNameEditor.value);
+  const problem = findFieldNameProblem(edit.field, name);
+  if (problem && how === "enter") {
+    edit.problem = problem;
+    paintDataNameEditor({ focus: true });
+    dom.dataNameEditor.select?.();
+    return null;
+  }
+  closeDataNameEdit();
+  const step = problem || name === edit.shown ? null : renameDataColumn(edit.field, name);
+  if (how === "enter") focusDataColumnOpener(state.fields.indexOf(edit.field));
+  return step;
+}
+
+// Keys in the box are its own: none reaches the name's cell or the table.
+function handleDataNameKeydown(event) {
+  event.stopPropagation?.();
+  if (isComposingKey(event)) return false;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeDataNameEdit({ back: true });
+    return true;
+  }
+  if (event.key !== "Enter" && event.key !== "Tab") return false;
+  event.preventDefault();
+  commitDataNameEdit("enter");
+  return true;
+}
+
+// Another letter: what was wrong is no longer said.
+function handleDataNameInput() {
+  if (!state.dataNameEdit?.problem) return;
+  state.dataNameEdit.problem = null;
+  paintDataNameEditor();
+}
+
+// A name pasted: its line breaks as spaces (the box alone would join the words).
+function handleDataNamePaste(event) {
+  event.stopPropagation?.();
+  const text = event.clipboardData?.getData("text/plain") || "";
+  if (!/[\r\n]/.test(text)) return;
+  event.preventDefault();
+  const box = dom.dataNameEditor;
+  box.setRangeText(text.trim().replace(/\s*[\r\n]+\s*/g, " "), box.selectionStart, box.selectionEnd, "end");
+  handleDataNameInput();
+}
+
+// The focus went elsewhere (a removal by a draw is not a blur).
+function handleDataNameBlur() {
+  if (state.dataNameEdit && dom.dataNameEditor.isConnected !== false) commitDataNameEdit("blur");
+}
+
+// A double-click on a name: the menu its clicks opened goes, the box opens.
+function handleDataHeadDoubleClick(event) {
+  const head = event.target.closest?.(DATA_HEAD_SELECTOR);
+  const column = head && event.target !== dom.dataNameEditor ? getDataHeadColumn(head) : null;
+  if (column === null) return false;
+  closeDataColumnMenu({ focus: false });
+  state.dataColumnMenuCell = null;
+  return startDataNameEdit(column);
 }
 
 // A tool of the menu: its panel over the table, on the menu's column.
@@ -574,7 +727,7 @@ function openDataStandardize() {
 // opened the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
 function handleDataHeadClick(event) {
   const head = event.target.closest?.(DATA_HEAD_SELECTOR);
-  if (!head) return false;
+  if (!head || event.target === dom.dataNameEditor) return false;
   if (state.dataColumnMenuTaken) {
     state.dataColumnMenuTaken = false;
     return false;

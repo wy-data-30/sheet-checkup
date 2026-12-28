@@ -1763,9 +1763,9 @@ test("v4.1.0 ⑥ (spec 5): a column's menu: 查找替换…, 统一写法… wit
 
 test("v4.1.0 ⑥ (spec 5): ↑ ↓ Home End go through the menu's items and round, past a gray one; Esc still closes it", async () => {
   const page = await v41gPage();
-  page.evaluate('openDataColumnMenu(0, { focus: false }); globalThis.__at = []; for (const name of ["Type", "Replace", "Standardize", "Fill", "Action"]) dom["dataColumnMenu" + name].focus = () => __at.push(name)');
+  page.evaluate('openDataColumnMenu(0, { focus: false }); globalThis.__at = []; for (const name of ["Rename", "Type", "Replace", "Standardize", "Fill", "Action"]) dom["dataColumnMenu" + name].focus = () => __at.push(name)');
   const press = (key, from) => { page.evaluate(`handleDataColumnMenuKeydown({ key: "${key}", target: dom.dataColumnMenu${from}, preventDefault() {} })`); return v403(page, "__at.slice(-1)[0]"); };
-  assert.deepEqual([press("ArrowDown", "Type"), press("ArrowDown", "Replace"), press("ArrowDown", "Fill"), press("ArrowDown", "Action"), press("ArrowUp", "Type"), press("ArrowUp", "Fill"), press("Home", "Action"), press("End", "Replace")], ["Replace", "Fill", "Action", "Type", "Action", "Replace", "Type", "Action"]);
+  assert.deepEqual([press("ArrowDown", "Type"), press("ArrowDown", "Replace"), press("ArrowDown", "Fill"), press("ArrowDown", "Action"), press("ArrowUp", "Type"), press("ArrowUp", "Fill"), press("Home", "Action"), press("End", "Replace"), press("ArrowUp", "Rename"), press("ArrowDown", "Rename")], ["Replace", "Fill", "Action", "Rename", "Rename", "Replace", "Rename", "Action", "Action", "Type"]);
   press("Escape", "Action");
   assert.equal(isHidden(page, "dataColumnMenu"), true);
 });
