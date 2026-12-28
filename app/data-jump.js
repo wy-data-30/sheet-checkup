@@ -271,6 +271,25 @@ function refreshDataJump() {
   if (state.dataJump) takeDataJumpItems(state.dataJump);
 }
 
+// While changes wait the bar goes on over the places of the last check, but for those of added rows undone since; once
+// nothing waits they are taken again.
+function dropVanishedJumpItems(jump) {
+  if (!state.recheckPending) {
+    if (jump.cut) {
+      delete jump.cut;
+      takeDataJumpItems(jump);
+    }
+    return;
+  }
+  const count = countTableRows();
+  if (!jump.items.some((item) => item.index >= count)) return;
+  jump.cut = true;
+  jump.items = jump.items.filter((item) => item.index < count);
+  [...jump.marks.keys()].forEach((index) => { if (index >= count) jump.marks.delete(index); });
+  jump.rowCount = jump.marks.size;
+  jump.position = Math.max(0, Math.min(jump.position, jump.items.length - 1));
+}
+
 // Opens the bar in the 数据 module: everything on a card (cardKind) or in a finding of 其他发现 (kept as
 // its kind and ID column: a rebuild makes the findings again), or a problem category; at the place of index (and field) when given, else the first. False, with nothing changed, without a place.
 function openDataJump({ cardKind = null, finding = null, category = null, index = null, field } = {}) {
@@ -366,6 +385,7 @@ function exportDataJumpRows() {
 // The bar itself, in the current language; with no place left only 回到数据体检 and × stay.
 function renderDataJump() {
   const jump = state.dataJump;
+  if (jump) dropVanishedJumpItems(jump);
   // Folded away (not closed) while the 一起改 panel is open.
   const folded = Boolean(getOpenDataBatch());
   dom.dataJumpBar.classList.toggle("hidden", !jump || folded);

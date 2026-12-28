@@ -641,7 +641,7 @@ test("v4.1.0 ②b (spec 2.5, R18): 统一写法 is buildStandardizeRule()'s one-
   assert.ok(!fields({}).some((cell) => cell[0] === 0), "a deleted row is left");
 });
 
-test("v4.1.0 ②b (spec 4): the clipboard of Excel or WPS: tabs and line breaks, quoted cells, one line break at the end taken off; pasted from a cell, cut at the table, removed columns skipped, deleted rows filled", () => {
+test("v4.1.0 ②b (spec 4): the clipboard of Excel or WPS: tabs and line breaks, quoted cells, one line break at the end taken off; pasted from a cell, columns cut at the table, rows past its end to add, removed columns skipped, deleted rows filled", () => {
   const scope = createScriptContext();
   const grid = (text) => v400Json(scope, `parseClipboardGrid(${JSON.stringify(text)})`);
   assert.deepEqual(grid("a\tb\r\nc\td\r\n"), [["a", "b"], ["c", "d"]]);
@@ -656,10 +656,10 @@ test("v4.1.0 ②b (spec 4): the clipboard of Excel or WPS: tabs and line breaks,
   v400Commit(scope, ["a", "b", "c"], [{ a: "1", b: "2", c: "3" }, { a: "4", b: "5", c: "6" }, { a: "7", b: "8", c: "9" }]);
   scope.evaluate('applyTableStep({ kind: "dropField", field: "b" }); applyTableStep({ kind: "deleteRows", rows: [2] })');
   const paste = v400Json(scope, 'buildPasteCells(1, "a", parseClipboardGrid("x\\ty\\tz\\tw\\nu\\tv\\tq\\tr\\ns\\tt\\tp\\to\\n"))');
-  assert.deepEqual(paste, { cells: [{ index: 1, field: "a", value: "x" }, { index: 1, field: "c", value: "z" }, { index: 2, field: "a", value: "u" }, { index: 2, field: "c", value: "q" }], rows: 2, columns: 3, cutRows: 1, cutColumns: 1, skipped: 2 });
+  assert.deepEqual(paste, { cells: [{ index: 1, field: "a", value: "x" }, { index: 1, field: "c", value: "z" }, { index: 2, field: "a", value: "u" }, { index: 2, field: "c", value: "q" }, { index: 3, field: "a", value: "s" }, { index: 3, field: "c", value: "p" }], rows: 3, columns: 3, added: 1, cutColumns: 1, skipped: 3 });
   put(scope.context, "__paste", paste.cells);
-  const step = v400Json(scope, 'applyTableStep({ kind: "cells", source: "paste", cells: __paste })');
-  assert.deepEqual([step.source, step.rule, step.cells.length, scope.evaluate("getCurrentTable().rows[2].a")], ["paste", null, 4, "u"]);
+  const step = v400Json(scope, 'applyTableStep({ kind: "addRows", count: 1, source: "paste", cells: __paste })');
+  assert.deepEqual([step.source, step.rule, step.rows, step.cells.length, scope.evaluate("getCurrentTable().rows[2].a"), scope.evaluate("getCurrentTable().rows[3].a")], ["paste", null, [3], 6, "u", "s"]);
 });
 
 test("v4.1.0 ②b (spec 6.2): every card of every fixture, its panel's defaults and every row ticked: the rule worked again is the step; the card's cells were changed or explained; what is left is explained", async () => {
@@ -1990,24 +1990,24 @@ test("v4.1.0 ⑦ (spec 4): cells copied in Excel go right and down from the sele
   assert.deepEqual(["paste", "copy"].map((type) => (page.listeners.get(page.elements.get("dataCellInput")) || []).filter(([kind]) => kind === type).length), [1, 1]);
 });
 
-test("v4.1.0 ⑦ (spec 4): what is past the table is not pasted and is said: rows, columns, both; in both languages", async () => {
+test("v4.1.0 ⑦ (spec 4): what is past the table is said: rows added at the end, columns not pasted, both; in both languages", async () => {
   const page = await v41hPage({ cell: [3, 2] });
   v41hPaste(page, "1\t2\r\n3\t4\r\n5\t6\r\n");
-  assert.equal(v41hNotice(page)[0], "粘贴了 2 行 × 2 列（4 格）。超出表格的 1 行没有粘贴（这里不能加行）。 · 撤销");
-  assert.deepEqual(v41hTable(page).slice(3), [["4", "w", "1", "2"], ["5", "v", "3", "4"]]);
+  assert.equal(v41hNotice(page)[0], "粘贴了 3 行 × 2 列（6 格），其中 1 行加在末尾 · 撤销");
+  assert.deepEqual(v41hTable(page).slice(3), [["4", "w", "1", "2"], ["5", "v", "3", "4"], ["", "", "5", "6"]]);
   page.evaluate('undoTableStep(); selectDataCell(3, 2); setInterfaceLanguage("en")');
   v41hPaste(page, "1\t2\r\n3\t4\r\n5\t6\r\n");
-  assert.equal(v41hNotice(page)[0], "Pasted 2 rows × 2 columns (4 cells). 1 row past the edge of the table was not pasted (rows cannot be added here). · Undo");
+  assert.equal(v41hNotice(page)[0], "Pasted 3 rows × 2 columns (6 cells); 1 row added at the end · Undo");
   page.evaluate('setInterfaceLanguage("zh")');
-  assert.equal(v41hNotice(page)[0], "粘贴了 2 行 × 2 列（4 格）。超出表格的 1 行没有粘贴（这里不能加行）。 · 撤销");
+  assert.equal(v41hNotice(page)[0], "粘贴了 3 行 × 2 列（6 格），其中 1 行加在末尾 · 撤销");
   page.evaluate("undoTableStep(); selectDataCell(0, 3)");
   v41hPaste(page, "1\t2\t3\r\n");
   assert.equal(v41hNotice(page)[0], "粘贴了 1 行 × 1 列（1 格）。超出表格的 2 列没有粘贴（这里不能加列）。 · 撤销");
   page.evaluate("undoTableStep(); selectDataCell(4, 3)");
   v41hPaste(page, "1\t2\r\n3\t4\r\n5\t6\r\n");
-  assert.equal(v41hNotice(page)[0], "粘贴了 1 行 × 1 列（1 格）。超出表格的 2 行、1 列没有粘贴（这里不能加行和列）。 · 撤销");
+  assert.equal(v41hNotice(page)[0], "粘贴了 3 行 × 1 列（3 格），其中 2 行加在末尾。超出表格的 1 列没有粘贴（这里不能加列）。 · 撤销");
   page.evaluate('setInterfaceLanguage("en")');
-  assert.equal(v41hNotice(page)[0], "Pasted 1 row × 1 column (1 cell). 2 rows and 1 column past the edge of the table were not pasted (rows and columns cannot be added here). · Undo");
+  assert.equal(v41hNotice(page)[0], "Pasted 3 rows × 1 column (3 cells); 2 rows added at the end. 1 column past the edge of the table was not pasted (columns cannot be added here). · Undo");
 });
 
 test("v4.1.0 ⑦ (spec 4): a removed column is passed over and said; deleted rows are filled", async () => {

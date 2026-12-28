@@ -3750,6 +3750,33 @@ button.sidebar-type::after {
   cursor: pointer;
 }
 
+/* A row added at the end has no row of the file: 新 1. */
+.data-table tbody td.data-line.is-added {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* The row to add, under the last one of the last page. */
+.data-table tbody td.data-add-line {
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.data-add-hint {
+  color: var(--text-secondary);
+}
+
+.data-table td.is-selected .data-add-hint {
+  display: none;
+}
+
+.data-add-row {
+  min-height: 34px;
+  font-size: 13px;
+}
+
 .data-table tbody td.data-line:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
@@ -5505,6 +5532,10 @@ select:focus-visible,
   .data-range-box,
   .data-range-bar {
     display: none !important;
+  }
+
+  .data-table tr.is-add-row {
+    display: none;
   }
 
   .row-pager.has-range > .row-pager-info {

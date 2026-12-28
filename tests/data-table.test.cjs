@@ -143,7 +143,7 @@ test("v3.5.0 data area: every row of the file in file order, 50 a page", async (
   const { context, elements, evaluate } = createScriptContext();
   put(context, "__rows", [{ 值: "a" }]);
   evaluate('commitTabularData(["值"], __rows, "plain.csv", beginImport())');
-  assert.match(elements.get("dataTable").innerHTML, /<tbody><tr><td class="data-line">—<\/td><td data-row="0" data-col="0">a<\/td><\/tr><\/tbody>/);
+  assert.match(elements.get("dataTable").innerHTML, /<tbody><tr><td class="data-line">—<\/td><td data-row="0" data-col="0">a<\/td><\/tr><tr class="is-add-row">/);
   evaluate('setInterfaceLanguage("en"); rerenderForLanguage()');
   assert.match(elements.get("dataTable").innerHTML, /<th class="data-line-head">Row<\/th>/);
   // The page is clamped, and a new import starts again at page 1 with nothing kept.
@@ -193,7 +193,8 @@ test("v3.5.0 data area: one function writes a cell with data-row and data-col; t
   assert.equal(evaluate("buildDataAreaCellHtml(7, 3, __cellValue)"), '<td data-row="7" data-col="3">a&quot;&lt;b&gt;&amp;</td>');
   const html = elements.get("dataTable").innerHTML;
   assert.match(html, /<th>名&quot;&lt;称&gt;<\/th><th>数<\/th>/);
-  assert.equal([...html.matchAll(/<td data-row="(\d+)" data-col="(\d+)">/g)].map((match) => `${match[1]}:${match[2]}`).join(" "), "0:0 0:1 1:0 1:1");
+  // The two rows, and the row to add after them.
+  assert.equal([...html.matchAll(/<td data-row="(\d+)" data-col="(\d+)">/g)].map((match) => `${match[1]}:${match[2]}`).join(" "), "0:0 0:1 1:0 1:1 2:0 2:1");
   assert.match(html, /<td data-row="0" data-col="0">x&lt;y&gt;<\/td><td data-row="0" data-col="1">1<\/td>/);
   // displayValue() as everywhere: the edge spaces are not shown.
   assert.match(html, /<td data-row="1" data-col="0">a<\/td><td data-row="1" data-col="1">&amp;2<\/td>/);
@@ -1413,8 +1414,12 @@ test("v4.2.0 ⑤ (spec 7.5): Tab goes right and on to the next row, Shift+Tab ba
   assert.deepEqual([raw(true), scope.evaluate("__prevented"), scope.evaluate("dom.dataTableWrap.tabIndex")], [false, 0, -1]);
   scope.evaluate("__later.splice(0).forEach((run) => run())");
   assert.equal(scope.evaluate("dom.dataTableWrap.tabIndex"), 0);
+  // The last row's last cell leads to the row to add (5), and that row's last cell out of the table.
   scope.evaluate("selectDataCell(4, 1)");
-  assert.deepEqual([raw(false), scope.evaluate("__prevented"), scope.evaluate("dom.dataTableWrap.tabIndex"), v425Cell(scope)], [false, 0, 0, [4, 1]]);
+  assert.equal(press("Tab"), true);
+  assert.deepEqual(v425Cell(scope), [5, 0]);
+  scope.evaluate("selectDataCell(5, 1)");
+  assert.deepEqual([raw(false), scope.evaluate("__prevented"), scope.evaluate("dom.dataTableWrap.tabIndex"), v425Cell(scope)], [false, 0, 0, [5, 1]]);
   // Editing: the same; at the end the change is done first.
   scope.evaluate('startDataCellEdit(1, 1); dom.dataCellEditor.value = "n"');
   assert.equal(scope.evaluate('handleDataCellEditorKeydown(__key("Tab"))'), true);
@@ -1423,8 +1428,11 @@ test("v4.2.0 ⑤ (spec 7.5): Tab goes right and on to the next row, Shift+Tab ba
   assert.equal(scope.evaluate('handleDataCellEditorKeydown(__key("Tab", { shiftKey: true }))'), true);
   assert.deepEqual([scope.evaluate("state.rows[2].a"), v425Cell(scope)], ["30", [1, 1]]);
   scope.evaluate('startDataCellEdit(4, 1); dom.dataCellEditor.value = "w"');
+  assert.equal(scope.evaluate('handleDataCellEditorKeydown(__key("Tab"))'), true);
+  assert.deepEqual([scope.evaluate("state.rows[4].b"), scope.evaluate("state.dataCellEdit"), v425Cell(scope)], ["w", null, [5, 0]]);
+  scope.evaluate('startDataCellEdit(5, 1)');
   assert.equal(scope.evaluate('handleDataCellEditorKeydown({ key: "Tab", preventDefault() { __prevented += 1; } })'), false);
-  assert.deepEqual([scope.evaluate("state.rows[4].b"), scope.evaluate("state.dataCellEdit"), v425Cell(scope), scope.evaluate("__prevented")], ["w", null, [4, 1], 0]);
+  assert.deepEqual([scope.evaluate("state.rows.length"), scope.evaluate("state.dataCellEdit"), v425Cell(scope), scope.evaluate("__prevented")], [5, null, [5, 1], 0]);
 });
 
 test("v4.2.0 ⑤ (spec 7.5): Tab from a page's last cell opens the next page; with the jump bar Tab still goes right and Enter to the next place", async () => {
@@ -1756,11 +1764,11 @@ test("v4.2.0 ⑥ (spec 8.6): a paste goes down the table by place; with a row no
   scope.evaluate('setInterfaceLanguage("en")');
   assert.equal(textOf(scope, "dataEditMessage"), "This paste would change rows that are not shown. Turn off “Problem rows” first, then paste.");
   scope.evaluate('setInterfaceLanguage("zh")');
-  // One row, and one that ends with the table.
+  // One row; past the table's end the rows added would not be shown.
   paste(2, [["1", "q"]]);
   assert.deepEqual([v403Steps(scope), v403(scope, "state.rows[2]"), v426On(scope)], [1, { a: "1", b: "q" }, true]);
   paste(29, [["1"], ["2"], ["3"]]);
-  assert.equal(v403Steps(scope), 2);
+  assert.deepEqual([v403Steps(scope), scope.evaluate("state.rows.length"), textOf(scope, "dataEditMessage")], [1, 30, "这次粘贴会改到没显示的行。先关掉“只看有问题的行”再粘贴。"]);
   // Rows next to each other, all shown.
   const orders = await v426Open();
   orders.evaluate('pasteDataCells(17, 4, [["甲"], ["乙"]])');

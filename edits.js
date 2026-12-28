@@ -40,13 +40,42 @@ function initEditState(rows, parseWarnings, hasFormulaErrors, dateCells) {
   });
 }
 
+// ---- The rows of the table ----
+// Those of the file (state.baseRows), then those added at the end (state.addedRows). A row never moves: rows are only added
+// at the end, and undoing takes them off the end. Everything that needs a row's own object or how many rows there
+// are now asks these.
+function countTableRows() {
+  return state.baseRows.length + state.addedRows.length;
+}
+
+// The row of index before any change of its cells, or undefined when the table has no such row (now).
+function getBaseRow(index) {
+  return index < state.baseRows.length ? state.baseRows[index] : state.addedRows[index - state.baseRows.length];
+}
+
+function isAddedRow(index) {
+  return index >= state.baseRows.length;
+}
+
+// The number getSourceRowNumber() gives the row of index, also of an added row that was undone.
+function getTableLine(index) {
+  return isAddedRow(index) ? state.baseRows.length - index - 1 : getSourceRowNumber(state.baseRows[index]);
+}
+
+function buildBlankRow(line) {
+  const blank = {};
+  state.fields.forEach((field) => { blank[field] = ""; });
+  if (line !== undefined && line !== null) state.sourceRowNumbers.set(blank, line);
+  return blank;
+}
+
 function hasCellEdit(index, field) {
   const edits = state.cellEdits.get(index);
   return Boolean(edits) && Object.prototype.hasOwnProperty.call(edits, field);
 }
 
 function hasSourceFormulaError(index, field) {
-  const errors = state.sourceFormulaErrors.get(state.baseRows[index]);
+  const errors = state.sourceFormulaErrors.get(getBaseRow(index));
   return Boolean(errors && Object.prototype.hasOwnProperty.call(errors, field) && errors[field]);
 }
 
@@ -59,12 +88,12 @@ function isEditDateText(text) {
   return date.getUTCFullYear() === Number(match[1]) && date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3]);
 }
 
-// The row of index in the edited table: the imported row itself while none of its cells changed (so
+// The row of index in the edited table: the imported (or added blank) row itself while none of its cells changed (so
 // undoing every change gives back the very objects of the import); otherwise a new object with the
 // imported row's file row, and its formula errors and date cells but for the changed cells (a
 // changed cell of a column with a date cell is one when it is a valid date).
 function buildEditedRow(index) {
-  const base = state.baseRows[index];
+  const base = getBaseRow(index);
   const edits = state.cellEdits.get(index);
   if (!edits) return base;
   const row = { ...base, ...edits };
@@ -95,11 +124,7 @@ function buildEditedRow(index) {
 // part in the types, the totals or the scans. Every other row is buildEditedRow().
 function buildCheckedRow(index) {
   if (!state.deletedRows.has(index)) return buildEditedRow(index);
-  const blank = {};
-  state.fields.forEach((field) => { blank[field] = ""; });
-  const line = state.sourceRowNumbers.get(state.baseRows[index]);
-  if (line !== undefined) state.sourceRowNumbers.set(blank, line);
-  return blank;
+  return buildBlankRow(getTableLine(index));
 }
 
 // Rows (state.rows, or the waiting rows while changes wait) as the page shows them: a deleted row
@@ -110,7 +135,8 @@ function getDisplayRows(rows) {
   const kept = state.displayRowsCache.get(rows);
   if (kept && kept.version === state.dataVersion) return kept.rows;
   const shown = rows.slice();
-  state.deletedRows.forEach((index) => { shown[index] = buildEditedRow(index); });
+  // A row added since the last check is not in state.rows yet.
+  state.deletedRows.forEach((index) => { if (index < shown.length) shown[index] = buildEditedRow(index); });
   state.displayRowsCache.set(rows, { version: state.dataVersion, rows: shown });
   return shown;
 }
@@ -145,6 +171,8 @@ function recordCleanedExport() {
 // the imported text), { kind: "deleteRows" | "restoreRows", rows: [index] }, { kind: "dropField" |
 // "restoreField", field }, { kind: "renameField", field, name }. Returns the step, or null when refused (a cell of a
 // removed column, a row or column that is not there, a name another column has) or when nothing would change.
+// { kind: "addRows", count, cells }: count rows at the end, and cells of theirs or of the rows above (a paste); the step has
+// rows, their indexes.
 // input.source ("typed" when left out) and input.rule (null when left out) go into
 // the step; a source or rule validateStepRule() refuses returns false and changes nothing.
 function applyTableStep(input) {
@@ -164,7 +192,7 @@ function applyTableStep(input) {
 }
 
 // What the check after a step, an undo or a redo is about, for the line over the table:
-// how ("step", "undo", "redo"), the step's kind and its rows (indexes). Codes only.
+// how ("step", "undo", "redo"), the step's kind and its rows (indexes; those of an added row undone are gone). Codes only.
 function describeStepCause(how, step) {
   return { how, kind: step.kind, rows: step.rows ? step.rows.slice() : [] };
 }
@@ -173,31 +201,19 @@ function buildTableStep(input) {
   // The source and rule the caller gives (the rule a copy: the step keeps it as it was).
   const base = { source: input.source === undefined ? "typed" : input.source, rule: input.rule === undefined || input.rule === null ? null : JSON.parse(JSON.stringify(input.rule)) };
   if (input.kind === "cells") {
-    if (!Array.isArray(input.cells)) return null;
-    const cells = [];
-    // A cell given twice keeps its first change: the cells kept are looked up in a Set (index, NUL, field), not by
-    // scanning the cells (a scan makes a step of N cells N² comparisons).
-    const kept = new Set();
-    for (const { index, field, value } of input.cells) {
-      if (!Number.isInteger(index) || index < 0 || index >= state.baseRows.length || !state.fields.includes(field)) return null;
-      if (state.droppedFields.has(field)) return null;
-      const before = hasCellEdit(index, field) ? state.cellEdits.get(index)[field] : undefined;
-      const original = state.baseRows[index][field];
-      const text = value === undefined || value === null ? undefined : String(value);
-      // The imported text again is no change kept, but for a formula error cell (its text is the error's).
-      const after = text === undefined || (text === String(original ?? "") && !hasSourceFormulaError(index, field)) ? undefined : text;
-      if (before === after) continue;
-      const key = index + "\u0000" + field;
-      if (kept.has(key)) continue;
-      kept.add(key);
-      cells.push({ index, field, before, after });
-    }
-    return cells.length ? { kind: "cells", ...base, cells } : null;
+    const cells = buildStepCells(input.cells, countTableRows());
+    return cells && cells.length ? { kind: "cells", ...base, cells } : null;
+  }
+  if (input.kind === "addRows") {
+    if (!Number.isInteger(input.count) || input.count < 1) return null;
+    const from = countTableRows();
+    const cells = buildStepCells(input.cells, from + input.count);
+    return cells && { kind: "addRows", ...base, rows: Array.from({ length: input.count }, (_, offset) => from + offset), cells };
   }
   if (input.kind === "deleteRows" || input.kind === "restoreRows") {
     if (!Array.isArray(input.rows)) return null;
     const deleting = input.kind === "deleteRows";
-    if (input.rows.some((index) => !Number.isInteger(index) || index < 0 || index >= state.baseRows.length)) return null;
+    if (input.rows.some((index) => !Number.isInteger(index) || index < 0 || index >= countTableRows())) return null;
     const rows = [...new Set(input.rows)].filter((index) => state.deletedRows.has(index) !== deleting).sort((a, b) => a - b);
     return rows.length ? { kind: input.kind, ...base, rows } : null;
   }
@@ -219,6 +235,31 @@ function buildTableStep(input) {
   return null;
 }
 
+// The changes of a step's cells, [{ index, field, before, after }], or null when one cannot be made. rowCount: how many
+// rows the table has with the step (a row it adds is blank before it).
+function buildStepCells(input, rowCount) {
+  if (!Array.isArray(input)) return null;
+  const cells = [];
+  // A cell given twice keeps its first change: the cells kept are looked up in a Set (index, NUL, field), not by
+  // scanning the cells (a scan makes a step of N cells N² comparisons).
+  const kept = new Set();
+  for (const { index, field, value } of input) {
+    if (!Number.isInteger(index) || index < 0 || index >= rowCount || !state.fields.includes(field)) return null;
+    if (state.droppedFields.has(field)) return null;
+    const before = hasCellEdit(index, field) ? state.cellEdits.get(index)[field] : undefined;
+    const original = getBaseRow(index)?.[field];
+    const text = value === undefined || value === null ? undefined : String(value);
+    // The imported text again is no change kept, but for a formula error cell (its text is the error's).
+    const after = text === undefined || (text === String(original ?? "") && !hasSourceFormulaError(index, field)) ? undefined : text;
+    if (before === after) continue;
+    const key = index + "\u0000" + field;
+    if (kept.has(key)) continue;
+    kept.add(key);
+    cells.push({ index, field, before, after });
+  }
+  return cells;
+}
+
 function undoTableStep() {
   if (!state.editPosition) return false;
   const step = state.editSteps[state.editPosition - 1];
@@ -237,12 +278,13 @@ function redoTableStep() {
   return true;
 }
 
-// One step forward or back on cellEdits / deletedRows / droppedFields / fieldNames; returns the rows and the
+// One step forward or back on cellEdits / addedRows / deletedRows / droppedFields / fieldNames; returns the rows and the
 // columns it touched, or null when only a name changed.
 function applyStepToEdits(step, forward) {
   const rows = new Set();
   const fields = new Set();
-  if (step.kind === "cells") {
+  if (step.kind === "addRows" && forward) state.addedRows = [...state.addedRows, ...step.rows.map((index) => buildBlankRow(getTableLine(index)))];
+  if (step.kind === "cells" || step.kind === "addRows") {
     // One copy of a row's changed cells a step, changed cell by cell and put back at the end (a
     // copy a cell makes a row of k changed cells k² work). The copy is a new object: an
     // entry of state.cellEdits is replaced, never changed (the waiting changes keep the old one).
@@ -263,6 +305,12 @@ function applyStepToEdits(step, forward) {
       if (Object.keys(edits).length) state.cellEdits.set(index, edits);
       else state.cellEdits.delete(index);
     });
+    if (step.kind === "addRows") {
+      // Its rows are the last ones: the steps after it are undone. The rows gone are among those touched.
+      if (!forward) state.addedRows = state.addedRows.slice(0, step.rows[0] - state.baseRows.length);
+      step.rows.forEach((index) => rows.add(index));
+      state.fields.forEach((field) => fields.add(field));
+    }
   } else if (step.kind === "deleteRows" || step.kind === "restoreRows") {
     const deleting = (step.kind === "deleteRows") === forward;
     step.rows.forEach((index) => {
@@ -310,7 +358,10 @@ function finishTableStep(touched, cause = null) {
   }
   touched.rows.forEach((index) => pending.rows.add(index));
   touched.fields.forEach((field) => pending.fields.add(field));
-  if (!countWaitingChanges()) {
+  if (!countWaitingChanges() && state.rows.length !== countTableRows()) {
+    // A row added and deleted again, all while the changes waited: nothing differs, but the checked table lacks the row.
+    startRecheck(() => {});
+  } else if (!countWaitingChanges()) {
     state.checkedSteps = listEffectiveStepIds();
     state.recheckPending = null;
     state.recheckRunning = null;
@@ -348,7 +399,7 @@ function finishRenameStep() {
 const EDIT_BATCH_CELLS = 200000;
 
 function shouldBatchEdits() {
-  return state.baseRows.length * state.fields.length > EDIT_BATCH_CELLS;
+  return countTableRows() * state.fields.length > EDIT_BATCH_CELLS;
 }
 
 // Before a step, an undo or a redo: on a large table the first change that waits takes copies of the
@@ -361,6 +412,8 @@ function holdTableChanges(step) {
     fields: new Set(),
     deleted: new Set(state.deletedRows),
     dropped: new Set(state.droppedFields),
+    // How many rows were added then.
+    added: state.addedRows.length,
     // The changed cells of the last check (an entry is replaced, never changed in
     // place, so a shallow copy keeps them), for the cells as the user saw them then.
     edits: new Map(state.cellEdits),
@@ -375,8 +428,9 @@ function holdTableChanges(step) {
 function getWaitingRows() {
   const pending = state.recheckPending;
   if (pending.view && pending.view.version === state.dataVersion) return pending.view.rows;
-  const rows = state.rows.slice();
-  pending.rows.forEach((index) => { rows[index] = buildEditedRow(index); });
+  const count = countTableRows();
+  const rows = state.rows.slice(0, count);
+  pending.rows.forEach((index) => { if (index < count) rows[index] = buildEditedRow(index); });
   pending.view = { version: state.dataVersion, rows };
   return rows;
 }
@@ -385,16 +439,24 @@ function getWaitingRows() {
 // the value then (a formula error cell typed over with its own text differs too: it is no error now),
 // the rows deleted or restored, the columns removed or restored since. The cells
 // as the user sees them, then and now (changed: the change; else the import), not state.rows (a deleted
-// row is blank there); a row deleted or restored counts once, not by its cells.
+// row is blank there); a row deleted or restored counts once, not by its cells. An added row counts once when it is
+// there (not deleted) only then or only now.
 function countWaitingChanges() {
   const pending = state.recheckPending;
   if (!pending) return 0;
   let count = 0;
+  const [rowsThen, rowsNow] = [state.baseRows.length + pending.added, countTableRows()];
   pending.rows.forEach((index) => {
+    if (isAddedRow(index)) {
+      const wasThere = index < rowsThen && !pending.deleted.has(index);
+      const isThere = index < rowsNow && !state.deletedRows.has(index);
+      if (wasThere !== isThere) count += 1;
+      if (!wasThere || !isThere) return;
+    }
     const then = pending.edits.get(index);
     const now = state.cellEdits.get(index);
     if (then === now) return;
-    const base = state.baseRows[index];
+    const base = getBaseRow(index);
     state.fields.forEach((field) => {
       const wasEdited = Boolean(then) && Object.prototype.hasOwnProperty.call(then, field);
       const isEdited = Boolean(now) && Object.prototype.hasOwnProperty.call(now, field);
@@ -404,7 +466,8 @@ function countWaitingChanges() {
     });
   });
   const apart = (a, b) => [...a].filter((item) => !b.has(item)).length + [...b].filter((item) => !a.has(item)).length;
-  return count + apart(state.deletedRows, pending.deleted) + apart(state.droppedFields, pending.dropped);
+  const ofFile = (rows) => new Set([...rows].filter((index) => !isAddedRow(index)));
+  return count + apart(ofFile(state.deletedRows), ofFile(pending.deleted)) + apart(state.droppedFields, pending.dropped);
 }
 
 // 重新体检: the sixth refresh path once, over what the waiting changes touched (no cause: the
@@ -455,15 +518,15 @@ function listEditedParseWarnings() {
   if (!state.cellEdits.size) return state.baseParseWarnings;
   const editedLines = new Set();
   state.cellEdits.forEach((edits, index) => {
-    const line = getSourceRowNumber(state.baseRows[index]);
-    if (line !== null && line !== undefined) editedLines.add(line);
+    const line = getTableLine(index);
+    if (line !== null) editedLines.add(line);
   });
   return state.baseParseWarnings.filter((warning) => warning.row === null || warning.row === undefined || !editedLines.has(warning.row));
 }
 
 // The sixth refresh path, after a step, an undo or a redo: the table as it is now, the one calculation over all of it
-// (computeAnalysis()), what the change did, the page. rowsTouched: the rows whose cells changed; fieldsTouched: the
-// columns changed, removed or restored. cause: describeStepCause() of the step, undo or redo, or null (重新体检).
+// (computeAnalysis()), what the change did, the page. rowsTouched: the rows whose cells changed, those added, and those
+// gone; fieldsTouched: the columns changed, removed or restored. cause: describeStepCause() of the step, undo or redo, or null (重新体检).
 function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   // How each column touched was read before, for the line over the 数据 table.
   const typesBefore = new Map([...fieldsTouched].map((field) => [field, getFieldProfile(field)?.typeKey]));
@@ -486,8 +549,8 @@ function recheckEditedTable(rowsTouched, fieldsTouched, cause = null) {
   const readings = [...fieldsTouched]
     .filter((field) => !droppedBefore.has(field) && !state.droppedFields.has(field) && getFieldProfile(field)?.typeKey !== typesBefore.get(field))
     .map((field) => ({ field, typeKey: getFieldProfile(field).typeKey }));
-  // After deleting or restoring rows (or undoing or redoing that) the readings say so first.
-  const rowsCause = cause && (cause.kind === "deleteRows" || cause.kind === "restoreRows") ? cause : null;
+  // After adding, deleting or restoring rows (or undoing or redoing that) the readings say so first.
+  const rowsCause = cause && ["addRows", "deleteRows", "restoreRows"].includes(cause.kind) ? cause : null;
   // What the checkup said about a type is older than this change.
   if (state.fieldTypeNotice?.place === "checkup") state.fieldTypeNotice = null;
   state.dataEditNotice = readings.length ? { readings, cause: rowsCause } : null;
@@ -517,8 +580,9 @@ function applyDroppedFieldType(profile) {
 
 function replaceEditedRows(rowsTouched) {
   if (!rowsTouched.size) return;
-  const rows = state.rows.slice();
-  rowsTouched.forEach((index) => { rows[index] = buildCheckedRow(index); });
+  const count = countTableRows();
+  const rows = state.rows.slice(0, count);
+  rowsTouched.forEach((index) => { if (index < count) rows[index] = buildCheckedRow(index); });
   state.rows = rows;
 }
 
@@ -548,7 +612,7 @@ function getCurrentTable() {
     isDeleted: (index) => state.deletedRows.has(index),
     isDropped: (field) => state.droppedFields.has(field),
     isEdited: hasCellEdit,
-    originalOf: (index, field) => state.baseRows[index][field],
+    originalOf: (index, field) => getBaseRow(index)[field],
     checked: {
       isDeleted: (index) => applied.deleted.has(index),
       isDropped: (field) => applied.dropped.has(field)

@@ -171,6 +171,25 @@ function compareWalks(renamed, imported) {
   return renamed.filter(([place, text]) => !CHANGE_PLACES.test(place) && withoutChanges(text) !== withoutChanges(texts.get(place) ?? "")).map(([place]) => place);
 }
 
+// The rows a text names, as file rows: 新 1 is the row after the last one of the file, last. Every other number counts too.
+function rowNumbersIn(text, last) {
+  const words = text.replace(/(\d),(?=\d{3}(?!\d))/g, "$1")
+    .replace(/新 (\d+)–(\d+)/g, (all, from, to) => `${last + Number(from)}–${last + Number(to)}`).replace(/新 (\d+)/g, (all, line) => String(last + Number(line)))
+    .replace(/[Nn]ew (?:rows? )?(\d+)–(\d+)/g, (all, from, to) => `${last + Number(from)}–${last + Number(to)}`)
+    .replace(/[Nn]ew row (\d+)/g, (all, line) => String(last + Number(line)))
+    .replace(/[Nn]ew (?:rows )?(\d+(?:, \d+)*)/g, (all, lines) => lines.split(", ").map((line) => last + Number(line)).join(", "));
+  return (words.match(/\d+/g) || []).sort().join(" ");
+}
+
+// Where two walks name other rows, the changes aside, and the repeated rows' sentence (it names the added rows besides each group's first): added (rows added at the end) and imported (the file with them).
+function compareRowNumbers(added, imported, last) {
+  const texts = new Map(imported);
+  const bare = (text) => text.replace(/ class="[^"]*"/g, "").split(/(?=[<>])/).filter((piece) => !/加了 \d+ 行|rows? added|改动 \d+ 处|\d+ changes?\b|改了 \d+ 处|组内容完全相同的行：|groups of identical rows:/.test(piece)).join("");
+  const read = added.filter(([place]) => !CHANGE_PLACES.test(place) && !place.endsWith("dataEditNotice"));
+  const off = read.filter(([place, text]) => rowNumbersIn(bare(text), last) !== rowNumbersIn(bare(texts.get(place) ?? ""), last)).map(([place, text]) => [place, bare(text), bare(texts.get(place) ?? "")]);
+  return { places: read.length, off };
+}
+
 // A CSV with its header (the first row nearly full) renamed by make(name, column); { text, names }.
 function withHeads(text, make) {
   const rows = Papa.parse(text.replace(/^\ufeff/, "")).data;
@@ -179,4 +198,4 @@ function withHeads(text, make) {
   return { text: Papa.unparse(rows), names: rows[at] };
 }
 
-module.exports = { compareWalks, withHeads, openNamesPage, renameAll, walkFieldNames, withAttributes, withoutOldNames };
+module.exports = { compareWalks, withHeads, openNamesPage, renameAll, walkFieldNames, withAttributes, withoutOldNames, compareRowNumbers };

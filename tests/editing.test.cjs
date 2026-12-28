@@ -738,7 +738,7 @@ test("v4.0.0 ③: a changed cell has the triangle and says what it was; a blank 
   scope.evaluate('setInterfaceLanguage("en")');
   assert.ok(scope.elements.get("dataTable").innerHTML.includes('title="Was: (Blank)"'));
   scope.evaluate("undoTableStep()");
-  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-edited|title=/);
+  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML.replace(/<tr class="is-add-row">.*?<\/tr>/, ""), /is-edited|title=/);
 });
 
 test("v4.0.0 ③: the selected cell's input is named for a screen reader, and named again when the selection, the cell or the language changes", async () => {
@@ -823,7 +823,8 @@ test("v4.0.0 ③b (Y1): a changed cell whose text had \", < and & says so in its
   scope.evaluate('showModule("dataSection"); applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "q" }] })');
   const html = scope.elements.get("dataTable").innerHTML;
   assert.ok(html.includes('<td data-row="0" data-col="1" class="is-edited" title="原来是：x&quot;&lt;b&gt;&amp;y">q</td>'), html);
-  assert.equal((html.match(/<td/g) || []).length, 6);
+  // Two rows and the row to add.
+  assert.equal((html.match(/<td/g) || []).length, 6 + 3);
   assert.doesNotMatch(html, /<b>/);
 });
 
@@ -855,7 +856,7 @@ test("v4.0.0 ③b: the 数据 table's row column takes only the width it needs (
 
 test("v4.0.0 ③b: the editor's line is in the pager row under the table and takes no room while empty, so the table never moves", () => {
   const html = indexHtmlSource();
-  const pager = html.match(/<div id="dataPager" class="row-pager">\s*<p id="dataPageInfo"[^>]*><\/p>\s*<div class="data-go-to">[^\n]*<\/div>\s*<div id="dataRangeBar" class="data-range-bar hidden">[\s\S]*?<\/div>\s*<p id="dataEditMessage" class="data-edit-message" role="status"><\/p>\s*<div class="row-pager-buttons">/);
+  const pager = html.match(/<div id="dataPager" class="row-pager">\s*<p id="dataPageInfo"[^>]*><\/p>\s*<div class="data-go-to">[^\n]*<\/div>\s*<div id="dataRangeBar" class="data-range-bar hidden">[\s\S]*?<\/div>\s*<button id="dataAddRow"[^>]*>[^<]*<\/button>\s*<p id="dataEditMessage" class="data-edit-message" role="status"><\/p>\s*<div class="row-pager-buttons">/);
   assert.ok(pager, "#dataEditMessage between #dataPageInfo and the buttons");
   assert.equal((html.match(/id="dataEditMessage"/g) || []).length, 1);
   const css = repoFile("style.css");
@@ -1341,7 +1342,7 @@ test("v4.0.0 ⑥ (spec 5.1, 3.3): a column name's menu: 去掉这一列 with its
   // Drawn: the name struck through (is-dropped), every cell of the column striped; the other column as it was.
   const html = () => scope.elements.get("dataTable").innerHTML;
   assert.match(html(), /<thead><tr><th class="data-line-head">行<\/th><th>a<\/th><th class="is-dropped"><span class="data-dropped-name">b<\/span><span class="data-row-tag">已去掉<\/span><\/th><\/tr><\/thead>/);
-  assert.equal((html().match(/<td data-row="\d+" data-col="1" class="is-dropped">/g) || []).length, 5);
+  assert.equal((html().match(/<td data-row="\d+" data-col="1" class="is-dropped">/g) || []).length, 5 + 1, "and the row to add's");
   assert.match(html(), /<td data-row="0" data-col="0">1<\/td><td data-row="0" data-col="1" class="is-dropped">x<\/td>/);
   assert.equal((html().match(/data-col="0" class=/g) || []).length, 0);
   // Its cells cannot be changed: not from the module, not at the one way in.

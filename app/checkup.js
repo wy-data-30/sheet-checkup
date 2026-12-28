@@ -216,7 +216,11 @@ function buildCheckupCardData(summary) {
         const shown = groups.length === 1 ? groups[0].slice(0, 2) : groups.slice(0, 2).map((group) => group[0]);
         card.samples = shown.map((index) => text(index, state.fields[0]));
         card.places = shown.map((index) => ({ index, field: null }));
-        card.detail = { groups: groups.length, size: groups[0].length, ...checkupLines(groups.map((group) => group[0]), CHECKUP_GROUP_LINE_LIMIT) };
+        // The first row of each group, and the added rows that repeat one.
+        const firsts = groups.map((group) => group[0]);
+        const added = groups.flatMap((group) => group.slice(1).filter(isAddedRow)).sort((a, b) => a - b);
+        const named = [...firsts.slice(0, CHECKUP_GROUP_LINE_LIMIT), ...added.slice(0, CHECKUP_GROUP_LINE_LIMIT)].sort((a, b) => a - b);
+        card.detail = { groups: groups.length, size: groups[0].length, ...checkupLines(named, named.length), more: firsts.length > CHECKUP_GROUP_LINE_LIMIT || added.length > CHECKUP_GROUP_LINE_LIMIT };
         card.action = { type: "batch" };
         break;
       }
@@ -428,16 +432,15 @@ function refreshCheckupSummary() {
 function buildCheckupCards() {
   return (state.checkupCards || []).map((card) => {
     const detail = card.detail;
-    const lines = (list) => list.map(formatInteger);
     let sentence = "";
     switch (card.kind) {
       case "suspectedTotal": sentence = formatCheckupTotalDetail(detail.count, detail.first, detail.single); break;
-      case "duplicateRows": sentence = formatCheckupDuplicateDetail(detail.groups, detail.size, lines(detail.lines), detail.more); break;
+      case "duplicateRows": sentence = formatCheckupDuplicateDetail(detail.groups, detail.size, detail.lines, detail.more); break;
       case "formulaError": sentence = formatCheckupFormulaDetail(detail.fields, detail.cells); break;
       case "conversion": sentence = formatCheckupConversionDetail(detail.parts); break;
       case "cutNumber": sentence = formatCheckupCutDetail(detail.parts); break;
-      case "placeholder": sentence = formatCheckupPlaceholderDetail(detail.keys, detail.failing ? { lines: lines(detail.failing.lines), more: detail.failing.more, key: detail.failing.keys.join(Lpick(LIST_SEPARATOR)), date: detail.failing.date } : null); break;
-      case "dateStyle": sentence = formatCheckupDateDetail(lines(detail.lines), detail.more, detail.mainCount, detail.mainSample, detail.others); break;
+      case "placeholder": sentence = formatCheckupPlaceholderDetail(detail.keys, detail.failing ? { lines: detail.failing.lines, more: detail.failing.more, key: detail.failing.keys.join(Lpick(LIST_SEPARATOR)), date: detail.failing.date } : null); break;
+      case "dateStyle": sentence = formatCheckupDateDetail(detail.lines, detail.more, detail.mainCount, detail.mainSample, detail.others); break;
       case "lookAlike": sentence = formatCheckupLookAlikeDetail(detail.parts.map((part) => ({ ...part, example: formatVisibleText(part.example) })), detail.more); break;
       case "parseWarnings": sentence = formatCheckupReadingDetail(detail.rows, detail.headerCount); break;
       default: break;
@@ -472,7 +475,7 @@ function renderCheckupCards(summary) {
   dom.checkupCards.innerHTML = cards.map((card) => {
     const unit = formatCheckupUnit(card.rows);
     const samples = card.samples.map((sample, position) => ({ ...sample, position })).filter((sample) => sample.line !== null || sample.text !== "").map((sample) => (
-      `${sample.line !== null ? `<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="${card.kind}" data-checkup-sample="${sample.position}" aria-label="${escapeHtml(formatDataRowButton(formatInteger(sample.line)))}">${escapeHtml(formatInteger(sample.line))}</button>` : ""}${sample.text !== "" ? `<span class="checkup-sample">${checkupSampleHtml(sample.text)}</span>` : ""}`
+      `${sample.line !== null ? `<button type="button" class="checkup-sample-line" data-checkup-action="sample" data-checkup-kind="${card.kind}" data-checkup-sample="${sample.position}" aria-label="${escapeHtml(formatDataRowButton(sample.line))}">${escapeHtml(formatLineMark(sample.line, true))}</button>` : ""}${sample.text !== "" ? `<span class="checkup-sample">${checkupSampleHtml(sample.text)}</span>` : ""}`
     )).join("");
     const action = card.action;
     const one = checkupHasOnePlace(card.kind);

@@ -201,6 +201,7 @@ const I18N_EN = Object.freeze({
   "data.tableWrap": "Data table, scrolls both ways",
   "data.goTo": "Go",
   "data.rangeFill": "Fill with one value…",
+  "data.addRow": "+ Add row",
   "data.rangeCopy": "Copy",
   "data.rangeClear": "Clear",
   "data.rangeValue": "Fill with",
@@ -377,14 +378,65 @@ const FORMULA_ERROR_NOTE = Lp(
   "The formulas in these cells returned an error; they count as blank. Rows that are all errors are not imported and are not listed here."
 );
 
-// English rows and their numbers: "row 44", "rows 5, 8, 10", "rows 1, 2, 3, 4, 5 and more".
-// The first rows of a quality category, each a button (HTML, already escaped).
-function formatQualityLineButtons(buttons, more) {
-  return L(`第 ${buttons.join("、")} 行${more ? "等" : ""}`, `${buttons.length === 1 && !more ? "Row" : "Rows"} ${buttons.join(", ")}${more ? " and more" : ""}`);
+// ---- Row numbers ----
+// A row's number is what getSourceRowNumber() gives: its row in the file; for a row added at the end, which the file does
+// not have, −1 (新 1), −2 (新 2)…; null for a row without one. Every sentence about a row of the table takes its words from
+// these functions, so no added row is said with a file row's words. grouped: the digits as 1,234.
+function isAddedLine(line) {
+  return typeof line === "number" && line < 0;
 }
 
-function formatEnglishRows(lines, more = false) {
-  return `${lines.length === 1 && !more ? "row" : "rows"} ${lines.join(", ")}${more ? " and more" : ""}`;
+function formatLineDigits(line, grouped) {
+  return grouped ? formatInteger(Math.abs(line)) : String(Math.abs(line));
+}
+
+// The row's cell, a small button, the rows' column of a CSV: 6 / 新 1; "—" without a number.
+function formatLineMark(line, grouped = false) {
+  if (line === null || line === undefined) return "—";
+  const digits = formatLineDigits(line, grouped);
+  return isAddedLine(line) ? L(`新 ${digits}`, `New ${digits}`) : digits;
+}
+
+// One row: 第 6 行 / 新 1, Row 6 / New row 1; lower: row 6 / new row 1.
+function formatLineName(line, { grouped = false, lower = false } = {}) {
+  const digits = formatLineDigits(line, grouped);
+  if (isAddedLine(line)) return L(`新 ${digits}`, `${lower ? "new" : "New"} row ${digits}`);
+  return L(`第 ${digits} 行`, `${lower ? "row" : "Row"} ${digits}`);
+}
+
+// Rows of the file and added ones, their numbers written already: 第 6、71 行和新 2, rows 6, 71 and new 2; 新 1、新 2, new 1, 2.
+// fileCount, addedCount: how many rows they are; marked: the texts of the added ones have their 新 (buttons).
+function joinLineWords(file, added, { fileCount = file.length, addedCount = added.length, more = false, marked = false } = {}) {
+  const one = !file.length && addedCount === 1 && !more;
+  const words = [
+    file.length ? L(`第 ${file.join("、")} 行`, `${fileCount === 1 && (added.length || !more) ? "row" : "rows"} ${file.join(", ")}`) : "",
+    marked ? added.join(Lpick(LIST_SEPARATOR)) : added.length ? L(added.map((text) => `新 ${text}`).join("、"), `${one ? "new row" : "new"} ${added.join(", ")}`) : ""
+  ].filter(Boolean).join(L("和", more ? ", " : " and "));
+  return more ? L(`${zhGap(words)}等`, `${words} and more`) : words;
+}
+
+// Several rows, each by its number (none null), English without a capital. buttons: the HTML of each, its text formatLineMark().
+function formatLines(lines, more = false, { grouped = true, buttons = null } = {}) {
+  const texts = buttons || lines.map((line) => formatLineDigits(line, grouped));
+  const pick = (added) => texts.filter((text, position) => isAddedLine(lines[position]) === added);
+  return joinLineWords(pick(false), pick(true), { more, marked: Boolean(buttons) });
+}
+
+// From one row to another: 第 5–32 行 / 新 1–3 / 第 3 行到新 2, rows 5–32 / new 1–3 / row 3 to new 2.
+function formatLineSpan(first, last) {
+  if (!isAddedLine(first) && isAddedLine(last)) return L(`${formatLineName(first)}到${formatLineName(last)}`, `${formatLineName(first, { lower: true })} to new ${formatLineDigits(last)}`);
+  const digits = `${formatLineDigits(first)}–${formatLineDigits(last)}`;
+  return isAddedLine(first) ? L(`新 ${digits}`, `new ${digits}`) : L(`第 ${digits} 行`, `rows ${digits}`);
+}
+
+// Chinese that follows a Latin letter or a digit is set off by a space.
+function zhGap(text) {
+  return /[A-Za-z0-9]$/.test(text) ? `${text} ` : text;
+}
+
+// The first rows of a quality category, each a button (HTML, already escaped).
+function formatQualityLineButtons(lines, buttons, more) {
+  return capitalizeFirst(formatLines(lines, more, { buttons }));
 }
 
 function formatTotalMatchedFields(fields) {
@@ -400,11 +452,11 @@ function formatTotalAddends({ scope, firstLine, lastLine, rowCount, contiguous }
   if (firstLine === null || lastLine === null) {
     return L(`${scope === "all" ? "全表" : "上方"} ${count} 行明细之和`, `the sum of ${enCount(rowCount, "detail row", "detail rows")} ${scope === "all" ? "in the whole table" : "above"}`);
   }
-  if (rowCount === 1) return L(`第 ${firstLine} 行（只有 1 行）`, `row ${firstLine} (1 row only)`);
-  const lines = `${firstLine}–${lastLine}`;
-  return contiguous
-    ? L(`第 ${lines} 行之和（${count} 行）`, `the sum of rows ${lines} (${count} rows)`)
-    : L(`第 ${lines} 行中的明细之和（${count} 行）`, `the sum of the detail rows among rows ${lines} (${count} rows)`);
+  if (rowCount === 1) return L(`${formatLineName(firstLine)}（只有 1 行）`, `${formatLineName(firstLine, { lower: true })} (1 row only)`);
+  const lines = formatLineSpan(firstLine, lastLine);
+  if (contiguous) return L(`${zhGap(lines)}之和（${count} 行）`, `the sum of ${lines} (${count} rows)`);
+  const from = !isAddedLine(firstLine) && isAddedLine(lastLine);
+  return L(`${zhGap(lines)}中的明细之和（${count} 行）`, `the sum of the detail rows ${from ? "from" : "among"} ${lines} (${count} rows)`);
 }
 
 // Deleted rows still take part in the totals check; a match that adds a deleted row says
@@ -412,7 +464,7 @@ function formatTotalAddends({ scope, firstLine, lastLine, rowCount, contiguous }
 function formatTotalDeletedAddends(match) {
   const lines = match.deletedLines;
   if (!Array.isArray(lines) || !lines.length) return "";
-  if (lines.every((line) => line !== null)) return L(`（含已删除的第 ${lines.join("、")} 行）`, ` (including deleted ${formatEnglishRows(lines)})`);
+  if (lines.every((line) => line !== null)) return L(`（含已删除的${formatLines(lines, false, { grouped: false })}）`, ` (including deleted ${formatLines(lines, false, { grouped: false })})`);
   return L(`（含已删除的 ${formatInteger(lines.length)} 行）`, ` (including ${enCount(lines.length, "deleted row", "deleted rows")})`);
 }
 
@@ -432,8 +484,8 @@ function formatSuspectedTotalMatches(item) {
 // One line of "疑似合计 / 小计行".
 function formatSuspectedTotal(item) {
   return L(
-    `${item.line === null ? "有一行" : `第 ${item.line} 行`}「${item.label}」：${formatSuspectedTotalMatches(item)}。`,
-    `${item.line === null ? "A row" : `Row ${item.line}`} “${item.label}”: ${formatSuspectedTotalMatches(item)}.`
+    `${item.line === null ? "有一行" : formatLineName(item.line)}「${item.label}」：${formatSuspectedTotalMatches(item)}。`,
+    `${item.line === null ? "A row" : formatLineName(item.line)} “${item.label}”: ${formatSuspectedTotalMatches(item)}.`
   );
 }
 
@@ -452,17 +504,16 @@ function formatSuspectedTotalStatus(items) {
   if (items.length === 1) {
     const [{ line, label }] = items;
     return L(
-      `${line === null ? "有一行" : `第 ${line} 行`}「${formatSkippedRowPreview([label])}」疑似合计行，可以在“数据体检”里处理。`,
-      `${line === null ? "A row" : `Row ${line}`} “${formatSkippedRowPreview([label])}” looks like a total row; you can deal with it on Checkup.`
+      `${line === null ? "有一行" : formatLineName(line)}「${formatSkippedRowPreview([label])}」疑似合计行，可以在“数据体检”里处理。`,
+      `${line === null ? "A row" : formatLineName(line)} “${formatSkippedRowPreview([label])}” looks like a total row; you can deal with it on Checkup.`
     );
   }
   const lines = items.map((item) => item.line);
   const named = !lines.some((line) => line === null);
-  const shownLines = lines.slice(0, STATUS_ROW_NUMBER_LIMIT);
-  const more = lines.length > STATUS_ROW_NUMBER_LIMIT;
+  const rows = named ? formatLines(lines.slice(0, STATUS_ROW_NUMBER_LIMIT), lines.length > STATUS_ROW_NUMBER_LIMIT, { grouped: false }) : "";
   return L(
-    `发现 ${formatInteger(items.length)} 行疑似合计 / 小计${named ? `（第 ${shownLines.join("、")} 行${more ? "等" : ""}）` : ""}，可以在“数据体检”里处理。`,
-    `Found ${formatInteger(items.length)} possible total or subtotal rows${named ? ` (${formatEnglishRows(shownLines, more)})` : ""}; you can deal with them on Checkup.`
+    `发现 ${formatInteger(items.length)} 行疑似合计 / 小计${rows ? `（${rows}）` : ""}，可以在“数据体检”里处理。`,
+    `Found ${formatInteger(items.length)} possible total or subtotal rows${rows ? ` (${rows})` : ""}; you can deal with them on Checkup.`
   );
 }
 
@@ -534,7 +585,7 @@ function formatExportFailed(error) {
 
 // A cell Excel cannot hold; the Excel file is not written.
 function formatCleanedXlsxProblem({ line, field, kind }) {
-  const at = L(`${line === null ? "没有行号的一行" : `第 ${line} 行`}「${fieldName(field)}」`, `${line === null ? "A row without a file row" : `Row ${line}`}, “${fieldName(field)}”`);
+  const at = L(`${line === null ? "没有行号的一行" : formatLineName(line)}「${fieldName(field)}」`, `${line === null ? "A row without a file row" : formatLineName(line)}, “${fieldName(field)}”`);
   return kind === "long"
     ? L(`${at}的文字超过 Excel 一格能放的 32,767 个字，没有导出 Excel。请导出 CSV。`, `${at}: the text is longer than the 32,767 characters an Excel cell holds, so the Excel file was not exported. Export CSV instead.`)
     : L(`${at}里有一个不完整的字符，Excel 存不下，没有导出 Excel。请导出 CSV。`, `${at} holds a broken character that Excel cannot store, so the Excel file was not exported. Export CSV instead.`);
@@ -596,9 +647,9 @@ function formatDataRowNotFound(line) {
   return L(`文件里没有第 ${line} 行（可能是表头、空行或标题行）。`, `Row ${line} is not in the table (it may be the header, a blank row or a title row).`);
 }
 
-// A file row as a button that goes to it in the 数据 module.
+// A row number as a button that goes to it in the 数据 module.
 function formatDataRowButton(line) {
-  return L(`在数据表里看第 ${line} 行`, `Show row ${line} in the table`);
+  return L(`在数据表里看${formatLineName(line, { grouped: true })}`, `Show ${formatLineName(line, { grouped: true, lower: true })} in the table`);
 }
 
 function formatDataRowNumberNeeded() {
@@ -668,8 +719,8 @@ function formatDataJumpPosition(position, count, rowCount) {
 // What a screen reader says at a place; field is null for a whole row.
 function formatDataJumpLive(line, field, value, position, count) {
   return L(
-    `${line === null ? "没有行号的一行" : `第 ${line} 行`}${field === null ? "" : `「${fieldName(field)}」：${value || "（空值）"}`}，第 ${formatInteger(position)} / ${formatInteger(count)} 处`,
-    `${line === null ? "A row without a number" : `Row ${line}`}${field === null ? "" : `, “${fieldName(field)}”: ${value || "(Blank)"}`}, ${formatInteger(position)} of ${formatInteger(count)}`
+    `${line === null ? "没有行号的一行" : formatLineName(line)}${field === null ? "" : `「${fieldName(field)}」：${value || "（空值）"}`}，第 ${formatInteger(position)} / ${formatInteger(count)} 处`,
+    `${line === null ? "A row without a number" : formatLineName(line)}${field === null ? "" : `, “${fieldName(field)}”: ${value || "(Blank)"}`}, ${formatInteger(position)} of ${formatInteger(count)}`
   );
 }
 
@@ -677,9 +728,31 @@ function formatDataJumpLive(line, field, value, position, count) {
 // value null (the open editor, whose text is read as it is typed): “第 24 行「金额」”.
 function formatDataCellLabel(line, field, value) {
   return L(
-    `${line === null ? "没有行号的一行" : `第 ${line} 行`}「${fieldName(field)}」${value === null ? "" : `：${value || "（空值）"}`}`,
-    `${line === null ? "A row without a number" : `Row ${line}`}, “${fieldName(field)}”${value === null ? "" : `: ${value || "(Blank)"}`}`
+    `${line === null ? "没有行号的一行" : formatLineName(line)}「${fieldName(field)}」${value === null ? "" : `：${value || "（空值）"}`}`,
+    `${line === null ? "A row without a number" : formatLineName(line)}, “${fieldName(field)}”${value === null ? "" : `: ${value || "(Blank)"}`}`
   );
+}
+
+// ---- Adding a row ----
+// The blank row under the last one, and what is said about it.
+const DATA_ADD_ROW_MARK = Lp("＋", "+");
+const DATA_ADD_ROW = Lp("加一行", "Add a row");
+const DATA_ADD_ROW_LEFT = Lp("要加的行不在有问题的行里，已改回显示整份表。", "A new row is not one of the problem rows. The whole table is shown again.");
+
+function formatDataAddCellLabel(field) {
+  return L(`加一行「${fieldName(field)}」`, `Add a row, “${fieldName(field)}”`);
+}
+
+// The table has as many rows as it can. pasted: nothing of a paste went in.
+function formatDataRowsFull(limit, pasted = false) {
+  return L(`最多 ${formatInteger(limit)} 行，没有${pasted ? "粘贴" : "加上"}。`, `A table can have at most ${formatInteger(limit)} rows; nothing was ${pasted ? "pasted" : "added"}.`);
+}
+
+// The file's last row is a total: 第 45 行写着合计，它的数不含新加的行。
+function formatDataTotalAbove(line) {
+  return line === null
+    ? L("末尾有一行写着合计，它的数不含新加的行。", "The last row is a total; its figures do not include the new row.")
+    : L(`${formatLineName(line, { grouped: true })}写着合计，它的数不含新加的行。`, `${formatLineName(line, { grouped: true })} is a total; its figures do not include the new row.`);
 }
 
 // A changed cell's title: “原来是：约300”, a blank one “原来是：（空值）”.
@@ -768,8 +841,9 @@ function formatDataFillChange({ value, field, columns, count }, full) {
 
 // One step of the list of the changes. change: from describeTableStep(): one cell “第 24 行「金额」约300 → 300”
 // (pasted: “粘贴：…” before it), several “「月薪」填成 8000，5 格”, or “改了 100 格” of several texts, rows “删除第 28 行” / “删除 3 行（第 7–9 行）”, “恢复第 28 行”,
+// “加了 2 行（新 2–3）” (count: the cells it changed in the rows above),
 // a column “去掉「备注」” / “恢复「备注」”, the rest as above. undone: “（已撤销）” after it.
-function formatDataChange({ kind, source, line, field, before, after, value, count, lines, card, columns, change }, undone, full = false) {
+function formatDataChange({ kind, source, line, grouped = false, field, before, after, value, count, lines, card, columns, change }, undone, full = false) {
   let text;
   if (kind === "rule") {
     text = formatDataRuleChange({ source, card, field, columns, change, count }, full);
@@ -779,8 +853,8 @@ function formatDataChange({ kind, source, line, field, before, after, value, cou
     const was = formatDataChangeText(before, full);
     const now = formatDataChangeText(after, full);
     text = L(
-      `${line === null ? "没有行号的一行" : `第 ${line} 行`}「${fieldName(field)}」${was} → ${now}`,
-      `${line === null ? "A row without a number" : `Row ${line}`}, “${fieldName(field)}”: ${was} → ${now}`
+      `${line === null ? "没有行号的一行" : formatLineName(line, { grouped })}「${fieldName(field)}」${was} → ${now}`,
+      `${line === null ? "A row without a number" : formatLineName(line, { grouped })}, “${fieldName(field)}”: ${was} → ${now}`
     );
     if (source === "paste") text = L(`粘贴：${text}`, `Paste: ${text}`);
   } else if (kind === "cells" && value !== undefined) {
@@ -792,7 +866,10 @@ function formatDataChange({ kind, source, line, field, before, after, value, cou
     const ranges = lines.length > 1 && !card ? formatDataRowRanges(lines) : "";
     if (card) text = formatDataCardRowsDeleted(card, lines.length);
     else if (lines.length > 1) text = L(`${deleting ? "删除" : "恢复"} ${formatInteger(lines.length)} 行${ranges ? `（${ranges}）` : ""}`, `${deleting ? "Deleted" : "Restored"} ${enCount(lines.length, "row", "rows")}${ranges ? ` (${ranges})` : ""}`);
-    else text = L(`${deleting ? "删除" : "恢复"}${lines[0] === null ? "没有行号的一行" : `第 ${lines[0]} 行`}`, `${deleting ? "Deleted" : "Restored"} ${lines[0] === null ? "a row without a number" : `row ${lines[0]}`}`);
+    else text = L(`${deleting ? "删除" : "恢复"}${lines[0] === null ? "没有行号的一行" : formatLineName(lines[0])}`, `${deleting ? "Deleted" : "Restored"} ${lines[0] === null ? "a row without a number" : formatLineName(lines[0], { lower: true })}`);
+  } else if (kind === "addRows") {
+    text = L(`加了 ${formatInteger(lines.length)} 行（${formatDataRowRanges(lines)}）`, `Added ${enCount(lines.length, "row", "rows")} (${formatDataRowRanges(lines)})`);
+    if (count) text += L(`，改了 ${formatInteger(count)} 格`, `, changed ${enCount(count, "cell", "cells")}`);
   } else if (kind === "renameField") {
     text = L(`列名「${formatDataChangeText(before, full)}」改成「${formatDataChangeText(after, full)}」`, `Renamed “${formatDataChangeText(before, full)}” to “${formatDataChangeText(after, full)}”`);
   } else {
@@ -908,19 +985,21 @@ function formatDataReadingChanged({ field, typeKey }, cause = null) {
   return L(`「${fieldName(field)}」现在不参与分析了。`, `“${fieldName(field)}” is no longer analyzed.`);
 }
 
-// The cause of a reading changed: 删掉第 6 行以后， / 删掉 4 行以后， / 恢复第 6 行以后， / 撤销以后， / 重做以后，.
+// The cause of a reading changed: 加了 1 行以后， / 删掉第 6 行以后， / 删掉 4 行以后， / 恢复第 6 行以后， / 撤销以后， / 重做以后，.
 function formatDataReadingCause({ how, kind, lines }) {
   if (how === "undo") return L("撤销以后，", "After undoing, ");
   if (how === "redo") return L("重做以后，", "After redoing, ");
+  if (kind === "addRows") return L(`加了 ${formatInteger(lines.length)} 行以后，`, `After adding ${enCount(lines.length, "row", "rows")}, `);
   const line = lines.length === 1 ? lines[0] : null;
   const one = line !== null && line !== undefined;
+  const name = one ? formatLineName(line, { grouped: true, lower: true }) : "";
   if (kind === "deleteRows") {
     return one
-      ? L(`删掉第 ${formatInteger(line)} 行以后，`, `After deleting row ${formatInteger(line)}, `)
+      ? L(`删掉${zhGap(name)}以后，`, `After deleting ${name}, `)
       : L(`删掉 ${formatInteger(lines.length)} 行以后，`, `After deleting ${enCount(lines.length, "row", "rows")}, `);
   }
   return one
-    ? L(`恢复第 ${formatInteger(line)} 行以后，`, `After restoring row ${formatInteger(line)}, `)
+    ? L(`恢复${zhGap(name)}以后，`, `After restoring ${name}, `)
     : L(`恢复 ${formatInteger(lines.length)} 行以后，`, `After restoring ${enCount(lines.length, "row", "rows")}, `);
 }
 
@@ -951,8 +1030,8 @@ function formatDataViewFixed(count, kept = false) {
 // line: the file row gone to, or null.
 function formatDataViewLeft(line) {
   return L(
-    `${line === null ? "这一行" : `第 ${formatInteger(line)} 行`}不在有问题的行里，已改回显示整份表。`,
-    `${line === null ? "This row" : `Row ${formatInteger(line)}`} is not one of the problem rows. The whole table is shown again.`
+    `${line === null ? "这一行" : zhGap(formatLineName(line, { grouped: true }))}不在有问题的行里，已改回显示整份表。`,
+    `${line === null ? "This row" : formatLineName(line, { grouped: true })} is not one of the problem rows. The whole table is shown again.`
   );
 }
 
@@ -971,23 +1050,27 @@ const DATA_ROW_DELETE_NOTE = Lp(
 
 // The row menu's name, for a screen reader.
 function formatDataRowMenuLabel(line) {
-  return line === null ? L("没有行号的一行", "A row without a file row number") : L(`第 ${line} 行`, `Row ${line}`);
+  return line === null ? L("没有行号的一行", "A row without a file row number") : formatLineName(line);
 }
 
-// The menu of several rows. Their file rows as ranges, at most DATA_ROW_RANGE_LIMIT of them
-// (then 等), or "" when one has none: 7–9、12.
+// The menu of several rows. Their numbers as ranges, at most DATA_ROW_RANGE_LIMIT of them
+// (then 等), or "" when one has none: 第 7–9、12 行和新 1–3.
 const DATA_ROW_RANGE_LIMIT = 5;
 function formatDataRowRanges(lines) {
   if (lines.some((line) => line === null || line === undefined)) return "";
   const ranges = [];
   lines.forEach((line) => {
     const last = ranges[ranges.length - 1];
-    if (last && line === last[1] + 1) last[1] = line;
+    // 44 and 新 1 do not follow one another.
+    if (last && isAddedLine(line) === isAddedLine(last[1]) && line === last[1] + (isAddedLine(line) ? -1 : 1)) last[1] = line;
     else ranges.push([line, line]);
   });
-  const texts = ranges.slice(0, DATA_ROW_RANGE_LIMIT).map(([from, to]) => (from === to ? formatInteger(from) : `${formatInteger(from)}–${formatInteger(to)}`));
-  const more = ranges.length > DATA_ROW_RANGE_LIMIT;
-  return L(`第 ${texts.join("、")} 行${more ? "等" : ""}`, `${lines.length === 1 ? "row" : "rows"} ${texts.join(", ")}${more ? " and more" : ""}`);
+  const shown = ranges.slice(0, DATA_ROW_RANGE_LIMIT);
+  const pick = (added) => shown.filter(([from]) => isAddedLine(from) === added);
+  const textsOf = (list) => list.map(([from, to]) => (from === to ? formatLineDigits(from, true) : `${formatLineDigits(from, true)}–${formatLineDigits(to, true)}`));
+  const countOf = (list) => list.reduce((sum, [from, to]) => sum + Math.abs(to - from) + 1, 0);
+  const [file, added] = [pick(false), pick(true)];
+  return joinLineWords(textsOf(file), textsOf(added), { fileCount: countOf(file), addedCount: countOf(added), more: ranges.length > DATA_ROW_RANGE_LIMIT });
 }
 
 // 删除这 3 行（第 7–9 行）, the rows not deleted among those chosen.
@@ -1045,12 +1128,10 @@ function formatDataBatchDeleteRepeated(count) {
 
 // 删除这 5 行（第 6、10、16、20、21 行）; a row without a file row number: the count alone.
 function formatDataBatchDeleteTotals(count, lines) {
-  const shown = lines.slice(0, DATA_BATCH_LINE_LIMIT).map((line) => (line === null ? null : formatInteger(line)));
-  const more = lines.length > DATA_BATCH_LINE_LIMIT;
-  const named = !lines.includes(null);
+  const rows = lines.includes(null) ? "" : formatLines(lines.slice(0, DATA_BATCH_LINE_LIMIT), lines.length > DATA_BATCH_LINE_LIMIT);
   return L(
-    `删除这 ${formatInteger(count)} 行${named ? `（第 ${shown.join("、")} 行${more ? "等" : ""}）` : ""}`,
-    `${count === 1 ? "Delete this row" : `Delete these ${formatInteger(count)} rows`}${named ? ` (${formatEnglishRows(shown, more)})` : ""}`
+    `删除这 ${formatInteger(count)} 行${rows ? `（${rows}）` : ""}`,
+    `${count === 1 ? "Delete this row" : `Delete these ${formatInteger(count)} rows`}${rows ? ` (${rows})` : ""}`
   );
 }
 
@@ -1168,7 +1249,7 @@ function formatDataToolDone(kind, count) {
   return L(`填上了 ${formatInteger(count)} 格`, `Filled ${enCount(count, "cell", "cells")}`);
 }
 
-// What a paste did: 粘贴了 3 行 × 2 列（6 格）。超出表格的 1 行没有粘贴（这里不能加行）。 One cell
+// What a paste did: 粘贴了 3 行 × 2 列（6 格），其中 2 行加在末尾。超出表格的 1 列没有粘贴（这里不能加列）。 One cell
 // is 粘贴了 1 格. Without anything left out there is no full stop (· 撤销 follows).
 const DATA_PASTE_ASK_BUTTONS = Lp(["确定", "不粘贴了"], ["Paste", "Do not paste"]);
 
@@ -1176,23 +1257,19 @@ function formatDataPasteSkipped(count) {
   return L(`落在去掉的列上的 ${formatInteger(count)} 格没有粘贴。`, `${enCount(count, "cell in a removed column was", "cells in removed columns were")} not pasted.`);
 }
 
-function listDataPasteLeft({ cutRows, cutColumns, skipped }) {
+function listDataPasteLeft({ cutColumns, skipped }) {
   const left = [];
-  if (cutRows || cutColumns) {
-    const cut = [cutRows ? L(`${formatInteger(cutRows)} 行`, enCount(cutRows, "row", "rows")) : "", cutColumns ? L(`${formatInteger(cutColumns)} 列`, enCount(cutColumns, "column", "columns")) : ""].filter(Boolean).join(L("、", " and "));
-    const kinds = [cutRows ? L("行", "rows") : "", cutColumns ? L("列", "columns") : ""].filter(Boolean).join(L("和", " and "));
-    left.push(L(`超出表格的 ${cut}没有粘贴（这里不能加${kinds}）。`, `${cut} past the edge of the table ${cutRows + cutColumns === 1 ? "was" : "were"} not pasted (${kinds} cannot be added here).`));
-  }
+  if (cutColumns) left.push(L(`超出表格的 ${formatInteger(cutColumns)} 列没有粘贴（这里不能加列）。`, `${enCount(cutColumns, "column", "columns")} past the edge of the table ${cutColumns === 1 ? "was" : "were"} not pasted (columns cannot be added here).`));
   if (skipped) left.push(formatDataPasteSkipped(skipped));
   return left;
 }
 
 function formatDataPasted(paste) {
-  if (paste.one) return L("粘贴了 1 格", "Pasted 1 cell");
+  if (paste.one) return paste.added ? L("粘贴了 1 格，加了 1 行", "Pasted 1 cell; 1 row added") : L("粘贴了 1 格", "Pasted 1 cell");
   const left = listDataPasteLeft(paste);
   const done = L(
-    `粘贴了 ${formatInteger(paste.rows)} 行 × ${formatInteger(paste.columns)} 列（${formatInteger(paste.count)} 格）`,
-    `Pasted ${enCount(paste.rows, "row", "rows")} × ${enCount(paste.columns, "column", "columns")} (${enCount(paste.count, "cell", "cells")})`
+    `粘贴了 ${formatInteger(paste.rows)} 行 × ${formatInteger(paste.columns)} 列（${formatInteger(paste.count)} 格）${paste.added ? `，其中 ${formatInteger(paste.added)} 行加在末尾` : ""}`,
+    `Pasted ${enCount(paste.rows, "row", "rows")} × ${enCount(paste.columns, "column", "columns")} (${enCount(paste.count, "cell", "cells")})${paste.added ? `; ${enCount(paste.added, "row", "rows")} added at the end` : ""}`
   );
   return left.length ? [`${done}${L("。", ".")}`, ...left].join(L("", " ")) : done;
 }
@@ -1247,7 +1324,7 @@ function formatDataToolSample(line, field, before, after) {
     start = Math.max(0, start - 15);
   }
   const shown = (text) => formatVisibleText(cut(text, start));
-  return formatDataChange({ kind: "cell", line: line === null ? null : formatInteger(line), field, before: shown(before), after: shown(after) }, false);
+  return formatDataChange({ kind: "cell", line, grouped: true, field, before: shown(before), after: shown(after) }, false);
 }
 
 // What the rows of 日期写法混用 and 写法不一样 are written as, and their 改成 in words.
@@ -1426,9 +1503,10 @@ function formatDataColumnMenuLabel(field) {
 }
 
 // What was changed in the 数据 module. parts: "改了 1 格，删了 1 行，去掉了 1 列".
-function formatTableChangeParts({ cells, rows, columns, names }, separator) {
+function formatTableChangeParts({ cells, added, rows, columns, names }, separator) {
   return [
     cells ? L(`改了 ${formatInteger(cells)} 格`, `${enCount(cells, "cell", "cells")} changed`) : "",
+    added ? L(`加了 ${formatInteger(added)} 行`, `${enCount(added, "row", "rows")} added`) : "",
     rows ? L(`删了 ${formatInteger(rows)} 行`, `${enCount(rows, "row", "rows")} deleted`) : "",
     columns ? L(`去掉了 ${formatInteger(columns)} 列`, `${enCount(columns, "column", "columns")} removed`) : "",
     names ? L(`改了 ${formatInteger(names)} 个列名`, `${enCount(names, "column", "columns")} renamed`) : ""
@@ -1480,22 +1558,20 @@ const QUALITY_SCOPE_LINE_LIMIT = 20;
 // "下面的检查不含删掉的 3 行（第 6、7、8 行）和留着的 2 行合计。"
 function formatQualityScope(totalCount, lines = [], deletedCount = 0, deletedLines = []) {
   if (!totalCount && !deletedCount) return "";
-  const named = (count, rowLines) => {
-    const known = rowLines.length > 0 && rowLines.every((line) => line !== null);
-    const shown = known ? rowLines.slice(0, QUALITY_SCOPE_LINE_LIMIT) : [];
-    return { known, shown, more: known && rowLines.length > shown.length };
-  };
+  const name = (rowLines) => (rowLines.length > 0 && rowLines.every((line) => line !== null)
+    ? formatLines(rowLines.slice(0, QUALITY_SCOPE_LINE_LIMIT), rowLines.length > QUALITY_SCOPE_LINE_LIMIT, { grouped: false })
+    : "");
   if (deletedCount) {
-    const { known: deletedKnown, shown: deletedShown, more: deletedMore } = named(deletedCount, deletedLines);
+    const deletedRows = name(deletedLines);
     return L(
-      `下面的检查不含删掉的 ${formatInteger(deletedCount)} 行${deletedKnown ? `（第 ${deletedShown.join("、")} 行${deletedMore ? "等" : ""}）` : ""}${totalCount ? `和留着的 ${formatInteger(totalCount)} 行合计` : ""}。`,
-      `The checks below leave out the ${enCount(deletedCount, "deleted row", "deleted rows")}${deletedKnown ? ` (${formatEnglishRows(deletedShown, deletedMore)})` : ""}${totalCount ? ` and the ${enCount(totalCount, "kept total row", "kept total rows")}` : ""}.`
+      `下面的检查不含删掉的 ${formatInteger(deletedCount)} 行${deletedRows ? `（${deletedRows}）` : ""}${totalCount ? `和留着的 ${formatInteger(totalCount)} 行合计` : ""}。`,
+      `The checks below leave out the ${enCount(deletedCount, "deleted row", "deleted rows")}${deletedRows ? ` (${deletedRows})` : ""}${totalCount ? ` and the ${enCount(totalCount, "kept total row", "kept total rows")}` : ""}.`
     );
   }
-  const { known, shown, more } = named(totalCount, lines);
+  const rows = name(lines);
   return L(
-    `下面的检查不含留着的 ${formatInteger(totalCount)} 行合计${known ? `（第 ${shown.join("、")} 行${more ? "等" : ""}）` : ""}。`,
-    `The checks below leave out the ${enCount(totalCount, "kept total row", "kept total rows")}${known ? ` (${formatEnglishRows(shown, more)})` : ""}.`
+    `下面的检查不含留着的 ${formatInteger(totalCount)} 行合计${rows ? `（${rows}）` : ""}。`,
+    `The checks below leave out the ${enCount(totalCount, "kept total row", "kept total rows")}${rows ? ` (${rows})` : ""}.`
   );
 }
 
@@ -1547,11 +1623,10 @@ const REPORT_KEPT_LINE_LIMIT = 20;
 function formatReportKeptTotals(kept) {
   if (!kept?.count) return "";
   const { count, lines } = kept;
-  const listed = Array.isArray(lines) && lines.length;
-  const more = listed && count > lines.length;
+  const rows = Array.isArray(lines) && lines.length ? formatLines(lines, count > lines.length, { grouped: false }) : "";
   return L(
-    `留着的合计行 ${formatInteger(count)} 行${listed ? `（第 ${lines.join("、")} 行${more ? "等" : ""}）` : ""}：表里有，统计没算。`,
-    `${enCount(count, "total row", "total rows")} kept as is${listed ? ` (${formatEnglishRows(lines, more)})` : ""}: in the table, not counted in the statistics.`
+    `留着的合计行 ${formatInteger(count)} 行${rows ? `（${rows}）` : ""}：表里有，统计没算。`,
+    `${enCount(count, "total row", "total rows")} kept as is${rows ? ` (${rows})` : ""}: in the table, not counted in the statistics.`
   );
 }
 
@@ -1559,7 +1634,7 @@ function formatReportKeptTotals(kept) {
 const REPORT_KEPT_NOTE = Lp("这些地方看过以后选了“不用改”：表里还是原样，体检不再提醒。", "These were looked at and kept as they are: unchanged in the table, no more reminders in the checkup.");
 
 function formatReportKept({ kind, count, lines, more }) {
-  const rows = lines.length ? L(`（${formatCheckupLines(lines.map(formatInteger), more)}）`, ` (${formatCheckupLines(lines.map(formatInteger), more)})`) : "";
+  const rows = lines.length ? L(`（${formatLines(lines, more)}）`, ` (${formatLines(lines, more)})`) : "";
   const words = L(`${Lpick(CHECKUP_KIND_NAMES[kind])} ${formatKeptCount(kind, count)}${rows}`, `${Lpick(CHECKUP_KIND_NAMES[kind])}: ${formatKeptCount(kind, count)}${rows}`);
   return kind === "suspectedTotal" ? words + L("：表里和导出都有，统计没算", ", in the table and in the export, not counted in the statistics") : words;
 }
@@ -1598,7 +1673,7 @@ const STATISTICS_LABELS = Object.freeze({
 function formatStatisticsTotalsNote(totals) {
   const [{ line, label }] = totals;
   if (totals.length === 1 && line !== null && line !== undefined) {
-    return L(`算进了第 ${line} 行“${label}”，去掉后是 `, `Counts row ${line} “${label}”; without it: `);
+    return L(`算进了${formatLineName(line)}“${label}”，去掉后是 `, `Counts ${formatLineName(line, { lower: true })} “${label}”; without it: `);
   }
   return L(`算进了 ${formatInteger(totals.length)} 行像是合计的行，去掉后是 `, `Counts ${enCount(totals.length, "possible total row", "possible total rows")}; without ${totals.length === 1 ? "it" : "them"}: `);
 }
@@ -1714,14 +1789,15 @@ function formatStatisticsLeftTotals(count, { line, label }, text = "", same = fa
   if (count > 1) return L(`没算 ${formatInteger(count)} 行合计`, `${formatInteger(count)} total rows are not counted`);
   const says = text ? L(`，它写的${same ? "也" : ""}是 ${text}`, `; it ${same ? "also says" : "says"} ${text}`) : "";
   return L(
-    `没算${line === null ? "一行" : `第 ${formatInteger(line)} 行`}“${label}”${says}`,
-    `${line === null ? "A row" : `Row ${formatInteger(line)}`} “${label}” is not counted${says}`
+    `没算${line === null ? "一行" : formatLineName(line, { grouped: true })}“${label}”${says}`,
+    `${line === null ? "A row" : formatLineName(line, { grouped: true })} “${label}” is not counted${says}`
   );
 }
 
 // Under the report's table of the number columns.
 function formatReportTotalsCounted(count, lines) {
-  const named = lines && lines.length ? L(`（第 ${lines.map((line) => formatInteger(line)).join("、")} 行${count > lines.length ? "等" : ""}）`, ` (${lines.length === 1 ? "row" : "rows"} ${lines.map((line) => formatInteger(line)).join(", ")}${count > lines.length ? " and more" : ""})`) : "";
+  const rows = lines && lines.length ? formatLines(lines, count > lines.length) : "";
+  const named = rows ? L(`（${rows}）`, ` (${rows})`) : "";
   return L(`这些数里算进了 ${formatInteger(count)} 行像是合计的行${named}。`, `These figures count ${enCount(count, "possible total row", "possible total rows")}${named}.`);
 }
 
@@ -1800,14 +1876,6 @@ function formatCheckupOthers(count) {
   return L(`其中 ${formatInteger(count)} 行还有别的问题`, count === 1 ? "1 of them also has other problems" : `${formatInteger(count)} of them also have other problems`);
 }
 
-// 第 12、19 行等 / rows 12, 19 and more; English without a capital (callers add one).
-function formatCheckupLines(lines, more) {
-  return L(
-    `第 ${lines.join("、")} 行${more ? "等" : ""}`,
-    `${lines.length === 1 && !more ? "row" : "rows"} ${lines.join(", ")}${more ? " and more" : ""}`
-  );
-}
-
 function capitalizeFirst(text) {
   return text ? text[0].toUpperCase() + text.slice(1) : text;
 }
@@ -1823,8 +1891,8 @@ function formatCheckupTotalDetail(count, first, single) {
   );
   if (count === 1) return L(`${matches}，统计会重复算它`, `${matches}, so statistics count it twice`);
   return L(
-    `像${first.line === null ? "其中一行" : `第 ${formatInteger(first.line)} 行`}：${matches}。统计会重复算这些行${check}`,
-    `${first.line === null ? "One of them" : `Row ${formatInteger(first.line)}`}, for example: ${matches}. Statistics count these rows twice${check}`
+    `像${first.line === null ? "其中一行" : formatLineName(first.line, { grouped: true })}：${matches}。统计会重复算这些行${check}`,
+    `${first.line === null ? "One of them" : formatLineName(first.line, { grouped: true })}, for example: ${matches}. Statistics count these rows twice${check}`
   );
 }
 
@@ -1835,7 +1903,7 @@ function formatCheckupDuplicateDetail(groupCount, groupSize, lines, more) {
       ? L("这两行内容完全相同", "These two rows are exactly the same")
       : L(`这 ${formatInteger(groupSize)} 行内容完全相同`, `These ${formatInteger(groupSize)} rows are exactly the same`);
   }
-  return L(`${formatInteger(groupCount)} 组内容完全相同的行：${formatCheckupLines(lines, more)}`, `${formatInteger(groupCount)} groups of identical rows: ${formatCheckupLines(lines, more)}`);
+  return L(`${formatInteger(groupCount)} 组内容完全相同的行：${formatLines(lines, more)}`, `${formatInteger(groupCount)} groups of identical rows: ${formatLines(lines, more)}`);
 }
 
 // “A”, “B” and “C”.
@@ -1940,8 +2008,8 @@ function formatCheckupPlaceholderDetail(keys, failing) {
   // A spelling of Latin letters needs a space before the Chinese that follows it (N/A 常用).
   const zhSpace = /[A-Za-z0-9]$/.test(keys[keys.length - 1]) ? " " : "";
   return L(
-    `${keys.map((key) => (/[A-Za-z]/.test(key) ? key : `「${key}」`)).join("、")}${zhSpace}常用来表示这一格是空的。${failing ? `${formatCheckupLines(failing.lines, failing.more)}的 ${failing.key} 现在认不出是${failing.date ? "日期" : "数字"}，改成空以后按空值算` : "改成空以后按空值算"}`,
-    `${enKeys} usually ${keys.length === 1 ? "means" : "mean"} the cell is blank. ${failing ? `${failing.key} in ${formatCheckupLines(failing.lines, failing.more)} cannot be read as a ${failing.date ? "date" : "number"} yet; once cleared it counts as blank` : "Once cleared, they count as blank"}`
+    `${keys.map((key) => (/[A-Za-z]/.test(key) ? key : `「${key}」`)).join("、")}${zhSpace}常用来表示这一格是空的。${failing ? `${zhGap(formatLines(failing.lines, failing.more))}的 ${failing.key} 现在认不出是${failing.date ? "日期" : "数字"}，改成空以后按空值算` : "改成空以后按空值算"}`,
+    `${enKeys} usually ${keys.length === 1 ? "means" : "mean"} the cell is blank. ${failing ? `${failing.key} in ${formatLines(failing.lines, failing.more)} cannot be read as a ${failing.date ? "date" : "number"} yet; once cleared it counts as blank` : "Once cleared, they count as blank"}`
   );
 }
 
@@ -1949,8 +2017,8 @@ function formatCheckupPlaceholderDetail(keys, failing) {
 function formatCheckupDateDetail(lines, more, mainCount, mainSample, others) {
   const enOthers = others.map((item) => `; “${fieldName(item.field)}” has ${formatInteger(item.count)} more`).join("");
   return L(
-    `${formatCheckupLines(lines, more)}。其余 ${formatInteger(mainCount)} 行写成 ${mainSample} 这样${others.map((item) => `；「${fieldName(item.field)}」也有 ${formatInteger(item.count)} 行写法不一样`).join("")}`,
-    `${capitalizeFirst(formatCheckupLines(lines, more))}. The other ${enCount(mainCount, "row looks", "rows look")} like ${mainSample}${enOthers}`
+    `${formatLines(lines, more)}。其余 ${formatInteger(mainCount)} 行写成 ${mainSample} 这样${others.map((item) => `；「${fieldName(item.field)}」也有 ${formatInteger(item.count)} 行写法不一样`).join("")}`,
+    `${capitalizeFirst(formatLines(lines, more))}. The other ${enCount(mainCount, "row looks", "rows look")} like ${mainSample}${enOthers}`
   );
 }
 
@@ -2113,7 +2181,7 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     };
   },
   idDuplicate(item) {
-    const lines = formatCheckupLines(item.lines.map(formatInteger), item.more);
+    const lines = formatLines(item.lines, item.more);
     if (item.fields) {
       return {
         title: L(`${formatChineseFields(item.fields)}有重复的值`, `Values repeat in ${formatEnglishFields(item.fields)}`),
@@ -2138,8 +2206,8 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
   blanks(item) {
     let note;
     if (item.totalLines) {
-      const lines = formatCheckupLines(item.totalLines.map(formatInteger), false);
-      note = L(`都在${lines}疑似合计行上`, `all on the possible total ${lines}`) + Lpick(CHECKUP_FINDING_GONE_WITH);
+      const lines = formatLines(item.totalLines);
+      note = L(`都在${zhGap(lines)}疑似合计行上`, `all on the possible total ${lines}`) + Lpick(CHECKUP_FINDING_GONE_WITH);
     } else if (item.top.length === 1) {
       note = L(`都在「${fieldName(item.top[0].field)}」里`, `all in “${fieldName(item.top[0].field)}”`);
     } else {
@@ -2192,10 +2260,10 @@ const CHECKUP_FINDING_WORDS = Object.freeze({
     return { title, note };
   },
   labelMismatch(item) {
-    const lines = formatCheckupLines(item.lines.map(formatInteger), item.more);
+    const lines = formatLines(item.lines, item.more);
     const one = item.count === 1;
     return {
-      title: L(`${lines}写着合计或小计`, `${capitalizeFirst(lines)} ${one ? "is labelled as a total" : "are labelled as totals"}`),
+      title: L(`${zhGap(lines)}写着合计或小计`, `${capitalizeFirst(lines)} ${one ? "is labelled as a total" : "are labelled as totals"}`),
       // kept: how many of them the user kept (不用改) while they still added up; the statistics do not count those.
       note: item.kept
         ? item.kept === item.count
@@ -2283,7 +2351,7 @@ const REPORT_OTHER_CHECK_WORDS = Object.freeze({
 function formatReportOtherCheck(item) {
   const name = Lpick(CHECKUP_KIND_NAMES[item.kind] || CHECKUP_FINDING_NAMES[item.kind]);
   const words = REPORT_OTHER_CHECK_WORDS[item.kind](item);
-  const rows = item.lines.length ? formatCheckupLines(item.lines.map(formatInteger), item.more) : "";
+  const rows = item.lines.length ? formatLines(item.lines, item.more) : "";
   return L(
     `${name}：「${fieldName(item.field)}」${formatInteger(item.count)} 格${words}${rows ? `，${rows}` : ""}。`,
     `${name}: “${fieldName(item.field)}”, ${enCount(item.count, "cell", "cells")}${words}${rows ? `, ${rows}` : ""}.`
@@ -2347,8 +2415,8 @@ function formatFindingRange(stat) {
 }
 
 // The rows of a repeated value; rows: HTML, the numbers as buttons.
-function formatFindingRows(rows, more) {
-  return L(`第 ${rows.join("、")} 行${more ? "等" : ""}`, `Rows ${rows.join(", ")}${more ? " and more" : ""}`);
+function formatFindingRows(lines, buttons, more) {
+  return capitalizeFirst(formatLines(lines, more, { buttons }));
 }
 
 // Whether the rows of a repeated ID are the same row: all of them only when they are one group.
@@ -2423,7 +2491,7 @@ function formatKeptToast(kind, count, { keys = [], total = null } = {}) {
   if (kind === "suspectedTotal") {
     return {
       title: count === 1
-        ? L(`${total.line === null ? "有一行" : `第 ${formatInteger(total.line)} 行`}“${total.label}”留在表里，导出也有`, `${total.line === null ? "A row" : `Row ${formatInteger(total.line)}`} “${total.label}” stays in the table and in the export`)
+        ? L(`${total.line === null ? "有一行" : formatLineName(total.line, { grouped: true })}“${total.label}”留在表里，导出也有`, `${total.line === null ? "A row" : formatLineName(total.line, { grouped: true })} “${total.label}” stays in the table and in the export`)
         : L(`${formatInteger(count)} 行合计留在表里，导出也有`, `${formatInteger(count)} total rows stay in the table and in the export`),
       note: count === 1
         ? L("统计不算它，免得同一笔钱算两遍", "Statistics leave it out, so the same amounts are not counted twice")
@@ -2442,11 +2510,11 @@ function formatDataJumpKept({ kind, field, label }, lines) {
     const { title, note } = formatKeptToast(kind, 1, { total: { line: lines[0], label } });
     return L(`${title}。${note}。`, `${title}. ${note}.`);
   }
-  const known = lines.filter((line) => line !== null).map(formatInteger);
+  const known = lines.filter((line) => line !== null);
   const more = known.length > DATA_BATCH_LINE_LIMIT;
-  const rows = known.length ? capitalizeFirst(formatCheckupLines(known.slice(0, DATA_BATCH_LINE_LIMIT), more)) : L("这一处", "This place");
+  const rows = known.length ? capitalizeFirst(formatLines(known.slice(0, DATA_BATCH_LINE_LIMIT), more)) : L("这一处", "This place");
   return L(
-    `${rows}${field === null ? "" : `「${fieldName(field)}」`}不再提醒，表里还是原样。`,
+    `${field === null ? zhGap(rows) : `${rows}「${fieldName(field)}」`}不再提醒，表里还是原样。`,
     `${rows}${field === null ? "" : `, “${fieldName(field)}”`} kept as ${known.length > 1 ? "they are" : "it is"}. No more reminders.`
   );
 }
@@ -2515,11 +2583,10 @@ const SHEET_SWITCH_OPEN_NOW = Lp("正在分析", "Current");
 // One line of "公式错误单元格": 「利润率」：3 个（#DIV/0! 2 个、#REF! 1 个），第 3、5、9 行。
 function formatFormulaError({ field, count, byError, lines, fieldIgnored = false }) {
   const errors = Object.entries(byError);
-  const numbered = lines.length && !lines.some((line) => line === null);
-  const more = count > lines.length;
+  const rows = lines.length && !lines.some((line) => line === null) ? formatLines(lines, count > lines.length, { grouped: false }) : "";
   return L(
-    `「${fieldName(field)}」${fieldIgnored ? "（这一列不检查）" : ""}：${formatInteger(count)} 个（${errors.map(([error, errorCount]) => `${error} ${formatInteger(errorCount)} 个`).join("、")}），${numbered ? `第 ${lines.join("、")} 行${more ? "等" : ""}` : "行号：—"}。`,
-    `“${fieldName(field)}”${fieldIgnored ? " (column not checked)" : ""}: ${formatInteger(count)} (${errors.map(([error, errorCount]) => `${error} ${formatInteger(errorCount)}`).join(", ")}), ${numbered ? formatEnglishRows(lines, more) : "row: —"}.`
+    `「${fieldName(field)}」${fieldIgnored ? "（这一列不检查）" : ""}：${formatInteger(count)} 个（${errors.map(([error, errorCount]) => `${error} ${formatInteger(errorCount)} 个`).join("、")}），${rows || "行号：—"}。`,
+    `“${fieldName(field)}”${fieldIgnored ? " (column not checked)" : ""}: ${formatInteger(count)} (${errors.map(([error, errorCount]) => `${error} ${formatInteger(errorCount)}`).join(", ")}), ${rows || "row: —"}.`
   );
 }
 
@@ -2663,7 +2730,7 @@ function formatSpaceRowsStatus(rows) {
     `第 ${shown.join("、")} 行${more ? `等 ${formatInteger(rows.length)} 行` : ""}只有空格，没有导入。`,
     rows.length === 1
       ? `Row ${shown[0]} holds only spaces and was not imported.`
-      : `${more ? `${formatInteger(rows.length)} rows (${formatEnglishRows(shown, true)})` : `Rows ${shown.join(", ")}`} hold only spaces and were not imported.`
+      : `${more ? `${formatInteger(rows.length)} rows (rows ${shown.join(", ")} and more)` : `Rows ${shown.join(", ")}`} hold only spaces and were not imported.`
   );
 }
 
@@ -2746,12 +2813,13 @@ function formatProblemCategoryLabel(category) {
   }
 }
 
-// "6、19", plus " 等 15 个" when totalCount is more than the numbers shown. Any row
+// "6、19" ("6、新 1"), plus " 等 15 个" when totalCount is more than the numbers shown. Any row
 // without a number shows "—" instead of a partial list.
 function formatRowNumberList(rowNumbers, totalCount = rowNumbers.length) {
   if (!rowNumbers.length || rowNumbers.some((rowNumber) => rowNumber === null)) return "—";
-  if (totalCount <= rowNumbers.length) return rowNumbers.join(Lpick(LIST_SEPARATOR));
-  return L(`${rowNumbers.join("、")} 等 ${totalCount} 个`, `${rowNumbers.join(", ")} and more, ${totalCount} in all`);
+  const marks = rowNumbers.map((rowNumber) => formatLineMark(rowNumber));
+  if (totalCount <= rowNumbers.length) return marks.join(Lpick(LIST_SEPARATOR));
+  return L(`${marks.join("、")} 等 ${totalCount} 个`, `${marks.join(", ")} and more, ${totalCount} in all`);
 }
 
 // The note on one duplicate ID value: how many of its rows repeat a whole row.

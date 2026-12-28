@@ -43,7 +43,8 @@ function cancelDataRange({ keepSaid = false } = {}) {
 function extendDataRange(row, col, { scroll = true } = {}) {
   const from = state.dataCell;
   const rows = getDataAreaRows();
-  if (!from || !rows.length) return false;
+  // None from the row to add.
+  if (!from || from.row >= rows.length) return false;
   const to = { row: Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(state.fields.length - 1, col)) };
   const page = dataViewPageOf(to.row);
   if (page === null) return false;

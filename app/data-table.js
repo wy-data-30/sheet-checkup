@@ -60,9 +60,11 @@ function getDataCellText(row, field) {
 // What a changed cell had at import, for its title: the text, “（空值）” for a blank, the error of a
 // formula error cell with “（公式错误）”.
 function describeDataCellOriginal(index, field) {
-  const errors = state.sourceFormulaErrors.get(state.baseRows[index]);
+  const row = getBaseRow(index);
+  const errors = state.sourceFormulaErrors.get(row);
   if (errors && errors[field]) return { text: String(errors[field]), formulaError: true };
-  const original = state.baseRows[index][field];
+  // A cell of an added row was blank, also when the row is gone (undone).
+  const original = row?.[field];
   return { text: original === null || original === undefined ? "" : String(original), formulaError: false };
 }
 
@@ -77,9 +79,9 @@ function listDataViewRows() {
   return state.dataView ? state.dataView.rows : null;
 }
 
-// The page (1-based) a row is on, or null when it is not listed.
+// The page (1-based) a row is on, or null when it is not listed. The row to add is on the last page.
 function dataViewPageOf(index) {
-  const position = state.dataView ? state.dataView.positions.get(index) : index;
+  const position = state.dataView ? state.dataView.positions.get(index) : Math.min(index, countTableRows() - 1);
   return position === undefined ? null : Math.floor(position / ROW_TABLE_PAGE_SIZE) + 1;
 }
 
@@ -233,6 +235,7 @@ function renderDataView() {
 // its row cell; it looks like the others, as it is exported like them. The words are picked once per draw.
 function renderDataArea() {
   const rows = getDataAreaRows();
+  forgetVanishedDataRows(rows.length);
   const view = listDataViewRows();
   const listed = view ? view.length : rows.length;
   const { page, pageCount, start, end } = getRowPage(listed, state.dataPage);
@@ -290,8 +293,8 @@ function renderDataArea() {
     // A removed column's cells are striped (is-dropped) and cannot be changed.
     const viewKindOf = (field) => (mark ? mark.cells.get(field) : undefined);
     const markOf = (field) => [placeOf(field), viewKindOf(field) ? `is-view-cell is-view-${viewKindOf(field)}` : "", dropped.has(field) ? "is-dropped" : ""].filter(Boolean).join(" ");
-    // A changed cell says what it was.
-    const edited = state.cellEdits.get(index);
+    // A changed cell says what it was; a row added was nothing.
+    const edited = isAddedRow(index) ? undefined : state.cellEdits.get(index);
     const wasOf = (field) => (edited && Object.prototype.hasOwnProperty.call(edited, field) ? describeDataCellOriginal(index, field) : undefined);
     // The preview of a formula error cell strikes through its error.
     const changes = batch ? batch.preview.get(index) : undefined;
@@ -303,8 +306,9 @@ function renderDataArea() {
       const visible = batch.kind === "lookAlike" || isDataTool(batch.kind);
       return { now: error ? String(error) : visible && !isMissing(row[field]) ? formatVisibleText(ruleCellText(row[field])) : displayValue(row[field]), after: isDataTool(batch.kind) ? formatVisibleText(changes.get(field)) : changes.get(field) };
     };
-    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line">${line === null ? "—" : escapeHtml(line)}${isDeleted ? deletedTag : isNotCounted ? notCountedTag : fixed && fixed.has(index) ? (isKeptDataRow(index) ? keptTag : fixedTag) : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field), ruleFormulaErrorOf(row, field))).join("")}</tr>`);
+    body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line${isAddedLine(line) ? " is-added" : ""}">${escapeHtml(formatLineMark(line))}${isDeleted ? deletedTag : isNotCounted ? notCountedTag : fixed && fixed.has(index) ? (isKeptDataRow(index) ? keptTag : fixedTag) : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field), ruleFormulaErrorOf(row, field))).join("")}</tr>`);
   }
+  if (isDataAddRowOffered() && page === pageCount) body.push(buildDataAddRowHtml(rows.length, dropped));
   // The selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
   const focused = document.activeElement;
@@ -327,7 +331,7 @@ function renderDataArea() {
   // row is not on this page).
   markDataLineCells();
   if (state.dataRowMenu !== null) {
-    if (getDataLineCell(state.dataRowMenu)) {
+    if (state.dataRowMenu < rows.length && getDataLineCell(state.dataRowMenu)) {
       renderDataRowMenu();
       placeDataRowMenu();
     } else closeDataRowMenu({ focus: false, keep: true });
@@ -341,6 +345,85 @@ function renderDataArea() {
       placeDataColumnMenu();
     } else closeDataColumnMenu({ focus: false });
   }
+}
+
+// ---- The row to add ----
+// Under the last row, on the last page, a blank one: “＋” for its number, 加一行 in its first cell. It is no row of
+// the table (not counted, not paged, not printed); its index is that of the row it would be, countTableRows(). A text
+// typed in one of its cells adds the row, both one step. Not with 只看有问题的行 on or a panel open.
+function isDataAddRowOffered() {
+  return !state.dataView && !state.dataBatch && state.fields.some((field) => !state.droppedFields.has(field));
+}
+
+function isDataAddRow(index) {
+  return index === countTableRows() && isDataAddRowOffered();
+}
+
+function buildDataAddRowHtml(index, dropped) {
+  const words = escapeHtml(Lpick(DATA_ADD_ROW));
+  const first = state.fields.findIndex((field) => !dropped.has(field));
+  const cells = state.fields.map((field, column) => `<td data-row="${index}" data-col="${column}"${dropped.has(field) ? ' class="is-dropped"' : ""}>${column === first ? `<span class="data-add-hint">${words}</span>` : ""}</td>`);
+  return `<tr class="is-add-row"><td class="data-add-line" title="${words}">${escapeHtml(Lpick(DATA_ADD_ROW_MARK))}</td>${cells.join("")}</tr>`;
+}
+
+// Whether count more rows fit; if not, it says so.
+function canAddDataRows(count, pasted = false) {
+  if (countTableRows() + count <= IMPORT_LIMITS.maxRows) return true;
+  setDataEditMessage(() => formatDataRowsFull(IMPORT_LIMITS.maxRows, pasted), "warning");
+  return false;
+}
+
+// count rows at the end with cells [{ index, field, value }] (a paste's may be of the rows above too), one step. With
+// the first row added under a total it says that the total's figures leave the row out.
+function addDataRows(count, cells, source = "typed") {
+  if (!canAddDataRows(count, source === "paste")) return null;
+  const isFirst = !state.addedRows.length;
+  const step = applyTableStep({ kind: "addRows", source, count, cells });
+  let last = state.baseRows.length - 1;
+  while (last >= 0 && state.deletedRows.has(last)) last -= 1;
+  if (step && isFirst && state.totalLabelRows.some((item) => item.index === last)) {
+    const line = getTableLine(last);
+    setDataViewMessage(() => formatDataTotalAbove(line));
+  }
+  return step;
+}
+
+// ＋ 加一行: the last page, the first cell of the row to add selected.
+function openDataAddRow() {
+  finishDataCellEdit();
+  setDataEditMessage("");
+  if (!canAddDataRows(1)) return false;
+  if (state.dataBatch) closeDataBatch();
+  if (state.dataView) showDataView(null, () => Lpick(DATA_ADD_ROW_LEFT));
+  selectDataCell(countTableRows(), Math.max(0, state.fields.findIndex((field) => !state.droppedFields.has(field))));
+  return true;
+}
+
+// Added rows undone are gone: what the page still pointed at among them goes too, before the table is drawn. The rows
+// listed by 只看有问题的行 come back with a redo once nothing waits.
+function forgetVanishedDataRows(count) {
+  const isFewer = count < state.dataRowsDrawn;
+  state.dataRowsDrawn = count;
+  // Without fewer rows the row after the last is the one to add.
+  const isGone = (cell) => Boolean(cell) && (isFewer ? cell.row >= count : cell.row > count);
+  if (isGone(state.dataCell) || isGone(state.dataRange)) cancelDataRange({ keepSaid: true });
+  if (isGone(state.dataCell)) state.dataCell = null;
+  if (isGone(state.dataCellLast)) state.dataCellLast = null;
+  if (isGone(state.dataColumnMenuCell)) state.dataColumnMenuCell = null;
+  const view = state.dataView;
+  if (view && view.rows.at(-1) >= count) {
+    const rows = view.rows.filter((index) => index < count);
+    setDataView(rows.length ? rows : null);
+    if (state.dataView) state.dataView.cut = Boolean(state.recheckPending);
+  } else if (view && view.cut && !state.recheckPending) {
+    view.cut = false;
+    refreshDataView();
+  }
+}
+
+// The row a step up or down from a selected cell: stepDataViewRow(), and from the last row down the row to add.
+function stepDataCellRow(index, step) {
+  return stepDataViewRow(index, step) ?? (step > 0 && index === countTableRows() - 1 && isDataAddRowOffered() ? index + 1 : null);
 }
 
 function goToDataPage(action) {
@@ -446,7 +529,8 @@ function paintDataCellSelection({ focus = false } = {}) {
   dom.dataCellHolder.append?.(dom.dataCellEditor);
   cell.append?.(dom.dataCellInput);
   const row = getDataAreaRows()[at.row];
-  dom.dataCellInput.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(row), state.fields[at.col], getDataCellText(row, state.fields[at.col])));
+  const field = state.fields[at.col];
+  dom.dataCellInput.setAttribute("aria-label", row ? formatDataCellLabel(getSourceRowNumber(row), field, getDataCellText(row, field)) : formatDataAddCellLabel(field));
   if (focus) dom.dataCellInput.focus?.({ preventScroll: true });
 }
 
@@ -456,7 +540,7 @@ function selectDataCell(row, col, { focus = true, keepRange = false } = {}) {
   const rows = getDataAreaRows();
   if (!rows.length || !state.fields.length) return;
   if (!keepRange) cancelDataRange();
-  const at = { row: Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(state.fields.length - 1, col)) };
+  const at = { row: isDataAddRow(row) ? row : Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(state.fields.length - 1, col)) };
   state.dataCell = at;
   if (openDataViewRow(at.row)) renderDataArea();
   paintDataCellSelection({ focus });
@@ -479,7 +563,7 @@ function nextDataCell(at, step) {
   const columns = state.fields.length;
   const col = at.col + step;
   if (col >= 0 && col < columns) return { row: at.row, col };
-  const row = stepDataViewRow(at.row, step);
+  const row = stepDataCellRow(at.row, step);
   return row === null ? null : { row, col: step > 0 ? 0 : columns - 1 };
 }
 
@@ -547,19 +631,21 @@ function getDataCellRefusal(field) {
 function startDataCellEdit(row, col, typed) {
   const field = state.fields[col];
   const rows = getDataAreaRows();
-  if (!rows[row] || field === undefined) return false;
+  const isNew = isDataAddRow(row);
+  if ((!rows[row] && !isNew) || field === undefined) return false;
   const refusal = getDataCellRefusal(field);
   if (refusal) {
     setDataEditMessage(refusal, "warning");
     return false;
   }
+  if (isNew && !canAddDataRows(1)) return false;
   if (state.dataCellEdit) finishDataCellEdit();
-  const value = rows[row][field];
+  const value = isNew ? "" : rows[row][field];
   const start = value === null || value === undefined ? "" : String(value);
   state.dataCellEdit = { row, col, field, start };
   dom.dataCellEditor.value = typed === undefined ? start : typed;
   sizeDataCellEditor();
-  dom.dataCellEditor.setAttribute("aria-label", formatDataCellLabel(getSourceRowNumber(rows[row]), field, null));
+  dom.dataCellEditor.setAttribute("aria-label", isNew ? formatDataAddCellLabel(field) : formatDataCellLabel(getSourceRowNumber(rows[row]), field, null));
   // On a block's first cell the block stays, and the row under the table says what the keys do (renderDataRangeBar()).
   const keepRange = Boolean(readDataRange()) && state.dataCell.row === row && state.dataCell.col === col;
   if (keepRange) state.dataRangeBar = null;
@@ -592,7 +678,8 @@ function cancelDataCellEdit() {
 // The editor's text as a change, then where the selection goes. how: "enter", "tab", "shifttab" or
 // "blur" (another cell clicked, a page, a module or the language changed: the text is kept). Text equal
 // to what the cell had is no step; a box of lines gives \r\n and \r as \n, so both are compared
-// with \n (a change is written with \n, as the export writes every line break). Returns the step or null.
+// with \n (a change is written with \n, as the export writes every line break). In the row to add, the text adds the
+// row. Returns the step or null.
 function commitDataCellEdit(how = "blur") {
   const edit = state.dataCellEdit;
   if (!edit) return null;
@@ -600,7 +687,8 @@ function commitDataCellEdit(how = "blur") {
   setDataEditMessage("");
   const value = String(dom.dataCellEditor.value);
   const same = value.replace(/\r\n?/g, "\n") === edit.start.replace(/\r\n?/g, "\n");
-  const step = same ? null : applyTableStep({ kind: "cells", cells: [{ index: edit.row, field: edit.field, value }] });
+  const cells = [{ index: edit.row, field: edit.field, value }];
+  const step = same ? null : isDataAddRow(edit.row) ? addDataRows(1, cells) : applyTableStep({ kind: "cells", cells });
   renderDataArea();
   if (how === "blur") return step;
   cancelDataRange();
@@ -628,7 +716,7 @@ function moveAfterDataCellEdit(row, col) {
       return;
     }
   }
-  selectDataCell(stepDataViewRow(row, 1) ?? row, col);
+  selectDataCell(stepDataCellRow(row, 1) ?? row, col);
 }
 
 // Ctrl / ⌘+Enter in the editor on a block: every cell of it gets the text.
@@ -705,12 +793,13 @@ function handleDataCellInputKeydown(event) {
   }
   if (event.key === "ArrowLeft" && at.col === 0) {
     event.preventDefault();
-    focusDataLine(at.row);
+    // The row to add has no menu.
+    if (!isDataAddRow(at.row)) focusDataLine(at.row);
     return true;
   }
   if (move) {
     event.preventDefault();
-    selectDataCell(move[0] ? stepDataViewRow(at.row, move[0]) ?? at.row : at.row, at.col + move[1]);
+    selectDataCell(move[0] ? stepDataCellRow(at.row, move[0]) ?? at.row : at.row, at.col + move[1]);
     return true;
   }
   if (event.key === "Enter" || event.key === "F2") {
@@ -721,7 +810,7 @@ function handleDataCellInputKeydown(event) {
   if (event.key === "Delete" || event.key === "Backspace") {
     event.preventDefault();
     if (readDataRange()) clearDataRange();
-    else clearDataCell(at.row, at.col);
+    else if (!isDataAddRow(at.row)) clearDataCell(at.row, at.col);
     return true;
   }
   return false;
@@ -770,6 +859,8 @@ function handleDataCellPaste(event) {
 function pasteDataCells(row, col, grid) {
   setDataEditMessage("");
   const { cells, ...said } = buildPasteCells(row, state.fields[col], grid);
+  // Nothing but blank lines past the table's end.
+  if (!said.rows) return null;
   const paste = { ...said, count: cells.length, one: grid.length === 1 && grid[0].length === 1 };
   if (!cells.length) {
     const field = state.fields[col];
@@ -777,6 +868,7 @@ function pasteDataCells(row, col, grid) {
     return null;
   }
   if (isDataPasteHidden(cells)) return null;
+  if (paste.added && !canAddDataRows(paste.added, true)) return null;
   const size = judgeStepSize(cells.length);
   if (size === "refuse") {
     setDataEditMessage(() => formatStepSizeRefused(cells.length), "warning");
@@ -802,7 +894,7 @@ function isDataPasteHidden(cells) {
 
 function applyDataPaste({ row, col, cells, paste }) {
   if (isDataPasteHidden(cells)) return null;
-  const step = applyTableStep({ kind: "cells", source: "paste", cells });
+  const step = paste.added ? addDataRows(paste.added, cells, "paste") : applyTableStep({ kind: "cells", source: "paste", cells });
   if (readDataRange()) paintDataCellSelection({ focus: true });
   else selectDataCell(row, col);
   if (!step) {
@@ -864,7 +956,9 @@ function handleDataCellEditorKeydown(event) {
   if (event.key === "Tab") {
     // At the table's last (first) cell the change is done and the key is the browser's.
     const step = event.shiftKey ? -1 : 1;
-    const inside = Boolean(nextDataCell(state.dataCellEdit, step));
+    // In the last cell of the row to add, a text adds the row: the next cell is the first of the row to add after it.
+    const adds = step > 0 && isDataAddRow(state.dataCellEdit.row) && dom.dataCellEditor.value !== "";
+    const inside = adds || Boolean(nextDataCell(state.dataCellEdit, step));
     if (inside) event.preventDefault();
     commitDataCellEdit(event.shiftKey ? "shifttab" : "tab");
     if (!inside) leaveDataTable(step);
@@ -909,11 +1003,17 @@ function handleDataTablePointerDown(event) {
     return;
   }
   const cell = event.target.closest?.("td[data-row]");
-  if (!cell) return;
+  if (!cell) {
+    // “＋”, the row to add's number: its first cell.
+    if (!event.target.closest?.("td.data-add-line")) return;
+    event.preventDefault();
+    openDataAddRow();
+    return;
+  }
   event.preventDefault();
   finishDataCellEdit();
   const [row, col] = [Number(cell.dataset.row), Number(cell.dataset.col)];
-  if (event.shiftKey && state.dataCell && !isWindowMatching(TOUCH_QUERY)) extendDataRange(row, col);
+  if (event.shiftKey && state.dataCell && !isDataAddRow(state.dataCell.row) && !isWindowMatching(TOUCH_QUERY)) extendDataRange(row, col);
   else selectDataCell(row, col);
   startDataRangeDrag(event);
 }
@@ -949,8 +1049,8 @@ function renderDataEditNotice() {
     const [yes, no] = Lpick(DATA_PASTE_ASK_BUTTONS);
     parts.push(`<span>${escapeHtml(formatDataPasteAsk(notice.ask.cells.length))}</span> <button type="button" class="secondary-button" data-paste-ask="yes">${escapeHtml(yes)}</button> <button type="button" class="secondary-button" data-paste-ask="no">${escapeHtml(no)}</button>`);
   }
-  // After deleting or restoring rows the sentence says so first (the stand-ins keep the file rows).
-  const cause = notice && notice.cause ? { ...notice.cause, lines: notice.cause.rows.map((index) => getSourceRowNumber(state.rows[index])) } : null;
+  // After adding, deleting or restoring rows the sentence says so first.
+  const cause = notice && notice.cause ? { ...notice.cause, lines: notice.cause.rows.map(getTableLine) } : null;
   // After the 一起改 panel's step, what it did, with 撤销 while it is the last step.
   if (notice && notice.done) {
     const last = state.editSteps[state.editPosition - 1];

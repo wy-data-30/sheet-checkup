@@ -86,12 +86,12 @@ function buildRangeLineHtml(stat, position) {
 }
 
 function buildIdLineHtml(item, position) {
-  const known = item.indexes.map((index) => ({ index, line: checkupLineOf(index) })).filter(({ line }) => line !== null);
-  const buttons = known.slice(0, FINDING_ROW_NUMBER_LIMIT).map(({ index, line }) => (
-    `<button type="button" class="problem-line-button" data-finding-go="${position}" data-row="${index}" aria-label="${escapeHtml(formatDataRowButton(formatInteger(line)))}">${escapeHtml(formatInteger(line))}</button>`
+  const known = item.indexes.map((index) => ({ index, line: checkupLineOf(index) })).filter(({ line }) => line !== null).slice(0, FINDING_ROW_NUMBER_LIMIT);
+  const buttons = known.map(({ index, line }) => (
+    `<button type="button" class="problem-line-button" data-finding-go="${position}" data-row="${index}" aria-label="${escapeHtml(formatDataRowButton(line))}">${escapeHtml(formatLineMark(line, true))}</button>`
   ));
   // The words around the buttons; a table without row numbers says how many rows.
-  const rows = buttons.length ? formatFindingRows(buttons, item.count > buttons.length) : escapeHtml(formatCheckupRows(item.count));
+  const rows = buttons.length ? formatFindingRows(known.map(({ line }) => line), buttons, item.count > buttons.length) : escapeHtml(formatCheckupRows(item.count));
   return `<li class="finding-line is-id"><span class="finding-value"><span class="checkup-sample" title="${escapeHtml(item.value)}">${checkupSampleHtml(item.value)}</span></span>`
     + `<span class="finding-rows">${rows}</span><span class="finding-figure">${escapeHtml(formatFindingSameRows(item))}</span></li>`;
 }

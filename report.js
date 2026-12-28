@@ -102,7 +102,7 @@ function buildProblemRowsCsvContent(list, fields) {
   const shown = getDisplayRows(state.rows);
   return buildCsvTableContent(buildProblemRowsCsvHeaders(fields), list.items.map((item) => {
     const row = item.index === null ? null : shown[item.index];
-    return [item.line ?? "", item.note || "", ...fields.map((field) => readCsvExportCell(row, field))];
+    return [item.line === null || item.line === undefined ? "" : formatLineMark(item.line), item.note || "", ...fields.map((field) => readCsvExportCell(row, field))];
   }));
 }
 
@@ -546,21 +546,34 @@ function restoreExportFocus() {
 
 const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值", "改后", "怎么改的"]), Object.freeze(["File row", "Column", "Original", "Changed to", "Change"]));
 
-// The change list: each changed cell, deleted row, column renamed and
+// The change list: each changed cell, added row (its cells in one line, 工号：HR0121；姓名：周敏), deleted row, column renamed and
 // removed column, by file row then column (a row's own lines first), then the names, the removed columns last; every column
 // by its name now, a renamed one's old name as the original. A
 // blank original or a cell changed to blank is “（空值）”, a formula error's “#N/A（公式错误）”; a row
 // without a file row is “—”. 怎么改的 of a cell or a deleted row says where its last change
-// comes from: 改了这一格（粘贴）, 删除这一行（一起改）; a column is always renamed and removed by hand.
+// comes from: 改了这一格（粘贴）, 删除这一行（一起改）, 加了这一行（手动）; a column is always renamed and removed by hand.
 // Lines of cells: [file row, field, original, changed to, how].
 function listEditChanges() {
   const sources = findEditSources();
   const how = (text, source) => L(`${text}（${Lpick(EDIT_SOURCE_NAMES[source])}）`, `${text} (${Lpick(EDIT_SOURCE_NAMES[source])})`);
   const column = new Map(state.fields.map((field, position) => [field, position]));
-  const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? "—";
+  const lineOf = (index) => {
+    const line = getTableLine(index);
+    return line > 0 ? line : formatLineMark(line);
+  };
   const entries = [];
-  state.deletedRows.forEach((index) => entries.push([index, -2, [lineOf(index), "", "", "", how(L("删除这一行", "Row deleted"), sources.rows.get(index) || "typed")]]));
-  state.cellEdits.forEach((edits, index) => Object.keys(edits).forEach((field) => {
+  // An added row deleted again is no change; its cells are in its own line.
+  state.deletedRows.forEach((index) => {
+    if (!isAddedRow(index)) entries.push([index, -2, [lineOf(index), "", "", "", how(L("删除这一行", "Row deleted"), sources.rows.get(index) || "typed")]]);
+  });
+  state.addedRows.forEach((row, position) => {
+    const index = state.baseRows.length + position;
+    if (state.deletedRows.has(index)) return;
+    const edits = state.cellEdits.get(index) || {};
+    const cells = state.fields.filter((field) => edits[field]).map((field) => L(`${fieldName(field)}：${edits[field]}`, `${fieldName(field)}: ${edits[field]}`)).join(L("；", "; "));
+    entries.push([index, -2, [lineOf(index), "", "", cells || L("（空值）", "(Blank)"), how(L("加了这一行", "Row added"), sources.rows.get(index) || "typed")]]);
+  });
+  state.cellEdits.forEach((edits, index) => !isAddedRow(index) && Object.keys(edits).forEach((field) => {
     const source = sources.cells.get(index)?.get(field) || "typed";
     const { text, formulaError } = describeDataCellOriginal(index, field);
     const original = formulaError ? L(`${text}（公式错误）`, `${text} (formula error)`) : text || L("（空值）", "(Blank)");
@@ -575,14 +588,15 @@ function listEditChanges() {
   return entries.map((entry) => entry[2]);
 }
 
-// The source of the last step in effect on each changed cell and deleted row, those changed by hand aside:
+// The source of the last step in effect on each changed cell, deleted row and added row, those changed by hand aside:
 // { cells: Map(index → Map(field → source)), rows: Map(index → source) }.
 function findEditSources() {
   const cells = new Map();
   const rows = new Map();
   state.editSteps.slice(0, state.editPosition).forEach(({ kind, source, cells: changed, rows: touched }) => {
     const typed = source === "typed";
-    if (kind === "cells") {
+    if (kind === "addRows" && !typed) touched.forEach((index) => rows.set(index, source));
+    if (kind === "cells" || kind === "addRows") {
       changed.forEach(({ index, field }) => {
         let fields = cells.get(index);
         if (typed) {

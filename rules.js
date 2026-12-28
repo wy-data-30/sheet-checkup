@@ -467,7 +467,8 @@ function buildRuleStepInput(source, rule, isKept = null) {
 // The cells of a step as computeRuleStep() lists them ({ index, field, value }: the text after), for the
 // self-consistency check.
 function listRuleStepCells(step) {
-  return (step.cells || []).map(({ index, field, after }) => ({ index, field, value: after === undefined ? ruleCellText(state.baseRows[index][field]) : after }));
+  const { originalOf } = getCurrentTable();
+  return (step.cells || []).map(({ index, field, after }) => ({ index, field, value: after === undefined ? ruleCellText(originalOf(index, field)) : after }));
 }
 
 // The rule of a step, worked again on the table before it (call it before the step), gives
@@ -1001,21 +1002,23 @@ function formatClipboardCell(text) {
 }
 
 // The cells a grid fills from the cell (index, field) right and down, by the table as shown: a deleted row
-// is filled, a cell on a removed column is skipped, rows and columns past the table are cut.
-// { cells, rows, columns (pasted), cutRows, cutColumns, skipped }.
+// is filled, a cell on a removed column is skipped, columns past the table are cut. Rows past its end are to be added
+// (added: how many), but for blank ones at the grid's end.
+// { cells, rows, columns (pasted), added, cutColumns, skipped }.
 function buildPasteCells(index, field, grid) {
   const cells = [];
   const start = state.fields.indexOf(field);
-  const rowCount = state.baseRows.length;
+  const rowCount = getCurrentTable().rows.length;
   let skipped = 0;
   let width = 0;
-  grid.forEach((line) => { width = Math.max(width, line.length); });
-  const rows = Math.max(0, Math.min(grid.length, rowCount - index));
+  let rows = grid.length;
+  while (rows && index + rows > rowCount && grid[rows - 1].every((text) => text.trim() === "")) rows -= 1;
+  grid.slice(0, rows).forEach((line) => { width = Math.max(width, line.length); });
   const columns = start < 0 ? 0 : Math.max(0, Math.min(width, state.fields.length - start));
   grid.slice(0, rows).forEach((line, r) => line.slice(0, columns).forEach((text, c) => {
     const target = state.fields[start + c];
     if (state.droppedFields.has(target)) { skipped += 1; return; }
     cells.push({ index: index + r, field: target, value: text });
   }));
-  return { cells, rows, columns, cutRows: grid.length - rows, cutColumns: width - columns, skipped };
+  return { cells, rows, columns, added: Math.max(0, index + rows - rowCount), cutColumns: width - columns, skipped };
 }

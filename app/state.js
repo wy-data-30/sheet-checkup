@@ -62,7 +62,10 @@ function createChangeState() {
     // the step ids in effect at the last check; exportedFingerprint: at the last export of the cleaned table.
     // fieldNames: field (its name at import, the key everything uses) -> its name now, only of the columns renamed; read
     // through fieldName() (format.js), which has this very Map (setFieldNames()).
+    // addedRows: the rows added at the end, each a blank row object (buildAddedRow()) whose cells are in cellEdits as any
+    // changed cell is; row index baseRows.length + n is addedRows[n] (getBaseRow()). Replaced, never changed.
     fieldNames: new Map(),
+    addedRows: [],
     cellEdits: new Map(),
     deletedRows: new Set(),
     droppedFields: new Set(),
@@ -199,6 +202,8 @@ function createViewState() {
     dataRangeView: null,
     dataRangeBar: null,
     dataRangeCopied: null,
+    // How many rows the table had when it was drawn last: with fewer now, what pointed at the rows gone is dropped.
+    dataRowsDrawn: 0,
     // The cell selected before the focus left the cells; the cell the column menu was opened from.
     dataCellLast: null,
     dataColumnMenuCell: null,
@@ -456,6 +461,7 @@ const dom = {
   dataRangeText: document.getElementById("dataRangeText"),
   dataRangeUndo: document.getElementById("dataRangeUndo"),
   dataRangeFill: document.getElementById("dataRangeFill"),
+  dataAddRow: document.getElementById("dataAddRow"),
   dataRangeCopy: document.getElementById("dataRangeCopy"),
   dataRangeClear: document.getElementById("dataRangeClear"),
   dataRangeValueLabel: document.getElementById("dataRangeValueLabel"),

@@ -248,6 +248,7 @@ dom.dataPager.addEventListener("mousedown", handleDataPagerMouseDown);
 dom.dataRangeBar.addEventListener("keydown", handleDataRangeBarKeydown);
 dom.dataRangeValue.addEventListener("input", renderDataRangeBar);
 dom.dataRangeFill.addEventListener("click", openDataRangeFill);
+dom.dataAddRow.addEventListener("click", openDataAddRow);
 dom.dataRangeCopy.addEventListener("click", copyDataRange);
 dom.dataRangeClear.addEventListener("click", clearDataRange);
 dom.dataRangeApply.addEventListener("click", applyDataRangeFill);

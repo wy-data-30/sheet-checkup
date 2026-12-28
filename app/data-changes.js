@@ -1,24 +1,28 @@
 // 数据表（三）：撤销和重做、改动列表、行菜单、列菜单。
 
 // ---- Undo, redo and the list of the changes ----
-// How many changes the table has now, the N of “改动 N 处”: the cells changed, the rows deleted,
-// the columns removed, as the change list will list them.
+// How many changes the table has now, the N of “改动 N 处”: the cells changed, the rows added and deleted,
+// the columns removed, as the change list will list them. An added row is one, whatever its cells; deleted again, none.
 function countTableChanges() {
   return describeTableChanges().count;
 }
 
-// The changes by kind: { count, cells, rows, columns }, with columns renamed also names. Steps too, how many are in effect, only
+// The changes by kind: { count, cells, rows, columns }, with rows added also added, with columns renamed also names. Steps too, how many are in effect, only
 // when one of them changed several places (the cells are counted, never listed one by one).
 function describeTableChanges() {
   let cells = 0;
-  state.cellEdits.forEach((edits) => {
-    cells += Object.keys(edits).length;
+  state.cellEdits.forEach((edits, index) => {
+    if (!isAddedRow(index)) cells += Object.keys(edits).length;
   });
-  const rows = state.deletedRows.size;
+  let rows = 0;
+  state.deletedRows.forEach((index) => { if (!isAddedRow(index)) rows += 1; });
+  const added = state.addedRows.length - (state.deletedRows.size - rows);
   const columns = state.droppedFields.size;
   const names = state.fieldNames.size;
-  const many = state.editSteps.slice(0, state.editPosition).some((step) => (step.cells || step.rows || []).length > 1);
-  return { count: cells + rows + columns + names, cells, rows, columns, ...(names ? { names } : {}), ...(many ? { steps: state.editPosition } : {}) };
+  const many = state.editSteps.slice(0, state.editPosition).some((step) => (
+    step.kind === "addRows" ? step.rows.length > 1 || step.cells.some((cell) => cell.index < step.rows[0]) : (step.cells || step.rows || []).length > 1
+  ));
+  return { count: cells + added + rows + columns + names, cells, rows, columns, ...(added ? { added } : {}), ...(names ? { names } : {}), ...(many ? { steps: state.editPosition } : {}) };
 }
 
 // The changes of the table the checks read: while changes wait, those of the last check (the
@@ -50,12 +54,14 @@ function renderDataEditBar() {
 }
 
 // A step as the list says it: one cell with what it showed before and after (the imported text when
-// the step has none), several cells by their number, rows by their file row numbers, a column.
+// the step has none), several cells by their number, rows by their row numbers, a column. Rows added, undone, are not
+// there any more: only what the step itself has is read.
 // By the step's source. A paste: the rows it filled, one cell as above; a step with a rule
 // (一起改, the tools): its source, the kind of its card, the columns it changed (one: its name), what became
 // what when the rule is one writing, the cells; a card's rows deleted: which card's.
 function describeTableStep(step) {
-  const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? null;
+  const lineOf = getTableLine;
+  if (step.kind === "addRows") return { kind: step.kind, lines: step.rows.map(lineOf), count: step.cells.filter((cell) => cell.index < step.rows[0]).length };
   if (step.kind === "cells" && step.rule) {
     const fields = new Set(step.cells.map((cell) => cell.field));
     return { kind: "rule", source: step.source, card: describeRuleCard(step.rule), field: fields.size === 1 ? step.cells[0].field : null, columns: fields.size, change: describeRuleChange(step, fields.size), count: step.cells.length };
@@ -133,21 +139,23 @@ function toggleDataChangeList(open = dom.dataChangeList.classList.contains("hidd
 }
 
 // The cell a step is about, selected and in view: its (first) cell; a row's cell in the selected column;
-// a column's cell in the selected row (or the page's first). Only a jump: nothing is undone.
+// a column's cell in the selected row (or the page's first). Only a jump: nothing is undone. Of an added row that is
+// gone, the last row shown.
 function showTableStep(step, { focus = true } = {}) {
   const at = state.dataCell;
   let row;
   let col;
-  if (step.kind === "cells") {
+  if (step.kind === "cells" || (step.kind === "addRows" && step.cells.length)) {
     row = step.cells[0].index;
     col = state.fields.indexOf(step.cells[0].field);
-  } else if (step.kind === "deleteRows" || step.kind === "restoreRows") {
+  } else if (step.rows) {
     row = step.rows[0];
     col = at ? at.col : 0;
   } else {
     row = at ? at.row : firstDataViewRow();
     col = state.fields.indexOf(step.field);
   }
+  if (row >= countTableRows()) row = listDataViewRows()?.at(-1) ?? countTableRows() - 1;
   selectDataCell(row, Math.max(0, col), { focus });
 }
 
@@ -162,8 +170,8 @@ function moveDataStep(direction, button = null) {
   setDataEditMessage("");
   showTableStep(step, { focus: !button || button.disabled });
   // The step's cell is shown, so 只看有问题的行 is still on; its other rows may not be listed.
-  const rows = new Set(step.cells ? step.cells.map((cell) => cell.index) : step.rows || []);
-  const unseen = state.dataView ? [...rows].filter((index) => !state.dataView.positions.has(index)).length : 0;
+  const rows = new Set([...(step.cells || []).map((cell) => cell.index), ...(step.rows || [])]);
+  const unseen = state.dataView ? [...rows].filter((index) => index < countTableRows() && !state.dataView.positions.has(index)).length : 0;
   if (unseen) setDataViewMessage(() => formatDataViewUnseen(unseen));
   return true;
 }

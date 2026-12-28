@@ -1874,7 +1874,7 @@ const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) =>
 const V410_ROW_READS = {
   "app/": [
     // The file row of a row.
-    "buildNumberCardHtml", "checkupLineOf", "renderDataEditNotice",
+    "buildNumberCardHtml", "checkupLineOf",
     // What a kept total row (never a deleted one) says in a number column, beside the sum of the checked table.
     "buildLeftTotalsHtml",
     // Counting the checks: formula errors of the rows left out (no layer).

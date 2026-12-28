@@ -106,7 +106,7 @@ function handleDataReplaceInput() {
   };
   batch.choices.replace = form;
   dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
-  if (state.baseRows.length * (form.all ? state.fields.length : 1) < REPLACE_PAUSE_CELLS) {
+  if (countTableRows() * (form.all ? state.fields.length : 1) < REPLACE_PAUSE_CELLS) {
     lookDataReplace(batch, form);
     return;
   }
@@ -214,13 +214,11 @@ const QUALITY_LINE_LIMIT = 3;
 
 // The first file rows of a panel row's cells, each a button to its cell (a whole row: its first column).
 function buildDataBatchLinesHtml(cells, shown) {
-  const buttons = cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {
-    const line = getSourceRowNumber(shown[cell.index]);
-    if (line === null) return [];
-    const text = formatInteger(line);
-    return [`<button type="button" class="problem-line-button" data-batch-line-row="${cell.index}" data-batch-line-col="${cell.field === null ? 0 : state.fields.indexOf(cell.field)}" aria-label="${escapeHtml(formatDataRowButton(text))}">${escapeHtml(text)}</button>`];
-  });
-  return buttons.length ? formatQualityLineButtons(buttons, cells.length > QUALITY_LINE_LIMIT) : "—";
+  const known = cells.slice(0, QUALITY_LINE_LIMIT).map((cell) => ({ ...cell, line: getSourceRowNumber(shown[cell.index]) })).filter(({ line }) => line !== null);
+  const buttons = known.map(({ index, field, line }) => (
+    `<button type="button" class="problem-line-button" data-batch-line-row="${index}" data-batch-line-col="${field === null ? 0 : state.fields.indexOf(field)}" aria-label="${escapeHtml(formatDataRowButton(line))}">${escapeHtml(formatLineMark(line, true))}</button>`
+  ));
+  return buttons.length ? formatQualityLineButtons(known.map(({ line }) => line), buttons, cells.length > QUALITY_LINE_LIMIT) : "—";
 }
 
 // A row of a panel that deletes rows: 勾选 · 要删除的行 · 在哪些行.
