@@ -62,7 +62,7 @@ function createChangeState() {
     // the step ids in effect at the last check; exportedFingerprint: at the last export of the cleaned table.
     // fieldNames: field (its name at import, the key everything uses) -> its name now, only of the columns renamed; read
     // through fieldName() (format.js), which has this very Map (setFieldNames()).
-    // addedRows: the rows added at the end, each a blank row object (buildAddedRow()) whose cells are in cellEdits as any
+    // addedRows: the rows added at the end, each a blank row object (buildBlankRow()) whose cells are in cellEdits as any
     // changed cell is; row index baseRows.length + n is addedRows[n] (getBaseRow()). Replaced, never changed.
     fieldNames: new Map(),
     addedRows: [],
