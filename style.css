@@ -3155,8 +3155,8 @@ button.sidebar-type::after {
 }
 
 /* The English item of a block has four lines: three rows of the table high, so it keeps in line with the rows. The
-   third of nine: a touch screen's list has four, its third is another. */
-.data-how-to:not(.is-sheet):lang(en) .data-how-to-items > div:nth-child(3):nth-last-child(7) {
+   third of eleven: a touch screen's list has four, its third is another. */
+.data-how-to:not(.is-sheet):lang(en) .data-how-to-items > div:nth-child(3):nth-last-child(9) {
   height: 126px;
 }
 
@@ -3322,6 +3322,77 @@ button.sidebar-type::after {
 .data-table.has-range td.is-selected {
   outline-width: 1px;
   outline-offset: -1px;
+}
+
+/* The cells copied last: a dashed frame that goes round, as in Excel. Four strips moved by transform, so the table under
+   them is not painted again; no strip where the block goes on on another page. */
+.data-copy-box {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.data-copy-box.hidden,
+.data-copy-box.goes-up i:nth-child(1),
+.data-copy-box.goes-down i:nth-child(3) {
+  display: none;
+}
+
+.data-copy-box i {
+  position: absolute;
+  will-change: transform;
+}
+
+.data-copy-box i:nth-child(odd) {
+  left: -10px;
+  right: -10px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--primary) 0 6px, #fff 6px 10px);
+}
+
+.data-copy-box i:nth-child(even) {
+  top: -10px;
+  bottom: -10px;
+  width: 2px;
+  background: repeating-linear-gradient(180deg, var(--primary) 0 6px, #fff 6px 10px);
+}
+
+.data-copy-box i:nth-child(1) { top: 0; animation: data-copy-x 0.6s linear infinite; }
+.data-copy-box i:nth-child(2) { right: 0; animation: data-copy-y 0.6s linear infinite; }
+.data-copy-box i:nth-child(3) { bottom: 0; animation: data-copy-x 0.6s linear infinite reverse; }
+.data-copy-box i:nth-child(4) { left: 0; animation: data-copy-y 0.6s linear infinite reverse; }
+
+@keyframes data-copy-x { to { transform: translateX(10px); } }
+@keyframes data-copy-y { to { transform: translateY(10px); } }
+
+/* Where the selection is, on the names and the row numbers. */
+.data-table th.is-here,
+.data-table tbody td.data-line.is-here {
+  background-color: #dfeafa;
+  color: #00408c;
+}
+
+.data-table tbody td[data-row] {
+  cursor: cell;
+}
+
+.data-table td.data-line,
+.data-table th {
+  user-select: none;
+}
+
+.data-name-editor {
+  user-select: text;
+}
+
+.data-range-sums {
+  color: var(--text-secondary);
+}
+
+.data-range-sums:empty {
+  display: none;
 }
 
 .data-cell-input {
@@ -5561,6 +5632,15 @@ select:focus-visible,
     display: none !important;
   }
 
+  .data-copy-box {
+    display: none;
+  }
+
+  .data-table .is-here {
+    background-color: transparent !important;
+    color: inherit !important;
+  }
+
   .data-table tr.is-add-row {
     display: none;
   }
@@ -5714,4 +5794,8 @@ select:focus-visible,
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .data-copy-box i { animation: none !important; }
 }

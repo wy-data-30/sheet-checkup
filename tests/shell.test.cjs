@@ -668,7 +668,8 @@ test("v3.0.0 shell: the top bar holds the toggle, the brand, the navigation and 
   assert.doesNotMatch(header, /数据仅在浏览器本地处理|换一个文件/);
   const exportStart = html.indexOf('<div id="exportPanel"');
   assert.ok(exportStart > 0);
-  const outsideExport = html.slice(0, exportStart) + html.slice(html.indexOf('<div id="leaveDialog"', exportStart));
+  // (The description in <head> is for search engines, not on the page.)
+  const outsideExport = html.slice(html.indexOf("<body>"), exportStart) + html.slice(html.indexOf('<div id="leaveDialog"', exportStart));
   assert.doesNotMatch(outsideExport.replace(/<p class="sidebar-privacy">[^<]*<\/p>|<p class="product-description">(?:<span[^>]*>[^<]*<\/span>)+<\/p>/g, ""), /不会上传|不会离开|仅在浏览器本地|本地处理/);
   assert.deepEqual(outsideExport.match(/<p class="[^"]+">[^<]*(?:不会上传|不会离开)[^<]*<\/p>/g), ['<p class="sidebar-privacy">表格只在这台电脑的浏览器里处理，不会上传。</p>']);
   // Under the upload title, 这台电脑 with a mouse and 这台设备 on a touch screen (style.css shows one).

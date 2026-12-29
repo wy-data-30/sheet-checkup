@@ -239,6 +239,8 @@ window.addEventListener("resize", handleDataHowToResize);
 if (typeof ResizeObserver === "function") new ResizeObserver(sizeDataTable).observe(dom.dataBars);
 
 dom.dataTable.addEventListener("dblclick", handleDataTableDoubleClick);
+dom.dataTable.addEventListener("contextmenu", handleDataTableContextMenu);
+window.addEventListener("keydown", handleSaveKey);
 
 // A block of cells: the pointer held and moved, its frame as wide and high as the cells, the buttons under the table.
 window.addEventListener("mousemove", handleDataRangeDragMove);
@@ -274,6 +276,7 @@ dom.dataCellInput.addEventListener("compositionend", () => { state.dataCellCompo
 dom.dataCellInput.addEventListener("paste", handleDataCellPaste);
 
 dom.dataCellInput.addEventListener("copy", handleDataCellCopy);
+["copy", "cut"].forEach((type) => window.addEventListener(type, handleOtherCopy));
 
 dom.dataCellEditor.addEventListener("keydown", handleDataCellEditorKeydown);
 

@@ -4,6 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title data-i18n="page.title">Unmess | 查出并改好 CSV、Excel 表格里的问题</title>
+  <meta name="description" content="查出表格里的问题，改好，导出干净的表。不用安装，表格不会离开你的电脑。" data-i18n-attr="content=page.description">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Unmess">
+  <meta property="og:description" content="查出表格里的问题，改好，导出干净的表。不用安装，表格不会离开你的电脑。" data-i18n-attr="content=page.description">
+  <meta property="og:url" content="https://wy-data-30.github.io/sheet-checkup/">
   <!-- v3.2.0: the one script that runs before script.js. It only reads ?lang= and the browser's
        languages (the rule of pickInterfaceLanguage() in format.js) and, for English, marks <html>
        so style.css hides the Chinese page until script.js has switched it (at most 3 s). -->
@@ -345,6 +350,7 @@
         <div id="dataTableWrap" class="table-wrap data-table-wrap" tabindex="0" aria-label="数据表，可横向和纵向滚动" data-i18n-attr="aria-label=data.tableWrap">
           <table id="dataTable" class="data-table" aria-label="数据表，按 Esc 再按 Tab 离开表格" data-i18n-attr="aria-label=data.table"></table>
           <div id="dataRangeBox" class="data-range-box hidden" aria-hidden="true"></div>
+          <div id="dataCopyBox" class="data-copy-box hidden" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         </div>
         <div id="dataHowToBackdrop" class="field-type-backdrop" hidden></div>
         <section id="dataHowTo" class="data-how-to hidden" aria-labelledby="dataHowToTitle">
@@ -359,7 +365,7 @@
           <p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>
           <div class="data-go-to"><label id="dataGoToBefore" for="dataGoToRow"></label><input id="dataGoToRow" type="text" inputmode="numeric" autocomplete="off"><span id="dataGoToAfter"></span><button id="dataGoToButton" class="secondary-button" type="button" data-i18n="data.goTo">跳转</button><span id="dataGoToMessage" class="data-go-to-message" role="status"></span></div>
           <div id="dataRangeBar" class="data-range-bar hidden">
-            <span id="dataRangeText" class="data-range-text" role="status"></span>
+            <span id="dataRangeText" class="data-range-text" role="status"></span><span id="dataRangeSums" class="data-range-sums"></span>
             <button id="dataRangeUndo" class="text-button hidden" type="button" data-i18n="data.rangeUndo">撤销</button>
             <label id="dataRangeValueLabel" class="hidden" for="dataRangeValue" data-i18n="data.rangeValue">都填成</label><input id="dataRangeValue" class="hidden" type="text" autocomplete="off" spellcheck="false">
             <button id="dataRangeApply" class="secondary-button hidden" type="button"></button>

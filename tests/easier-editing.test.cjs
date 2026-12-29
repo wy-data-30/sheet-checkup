@@ -1,6 +1,6 @@
 // 编辑更顺手（v4.8.0）：选一片格、改列名、表尾加行。
 const {
-  test, assert, XLSX, textOf, isHidden, v400Json, v41hPage, v41hPaste, v406Heads, v407Open, v407Frame, importCsvFile, switchLanguage, repoFile, buildXlsxBuffer, importXlsxSheet, createExcelContext
+  test, assert, XLSX, textOf, isHidden, v400Json, v41hPage, v41hPaste, v406Heads, v407Open, v407Frame, importCsvFile, switchLanguage, repoFile, indexHtmlSource, buildXlsxBuffer, importXlsxSheet, createExcelContext
 } = require("./helpers.cjs");
 const { compareWalks, withHeads, openNamesPage, renameAll, walkFieldNames, withAttributes, withoutOldNames, compareRowNumbers } = require("./field-names.cjs");
 
@@ -968,14 +968,328 @@ test("v4.8.0 ⑤ in view: after a paste past the end the last row added is seen 
 
 test("v4.8.0 ⑤ style: of 怎么操作 only the English item of a block, four lines, is three rows of the table high; not on a touch screen, whose third item is another, nor in the sheet", async () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
-  assert.match(css, /\n\.data-how-to:not\(\.is-sheet\):lang\(en\) \.data-how-to-items > div:nth-child\(3\):nth-last-child\(7\) \{\n  height: 126px;\n\}/);
+  assert.match(css, /\n\.data-how-to:not\(\.is-sheet\):lang\(en\) \.data-how-to-items > div:nth-child\(3\):nth-last-child\(9\) \{\n  height: 126px;\n\}/);
   const page = await v41hPage({ text: RANGE_TABLE });
   switchLanguage(page, "en");
-  assert.deepEqual(v400Json(page, "[listDataHowTo()[2][0], listDataHowTo().length, listDataHowTo({ touch: true }).length]"), ["Drag, or hold Shift and click", 9, 4]);
+  assert.deepEqual(v400Json(page, "[listDataHowTo()[2][0], listDataHowTo().length, listDataHowTo({ touch: true }).length]"), ["Drag, or hold Shift and click", 11, 4]);
 });
 
 test("v4.8.0 ③ style: the row to add is not printed", () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
   const print = css.slice(css.indexOf("@media print {"));
   assert.match(print, /\n  \.data-table tr\.is-add-row \{\n    display: none;\n  \}/);
+});
+
+// ---- Copying, and the keys of Excel (v4.8.1) ----
+// Ctrl + C: what the browser puts on the clipboard, by type.
+const copyKey = (page) => {
+  const put = {};
+  page.fire("dataCellInput", "copy", { clipboardData: { setData: (type, value) => { put[type] = value; } }, preventDefault() {} });
+  return put;
+};
+// The moving frame's cells [top, left, bottom, right], or null: not shown.
+const copyBox = (page) => v400Json(page, "(() => { const at = readDataCopyPlace(); return at && [at.top, at.left, at.bottom, at.right]; })()");
+const typeOver = (page, text, key, more = {}) => {
+  page.evaluate(`takeDataCellInput(${JSON.stringify(text)})`);
+  page.fire("dataCellEditor", "keydown", { key, preventDefault() {}, ...more });
+};
+const blockAt = (page) => v400Json(page, "[state.dataCell && [state.dataCell.row, state.dataCell.col], state.dataRange && [state.dataRange.row, state.dataRange.col]]");
+
+test("v4.8.1 copy: the cells copied have a frame, one cell too; choosing others, a page and the language leave it; it goes with Esc, before the block does", async () => {
+  const page = await rangePage();
+  assert.equal(copyBox(page), null);
+  copyKey(page);
+  assert.deepEqual([copyBox(page), rangeText(page), rangeButtons(page)], [[1, 1, 3, 1], "复制了 3 行 × 1 列", ["Fill", "Copy", "Clear"]]);
+  page.evaluate("selectDataCell(4, 3)");
+  switchLanguage(page, "en");
+  assert.deepEqual(copyBox(page), [1, 1, 3, 1]);
+  switchLanguage(page, "zh");
+  page.evaluate("extendDataRange(3, 2)");
+  rangeKey(page, "Escape");
+  assert.deepEqual([copyBox(page), blockAt(page)], [null, [[4, 3], [3, 2]]]);
+  rangeKey(page, "Escape");
+  assert.deepEqual(blockAt(page), [[4, 3], null]);
+  copyKey(page);
+  assert.deepEqual(copyBox(page), [4, 3, 4, 3]);
+  rangeKey(page, "Escape");
+  assert.deepEqual([copyBox(page), blockAt(page)], [null, [[4, 3], null]]);
+  rangeKey(page, "Escape");
+  assert.equal(page.evaluate("state.dataCell"), null);
+});
+
+test("v4.8.1 copy: the frame stays while its copy is pasted elsewhere, and goes when a paste changes a cell of it, another text is pasted, anything else changes, or something else is copied", async () => {
+  const start = async () => { const page = await rangePage([0, 0], [1, 1]); return { page, text: copyKey(page)["text/plain"] }; };
+  const { page, text } = await start();
+  for (const at of ["2, 0", "2, 2"]) {
+    page.evaluate(`selectDataCell(${at})`);
+    v41hPaste(page, text);
+    assert.deepEqual(copyBox(page), [0, 0, 1, 1], at);
+  }
+  // One cell on a block, and rows past the end.
+  page.evaluate("selectDataCell(0, 3)");
+  const one = copyKey(page)["text/plain"];
+  page.evaluate("selectDataCell(3, 0); extendDataRange(4, 1)");
+  v41hPaste(page, one);
+  assert.deepEqual(copyBox(page), [0, 3, 0, 3]);
+  page.evaluate("selectDataCell(5, 0)");
+  v41hPaste(page, one);
+  assert.deepEqual([copyBox(page), page.evaluate("countTableRows()")], [[0, 3, 0, 3], 6]);
+  const ends = {
+    "on itself": (at) => { at.page.evaluate("selectDataCell(1, 1)"); v41hPaste(at.page, at.text); },
+    "another text": (at) => { at.page.evaluate("selectDataCell(3, 0)"); v41hPaste(at.page, "别的"); },
+    typed: (at) => { at.page.evaluate("selectDataCell(4, 0)"); typeOver(at.page, "9", "Enter"); },
+    cleared: (at) => { at.page.evaluate("selectDataCell(4, 0)"); rangeKey(at.page, "Delete"); },
+    undo: (at) => { at.page.evaluate("selectDataCell(3, 0)"); v41hPaste(at.page, at.text); at.page.evaluate("moveDataStep(-1)"); },
+    renamed: (at) => rename(at.page, "d", "e"),
+    "copied elsewhere": (at) => at.page.evaluate("handleOtherCopy({ defaultPrevented: false })"),
+    "another file": (at) => at.page.evaluate("resetAnalysisState()")
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const at = await start();
+    assert.deepEqual(copyBox(at.page), [0, 0, 1, 1], name);
+    end(at);
+    assert.equal(copyBox(at.page), null, name);
+  }
+  // A text typed and given up, and a copy of the table's own, take nothing away.
+  const at = await start();
+  at.page.evaluate("selectDataCell(4, 0)");
+  typeOver(at.page, "9", "Escape");
+  at.page.evaluate("handleOtherCopy({ defaultPrevented: true })");
+  assert.deepEqual(copyBox(at.page), [0, 0, 1, 1]);
+});
+
+test("v4.8.1 copy: the frame of another list of rows is gone, and over two pages it is open where it goes on", async () => {
+  const page = await v41hPage({ text: "a,b\n1,N/A\n2,x\n3,N/A\n", cell: [0, 0] });
+  copyKey(page);
+  page.fire("dataOnlyProblems", "click");
+  assert.equal(copyBox(page), null);
+  const long = await v41hPage({ text: `a,b\n${Array.from({ length: 120 }, (_, index) => `${index},t${index}`).join("\n")}\n`, cell: [48, 1] });
+  long.evaluate("extendDataRange(52, 1)");
+  copyKey(long);
+  const edge = () => v400Json(long, "(() => { const edge = listDataRangeEdge(readDataCopyPlace()); return edge && [edge.first.id, edge.last.id, edge.up, edge.down]; })()");
+  long.evaluate("selectDataCell(60, 0)");
+  assert.deepEqual(edge(), ["50:1", "52:1", true, false]);
+  long.fire("dataPrevPage", "click");
+  assert.deepEqual(edge(), ["48:1", "49:1", false, true]);
+  long.fire("dataLastPage", "click");
+  assert.deepEqual([edge(), isHidden(long, "dataCopyBox")], [null, true]);
+});
+
+test("v4.8.1 copy: only when Excel would change a cell the clipboard has a table too, in which that cell, and its column when it is no number or date column, is text", async () => {
+  const text = '工号,数量,日期,说明\n007,5,2024-02-03,=1+1\n12,1234567890123456789,2026/1/28,"  <b> "\n100,¥8,2024-02-05,"一\n二"\n101,7,2024-02-06,\n';
+  const page = await v41hPage({ text, cell: [0, 0] });
+  assert.deepEqual(v400Json(page, "state.fields.map((field) => getFieldProfile(field).typeKey)").slice(1, 3), ["numeric", "date"]);
+  page.evaluate("extendDataRange(3, 3)");
+  const put = copyKey(page);
+  assert.equal(put["text/plain"], '007\t5\t2024-02-03\t=1+1\r\n12\t1234567890123456789\t2026/1/28\t  <b> \r\n100\t¥8\t2024-02-05\t"一\n二"\r\n101\t7\t2024-02-06\t');
+  const cells = [...put["text/html"].matchAll(/<td( style='mso-number-format:"\\@"')?>(.*?)<\/td>/g)].map(([, isText, html]) => [Boolean(isText), html]);
+  assert.deepEqual(cells, [
+    [true, "007"], [false, "5"], [false, "2024-02-03"], [true, "=1+1"],
+    [true, "12"], [true, "1234567890123456789"], [false, "2026/1/28"], [true, '<span style="mso-spacerun:yes">&nbsp;&nbsp;</span>&lt;b&gt;<span style="mso-spacerun:yes">&nbsp;</span>'],
+    [true, "100"], [false, "¥8"], [false, "2024-02-05"], [true, '一<br style="mso-data-placement:same-cell">二'],
+    [true, "101"], [false, "7"], [false, "2024-02-06"], [false, ""]
+  ]);
+  // Nothing Excel would change: the text alone, as before. One cell as well.
+  page.evaluate("selectDataCell(2, 1); extendDataRange(3, 2)");
+  assert.deepEqual(Object.keys(copyKey(page)), ["text/plain"]);
+  page.evaluate("selectDataCell(3, 1)");
+  assert.deepEqual(Object.keys(copyKey(page)), ["text/plain"]);
+  page.evaluate("selectDataCell(0, 0)");
+  assert.deepEqual(Object.keys(copyKey(page)), ["text/plain", "text/html"]);
+});
+
+test("v4.8.1 copy: which texts Excel would change, by how the column is read", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  const changed = (type, texts) => texts.filter((text) => page.evaluate(`isChangedByExcel(${JSON.stringify(text)}, "${type}")`));
+  const always = ["007", "-05", "02088886666", "110101202001010018", "900260471830513777", "=1+1", "@cmd", "+abc"];
+  const text = ["+86 138", "1-2", "3/4", "3E5", "1.10", "+86", "(5)", "MAR1", "Sep-7"];
+  const never = ["", "0", "0.5", "123456789012345", "-35.5", "¥180", "95%", "-", "--", "2024-02-03", "2026/1/28", "SO-1001", "北京", "1.5kg", "13800000001", "abc", "decide"];
+  for (const type of ["id", "category", "ignore"]) assert.deepEqual(changed(type, [...always, ...text, ...never]), [...always, ...text], type);
+  for (const type of ["numeric", "date"]) assert.deepEqual(changed(type, [...always, ...text, ...never]), always, type);
+});
+
+test("v4.8.1 copy: 复制 goes through the browser's copy event, the same clipboard as the keys; without it the text alone; refused, it says so and the buttons stay", async () => {
+  const page = await rangePage([0, 0], [1, 0]);
+  page.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 0, field: "a", value: "007" }] }); extendDataRange(1, 0); globalThis.__put = {}; document.execCommand = () => { handleDataCellCopy({ clipboardData: { setData(type, value) { __put[type] = value; } }, preventDefault() {} }); return true; }');
+  assert.equal(await page.evaluate("copyDataRange()"), true);
+  assert.deepEqual([v400Json(page, "Object.keys(__put)"), rangeText(page), rangeButtons(page)], [["text/plain", "text/html"], "复制了 2 行 × 1 列", ["Fill", "Copy", "Clear"]]);
+  page.evaluate("document.execCommand = () => false; window.navigator = window.navigator || {}; window.navigator.clipboard = { writeText: () => Promise.reject(new Error('no')) }");
+  assert.equal(await page.evaluate("copyDataRange()"), false);
+  assert.deepEqual([rangeText(page), rangeButtons(page)], ["没有复制成，请按 Ctrl + C。", ["Fill", "Copy", "Clear"]]);
+});
+
+test("v4.8.1 paste: what was pasted is chosen; on a block that is a whole number of the copy it goes in as often as it fits, else once", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE, cell: [1, 1] });
+  v41hPaste(page, "A\tB\r\nC\tD");
+  assert.deepEqual(blockAt(page), [[1, 1], [2, 2]]);
+  page.evaluate("undoTableStep(); selectDataCell(4, 3); extendDataRange(1, 0)");
+  v41hPaste(page, "A\tB");
+  assert.deepEqual([rangeTable(page).map((row) => row.join("")), blockAt(page), page.evaluate("state.editPosition")], [["1x10p", "ABAB", "ABAB", "ABAB", "ABAB"], [[1, 0], [4, 3]], 1]);
+  page.evaluate("undoTableStep(); selectDataCell(1, 0); extendDataRange(3, 1)");
+  v41hPaste(page, "A\tB\r\nC\tD");
+  assert.deepEqual([rangeTable(page, '["a", "b"]').map((row) => row.join("")), blockAt(page)], [["1x", "AB", "CD", "4w", "5v"], [[1, 0], [2, 1]]]);
+  // Past the end: the rows added are chosen too.
+  page.evaluate("undoTableStep(); selectDataCell(4, 0)");
+  v41hPaste(page, "6\r\n7\r\n8");
+  assert.deepEqual([blockAt(page), page.evaluate("countTableRows()")], [[[4, 0], [6, 0]], 7]);
+  // 只看有问题的行: over rows that are not listed it goes in once, as before.
+  const view = await v41hPage({ text: "a,b,c\n1,N/A,p\n2,x,q\n3,N/A,r\n4,N/A,s\n", cell: [0, 0] });
+  view.fire("dataOnlyProblems", "click");
+  view.evaluate("selectDataCell(0, 0); extendDataRange(3, 2)");
+  v41hPaste(view, "A\tB\tC");
+  assert.deepEqual(rangeTable(view).map((row) => row.join("")), ["ABC", "2xq", "3N/Ar", "4N/As"]);
+});
+
+test("v4.8.1 keys: a text typed over a cell is kept by an arrow, which goes on; in a text opened to be changed, or after F2 or a press in it, the arrows are the text's own; not while an input method composes", async () => {
+  for (const [key, to] of [["ArrowDown", [2, 1]], ["ArrowUp", [0, 1]], ["ArrowLeft", [1, 0]], ["ArrowRight", [1, 2]]]) {
+    const page = await v41hPage({ text: RANGE_TABLE });
+    typeOver(page, "新", key);
+    assert.deepEqual([rangeTable(page)[1][1], blockAt(page)[0], page.evaluate("state.dataCellEdit")], ["新", to, null], key);
+  }
+  const page = await v41hPage({ text: RANGE_TABLE });
+  const arrow = (more = {}) => { page.fire("dataCellEditor", "keydown", { key: "ArrowDown", preventDefault() {}, ...more }); return page.evaluate("Boolean(state.dataCellEdit)"); };
+  rangeKey(page, "F2");
+  assert.equal(arrow(), true);
+  page.evaluate('cancelDataCellEdit(); takeDataCellInput("新")');
+  assert.deepEqual([arrow({ isComposing: true }), arrow({ shiftKey: true })], [true, true]);
+  page.fire("dataCellEditor", "keydown", { key: "F2", preventDefault() {} });
+  assert.equal(arrow(), true);
+  page.fire("dataCellEditor", "keydown", { key: "F2", preventDefault() {} });
+  page.evaluate('handleDataTablePointerDown({ button: 0, target: { closest: (selector) => (selector.includes("#dataCellEditor") ? {} : null) } })');
+  assert.deepEqual([arrow(), page.evaluate("state.editSteps.length")], [true, 0]);
+});
+
+test("v4.8.1 keys: Shift + Enter keeps the text and goes up, Ctrl + Enter stays; Enter after Tabs goes under the cell they began at, a step aside ends that", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  typeOver(page, "上", "Enter", { shiftKey: true });
+  assert.deepEqual([rangeTable(page)[1][1], blockAt(page)[0]], ["上", [0, 1]]);
+  typeOver(page, "留", "Enter", { ctrlKey: true });
+  assert.deepEqual([rangeTable(page)[0][1], blockAt(page)[0]], ["留", [0, 1]]);
+  typeOver(page, "一", "Tab");
+  typeOver(page, "2", "Tab");
+  typeOver(page, "三", "Enter");
+  assert.deepEqual([rangeTable(page)[0].join(), blockAt(page)[0]], ["1,一,2,三", [1, 1]]);
+  rangeKey(page, "Tab");
+  rangeKey(page, "ArrowDown");
+  typeOver(page, "7", "Enter");
+  assert.deepEqual(blockAt(page)[0], [3, 2]);
+  // Rows added one after the other.
+  page.evaluate("selectDataCell(5, 0)");
+  for (const line of [["6", "甲"], ["7", "乙"]]) { typeOver(page, line[0], "Tab"); typeOver(page, line[1], "Enter"); }
+  assert.deepEqual([rangeTable(page).slice(5).map((row) => row.slice(0, 2).join()), blockAt(page)[0]], [["6,甲", "7,乙"], [7, 0]]);
+});
+
+test("v4.8.1 keys: Ctrl + an arrow to the edge of the filled cells, Home and End the row's, with Ctrl the table's, PageDown what is seen; with Shift the block goes there; Ctrl + A all; not on a touch screen", async () => {
+  const page = await v41hPage({ text: "a,b,c\n1,x,\n2,y,\n3,,z\n4,,\n5,w,\n6,v,q\n", cell: [0, 1] });
+  const go = (key, more = {}) => { rangeKey(page, key, more); return blockAt(page); };
+  const ctrl = { ctrlKey: true };
+  assert.deepEqual([go("ArrowDown", ctrl)[0], go("ArrowDown", ctrl)[0], go("ArrowDown", ctrl)[0], go("ArrowDown", ctrl)[0]], [[1, 1], [4, 1], [5, 1], [5, 1]]);
+  assert.deepEqual([go("ArrowUp", ctrl)[0], go("ArrowUp", ctrl)[0], go("ArrowUp", ctrl)[0]], [[4, 1], [1, 1], [0, 1]]);
+  assert.deepEqual([go("ArrowRight", ctrl)[0], go("ArrowLeft", ctrl)[0], go("ArrowLeft", ctrl)[0]], [[0, 2], [0, 1], [0, 0]]);
+  assert.deepEqual([go("End")[0], go("Home")[0], go("End", ctrl)[0], go("Home", ctrl)[0]], [[0, 2], [0, 0], [5, 2], [0, 0]]);
+  assert.deepEqual([go("ArrowDown", { metaKey: true, shiftKey: true }), go("End", { shiftKey: true })], [[[0, 0], [5, 0]], [[0, 0], [5, 2]]]);
+  page.evaluate("selectDataCell(3, 1); getDataCellsFrame = () => ({ top: 0, bottom: 4 * 42, left: 0, right: 9 })");
+  assert.deepEqual([go("PageUp")[0], go("PageDown", { shiftKey: true })], [[0, 1], [[0, 1], [3, 1]]]);
+  assert.deepEqual([go("a", ctrl), rangeText(page), page.evaluate("state.editSteps.length")], [[[0, 0], [5, 2]], "选了 6 行 × 3 列", 0]);
+  page.evaluate("selectDataCell(1, 1); isWindowMatching = (query) => query === TOUCH_QUERY");
+  assert.deepEqual(go("End", { ctrlKey: true, shiftKey: true }), [[1, 1], null]);
+  // 只看有问题的行: only the rows shown.
+  const view = await v41hPage({ text: "a,b\n1,N/A\n2,x\n3,N/A\n4,y\n5,N/A\n6,z\n", cell: [0, 0] });
+  view.fire("dataOnlyProblems", "click");
+  view.evaluate("selectDataCell(0, 0)");
+  rangeKey(view, "ArrowDown", { ctrlKey: true, shiftKey: true });
+  assert.deepEqual([blockAt(view), rangeText(view)], [[[0, 0], [4, 0]], "选了 3 行 × 1 列"]);
+});
+
+test("v4.8.1 keys: Ctrl + D gives the block's first row that is not deleted to the others, one cell what is above it; one step, said in the row; nothing above, nothing done", async () => {
+  const page = await rangePage([1, 1], [3, 2]);
+  rangeKey(page, "d", { ctrlKey: true });
+  assert.deepEqual([rangeTable(page).map((row) => row.slice(1, 3).join()), rangeText(page), rangeButtons(page), page.evaluate("state.editSteps.length")], [["x,10", "y,20", "y,20", "y,20", "v,50"], "照最上面一行往下填了 4 格", ["Undo"], 1]);
+  switchLanguage(page, "en");
+  assert.equal(rangeText(page), "Filled 4 cells from the row on top");
+  switchLanguage(page, "zh");
+  page.evaluate('undoTableStep(); applyTableStep({ kind: "deleteRows", rows: [1, 3] }); selectDataCell(1, 1); extendDataRange(4, 1)');
+  rangeKey(page, "d", { ctrlKey: true });
+  assert.deepEqual(rangeTable(page).map((row) => row[1]), ["x", "y", "z", "w", "z"]);
+  page.evaluate("selectDataCell(2, 0)");
+  rangeKey(page, "d", { ctrlKey: true });
+  assert.deepEqual(rangeTable(page).map((row) => row[0]), ["1", "2", "1", "4", "5"]);
+  const steps = page.evaluate("state.editSteps.length");
+  for (const at of ["0, 0", "1, 0", "5, 0"]) { page.evaluate(`selectDataCell(${at})`); rangeKey(page, "d", { ctrlKey: true }); }
+  assert.equal(page.evaluate("state.editSteps.length"), steps);
+  page.evaluate('judgeStepSize = () => "ask"; selectDataCell(0, 0); extendDataRange(4, 0)');
+  rangeKey(page, "d", { ctrlKey: true });
+  assert.deepEqual([rangeText(page), page.evaluate("state.editSteps.length")], ["要填 2 格，太多了，请少选一些。", steps]);
+});
+
+test("v4.8.1 sums: under a block its numbers' sum, average and count, of number columns of one unit, without deleted rows; none for texts, percents, two units or one number", async () => {
+  const page = await v41hPage({ text: "名,金额,重量,折扣,数\n甲,¥10,1kg,90%,1\n乙,¥20,2kg,80%,2\n丙,待定,3kg,70%,3\n丁,¥40,4kg,60%,4\n戊,¥50,5kg,50%,5\n己,¥60,6kg,40%,6\n", cell: [0, 1] });
+  const sums = (from, to) => { page.evaluate(`selectDataCell(${from}); extendDataRange(${to})`); return textOf(page, "dataRangeSums"); };
+  assert.equal(sums("0, 1", "3, 1"), "求和 70 · 平均 23.33 · 3 个数");
+  assert.equal(sums("0, 0", "3, 1"), "求和 70 · 平均 23.33 · 3 个数");
+  assert.deepEqual([sums("0, 0", "3, 0"), sums("0, 1", "3, 2"), sums("0, 3", "3, 3"), sums("1, 1", "2, 1")], ["", "", "", ""]);
+  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [1] })');
+  assert.equal(sums("0, 4", "3, 4"), "求和 8 · 平均 2.67 · 3 个数");
+  switchLanguage(page, "en");
+  assert.equal(sums("0, 4", "3, 4"), "Sum 8 · Average 2.67 · 3 numbers");
+  page.evaluate("selectDataCell(0, 4)");
+  assert.equal(textOf(page, "dataRangeSums"), "");
+});
+
+test("v4.8.1 small: a block that cannot change keeps what is typed at Ctrl + Enter and says why; a blank pasted or typed on a block is 清空; with every column removed ＋ 加一行 is gray", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  page.evaluate('applyTableStep({ kind: "deleteRows", rows: [1, 2] }); selectDataCell(1, 1); extendDataRange(2, 1); takeDataCellInput("字")');
+  assert.equal(rangeText(page), "Enter 只改这一格；选中的格都在删掉的行或去掉的列里，不能一起填");
+  page.fire("dataCellEditor", "keydown", { key: "Enter", ctrlKey: true, preventDefault() {} });
+  assert.deepEqual(v400Json(page, "[Boolean(state.dataCellEdit), dom.dataCellEditor.value, state.editSteps.length]"), [true, "字", 1]);
+  page.evaluate("cancelDataCellEdit(); undoTableStep(); selectDataCell(1, 1); extendDataRange(2, 2)");
+  v41hPaste(page, "\r\n");
+  assert.equal(rangeText(page), "清空了 4 格");
+  page.evaluate("undoTableStep(); selectDataCell(1, 1); extendDataRange(2, 2)");
+  rangeKey(page, "F2");
+  page.elements.get("dataCellEditor").value = "";
+  page.fire("dataCellEditor", "keydown", { key: "Enter", ctrlKey: true, preventDefault() {} });
+  assert.equal(rangeText(page), "清空了 4 格");
+  assert.equal(page.elements.get("dataAddRow").disabled, false);
+  page.evaluate('state.fields.forEach((field) => applyTableStep({ kind: "dropField", field })); renderDataArea()');
+  assert.equal(page.elements.get("dataAddRow").disabled, true);
+  page.evaluate("undoTableStep(); renderDataArea()");
+  assert.equal(page.elements.get("dataAddRow").disabled, false);
+});
+
+test("v4.8.1 small: a row number keeps the focus over a draw; the right button on a row number or a column name opens its menu, in a box the browser's; Ctrl + S opens 导出 only with a table on the page", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE });
+  page.evaluate(`globalThis.__log = []; getDataLineRow = (cell) => cell.__row; getDataLineCell = (index) => ({ focus() { __log.push("line " + index); } });
+    document.activeElement = { __row: 3, classList: { contains: (name) => name === "data-line" } }; renderDataArea()`);
+  assert.deepEqual(v400Json(page, "__log"), ["line 3"]);
+  page.evaluate(`__log = []; pressDataRow = (index) => __log.push("row " + index); openDataColumnMenu = (index) => __log.push("column " + index); getDataHeadColumn = () => 2;
+    globalThis.__right = (kind) => { let stopped = false; handleDataTableContextMenu({ preventDefault() { stopped = true; }, target: { closest: (selector) => (selector === "input, textarea" ? kind === "box" : selector === "td.data-line" ? kind === "line" && { __row: 1 } : kind === "head" && {}) || null } }); return stopped; }`);
+  assert.deepEqual([page.evaluate('__right("line")'), page.evaluate('__right("head")'), page.evaluate('__right("box")'), page.evaluate('__right("cell")')], [true, true, false, false]);
+  assert.deepEqual(v400Json(page, "__log"), ["row 1", "column 2"]);
+  // Pressed in a block it leaves the block, and what is being typed is kept; elsewhere it selects the cell.
+  page.evaluate('selectDataCell(1, 1); extendDataRange(3, 2); takeDataCellInput("字")');
+  pressCell(page, 2, 2, { button: 2 });
+  assert.deepEqual([blockAt(page), rangeTable(page)[1][1], page.evaluate("state.dataCellEdit")], [[[1, 1], [3, 2]], "字", null]);
+  pressCell(page, 4, 0, { button: 2 });
+  assert.deepEqual(blockAt(page), [[4, 0], null]);
+  const save = () => page.evaluate('(() => { let stopped = false; handleSaveKey({ key: "s", ctrlKey: true, preventDefault() { stopped = true; } }); return [stopped, Boolean(state.exportPanel)].join(); })()');
+  page.evaluate("dom.exportOpen.offsetParent = null");
+  assert.equal(save(), "false,false");
+  page.evaluate("dom.exportOpen.offsetParent = {}");
+  assert.equal(save(), "true,true");
+});
+
+test("v4.8.1 style: the moving frame lets the pointer through, moves by transform, stands still with reduced motion and is not printed; where the selection is goes unmarked in print; the page has a description in both languages", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(css.match(/\n\.data-copy-box \{\n([^}]*)\}/)[1], /pointer-events: none;/);
+  const moves = [...css.matchAll(/@keyframes data-copy-[xy] \{([^\n]*)\}\n/g)].map((match) => match[1].trim());
+  assert.deepEqual(moves, ["to { transform: translateX(10px); }", "to { transform: translateY(10px); }"]);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.data-copy-box i \{ animation: none !important; \}/);
+  const print = css.slice(css.indexOf("@media print {"));
+  assert.match(print, /\n  \.data-copy-box \{\n    display: none;/);
+  assert.match(print, /\n  \.data-table \.is-here \{\n    background-color: transparent !important;/);
+  const html = indexHtmlSource();
+  assert.match(html, /<meta name="description" content="查出表格里的问题，[^"]+">/);
+  assert.match(html, /<meta property="og:url" content="https:\/\/wy-data-30\.github\.io\/sheet-checkup\/">/);
+  assert.match(repoFile("format.js"), /"page\.description": "Find the problems in a table/);
 });

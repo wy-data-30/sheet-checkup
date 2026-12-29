@@ -565,7 +565,7 @@ test("v4.0.0 ③: while an IME composes, no key is taken on the cell or in the e
   assert.deepEqual([v403(scope, "state.dataCell"), scope.evaluate("state.dataCellEdit"), v403Steps(scope)], [{ row: 0, col: 1 }, null, 0]);
   // The composition's text, as compositionend gives it: the editor opens on the cell with it.
   scope.evaluate('dom.dataCellInput.value = "北京"; takeDataCellInput(dom.dataCellInput.value)');
-  assert.deepEqual([v403(scope, "state.dataCellEdit"), scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellInput.value")], [{ row: 0, col: 1, field: "b", start: "x" }, "北京", ""]);
+  assert.deepEqual([v403(scope, "state.dataCellEdit"), scope.evaluate("dom.dataCellEditor.value"), scope.evaluate("dom.dataCellInput.value")], [{ row: 0, col: 1, field: "b", start: "x", typed: true }, "北京", ""]);
   for (const composing of ["isComposing: true", "keyCode: 229"]) {
     for (const key of ["Enter", "Tab", "Escape"]) {
       assert.equal(scope.evaluate(`handleDataCellEditorKeydown(__key(${JSON.stringify(key)}, { ${composing} }))`), false, `${composing} ${key}`);
