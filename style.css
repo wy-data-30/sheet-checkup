@@ -3154,6 +3154,12 @@ button.sidebar-type::after {
   line-height: 18px;
 }
 
+/* The English item of a block has four lines: three rows of the table high, so it keeps in line with the rows. The
+   third of nine: a touch screen's list has four, its third is another. */
+.data-how-to:not(.is-sheet):lang(en) .data-how-to-items > div:nth-child(3):nth-last-child(7) {
+  height: 126px;
+}
+
 /* Narrower, it is the same block over the table's right end; on a phone a sheet from the bottom. */
 @media (max-width: 1279px) {
   .data-how-to {

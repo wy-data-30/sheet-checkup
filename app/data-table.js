@@ -535,8 +535,9 @@ function paintDataCellSelection({ focus = false } = {}) {
 }
 
 // Selects a cell (clamped to the table), on its page, in view; focus: the input takes the focus. A block is
-// no longer chosen; keepRange: it stays (the cell is the one it starts from).
-function selectDataCell(row, col, { focus = true, keepRange = false } = {}) {
+// no longer chosen; keepRange: it stays (the cell is the one it starts from). pressed: with the mouse, which has the
+// cell under it: the table does not scroll on from there, or a second press would be on another row.
+function selectDataCell(row, col, { focus = true, keepRange = false, pressed = false } = {}) {
   const rows = getDataAreaRows();
   if (!rows.length || !state.fields.length) return;
   if (!keepRange) cancelDataRange();
@@ -545,7 +546,24 @@ function selectDataCell(row, col, { focus = true, keepRange = false } = {}) {
   if (openDataViewRow(at.row)) renderDataArea();
   paintDataCellSelection({ focus });
   const cell = getDataCellElement(at.row, at.col);
-  if (cell) showDataCell(cell);
+  if (!cell) return;
+  showDataCell(cell);
+  if (!pressed) showRowToAdd();
+}
+
+// With the selected cell in the last row, the row to add under it is seen too.
+function showRowToAdd() {
+  const last = countTableRows() - 1;
+  if (state.dataCell && state.dataCell.row === last && isDataAddRowOffered()) showDataRowBelow(last + 1);
+}
+
+// A row of the page drawn that is under what is seen, in view. Only the table's box scrolls, never the page.
+function showDataRowBelow(row) {
+  const box = dom.dataTableWrap;
+  const cell = getDataCellElement(row, 0);
+  if (!cell?.getBoundingClientRect || !box.getBoundingClientRect) return;
+  const under = cell.getBoundingClientRect().bottom - (box.getBoundingClientRect().top + box.clientTop + box.clientHeight);
+  if (under > 0) box.scrollTop += Math.ceil(under);
 }
 
 // A cell of the page drawn, in view. The head and the row column stay over the cells (sticky): the box's scroll
@@ -628,7 +646,7 @@ function getDataCellRefusal(field) {
 // Opens the editor on a cell: its text as it is (spaces at the ends kept), or typed (what was typed on
 // the selected cell, the editor then holds that), the caret at the end. Refused with a sentence in the
 // 数据 module.
-function startDataCellEdit(row, col, typed) {
+function startDataCellEdit(row, col, typed, { pressed = false } = {}) {
   const field = state.fields[col];
   const rows = getDataAreaRows();
   const isNew = isDataAddRow(row);
@@ -650,7 +668,7 @@ function startDataCellEdit(row, col, typed) {
   const keepRange = Boolean(readDataRange()) && state.dataCell.row === row && state.dataCell.col === col;
   if (keepRange) state.dataRangeBar = null;
   setDataEditMessage(keepRange ? "" : () => formatDataEditHint(Boolean(state.dataJump && !state.dataJump.columns), /[\r\n]/.test(dom.dataCellEditor.value)));
-  selectDataCell(row, col, { focus: false, keepRange });
+  selectDataCell(row, col, { focus: false, keepRange, pressed });
   paintDataCellSelection({ focus: true });
   // The caret after the text, nothing selected: a key adds to the text, it never replaces it.
   const end = dom.dataCellEditor.value.length;
@@ -903,6 +921,11 @@ function applyDataPaste({ row, col, cells, paste }) {
   }
   state.dataEditNotice = { readings: [], ...(state.dataEditNotice || {}), done: { step: step.id, count: cells.length, paste } };
   renderDataEditNotice();
+  // The last row added, when it is on this page (the line above may have taken some of the table's room).
+  if (paste.added) {
+    showDataRowBelow(countTableRows() - 1);
+    showRowToAdd();
+  }
   return step;
 }
 
@@ -1014,14 +1037,14 @@ function handleDataTablePointerDown(event) {
   finishDataCellEdit();
   const [row, col] = [Number(cell.dataset.row), Number(cell.dataset.col)];
   if (event.shiftKey && state.dataCell && !isDataAddRow(state.dataCell.row) && !isWindowMatching(TOUCH_QUERY)) extendDataRange(row, col);
-  else selectDataCell(row, col);
+  else selectDataCell(row, col, { pressed: true });
   startDataRangeDrag(event);
 }
 
 function handleDataTableDoubleClick(event) {
   const cell = event.target.closest?.("td[data-row]");
   if (!cell || event.target.closest?.("#dataCellEditor")) return;
-  startDataCellEdit(Number(cell.dataset.row), Number(cell.dataset.col));
+  startDataCellEdit(Number(cell.dataset.row), Number(cell.dataset.col), undefined, { pressed: true });
 }
 
 // The editor lost the focus to anything else: its text is kept (a removal by a draw is not a blur).

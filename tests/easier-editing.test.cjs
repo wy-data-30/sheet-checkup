@@ -798,6 +798,90 @@ for (const [name, point, undone, redone, row = ["A13", "约13", "待补"]] of VA
   });
 }
 
+// The table's box with five rows seen under the head, rows of 42 px; the rows on the page drawn have places.
+const measureTable = (page) => {
+  page.evaluate(`(() => {
+    const wrap = dom.dataTableWrap;
+    Object.assign(wrap, { scrollTop: 0, clientTop: 1, clientHeight: 41 + 5 * 42, getBoundingClientRect: () => ({ top: 100 }) });
+    globalThis.__pageScrolls = 0;
+    const topOf = (at) => 100 + 1 + 41 + at * 42 - wrap.scrollTop;
+    dom.dataTable.querySelector = (selector) => {
+      const row = /data-row="(\\d+)"/.exec(selector)?.[1];
+      const at = [...dom.dataTable.innerHTML.matchAll(/<td data-row="(\\d+)" data-col="0"/g)].findIndex((match) => match[1] === row);
+      if (row === undefined || at < 0) return null;
+      return { classList: { add() {}, remove() {} }, append() {}, style: {}, closest: () => null, getBoundingClientRect: () => ({ top: topOf(at), bottom: topOf(at) + 42 }),
+        scrollIntoView() { __pageScrolls += 1; wrap.scrollTop = Math.max(Math.min(wrap.scrollTop, at * 42), (at - 4) * 42); } };
+    };
+    // The rows seen whole: their numbers in the table.
+    globalThis.__seen = () => [...dom.dataTable.innerHTML.matchAll(/<td data-row="(\\d+)" data-col="0"/g)].map((match) => Number(match[1])).filter((_, at) => topOf(at) >= 142 && topOf(at) + 42 <= 100 + 1 + wrap.clientHeight);
+  })()`);
+  return () => v400Json(page, "[__seen()[0], __seen().at(-1)]");
+};
+const TEN_ROWS = "a,b\n" + Array.from({ length: 10 }, (_, at) => `${at},x${at}`).join("\n");
+
+test("v4.8.0 ⑤ in view: with the selected cell in the last row the row to add under it is seen too, by the keys and after a row is typed; a press of the mouse moves nothing", async () => {
+  const page = await v41hPage({ text: TEN_ROWS, cell: [8, 0] });
+  const seen = measureTable(page);
+  page.evaluate("selectDataCell(8, 0)");
+  assert.deepEqual(seen(), [4, 8]);
+  rangeKey(page, "ArrowDown");
+  assert.deepEqual([seen(), cellAt(page)], [[6, 10], [9, 0]]);
+  // Tab into the row.
+  page.evaluate("dom.dataTableWrap.scrollTop = 0; selectDataCell(8, 1)");
+  rangeKey(page, "Tab");
+  assert.deepEqual([seen(), cellAt(page)], [[6, 10], [9, 0]]);
+  // Enter after a change, into the last row.
+  page.evaluate("dom.dataTableWrap.scrollTop = 0; selectDataCell(8, 1); startDataCellEdit(8, 1)");
+  typeInCell(page, "改", "Enter");
+  assert.deepEqual([seen(), cellAt(page)], [[6, 10], [9, 1]]);
+  // A row typed in the row to add: Tab stays in it, now the last, and the next row to add is seen.
+  page.evaluate("selectDataCell(10, 0); startDataCellEdit(10, 0)");
+  typeInCell(page, "10", "Tab");
+  assert.deepEqual([seen(), cellAt(page), page.evaluate("state.rows.length")], [[7, 11], [10, 1], 11]);
+  // Pressed with the mouse the table stays under the pointer: the second press of a double click is on the same row.
+  const press = (type, row) => page.evaluate(`${type}({ button: 0, clientX: 0, clientY: 0, preventDefault() {}, target: { closest: (selector) => (selector === "td[data-row]" ? { dataset: { row: "${row}", col: "0" } } : null) } })`);
+  page.evaluate("undoTableStep(); selectDataCell(8, 0); dom.dataTableWrap.scrollTop = 5 * 42");
+  press("handleDataTablePointerDown", 9);
+  assert.deepEqual([seen(), cellAt(page)], [[5, 9], [9, 0]]);
+  press("handleDataTableDoubleClick", 9);
+  assert.deepEqual([seen(), page.evaluate("state.dataCellEdit.row")], [[5, 9], 9]);
+  // Other rows, and a table without the row to add: nothing more than the cell.
+  page.evaluate('cancelDataCellEdit(); dom.dataTableWrap.scrollTop = 0; selectDataCell(5, 0)');
+  assert.deepEqual(seen(), [1, 5]);
+  page.evaluate("isDataAddRowOffered = () => false; selectDataCell(9, 0)");
+  assert.deepEqual(seen(), [5, 9]);
+});
+
+test("v4.8.0 ⑤ in view: after a paste past the end the last row added is seen when it is on the selected cell's page, the cell as it was; only the table's box scrolls for it", async () => {
+  const page = await v41hPage({ text: TEN_ROWS, cell: [9, 0] });
+  const seen = measureTable(page);
+  page.evaluate("selectDataCell(9, 0); __pageScrolls = 0");
+  v41hPaste(page, "1\t甲\r\n2\t乙\r\n3\t丙\r\n");
+  assert.deepEqual([seen(), cellAt(page), page.evaluate("state.rows.length"), page.evaluate("__pageScrolls")], [[7, 11], [9, 0], 12, 1]);
+  // One row, pasted in the row to add: the next row to add as well.
+  page.evaluate("selectDataCell(12, 0)");
+  v41hPaste(page, "4\t丁\r\n");
+  assert.deepEqual([seen(), cellAt(page)], [[9, 13], [12, 0]]);
+  // A paste that adds nothing scrolls nothing.
+  page.evaluate("selectDataCell(4, 0); dom.dataTableWrap.scrollTop = 0");
+  v41hPaste(page, "1\t甲\r\n2\t乙\r\n");
+  assert.deepEqual(seen(), [0, 4]);
+  // The last row on another page: the page of the selected cell stays.
+  const long = await v41hPage({ text: "a,b\n" + Array.from({ length: 99 }, (_, at) => `${at},x${at}`).join("\n"), cell: [98, 0] });
+  const seenLong = measureTable(long);
+  long.evaluate("selectDataCell(98, 0)");
+  v41hPaste(long, "1\t甲\r\n2\t乙\r\n3\t丙\r\n");
+  assert.deepEqual([long.evaluate("state.dataPage"), seenLong().at(-1), cellAt(long)], [2, 99, [98, 0]]);
+});
+
+test("v4.8.0 ⑤ style: of 怎么操作 only the English item of a block, four lines, is three rows of the table high; not on a touch screen, whose third item is another, nor in the sheet", async () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  assert.match(css, /\n\.data-how-to:not\(\.is-sheet\):lang\(en\) \.data-how-to-items > div:nth-child\(3\):nth-last-child\(7\) \{\n  height: 126px;\n\}/);
+  const page = await v41hPage({ text: RANGE_TABLE });
+  switchLanguage(page, "en");
+  assert.deepEqual(v400Json(page, "[listDataHowTo()[2][0], listDataHowTo().length, listDataHowTo({ touch: true }).length]"), ["Drag, or hold Shift and click", 9, 4]);
+});
+
 test("v4.8.0 ③ style: the row to add is not printed", () => {
   const css = repoFile("style.css").replace(/\r\n/g, "\n");
   const print = css.slice(css.indexOf("@media print {"));
