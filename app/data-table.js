@@ -1017,7 +1017,7 @@ function handleDataCellEditorKeydown(event) {
     commitDataCellEdit("enter");
     return true;
   }
-  if (event.key === "Enter" && !readDataRange()) {
+  if (event.key === "Enter") {
     // Shift + Enter up, Ctrl / ⌘ + Enter stays.
     event.preventDefault();
     commitDataCellEdit(event.shiftKey ? "ArrowUp" : "stay");

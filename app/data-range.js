@@ -81,6 +81,10 @@ function findDataRangeKeyCell() {
 function placeDataRange() {
   const range = readDataRange();
   dom.dataTable.classList.toggle("has-range", Boolean(range));
+  // A frame still where the rows were longer would give the table a scroll bar, and the cells their places beside it.
+  [dom.dataRangeBox, dom.dataCopyBox].forEach((box) => {
+    if (box.style) Object.assign(box.style, { left: "0", top: "0", width: "0", height: "0" });
+  });
   placeDataFrame(dom.dataRangeBox, range);
   placeDataFrame(dom.dataCopyBox, readDataCopyPlace());
 }

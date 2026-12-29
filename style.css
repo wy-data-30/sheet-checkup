@@ -3367,11 +3367,13 @@ button.sidebar-type::after {
 @keyframes data-copy-x { to { transform: translateX(10px); } }
 @keyframes data-copy-y { to { transform: translateY(10px); } }
 
-/* Where the selection is, on the names and the row numbers. */
-.data-table th.is-here,
-.data-table tbody td.data-line.is-here {
-  background-color: #dfeafa;
-  color: #00408c;
+/* Where the selection is, on the names and the row numbers. Not printed. */
+@media screen {
+  .data-table th.is-here,
+  .data-table tbody td.data-line.is-here {
+    background-color: #dfeafa;
+    color: #00408c;
+  }
 }
 
 .data-table tbody td[data-row] {
@@ -3859,13 +3861,22 @@ button.sidebar-type::after {
   outline-offset: -2px;
 }
 
-/* A row number shows it opens a menu when pointed at or focused; a column name
-   always does. Not read out (the cells say so already). */
+/* A row number shows it opens a menu when pointed at or focused, in the space at its right, so the column never
+   gets wider under the pointer; a column name always does. Not read out (the cells say so already). */
 .data-table tbody td.data-line:hover::after,
 .data-table tbody td.data-line:focus-visible::after {
   content: "⋯" / "";
-  margin-left: 4px;
+  position: absolute;
+  right: 0;
+  width: 14px;
   color: var(--text-secondary);
+  font-size: 12px;
+}
+
+@media screen {
+  .data-table tbody td.data-line {
+    padding-right: 16px;
+  }
 }
 
 .data-table thead th:not(.data-line-head):not(.is-dropped)::after {
@@ -5634,11 +5645,6 @@ select:focus-visible,
 
   .data-copy-box {
     display: none;
-  }
-
-  .data-table .is-here {
-    background-color: transparent !important;
-    color: inherit !important;
   }
 
   .data-table tr.is-add-row {

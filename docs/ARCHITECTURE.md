@@ -2367,6 +2367,8 @@ CSV 是把合好的列名写成一行，接上从第一行数据开始的原文�
 - Esc 先去掉框，再取消选中的一片，最后离开表格。
 - **为什么是四条小边用 `transform` 移动**：动 `background-position` 会让浏览器一直重画整个框。一页 50 行 × 180 列全选时，5 秒里主线程忙 553 毫秒；现在这样是 42 毫秒，没有框是 16 毫秒（沙箱无头 Chromium）。
 - 一头在别的页时，那一边没有线。不打印；系统设了减少动态效果时虚线不走。
+- **量格子之前先把两个框收起来**（`placeDataRange()`）：框还停在原来低处的位置时（例如末尾加的行刚撤销），会给表撑出滚动条，格子窄 15 px，量完滚动条又没了，框就对不上。选中框以前也有这个问题。
+- **行号上的“⋯”画在右边留好的空里**，不占宽度：以前指针一停在行号上，行号列就变宽，格子都往右挪，两个框留在原处。
 
 ### 贴进 Excel 不变
 
@@ -2383,19 +2385,19 @@ CSV 是把合好的列名写成一行，接上从第一行数据开始的原文�
 | --- | --- | --- |
 | 直接打字，再按方向键 | 存下并走过去。`state.dataCellEdit.typed` 是真时才这样；双击、Enter、F2 打开的，方向键在字里走；打字时按 F2 或点进框里也改成在字里走 | `handleDataCellEditorKeydown()` |
 | 一路 Tab 以后按 Enter | 到开头那一列的下一行。开头记在 `state.dataTabFrom`，中间走开就不算 | `tabRunFrom()` |
-| Shift + Enter、Ctrl + Enter | 存下，往上、留在原处。换行是 Alt + Enter。选了一片时 Ctrl + Enter 仍是填满 | 同上 |
+| Shift + Enter、Ctrl + Enter | 存下，往上、留在原处。换行是 Alt + Enter。选了一片时只有 Ctrl + Enter 是填满，Shift + Enter 照样只改这一格、往上走 | 同上 |
 | Ctrl + 方向键、Home、End、Ctrl + Home、Ctrl + End、PageUp、PageDown | 跳到有字的一段的头尾、这一行的头尾、整张表的头尾、上下一屏；加 Shift 一路选上。Ctrl + A 全选。“只看有问题的行”时只走看得见的行 | `handleDataFarKey()` |
 | Ctrl + D | 把选中的第一行（第一个没删掉的）填到下面各行；只选一格时照上面那一格。一步。超过 20 万格不做，说明 | `fillDataDown()` |
 | 粘贴 | 贴完选中贴上的那一片；选中的一片正好是复制内容的整数倍时铺满，不是整数倍、或者中间有没显示的行时照旧贴一次 | `tileDataGrid()` |
 | 右键点行号、列名 | 打开原来的菜单 | `handleDataTableContextMenu()` |
-| Ctrl + S | 页面上有表时打开导出面板 | `handleSaveKey()` |
+| Ctrl + S | 页面上有表时打开导出面板；换文件前的提醒开着时不接 | `handleSaveKey()` |
 | 双击 | 光标在点的地方 | `handleDataTableDoubleClick()` |
 
 没有做 Ctrl + R 往右填：和刷新是同一个键。
 
 ### 选中以后看得见的
 
-- 选中的行号、列名变蓝（`markDataHeads()`，只给行号和列名加 class，不碰格子）。
+- 选中的行号、列名变蓝（`markDataHeads()`，只给行号和列名加 class，不碰格子）。样式写在 `@media screen` 里，打印和以前一样。
 - 表下面写求和、平均、几个数（`readDataRangeSums()`），用来核对合计行。只算数字列，几列的单位和币种要一样；有 `%` 的不算；不含删掉的行；不到两个数、超过 20 万格时不写。留着的合计行照样算，选中什么就算什么。
 
 ### 已知限制

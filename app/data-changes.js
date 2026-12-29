@@ -765,8 +765,9 @@ function handleDataTableContextMenu(event) {
 // Ctrl / ⌘ + S with a table open: 导出, not the browser's own “save page”.
 function handleSaveKey(event) {
   if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || String(event.key).toLowerCase() !== "s") return;
-  // Not while a table is only being chosen or read: 导出 is not on the page then.
-  if (!canExportCleanedTable() || !dom.exportOpen.offsetParent) return;
+  // Not while a table is only being chosen or read: 导出 is not on the page then. Nor behind the question asked before
+  // another file.
+  if (!canExportCleanedTable() || !dom.exportOpen.offsetParent || isLeaveDialogOpen()) return;
   event.preventDefault();
   finishDataCellEdit();
   if (!state.exportPanel) toggleExportPanel();

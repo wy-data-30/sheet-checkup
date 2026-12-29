@@ -1050,12 +1050,29 @@ test("v4.8.1 copy: the frame stays while its copy is pasted elsewhere, and goes 
     end(at);
     assert.equal(copyBox(at.page), null, name);
   }
+  // Both a copy and a cut anywhere on the page are told to it.
+  assert.ok(repoFile("script.js").includes('["copy", "cut"].forEach((type) => window.addEventListener(type, handleOtherCopy));'));
   // A text typed and given up, and a copy of the table's own, take nothing away.
   const at = await start();
   at.page.evaluate("selectDataCell(4, 0)");
   typeOver(at.page, "9", "Escape");
   at.page.evaluate("handleOtherCopy({ defaultPrevented: true })");
   assert.deepEqual(copyBox(at.page), [0, 0, 1, 1]);
+});
+
+test("v4.8.1 copy: both frames are out of the way before the cells are measured, so a frame left where the rows were longer moves none", async () => {
+  const page = await rangePage();
+  copyKey(page);
+  page.evaluate(`globalThis.__seen = [];
+    for (const box of [dom.dataRangeBox, dom.dataCopyBox]) { box.style = { left: "9px", top: "900px", width: "9px", height: "90px" }; box.classList.toggle("hidden", false); }
+    const cell = { getBoundingClientRect() { __seen.push([dom.dataRangeBox, dom.dataCopyBox].map(({ style }) => [style.left, style.top, style.width, style.height].join())); return { left: 10, top: 20, right: 40, bottom: 60 }; } };
+    listDataRangeEdge = () => ({ first: cell, last: cell, up: false, down: false });
+    dom.dataTableWrap.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    Object.assign(dom.dataTableWrap, { clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0 });
+    placeDataRange()`);
+  const [first, , second] = v400Json(page, "__seen");
+  assert.deepEqual([first, second], [["0,0,0,0", "0,0,0,0"], ["10px,20px,30px,40px", "0,0,0,0"]]);
+  assert.deepEqual(v400Json(page, "[dom.dataCopyBox.style.left, dom.dataCopyBox.style.height]"), ["10px", "40px"]);
 });
 
 test("v4.8.1 copy: the frame of another list of rows is gone, and over two pages it is open where it goes on", async () => {
@@ -1173,6 +1190,10 @@ test("v4.8.1 keys: Shift + Enter keeps the text and goes up, Ctrl + Enter stays;
   rangeKey(page, "ArrowDown");
   typeOver(page, "7", "Enter");
   assert.deepEqual(blockAt(page)[0], [3, 2]);
+  // On a block too: only Ctrl + Enter is the whole block's.
+  page.evaluate("selectDataCell(3, 1); extendDataRange(4, 2)");
+  typeOver(page, "块", "Enter", { shiftKey: true });
+  assert.deepEqual([rangeTable(page).slice(3).map((row) => row[1]), blockAt(page)], [["块", "v"], [[2, 1], null]]);
   // Rows added one after the other.
   page.evaluate("selectDataCell(5, 0)");
   for (const line of [["6", "甲"], ["7", "乙"]]) { typeOver(page, line[0], "Tab"); typeOver(page, line[1], "Enter"); }
@@ -1199,6 +1220,18 @@ test("v4.8.1 keys: Ctrl + an arrow to the edge of the filled cells, Home and End
   view.evaluate("selectDataCell(0, 0)");
   rangeKey(view, "ArrowDown", { ctrlKey: true, shiftKey: true });
   assert.deepEqual([blockAt(view), rangeText(view)], [[[0, 0], [4, 0]], "选了 3 行 × 1 列"]);
+});
+
+test("v4.8.1 keys: while an input method composes, none of the far keys, Ctrl + A, Ctrl + D and Ctrl + arrow is taken", async () => {
+  const page = await v41hPage({ text: RANGE_TABLE, cell: [2, 1] });
+  const keys = [["ArrowDown", { ctrlKey: true }], ["ArrowRight", { ctrlKey: true, shiftKey: true }], ["Home"], ["End", { shiftKey: true }], ["PageDown"], ["a", { ctrlKey: true }], ["d", { ctrlKey: true }]];
+  for (const [key, more] of keys) {
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+      let stopped = false;
+      page.fire("dataCellInput", "keydown", { key, preventDefault() { stopped = true; }, ...more, ...composing });
+      assert.deepEqual([stopped, blockAt(page), page.evaluate("state.editSteps.length")], [false, [[2, 1], null], 0], key);
+    }
+  }
 });
 
 test("v4.8.1 keys: Ctrl + D gives the block's first row that is not deleted to the others, one cell what is above it; one step, said in the row; nothing above, nothing done", async () => {
@@ -1276,6 +1309,10 @@ test("v4.8.1 small: a row number keeps the focus over a draw; the right button o
   page.evaluate("dom.exportOpen.offsetParent = null");
   assert.equal(save(), "false,false");
   page.evaluate("dom.exportOpen.offsetParent = {}");
+  // Behind the question asked before another file nothing opens.
+  page.evaluate("globalThis.__asked = isLeaveDialogOpen; isLeaveDialogOpen = () => true");
+  assert.equal(save(), "false,false");
+  page.evaluate("isLeaveDialogOpen = __asked");
   assert.equal(save(), "true,true");
 });
 
@@ -1287,7 +1324,10 @@ test("v4.8.1 style: the moving frame lets the pointer through, moves by transfor
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.data-copy-box i \{ animation: none !important; \}/);
   const print = css.slice(css.indexOf("@media print {"));
   assert.match(print, /\n  \.data-copy-box \{\n    display: none;/);
-  assert.match(print, /\n  \.data-table \.is-here \{\n    background-color: transparent !important;/);
+  assert.match(css, /\n@media screen \{\n  \.data-table th\.is-here,\n  \.data-table tbody td\.data-line\.is-here \{/);
+  assert.equal(css.match(/\.is-here\b/g).length, 2);
+  // Pointed at, a row number gets its ⋯ in its own padding: the column is as wide as before.
+  assert.match(css, /td\.data-line:focus-visible::after \{\n  content: "⋯" \/ "";\n  position: absolute;\n  right: 0;\n/);
   const html = indexHtmlSource();
   assert.match(html, /<meta name="description" content="查出表格里的问题，[^"]+">/);
   assert.match(html, /<meta property="og:url" content="https:\/\/wy-data-30\.github\.io\/sheet-checkup\/">/);
