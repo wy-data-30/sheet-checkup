@@ -32,7 +32,7 @@ function isFindingFoldable(finding) {
 }
 
 // The lines of an open finding: { items (what each line is about), total (with the values that are not kept), fields
-// (the names, for the columns not shown) }. Nothing is read from the rows here.
+// (their names go in the button for the columns not shown) }. Nothing is read from the rows here.
 function listFindingItems(finding) {
   if (finding.kind === "blanks") {
     const named = new Set(finding.fields);
@@ -110,9 +110,9 @@ function buildFindingBodyHtml(finding, position) {
   const build = { blanks: buildBlankLineHtml, outliers: buildRangeLineHtml, mistyped: buildMistypedLineHtml, idDuplicate: buildIdLineHtml }[finding.kind];
   const shown = state.openFindings.get(findingKeyOf(finding)) === "all" ? items : items.slice(0, FINDING_LINE_LIMIT);
   const rest = total - shown.length;
-  const names = fields.slice(shown.length, shown.length + FINDING_NAME_LIMIT);
+  const next = fields.slice(shown.length, shown.length + FINDING_NAME_LIMIT);
   const more = rest <= 0 ? "" : shown.length < items.length
-    ? `<button type="button" class="finding-go" data-finding-more="${position}">${escapeHtml(finding.kind === "idDuplicate" ? formatFindingMoreValues(rest) : formatFindingMoreColumns(rest, names))}</button>`
+    ? `<button type="button" class="finding-go" data-finding-more="${position}">${escapeHtml(finding.kind === "idDuplicate" ? formatFindingMoreValues(rest) : formatFindingMoreColumns(rest, next))}</button>`
     : `<span>${escapeHtml(formatFindingNotListed(rest))}</span>`;
   const each = finding.kind === "idDuplicate" ? `<button type="button" class="finding-go finding-each" data-checkup-finding="${position}">${escapeHtml(Lpick(CHECKUP_FINDING_EACH))}</button>` : "";
   return `<div class="finding-body" id="findingBody${position}"><ul class="finding-lines">${shown.map((item) => build(item, position)).join("")}</ul>`

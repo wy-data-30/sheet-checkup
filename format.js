@@ -2426,8 +2426,9 @@ function formatFindingSameRows({ count, identicalRowCount, identicalGroupCount }
   return L(`其中 ${formatInteger(identicalRowCount)} 行整行一样`, `${formatInteger(identicalRowCount)} of the rows match`);
 }
 
-// names: the first columns not shown.
-function formatFindingMoreColumns(count, names) {
+// fields: the first columns not shown.
+function formatFindingMoreColumns(count, fields) {
+  const names = fields.map(fieldName);
   const more = count > names.length ? "…" : "";
   return L(`再看另外 ${formatInteger(count)} 列：${names.join("、")}${more}`, `${enCount(count, "more column", "more columns")}: ${names.join(", ")}${more}`);
 }

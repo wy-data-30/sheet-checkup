@@ -313,6 +313,40 @@ test("v4.8.0 ② scan: with every column renamed no page, panel, menu, report, e
   });
 });
 
+// A wide table: eight kinds of problems, each in 11 columns, so that a finding has more columns than the lines it opens with.
+const WIDE_KINDS = [
+  (at, column) => (at % 11 === column % 11 ? "" : `词${at % 7}`),
+  (at) => (at === 30 ? "99999" : String(100 + (at * 7) % 20)),
+  (at) => (at % 9 === 4 ? `2024/${at % 6 + 1}/5` : `2024-0${at % 6 + 1}-05`),
+  (at) => (at % 8 === 3 ? "shanghai" : at % 2 ? "Shanghai" : "Beijing"),
+  (at) => (at === 20 ? "user20example.com" : `user${at}@example.com`),
+  (at) => (at === 25 ? "åŒ—äº¬" : at % 2 ? "北京" : "上海"),
+  (at) => `S${1000 + (at === 59 ? 3 : at)}`,
+  () => "是"
+];
+const WIDE_COLUMNS = WIDE_KINDS.flatMap((cell) => Array.from({ length: 11 }, () => cell));
+const WIDE_TABLE = [WIDE_COLUMNS.map((_, column) => `z${column}q`), ...Array.from({ length: 60 }, (_, at) => WIDE_COLUMNS.map((cell, column) => cell(at, column)))].map((row) => row.join(",")).join("\n");
+
+test("v4.8.0 ② scan: nor with a kind of problem in more columns than are listed at first: 再看另外 N 列 has the names of now", async () => {
+  await withAttributes(async () => {
+    for (const language of ["zh", "en"]) {
+      const page = await openNamesPage(WIDE_TABLE, { language });
+      // Each kind has its 11 columns at least.
+      const counts = v400Json(page, "[getQualityProfiles().filter((profile) => profile.missingCount).length, getQualityNumericStats().filter((stat) => stat.outlierCount).length, state.dateStyles.length, state.lookAlikes.length, state.mistyped.length, new Set(state.garbled.map((cell) => cell.field)).size, state.idDuplicates.length, state.constantFields.length]");
+      assert.ok(counts.every((count) => count >= 11), JSON.stringify(counts));
+      renameAll(page, WIDE_COLUMNS.map((_, column) => `新名${column}w`));
+      page.evaluate('showModule("overviewSection"); state.checkupOthers.forEach((finding, at) => { if (!state.openFindings.has(findingKeyOf(finding))) toggleFinding(finding, at); })');
+      const more = (page.elements.get("checkupOthersList").innerHTML.match(/data-finding-more="\d+">([^<]*)/g) || []).map((text) => text.replace(/^[^>]*>/, ""));
+      // The blanks, the outliers and the mistyped cells: three names each and …
+      assert.equal(more.filter((text) => /^(?:再看另外 \d+ 列：新名\d+w、新名\d+w、新名\d+w|\d+ more columns: 新名\d+w, 新名\d+w, 新名\d+w)…?$/.test(text)).length, 3, JSON.stringify(more));
+      const said = await walkFieldNames(page, { columns: WIDE_KINDS.map((_, kind) => kind * 11) });
+      assert.ok(said.length > 500);
+      const old = said.filter(([, words]) => /z\d+q/.test(withoutOldNames(words)));
+      assert.deepEqual(old.slice(0, 5).map(([place, words]) => { const left = withoutOldNames(words); const from = left.search(/z\d+q/); return [place, left.slice(Math.max(0, from - 40), from + 20)]; }), []);
+    }
+  });
+});
+
 test("v4.8.0 ② scan: a table whose names were passed round (each column has the name another had) says all that the file with those names says", async () => {
   await withAttributes(async () => {
     for (const [language, csv] of NAME_FILES.filter((_, at) => at < 2 || at % 6 === 0)) {
@@ -632,6 +666,59 @@ test("v4.8.0 ③: the sentences about repeated rows name the added ones: of the 
   assert.match((await said(ADD_FILE.slice(0, 6)))[0], /7 组内容完全相同的行：第 2、3、4、5 行和新 1、新 2、新 3、新 4 等/);
 });
 
+// A walk without the report's figures of the file's rows and the rows added; what they were in each report, null for none.
+const takeReportRowCounts = (said) => {
+  const reports = [];
+  const rest = said.map(([place, text]) => {
+    if (!place.endsWith("· report")) return [place, text];
+    const figures = [null, null];
+    const left = text.replace(/<div class="scale-card"><div class="label">(原始数据行数|Rows in the original data|加的行|Rows added)<\/div><div class="value">([^<]*)<\/div><\/div>/g, (all, name, figure) => { figures[/原始|original/.test(name) ? 0 : 1] = figure; return ""; });
+    reports.push(figures);
+    return [place, left];
+  });
+  return { reports, rest };
+};
+
+// The report's figures: rows in analysis, of the file, added, deleted, totals not counted (null: not there), and what the checks leave out.
+const reportRows = (page) => {
+  page.evaluate("state.analysisCompletedAt = new Date(2026, 9, 25)");
+  const html = page.evaluate("buildHtmlReport(buildReportData(new Date(2026, 9, 25)))");
+  const figure = (zh, en) => { const found = html.match(new RegExp(`<div class="label">(?:${zh}|${en})</div><div class="value">([^<]*)</div>`)); return found && Number(found[1]); };
+  const rows = [figure("当前分析行数", "Rows in analysis"), figure("原始数据行数", "Rows in the original data"), figure("加的行", "Rows added"), figure("删掉的行", "Rows deleted"), figure("没算的合计行数", "Total rows not counted")];
+  assert.equal(rows[0], rows[1] + rows[2] - rows[3] - rows[4], JSON.stringify(rows));
+  return [rows, html.match(/下面的检查不含[^<]*|The checks below leave out[^<]*/)?.[0] ?? null];
+};
+
+test("v4.8.0 report: the file's rows, those added and those deleted are apart and add up; a row added and deleted again is in none of them", async () => {
+  for (const [language, leftOut, both] of [["zh", "下面的检查不含删掉的 1 行（第 3 行）。", "下面的检查不含删掉的 1 行（第 3 行）和留着的 1 行合计。"], ["en", "The checks below leave out the 1 deleted row (row 3).", "The checks below leave out the 1 deleted row (row 3) and the 1 kept total row."]]) {
+    for (const waits of [false, true]) {
+      const page = await v41hPage({ text: "品名,数量,金额\n甲,1,10\n乙,2,20\n丙,3,30\n丁,4,40\n", language });
+      if (waits) page.evaluate("shouldBatchEdits = () => true");
+      const step = (code) => { if (code) page.evaluate(code); if (waits) page.evaluate("recheckPendingChanges()"); return reportRows(page); };
+      const add = (name) => `addDataRows(1, [{ index: countTableRows(), field: "品名", value: "${name}" }, { index: countTableRows(), field: "数量", value: "5" }])`;
+      assert.deepEqual(step(""), [[4, 4, null, null, null], null]);
+      const plain = page.evaluate("buildHtmlReport(buildReportData(new Date(2026, 9, 25)))");
+      assert.deepEqual(step(add("戊")), [[5, 4, 1, null, null], null]);
+      assert.deepEqual(step('applyTableStep({ kind: "deleteRows", rows: [4] })'), [[4, 4, null, null, null], null]);
+      // Nothing changed after all: the report without changes, to the letter.
+      assert.equal(page.evaluate("buildHtmlReport(buildReportData(new Date(2026, 9, 25)))"), plain);
+      assert.deepEqual(step('applyTableStep({ kind: "deleteRows", rows: [1] })'), [[3, 4, null, 1, null], leftOut]);
+      // While changes wait the report is of the last check: a row added since is in none of its figures.
+      if (waits) {
+        page.evaluate(add("等"));
+        assert.deepEqual(reportRows(page), [[3, 4, null, 1, null], leftOut]);
+        page.evaluate("undoTableStep()");
+      }
+      assert.deepEqual(step(`${add("己")}; ${add("庚")}`), [[5, 4, 2, 1, null], leftOut]);
+      // A total added and kept is not counted.
+      page.evaluate('addDataRows(1, [{ index: countTableRows(), field: "品名", value: "合计" }, { index: countTableRows(), field: "数量", value: "18" }])');
+      step("");
+      page.evaluate('keepPlaces("suspectedTotal", null)');
+      assert.deepEqual(reportRows(page), [[5, 4, 3, 1, 1], both]);
+    }
+  }
+});
+
 test("v4.8.0 ③ scan: no page, panel, menu, bar, report or export has a number below zero for a row, and none leaves an added row out: the same rows are named as with the rows in the file", async () => {
   await withAttributes(async () => {
     for (const language of ["zh", "en"]) {
@@ -641,7 +728,12 @@ test("v4.8.0 ③ scan: no page, panel, menu, bar, report or export has a number 
       const said = await walkFieldNames(page);
       assert.deepEqual(said.filter(([, text]) => /第 新|第 [-−]|\brows? [-−]|\brow New|新 [-−]|>[-−]\d+<|^[-−]\d+,|#NaN|undefined/m.test(text.replace(/title="[^"]*"/g, ""))).slice(0, 4).map(([place, text]) => [place, text.match(/.{0,30}(?:第 新|第 [-−]|\brows? [-−]|\brow New|新 [-−]|>[-−]\d+<|#NaN|undefined).{0,30}/)?.[0]]), []);
       assert.ok(said.filter(([, text]) => /新 \d|[Nn]ew (?:row )?\d/.test(text)).length > 200);
-      const { places, off } = compareRowNumbers(said, await walkFieldNames(imported), ADD_FILE.length + 1);
+      // The report says how many rows the file has and how many were added: those two apart, by their numbers.
+      const { reports, rest } = takeReportRowCounts(said);
+      const other = takeReportRowCounts(await walkFieldNames(imported));
+      assert.ok(reports.length >= 2);
+      assert.deepEqual([reports, other.reports], [reports.map(() => [String(ADD_FILE.length), String(ADD_NEW.length)]), other.reports.map(() => [String(ADD_FILE.length + ADD_NEW.length), null])]);
+      const { places, off } = compareRowNumbers(rest, other.rest, ADD_FILE.length + 1);
       assert.ok(places > 500, String(places));
       assert.deepEqual(off.slice(0, 4), []);
     }

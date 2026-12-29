@@ -835,7 +835,9 @@ function buildReportData(now = new Date()) {
   // The changes made in the 数据 module and the deleted rows, only when there are some (a
   // report without changes says nothing of them).
   const changes = describeCheckedTableChanges();
-  const deletedRows = countDeletedRows();
+  const deletedRows = listReportDeletedRows().length;
+  // The rows added at the end, not those deleted again. state.rows is the table of the last check, as the deleted rows are.
+  const addedRows = state.rows.length - state.baseRows.length - (countDeletedRows() - deletedRows);
   const kept = buildReportKept();
   const scopeRows = listQualityScopeRows();
   const numberConversions = buildNumberConversionSummary(getQualityProfiles());
@@ -865,7 +867,8 @@ function buildReportData(now = new Date()) {
     exportTime: formatReportDateTime(exportedAt),
     dataScale: {
       rows: getIncludedRows().length,
-      originalRows: state.rows.length,
+      originalRows: state.baseRows.length,
+      ...(addedRows ? { addedRows } : {}),
       keptTotalRows: state.keptTotals.length,
       ...(deletedRows ? { deletedRows } : {}),
       fields: state.fields.length,
@@ -1012,16 +1015,22 @@ function getSuspectedTotalExtras() {
   };
 }
 
+// The deleted rows the report counts and names, in row order: a row added and deleted again was never in the file, and
+// the changes do not count it either.
+function listReportDeletedRows() {
+  return countDeletedRows() ? [...getAppliedDeletedRows()].filter((index) => !isAddedRow(index)).sort((a, b) => a - b) : [];
+}
+
 // The rows the quality checks leave out, for the report: the kept total rows and, apart, the
 // deleted ones, each with their file rows in row order.
 function listQualityScopeRows() {
   const lineOf = (index) => getSourceRowNumber(state.rows[index]);
-  const deletedCount = countDeletedRows();
+  const deleted = listReportDeletedRows();
   return {
     totalCount: state.keptTotals.length,
     lines: state.keptTotals.map(lineOf),
-    deletedCount,
-    deletedLines: deletedCount ? [...getAppliedDeletedRows()].sort((a, b) => a - b).map(lineOf) : []
+    deletedCount: deleted.length,
+    deletedLines: deleted.map(lineOf)
   };
 }
 
@@ -1395,6 +1404,7 @@ function buildHtmlReport(reportData) {
       ${[
         [L("当前分析行数", "Rows in analysis"), reportData.dataScale.rows],
         [L("原始数据行数", "Rows in the original data"), reportData.dataScale.originalRows],
+        ...(reportData.dataScale.addedRows ? [[L("加的行", "Rows added"), reportData.dataScale.addedRows]] : []),
         ...(reportData.dataScale.deletedRows ? [[L("删掉的行", "Rows deleted"), reportData.dataScale.deletedRows]] : []),
         ...(reportData.dataScale.keptTotalRows ? [[L("没算的合计行数", "Total rows not counted"), reportData.dataScale.keptTotalRows]] : []),
         [L("字段总数", "Columns"), reportData.dataScale.fields],

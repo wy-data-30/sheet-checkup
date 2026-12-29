@@ -37,8 +37,9 @@ function renameAll(page, names) {
   return read(page, "state.fields.map(fieldName)");
 }
 
-// [[place, text]] of the whole walk. The same steps on the same table give the same places.
-async function walkFieldNames(page) {
+// [[place, text]] of the whole walk. The same steps on the same table give the same places. columns: the positions of the
+// columns whose cell, menus and tools are opened, every one when not given.
+async function walkFieldNames(page, { columns = null } = {}) {
   const said = [];
   const fields = read(page, "state.fields");
   const take = (step) => Object.entries(elementTexts(page)).forEach(([id, text]) => { if (text.replace(/[ ¦]/g, "")) said.push([`${step} · ${id}`, text]); });
@@ -104,6 +105,7 @@ async function walkFieldNames(page) {
   run(page, "toggleDataView(); openDataStandardize()");
   batch("standardize");
   fields.forEach((field, column) => {
+    if (columns && !columns.includes(column)) return;
     const name = JSON.stringify(field);
     run(page, `dom.dataTable.innerHTML && (selectDataCell(0, ${column}), startDataCellEdit(0, ${column}))`);
     take(`cell ${column}`);
