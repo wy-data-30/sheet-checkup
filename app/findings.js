@@ -32,7 +32,7 @@ function isFindingFoldable(finding) {
 }
 
 // The lines of an open finding: { items (what each line is about), total (with the values that are not kept), fields
-// (the names, for the columns not shown) }. Nothing is read from the rows here.
+// (their names go in the button for the columns not shown) }. Nothing is read from the rows here.
 function listFindingItems(finding) {
   if (finding.kind === "blanks") {
     const named = new Set(finding.fields);
@@ -62,7 +62,7 @@ function buildFindingGoHtml(position, field, check) {
 }
 
 function buildFindingNameHtml(field) {
-  return `<b class="finding-name" title="${escapeHtml(field)}">${escapeHtml(field)}</b>`;
+  return `<b class="finding-name" title="${escapeHtml(fieldName(field))}">${escapeHtml(fieldName(field))}</b>`;
 }
 
 function buildBlankLineHtml(profile, position) {
@@ -86,12 +86,12 @@ function buildRangeLineHtml(stat, position) {
 }
 
 function buildIdLineHtml(item, position) {
-  const known = item.indexes.map((index) => ({ index, line: checkupLineOf(index) })).filter(({ line }) => line !== null);
-  const buttons = known.slice(0, FINDING_ROW_NUMBER_LIMIT).map(({ index, line }) => (
-    `<button type="button" class="problem-line-button" data-finding-go="${position}" data-row="${index}" aria-label="${escapeHtml(formatDataRowButton(formatInteger(line)))}">${escapeHtml(formatInteger(line))}</button>`
+  const known = item.indexes.map((index) => ({ index, line: checkupLineOf(index) })).filter(({ line }) => line !== null).slice(0, FINDING_ROW_NUMBER_LIMIT);
+  const buttons = known.map(({ index, line }) => (
+    `<button type="button" class="problem-line-button" data-finding-go="${position}" data-row="${index}" aria-label="${escapeHtml(formatDataRowButton(line))}">${escapeHtml(formatLineMark(line, true))}</button>`
   ));
   // The words around the buttons; a table without row numbers says how many rows.
-  const rows = buttons.length ? formatFindingRows(buttons, item.count > buttons.length) : escapeHtml(formatCheckupRows(item.count));
+  const rows = buttons.length ? formatFindingRows(known.map(({ line }) => line), buttons, item.count > buttons.length) : escapeHtml(formatCheckupRows(item.count));
   return `<li class="finding-line is-id"><span class="finding-value"><span class="checkup-sample" title="${escapeHtml(item.value)}">${checkupSampleHtml(item.value)}</span></span>`
     + `<span class="finding-rows">${rows}</span><span class="finding-figure">${escapeHtml(formatFindingSameRows(item))}</span></li>`;
 }
@@ -110,9 +110,9 @@ function buildFindingBodyHtml(finding, position) {
   const build = { blanks: buildBlankLineHtml, outliers: buildRangeLineHtml, mistyped: buildMistypedLineHtml, idDuplicate: buildIdLineHtml }[finding.kind];
   const shown = state.openFindings.get(findingKeyOf(finding)) === "all" ? items : items.slice(0, FINDING_LINE_LIMIT);
   const rest = total - shown.length;
-  const names = fields.slice(shown.length, shown.length + FINDING_NAME_LIMIT);
+  const next = fields.slice(shown.length, shown.length + FINDING_NAME_LIMIT);
   const more = rest <= 0 ? "" : shown.length < items.length
-    ? `<button type="button" class="finding-go" data-finding-more="${position}">${escapeHtml(finding.kind === "idDuplicate" ? formatFindingMoreValues(rest) : formatFindingMoreColumns(rest, names))}</button>`
+    ? `<button type="button" class="finding-go" data-finding-more="${position}">${escapeHtml(finding.kind === "idDuplicate" ? formatFindingMoreValues(rest) : formatFindingMoreColumns(rest, next))}</button>`
     : `<span>${escapeHtml(formatFindingNotListed(rest))}</span>`;
   const each = finding.kind === "idDuplicate" ? `<button type="button" class="finding-go finding-each" data-checkup-finding="${position}">${escapeHtml(Lpick(CHECKUP_FINDING_EACH))}</button>` : "";
   return `<div class="finding-body" id="findingBody${position}"><ul class="finding-lines">${shown.map((item) => build(item, position)).join("")}</ul>`

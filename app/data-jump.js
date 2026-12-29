@@ -271,6 +271,25 @@ function refreshDataJump() {
   if (state.dataJump) takeDataJumpItems(state.dataJump);
 }
 
+// While changes wait the bar goes on over the places of the last check, but for those of added rows undone since; once
+// nothing waits they are taken again.
+function dropVanishedJumpItems(jump) {
+  if (!state.recheckPending) {
+    if (jump.cut) {
+      delete jump.cut;
+      takeDataJumpItems(jump);
+    }
+    return;
+  }
+  const count = countTableRows();
+  if (!jump.items.some((item) => item.index >= count)) return;
+  jump.cut = true;
+  jump.items = jump.items.filter((item) => item.index < count);
+  [...jump.marks.keys()].forEach((index) => { if (index >= count) jump.marks.delete(index); });
+  jump.rowCount = jump.marks.size;
+  jump.position = Math.max(0, Math.min(jump.position, jump.items.length - 1));
+}
+
 // Opens the bar in the 数据 module: everything on a card (cardKind) or in a finding of 其他发现 (kept as
 // its kind and ID column: a rebuild makes the findings again), or a problem category; at the place of index (and field) when given, else the first. False, with nothing changed, without a place.
 function openDataJump({ cardKind = null, finding = null, category = null, index = null, field } = {}) {
@@ -366,6 +385,7 @@ function exportDataJumpRows() {
 // The bar itself, in the current language; with no place left only 回到数据体检 and × stay.
 function renderDataJump() {
   const jump = state.dataJump;
+  if (jump) dropVanishedJumpItems(jump);
   // Folded away (not closed) while the 一起改 panel is open.
   const folded = Boolean(getOpenDataBatch());
   dom.dataJumpBar.classList.toggle("hidden", !jump || folded);
@@ -404,7 +424,7 @@ function renderDataJump() {
       + (jump.finding && jump.finding.kind === "labelMismatch" ? [] : state.problemCategories).map((entry, index) => `<option value="${index}"${index === chosen ? " selected" : ""}>${escapeHtml(formatProblemCategoryLabel(entry))}</option>`).join("")
     : "";
   dom.dataJumpCategory.value = item && chosen >= 0 ? String(chosen) : "";
-  dom.dataJumpField.textContent = item && item.field !== null ? L(`「${item.field}」`, `“${item.field}”`) : "";
+  dom.dataJumpField.textContent = item && item.field !== null ? L(`「${fieldName(item.field)}」`, `“${fieldName(item.field)}”`) : "";
   if (jump && jump.columns) dom.dataJumpPosition.textContent = columnCount > 1 ? formatDataJumpColumn(jump.position + 1, columnCount) : columnCount ? "" : Lpick(DATA_JUMP_FINDING_GONE);
   else dom.dataJumpPosition.textContent = item ? formatDataJumpPosition(jump.position + 1, jump.items.length, jump.rowCount) : jump ? Lpick(DATA_JUMP_HANDLED) : "";
   // While changes wait the bar still goes through the last check's places, and says so.
@@ -432,7 +452,10 @@ function locateDataJump() {
   if (!item) return;
   openDataViewRow(item.index);
   // A place in a cell is the selected cell (drawn so), so typing there changes it.
-  if (item.field !== null) state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
+  if (item.field !== null) {
+    cancelDataRange();
+    state.dataCell = { row: item.index, col: state.fields.indexOf(item.field) };
+  }
   renderDataArea();
   renderDataJump();
   const row = getDataAreaRows()[item.index];
@@ -655,8 +678,9 @@ function clearDataArea() {
   renderDataEditBar();
   // The row menu closed (resetEditState() has forgotten its row).
   closeDataRowMenu({ focus: false });
-  // And the column menu.
+  // And the column menu, and the box of a name.
   closeDataColumnMenu({ focus: false });
+  paintDataNameEditor();
   // No strip, no sentence of a check.
   renderDataRecheck();
   setDataRecheckMessage("");

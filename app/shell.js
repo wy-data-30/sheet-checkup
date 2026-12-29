@@ -347,6 +347,7 @@ function switchInterfaceLanguage() {
   if (isLanguageSwitchLocked()) return;
   // An open editor's text is kept before the words change.
   finishDataCellEdit();
+  cancelDataRangeFill({ focus: false });
   setInterfaceLanguage(currentLanguage === "en" ? "zh" : "en");
   announceLanguageSwitch();
   if (window.location && window.history && typeof URL === "function") {
@@ -425,7 +426,7 @@ function renderSidebar() {
     const square = dropped
       ? `<span class="sidebar-type">${mark}</span>`
       : `<button type="button" class="sidebar-type" data-type-column="${column}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(formatFieldTypeSquare(profile.field, profile.typeKey))}">${mark}</button>`;
-    return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(profile.field)}">${square}<button type="button" class="sidebar-field-name" data-name-column="${column}">${escapeHtml(profile.field)}</button>${dropped ? `<span class="sidebar-unit">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>` : ""}${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
+    return `<li class="sidebar-field${profile.typeKey === "ignore" ? " is-ignored" : ""}" title="${escapeHtml(fieldName(profile.field))}">${square}<button type="button" class="sidebar-field-name" data-name-column="${column}">${escapeHtml(fieldName(profile.field))}</button>${dropped ? `<span class="sidebar-unit">${escapeHtml(Lpick(DATA_AREA_DROPPED_TAG))}</span>` : ""}${unit ? `<span class="sidebar-unit">${escapeHtml(unit)}</span>` : ""}${dots}</li>`;
   }).join("");
   filterSidebarFields();
   renderSidebarHeaderLine();
@@ -635,7 +636,7 @@ function toggleSidebarFields() {
 function filterSidebarFields() {
   const normalize = (text) => String(text).normalize("NFKC").trim().toLowerCase();
   const words = state.fields.length > STATISTICS_MANY_COLUMNS ? normalize(dom.sidebarSearch.value) : "";
-  const found = state.fields.map((field) => !words || normalize(field).includes(words));
+  const found = state.fields.map((field) => !words || normalize(fieldName(field)).includes(words));
   Array.from(dom.sidebarFieldList.children || []).forEach((item, column) => item.classList.toggle("hidden", !found[column]));
   const none = state.fields.length > 0 && !found.some(Boolean);
   dom.sidebarSearchEmpty.textContent = none ? Lpick(STATISTICS_LABELS.noFields) : "";

@@ -192,7 +192,7 @@ test("v4.0.0 ①a: the date order of every date column is kept at import (D4); e
   const { APP_SCRIPT_FILES } = require("./test-context.cjs");
   // rules.js loads after edits.js, before importer.js; kept.js between them. webpage.js (v4.7.0) is importer.js's reader of pages.
   assert.equal(APP_SCRIPT_FILES[7], "app/state.js");
-  assert.deepEqual(APP_SCRIPT_FILES.slice(19, 25), ["app/status.js", "edits.js", "kept.js", "rules.js", "webpage.js", "importer.js"]);
+  assert.deepEqual(APP_SCRIPT_FILES.slice(20, 26), ["app/status.js", "edits.js", "kept.js", "rules.js", "webpage.js", "importer.js"]);
 });
 
 // ---- refreshRowScans(), the scans of whole rows, out of commitTabularData() ----
@@ -738,7 +738,7 @@ test("v4.0.0 ③: a changed cell has the triangle and says what it was; a blank 
   scope.evaluate('setInterfaceLanguage("en")');
   assert.ok(scope.elements.get("dataTable").innerHTML.includes('title="Was: (Blank)"'));
   scope.evaluate("undoTableStep()");
-  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML, /is-edited|title=/);
+  assert.doesNotMatch(scope.elements.get("dataTable").innerHTML.replace(/<tr class="is-add-row">.*?<\/tr>/, ""), /is-edited|title=/);
 });
 
 test("v4.0.0 ③: the selected cell's input is named for a screen reader, and named again when the selection, the cell or the language changes", async () => {
@@ -823,7 +823,8 @@ test("v4.0.0 ③b (Y1): a changed cell whose text had \", < and & says so in its
   scope.evaluate('showModule("dataSection"); applyTableStep({ kind: "cells", cells: [{ index: 0, field: "b", value: "q" }] })');
   const html = scope.elements.get("dataTable").innerHTML;
   assert.ok(html.includes('<td data-row="0" data-col="1" class="is-edited" title="原来是：x&quot;&lt;b&gt;&amp;y">q</td>'), html);
-  assert.equal((html.match(/<td/g) || []).length, 6);
+  // Two rows and the row to add.
+  assert.equal((html.match(/<td/g) || []).length, 6 + 3);
   assert.doesNotMatch(html, /<b>/);
 });
 
@@ -855,7 +856,7 @@ test("v4.0.0 ③b: the 数据 table's row column takes only the width it needs (
 
 test("v4.0.0 ③b: the editor's line is in the pager row under the table and takes no room while empty, so the table never moves", () => {
   const html = indexHtmlSource();
-  const pager = html.match(/<div id="dataPager" class="row-pager">\s*<p id="dataPageInfo"[^>]*><\/p>\s*<div class="data-go-to">[^\n]*<\/div>\s*<p id="dataEditMessage" class="data-edit-message" role="status"><\/p>\s*<div class="row-pager-buttons">/);
+  const pager = html.match(/<div id="dataPager" class="row-pager">\s*<p id="dataPageInfo"[^>]*><\/p>\s*<div class="data-go-to">[^\n]*<\/div>\s*<div id="dataRangeBar" class="data-range-bar hidden">[\s\S]*?<\/div>\s*<button id="dataAddRow"[^>]*>[^<]*<\/button>\s*<p id="dataEditMessage" class="data-edit-message" role="status"><\/p>\s*<div class="row-pager-buttons">/);
   assert.ok(pager, "#dataEditMessage between #dataPageInfo and the buttons");
   assert.equal((html.match(/id="dataEditMessage"/g) || []).length, 1);
   const css = repoFile("style.css");
@@ -1341,7 +1342,7 @@ test("v4.0.0 ⑥ (spec 5.1, 3.3): a column name's menu: 去掉这一列 with its
   // Drawn: the name struck through (is-dropped), every cell of the column striped; the other column as it was.
   const html = () => scope.elements.get("dataTable").innerHTML;
   assert.match(html(), /<thead><tr><th class="data-line-head">行<\/th><th>a<\/th><th class="is-dropped"><span class="data-dropped-name">b<\/span><span class="data-row-tag">已去掉<\/span><\/th><\/tr><\/thead>/);
-  assert.equal((html().match(/<td data-row="\d+" data-col="1" class="is-dropped">/g) || []).length, 5);
+  assert.equal((html().match(/<td data-row="\d+" data-col="1" class="is-dropped">/g) || []).length, 5 + 1, "and the row to add's");
   assert.match(html(), /<td data-row="0" data-col="0">1<\/td><td data-row="0" data-col="1" class="is-dropped">x<\/td>/);
   assert.equal((html().match(/data-col="0" class=/g) || []).length, 0);
   // Its cells cannot be changed: not from the module, not at the one way in.
@@ -1364,10 +1365,10 @@ test("v4.0.0 ⑥ (spec 5.1, 3.3): a column name's menu: 去掉这一列 with its
   assert.deepEqual([v403(scope, "[...state.droppedFields]"), html().includes("is-dropped")], [[], false]);
   scope.evaluate("moveDataStep(1)");
   assert.deepEqual(v403(scope, "[...state.droppedFields]"), ["b"]);
-  // Opened with the focus: on the first item (查找替换…; 按什么读; on a removed column its only one).
+  // Opened with the focus: on the first item (改列名…; on a removed column its only one).
   put(scope.context, "__itemFocus", []);
-  scope.evaluate('for (const name of ["Type", "Replace", "Standardize", "Fill", "Action"]) dom["dataColumnMenu" + name].focus = () => __itemFocus.push(name); openDataColumnMenu(0); openDataColumnMenu(1)');
-  assert.deepEqual([...scope.context.__itemFocus], ["Type", "Action"]);
+  scope.evaluate('for (const name of ["Rename", "Type", "Replace", "Standardize", "Fill", "Action"]) dom["dataColumnMenu" + name].focus = () => __itemFocus.push(name); openDataColumnMenu(0); openDataColumnMenu(1)');
+  assert.deepEqual([...scope.context.__itemFocus], ["Rename", "Action"]);
   // One menu at a time: a row's menu closes the column's, and the other way round.
   scope.evaluate("openDataRowMenu(2, { focus: false })");
   assert.deepEqual([v406Menu(scope).slice(0, 2), scope.evaluate("state.dataRowMenu")], [[true, null], 2]);
@@ -1535,7 +1536,7 @@ test("v4.0.0 ⑥ (spec 5.1, 5.2): the bar of 整列为空 and 整列只有一个
 
 test("v4.0.0 ⑥: the column menu after the row menu, the bar's button before 回到数据体检; a removed column striped, its name struck through; the names focusable", () => {
   const html = indexHtmlSource();
-  assert.match(html, /<p id="dataRowMenuNote" class="data-row-menu-note"><\/p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"><\/button><\/div>\r?\n {8}<div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuType" class="data-row-menu-item data-row-menu-type" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><\/button><div id="dataColumnMenuTypeLine" class="data-row-menu-line" role="separator"><\/div><button id="dataColumnMenuReplace" class="data-row-menu-item" type="button" role="menuitem"><\/button><button id="dataColumnMenuStandardize" class="data-row-menu-item" type="button" role="menuitem"><\/button><button id="dataColumnMenuFill" class="data-row-menu-item" type="button" role="menuitem"><\/button><div id="dataColumnMenuLine" class="data-row-menu-line" role="separator"><\/div><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"><\/button><p id="dataColumnMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n/);
+  assert.match(html, /<p id="dataRowMenuNote" class="data-row-menu-note"><\/p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"><\/button><\/div>\r?\n {8}<div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuRename" class="data-row-menu-item" type="button" role="menuitem"><\/button><button id="dataColumnMenuType" class="data-row-menu-item data-row-menu-type" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><\/button><div id="dataColumnMenuTypeLine" class="data-row-menu-line" role="separator"><\/div><button id="dataColumnMenuReplace" class="data-row-menu-item" type="button" role="menuitem"><\/button><button id="dataColumnMenuStandardize" class="data-row-menu-item" type="button" role="menuitem"><\/button><button id="dataColumnMenuFill" class="data-row-menu-item" type="button" role="menuitem"><\/button><div id="dataColumnMenuLine" class="data-row-menu-line" role="separator"><\/div><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"><\/button><p id="dataColumnMenuNote" class="data-row-menu-note"><\/p><\/div>\r?\n/);
   assert.match(html, /<button id="dataJumpNext"[^>]*>[^<]*<\/button>\r?\n {12}<button id="dataJumpDropColumn" class="secondary-button hidden" type="button"><\/button>\r?\n {12}<button id="dataJumpDeleteRow" class="secondary-button hidden" type="button"><\/button>\r?\n {12}<button id="dataJumpExport" class="secondary-button hidden" type="button">导出这些行<\/button>\r?\n {12}<button id="dataJumpBack"/);
   const css = repoFile("style.css");
   assert.match(css, /\.data-table td\.is-dropped \{\s*background: repeating-linear-gradient\(135deg, #f6f6f8 0, #f6f6f8 6px, #ececf0 6px, #ececf0 12px\);\s*color: var\(--text-secondary\);\s*\}/);
@@ -2711,7 +2712,7 @@ test("v4.1.0 ⑨ (spec 5): a paste says the file rows it filled, one cell what i
   switchLanguage(page, "en");
   assert.deepEqual(v41jList(page), ["Restored 2 rows (rows 6–7)", "Deleted 3 rows (rows 6–7, 9)", "Deleted 2 extra rows (duplicate rows)", "Paste: Row 7, “值”: f → 单", "Paste: row 6, 2 cells"]);
   switchLanguage(page, "zh");
-  assert.deepEqual(v403(page, `[formatDataCardRowsDeleted("suspectedTotal", 5), formatDataPasteChange([null, 4], 6), formatDataPasteChange([1999, 2005], 1200), formatDataChange({ kind: "deleteRows", card: null, lines: [3, null] }, false)]`),
+  assert.deepEqual(v403(page, `[formatDataCardRowsDeleted("suspectedTotal", 5), formatDataPasteChange([null, 4], 6), formatDataPasteChange([1999, 2000, 2001, 2002, 2003, 2004, 2005], 1200), formatDataChange({ kind: "deleteRows", card: null, lines: [3, null] }, false)]`),
     ["删除 5 行疑似合计", "粘贴：6 格", "粘贴：第 1,999–2,005 行，1,200 格", "删除 2 行"]);
 });
 

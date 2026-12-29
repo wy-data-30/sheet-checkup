@@ -536,7 +536,8 @@ function checkSuspectedTotals(rows, fields, profiles, getRowNumber, labelRows = 
           firstLine: getRowNumber(rows[match.first]),
           lastLine: getRowNumber(rows[match.last]),
           rowCount: match.count,
-          contiguous: match.last - match.first + 1 === match.count,
+          // The file's last row and the first row added do not follow one another.
+          contiguous: match.last - match.first + 1 === match.count && !(getRowNumber(rows[match.first]) > 0 && getRowNumber(rows[match.last]) < 0),
           ...(deleted.length ? { deletedLines: deleted.map((row) => getRowNumber(rows[row])) } : {})
         };
       })

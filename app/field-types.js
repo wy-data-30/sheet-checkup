@@ -47,6 +47,7 @@ function requestFieldTypeChange(change) {
     return false;
   }
   if (!listFieldTypeChanges(change).length) return false;
+  cancelDataRange();
   closeDataBatch();
   if (state.rows.length <= FIELD_TYPE_PAUSE_ROWS) return applyFieldTypeChange(change);
   const run = { rows: state.rows };

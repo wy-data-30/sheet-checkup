@@ -3154,6 +3154,12 @@ button.sidebar-type::after {
   line-height: 18px;
 }
 
+/* The English item of a block has four lines: three rows of the table high, so it keeps in line with the rows. The
+   third of nine: a touch screen's list has four, its third is another. */
+.data-how-to:not(.is-sheet):lang(en) .data-how-to-items > div:nth-child(3):nth-last-child(7) {
+  height: 126px;
+}
+
 /* Narrower, it is the same block over the table's right end; on a phone a sheet from the bottom. */
 @media (max-width: 1279px) {
   .data-how-to {
@@ -3288,6 +3294,34 @@ button.sidebar-type::after {
 /* A formula error is no value of the table: gray, whatever the color of its cell. */
 .data-table .data-formula-error {
   color: var(--text-secondary);
+}
+
+/* A block of cells: one frame over them, under the head and the row column (their z-index is 1 and more), that lets the
+   pointer through; dashed where it goes on on another page. The cell it starts from has a thin line. */
+.data-range-box {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  border: 2px solid var(--primary);
+  background: rgba(0, 104, 224, 0.1);
+  pointer-events: none;
+}
+
+.data-range-box.hidden {
+  display: none;
+}
+
+.data-range-box.goes-up {
+  border-top-style: dashed;
+}
+
+.data-range-box.goes-down {
+  border-bottom-style: dashed;
+}
+
+.data-table.has-range td.is-selected {
+  outline-width: 1px;
+  outline-offset: -1px;
 }
 
 .data-cell-input {
@@ -3638,6 +3672,53 @@ button.sidebar-type::after {
   margin-bottom: 12px;
 }
 
+/* What a block of cells can do, in the pager's row in the place of the page and 跳到第 N 行. */
+.data-range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-range-bar.hidden,
+.data-range-bar .hidden,
+.row-pager.has-range > .row-pager-info,
+.row-pager.has-range > .data-go-to {
+  display: none;
+}
+
+.data-range-text:empty {
+  display: none;
+}
+
+.data-range-text.is-count {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.data-range-bar button {
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.data-range-bar input {
+  width: 150px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+
+.data-range-bar input:focus-visible {
+  outline-offset: -2px;
+}
+
 /* The line of the editor's keys is in the pager row under the table: empty, it takes no room;
    shown, only what is under the table moves, never the table. */
 .data-edit-message {
@@ -3673,6 +3754,33 @@ button.sidebar-type::after {
 
 .data-table tbody td.data-line {
   cursor: pointer;
+}
+
+/* A row added at the end has no row of the file: 新 1. */
+.data-table tbody td.data-line.is-added {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* The row to add, under the last one of the last page. */
+.data-table tbody td.data-add-line {
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.data-add-hint {
+  color: var(--text-secondary);
+}
+
+.data-table td.is-selected .data-add-hint {
+  display: none;
+}
+
+.data-add-row {
+  min-height: 34px;
+  font-size: 13px;
 }
 
 .data-table tbody td.data-line:focus-visible {
@@ -3714,6 +3822,59 @@ button.sidebar-type::after {
 
 .data-table thead th:not(.data-line-head) {
   cursor: pointer;
+}
+
+/* A renamed column: a changed cell's corner. */
+.data-table thead th.is-renamed {
+  background-image: linear-gradient(225deg, var(--primary) 6px, transparent 6px);
+  background-repeat: no-repeat;
+}
+
+/* The box of a new name, over the name's cell (the column does not move), and why a name cannot be used, under it. */
+.data-table thead th.is-naming {
+  z-index: 3;
+  overflow: visible;
+}
+
+.data-name-editor {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  box-sizing: border-box;
+  width: calc(100% - 8px);
+  min-width: 120px;
+  height: 32px;
+  min-height: 0;
+  padding: 0 7px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  cursor: text;
+}
+
+.data-table thead th.is-naming:last-child .data-name-editor {
+  right: 4px;
+  left: auto;
+}
+
+.data-name-problem {
+  position: absolute;
+  z-index: 20;
+  max-width: min(360px, calc(100vw - 48px));
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-name-problem.hidden {
+  display: none;
 }
 
 .data-table thead th:not(.data-line-head):focus-visible {
@@ -4883,6 +5044,27 @@ select:focus-visible,
     min-height: 44px;
   }
 
+  /* A column's menu: 改列名… is 44 px high to press, and the others with it. */
+  #dataColumnMenu .data-row-menu-item {
+    min-height: 44px;
+  }
+
+  /* A card's row number is pressed 44 px high, the card as it was: the room is over and under it, and the
+     samples' lines are as far apart as two of them need. */
+  .checkup-samples {
+    row-gap: 16px;
+  }
+
+  .checkup-cards button.checkup-sample-line {
+    position: relative;
+  }
+
+  .checkup-cards button.checkup-sample-line::after {
+    content: "";
+    position: absolute;
+    inset: -10px -3px;
+  }
+
   /* The bar's buttons, three in a row: the places first, then the ways out. The ones only some kinds have
      go on after 不用改, so no room stays empty between two. */
   .data-jump-buttons {
@@ -5098,6 +5280,11 @@ select:focus-visible,
 
   .data-toolbar button,
   .data-go-to button {
+    min-height: 44px;
+  }
+
+  .data-range-bar button,
+  .data-range-bar input {
     min-height: 44px;
   }
 
@@ -5367,6 +5554,19 @@ select:focus-visible,
   .checkup-action,
   .checkup-finding-go {
     display: none !important;
+  }
+
+  .data-range-box,
+  .data-range-bar {
+    display: none !important;
+  }
+
+  .data-table tr.is-add-row {
+    display: none;
+  }
+
+  .row-pager.has-range > .row-pager-info {
+    display: block;
   }
 
   /* No button at all, so a new one is not printed either; kept are the row numbers (the quality

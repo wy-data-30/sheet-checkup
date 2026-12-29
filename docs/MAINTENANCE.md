@@ -12,7 +12,16 @@
 8. 更新 README 或 `docs/` 中受影响的行为说明（`README.md` 是中文，`README.en.md` 是英文，一起改；细节和限制的中文写在 `docs/FEATURES.md`）。
 9. 新增或修改显示给用户的文字时中英文一起写（v3.2.0）：脚本里写 `L(中文, 英文)`，常量写 `Lp(中文, 英文)`、用 `Lpick()` 读，带数量的英文用 `enCount()`；`index.html` 的中文加 `data-i18n` / `data-i18n-attr`，英文写进 `format.js` 的 `I18N_EN`。英文按 `docs/ARCHITECTURE.md`“界面语言（v3.2.0）”的术语表和句子规则写，保留中文里的每个数字。不要把会随语言变的文字存进 `state` 或拿来当键：存数据或生成函数，显示时现拼。检测规则里必须保留的中文（如合计标签、单位、空值写法清单）写进静态护栏白名单（`tests/i18n-guard.cjs` 的 `I18N_WHITELIST`，登记“文件 + 声明名 + 字面量个数”），改了个数要同步。改完在英文界面走一遍（`docs/RELEASE_CHECKLIST.md` 第 7 节），无汉字护栏会扫英文示例和英文夹具的全部输出。
 
-浏览器逻辑按职责分在 27 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
+### 以后写界面文字时
+
+- **列名一律经 `fieldName(field)`**（`format.js`，v4.8.0）。`state.fields`、profile、步骤和检查结果里的 `field` 是导入时的名字，只当键用，用户可能已经改过列名。在写成文字的那一步换：句子、拼 HTML、导出的表头、文件名、`title` 和 `aria-label` 都算；函数之间传的仍是字段名，不要先换好再传。
+- **行号一律经 `format.js` 的那一组函数**：一行 `formatLineName()`，行头、小按钮、CSV 的行号列 `formatLineMark()`，几行 `formatLines()`，从哪行到哪行 `formatLineSpan()`。不要自己拼“第 ${line} 行”：加的行的行号是负数，要写成“新 1”。
+- 表里一共几行问 `countTableRows()`；`state.baseRows.length` 只是文件里有几行。
+- 加了新的句子，让 `tests/easier-editing.test.cjs` 的 `scan:` 那几条走得到它。只在特定条件出现的（比如一类问题超过 8 列才有的按钮），要给它造得出这个条件的表：v4.8.0 的“再看另外 N 列”就是这样漏掉的。
+
+### 脚本文件
+
+浏览器逻辑按职责分在 28 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
 
 - 新代码放进职责对应的文件；小改动应遵循现有函数边界，不要仅为代码风格进行大范围搬动。
 - 前面的层不用后面的层（见 `docs/ARCHITECTURE.md`“代码分层（v4.2.1）”），`tests/structure.test.cjs` 会拦新加的。
@@ -111,7 +120,7 @@
 项目不需要构建产物，发布目录就是仓库根目录。必须保持：
 
 - 入口为根目录 `index.html`。
-- `style.css`、27 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
+- `style.css`、28 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
 - 不添加本地绝对路径、开发服务器代理或后端 API 依赖。
 - `vendor/` 下两个库文件随仓库发布、线上返回 200，且 SRI 与内容一致；根目录保留 `.nojekyll`，`.gitattributes` 保持 `vendor/** -text` 和 `tests/fixtures/stage3/** -text`，避免换行转换改变文件字节。
 
@@ -141,11 +150,11 @@ https://wy-data-30.github.io/sheet-checkup/
 
 1. 查看浏览器控制台是否有语法错误或 DOM ID 为 `null`。
 2. 在 Network 面板检查 `vendor/` 下两个库文件是否为 200，以及控制台是否出现 SRI（integrity）拒绝；若本地出现 SRI 拒绝，检查文件是否被换行转换改成了 CRLF。
-3. 确认 27 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
+3. 确认 28 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
 4. 逐个文件运行 `node --check`，再运行 `npm run test:regression`。`node --check a.js b.js` 只检查第一个文件，因此要用循环：
 
    ```bash
-   for f in parsing.js header.js profiling.js format.js stats.js quality.js app/*.js edits.js kept.js rules.js importer.js report.js script.js; do node --check "$f"; done
+   for f in parsing.js header.js checks.js profiling.js format.js stats.js quality.js app/*.js edits.js kept.js rules.js webpage.js importer.js report.js script.js; do node --check "$f"; done
    ```
 
 ### CSV 乱码

@@ -60,6 +60,12 @@ function createChangeState() {
     // effect (editStepSerial numbers them); dataVersion / columnVersions: +1 per step, undo or redo; recheckPending: the
     // changes waiting for a check, or null (holdTableChanges()), recheckRunning: those being checked now; checkedSteps:
     // the step ids in effect at the last check; exportedFingerprint: at the last export of the cleaned table.
+    // fieldNames: field (its name at import, the key everything uses) -> its name now, only of the columns renamed; read
+    // through fieldName() (format.js), which has this very Map (setFieldNames()).
+    // addedRows: the rows added at the end, each a blank row object (buildBlankRow()) whose cells are in cellEdits as any
+    // changed cell is; row index baseRows.length + n is addedRows[n] (getBaseRow()). Replaced, never changed.
+    fieldNames: new Map(),
+    addedRows: [],
     cellEdits: new Map(),
     deletedRows: new Set(),
     droppedFields: new Set(),
@@ -187,6 +193,17 @@ function createViewState() {
     // change did, as codes: never sentences), and a 下一处 / 上一处 click already done by its press.
     dataCell: null,
     dataCellEdit: null,
+    // The block of cells from dataCell to this cell { row, col }, or null; the rows listed (dataView) when it was
+    // chosen; the row under the table: null (how many), { filling }, { ask } (over 200,000 cells) or { said, … } (what
+    // was done, as codes); the block copied last { text, grid }.
+    // The column whose name is being typed { field, shown (the name as the box began), problem (why the name cannot be used) }, or null.
+    dataNameEdit: null,
+    dataRange: null,
+    dataRangeView: null,
+    dataRangeBar: null,
+    dataRangeCopied: null,
+    // How many rows the table had when it was drawn last: with fewer now, what pointed at the rows gone is dropped.
+    dataRowsDrawn: 0,
     // The cell selected before the focus left the cells; the cell the column menu was opened from.
     dataCellLast: null,
     dataColumnMenuCell: null,
@@ -382,6 +399,9 @@ const dom = {
   // A column name's menu, its item and its note; the bar's 去掉这一列.
   dataColumnMenu: document.getElementById("dataColumnMenu"),
   // Its tools, and the line before 去掉这一列.
+  dataColumnMenuRename: document.getElementById("dataColumnMenuRename"),
+  dataNameEditor: document.getElementById("dataNameEditor"),
+  dataNameProblem: document.getElementById("dataNameProblem"),
   dataColumnMenuType: document.getElementById("dataColumnMenuType"),
   dataColumnMenuTypeLine: document.getElementById("dataColumnMenuTypeLine"),
   dataColumnMenuReplace: document.getElementById("dataColumnMenuReplace"),
@@ -435,6 +455,21 @@ const dom = {
   dataBatchAskConfirm: document.getElementById("dataBatchAskConfirm"),
   dataBatchAskCancel: document.getElementById("dataBatchAskCancel"),
   dataTableWrap: document.getElementById("dataTableWrap"),
+  // The block's frame over the table, and what the pager's row has for it.
+  dataRangeBox: document.getElementById("dataRangeBox"),
+  dataRangeBar: document.getElementById("dataRangeBar"),
+  dataRangeText: document.getElementById("dataRangeText"),
+  dataRangeUndo: document.getElementById("dataRangeUndo"),
+  dataRangeFill: document.getElementById("dataRangeFill"),
+  dataAddRow: document.getElementById("dataAddRow"),
+  dataRangeCopy: document.getElementById("dataRangeCopy"),
+  dataRangeClear: document.getElementById("dataRangeClear"),
+  dataRangeValueLabel: document.getElementById("dataRangeValueLabel"),
+  dataRangeValue: document.getElementById("dataRangeValue"),
+  dataRangeApply: document.getElementById("dataRangeApply"),
+  dataRangeCancel: document.getElementById("dataRangeCancel"),
+  dataRangeYes: document.getElementById("dataRangeYes"),
+  dataRangeNo: document.getElementById("dataRangeNo"),
   // The line over the table, a refusal or the editor's keys, the selected cell's input and
   // the editor (both wait in their holder while no cell of the page drawn is selected).
   dataEditNotice: document.getElementById("dataEditNotice"),
@@ -505,6 +540,7 @@ function resetAnalysisState() {
   closeExportPanel({ focus: false });
   // The open sheet of 怎么操作 is closed by clearDataArea() below, which gives back what it made inert.
   Object.assign(state, createAnalysisState(), { dataHowToSheet: state.dataHowToSheet });
+  setFieldNames(state.fieldNames);
   clearStatisticsCards();
   clearCheckupToast();
   clearSheetSwitches();

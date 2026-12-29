@@ -15,9 +15,10 @@ function resetKeptState() {
   state.keptFound = null;
 }
 
-// What a place is compared by.
+// What a place is compared by; null, which no record has, of a row that is not there any more (an added row undone).
 function readKeptContent(kind, index, field) {
   const row = state.rows[index];
+  if (!row) return null;
   switch (kind) {
     case "formulaError": return String(state.sourceFormulaErrors.get(row)?.[field] ?? "");
     case "duplicateRows": return buildExactRowKey(row, state.fields);

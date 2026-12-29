@@ -233,14 +233,14 @@ test("English dates keep the correct calendar day in profiling", () => {
   assert.deepEqual(idsWrittenOn(evaluate, "date", "2025-01-01"), [1]);
 });
 
-test("public current version markers agree on v4.7.0", () => {
+test("public current version markers agree on v4.8.0", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.7.0");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*当前版本：\*\* v4\.7\.0/);
-  assert.match(fs.readFileSync(path.join(root, "README.en.md"), "utf8"), /\*\*Current release:\*\* v4\.7\.0/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "4.8.0");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /\*\*当前版本：\*\* v4\.8\.0/);
+  assert.match(fs.readFileSync(path.join(root, "README.en.md"), "utf8"), /\*\*Current release:\*\* v4\.8\.0/);
   const { evaluate } = createScriptContext();
-  assert.equal(evaluate("buildReportData().version"), "v4.7.0");
-  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.7.0");
+  assert.equal(evaluate("buildReportData().version"), "v4.8.0");
+  assert.equal(evaluate("normalizeReportSnapshot({}).version"), "v4.8.0");
 
   // index.html cache-busting parameters must follow package.json.
   const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -1874,7 +1874,7 @@ const readGuardSources = () => Object.fromEntries(V410_GUARD_FILES.map((file) =>
 const V410_ROW_READS = {
   "app/": [
     // The file row of a row.
-    "buildNumberCardHtml", "checkupLineOf", "renderDataEditNotice",
+    "buildNumberCardHtml", "checkupLineOf",
     // What a kept total row (never a deleted one) says in a number column, beside the sum of the checked table.
     "buildLeftTotalsHtml",
     // Counting the checks: formula errors of the rows left out (no layer).

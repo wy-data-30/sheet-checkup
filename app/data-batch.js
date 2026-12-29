@@ -57,6 +57,7 @@ function openDataBatch(kind, opener) {
     writeCheckupToast(() => Lpick(DATA_BATCH_NOTHING), "warning");
     return false;
   }
+  cancelDataRange();
   state.dataBatch = { kind, panel, choices: Object.create(null), all: false, version: state.dataVersion, summary: state.checkupSummary, rows: state.baseRows, opener, input: null, preview: new Map(), deleting: new Set(), count: 0, excludedCount: 0, size: "ok", asking: false, looking: false };
   if (kind === "replace") openDataReplaceBoxes();
   computeDataBatch();
@@ -105,7 +106,7 @@ function handleDataReplaceInput() {
   };
   batch.choices.replace = form;
   dom.dataReplaceWith.placeholder = formatDataReplaceBlank(form.whole);
-  if (state.baseRows.length * (form.all ? state.fields.length : 1) < REPLACE_PAUSE_CELLS) {
+  if (countTableRows() * (form.all ? state.fields.length : 1) < REPLACE_PAUSE_CELLS) {
     lookDataReplace(batch, form);
     return;
   }
@@ -213,13 +214,11 @@ const QUALITY_LINE_LIMIT = 3;
 
 // The first file rows of a panel row's cells, each a button to its cell (a whole row: its first column).
 function buildDataBatchLinesHtml(cells, shown) {
-  const buttons = cells.slice(0, QUALITY_LINE_LIMIT).flatMap((cell) => {
-    const line = getSourceRowNumber(shown[cell.index]);
-    if (line === null) return [];
-    const text = formatInteger(line);
-    return [`<button type="button" class="problem-line-button" data-batch-line-row="${cell.index}" data-batch-line-col="${cell.field === null ? 0 : state.fields.indexOf(cell.field)}" aria-label="${escapeHtml(formatDataRowButton(text))}">${escapeHtml(text)}</button>`];
-  });
-  return buttons.length ? formatQualityLineButtons(buttons, cells.length > QUALITY_LINE_LIMIT) : "—";
+  const known = cells.slice(0, QUALITY_LINE_LIMIT).map((cell) => ({ ...cell, line: getSourceRowNumber(shown[cell.index]) })).filter(({ line }) => line !== null);
+  const buttons = known.map(({ index, field, line }) => (
+    `<button type="button" class="problem-line-button" data-batch-line-row="${index}" data-batch-line-col="${field === null ? 0 : state.fields.indexOf(field)}" aria-label="${escapeHtml(formatDataRowButton(line))}">${escapeHtml(formatLineMark(line, true))}</button>`
+  ));
+  return buttons.length ? formatQualityLineButtons(known.map(({ line }) => line), buttons, cells.length > QUALITY_LINE_LIMIT) : "—";
 }
 
 // A row of a panel that deletes rows: 勾选 · 要删除的行 · 在哪些行.
@@ -242,7 +241,7 @@ function buildDataBatchRowHtml(batch, row, position, shown) {
     : formatDataBatchRowNote(row.type === "trim" && !cells.length ? "inGroups" : row.note);
   const lines = buildDataBatchLinesHtml(cells, shown);
   return `<tr><td><input type="checkbox" data-batch-check="${position}"${checked ? " checked" : ""} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, written))}"></td>`
-    + `<td>${escapeHtml(row.field)}</td>`
+    + `<td>${escapeHtml(fieldName(row.field))}</td>`
     + `<td>${escapeHtml(written)}${note ? `<span class="data-batch-row-note">${escapeHtml(note)}</span>` : ""}</td>`
     + `<td class="data-batch-count">${escapeHtml(formatInteger(cells.length))}</td>`
     + `<td>${buildDataBatchToHtml(batch, row, position, formatDataBatchRowLabel(row.field, written, true))}</td>`
@@ -255,7 +254,7 @@ function buildDataStandardizeRowHtml(batch, row, position, shown) {
   const parts = formatDataStandardizeParts(row);
   const small = (texts) => texts.filter(Boolean).map((text) => `<span class="data-batch-row-note">${escapeHtml(text)}</span>`).join("");
   return `<tr><td><input type="checkbox" data-batch-check="${position}"${isBatchRowTicked(row, batch.choices) ? " checked" : ""}${row.count ? "" : " disabled"} aria-label="${escapeHtml(formatDataBatchRowLabel(row.field, parts))}"></td>`
-    + `<td>${escapeHtml(row.field)}</td>`
+    + `<td>${escapeHtml(fieldName(row.field))}</td>`
     + `<td>${escapeHtml(parts)}${small(formatDataStandardizeNotes(row))}</td>`
     + `<td class="data-batch-count">${escapeHtml(formatInteger(row.count))}</td>`
     + `<td>${escapeHtml(formatDataStandardizeKept(row))}${small([formatDataStandardizeKeptSamples(row.keptSamples)])}</td>`

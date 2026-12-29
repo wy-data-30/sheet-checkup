@@ -80,17 +80,18 @@ const PROBLEM_ROWS_CSV_COLUMNS = Lp(
 );
 
 // Column names of a problem-row export: 文件行号 and 说明 ahead of the fields, each
-// numbered "（2）", "（3）"… (English " (2)") past any field already named so; field names stay.
+// numbered "（2）", "（3）"… (English " (2)") past any field already named so; the fields keep the names they have now.
 function buildProblemRowsCsvHeaders(fields) {
   const columns = Lpick(PROBLEM_ROWS_CSV_COLUMNS);
-  const taken = new Set(fields);
+  const names = fields.map(fieldName);
+  const taken = new Set(names);
   const unique = (name) => {
     let candidate = name;
     for (let suffix = 2; taken.has(candidate); suffix += 1) candidate = columns.numbered(name, suffix);
     taken.add(candidate);
     return candidate;
   };
-  return [unique(columns.line), unique(columns.note), ...fields];
+  return [unique(columns.line), unique(columns.note), ...names];
 }
 
 // Every item of a problem-row list (listProblemRows()), not only the page on screen:
@@ -101,7 +102,7 @@ function buildProblemRowsCsvContent(list, fields) {
   const shown = getDisplayRows(state.rows);
   return buildCsvTableContent(buildProblemRowsCsvHeaders(fields), list.items.map((item) => {
     const row = item.index === null ? null : shown[item.index];
-    return [item.line ?? "", item.note || "", ...fields.map((field) => readCsvExportCell(row, field))];
+    return [item.line === null || item.line === undefined ? "" : formatLineMark(item.line), item.note || "", ...fields.map((field) => readCsvExportCell(row, field))];
   }));
 }
 
@@ -131,7 +132,7 @@ function buildProblemRowsFileName(category, now = new Date()) {
     ...getSourceFileNameParts("data"),
     { text: L("问题行", "problem-rows"), cut: false },
     { text: PROBLEM_KIND_FILE_NAMES[category.kind] && Lpick(PROBLEM_KIND_FILE_NAMES[category.kind]), cut: false },
-    { text: category.field, cut: true },
+    { text: category.field === undefined || category.field === null ? "" : fieldName(category.field), cut: true },
     { text: category.key, cut: true }
   ].filter((part) => part.text !== undefined && part.text !== null && part.text !== "");
   return `${buildLabeledFileName(parts)}_${formatReportFileDate(now)}.csv`;
@@ -206,7 +207,7 @@ function countCsvQuotedCells() {
   const fields = listCleanedFields();
   const columns = JSON.stringify(fields);
   if (cached && cached.rows === state.rows && cached.version === state.dataVersion && cached.columns === columns) return cached.count;
-  let count = fields.filter(needsCsvQuote).length;
+  let count = fields.map(fieldName).filter(needsCsvQuote).length;
   listCleanedRows().forEach((row) => {
     let quoted = 0;
     fields.forEach((field) => { if (needsCsvQuote(readCleanedCell(row, field))) quoted += 1; });
@@ -430,9 +431,9 @@ function buildCleanedSheet(table) {
   const encode = XLSX.utils.encode_cell;
   const writers = buildCleanedColumnWriters(table.fields);
   const widths = table.fields.map(() => createColumnWidthCounter());
-  table.fields.forEach((field, c) => {
-    sheet[encode({ r: 0, c })] = { t: "s", v: toExcelCellText(field) };
-    widths[c].text(field);
+  table.fields.map(fieldName).forEach((name, c) => {
+    sheet[encode({ r: 0, c })] = { t: "s", v: toExcelCellText(name) };
+    widths[c].text(name);
   });
   table.cells.forEach((texts, r) => {
     const errors = state.sourceHasFormulaErrors ? state.sourceFormulaErrors.get(table.rows[r]) : null;
@@ -461,7 +462,7 @@ function writeCleanedXlsx(table) {
 }
 
 function buildCleanedCsvContent(table) {
-  return buildCsvTableContent(table.fields, table.cells);
+  return buildCsvTableContent(table.fields.map(fieldName), table.cells);
 }
 
 // <原文件名>_整理好的表_<yyyymmdd>.csv / .xlsx, <原文件名>_改动清单_<yyyymmdd>.csv (English _cleaned_,
@@ -545,40 +546,57 @@ function restoreExportFocus() {
 
 const EDIT_CHANGE_HEADERS = Lp(Object.freeze(["文件行号", "字段", "原值", "改后", "怎么改的"]), Object.freeze(["File row", "Column", "Original", "Changed to", "Change"]));
 
-// The change list: each changed cell, deleted row and
-// removed column, by file row then column (a row's own lines first), the removed columns last. A
+// The change list: each changed cell, added row (its cells in one line, 工号：HR0121；姓名：周敏), deleted row, column renamed and
+// removed column, by file row then column (a row's own lines first), then the names, the removed columns last; every column
+// by its name now, a renamed one's old name as the original. A
 // blank original or a cell changed to blank is “（空值）”, a formula error's “#N/A（公式错误）”; a row
 // without a file row is “—”. 怎么改的 of a cell or a deleted row says where its last change
-// comes from: 改了这一格（粘贴）, 删除这一行（一起改）; a column is always removed by hand.
+// comes from: 改了这一格（粘贴）, 删除这一行（一起改）, 加了这一行（手动）; a column is always renamed and removed by hand.
 // Lines of cells: [file row, field, original, changed to, how].
 function listEditChanges() {
   const sources = findEditSources();
   const how = (text, source) => L(`${text}（${Lpick(EDIT_SOURCE_NAMES[source])}）`, `${text} (${Lpick(EDIT_SOURCE_NAMES[source])})`);
   const column = new Map(state.fields.map((field, position) => [field, position]));
-  const lineOf = (index) => getSourceRowNumber(state.baseRows[index]) ?? "—";
+  const lineOf = (index) => {
+    const line = getTableLine(index);
+    return line > 0 ? line : formatLineMark(line);
+  };
   const entries = [];
-  state.deletedRows.forEach((index) => entries.push([index, -2, [lineOf(index), "", "", "", how(L("删除这一行", "Row deleted"), sources.rows.get(index) || "typed")]]));
-  state.cellEdits.forEach((edits, index) => Object.keys(edits).forEach((field) => {
+  // An added row deleted again is no change; its cells are in its own line.
+  state.deletedRows.forEach((index) => {
+    if (!isAddedRow(index)) entries.push([index, -2, [lineOf(index), "", "", "", how(L("删除这一行", "Row deleted"), sources.rows.get(index) || "typed")]]);
+  });
+  state.addedRows.forEach((row, position) => {
+    const index = state.baseRows.length + position;
+    if (state.deletedRows.has(index)) return;
+    const edits = state.cellEdits.get(index) || {};
+    const cells = state.fields.filter((field) => edits[field]).map((field) => L(`${fieldName(field)}：${edits[field]}`, `${fieldName(field)}: ${edits[field]}`)).join(L("；", "; "));
+    entries.push([index, -2, [lineOf(index), "", "", cells || L("（空值）", "(Blank)"), how(L("加了这一行", "Row added"), sources.rows.get(index) || "typed")]]);
+  });
+  state.cellEdits.forEach((edits, index) => !isAddedRow(index) && Object.keys(edits).forEach((field) => {
     const source = sources.cells.get(index)?.get(field) || "typed";
     const { text, formulaError } = describeDataCellOriginal(index, field);
     const original = formulaError ? L(`${text}（公式错误）`, `${text} (formula error)`) : text || L("（空值）", "(Blank)");
-    entries.push([index, column.get(field), [lineOf(index), field, original, edits[field] || L("（空值）", "(Blank)"), how(L("改了这一格", "Cell changed"), source)]]);
+    entries.push([index, column.get(field), [lineOf(index), fieldName(field), original, edits[field] || L("（空值）", "(Blank)"), how(L("改了这一格", "Cell changed"), source)]]);
   }));
   state.fields.forEach((field, position) => {
-    if (state.droppedFields.has(field)) entries.push([Infinity, position, ["—", field, "", "", L("去掉这一列", "Column removed")]]);
+    const name = fieldName(field);
+    if (state.fieldNames.has(field)) entries.push([Infinity, position, ["—", name, field, name, how(L("改列名", "Column renamed"), "typed")]]);
+    if (state.droppedFields.has(field)) entries.push([Infinity, state.fields.length + position, ["—", name, "", "", L("去掉这一列", "Column removed")]]);
   });
   entries.sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1));
   return entries.map((entry) => entry[2]);
 }
 
-// The source of the last step in effect on each changed cell and deleted row, those changed by hand aside:
+// The source of the last step in effect on each changed cell, deleted row and added row, those changed by hand aside:
 // { cells: Map(index → Map(field → source)), rows: Map(index → source) }.
 function findEditSources() {
   const cells = new Map();
   const rows = new Map();
   state.editSteps.slice(0, state.editPosition).forEach(({ kind, source, cells: changed, rows: touched }) => {
     const typed = source === "typed";
-    if (kind === "cells") {
+    if (kind === "addRows" && !typed) touched.forEach((index) => rows.set(index, source));
+    if (kind === "cells" || kind === "addRows") {
       changed.forEach(({ index, field }) => {
         let fields = cells.get(index);
         if (typed) {
@@ -817,7 +835,9 @@ function buildReportData(now = new Date()) {
   // The changes made in the 数据 module and the deleted rows, only when there are some (a
   // report without changes says nothing of them).
   const changes = describeCheckedTableChanges();
-  const deletedRows = countDeletedRows();
+  const deletedRows = listReportDeletedRows().length;
+  // The rows added at the end, not those deleted again. state.rows is the table of the last check, as the deleted rows are.
+  const addedRows = state.rows.length - state.baseRows.length - (countDeletedRows() - deletedRows);
   const kept = buildReportKept();
   const scopeRows = listQualityScopeRows();
   const numberConversions = buildNumberConversionSummary(getQualityProfiles());
@@ -825,7 +845,7 @@ function buildReportData(now = new Date()) {
   const unreadScales = listUnreadScales(getQualityProfiles(), new Set(numberConversions.filter((item) => item.conflictUnits.length).map((item) => item.field)));
   const otherChecks = buildReportOtherChecks();
   return {
-    version: "v4.7.0",
+    version: "v4.8.0",
     ...(changes.count ? { edits: changes } : {}),
     ...(kept.length ? { kept } : {}),
     fileName: getReportSourceFileName(),
@@ -847,7 +867,8 @@ function buildReportData(now = new Date()) {
     exportTime: formatReportDateTime(exportedAt),
     dataScale: {
       rows: getIncludedRows().length,
-      originalRows: state.rows.length,
+      originalRows: state.baseRows.length,
+      ...(addedRows ? { addedRows } : {}),
       keptTotalRows: state.keptTotals.length,
       ...(deletedRows ? { deletedRows } : {}),
       fields: state.fields.length,
@@ -994,16 +1015,22 @@ function getSuspectedTotalExtras() {
   };
 }
 
+// The deleted rows the report counts and names, in row order: a row added and deleted again was never in the file, and
+// the changes do not count it either.
+function listReportDeletedRows() {
+  return countDeletedRows() ? [...getAppliedDeletedRows()].filter((index) => !isAddedRow(index)).sort((a, b) => a - b) : [];
+}
+
 // The rows the quality checks leave out, for the report: the kept total rows and, apart, the
 // deleted ones, each with their file rows in row order.
 function listQualityScopeRows() {
   const lineOf = (index) => getSourceRowNumber(state.rows[index]);
-  const deletedCount = countDeletedRows();
+  const deleted = listReportDeletedRows();
   return {
     totalCount: state.keptTotals.length,
     lines: state.keptTotals.map(lineOf),
-    deletedCount,
-    deletedLines: deletedCount ? [...getAppliedDeletedRows()].sort((a, b) => a - b).map(lineOf) : []
+    deletedCount: deleted.length,
+    deletedLines: deleted.map(lineOf)
   };
 }
 
@@ -1054,7 +1081,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v4.7.0",
+    version: reportData.version || "v4.8.0",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Older snapshots have no header detection.
@@ -1143,7 +1170,7 @@ function buildReportIdDuplicateSection(idDuplicates) {
   const cleanFields = [];
   idDuplicates.forEach((item) => {
     if (item.mostlyRepeated) {
-      rows.push([item.field, "—", "—", "—", formatMostlyRepeatedIdHint(item)]);
+      rows.push([fieldName(item.field), "—", "—", "—", formatMostlyRepeatedIdHint(item)]);
       return;
     }
     if (!item.values.length) {
@@ -1151,14 +1178,14 @@ function buildReportIdDuplicateSection(idDuplicates) {
       return;
     }
     item.values.forEach((value) => rows.push([
-      item.field,
+      fieldName(item.field),
       value.value,
       value.count,
       formatRowNumberList(value.rowNumbers, value.count),
       formatIdenticalRows(value.identicalRowCount, value.identicalGroupCount)
     ]));
     const overflow = formatIdDuplicateOverflow(item.duplicateValueCount, item.values.length);
-    if (overflow) notes.push(L(`「${item.field}」${overflow}`, `“${item.field}”: ${overflow}.`));
+    if (overflow) notes.push(L(`「${fieldName(item.field)}」${overflow}`, `“${fieldName(item.field)}”: ${overflow}.`));
   });
   if (cleanFields.length) notes.push(formatCleanIdFieldsNote(cleanFields, rows.length > 0));
   return { rows, notes };
@@ -1174,7 +1201,7 @@ function buildReportPlaceholderSection({ pending }) {
   const notes = formatPlaceholderNotes(pending.map((entry) => entry.key));
   return {
     pendingRows: pending.map((entry) => [
-      entry.field,
+      fieldName(entry.field),
       formatPlaceholderValue(entry),
       REPORT_PLACEHOLDER_TIER_LABELS[entry.tier] ? Lpick(REPORT_PLACEHOLDER_TIER_LABELS[entry.tier]) : "—",
       entry.count,
@@ -1314,7 +1341,7 @@ function buildHtmlReport(reportData) {
   const categorySections = reportData.categoryStats.length
     ? reportData.categoryStats.map((category) => `
       <section class="subsection">
-        <h3>${escapeHtml(category.field)} Top 10</h3>
+        <h3>${escapeHtml(fieldName(category.field))} Top 10</h3>
         ${buildHtmlReportTable(
           Lpick(REPORT_CATEGORY_HEADERS),
           category.top.map((item) => [item.name, item.count, item.ratio]),
@@ -1377,6 +1404,7 @@ function buildHtmlReport(reportData) {
       ${[
         [L("当前分析行数", "Rows in analysis"), reportData.dataScale.rows],
         [L("原始数据行数", "Rows in the original data"), reportData.dataScale.originalRows],
+        ...(reportData.dataScale.addedRows ? [[L("加的行", "Rows added"), reportData.dataScale.addedRows]] : []),
         ...(reportData.dataScale.deletedRows ? [[L("删掉的行", "Rows deleted"), reportData.dataScale.deletedRows]] : []),
         ...(reportData.dataScale.keptTotalRows ? [[L("没算的合计行数", "Total rows not counted"), reportData.dataScale.keptTotalRows]] : []),
         [L("字段总数", "Columns"), reportData.dataScale.fields],
@@ -1395,7 +1423,7 @@ function buildHtmlReport(reportData) {
     ${buildHtmlReportTable(
       Lpick(REPORT_FIELD_TYPE_HEADERS),
       reportData.fieldTypes.map((field) => [
-        field.field,
+        fieldName(field.field),
         field.inferredType,
         field.appliedType,
         field.nonMissingCount,
@@ -1418,7 +1446,7 @@ function buildHtmlReport(reportData) {
     <h3>${L("各字段空值情况", "Blanks by column")}</h3>
     ${buildHtmlReportTable(
       Lpick(REPORT_MISSING_HEADERS),
-      reportData.quality.missingByField.map((item) => [item.field, item.type, item.missingCount, item.missingRate]),
+      reportData.quality.missingByField.map((item) => [fieldName(item.field), item.type, item.missingCount, item.missingRate]),
       L("无字段质量结果。", "No column results.")
     )}
     ${numberSectionHtml}
@@ -1450,7 +1478,7 @@ function buildHtmlReport(reportData) {
     <h2>${L("日期列", "Date columns")}</h2>
     ${buildHtmlReportTable(
       Lpick(REPORT_DATE_HEADERS),
-      reportData.dateColumns.map((item) => [item.field, item.count, item.first, item.last]),
+      reportData.dateColumns.map((item) => [fieldName(item.field), item.count, item.first, item.last]),
       ""
     )}
   </section>` : ""}

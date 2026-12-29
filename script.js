@@ -26,6 +26,7 @@ function ensureDomElementsPresent() {
     ["app/checkup.js", typeof renderCheckup],
     ["app/findings.js", typeof renderCheckupOthers],
     ["app/data-table.js", typeof renderDataArea],
+    ["app/data-range.js", typeof extendDataRange],
     ["app/data-batch.js", typeof openDataBatch],
     ["app/data-changes.js", typeof moveDataStep],
     ["app/data-jump.js", typeof openDataJump],
@@ -239,6 +240,23 @@ if (typeof ResizeObserver === "function") new ResizeObserver(sizeDataTable).obse
 
 dom.dataTable.addEventListener("dblclick", handleDataTableDoubleClick);
 
+// A block of cells: the pointer held and moved, its frame as wide and high as the cells, the buttons under the table.
+window.addEventListener("mousemove", handleDataRangeDragMove);
+window.addEventListener("mouseup", stopDataRangeDrag);
+if (typeof ResizeObserver === "function") new ResizeObserver(placeDataRange).observe(dom.dataTable);
+dom.dataPager.addEventListener("mousedown", handleDataPagerMouseDown);
+dom.dataRangeBar.addEventListener("keydown", handleDataRangeBarKeydown);
+dom.dataRangeValue.addEventListener("input", renderDataRangeBar);
+dom.dataRangeFill.addEventListener("click", openDataRangeFill);
+dom.dataAddRow.addEventListener("click", openDataAddRow);
+dom.dataRangeCopy.addEventListener("click", copyDataRange);
+dom.dataRangeClear.addEventListener("click", clearDataRange);
+dom.dataRangeApply.addEventListener("click", applyDataRangeFill);
+dom.dataRangeCancel.addEventListener("click", () => cancelDataRangeFill());
+dom.dataRangeUndo.addEventListener("click", () => moveDataStep(-1));
+dom.dataRangeYes.addEventListener("click", () => answerDataRange(true));
+dom.dataRangeNo.addEventListener("click", () => answerDataRange(false));
+
 dom.dataCellInput.addEventListener("keydown", handleDataCellInputKeydown);
 
 dom.dataCellInput.addEventListener("input", (event) => {
@@ -293,6 +311,7 @@ dom.dataReplace.addEventListener("input", handleDataReplaceInput);
 
 dom.dataBatchSamples.addEventListener("click", handleDataBatchTableClick);
 
+dom.dataColumnMenuRename.addEventListener("click", renameDataColumnFromMenu);
 dom.dataColumnMenuReplace.addEventListener("click", () => openDataColumnTool("replace"));
 dom.dataColumnMenuStandardize.addEventListener("click", () => openDataColumnTool("standardize"));
 dom.dataColumnMenuFill.addEventListener("click", () => openDataColumnTool("fillDown"));
@@ -332,6 +351,11 @@ window.addEventListener("pointerdown", handleDataRowMenuOutside);
 
 // A column name's menu, as a row cell's; the bar's 去掉这一列.
 dom.dataTable.addEventListener("click", handleDataHeadClick);
+dom.dataTable.addEventListener("dblclick", handleDataHeadDoubleClick);
+dom.dataNameEditor.addEventListener("keydown", handleDataNameKeydown);
+dom.dataNameEditor.addEventListener("input", handleDataNameInput);
+dom.dataNameEditor.addEventListener("paste", handleDataNamePaste);
+dom.dataNameEditor.addEventListener("blur", handleDataNameBlur);
 
 dom.dataTable.addEventListener("keydown", handleDataHeadKeydown);
 

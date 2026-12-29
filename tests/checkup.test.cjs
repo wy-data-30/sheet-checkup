@@ -398,7 +398,8 @@ test("v3.4.0 first screen: 数据体检 (v4.4.0; 体检结果 before) in the nav
   assert.doesNotMatch(overview, /preview|数据预览|<details|<table/);
   assert.match(html.slice(html.indexOf('<section id="dataSection"'), html.indexOf('<section id="statisticsSection"')), /<table id="dataTable" class="data-table" aria-label="数据表，按 Esc 再按 Tab 离开表格"><\/table>/);
   const tableSize = (scope) => [(checkupHtml(scope, "dataTable").match(/<tr/g) || []).length - 1, (checkupHtml(scope, "dataTable").match(/<th/g) || []).length - 1 - 1];
-  assert.deepEqual(tableSize(orders), [42, 9]);
+  // The row to add is one more.
+  assert.deepEqual(tableSize(orders), [42 + 1, 9]);
   // The range line: hidden with no rows left out.
   const scope = () => orders.elements.get("globalFilterStatus").classList.contains("hidden");
   assert.equal(scope(), true);
@@ -410,7 +411,7 @@ test("v3.4.0 first screen: 数据体检 (v4.4.0; 体检结果 before) in the nav
   const english = JSON.parse(orders.evaluate("JSON.stringify(I18N_EN)"));
   assert.deepEqual([english["nav.overview"], english["overview.title"], english["checkup.bar"]], ["Checkup", "Checkup", "Rows that need attention, by kind"]);
   const en = await sampleOrdersEn();
-  assert.deepEqual(tableSize(en), [42, 9]);
+  assert.deepEqual(tableSize(en), [42 + 1, 9]);
   // Folded, the note is the boards' grey line with an (i) icon and a regular 看说明. Opened, the note
   // keeps its own rules.
   const folded = css.slice(css.indexOf("/* v3.4.0: folded (as every import message starts)"));

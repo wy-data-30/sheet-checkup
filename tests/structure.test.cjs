@@ -92,7 +92,7 @@ test("v4.2.1 layers: written wrong on purpose, a use of a later layer is caught;
   assert.deepEqual(added("app/status.js", "function __a() { return toNumber(state.rows.length); }"), []);
 });
 
-// The functions of the rules layer that read state themselves, 59 of them. A rule gets what it reads as parameters, so it
+// The functions of the rules layer that read state themselves, 58 of them. A rule gets what it reads as parameters, so it
 // can be asked about any table; these do not yet. A new one fails: pass the value in. One that is gone is taken out here.
 const STATE_READERS = {
   "profiling.js": [
@@ -116,11 +116,11 @@ const STATE_READERS = {
   "rules.js": [
     "buildBatchConversionRows", "buildBatchDateRows", "buildBatchPanel", "buildBatchPlaceholderRows",
     "buildBatchRule", "buildBatchWritingRows", "buildPasteCells", "computeRuleStep", "computeSingleRule",
-    "forEachRuleRow", "isLiveRuleField", "listRuleFields", "listRuleStepCells", "listRuleTotalRows",
+    "forEachRuleRow", "isLiveRuleField", "listRuleFields", "listRuleTotalRows",
     "ruleDateStyleOf", "ruleFormulaErrorOf", "sortBatchRows"
   ]
 };
-const STATE_READER_COUNT = 59;
+const STATE_READER_COUNT = 58;
 
 test("v4.4.1 layers: no new rule reads state itself", () => {
   const now = pairs(listStateReaders(readSources(), lex));
