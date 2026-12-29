@@ -5038,6 +5038,27 @@ select:focus-visible,
     min-height: 44px;
   }
 
+  /* A column's menu: 改列名… is 44 px high to press, and the others with it. */
+  #dataColumnMenu .data-row-menu-item {
+    min-height: 44px;
+  }
+
+  /* A card's row number is pressed 44 px high, the card as it was: the room is over and under it, and the
+     samples' lines are as far apart as two of them need. */
+  .checkup-samples {
+    row-gap: 16px;
+  }
+
+  .checkup-cards button.checkup-sample-line {
+    position: relative;
+  }
+
+  .checkup-cards button.checkup-sample-line::after {
+    content: "";
+    position: absolute;
+    inset: -10px -3px;
+  }
+
   /* The bar's buttons, three in a row: the places first, then the ways out. The ones only some kinds have
      go on after 不用改, so no room stays empty between two. */
   .data-jump-buttons {

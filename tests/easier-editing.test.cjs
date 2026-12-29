@@ -270,6 +270,18 @@ test("v4.8.0 ① style: the frame lets the pointer through and lies under the he
   assert.doesNotMatch(repoFile("app/data-range.js"), /querySelectorAll/);
 });
 
+test("v4.8.0 ④ style: a card's row number is 44 px high to press on a phone, the card no taller but for lines of samples; the items of a column's menu are too", () => {
+  const css = repoFile("style.css").replace(/\r\n/g, "\n");
+  const phone = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 390px)"));
+  const height = Number(css.match(/\n\.checkup-cards button\.checkup-sample-line,\n\.problem-line-button \{\n  min-height: (\d+)px;/)[1]);
+  const over = Number(phone.match(/\n  \.checkup-cards button\.checkup-sample-line::after \{\n    content: "";\n    position: absolute;\n    inset: -(\d+)px/)[1]);
+  assert.ok(height + 2 * over >= 44, String(height + 2 * over));
+  assert.match(phone, /\n  #dataColumnMenu \.data-row-menu-item \{\n    min-height: 44px;/);
+  assert.match(phone, /\n  \.checkup-cards button\.checkup-sample-line \{\n    position: relative;/);
+  // A line of samples is 28 px: two numbers one over the other do not share a point.
+  assert.ok(28 + Number(phone.match(/\n  \.checkup-samples \{\n    row-gap: (\d+)px;/)[1]) >= 44);
+});
+
 // ---- Renaming a column ----
 const NAME_FILES = [
   ["zh", repoFile("examples/sample-orders.csv")], ["en", repoFile("examples/sample-orders-en.csv")],
