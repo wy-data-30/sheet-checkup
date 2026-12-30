@@ -143,7 +143,8 @@ function showDataFindName(head) {
 function renderDataFind() {
   const find = state.dataFind;
   dom.dataFind.classList.toggle("hidden", !find);
-  dom.dataBars.classList.toggle("is-finding", Boolean(find));
+  // On the table too: the marks' colors are asked of each cell only while there may be some.
+  [dom.dataBars, dom.dataTableWrap].forEach((element) => element.classList.toggle("is-finding", Boolean(find)));
   if (find && !find.looking && find.wanted && find.key !== readDataFindKey()) {
     lookDataFind();
     return;

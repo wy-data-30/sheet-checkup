@@ -98,7 +98,14 @@ function readDataHeadPress(event) {
 // A press on a row number or a column name (mousedown). Returns true when it was taken; not on ⋯ and ▾, nor with Ctrl on
 // a row number: those go on to the menus.
 let dataHeadDrag = null;
+// Whether the last press chose or sized (its release is a click too, and may come over a ▾): that click opens no menu.
+let dataHeadPressTaken = false;
 function pressDataHead(event) {
+  dataHeadPressTaken = takeDataHeadPress(event);
+  return dataHeadPressTaken;
+}
+
+function takeDataHeadPress(event) {
   const press = event.button ? null : readDataHeadPress(event);
   const zone = press && press.at !== null ? getDataHeadZone(event) : null;
   if (zone === null) return false;

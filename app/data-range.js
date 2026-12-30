@@ -93,8 +93,8 @@ function placeDataRange() {
   [dom.dataRangeBox, dom.dataCopyBox].forEach((box) => {
     if (box.style) Object.assign(box.style, { left: "0", top: "0", width: "0", height: "0" });
   });
-  // The corner square keeps its size.
-  if (dom.dataFillHandle.style) Object.assign(dom.dataFillHandle.style, { left: "0", top: "0" });
+  // The corner square too; it keeps its size.
+  if (dom.dataFillHandle.style) Object.assign(dom.dataFillHandle.style, { left: "0", top: "0", visibility: "hidden" });
   placeDataFrame(dom.dataRangeBox, range);
   placeDataFrame(dom.dataCopyBox, readDataCopyPlace());
   placeDataFillHandle();
@@ -791,7 +791,7 @@ function openDataCellMenuByKey(event) {
 // The right button on a cell (its press has selected it, or left the block it is in). With Shift, in a box and with a panel
 // open the menu is the browser's.
 function handleDataCellContextMenu(event) {
-  if (event.shiftKey || state.dataBatch || state.dataCellEdit || isWindowMatching(TOUCH_QUERY)) return false;
+  if (state.dataBatch || state.dataCellEdit || isWindowMatching(TOUCH_QUERY)) return false;
   if (!event.target.closest?.("#dataTable td[data-row]") || !state.dataCell) return false;
   event.preventDefault();
   return openDataCellMenu(event.clientX, event.clientY);
@@ -859,18 +859,35 @@ function canFillDataDown() {
   return Boolean(readDataRangeCells(readDataPlace()).count);
 }
 
-function placeDataFillHandle() {
-  const handle = dom.dataFillHandle;
+// Whether it shows is said at once; where it goes waits until just before the page is painted. Measured here, with the table
+// still being drawn, it would have the browser lay out the whole page twice.
+let dataFillHandleWaits = false;
+
+function readDataFillHandleEdge() {
   const edge = canFillDataDown() ? listDataRangeEdge(readDataPlace()) : null;
-  const shown = Boolean(edge) && !edge.down;
-  handle.classList.toggle("hidden", !shown);
-  if (!shown || !handle.style || !edge.last.getBoundingClientRect) return;
+  return edge && !edge.down ? edge : null;
+}
+
+function placeDataFillHandle() {
+  const shown = Boolean(readDataFillHandleEdge());
+  dom.dataFillHandle.classList.toggle("hidden", !shown);
+  if (!shown || dataFillHandleWaits) return;
+  dataFillHandleWaits = true;
+  window.requestAnimationFrame(moveDataFillHandle);
+}
+
+function moveDataFillHandle() {
+  dataFillHandleWaits = false;
+  const handle = dom.dataFillHandle;
+  const edge = readDataFillHandleEdge();
+  if (!edge || !handle.style || !edge.last.getBoundingClientRect) return;
   const wrap = dom.dataTableWrap;
   const frame = wrap.getBoundingClientRect();
   const last = edge.last.getBoundingClientRect();
   // Never past the table's own edges: it would give the table a scroll bar.
   handle.style.left = `${Math.min(last.right - frame.left - wrap.clientLeft + wrap.scrollLeft - 5, dom.dataTable.offsetWidth - 9)}px`;
   handle.style.top = `${Math.min(last.bottom - frame.top - wrap.clientTop + wrap.scrollTop - 5, dom.dataTable.offsetHeight - 9)}px`;
+  handle.style.visibility = "";
 }
 
 // { range, columns: [{ field, texts, series }], several }, as the table is now.

@@ -320,6 +320,22 @@ ${[4, 5, 6, 7].map((at) => `#dataTable thead th:nth-child(${at}) { min-width: 10
   assert.deepEqual([page.evaluate("state.editSteps.length"), isImported(page)], [0, true]);
 });
 
+test("v4.9.0 widths: let go over a ▾, a press that sized or chose a column opens no menu", async () => {
+  const page = await headsPage();
+  page.evaluate("globalThis.requestAnimationFrame = window.requestAnimationFrame = () => 1");
+  const open = () => page.evaluate("state.dataColumnMenu");
+  // With widths ▾ is at the right end.
+  const mark = () => headEvent(page, "column", 1, "menu", { clientX: 240 });
+  const letGo = () => { page.fire("dataTable", "click", mark()); return open(); };
+  dragEdge(page, 1, -500);
+  assert.equal(letGo(), null, "sized");
+  page.fire("dataTable", "mousedown", headEvent(page, "column", 1, "name"));
+  page.evaluate("stopDataHeadDrag()");
+  assert.equal(letGo(), null, "chosen");
+  page.fire("dataTable", "mousedown", mark());
+  assert.equal(letGo(), 1, "pressed on it");
+});
+
 test("v4.9.0 widths: several whole columns get one width together; a double-click fits each to its longest text, its name too, at most 640", async () => {
   const page = await v41hPage({ text: `a,b,a long name of a column,d\n1,${"字".repeat(20)},x,${"y".repeat(900)}\n2,${"i".repeat(30)},x,z\n`, cell: [0, 0] });
   placeHeads(page);
@@ -1014,6 +1030,9 @@ test("v4.9.0 suggest: those that begin with the text first, then those that have
   assert.equal(suggestOf(page), null, "a line break in it");
   page.evaluate('cancelDataCellEdit(); window.matchMedia = (query) => ({ matches: query === TOUCH_QUERY }); startDataCellEdit(9, 0, "售")');
   assert.equal(suggestOf(page), null, "touch");
+  const numbers = await v41hPage({ text: `a,b\n${Array.from({ length: 12 }, (_, index) => `x${index},${10 + (index % 3)}`).join("\n")}\n`, cell: [0, 1] });
+  numbers.evaluate('startDataCellEdit(0, 1, "1")');
+  assert.deepEqual([v400Json(numbers, 'getFieldProfile("b").typeKey'), suggestOf(numbers)], ["numeric", null], "numbers used often");
   const many = await v41hPage({ text: `a,b\n${["长".repeat(61), "长".repeat(60), "长1", "长2", "长3", "长4", "长5", "长6"].flatMap((text) => [text, text]).map((text) => `${text},x`).join("\n")}\n`, cell: [0, 0] });
   many.evaluate('startDataCellEdit(0, 0, "长")');
   assert.deepEqual(suggestOf(many)[0].map((text) => text.length), [61, 3, 3, 3, 3, 3]);
@@ -1086,4 +1105,20 @@ test("v4.9.0 sums: columns whose names end in different units are not added up; 
   assert.equal(textOf(page, "dataRangeSums"), "");
   clickHead(page, "column", 1);
   assert.equal(textOf(page, "dataRangeSums"), "求和 60 · 平均 20 · 3 个数");
+});
+
+test("v4.9.0 speed: the corner square is measured once, just before the page is painted; the marks' colors are asked for only while the find bar is open", async () => {
+  const page = await v41hPage({ text: SUGGEST_TABLE, cell: [1, 0] });
+  page.evaluate("globalThis.__frames = []; globalThis.requestAnimationFrame = window.requestAnimationFrame = (run) => __frames.push(run); globalThis.__edges = 0; { const read = moveDataFillHandle; moveDataFillHandle = () => { __edges += 1; read(); }; }");
+  page.evaluate("placeDataRange(); placeDataRange(); renderDataArea()");
+  assert.deepEqual(v400Json(page, "[__frames.length, __edges]"), [1, 0]);
+  assert.equal(isHidden(page, "dataFillHandle"), false, "it is said at once that it shows");
+  page.evaluate("__frames.shift()(); placeDataRange()");
+  assert.deepEqual(v400Json(page, "[__frames.length, __edges]"), [1, 1]);
+  const finding = () => v400Json(page, "[dom.dataBars, dom.dataTableWrap].map((element) => element.classList.contains('is-finding'))");
+  assert.deepEqual(finding(), [false, false]);
+  page.evaluate("openDataFind()");
+  assert.deepEqual(finding(), [true, true]);
+  page.evaluate("closeDataFind()");
+  assert.deepEqual(finding(), [false, false]);
 });

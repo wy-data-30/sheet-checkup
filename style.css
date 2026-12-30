@@ -4094,12 +4094,12 @@ body.is-sizing .data-table thead th.at-edge {
   font: inherit;
 }
 
-::highlight(data-find) {
+.data-table-wrap.is-finding ::highlight(data-find) {
   background-color: #bcd7fa;
   color: #00306b;
 }
 
-::highlight(data-find-at) {
+.data-table-wrap.is-finding ::highlight(data-find-at) {
   background-color: #0059b8;
   color: #fff;
 }

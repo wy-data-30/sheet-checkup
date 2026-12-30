@@ -397,7 +397,7 @@ function handleDataLineClick(event) {
   const index = getDataLineRow(cell);
   if (index === null) return false;
   const zone = getDataHeadZone(event);
-  if (zone !== null && !(event.ctrlKey || event.metaKey) && (zone !== "menu" || event.shiftKey)) return false;
+  if (zone !== null && !(event.ctrlKey || event.metaKey) && (zone !== "menu" || event.shiftKey || dataHeadPressTaken)) return false;
   const more = Boolean(event.shiftKey || event.ctrlKey || event.metaKey);
   if (!more && isInDataWholeRows(index)) {
     if (state.dataRowMenu === index) closeDataRowMenu();
@@ -761,7 +761,7 @@ function handleDataHeadClick(event) {
   if (column === null) return false;
   // With a mouse only ▾ opens it: elsewhere the press chose the column.
   const zone = getDataHeadZone(event);
-  if (zone !== null && (zone !== "menu" || event.shiftKey)) return false;
+  if (zone !== null && (zone !== "menu" || event.shiftKey || dataHeadPressTaken)) return false;
   if (state.dataColumnMenu === column) closeDataColumnMenu();
   else openDataColumnMenu(column);
   return true;
