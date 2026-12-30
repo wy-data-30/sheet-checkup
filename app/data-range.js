@@ -36,6 +36,7 @@ function readDataRangeCells(range) {
 function cancelDataRange({ keepSaid = false } = {}) {
   state.dataRange = null;
   state.dataRangeView = null;
+  state.dataWhole = null;
   if (!keepSaid || !state.dataRangeBar?.said) state.dataRangeBar = null;
 }
 
@@ -52,6 +53,7 @@ function extendDataRange(row, col, { scroll = true } = {}) {
   state.dataRange = to.row === from.row && to.col === from.col ? null : to;
   state.dataRangeView = state.dataRange ? state.dataView : null;
   state.dataRangeBar = null;
+  keepDataWhole();
   if (page !== state.dataPage) {
     state.dataPage = page;
     renderDataArea();
@@ -376,6 +378,7 @@ function renderDataRangeBar() {
   show([dom.dataRangeFill, dom.dataRangeCopy, dom.dataRangeClear], mode === "count" || (copied && mode === "said"));
   show([dom.dataRangeValueLabel, dom.dataRangeValue, dom.dataRangeApply, dom.dataRangeCancel], mode === "fill");
   show([dom.dataRangeYes, dom.dataRangeNo], mode === "ask");
+  renderDataWholeButton(mode === "count" || copied);
   if (mode === "count" || copied) [dom.dataRangeFill, dom.dataRangeCopy, dom.dataRangeClear].forEach((button) => { button.disabled = !cells.count; });
   if (mode === "fill") {
     dom.dataRangeApply.textContent = formatDataRangeApply(cells.count);

@@ -355,7 +355,13 @@ function closeDataRowMenu({ focus = true, keep = false } = {}) {
   dom.dataRowMenuNote.textContent = "";
   dom.dataRowMenuRestore.textContent = "";
   markDataLineCells();
-  if (focus && index !== null) getDataLineCell(index)?.focus?.({ preventScroll: true });
+  if (focus && index !== null) focusDataRowOpener(index);
+}
+
+// Back to what the row menu was opened from: the rows chosen, whose cell takes the keys, or the row cell.
+function focusDataRowOpener(index) {
+  if (state.dataWhole) focusDataRange();
+  else getDataLineCell(index)?.focus?.({ preventScroll: true });
 }
 
 // The menu's item: the row deleted, or restored, one step (undo takes it back). The focus goes back to
@@ -373,11 +379,12 @@ function applyDataRowMenu({ restore = false } = {}) {
   setDataEditMessage("");
   const step = applyTableStep({ kind: deleting ? "deleteRows" : "restoreRows", rows });
   renderDataArea();
-  getDataLineCell(index)?.focus?.({ preventScroll: true });
+  focusDataRowOpener(index);
   return step;
 }
 
-// A click on a row cell: its menu opens, or closes when it is open (with Shift, Ctrl or ⌘ the rows
+// A click on a row cell (with a mouse on its ⋯, or with Ctrl; elsewhere its press chose the row, pressDataHead()): its menu
+// opens, or closes when it is open (with Shift, Ctrl or ⌘ the rows
 // chosen change, see pressDataRow()). A click whose press already opened
 // the menu (the editor was open, handleDataTablePointerDown()) does nothing more.
 function handleDataLineClick(event) {
@@ -389,7 +396,14 @@ function handleDataLineClick(event) {
   }
   const index = getDataLineRow(cell);
   if (index === null) return false;
+  const zone = getDataHeadZone(event);
+  if (zone !== null && !(event.ctrlKey || event.metaKey) && (zone !== "menu" || event.shiftKey)) return false;
   const more = Boolean(event.shiftKey || event.ctrlKey || event.metaKey);
+  if (!more && isInDataWholeRows(index)) {
+    if (state.dataRowMenu === index) closeDataRowMenu();
+    else openDataWholeRowsMenu(index);
+    return true;
+  }
   if (!more && state.dataRowMenu === index && listPickedDataRows().length < 2) closeDataRowMenu();
   else pressDataRow(index, event);
   return true;
@@ -543,6 +557,8 @@ function openDataColumnMenu(column, { focus = true, cell = null } = {}) {
 function focusDataColumnOpener(column) {
   const cell = state.dataColumnMenuCell;
   if (cell && cell.col === column) selectDataCell(cell.row, cell.col, { keepRange: true });
+  // Whole columns chosen: their cell takes the keys.
+  else if (state.dataWhole) focusDataRange();
   else getDataHeadCell(column)?.focus?.({ preventScroll: true });
 }
 
@@ -708,8 +724,9 @@ function handleDataNameBlur() {
   if (state.dataNameEdit && dom.dataNameEditor.isConnected !== false) commitDataNameEdit("blur");
 }
 
-// A double-click on a name: the menu its clicks opened goes, the box opens.
+// A double-click on a name: the menu its clicks opened goes, the box opens. Not on ▾, nor on the line at its right side.
 function handleDataHeadDoubleClick(event) {
+  if (getDataHeadZone(event)) return false;
   const head = event.target.closest?.(DATA_HEAD_SELECTOR);
   const column = head && event.target !== dom.dataNameEditor ? getDataHeadColumn(head) : null;
   if (column === null) return false;
@@ -742,14 +759,18 @@ function handleDataHeadClick(event) {
   }
   const column = getDataHeadColumn(head);
   if (column === null) return false;
+  // With a mouse only ▾ opens it: elsewhere the press chose the column.
+  const zone = getDataHeadZone(event);
+  if (zone !== null && (zone !== "menu" || event.shiftKey)) return false;
   if (state.dataColumnMenu === column) closeDataColumnMenu();
   else openDataColumnMenu(column);
   return true;
 }
 
-// The right button on a row number or a column name opens its menu too.
+// The right button on a row number or a column name chooses it and opens its menu; on one of the rows chosen, the menu for
+// them all. With Shift it is the browser's own menu.
 function handleDataTableContextMenu(event) {
-  if (event.target.closest?.("input, textarea")) return;
+  if (event.shiftKey || event.target.closest?.("input, textarea")) return;
   const line = event.target.closest?.("td.data-line");
   const head = event.target.closest?.(DATA_HEAD_SELECTOR);
   if (!line && !head) return;
@@ -757,9 +778,16 @@ function handleDataTableContextMenu(event) {
   if (index === null) return;
   event.preventDefault();
   finishDataCellEdit();
-  if (head) openDataColumnMenu(index);
-  // On one of the rows chosen: the menu for all of them.
-  else if (!(state.dataRowPick?.rows.has(index) && listPickedDataRows().length > 1)) pressDataRow(index);
+  const mouse = !isWindowMatching(TOUCH_QUERY);
+  if (head) {
+    const range = readDataWhole("columns");
+    if (mouse && !(range && index >= range.left && index <= range.right)) chooseDataWhole("columns", index, index);
+    openDataColumnMenu(index);
+  } else if (isInDataWholeRows(index)) openDataWholeRowsMenu(index);
+  else if (mouse && !state.dataRowPick?.rows.has(index)) {
+    chooseDataWhole("rows", index, index);
+    pressDataRow(index);
+  } else if (!(state.dataRowPick?.rows.has(index) && listPickedDataRows().length > 1)) pressDataRow(index);
 }
 
 // Ctrl / ⌘ + S with a table open: 导出, not the browser's own “save page”.

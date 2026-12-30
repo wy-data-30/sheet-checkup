@@ -3389,6 +3389,7 @@ button.sidebar-type::after {
   user-select: text;
 }
 
+
 .data-range-sums {
   color: var(--text-secondary);
 }
@@ -3904,6 +3905,60 @@ button.sidebar-type::after {
 
 .data-table thead th:not(.data-line-head) {
   cursor: pointer;
+}
+
+/* With a mouse a press on a row number or a column name chooses all of it; ⋯ and ▾ open the menu, the line at a name's right
+   side sets the width (markDataHeadPart(): a finger marks neither, and shows no pointer). */
+.data-table tbody td.data-line:not(.at-menu),
+.data-table thead th:not(.data-line-head):not(.at-menu) {
+  cursor: default;
+}
+
+.data-table thead th.at-menu:hover::after,
+.data-table tbody td.data-line.at-menu:hover::after {
+  color: var(--text);
+}
+
+.data-table thead th.at-edge:hover {
+  box-shadow: inset -2px 0 0 var(--primary);
+  cursor: col-resize;
+}
+
+body.is-sizing,
+body.is-sizing * {
+  cursor: col-resize !important;
+}
+
+body.is-sizing .data-table thead th.at-edge {
+  box-shadow: inset -2px 0 0 var(--primary);
+}
+
+/* Widths given to columns (#dataWidthStyle has them): the table is as wide as its columns, a name that does not fit is cut
+   like a cell's text, with ▾ at its right end. */
+@media screen {
+  .data-table.has-widths {
+    width: max-content;
+    min-width: 0;
+  }
+
+  .data-table.has-widths .data-line,
+  .data-table.has-widths .data-line-head {
+    width: auto;
+  }
+
+  .data-table.has-widths thead th:not(.data-line-head) {
+    padding-right: 26px;
+    text-overflow: ellipsis;
+  }
+
+  .data-table.has-widths thead th:not(.data-line-head):not(.is-naming) {
+    overflow: hidden;
+  }
+
+  .data-table.has-widths thead th:not(.data-line-head):not(.is-dropped)::after {
+    position: absolute;
+    right: 10px;
+  }
 }
 
 /* A renamed column: a changed cell's corner. */

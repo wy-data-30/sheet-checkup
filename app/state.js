@@ -200,6 +200,10 @@ function createViewState() {
     dataNameEdit: null,
     dataRange: null,
     dataRangeView: null,
+    // The block was chosen by row numbers or column names: { kind ("rows" or "columns"), from (where it starts) }, or null.
+    dataWhole: null,
+    // The widths the user gave columns, until another table: null, or { set, least } (see app/data-heads.js).
+    dataWidths: null,
     dataRangeBar: null,
     dataRangeCopied: null,
     // Where the cells copied last are { top, bottom, left, right, version, view }, for the moving frame; or null.
@@ -472,6 +476,8 @@ const dom = {
   dataAddRow: document.getElementById("dataAddRow"),
   dataRangeCopy: document.getElementById("dataRangeCopy"),
   dataRangeClear: document.getElementById("dataRangeClear"),
+  dataRangeWhole: document.getElementById("dataRangeWhole"),
+  dataWidthStyle: document.getElementById("dataWidthStyle"),
   dataRangeValueLabel: document.getElementById("dataRangeValueLabel"),
   dataRangeValue: document.getElementById("dataRangeValue"),
   dataRangeApply: document.getElementById("dataRangeApply"),

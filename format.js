@@ -1085,6 +1085,12 @@ function formatDataRowsDelete(lines) {
   );
 }
 
+// The rows chosen by their numbers: 删除这一行 or 删除这 3 行 of those not deleted, 恢复 when all of them are.
+function formatDataRowsAction({ live, deleted }) {
+  if (live.length) return live.length === 1 ? Lpick(DATA_ROW_DELETE) : L(`删除这 ${formatInteger(live.length)} 行`, `Delete these ${formatInteger(live.length)} rows`);
+  return deleted.length === 1 ? Lpick(DATA_ROW_RESTORE) : formatDataRowsRestore(deleted.length);
+}
+
 // 恢复这 2 行, the deleted ones.
 function formatDataRowsRestore(count) {
   return L(`恢复这 ${formatInteger(count)} 行`, count === 1 ? "Restore this row" : `Restore these ${formatInteger(count)} rows`);

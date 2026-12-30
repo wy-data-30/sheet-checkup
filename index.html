@@ -25,6 +25,7 @@
   <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css?v=4.8.1">
+  <style id="dataWidthStyle"></style>
   <script src="vendor/papaparse-5.4.1.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"></script>
   <script src="vendor/xlsx-0.20.3.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"></script>
 </head>
@@ -375,6 +376,7 @@
             <button id="dataRangeFill" class="secondary-button hidden" type="button" data-i18n="data.rangeFill">填同一个值…</button>
             <button id="dataRangeCopy" class="secondary-button hidden" type="button" data-i18n="data.rangeCopy">复制</button>
             <button id="dataRangeClear" class="secondary-button hidden" type="button" data-i18n="data.rangeClear">清空</button>
+            <button id="dataRangeWhole" class="secondary-button hidden" type="button"></button>
           </div>
           <button id="dataAddRow" class="secondary-button data-add-row" type="button" data-i18n="data.addRow">＋ 加一行</button>
           <p id="dataEditMessage" class="data-edit-message" role="status"></p>
@@ -487,6 +489,7 @@
   <script src="app/data-range.js?v=4.8.1"></script>
   <script src="app/data-batch.js?v=4.8.1"></script>
   <script src="app/data-changes.js?v=4.8.1"></script>
+  <script src="app/data-heads.js?v=4.8.1"></script>
   <script src="app/data-jump.js?v=4.8.1"></script>
   <script src="app/field-types.js?v=4.8.1"></script>
   <script src="app/refresh.js?v=4.8.1"></script>

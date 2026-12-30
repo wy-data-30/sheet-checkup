@@ -29,6 +29,7 @@ function ensureDomElementsPresent() {
     ["app/data-range.js", typeof extendDataRange],
     ["app/data-batch.js", typeof openDataBatch],
     ["app/data-changes.js", typeof moveDataStep],
+    ["app/data-heads.js", typeof chooseDataWhole],
     ["app/data-jump.js", typeof openDataJump],
     ["app/field-types.js", typeof changeFieldType],
     ["app/refresh.js", typeof commitTabularData],
@@ -241,6 +242,13 @@ if (typeof ResizeObserver === "function") new ResizeObserver(sizeDataTable).obse
 dom.dataTable.addEventListener("dblclick", handleDataTableDoubleClick);
 dom.dataTable.addEventListener("contextmenu", handleDataTableContextMenu);
 window.addEventListener("keydown", handleSaveKey);
+
+// Whole rows and columns by their numbers and names, the button for them; the line at a name's right side for its width.
+window.addEventListener("mousemove", handleDataHeadDragMove);
+window.addEventListener("mouseup", stopDataHeadDrag);
+dom.dataTable.addEventListener("mousemove", markDataHeadPart);
+dom.dataTable.addEventListener("dblclick", handleDataEdgeDoubleClick);
+dom.dataRangeWhole.addEventListener("click", applyDataWhole);
 
 // A block of cells: the pointer held and moved, its frame as wide and high as the cells, the buttons under the table.
 window.addEventListener("mousemove", handleDataRangeDragMove);

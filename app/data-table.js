@@ -1078,6 +1078,8 @@ function handleDataTablePointerDown(event) {
       return;
     }
   }
+  // With a mouse a row number or a column name is chosen, all of it; ⋯, ▾ and Ctrl go on to the menus.
+  if (pressDataHead(event)) return;
   // A press on a row cell while the editor is open: the row is taken now (the draw that ends the edit
   // takes the cell away before its click), the change is done, then the row's menu opens as always.
   state.dataRowMenuTaken = false;

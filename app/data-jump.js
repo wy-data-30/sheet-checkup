@@ -681,6 +681,8 @@ function clearDataArea() {
   // And the column menu, and the box of a name.
   closeDataColumnMenu({ focus: false });
   paintDataNameEditor();
+  // The widths given to the columns are gone with their table.
+  renderDataWidths();
   // No strip, no sentence of a check.
   renderDataRecheck();
   setDataRecheckMessage("");

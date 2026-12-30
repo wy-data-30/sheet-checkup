@@ -56,16 +56,16 @@ test("v3.2.0 tests read index.html only through indexHtmlSource(), which takes o
   const withoutAdditions = stripI18nAttributes(raw)
     .replace(/ {2}<!-- v3\.2\.0: the one script[\s\S]*?<\/script>\n/, "")
     .replace(/\n\s*<button id="(?:languageSwitch|sidebarLanguageSwitch)"[^>]*>English<\/button>/g, "");
-  // The 29 cache parameters (?v=x.y.z of style.css and the 28 scripts) are written as ?v=VERSION
+  // The 30 cache parameters (?v=x.y.z of style.css and the 29 scripts) are written as ?v=VERSION
   // before hashing, as the report hash blanks the version: a release changes them and nothing else,
   // and the version itself is pinned place by place by the version test (data-processing). So a
-  // release stays 36 places, and this hash still sees every other character of the page.
+  // release stays 37 places, and this hash still sees every other character of the page.
   const cacheParameters = withoutAdditions.match(/\?v=\d+\.\d+\.\d+"/g) || [];
-  assert.equal(cacheParameters.length, 29);
+  assert.equal(cacheParameters.length, 30);
   const versionless = withoutAdditions.replace(/\?v=\d+\.\d+\.\d+"/g, "?v=VERSION\"");
   // It may change only with a change of the page made on purpose: put that change back in the page and prove the rest is byte for byte
   // the same first, then change the hash. What each change was is in this file's git history.
-  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "3c31dbcf8365e2568aa500e633f1ce7547652c67e826cd6b030796a8ec671f51");
+  assert.equal(crypto.createHash("sha256").update(versionless).digest("hex"), "263b3319b8d845e57a586e05e7145336d8892819a1ef852f9e994a4cfd021980");
 });
 const i18nWhitelist = () => new Map(i18nGuard.I18N_WHITELIST.map(([file, decl, count]) => [`${file}|${decl}`, count]));
 
@@ -98,8 +98,8 @@ test("v3.2.0 static guard: rules 1 and 2 in every script (no Chinese outside L()
   // Every file, without a list of finished ones.
   assert.equal("I18N_DONE_FILES" in i18nGuard, false);
   // app.js became the twelve files of app/ (findings.js in the place of quality-page.js); kept.js; header.js;
-  // app/header-picker.js; checks.js; webpage.js; app/data-range.js.
-  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 28);
+  // app/header-picker.js; checks.js; webpage.js; app/data-range.js; app/data-heads.js.
+  assert.equal(i18nGuard.APP_SCRIPT_NAMES.length, 29);
   for (const file of i18nGuard.APP_SCRIPT_NAMES) {
     const { problems } = i18nGuard.checkScriptTokens(file, i18nGuard.lex(repoFile(file)), whitelist);
     assert.deepEqual(problems.map((problem) => `${problem.line} ${problem.decl} ${problem.kind}: ${problem.text}`), [], file);
