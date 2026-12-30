@@ -931,6 +931,40 @@ function listBatchExplained(panel, choices = {}) {
   return out;
 }
 
+// ---- What Excel would change ----
+// Pasted as plain text a cell is read by Excel as if typed: 007 is 7, the digits past the 15th are 0, =1+1 is counted, 1-2
+// is a date. Whether that would change this one (typeKey: how its column is read). In a number column only a text Excel
+// would not write as it is; in a date column a date is left to be one; in any other column whatever is not text to Excel.
+const EXCEL_MONTH_TEXT = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-/ ]?\d{1,4}$/i;
+const EXCEL_DATE_TEXT = /^\d{1,4}[-/]\d{1,2}(?:[-/]\d{1,4})?$/;
+function isChangedByExcel(text, typeKey) {
+  const raw = text.trim();
+  if (/^[+-]?[\d,]+(?:\.\d+)?$/.test(raw) && raw.replace(/\D/g, "").length > 15) return true;
+  if (hasExcelLeadingZero(raw)) return true;
+  if (/^[=+@-]/.test(raw) && !/^-+$/.test(raw) && toNumber(raw) === null) return true;
+  if (typeKey === "numeric" || typeKey === "date") return false;
+  if (/^\+\d|^\d+(?:\.\d+)?e[+-]?\d+$|^\d*\.\d*0$|^\(\d+(?:\.\d+)?\)$/i.test(raw)) return true;
+  return (EXCEL_DATE_TEXT.test(raw) || EXCEL_MONTH_TEXT.test(raw)) && toDate(raw) === null;
+}
+
+function hasExcelLeadingZero(raw) {
+  return /^[+-]?0\d[\d,]*(?:\.\d+)?$/.test(raw);
+}
+
+// Which cells of a copy have to be text for Excel: marks[row][col], or null when it would change none. As in the Excel
+// file exported, a column is of one kind: in one that is no number or date column, one such cell makes every cell text; in
+// a number column a leading 0 does.
+function markExcelText(grid, typeKeys) {
+  const whole = typeKeys.map((typeKey, col) => grid.some((cells) => (typeKey === "numeric" ? hasExcelLeadingZero(cells[col].trim()) : typeKey !== "date" && isChangedByExcel(cells[col], typeKey))));
+  let any = false;
+  const marks = grid.map((cells) => cells.map((text, col) => {
+    const isText = text !== "" && (whole[col] || isChangedByExcel(text, typeKeys[col]));
+    any ||= isText;
+    return isText;
+  }));
+  return any ? marks : null;
+}
+
 // ---- 一步的大小----
 // One judgment for every batch entry (一起改, 查找替换, 统一写法, 粘贴, 空格填充): a step of more
 // than STEP_ASK_CELLS cells (or rows) asks first; more than STEP_MAX_CELLS is refused. "ok" / "ask" / "refuse".

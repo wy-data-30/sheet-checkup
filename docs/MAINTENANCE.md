@@ -17,6 +17,7 @@
 - **列名一律经 `fieldName(field)`**（`format.js`，v4.8.0）。`state.fields`、profile、步骤和检查结果里的 `field` 是导入时的名字，只当键用，用户可能已经改过列名。在写成文字的那一步换：句子、拼 HTML、导出的表头、文件名、`title` 和 `aria-label` 都算；函数之间传的仍是字段名，不要先换好再传。
 - **行号一律经 `format.js` 的那一组函数**：一行 `formatLineName()`，行头、小按钮、CSV 的行号列 `formatLineMark()`，几行 `formatLines()`，从哪行到哪行 `formatLineSpan()`。不要自己拼“第 ${line} 行”：加的行的行号是负数，要写成“新 1”。
 - 表里一共几行问 `countTableRows()`；`state.baseRows.length` 只是文件里有几行。
+- 动到复制、粘贴时：剪贴板里放什么只在 `writeDataClipboard()` 一处；HTML 一律经 `escapeHtml()`；发版前请用户用真的 Excel 贴一次（v4.8.1）。
 - 加了新的句子，让 `tests/easier-editing.test.cjs` 的 `scan:` 那几条走得到它。只在特定条件出现的（比如一类问题超过 8 列才有的按钮），要给它造得出这个条件的表：v4.8.0 的“再看另外 N 列”就是这样漏掉的。
 
 ### 脚本文件

@@ -2033,7 +2033,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // The how-to panel (open or closed by the screen's width, its lines from listDataHowTo()) and the table's own box.
   const HOW_TO_IDS = ["dataBars", "dataTableArea", "dataPager", "dataHowTo", "dataHowToOpen", "dataHowToClose", "dataHowToTitle", "dataHowToItems", "dataHowToBackdrop"];
   // A block of cells: its frame and its row under the table, nothing chosen here.
-  const RANGE_IDS = ["dataRangeBox", "dataRangeBar", "dataRangeText", "dataRangeUndo", "dataRangeFill", "dataRangeCopy", "dataRangeClear", "dataRangeValueLabel", "dataRangeValue", "dataRangeApply", "dataRangeCancel", "dataRangeYes", "dataRangeNo"];
+  const RANGE_IDS = ["dataRangeBox", "dataCopyBox", "dataRangeBar", "dataRangeText", "dataRangeSums", "dataRangeUndo", "dataRangeFill", "dataRangeCopy", "dataRangeClear", "dataRangeValueLabel", "dataRangeValue", "dataRangeApply", "dataRangeCancel", "dataRangeYes", "dataRangeNo"];
   // ＋ 加一行 under the table.
   const ADD_IDS = ["dataAddRow"];
   // 只看有问题的行, off, with the number of 数据体检; its line and its sentence empty.
@@ -2110,7 +2110,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual([file, name, hashes.page, ...hashes.reports, sha(cards)], PINNED[row], `${file} ${name}`);
       assert.deepEqual(BATCH_IDS.map((id) => hashes.skipped[id]), BATCH_IDS.map((id) => ["", "", "", id === "dataBatch" ? "hidden" : "", null]), `${file} ${name}`);
       assert.deepEqual(TOOL_IDS.map((id) => hashes.skipped[id]), TOOL_IDS.map((id) => ["", "", "", id === "dataBatchSamples" ? "hidden" : "", null]), `${file} ${name}`);
-      assert.deepEqual(RANGE_IDS.map((id) => hashes.skipped[id]), RANGE_IDS.map((id) => ["", "", "", id === "dataRangeText" ? "" : "hidden", null]), `${file} ${name}`);
+      assert.deepEqual(RANGE_IDS.map((id) => hashes.skipped[id]), RANGE_IDS.map((id) => ["", "", "", ["dataRangeText", "dataRangeSums"].includes(id) ? "" : "hidden", null]), `${file} ${name}`);
       assert.deepEqual(NAME_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(ADD_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(KEPT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ...Array(2).fill(["", "", "", "hidden", null])], `${file} ${name}`);

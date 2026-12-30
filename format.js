@@ -89,6 +89,7 @@ function languageSwitchLabel() {
 // data-i18n-attr="attribute=key …" (attributes). The Chinese stays in index.html.
 const I18N_EN = Object.freeze({
   "page.title": "Unmess | Find and fix problems in CSV and Excel files",
+  "page.description": "Find the problems in a table, fix them and export a clean one. Nothing to install, and the table never leaves your computer.",
   "skip": "Skip to main content",
   "sidebar.toggle": "File and columns",
   "brand.label": "Unmess home",
@@ -631,10 +632,12 @@ function listDataHowTo({ touch = false, mac = false } = {}) {
     [L("直接打字", "Just type"), L("换掉这一格", "Replaces the cell")],
     [L("双击，或按 Enter", "Double-click or Enter"), L("在原来的字上改", "Edits what is there")],
     [L("拖动，或按住 Shift 点", "Drag, or hold Shift and click"), L("选一片，一起填、清空", "Selects a block to fill or clear")],
-    [L("打完按 Enter / Tab", "Then Enter / Tab"), L("往下 / 往右", "Goes down / right")],
+    [L("打完按 Enter、Tab 或方向键", "Then Enter, Tab or an arrow"), L("存下，走到下一格", "Keeps it and moves on")],
     ["Delete", L("清空选中的格", "Clears the selected cells")],
-    [`${key} + V`, L("从 Excel 粘贴，可以多格", "Paste from Excel, many cells at once")],
+    [`${key} + C / V`, L("复制、粘贴，可以多格，和 Excel 通用", "Copy and paste cells, to and from Excel too")],
     [`${key} + Z / Y`, L("撤销 / 重做", "Undo / redo")],
+    [L(`${key} + 方向键`, `${key} + arrow`), L("跳到头尾；加 Shift 一路选上", "Jumps to the edge; with Shift, selects")],
+    [`${key} + D`, L("照最上面一格往下填", "Fills down from the top cell")],
     [L("点行号", "Click a row number"), L("删除；按住 Shift 选多行", "Delete; hold Shift for several")],
     [L("点列名", "Click a column name"), L("改列名、查找替换、改类型、去掉", "Rename, replace, change type, remove")]
   ];
@@ -1292,6 +1295,10 @@ function formatDataRange(rows, columns, skipped, none) {
     : size;
 }
 
+function formatDataRangeSums({ sum, mean, count }) {
+  return L(`求和 ${formatNumber(sum)} · 平均 ${formatNumber(mean)} · ${formatInteger(count)} 个数`, `Sum ${formatNumber(sum)} · Average ${formatNumber(mean)} · ${enCount(count, "number", "numbers")}`);
+}
+
 function formatDataRangeApply(count) {
   return L(`填上 ${formatInteger(count)} 格`, `Fill ${enCount(count, "cell", "cells")}`);
 }
@@ -1299,6 +1306,7 @@ function formatDataRangeApply(count) {
 // While its first cell is changed.
 function formatDataRangeTyping(count, mac) {
   const key = mac ? "⌘" : "Ctrl";
+  if (!count) return L("Enter 只改这一格；选中的格都在删掉的行或去掉的列里，不能一起填", "Enter changes this cell; the selected cells are all in deleted rows or removed columns, so they cannot be filled together");
   return L(`Enter 只改这一格，${key} + Enter 填上选中的 ${formatInteger(count)} 格`, `Enter changes this cell; ${key} + Enter fills the ${count === 1 ? "selected cell" : `${formatInteger(count)} selected cells`}`);
 }
 
@@ -1309,6 +1317,8 @@ function formatDataRangeSaid({ said, count, rows, columns }, mac) {
   if (said === "cleared") return L(`清空了 ${formatInteger(count)} 格`, `Cleared ${enCount(count, "cell", "cells")}`);
   if (said === "copied") return L(`复制了 ${formatInteger(rows)} 行 × ${formatInteger(columns)} 列`, `Copied ${enCount(rows, "row", "rows")} × ${enCount(columns, "column", "columns")}`);
   if (said === "same") return L("这些格已经是这样了，没有要改的。", "These cells are already like this; nothing changed.");
+  if (said === "down") return L(`照最上面一行往下填了 ${formatInteger(count)} 格`, `Filled ${enCount(count, "cell", "cells")} from the row on top`);
+  if (said === "tooMany") return L(`要填 ${formatInteger(count)} 格，太多了，请少选一些。`, `That is ${enCount(count, "cell", "cells")}; select fewer.`);
   if (said === "refused") return formatStepSizeRefused(count);
   return L(`没有复制成，请按 ${key} + C。`, `Could not copy. Press ${key} + C.`);
 }

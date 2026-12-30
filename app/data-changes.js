@@ -747,6 +747,32 @@ function handleDataHeadClick(event) {
   return true;
 }
 
+// The right button on a row number or a column name opens its menu too.
+function handleDataTableContextMenu(event) {
+  if (event.target.closest?.("input, textarea")) return;
+  const line = event.target.closest?.("td.data-line");
+  const head = event.target.closest?.(DATA_HEAD_SELECTOR);
+  if (!line && !head) return;
+  const index = line ? getDataLineRow(line) : getDataHeadColumn(head);
+  if (index === null) return;
+  event.preventDefault();
+  finishDataCellEdit();
+  if (head) openDataColumnMenu(index);
+  // On one of the rows chosen: the menu for all of them.
+  else if (!(state.dataRowPick?.rows.has(index) && listPickedDataRows().length > 1)) pressDataRow(index);
+}
+
+// Ctrl / ⌘ + S with a table open: 导出, not the browser's own “save page”.
+function handleSaveKey(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || String(event.key).toLowerCase() !== "s") return;
+  // Not while a table is only being chosen or read: 导出 is not on the page then. Nor behind the question asked before
+  // another file.
+  if (!canExportCleanedTable() || !dom.exportOpen.offsetParent || isLeaveDialogOpen()) return;
+  event.preventDefault();
+  finishDataCellEdit();
+  if (!state.exportPanel) toggleExportPanel();
+}
+
 // Enter or Space on a column name opens its menu.
 function handleDataHeadKeydown(event) {
   const head = event.target.closest?.(DATA_HEAD_SELECTOR);

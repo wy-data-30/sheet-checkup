@@ -202,6 +202,12 @@ function createViewState() {
     dataRangeView: null,
     dataRangeBar: null,
     dataRangeCopied: null,
+    // Where the cells copied last are { top, bottom, left, right, version, view }, for the moving frame; or null.
+    dataCopyPlace: null,
+    // The cell a run of Tabs began at { row, col }: Enter at its end goes under it, as in Excel; or null.
+    dataTabFrom: null,
+    // What the block's numbers add up to, worked out once a block and version: { key, sums }.
+    dataRangeSums: null,
     // How many rows the table had when it was drawn last: with fewer now, what pointed at the rows gone is dropped.
     dataRowsDrawn: 0,
     // The cell selected before the focus left the cells; the cell the column menu was opened from.
@@ -457,8 +463,10 @@ const dom = {
   dataTableWrap: document.getElementById("dataTableWrap"),
   // The block's frame over the table, and what the pager's row has for it.
   dataRangeBox: document.getElementById("dataRangeBox"),
+  dataCopyBox: document.getElementById("dataCopyBox"),
   dataRangeBar: document.getElementById("dataRangeBar"),
   dataRangeText: document.getElementById("dataRangeText"),
+  dataRangeSums: document.getElementById("dataRangeSums"),
   dataRangeUndo: document.getElementById("dataRangeUndo"),
   dataRangeFill: document.getElementById("dataRangeFill"),
   dataAddRow: document.getElementById("dataAddRow"),

@@ -308,12 +308,14 @@ function renderDataArea() {
     };
     body.push(`<tr${classes ? ` class="${classes}"` : ""}><td class="data-line${isAddedLine(line) ? " is-added" : ""}">${escapeHtml(formatLineMark(line))}${isDeleted ? deletedTag : isNotCounted ? notCountedTag : fixed && fixed.has(index) ? (isKeptDataRow(index) ? keptTag : fixedTag) : ""}${isGoing ? goingTag : ""}</td>${fields.map((field, column) => buildDataAreaCellHtml(index, column, viewKindOf(field) === "lookAlike" ? formatVisibleText(row[field]) : row[field], markOf(field), wasOf(field), previewOf(field), ruleFormulaErrorOf(row, field))).join("")}</tr>`);
   }
+  dom.dataAddRow.disabled = !fields.some((field) => !dropped.has(field));
   if (isDataAddRowOffered() && page === pageCount) body.push(buildDataAddRowHtml(rows.length, dropped));
   // The selected cell's input (and an open editor) leave with the old cells; they come back
   // into the new ones, with the focus they had.
   const focused = document.activeElement;
   const hadFocus = Boolean(focused) && (focused === dom.dataCellInput || focused === dom.dataCellEditor);
   const wasNaming = Boolean(focused) && focused === dom.dataNameEditor;
+  const focusedLine = focused?.classList?.contains("data-line") ? getDataLineRow(focused) : null;
   dom.dataTable.innerHTML = `<thead><tr><th class="data-line-head">${escapeHtml(Lpick(DATA_AREA_ROW_HEAD))}</th>${fields.map((field) => {
     const classes = [field === currentColumn ? "is-current-column" : "", dropped.has(field) ? "is-dropped" : "", state.fieldNames.has(field) ? "is-renamed" : ""].filter(Boolean).join(" ");
     // A removed column's struck-through name and 已去掉 by it, like 已删除 by a deleted row's number.
@@ -330,6 +332,7 @@ function renderDataArea() {
   // The row cells open the row's menu; an open menu follows its row (drawn again, or closed when the
   // row is not on this page).
   markDataLineCells();
+  if (focusedLine !== null) getDataLineCell(focusedLine)?.focus?.({ preventScroll: true });
   if (state.dataRowMenu !== null) {
     if (state.dataRowMenu < rows.length && getDataLineCell(state.dataRowMenu)) {
       renderDataRowMenu();
@@ -537,9 +540,11 @@ function paintDataCellSelection({ focus = false } = {}) {
 // Selects a cell (clamped to the table), on its page, in view; focus: the input takes the focus. A block is
 // no longer chosen; keepRange: it stays (the cell is the one it starts from). pressed: with the mouse, which has the
 // cell under it: the table does not scroll on from there, or a second press would be on another row.
-function selectDataCell(row, col, { focus = true, keepRange = false, pressed = false } = {}) {
+function selectDataCell(row, col, { focus = true, keepRange = false, pressed = false, tabFrom = null } = {}) {
   const rows = getDataAreaRows();
   if (!rows.length || !state.fields.length) return;
+  // The same cell (its editor opens) goes on with the run of Tabs, any other cell ends it.
+  if (tabFrom || state.dataCell?.row !== row || state.dataCell?.col !== col) state.dataTabFrom = tabFrom;
   if (!keepRange) cancelDataRange();
   const at = { row: isDataAddRow(row) ? row : Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(state.fields.length - 1, col)) };
   state.dataCell = at;
@@ -610,6 +615,9 @@ function leaveDataCell() {
     closeDataColumnMenu({ focus: false });
   } else if (state.dataRowMenu !== null || state.dataRowPick) {
     closeDataRowMenu({ focus: false });
+  } else if (dropDataCopyPlace()) {
+    if (state.dataRangeBar?.said === "copied") state.dataRangeBar = null;
+    paintDataCellSelection({ focus: true });
   } else if (readDataRange()) {
     selectDataCell(state.dataCell.row, state.dataCell.col);
   } else {
@@ -621,6 +629,7 @@ function leaveDataCell() {
 
 // Enter on the table's box: the cell selected before, else the first one of the page.
 function handleDataTableWrapKeydown(event) {
+  if (event.key === "Escape" && event.target === dom.dataTableWrap && dropDataCopyPlace()) return true;
   if (event.target !== dom.dataTableWrap || event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
   event.preventDefault();
   const at = state.dataCellLast || { row: firstDataViewRow(), col: 0 };
@@ -660,7 +669,9 @@ function startDataCellEdit(row, col, typed, { pressed = false } = {}) {
   if (state.dataCellEdit) finishDataCellEdit();
   const value = isNew ? "" : rows[row][field];
   const start = value === null || value === undefined ? "" : String(value);
-  state.dataCellEdit = { row, col, field, start };
+  // typed: the text was typed over the cell, so an arrow key ends it and goes on, as in Excel (F2, or a press in the box,
+  // and the arrows move in the text).
+  state.dataCellEdit = { row, col, field, start, typed: typed !== undefined };
   dom.dataCellEditor.value = typed === undefined ? start : typed;
   sizeDataCellEditor();
   dom.dataCellEditor.setAttribute("aria-label", isNew ? formatDataAddCellLabel(field) : formatDataCellLabel(getSourceRowNumber(rows[row]), field, null));
@@ -712,11 +723,25 @@ function commitDataCellEdit(how = "blur") {
   cancelDataRange();
   if (how === "tab" || how === "shifttab") {
     const to = nextDataCell(edit, how === "tab" ? 1 : -1) || edit;
-    selectDataCell(to.row, to.col);
+    selectDataCell(to.row, to.col, { tabFrom: tabRunFrom(edit, to) });
     return step;
   }
-  moveAfterDataCellEdit(edit.row, edit.col);
+  if (how === "stay") selectDataCell(edit.row, edit.col);
+  else if (DATA_CELL_MOVES[how]) moveDataCell(edit, ...DATA_CELL_MOVES[how]);
+  else moveAfterDataCellEdit(edit.row, edit.col);
   return step;
+}
+
+const DATA_CELL_MOVES = Object.freeze({ ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] });
+
+function moveDataCell(at, rowStep, colStep) {
+  selectDataCell(rowStep ? stepDataCellRow(at.row, rowStep) ?? at.row : at.row, at.col + colStep);
+}
+
+// Where the run of Tabs that goes from one cell to another began: its column, on the row it is on now.
+function tabRunFrom(at, to) {
+  const from = state.dataTabFrom && state.dataTabFrom.row === at.row ? state.dataTabFrom : at;
+  return { row: to.row, col: from.col };
 }
 
 // Enter: with a bar over places, to the first place after the cell (the cell's own
@@ -734,12 +759,15 @@ function moveAfterDataCellEdit(row, col) {
       return;
     }
   }
-  selectDataCell(stepDataCellRow(row, 1) ?? row, col);
+  // After Tabs along a row, Enter goes under the cell they began at.
+  const from = state.dataTabFrom && state.dataTabFrom.row === row ? state.dataTabFrom.col : col;
+  selectDataCell(stepDataCellRow(row, 1) ?? row, from);
 }
 
 // Ctrl / ⌘+Enter in the editor on a block: every cell of it gets the text.
 function fillDataRangeFromEditor() {
   if (!state.dataCellEdit || !readDataRange()) return null;
+  if (!readDataRangeCells(readDataRange()).count) return null;
   const text = String(dom.dataCellEditor.value);
   state.dataCellEdit = null;
   setDataEditMessage("");
@@ -780,6 +808,7 @@ function isComposingKey(event) {
 // Keys on the selected cell's input. Returns true when the key was taken.
 function handleDataCellInputKeydown(event) {
   const at = state.dataCell;
+  if (at && !state.dataCellEdit && !isComposingKey(event) && handleDataFarKey(event)) return true;
   if (!at || state.dataCellEdit || isComposingKey(event) || event.ctrlKey || event.metaKey) return false;
   // Alt+↓ opens the column's menu, as Excel does; closed, the focus is back on the cell.
   if (event.altKey) {
@@ -795,7 +824,7 @@ function handleDataCellInputKeydown(event) {
       return false;
     }
     event.preventDefault();
-    selectDataCell(to.row, to.col);
+    selectDataCell(to.row, to.col, { tabFrom: tabRunFrom(at, to) });
     return true;
   }
   if (event.key === "Escape") {
@@ -850,7 +879,9 @@ function handleDataCellCopy(event) {
   const text = ruleFormulaErrorOf(row, field) || ruleCellText(row[field]);
   state.dataCellCopied = text;
   state.dataRangeCopied = null;
-  event.clipboardData.setData("text/plain", formatClipboardCell(text));
+  noteDataCopyPlace();
+  placeDataRange();
+  writeDataClipboard(event.clipboardData, formatClipboardCell(text), [[text]], [field]);
   event.preventDefault();
   return true;
 }
@@ -864,11 +895,12 @@ function handleDataCellPaste(event) {
   if (!at || state.dataCellEdit || state.dataCellComposing || event.isComposing || !event.clipboardData) return false;
   event.preventDefault();
   const text = String(event.clipboardData.getData("text/plain") || "");
+  if (text && !isOwnCopy(text)) dropDataCopyPlace();
   const grid = readPastedGrid(text);
   const range = readDataRange();
   if (!grid.length) return true;
   if (range && grid.length === 1 && grid[0].length === 1) writeDataRange(grid[0][0], "filled", { source: "paste" });
-  else if (range) pasteDataCells(range.top, range.left, grid);
+  else if (range) pasteDataCells(range.top, range.left, tileDataGrid(grid, range));
   else pasteDataCells(at.row, at.col, grid);
   return true;
 }
@@ -912,9 +944,18 @@ function isDataPasteHidden(cells) {
 
 function applyDataPaste({ row, col, cells, paste }) {
   if (isDataPasteHidden(cells)) return null;
+  const place = readDataCopyPlace();
   const step = paste.added ? addDataRows(paste.added, cells, "paste") : applyTableStep({ kind: "cells", source: "paste", cells });
-  if (readDataRange()) paintDataCellSelection({ focus: true });
-  else selectDataCell(row, col);
+  keepDataCopyPlace(place, step);
+  if (!step && readDataRange()) paintDataCellSelection({ focus: true });
+  else {
+    selectDataCell(row, col);
+    // What was pasted is chosen, as in Excel.
+    if (step) {
+      setDataRangeEnd(row + paste.rows - 1, col + paste.columns - 1);
+      paintDataCellSelection({ focus: true });
+    }
+  }
   if (!step) {
     setDataEditMessage(() => formatDataPasteSame(paste), "warning");
     return null;
@@ -976,6 +1017,22 @@ function handleDataCellEditorKeydown(event) {
     commitDataCellEdit("enter");
     return true;
   }
+  if (event.key === "Enter") {
+    // Shift + Enter up, Ctrl / ⌘ + Enter stays.
+    event.preventDefault();
+    commitDataCellEdit(event.shiftKey ? "ArrowUp" : "stay");
+    return true;
+  }
+  if (event.key === "F2") {
+    event.preventDefault();
+    state.dataCellEdit.typed = !state.dataCellEdit.typed;
+    return true;
+  }
+  if (state.dataCellEdit.typed && DATA_CELL_MOVES[event.key] && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    commitDataCellEdit(event.key);
+    return true;
+  }
   if (event.key === "Tab") {
     // At the table's last (first) cell the change is done and the key is the browser's.
     const step = event.shiftKey ? -1 : 1;
@@ -998,7 +1055,23 @@ function handleDataCellEditorKeydown(event) {
 // A press on a cell (pointerdown, before any blur): an open editor elsewhere is done, the cell selected; with Shift
 // the block's other end goes there. Held, the pointer draws a block (startDataRangeDrag()).
 function handleDataTablePointerDown(event) {
-  if (event.target.closest?.("#dataCellEditor, #dataNameEditor")) return;
+  if (event.target.closest?.("#dataCellEditor, #dataNameEditor")) {
+    if (state.dataCellEdit) state.dataCellEdit.typed = false;
+    return;
+  }
+  // The right button opens a menu (handleDataTableContextMenu()); on a block it leaves the block.
+  if (event.button === 2) {
+    const pressed = event.target.closest?.("td[data-row]");
+    const range = readDataRange();
+    const [row, col] = [Number(pressed?.dataset.row), Number(pressed?.dataset.col)];
+    if (!pressed) return;
+    if (range && row >= range.top && row <= range.bottom && col >= range.left && col <= range.right) {
+      event.preventDefault();
+      finishDataCellEdit();
+      paintDataCellSelection({ focus: true });
+      return;
+    }
+  }
   // A press on a row cell while the editor is open: the row is taken now (the draw that ends the edit
   // takes the cell away before its click), the change is done, then the row's menu opens as always.
   state.dataRowMenuTaken = false;
@@ -1044,7 +1117,12 @@ function handleDataTablePointerDown(event) {
 function handleDataTableDoubleClick(event) {
   const cell = event.target.closest?.("td[data-row]");
   if (!cell || event.target.closest?.("#dataCellEditor")) return;
-  startDataCellEdit(Number(cell.dataset.row), Number(cell.dataset.col), undefined, { pressed: true });
+  const text = cell.textContent;
+  const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY);
+  const at = caret && caret.offsetNode?.nodeType === 3 && cell.contains(caret.offsetNode) ? caret.offset : null;
+  if (!startDataCellEdit(Number(cell.dataset.row), Number(cell.dataset.col), undefined, { pressed: true })) return;
+  // The caret where the press was, when the cell showed its text as it is.
+  if (at !== null && text === dom.dataCellEditor.value) dom.dataCellEditor.setSelectionRange?.(at, at);
 }
 
 // The editor lost the focus to anything else: its text is kept (a removal by a draw is not a blur).
