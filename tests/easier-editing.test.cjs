@@ -1267,6 +1267,13 @@ test("v4.8.1 sums: under a block its numbers' sum, average and count, of number 
   assert.equal(sums("0, 4", "3, 4"), "Sum 8 · Average 2.67 · 3 numbers");
   page.evaluate("selectDataCell(0, 4)");
   assert.equal(textOf(page, "dataRangeSums"), "");
+  // Columns side by side: only of one currency; a column with some signs left out is of that currency still.
+  const money = await v41hPage({ text: "名,数量,人民币,也是人民币,美元\n甲,1,¥10,￥1,$5\n乙,,¥20,2,$6\n丙,,¥30,¥3,$7\n丁,4,,¥4,$8\n", cell: [0, 1] });
+  const columns = (from, to, top = 0, bottom = 3) => { money.evaluate(`selectDataCell(${top}, ${from}); extendDataRange(${bottom}, ${to})`); return textOf(money, "dataRangeSums"); };
+  assert.deepEqual([columns(1, 2), columns(3, 4), columns(1, 4)], ["", "", ""]);
+  assert.deepEqual([columns(2, 3), columns(4, 4), columns(2, 2)], ["求和 70 · 平均 10 · 7 个数", "求和 26 · 平均 6.5 · 4 个数", "求和 60 · 平均 20 · 3 个数"]);
+  // A column with no number in the block has no say.
+  assert.deepEqual([columns(2, 3, 0, 1), columns(1, 2, 1, 2)], ["求和 33 · 平均 8.25 · 4 个数", "求和 50 · 平均 25 · 2 个数"]);
 });
 
 test("v4.8.1 small: a block that cannot change keeps what is typed at Ctrl + Enter and says why; a blank pasted or typed on a block is 清空; with every column removed ＋ 加一行 is gray", async () => {

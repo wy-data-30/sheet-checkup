@@ -300,8 +300,8 @@ function tileDataGrid(grid, range) {
   return Array.from({ length: range.rowCount }, (_, row) => wide[row % grid.length]);
 }
 
-// What the numbers of the block add up to, to hold against a total: of its number columns, when they have one unit (no %);
-// not the deleted rows. { sum, mean, count } or null (fewer than two numbers, or over 200,000 cells).
+// What the numbers of the block add up to, to hold against a total: of its number columns, when they have one unit and one
+// currency (no %); not the deleted rows. { sum, mean, count } or null (fewer than two numbers, or over 200,000 cells).
 function readDataRangeSums(range) {
   const cells = readDataRangeCells(range);
   const profiles = cells.fields.map(getFieldProfile).filter((profile) => profile?.typeKey === "numeric");
@@ -312,18 +312,24 @@ function readDataRangeSums(range) {
   if (profiles.length && units.size === 1 && cells.rows.length * profiles.length <= STEP_ASK_CELLS) {
     const rows = getDataAreaRows();
     let [sum, count, percent] = [0, 0, false];
+    // The sign each column's numbers are written with ("" for none): ¥ and $, or an amount and a quantity, do not add up.
+    const signs = new Set();
     profiles.forEach(({ field, numberStrategy }) => {
       const parse = getNumberParser(numberStrategy);
+      const [before, own] = [count, new Set()];
       cells.rows.forEach((index) => {
         const value = rows[index][field];
         const number = parse(value);
         if (number === null) return;
         percent ||= /[%\uff05]/.test(String(value));
+        if (profiles.length > 1) own.add(currencyOfNumberText(String(value)));
         sum += number;
         count += 1;
       });
+      own.delete("");
+      if (count > before) signs.add([...own].sort().join());
     });
-    if (count > 1 && !percent) sums = { sum, mean: sum / count, count };
+    if (count > 1 && !percent && signs.size === 1 && ![...signs][0].includes(",")) sums = { sum, mean: sum / count, count };
   }
   state.dataRangeSums = { key, sums };
   return sums;
