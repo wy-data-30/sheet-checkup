@@ -665,6 +665,8 @@ function clearDataArea() {
   setDataViewMessage("");
   renderDataView();
   dom.dataTable.innerHTML = "";
+  dom.dataFindText.value = "";
+  renderDataFind();
   // 怎么操作 as the window is, until the user says otherwise.
   closeDataHowToSheet();
   state.dataHowTo = null;

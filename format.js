@@ -213,6 +213,10 @@ const I18N_EN = Object.freeze({
   "data.jumpKeep": "Keep as is",
   "data.jumpRemind": "Remind me again",
   "data.jumpPrev": "‹ Previous",
+  "data.find": "Find",
+  "data.findHint": "Text in the table, or a column name",
+  "data.findAll": "Search the whole table",
+  "data.findReplace": "Replace…",
   "data.jumpNext": "Next ›",
   "data.jumpExport": "Export rows",
   "data.jumpBack": "Back to Checkup",
@@ -634,12 +638,15 @@ function listDataHowTo({ touch = false, mac = false } = {}) {
     [L("拖动，或按住 Shift 点", "Drag, or hold Shift and click"), L("选一片，一起填、清空", "Selects a block to fill or clear")],
     [L("打完按 Enter、Tab 或方向键", "Then Enter, Tab or an arrow"), L("存下，走到下一格", "Keeps it and moves on")],
     ["Delete", L("清空选中的格", "Clears the selected cells")],
-    [`${key} + C / V`, L("复制、粘贴，可以多格，和 Excel 通用", "Copy and paste cells, to and from Excel too")],
+    [`${key} + C / X / V`, L("复制、剪切、粘贴，和 Excel 通用", "Copy, cut and paste, to and from Excel too")],
     [`${key} + Z / Y`, L("撤销 / 重做", "Undo / redo")],
     [L(`${key} + 方向键`, `${key} + arrow`), L("跳到头尾；加 Shift 一路选上", "Jumps to the edge; with Shift, selects")],
     [`${key} + D`, L("照最上面一格往下填", "Fills down from the top cell")],
-    [L("点行号", "Click a row number"), L("删除；按住 Shift 选多行", "Delete; hold Shift for several")],
-    [L("点列名", "Click a column name"), L("改列名、查找替换、改类型、去掉", "Rename, replace, change type, remove")]
+    [L("点行号、列名", "Click a row number or name"), L("选整行、整列；拖着选几个", "Selects it; drag for several")],
+    [L("右键", "Right-click"), L("菜单：删除、改列名、改类型……", "Menu: delete, rename, change type…")],
+    [L("拖右下角的小方块", "Drag the corner square"), L("往下填；选了两个数就接着数", "Fills down; from two numbers, counts on")],
+    [`${key} + F`, L("查整张表", "Searches the whole table")],
+    [L("拖列名右边的线", "Drag a name’s right edge"), L("改列宽；双击按内容调", "Sets the width; double-click to fit")]
   ];
 }
 
@@ -1359,6 +1366,26 @@ function formatDataFillOther(counting, texts) {
   const values = formatDataFillTexts(texts, texts.length);
   return L(`改成接着数（${values}…）`, `Count on instead (${values}…)`);
 }
+
+// ---- The find bar, and the writings a column has already ----
+function formatDataFindCount(at, total) {
+  if (!total) return L("没有找到", "Not found");
+  if (at < 0) return L(`共 ${formatInteger(total)} 处`, `${formatInteger(total)} found`);
+  return L(`第 ${formatInteger(at + 1)} 处，共 ${formatInteger(total)} 处`, `${formatInteger(at + 1)} of ${formatInteger(total)}`);
+}
+
+const DATA_FIND_NAME = Lp("这一处是列名", "This one is a column name");
+const DATA_FIND_SHOWN = Lp("只找了显示着的行 · ", "Only the rows shown were searched · ");
+
+function formatDataFindAgain(mac) {
+  const key = mac ? "⌘" : "Ctrl";
+  return L(`再按一次 ${key} + F 用浏览器的查找`, `Press ${key} + F again for the browser’s own search`);
+}
+
+const DATA_SUGGEST_WORDS = Lp(
+  { head: "这一列已有的写法", open: "点一下，或按 Alt + ↓ 选", move: "↑ ↓ 换，Enter 用这个" },
+  { head: "Already in this column", open: "Click one, or press Alt + ↓", move: "↑ ↓ to move, Enter to use" }
+);
 
 // ---- A block of cells ----
 // The row under the table: 选了 5 行 × 1 列, with the cells of deleted rows and removed columns, which stay.

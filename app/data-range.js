@@ -314,15 +314,16 @@ function tileDataGrid(grid, range) {
 }
 
 // What the numbers of the block add up to, to hold against a total: of its number columns, when they have one unit and one
-// currency (no %); not the deleted rows. { sum, mean, count } or null (fewer than two numbers, or over 200,000 cells).
+// currency (no %), in the cells and in their names; not the deleted rows. { sum, mean, count } or null (fewer than two numbers, or over 200,000 cells).
 function readDataRangeSums(range) {
   const cells = readDataRangeCells(range);
   const profiles = cells.fields.map(getFieldProfile).filter((profile) => profile?.typeKey === "numeric");
-  const key = JSON.stringify([state.dataVersion, range.top, range.bottom, range.left, range.right, Boolean(range.rows), profiles.map(({ field, numberStrategy }) => [field, numberStrategy])]);
+  const named = [...new Set(profiles.map(({ field }) => readNameUnit(fieldName(field))))];
+  const key = JSON.stringify([named, state.dataVersion, range.top, range.bottom, range.left, range.right, Boolean(range.rows), profiles.map(({ field, numberStrategy }) => [field, numberStrategy])]);
   if (state.dataRangeSums?.key === key) return state.dataRangeSums.sums;
   const units = new Set(profiles.map(({ numberStrategy }) => JSON.stringify([numberStrategy?.unit || "", numberStrategy?.currency || ""])));
   let sums = null;
-  if (profiles.length && units.size === 1 && cells.rows.length * profiles.length <= STEP_ASK_CELLS) {
+  if (profiles.length && units.size === 1 && named.length === 1 && cells.rows.length * profiles.length <= STEP_ASK_CELLS) {
     const rows = getDataAreaRows();
     let [sum, count, percent] = [0, 0, false];
     // The sign each column's numbers are written with ("" for none): ¥ and $, or an amount and a quantity, do not add up.
@@ -380,7 +381,7 @@ function renderDataRangeBar() {
     fill: () => "",
     count: () => formatDataRange(range.rowCount, range.columnCount, cells.skipped, !cells.count)
   }[mode]();
-  const sums = mode === "count" ? readDataRangeSums(range) : null;
+  const sums = mode === "count" && !readDataWhole("rows") ? readDataRangeSums(range) : null;
   dom.dataRangeSums.textContent = sums ? formatDataRangeSums(sums) : "";
   if (dom.dataRangeText.textContent !== text) dom.dataRangeText.textContent = text;
   dom.dataRangeText.classList.toggle("is-count", mode === "count");

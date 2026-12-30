@@ -320,6 +320,7 @@
             <button id="dataJumpClose" class="secondary-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=data.jumpClose">×</button>
           </span>
         </div>
+        <div id="dataFind" class="data-jump data-find hidden" role="search"><label for="dataFindText" data-i18n="data.find">查找</label><input id="dataFindText" type="text" autocomplete="off" spellcheck="false" placeholder="整张表里的字，或列名" data-i18n-attr="placeholder=data.findHint"><span id="dataFindCount" class="data-jump-position" role="status"></span><span class="data-jump-note"><span id="dataFindNote"></span><button id="dataFindAll" class="text-button hidden" type="button" data-i18n="data.findAll">找整张表</button></span><span class="data-jump-buttons"><button id="dataFindPrev" class="secondary-button" type="button" data-i18n="data.jumpPrev">‹ 上一处</button><button id="dataFindNext" class="secondary-button" type="button" data-i18n="data.jumpNext">下一处 ›</button><button id="dataFindReplace" class="secondary-button" type="button" data-i18n="data.findReplace">替换…</button><button id="dataFindClose" class="secondary-button" type="button" aria-label="关闭" data-i18n-attr="aria-label=data.jumpClose">×</button></span></div>
         <!-- v4.1.0 ③ (spec 2.1): the 一起改 panel, where the bar is (the bar folds away while it is open). -->
         <div id="dataBatch" class="data-batch hidden" role="group" aria-labelledby="dataBatchTitle">
           <h3 id="dataBatchTitle" class="data-batch-title" tabindex="-1"></h3>
@@ -364,6 +365,7 @@
         <div id="dataRowMenu" class="data-row-menu hidden" role="menu"><button id="dataRowMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataRowMenuNote" class="data-row-menu-note"></p><button id="dataRowMenuRestore" class="data-row-menu-item hidden" type="button" role="menuitem"></button></div>
         <div id="dataColumnMenu" class="data-row-menu hidden" role="menu"><button id="dataColumnMenuRename" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuType" class="data-row-menu-item data-row-menu-type" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"></button><div id="dataColumnMenuTypeLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuReplace" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuStandardize" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataColumnMenuFill" class="data-row-menu-item" type="button" role="menuitem"></button><div id="dataColumnMenuLine" class="data-row-menu-line" role="separator"></div><button id="dataColumnMenuAction" class="data-row-menu-item" type="button" role="menuitem"></button><p id="dataColumnMenuNote" class="data-row-menu-note"></p></div>
         <div id="dataCellMenu" class="data-row-menu data-cell-menu hidden" role="menu"><button id="dataCellMenuCut" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataCellMenuCopy" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataCellMenuNames" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataCellMenuPaste" class="data-row-menu-item" type="button" role="menuitem"></button><div class="data-row-menu-line" role="separator"></div><button id="dataCellMenuFill" class="data-row-menu-item" type="button" role="menuitem"></button><button id="dataCellMenuClear" class="data-row-menu-item" type="button" role="menuitem"></button><div id="dataCellMenuLine" class="data-row-menu-line" role="separator"></div><button id="dataCellMenuRows" class="data-row-menu-item" type="button" role="menuitem"></button></div>
+        <div id="dataSuggest" class="data-suggest hidden"></div>
         <p id="dataNameProblem" class="data-name-problem hidden" role="alert"></p>
         <div id="dataPager" class="row-pager">
           <p id="dataPageInfo" class="row-pager-info" aria-live="polite"></p>
@@ -494,6 +496,7 @@
   <script src="app/data-batch.js?v=4.8.1"></script>
   <script src="app/data-changes.js?v=4.8.1"></script>
   <script src="app/data-heads.js?v=4.8.1"></script>
+  <script src="app/data-find.js?v=4.8.1"></script>
   <script src="app/data-jump.js?v=4.8.1"></script>
   <script src="app/field-types.js?v=4.8.1"></script>
   <script src="app/refresh.js?v=4.8.1"></script>

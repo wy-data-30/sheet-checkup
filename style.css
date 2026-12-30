@@ -4078,6 +4078,85 @@ body.is-sizing .data-table thead th.at-edge {
   text-align: left;
 }
 
+/* The find bar in the place of the one that goes from place to place; what it found, and the one it is on. */
+.is-finding #dataJumpBar {
+  display: none;
+}
+
+.data-find input {
+  width: 220px;
+  min-height: 32px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+
+::highlight(data-find) {
+  background-color: #bcd7fa;
+  color: #00306b;
+}
+
+::highlight(data-find-at) {
+  background-color: #0059b8;
+  color: #fff;
+}
+
+/* The writings a column has already, under the cell typed in. */
+.data-suggest {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  min-width: 180px;
+  max-width: 320px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.data-suggest.hidden {
+  display: none;
+}
+
+.data-suggest p {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.data-suggest [role="option"] {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.data-suggest [role="option"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-suggest small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-suggest [role="option"]:hover,
+.data-suggest [aria-selected="true"] {
+  background: #dfeafa;
+}
+
 /* The menu of the cells, at the pointer: the words, the key at the right. */
 .data-cell-menu {
   position: fixed;
@@ -5761,6 +5840,11 @@ select:focus-visible,
 
   .data-fill-handle,
   .data-fill-box {
+    display: none;
+  }
+
+  .data-find,
+  .data-suggest {
     display: none;
   }
 

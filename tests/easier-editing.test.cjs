@@ -971,7 +971,7 @@ test("v4.8.0 ⑤ style: of 怎么操作 only the English item of a block, four l
   assert.match(css, /\n\.data-how-to:not\(\.is-sheet\):lang\(en\) \.data-how-to-items > div:nth-child\(3\):nth-last-child\(9\) \{\n  height: 126px;\n\}/);
   const page = await v41hPage({ text: RANGE_TABLE });
   switchLanguage(page, "en");
-  assert.deepEqual(v400Json(page, "[listDataHowTo()[2][0], listDataHowTo().length, listDataHowTo({ touch: true }).length]"), ["Drag, or hold Shift and click", 11, 4]);
+  assert.deepEqual(v400Json(page, "[listDataHowTo()[2][0], listDataHowTo().length, listDataHowTo({ touch: true }).length]"), ["Drag, or hold Shift and click", 14, 4]);
 });
 
 test("v4.8.0 ③ style: the row to add is not printed", () => {

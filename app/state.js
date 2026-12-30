@@ -214,6 +214,11 @@ function createViewState() {
     // { source, targets, counting, to, step, version }, or null.
     dataCellMenu: null,
     dataFilled: null,
+    // The open find bar (see app/data-find.js), or null; the list of writings under the cell typed in { items, at }, or null,
+    // and those of a column { field, version, list }.
+    dataFind: null,
+    dataSuggest: null,
+    dataSuggestKnown: null,
     // The cell a run of Tabs began at { row, col }: Enter at its end goes under it, as in Excel; or null.
     dataTabFrom: null,
     // What the block's numbers add up to, worked out once a block and version: { key, sums }.
@@ -484,6 +489,16 @@ const dom = {
   dataRangeClear: document.getElementById("dataRangeClear"),
   dataRangeWhole: document.getElementById("dataRangeWhole"),
   dataFillOther: document.getElementById("dataFillOther"),
+  dataFind: document.getElementById("dataFind"),
+  dataFindText: document.getElementById("dataFindText"),
+  dataFindCount: document.getElementById("dataFindCount"),
+  dataFindNote: document.getElementById("dataFindNote"),
+  dataFindAll: document.getElementById("dataFindAll"),
+  dataFindPrev: document.getElementById("dataFindPrev"),
+  dataFindNext: document.getElementById("dataFindNext"),
+  dataFindReplace: document.getElementById("dataFindReplace"),
+  dataFindClose: document.getElementById("dataFindClose"),
+  dataSuggest: document.getElementById("dataSuggest"),
   dataFillBox: document.getElementById("dataFillBox"),
   dataFillHandle: document.getElementById("dataFillHandle"),
   dataCellMenu: document.getElementById("dataCellMenu"),

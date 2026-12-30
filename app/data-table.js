@@ -342,6 +342,7 @@ function renderDataArea() {
   }
   // The column names open the column's menu; an open one follows its column.
   markDataHeadCells();
+  renderDataFind();
   paintDataNameEditor({ focus: wasNaming });
   if (state.dataColumnMenu !== null) {
     if (getDataHeadCell(state.dataColumnMenu)) {
@@ -691,6 +692,7 @@ function startDataCellEdit(row, col, typed, { pressed = false } = {}) {
   // The caret after the text, nothing selected: a key adds to the text, it never replaces it.
   const end = dom.dataCellEditor.value.length;
   dom.dataCellEditor.setSelectionRange?.(end, end);
+  if (typed) refreshDataSuggest();
   return true;
 }
 
@@ -705,6 +707,7 @@ function sizeDataCellEditor() {
 function cancelDataCellEdit() {
   const edit = state.dataCellEdit;
   if (!edit) return;
+  closeDataSuggest();
   state.dataCellEdit = null;
   setDataEditMessage("");
   renderDataArea();
@@ -719,6 +722,7 @@ function cancelDataCellEdit() {
 function commitDataCellEdit(how = "blur") {
   const edit = state.dataCellEdit;
   if (!edit) return null;
+  closeDataSuggest();
   state.dataCellEdit = null;
   setDataEditMessage("");
   const value = String(dom.dataCellEditor.value);
@@ -1030,6 +1034,7 @@ function takeDataCellInput(text) {
 // Keys in the editor. Returns true when the key was taken.
 function handleDataCellEditorKeydown(event) {
   if (!state.dataCellEdit || isComposingKey(event)) return false;
+  if (handleDataSuggestKey(event)) return true;
   if (event.key === "Enter" && event.altKey) {
     // A line break in the cell (any box).
     event.preventDefault();

@@ -1,6 +1,6 @@
 // 像 Excel 的鼠标和查找（v4.9.0）：贴错列和没开框就存的两个老错，点行号列名、列宽，右键菜单、剪切、小方块，查找、提示、求和。
 const {
-  test, assert, textOf, isHidden, v400Json, v41hPage, v41hPaste, v406Heads, importCsvFile, switchLanguage, repoFile, indexHtmlSource
+  test, assert, textOf, isHidden, v400Json, v41hPage, v41hPaste, v406Heads, switchLanguage, repoFile, indexHtmlSource
 } = require("./helpers.cjs");
 
 const MOUSE_TABLE = "a,b,c,d,e,f\n1,x,10,p,k,m\n2,y,20,q,k,m\n3,z,30,r,l,n\n4,w,40,s,l,n\n5,v,50,t,l,n\n";
@@ -825,4 +825,265 @@ test("v4.9.0 square style: it takes the pointer, the frame of what it fills does
   const print = css.slice(css.indexOf("@media print {"));
   assert.match(print, /\.data-fill-handle,\n {2}\.data-fill-box \{\n {4}display: none;/);
   assert.match(print, /\.data-row-menu,/);
+});
+
+// ---- Find ----
+const FIND_TABLE = "名称,数量,备注Ab\n苹果,1,ab\n香蕉,2,\n苹果汁,3,AB c\n梨,4,苹果\n橙,5,x\n";
+const findPage = async (text = FIND_TABLE, options = {}) => {
+  const page = await v41hPage({ text, cell: [0, 0], ...options });
+  page.evaluate('dom.dataTable.offsetParent = {}; document.body.dataset.module = "dataSection"; globalThis.__focused = ""; dom.dataFindText.focus = () => { __focused = "find"; }');
+  return page;
+};
+const pressFind = (page, key = "f", more = {}) => page.evaluate(`(() => { let taken = false; handleDataFindKey({ key: "${key}", ctrlKey: true, target: ${more.inBox ? "dom.dataFindText" : "{}"}, preventDefault() { taken = true; }, ...${JSON.stringify(more)} }); return taken; })()`);
+const findText = (page, text) => { page.evaluate(`dom.dataFindText.value = ${JSON.stringify(text)}`); page.fire("dataFindText", "input", { isComposing: false }); };
+const findEnter = (page, shiftKey = false) => page.fire("dataFindText", "keydown", { key: "Enter", shiftKey, preventDefault() {} });
+const findOf = (page) => [textOf(page, "dataFindCount"), v400Json(page, "state.dataCell && [state.dataCell.row, state.dataCell.col]")];
+const isFinding = (page) => page.evaluate("Boolean(state.dataFind)") && !isHidden(page, "dataFind") && page.evaluate('dom.dataBars.classList.contains("is-finding")');
+
+test("v4.9.0 find: Ctrl + F opens the bar, pressed again in its box it is the browser's; not on another page, behind a question or a panel, with the export panel open", async () => {
+  const page = await findPage();
+  assert.deepEqual([pressFind(page), isFinding(page), page.evaluate("__focused"), textOf(page, "dataFindNote")], [true, true, "find", "再按一次 Ctrl + F 用浏览器的查找"]);
+  assert.deepEqual([pressFind(page, "f", { inBox: true }), isFinding(page)], [false, true]);
+  assert.deepEqual([pressFind(page), pressFind(page, "F")], [true, true], "from the table again: back in the box");
+  switchLanguage(page, "en");
+  assert.equal(textOf(page, "dataFindNote"), "Press Ctrl + F again for the browser’s own search");
+  switchLanguage(page, "zh");
+  page.fire("dataFind", "keydown", { key: "Escape", preventDefault() {} });
+  assert.deepEqual([isFinding(page), page.evaluate('dom.dataBars.classList.contains("is-finding")')], [false, false]);
+  for (const [name, on, off] of [
+    ["another page", 'document.body.dataset.module = "overviewSection"', 'document.body.dataset.module = "dataSection"'],
+    ["the export panel", "state.exportPanel = {}", "state.exportPanel = null"],
+    ["a panel", "state.dataBatch = {}", "state.dataBatch = null"],
+    ["the menu of types", "state.fieldTypeMenu = {}", "state.fieldTypeMenu = null"],
+    ["no table on the page", "dom.dataTable.offsetParent = null", "dom.dataTable.offsetParent = {}"],
+    ["the question before another file", "globalThis.__open = isLeaveDialogOpen; isLeaveDialogOpen = () => true", "isLeaveDialogOpen = __open"]
+  ]) {
+    page.evaluate(on);
+    assert.deepEqual([pressFind(page), pressFind(page, "h"), isFinding(page)], [false, false, false], name);
+    page.evaluate(off);
+  }
+  assert.deepEqual([pressFind(page, "f", { shiftKey: true }), pressFind(page, "f", { altKey: true }), pressFind(page, "f", { ctrlKey: false }), pressFind(page, "f", { ctrlKey: false, metaKey: true })], [false, false, false, true]);
+});
+
+test("v4.9.0 find: a part of the text in any case, names first, then from the selected cell on; Enter and Shift + Enter go round, the count says where", async () => {
+  const page = await findPage();
+  page.evaluate("selectDataCell(1, 0)");
+  pressFind(page);
+  findText(page, "苹果");
+  assert.deepEqual([findOf(page), page.evaluate("__focused")], [["第 2 处，共 3 处", [2, 0]], "find"]);
+  findEnter(page);
+  assert.deepEqual(findOf(page), ["第 3 处，共 3 处", [3, 2]]);
+  findEnter(page);
+  assert.deepEqual(findOf(page), ["第 1 处，共 3 处", [0, 0]]);
+  findEnter(page, true);
+  assert.deepEqual(findOf(page), ["第 3 处，共 3 处", [3, 2]]);
+  page.fire("dataFindPrev", "click", {});
+  assert.deepEqual(findOf(page), ["第 2 处，共 3 处", [2, 0]]);
+  page.fire("dataFindNext", "click", {});
+  assert.deepEqual(findOf(page), ["第 3 处，共 3 处", [3, 2]]);
+  // Another cell selected since: on from there.
+  page.evaluate("selectDataCell(1, 1)");
+  findEnter(page);
+  assert.deepEqual(findOf(page)[1], [2, 0]);
+  page.evaluate("selectDataCell(1, 1)");
+  findEnter(page, true);
+  assert.deepEqual(findOf(page)[1], [0, 0]);
+  findText(page, "ab");
+  assert.deepEqual([findOf(page), textOf(page, "dataFindNote")], [["第 1 处，共 3 处", null], "这一处是列名"]);
+  switchLanguage(page, "en");
+  assert.deepEqual([textOf(page, "dataFindCount"), textOf(page, "dataFindNote")], ["1 of 3", "This one is a column name"]);
+  switchLanguage(page, "zh");
+  findEnter(page);
+  assert.deepEqual([findOf(page), textOf(page, "dataFindNote")], [["第 2 处，共 3 处", [0, 2]], ""]);
+  findText(page, "没有的字");
+  assert.deepEqual([textOf(page, "dataFindCount"), page.elements.get("dataFindNext").disabled, page.elements.get("dataFindPrev").disabled], ["没有找到", true, true]);
+  switchLanguage(page, "en");
+  assert.equal(textOf(page, "dataFindCount"), "Not found");
+  findText(page, "");
+  assert.equal(textOf(page, "dataFindCount"), "");
+});
+
+test("v4.9.0 find: it goes over pages; the name of now is found; a change of the table changes the count; another page of the app or another file closes it", async () => {
+  const page = await findPage(`a,b\n${Array.from({ length: 120 }, (_, index) => `${index % 60 === 59 ? "找我" : "甲"},${index}`).join("\n")}\n`);
+  pressFind(page);
+  findText(page, "找我");
+  assert.deepEqual([findOf(page), page.evaluate("state.dataPage")], [["第 1 处，共 2 处", [59, 0]], 2]);
+  findEnter(page);
+  assert.deepEqual([findOf(page), page.evaluate("state.dataPage")], [["第 2 处，共 2 处", [119, 0]], 3]);
+  page.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 3, field: "a", value: "找我了" }] }); renderDataArea()');
+  assert.deepEqual(findOf(page), ["第 3 处，共 3 处", [119, 0]]);
+  page.evaluate('renameDataColumn("b", "也找我")');
+  assert.deepEqual(findOf(page)[0], "第 4 处，共 4 处");
+  page.evaluate('applyTableStep({ kind: "cells", cells: [{ index: 119, field: "a", value: "x" }] }); renderDataArea()');
+  assert.deepEqual(findOf(page)[0], "共 3 处");
+  switchLanguage(page, "en");
+  assert.equal(findOf(page)[0], "3 found");
+  switchLanguage(page, "zh");
+  page.evaluate('showModule("overviewSection")');
+  assert.equal(isFinding(page), false);
+  page.evaluate('showModule("dataSection"); document.body.dataset.module = "dataSection"');
+  pressFind(page);
+  assert.equal(page.evaluate("dom.dataFindText.value"), "找我", "the text is still there");
+  page.evaluate('commitTabularData(["a"], [{ a: "1" }], "b.csv", beginImport())');
+  assert.deepEqual([page.evaluate("state.dataFind"), isHidden(page, "dataFind"), page.evaluate("dom.dataFindText.value")], [null, true, ""]);
+});
+
+test("v4.9.0 find: with 只看有问题的行 only the rows shown, and it says so; 找整张表 searches every row", async () => {
+  const page = await findPage("a,b\n约1,甲\n2,甲\n3,甲\n4,甲\n5,甲\n6,甲\n7,甲\n8,甲\n9,甲\n10,甲\n");
+  page.evaluate("toggleDataView()");
+  assert.deepEqual(v400Json(page, "state.dataView.rows"), [0]);
+  pressFind(page);
+  findText(page, "甲");
+  assert.deepEqual([findOf(page)[0], textOf(page, "dataFindNote"), isHidden(page, "dataFindAll")], ["第 1 处，共 1 处", "只找了显示着的行 · ", false]);
+  switchLanguage(page, "en");
+  assert.equal(textOf(page, "dataFindNote"), "Only the rows shown were searched · ");
+  switchLanguage(page, "zh");
+  page.fire("dataFindAll", "click", {});
+  assert.deepEqual([findOf(page)[0], textOf(page, "dataFindNote"), isHidden(page, "dataFindAll"), page.evaluate("state.dataView")], ["第 1 处，共 10 处", "", true, null]);
+});
+
+test("v4.9.0 find: 替换… and Ctrl + H open 查找替换 on the whole table, with the text of the bar", async () => {
+  const page = await findPage();
+  pressFind(page);
+  findText(page, "苹果");
+  page.fire("dataFindReplace", "click", {});
+  assert.deepEqual(v400Json(page, "[state.dataBatch.kind, state.dataBatch.choices.replace, dom.dataReplaceFind.value, dom.dataReplaceScope.value, state.dataBatch.count, state.dataFind]"), ["replace", { find: "苹果", with: "", all: true, whole: false, matchCase: false }, "苹果", "all", 3, null]);
+  page.evaluate("closeDataBatch()");
+  assert.equal(pressFind(page, "h"), true);
+  assert.deepEqual(v400Json(page, "[state.dataBatch.kind, dom.dataReplaceFind.value, dom.dataReplaceScope.value]"), ["replace", "", "all"]);
+  page.evaluate("closeDataBatch()");
+  // From the column's menu: on its column, as before.
+  page.evaluate('openDataBatch("replace", { module: "dataSection", field: "名称" })');
+  assert.deepEqual(v400Json(page, "[state.dataBatch.choices.replace.all, dom.dataReplaceScope.value]"), [false, "one"]);
+});
+
+test("v4.9.0 find: a large table is searched when the typing pauses; Enter does not wait; a bar closed or typed in meanwhile is left alone; letters of an IME are not searched", async () => {
+  const page = await findPage();
+  page.evaluate("globalThis.__timers = []; globalThis.setTimeout = window.setTimeout = (run) => { __timers.push(run); return __timers.length; }; globalThis.__rowCount = countTableRows; countTableRows = () => 100000");
+  pressFind(page);
+  findText(page, "苹");
+  assert.deepEqual([textOf(page, "dataFindCount"), page.evaluate("Boolean(state.dataFind.looking)"), page.elements.get("dataFindNext").disabled], ["", true, true]);
+  findText(page, "苹果汁");
+  page.evaluate("countTableRows = __rowCount; __timers.shift()()");
+  assert.equal(textOf(page, "dataFindCount"), "", "the pause of the text typed before");
+  page.evaluate("__timers.shift()()");
+  assert.equal(textOf(page, "dataFindCount"), "第 1 处，共 1 处");
+  page.evaluate("countTableRows = () => 100000");
+  findText(page, "苹果");
+  page.evaluate("countTableRows = __rowCount");
+  findEnter(page);
+  assert.equal(textOf(page, "dataFindCount"), "第 2 处，共 3 处");
+  page.evaluate("closeDataFind(); __timers.forEach((run) => run())");
+  assert.equal(page.evaluate("state.dataFind"), null);
+  pressFind(page);
+  page.evaluate('dom.dataFindText.value = "li"');
+  page.fire("dataFindText", "input", { isComposing: true });
+  assert.notEqual(page.evaluate("state.dataFind.wanted"), "li");
+  page.evaluate('dom.dataFindText.value = "梨"');
+  page.fire("dataFindText", "compositionend", {});
+  assert.equal(textOf(page, "dataFindCount"), "第 1 处，共 1 处");
+});
+
+// ---- The writings a column has already ----
+const SUGGEST_TABLE = `部门,金额,多行\n${["销售部", "销售部", "销售部", "市场部", "市场部", "售后部", "售后部", "售后部", "售后部", "财务部", "销售二部", "销售二部"].map((text, index) => `${text},${index % 3},"a\nb"`).join("\n")}\n`;
+const suggestOf = (page) => (page.evaluate("Boolean(state.dataSuggest)") && !isHidden(page, "dataSuggest") ? v400Json(page, "[state.dataSuggest.items.map(({ text, count }) => text + count), state.dataSuggest.at]") : null);
+const editType = (page, text, more = {}) => { page.evaluate(`dom.dataCellEditor.value = ${JSON.stringify(text)}`); page.fire("dataCellEditor", "input", { isComposing: false, ...more }); };
+const editKey = (page, key, more = {}) => { let taken = false; page.fire("dataCellEditor", "keydown", { key, preventDefault() { taken = true; }, stopPropagation() {}, ...more }); return taken; };
+
+test("v4.9.0 suggest: those that begin with the text first, then those that have it, the most used first; not a writing used once, the text itself, a number column, or a touch screen", async () => {
+  const page = await v41hPage({ text: SUGGEST_TABLE, cell: [9, 0] });
+  page.evaluate('startDataCellEdit(9, 0, "售")');
+  assert.deepEqual(suggestOf(page), [["售后部4", "销售部3", "销售二部2"], -1]);
+  const html = page.elements.get("dataSuggest").innerHTML;
+  assert.match(html, /^<p>这一列已有的写法<\/p>/);
+  assert.match(html, /<span>售后部<\/span><small>4<\/small>/);
+  assert.match(html, /点一下，或按 Alt \+ ↓ 选<\/p>$/);
+  editType(page, "财务");
+  assert.equal(suggestOf(page), null, "used once");
+  editType(page, "销售部");
+  assert.equal(suggestOf(page), null, "as it is typed");
+  editType(page, "销售二");
+  assert.deepEqual(suggestOf(page), [["销售二部2"], -1]);
+  editType(page, "部");
+  assert.deepEqual(suggestOf(page)[0], ["售后部4", "销售部3", "市场部2", "销售二部2"]);
+  editType(page, "");
+  assert.equal(suggestOf(page), null);
+  page.evaluate('cancelDataCellEdit(); startDataCellEdit(9, 1, "1")');
+  assert.equal(suggestOf(page), null, "a number column");
+  page.evaluate('cancelDataCellEdit(); startDataCellEdit(9, 2, "a")');
+  assert.equal(suggestOf(page), null, "a line break in it");
+  page.evaluate('cancelDataCellEdit(); window.matchMedia = (query) => ({ matches: query === TOUCH_QUERY }); startDataCellEdit(9, 0, "售")');
+  assert.equal(suggestOf(page), null, "touch");
+  const many = await v41hPage({ text: `a,b\n${["长".repeat(61), "长".repeat(60), "长1", "长2", "长3", "长4", "长5", "长6"].flatMap((text) => [text, text]).map((text) => `${text},x`).join("\n")}\n`, cell: [0, 0] });
+  many.evaluate('startDataCellEdit(0, 0, "长")');
+  assert.deepEqual(suggestOf(many)[0].map((text) => text.length), [61, 3, 3, 3, 3, 3]);
+});
+
+test("v4.9.0 suggest: Alt + ↓ goes in, ↑ ↓ choose, Enter puts it in and goes down; Esc closes only the list; a press takes one; both languages", async () => {
+  const page = await v41hPage({ text: SUGGEST_TABLE, cell: [9, 0] });
+  page.evaluate('startDataCellEdit(9, 0, "售")');
+  assert.deepEqual([editKey(page, "ArrowDown", { altKey: true }), suggestOf(page)[1]], [true, 0]);
+  assert.match(page.elements.get("dataSuggest").innerHTML, /↑ ↓ 换，Enter 用这个<\/p>$/);
+  editKey(page, "ArrowDown");
+  assert.equal(suggestOf(page)[1], 1);
+  editKey(page, "ArrowUp");
+  editKey(page, "ArrowUp");
+  assert.equal(suggestOf(page)[1], 2);
+  assert.deepEqual([editKey(page, "Escape"), suggestOf(page), page.evaluate("dom.dataCellEditor.value"), page.evaluate("Boolean(state.dataCellEdit)")], [true, null, "售", true]);
+  editType(page, "售");
+  editKey(page, "ArrowDown", { altKey: true });
+  editKey(page, "ArrowDown");
+  editKey(page, "Enter");
+  assert.deepEqual([page.evaluate('state.rows[9]["部门"]'), v400Json(page, "state.dataCell"), suggestOf(page), page.evaluate("state.editSteps.length")], ["销售部", { row: 10, col: 0 }, null, 1]);
+  switchLanguage(page, "en");
+  page.evaluate('startDataCellEdit(8, 0, "市")');
+  assert.match(page.elements.get("dataSuggest").innerHTML, /^<p>Already in this column<\/p>.*Click one, or press Alt \+ ↓<\/p>$/);
+  page.fire("dataSuggest", "click", { target: { closest: () => ({ dataset: { at: "0" } }) } });
+  assert.equal(page.evaluate('state.rows[8]["部门"]'), "市场部");
+});
+
+test("v4.9.0 suggest: until the list is entered ↓, Enter, Tab and Esc do what they did; nothing while an IME composes", async () => {
+  const after = async (key) => {
+    const page = await v41hPage({ text: SUGGEST_TABLE, cell: [9, 0] });
+    page.evaluate('startDataCellEdit(9, 0, "售")');
+    assert.ok(suggestOf(page));
+    editKey(page, key);
+    assert.equal(suggestOf(page), null);
+    return v400Json(page, '[state.rows[9]["部门"], state.dataCell.row, state.dataCell.col, state.dataCellEdit]');
+  };
+  assert.deepEqual([await after("ArrowDown"), await after("Enter"), await after("Tab"), await after("Escape")], [["售", 10, 0, null], ["售", 10, 0, null], ["售", 9, 1, null], ["财务部", 9, 0, null]]);
+  const page = await v41hPage({ text: SUGGEST_TABLE, cell: [9, 0] });
+  page.evaluate('startDataCellEdit(9, 0, "售")');
+  page.fire("dataCellEditor", "compositionstart", {});
+  assert.equal(suggestOf(page), null);
+  editType(page, "售hou", { isComposing: true });
+  assert.equal(suggestOf(page), null);
+  editType(page, "售后", { isComposing: true });
+  page.fire("dataCellEditor", "compositionend", {});
+  assert.deepEqual(suggestOf(page), [["售后部4"], -1]);
+});
+
+// ---- Sums ----
+test("v4.9.0 sums: columns whose names end in different units are not added up; whole rows neither; other brackets do not count", async () => {
+  const sumOf = async (heads, code = "extendDataRange(1, 1)") => {
+    const page = await v41hPage({ text: `${heads},名\n1,10,x\n2,20,y\n3,30,z\n`, cell: [0, 0] });
+    page.evaluate(code);
+    return textOf(page, "dataRangeSums");
+  };
+  const total = "求和 33 · 平均 8.25 · 4 个数";
+  assert.equal(await sumOf("金额(元),运费（元）"), total);
+  assert.equal(await sumOf("金额(元),天数"), "");
+  assert.equal(await sumOf("重量(kg),数量(件)"), "");
+  assert.equal(await sumOf("1月(预算),2月(实际)"), total);
+  assert.equal(await sumOf("金额(元),天数", "extendDataRange(1, 0)"), "求和 3 · 平均 1.5 · 2 个数");
+  assert.equal(await sumOf("金额(元),运费(CNY)"), total);
+  assert.equal(await sumOf("Weight (LBS),Load (lb)"), total);
+  assert.equal(await sumOf("金额(元),运费(USD)"), "");
+  assert.equal(await sumOf("金额(万元),运费(元)"), "");
+  const page = await v41hPage({ text: "a,b\n1,10\n2,20\n3,30\n", cell: [0, 0] });
+  placeHeads(page);
+  clickHead(page, "row", 1);
+  assert.equal(textOf(page, "dataRangeSums"), "");
+  clickHead(page, "column", 1);
+  assert.equal(textOf(page, "dataRangeSums"), "求和 60 · 平均 20 · 3 个数");
 });

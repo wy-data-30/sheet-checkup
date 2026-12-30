@@ -183,6 +183,7 @@ assert.deepEqual(APP_SCRIPT_FILES, [
   "app/data-batch.js",
   "app/data-changes.js",
   "app/data-heads.js",
+  "app/data-find.js",
   "app/data-jump.js",
   "app/field-types.js",
   "app/refresh.js",

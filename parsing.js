@@ -269,6 +269,14 @@ function isPlainOverOne(value) {
   return !hasPercentToken(text) && Math.abs(toPlainNumber(text) ?? 0) > 1;
 }
 
+// The unit a column name has in brackets at its end, 金额(元) or Weight (kg): its name, the same for a currency's spellings;
+// "" for none, or a text in brackets that is no unit.
+function readNameUnit(name) {
+  const written = /[(\uff08]\s*([^()\uff08\uff09]+?)\s*[)\uff09]\s*$/.exec(String(name))?.[1];
+  const match = written && /^[^\d.,]/.test(written) ? matchNumberWithUnit(`1${written}`) : null;
+  return match ? `${match.magnitude}${CURRENCY_OF_UNIT[match.unit] || match.unit}` : "";
+}
+
 // The currency written in a cell that is a number, or "".
 function currencyOfCell(text, match = matchNumberWithUnit(text)) {
   const sign = currencyOfNumberText(text);
