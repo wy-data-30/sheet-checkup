@@ -3367,6 +3367,37 @@ button.sidebar-type::after {
 @keyframes data-copy-x { to { transform: translateX(10px); } }
 @keyframes data-copy-y { to { transform: translateY(10px); } }
 
+/* The square at the end of the selection, dragged down to fill; the dashed frame of what it will fill. */
+.data-fill-handle {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 1px solid #fff;
+  background: var(--primary);
+  cursor: crosshair;
+}
+
+.data-fill-box {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  border: 2px dashed var(--primary);
+  border-top: 0;
+  pointer-events: none;
+}
+
+.data-fill-handle.hidden,
+.data-fill-box.hidden {
+  display: none;
+}
+
+body.is-filling,
+body.is-filling * {
+  cursor: crosshair !important;
+}
+
 /* Where the selection is, on the names and the row numbers. Not printed. */
 @media screen {
   .data-table th.is-here,
@@ -4045,6 +4076,32 @@ body.is-sizing .data-table thead th.at-edge {
   font-size: 13px;
   font-weight: 600;
   text-align: left;
+}
+
+/* The menu of the cells, at the pointer: the words, the key at the right. */
+.data-cell-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 208px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+
+.data-cell-menu .data-row-menu-item:has(kbd) {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.data-cell-menu .data-row-menu-item.hidden {
+  display: none;
+}
+
+.data-cell-menu kbd {
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 /* 按什么读： and the type, › at the end. */
@@ -5699,6 +5756,11 @@ select:focus-visible,
   }
 
   .data-copy-box {
+    display: none;
+  }
+
+  .data-fill-handle,
+  .data-fill-box {
     display: none;
   }
 

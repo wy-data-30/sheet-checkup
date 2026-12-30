@@ -20,6 +20,12 @@ function readDataRange() {
   return { top, bottom, left, right, rows, rowCount: rows ? rows.length : bottom - top + 1, columnCount: right - left + 1 };
 }
 
+// The block, or the selected cell as one.
+function readDataPlace() {
+  const { row, col } = state.dataCell;
+  return readDataRange() || { top: row, bottom: row, left: col, right: col, rows: null, rowCount: 1, columnCount: 1 };
+}
+
 // What of the block can change: the rows not deleted, the columns not removed, how many cells that is, and how
 // many are left out.
 function readDataRangeCells(range) {
@@ -87,8 +93,11 @@ function placeDataRange() {
   [dom.dataRangeBox, dom.dataCopyBox].forEach((box) => {
     if (box.style) Object.assign(box.style, { left: "0", top: "0", width: "0", height: "0" });
   });
+  // The corner square keeps its size.
+  if (dom.dataFillHandle.style) Object.assign(dom.dataFillHandle.style, { left: "0", top: "0" });
   placeDataFrame(dom.dataRangeBox, range);
   placeDataFrame(dom.dataCopyBox, readDataCopyPlace());
+  placeDataFillHandle();
 }
 
 function placeDataFrame(box, range) {
@@ -115,8 +124,7 @@ function readDataCopyPlace() {
 }
 
 function noteDataCopyPlace() {
-  const { row, col } = state.dataCell;
-  const { top, bottom, left, right } = readDataRange() || { top: row, bottom: row, left: col, right: col };
+  const { top, bottom, left, right } = readDataPlace();
   state.dataCopyPlace = { top, bottom, left, right, version: state.dataVersion, view: state.dataView };
 }
 
@@ -137,7 +145,9 @@ function keepDataCopyPlace(place, step) {
 
 // A copy or a cut on the page that was not of the table's cells: the clipboard has something else now.
 function handleOtherCopy(event) {
-  if (!event.defaultPrevented) dropDataCopyPlace();
+  if (event.defaultPrevented) return;
+  state.dataCut = null;
+  dropDataCopyPlace();
 }
 
 // The first and the last cell of the block on the page drawn, and whether it goes on before and after it; or null.
@@ -358,7 +368,7 @@ function renderDataRangeBar() {
   dom.dataPager.classList.toggle("has-range", open);
   dom.dataRangeBar.classList.toggle("hidden", !open);
   const show = (elements, on) => elements.forEach((element) => element.classList.toggle("hidden", !on));
-  const copied = Boolean(range) && (bar?.said === "copied" || bar?.said === "copyFailed");
+  const copied = Boolean(range) && ["copied", "copyFailed", "cut"].includes(bar?.said);
   const cells = range && (!bar?.said || copied) ? readDataRangeCells(range) : null;
   const typing = Boolean(range && state.dataCellEdit);
   const mode = !open ? "" : typing ? "typing" : bar?.said ? "said" : bar?.ask ? "ask" : bar?.filling ? "fill" : "count";
@@ -375,6 +385,7 @@ function renderDataRangeBar() {
   if (dom.dataRangeText.textContent !== text) dom.dataRangeText.textContent = text;
   dom.dataRangeText.classList.toggle("is-count", mode === "count");
   show([dom.dataRangeUndo], mode === "said" && Boolean(bar.step));
+  renderDataFillOther(mode === "said" && ["filledDown", "same"].includes(bar.said));
   show([dom.dataRangeFill, dom.dataRangeCopy, dom.dataRangeClear], mode === "count" || (copied && mode === "said"));
   show([dom.dataRangeValueLabel, dom.dataRangeValue, dom.dataRangeApply, dom.dataRangeCancel], mode === "fill");
   show([dom.dataRangeYes, dom.dataRangeNo], mode === "ask");
@@ -487,22 +498,29 @@ function handleDataRangeBarKeydown(event) {
   return true;
 }
 
+// A cell's own text: a formula error its error text.
+function readDataCellValue(row, field) {
+  return ruleFormulaErrorOf(row, field) || ruleCellText(row[field]);
+}
+
 // The block as clipboard text: a line a row, tabs between cells, each cell as formatClipboardCell() writes it, a
 // blank one blank, a formula error its error text; not the deleted rows, nor the removed columns. A last line that
 // is blank ends with a line break of its own, or it would be lost. own: the grid to paste back here, in which each column
 // keeps its distance from the first: a removed one between them is a hole (null).
-// { text, grid, own, fields, rows, columns }, or null.
-function buildDataRangeCopy() {
-  const range = readDataRange();
+// names: with the column names, as they are now, on a line above.
+// { text, grid, own, fields, rows, columns, names }, or null.
+function buildDataRangeCopy({ names = false } = {}) {
+  const range = names ? readDataPlace() : readDataRange();
   if (!range) return null;
   const { rows, fields, count } = readDataRangeCells(range);
   if (!count) return null;
   const table = getDataAreaRows();
   const grid = rows.map((index) => fields.map((field) => ruleFormulaErrorOf(table[index], field) || ruleCellText(table[index][field])));
+  if (names) grid.unshift(fields.map(fieldName));
   const lines = grid.map((cells) => cells.map((text) => (text === "" ? "" : formatClipboardCell(text))).join("\t"));
   const span = state.fields.slice(state.fields.indexOf(fields[0]), state.fields.indexOf(fields.at(-1)) + 1).map((field) => fields.indexOf(field));
   const own = span.includes(-1) ? grid.map((cells) => span.map((at) => (at < 0 ? null : cells[at]))) : grid;
-  return { text: lines.join("\r\n") + (lines[lines.length - 1] === "" ? "\r\n" : ""), grid, own, fields, rows: rows.length, columns: fields.length };
+  return { text: lines.join("\r\n") + (lines[lines.length - 1] === "" ? "\r\n" : ""), grid, own, fields, rows: rows.length, columns: fields.length, names };
 }
 
 // What goes on the clipboard: the text, and only when Excel would change a cell of it (007, a number of 18 digits, 1-2),
@@ -527,15 +545,25 @@ function buildClipboardHtml(grid, marks) {
 function noteDataRangeCopied(copy) {
   state.dataCellCopied = null;
   state.dataRangeCopied = { text: copy.text, grid: copy.own };
+  state.dataCut = null;
   noteDataCopyPlace();
-  state.dataRangeBar = { said: "copied", rows: copy.rows, columns: copy.columns };
+  state.dataRangeBar = { said: "copied", rows: copy.rows, columns: copy.columns, ...(copy.names ? { names: true } : {}) };
   focusDataRange();
 }
 
+// The same for the selected cell.
+function noteDataCellCopied(text) {
+  state.dataCellCopied = text;
+  state.dataRangeCopied = null;
+  state.dataCut = null;
+  noteDataCopyPlace();
+  placeDataRange();
+}
+
 // Ctrl / ⌘+C on a block. Returns true when there is a block (one with nothing to copy copies nothing).
-function copyDataRangeTo(clipboardData) {
-  if (!readDataRange()) return false;
-  const copy = buildDataRangeCopy();
+function copyDataRangeTo(clipboardData, { names = false } = {}) {
+  if (!readDataRange() && !names) return false;
+  const copy = buildDataRangeCopy({ names });
   if (!copy) return true;
   writeDataClipboard(clipboardData, copy.text, copy.grid, copy.fields);
   noteDataRangeCopied(copy);
@@ -545,14 +573,32 @@ function copyDataRangeTo(clipboardData) {
 // 复制: the same as the keys (handleDataCellCopy() gets the browser's copy event). A browser that does not do that for a
 // button gets the text alone; one that refuses this too is told to press the keys.
 async function copyDataRange() {
-  if (readDataRange()) {
-    state.dataRangeBar = null;
-    focusDataRange();
-    if (document.execCommand?.("copy") && state.dataRangeBar?.said === "copied") return true;
+  return readDataRange() ? copyDataPlace() : false;
+}
+
+// How the copy the page asks for itself is meant: { cut, names } while the browser fires it, else null.
+let dataCopyAs = null;
+
+// The block or the selected cell copied, with the column names, or cut, from a button or the menu.
+async function copyDataPlace(as = {}) {
+  if (!state.dataCell || (as.cut && refuseDataCut())) return false;
+  const before = state.dataCopyPlace;
+  state.dataRangeBar = null;
+  focusDataRange();
+  dataCopyAs = as;
+  let taken = false;
+  try {
+    taken = Boolean(document.execCommand?.("copy"));
+  } finally {
+    dataCopyAs = null;
   }
-  const copy = buildDataRangeCopy();
+  if (taken && state.dataCopyPlace !== before) return true;
+  const { row, col } = state.dataCell;
+  const isCell = !readDataRange() && !as.names;
+  const cell = isCell ? readDataCellValue(getDataAreaRows()[row], state.fields[col]) : null;
+  const copy = isCell ? { text: formatClipboardCell(cell) } : buildDataRangeCopy(as);
   if (!copy) return false;
-  const range = state.dataRange;
+  const [range, version, at] = [state.dataRange, state.dataVersion, state.dataCell];
   let done = false;
   try {
     await window.navigator.clipboard.writeText(copy.text);
@@ -561,13 +607,432 @@ async function copyDataRange() {
     done = false;
   }
   // Another block, or none, was chosen while the browser asked.
-  if (state.dataRange !== range) return done;
-  if (done) noteDataRangeCopied(copy);
-  else {
+  if (state.dataRange !== range || state.dataVersion !== version || state.dataCell !== at) return done;
+  if (!done) {
     state.dataRangeBar = { said: "copyFailed" };
     focusDataRange();
+    return false;
   }
-  return done;
+  if (isCell) noteDataCellCopied(cell);
+  else noteDataRangeCopied(copy);
+  if (as.cut) noteDataCut();
+  return true;
+}
+
+// ---- Cut ----
+// Ctrl / ⌘ + X: the cells are copied and stay; pasted in this table while it is as it was, they are cleared in the same
+// step (applyDataPaste()). Not the cells of deleted rows and removed columns.
+function handleDataCellCut(event) {
+  const at = state.dataCell;
+  if (!at || !getDataAreaRows()[at.row] || state.dataCellEdit || state.dataCellComposing || !event.clipboardData) return false;
+  if (refuseDataCut()) {
+    event.preventDefault();
+    return true;
+  }
+  if (!handleDataCellCopy(event)) return false;
+  noteDataCut();
+  return true;
+}
+
+// Over 200,000 cells nothing is cut, and it says so.
+function refuseDataCut() {
+  const { count } = readDataRangeCells(readDataPlace());
+  if (judgeStepSize(count) === "ok") return false;
+  setDataEditMessage("");
+  state.dataRangeBar = { said: "cutTooMany", count };
+  focusDataRange();
+  return true;
+}
+
+function noteDataCut() {
+  const { rows, fields, count } = readDataRangeCells(readDataPlace());
+  if (!count) {
+    const refusal = readDataRange() ? null : getDataCellRefusal(state.fields[state.dataCell.col]);
+    if (refusal) setDataEditMessage(refusal, "warning");
+    return;
+  }
+  state.dataCut = { place: state.dataCopyPlace, rows, fields };
+  state.dataRangeBar = { said: "cut", rows: rows.length, columns: fields.length };
+  focusDataRange();
+}
+
+// Whether a text pasted is what was cut: "move" while the table is as it was, "late" after Esc or a change, else null.
+function readDataCut(text) {
+  if (!state.dataCut || !text || !isOwnCopy(text)) return null;
+  return readDataCopyPlace() === state.dataCut.place ? "move" : "late";
+}
+
+// What a paste of the cells cut does to their old places: those that found a place are cleared, but for one the paste
+// itself writes on; the others stay. cells: the paste's; rows: how many of the grid's rows it pastes.
+// { clear: [{ index, field, value }], stayed, covered (had no place, and the paste wrote on them) }.
+function readDataMove({ rows: cutRows, fields }, col, cells, rows) {
+  const table = getDataAreaRows();
+  const first = state.fields.indexOf(fields[0]);
+  const pasted = new Set(cells.map(({ index, field }) => `${index}\u0000${field}`));
+  const lands = fields.map((field) => {
+    const target = state.fields[col + state.fields.indexOf(field) - first];
+    return target !== undefined && !state.droppedFields.has(target);
+  });
+  const move = { clear: [], stayed: 0, covered: 0 };
+  cutRows.forEach((index, line) => fields.forEach((field, at) => {
+    const isCovered = pasted.has(`${index}\u0000${field}`);
+    // The last lines pasted past the table's end are left out when they are blank.
+    if (line >= rows && ruleCellText(table[index][field]) === "") return;
+    if (lands[at] && line < rows) {
+      if (!isCovered) move.clear.push({ index, field, value: "" });
+    } else if (isCovered) move.covered += 1;
+    else move.stayed += 1;
+  }));
+  return move;
+}
+
+// ---- The menu of the cells ----
+// The right button on a cell, Shift + F10 or the menu key on the selected one. Its items are the keys' and the buttons'.
+const DATA_CELL_MENU_ITEMS = Object.freeze({ cut: "dataCellMenuCut", copy: "dataCellMenuCopy", names: "dataCellMenuNames", paste: "dataCellMenuPaste", fill: "dataCellMenuFill", clear: "dataCellMenuClear" });
+const DATA_CELL_MENU_MARGIN = 8;
+
+// Where the page and the table are scrolled to.
+function readDataScroll() {
+  return `${window.scrollX},${window.scrollY},${dom.dataTableWrap.scrollLeft},${dom.dataTableWrap.scrollTop}`;
+}
+
+function openDataCellMenu(x, y) {
+  if (!state.dataCell) return false;
+  setDataEditMessage("");
+  closeDataRowMenu({ focus: false });
+  closeDataColumnMenu({ focus: false });
+  state.dataCellMenu = { at: readDataScroll() };
+  renderDataCellMenu();
+  const menu = dom.dataCellMenu;
+  menu.classList.remove("hidden");
+  if (menu.style) {
+    const [width, height] = [menu.offsetWidth || 0, menu.offsetHeight || 0];
+    const [right, bottom] = [document.documentElement.clientWidth, document.documentElement.clientHeight];
+    menu.style.left = `${Math.max(DATA_CELL_MENU_MARGIN, Math.min(x, right - width - DATA_CELL_MENU_MARGIN))}px`;
+    // Above the pointer when there is no room under it.
+    menu.style.top = `${y + height + DATA_CELL_MENU_MARGIN > bottom ? Math.max(DATA_CELL_MENU_MARGIN, y - height) : y}px`;
+  }
+  listDataCellMenuItems()[0]?.focus?.({ preventScroll: true });
+  return true;
+}
+
+// The rows of the item 删除 / 恢复: none on the row to add, nor with whole columns.
+function readDataCellMenuRows() {
+  if (isDataAddRow(state.dataCell.row) || readDataWhole("columns")) return null;
+  return splitDataRows(readDataPlace());
+}
+
+function renderDataCellMenu() {
+  const isAdd = isDataAddRow(state.dataCell.row);
+  const { count } = isAdd ? { count: 0 } : readDataRangeCells(readDataPlace());
+  const words = Lpick(DATA_CELL_MENU);
+  const keys = listDataCellMenuKeys(isMacKeyboard());
+  // A text can be pasted in the row to add, not in a removed column alone.
+  const isOff = { paste: !readDataRange() && state.droppedFields.has(state.fields[state.dataCell.col]) };
+  Object.entries(DATA_CELL_MENU_ITEMS).forEach(([name, id]) => {
+    dom[id].innerHTML = `<span>${escapeHtml(words[name])}</span><kbd>${escapeHtml(keys[name])}</kbd>`;
+    dom[id].disabled = isOff[name] ?? !count;
+  });
+  dom.dataCellMenuFill.classList.toggle("hidden", !readDataRange());
+  const rows = readDataCellMenuRows();
+  dom.dataCellMenuLine.classList.toggle("hidden", !rows);
+  dom.dataCellMenuRows.classList.toggle("hidden", !rows);
+  dom.dataCellMenuRows.textContent = rows ? formatDataRowsAction(rows) : "";
+}
+
+function listDataCellMenuItems() {
+  return [...Object.values(DATA_CELL_MENU_ITEMS).map((id) => dom[id]), dom.dataCellMenuRows].filter((item) => !item.disabled && !item.classList.contains("hidden"));
+}
+
+function closeDataCellMenu({ focus = false } = {}) {
+  if (!state.dataCellMenu && dom.dataCellMenu.classList.contains("hidden")) return false;
+  state.dataCellMenu = null;
+  dom.dataCellMenu.classList.add("hidden");
+  if (focus) focusDataRange();
+  return true;
+}
+
+function handleDataCellMenuOutside(event) {
+  if (state.dataCellMenu && !event.target.closest?.("#dataCellMenu")) closeDataCellMenu();
+}
+
+// The event of a scroll comes after it: selecting a cell half in view scrolls the table before its menu opens.
+function handleDataCellMenuScroll() {
+  if (state.dataCellMenu && state.dataCellMenu.at !== readDataScroll()) closeDataCellMenu();
+}
+
+function handleDataCellMenuKeydown(event) {
+  if (event.key === "Escape" || event.key === "Tab") {
+    event.preventDefault();
+    closeDataCellMenu({ focus: true });
+    return true;
+  }
+  const items = listDataCellMenuItems();
+  const at = items.indexOf(event.target);
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (to === undefined || !items.length) return false;
+  event.preventDefault();
+  items[(to + items.length) % items.length].focus?.({ preventScroll: true });
+  return true;
+}
+
+// Shift + F10 and the menu key: under the selected cell, or the first one of the block's on this page.
+function openDataCellMenuByKey(event) {
+  if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return false;
+  if (state.dataBatch || isWindowMatching(TOUCH_QUERY)) return false;
+  event.preventDefault();
+  const at = state.dataCell;
+  const cell = getDataCellElement(at.row, at.col) || findDataRangeKeyCell();
+  const box = cell?.getBoundingClientRect?.();
+  return openDataCellMenu(box ? box.left + DATA_CELL_MENU_MARGIN : 0, box ? box.bottom : 0);
+}
+
+// The right button on a cell (its press has selected it, or left the block it is in). With Shift, in a box and with a panel
+// open the menu is the browser's.
+function handleDataCellContextMenu(event) {
+  if (event.shiftKey || state.dataBatch || state.dataCellEdit || isWindowMatching(TOUCH_QUERY)) return false;
+  if (!event.target.closest?.("#dataTable td[data-row]") || !state.dataCell) return false;
+  event.preventDefault();
+  return openDataCellMenu(event.clientX, event.clientY);
+}
+
+function cutDataFromMenu() {
+  closeDataCellMenu();
+  return copyDataPlace({ cut: true });
+}
+
+function copyDataFromMenu({ names = false } = {}) {
+  closeDataCellMenu();
+  return copyDataPlace({ names });
+}
+
+// The browser may ask the user first: a cell selected or changed meanwhile, and nothing is pasted.
+async function pasteDataFromMenu() {
+  closeDataCellMenu({ focus: true });
+  const [at, range, version] = [state.dataCell, state.dataRange, state.dataVersion];
+  const isSame = () => state.dataCell === at && state.dataRange === range && state.dataVersion === version && !state.dataCellEdit;
+  let text = null;
+  try {
+    text = await window.navigator.clipboard.readText();
+  } catch {
+    text = null;
+  }
+  if (!isSame()) return false;
+  if (text === null) {
+    setDataEditMessage(() => formatDataPasteRefused(isMacKeyboard()), "warning");
+    focusDataRange();
+    return false;
+  }
+  return pasteDataText(text);
+}
+
+function fillDataFromMenu() {
+  closeDataCellMenu();
+  return openDataRangeFill();
+}
+
+function clearDataFromMenu() {
+  closeDataCellMenu();
+  return readDataRange() ? clearDataRange() : clearDataCell(state.dataCell.row, state.dataCell.col);
+}
+
+function changeDataRowsFromMenu() {
+  if (!readDataCellMenuRows()) return null;
+  closeDataCellMenu();
+  const step = changeDataRows(readDataPlace());
+  renderDataArea();
+  focusDataRange();
+  return step;
+}
+
+// ---- The corner square ----
+// At the right end under the block: dragged down it fills the rows it passes, pressed twice it fills down to the next cell
+// with a text. One cell is copied; several that go on evenly are counted on (readFillSeries()), else copied again and
+// again. Deleted rows are passed over; with 只看有问题的行 only the rows listed are filled.
+// dataFillDrag: the drag under way { source, to (the row under the pointer, or null), targets, x, y, frame, version }.
+let dataFillDrag = null;
+
+function canFillDataDown() {
+  if (!state.dataCell || isDataAddRow(state.dataCell.row) || isWindowMatching(TOUCH_QUERY)) return false;
+  if (state.dataCellEdit || state.dataBatch || readDataWhole("columns")) return false;
+  return Boolean(readDataRangeCells(readDataPlace()).count);
+}
+
+function placeDataFillHandle() {
+  const handle = dom.dataFillHandle;
+  const edge = canFillDataDown() ? listDataRangeEdge(readDataPlace()) : null;
+  const shown = Boolean(edge) && !edge.down;
+  handle.classList.toggle("hidden", !shown);
+  if (!shown || !handle.style || !edge.last.getBoundingClientRect) return;
+  const wrap = dom.dataTableWrap;
+  const frame = wrap.getBoundingClientRect();
+  const last = edge.last.getBoundingClientRect();
+  // Never past the table's own edges: it would give the table a scroll bar.
+  handle.style.left = `${Math.min(last.right - frame.left - wrap.clientLeft + wrap.scrollLeft - 5, dom.dataTable.offsetWidth - 9)}px`;
+  handle.style.top = `${Math.min(last.bottom - frame.top - wrap.clientTop + wrap.scrollTop - 5, dom.dataTable.offsetHeight - 9)}px`;
+}
+
+// { range, columns: [{ field, texts, series }], several }, as the table is now.
+function readDataFillSource() {
+  const range = readDataPlace();
+  const { rows, fields } = readDataRangeCells(range);
+  const table = getDataAreaRows();
+  const columns = fields.map((field) => {
+    const texts = rows.map((index) => readDataCellValue(table[index], field));
+    return { field, texts, series: readFillSeries(texts) };
+  });
+  return { range, columns, several: rows.length > 1 };
+}
+
+// The first column that counts on over so many rows, or undefined.
+function findCountedColumn({ columns }, count) {
+  return columns.find(({ series }) => isFillCounted(series, count));
+}
+
+function startDataFillDrag(event) {
+  if (event.button || !canFillDataDown()) return;
+  event.preventDefault();
+  event.stopPropagation();
+  dataFillDrag = { source: readDataFillSource(), to: null, targets: [], x: event.clientX, y: event.clientY, frame: 0, version: state.dataVersion };
+  document.body.classList.add("is-filling");
+}
+
+function handleDataFillMove(event) {
+  const drag = dataFillDrag;
+  if (!drag) return;
+  // The button was let go outside the window: nothing is filled.
+  if (event.buttons === 0) {
+    stopDataFillDrag();
+    renderDataRangeBar();
+    return;
+  }
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  event.preventDefault?.();
+  followDataFillDrag();
+  if (!drag.frame) drag.frame = window.requestAnimationFrame(scrollDataFillDrag);
+}
+
+function followDataFillDrag() {
+  const drag = dataFillDrag;
+  const { source } = drag;
+  const at = findDataCellAt(drag.x, drag.y);
+  const row = at ? Math.min(at.row, countTableRows() - 1) : null;
+  const to = row !== null && row > source.range.bottom ? row : null;
+  if (to === drag.to) return;
+  drag.to = to;
+  drag.targets = to === null ? [] : listDataFillTargets(source.range.bottom, to);
+  placeDataFrame(dom.dataFillBox, to === null ? null : { ...source.range, top: stepDataViewRow(source.range.bottom, 1), bottom: to });
+  state.dataRangeBar = drag.targets.length ? { said: "filling", ...readDataFilling(source, drag.targets.length, source.several) } : null;
+  renderDataRangeBar();
+}
+
+// What letting go does, for the row under the table: the texts of the first column that counts on, else of the first.
+function readDataFilling(source, places, wanted) {
+  const counted = wanted ? findCountedColumn(source, places) : undefined;
+  const column = counted || source.columns[0];
+  const at = places > 4 ? [0, 1, places - 1] : Array.from({ length: places }, (_, place) => place);
+  return { counting: Boolean(counted), count: places * source.columns.length, places, texts: at.map((place) => fillTextAt(column, place, places, Boolean(counted))) };
+}
+
+// The rows listed under a row, down to another, without the deleted ones.
+function listDataFillTargets(bottom, to) {
+  return dataRowList().slice(placeOfDataRow(bottom) + 1, placeOfDataRow(to) + 1).filter((index) => !state.deletedRows.has(index));
+}
+
+function scrollDataFillDrag() {
+  const drag = dataFillDrag;
+  if (!drag) return;
+  drag.frame = 0;
+  const wrap = dom.dataTableWrap;
+  if (drag.y <= getDataCellsFrame().bottom) return;
+  const top = wrap.scrollTop;
+  wrap.scrollTop += DATA_RANGE_SCROLL_STEP;
+  followDataFillDrag();
+  if (wrap.scrollTop !== top) drag.frame = window.requestAnimationFrame(scrollDataFillDrag);
+}
+
+function stopDataFillDrag() {
+  const drag = dataFillDrag;
+  if (!drag) return null;
+  if (drag.frame) window.cancelAnimationFrame?.(drag.frame);
+  dataFillDrag = null;
+  document.body.classList.remove("is-filling");
+  placeDataFrame(dom.dataFillBox, null);
+  if (state.dataRangeBar?.said === "filling") state.dataRangeBar = null;
+  return drag;
+}
+
+function endDataFillDrag() {
+  const drag = stopDataFillDrag();
+  if (!drag) return null;
+  if (drag.targets.length && drag.version === state.dataVersion) return applyDataFill(drag.source, drag.targets, drag.source.several, drag.to);
+  focusDataRange();
+  return null;
+}
+
+// One step; counting: count on where a column can. The block is then what was there and what was filled.
+function applyDataFill(source, targets, wanted, to) {
+  const count = targets.length * source.columns.length;
+  setDataEditMessage("");
+  if (judgeStepSize(count) !== "ok") {
+    state.dataRangeBar = { said: "tooMany", count };
+    focusDataRange();
+    return null;
+  }
+  const counted = findCountedColumn(source, targets.length);
+  const counting = wanted && Boolean(counted);
+  const cells = targets.flatMap((index, place) => source.columns.map((column) => ({ index, field: column.field, value: fillTextAt(column, place, targets.length, counting) })));
+  const step = applyTableStep({ kind: "cells", source: "typed", cells });
+  cancelDataRange();
+  state.dataCell = { row: source.range.top, col: source.range.left };
+  setDataRangeEnd(to, source.range.right);
+  state.dataRangeBar = step ? { said: "filledDown", counting, count: step.cells.length, step: step.id } : { said: "same" };
+  state.dataFilled = counted ? { source, targets, counting, to, step: step ? step.id : null, version: state.dataVersion } : null;
+  focusDataRange();
+  return step;
+}
+
+// 改成照抄 / 改成接着数（3、4…）, while the fill is the last thing done.
+function readDataFilled() {
+  const filled = state.dataFilled;
+  return filled && filled.version === state.dataVersion ? filled : null;
+}
+
+function renderDataFillOther(shown) {
+  const filled = shown ? readDataFilled() : null;
+  dom.dataFillOther.classList.toggle("hidden", !filled);
+  dom.dataFillOther.textContent = filled ? formatDataFillOther(filled.counting, readDataFilling(filled.source, filled.targets.length, true).texts.slice(0, 2)) : "";
+}
+
+// The other way in the place of the first: undone at one go.
+function swapDataFill() {
+  const filled = readDataFilled();
+  if (!filled) return null;
+  if (filled.step !== null) undoTableStep();
+  return applyDataFill(filled.source, filled.targets, !filled.counting, filled.to);
+}
+
+// A double-click on the square: down to the next cell with a text in any of the columns, over pages.
+function fillDataToEnd(event) {
+  event.preventDefault();
+  stopDataFillDrag();
+  if (!canFillDataDown()) return null;
+  const source = readDataFillSource();
+  const table = getDataAreaRows();
+  const list = dataRowList();
+  const targets = [];
+  let place = placeOfDataRow(source.range.bottom) + 1;
+  for (; place < list.length; place += 1) {
+    if (state.deletedRows.has(list[place])) continue;
+    if (source.columns.some(({ field }) => readDataCellValue(table[list[place]], field).trim() !== "")) break;
+    targets.push(list[place]);
+  }
+  if (targets.length) return applyDataFill(source, targets, source.several, targets.at(-1));
+  setDataEditMessage("");
+  state.dataRangeBar = place < list.length ? { said: "notBlank" } : null;
+  focusDataRange();
+  return null;
 }
 
 // Whether a text pasted is the copy made here last.

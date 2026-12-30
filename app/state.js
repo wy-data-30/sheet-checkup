@@ -208,6 +208,12 @@ function createViewState() {
     dataRangeCopied: null,
     // Where the cells copied last are { top, bottom, left, right, version, view }, for the moving frame; or null.
     dataCopyPlace: null,
+    // The cells were cut, not copied: { place (their dataCopyPlace), rows, fields } until they are pasted here, or null.
+    dataCut: null,
+    // The menu of the cells open { at: readDataScroll() }, or null; what the corner square filled last, to do it the other way
+    // { source, targets, counting, to, step, version }, or null.
+    dataCellMenu: null,
+    dataFilled: null,
     // The cell a run of Tabs began at { row, col }: Enter at its end goes under it, as in Excel; or null.
     dataTabFrom: null,
     // What the block's numbers add up to, worked out once a block and version: { key, sums }.
@@ -477,6 +483,18 @@ const dom = {
   dataRangeCopy: document.getElementById("dataRangeCopy"),
   dataRangeClear: document.getElementById("dataRangeClear"),
   dataRangeWhole: document.getElementById("dataRangeWhole"),
+  dataFillOther: document.getElementById("dataFillOther"),
+  dataFillBox: document.getElementById("dataFillBox"),
+  dataFillHandle: document.getElementById("dataFillHandle"),
+  dataCellMenu: document.getElementById("dataCellMenu"),
+  dataCellMenuCut: document.getElementById("dataCellMenuCut"),
+  dataCellMenuCopy: document.getElementById("dataCellMenuCopy"),
+  dataCellMenuNames: document.getElementById("dataCellMenuNames"),
+  dataCellMenuPaste: document.getElementById("dataCellMenuPaste"),
+  dataCellMenuFill: document.getElementById("dataCellMenuFill"),
+  dataCellMenuClear: document.getElementById("dataCellMenuClear"),
+  dataCellMenuLine: document.getElementById("dataCellMenuLine"),
+  dataCellMenuRows: document.getElementById("dataCellMenuRows"),
   dataWidthStyle: document.getElementById("dataWidthStyle"),
   dataRangeValueLabel: document.getElementById("dataRangeValueLabel"),
   dataRangeValue: document.getElementById("dataRangeValue"),

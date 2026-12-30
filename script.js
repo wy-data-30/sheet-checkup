@@ -250,6 +250,27 @@ dom.dataTable.addEventListener("mousemove", markDataHeadPart);
 dom.dataTable.addEventListener("dblclick", handleDataEdgeDoubleClick);
 dom.dataRangeWhole.addEventListener("click", applyDataWhole);
 
+// The menu of the cells, cut, the corner square.
+dom.dataCellMenuCut.addEventListener("click", cutDataFromMenu);
+dom.dataCellMenuCopy.addEventListener("click", () => copyDataFromMenu());
+dom.dataCellMenuNames.addEventListener("click", () => copyDataFromMenu({ names: true }));
+dom.dataCellMenuPaste.addEventListener("click", pasteDataFromMenu);
+dom.dataCellMenuFill.addEventListener("click", fillDataFromMenu);
+dom.dataCellMenuClear.addEventListener("click", clearDataFromMenu);
+dom.dataCellMenuRows.addEventListener("click", changeDataRowsFromMenu);
+dom.dataCellMenu.addEventListener("keydown", handleDataCellMenuKeydown);
+// The menu key let go over the menu it opened opens no other.
+dom.dataCellMenu.addEventListener("contextmenu", (event) => event.preventDefault());
+window.addEventListener("pointerdown", handleDataCellMenuOutside);
+window.addEventListener("scroll", handleDataCellMenuScroll, { capture: true, passive: true });
+window.addEventListener("resize", () => closeDataCellMenu());
+dom.dataCellInput.addEventListener("cut", handleDataCellCut);
+dom.dataFillHandle.addEventListener("mousedown", startDataFillDrag);
+dom.dataFillHandle.addEventListener("dblclick", fillDataToEnd);
+window.addEventListener("mousemove", handleDataFillMove);
+window.addEventListener("mouseup", endDataFillDrag);
+dom.dataFillOther.addEventListener("click", swapDataFill);
+
 // A block of cells: the pointer held and moved, its frame as wide and high as the cells, the buttons under the table.
 window.addEventListener("mousemove", handleDataRangeDragMove);
 window.addEventListener("mouseup", stopDataRangeDrag);

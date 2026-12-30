@@ -773,7 +773,10 @@ function handleDataTableContextMenu(event) {
   if (event.shiftKey || event.target.closest?.("input, textarea")) return;
   const line = event.target.closest?.("td.data-line");
   const head = event.target.closest?.(DATA_HEAD_SELECTOR);
-  if (!line && !head) return;
+  if (!line && !head) {
+    handleDataCellContextMenu(event);
+    return;
+  }
   const index = line ? getDataLineRow(line) : getDataHeadColumn(head);
   if (index === null) return;
   event.preventDefault();

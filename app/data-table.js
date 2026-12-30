@@ -234,6 +234,7 @@ function renderDataView() {
 // One page of the file's rows, state.dataPage clamped. A total row the user kept has 不进统计 in
 // its row cell; it looks like the others, as it is exported like them. The words are picked once per draw.
 function renderDataArea() {
+  closeDataCellMenu();
   const rows = getDataAreaRows();
   forgetVanishedDataRows(rows.length);
   const view = listDataViewRows();
@@ -616,7 +617,7 @@ function leaveDataCell() {
   } else if (state.dataRowMenu !== null || state.dataRowPick) {
     closeDataRowMenu({ focus: false });
   } else if (dropDataCopyPlace()) {
-    if (state.dataRangeBar?.said === "copied") state.dataRangeBar = null;
+    if (["copied", "cut"].includes(state.dataRangeBar?.said)) state.dataRangeBar = null;
     paintDataCellSelection({ focus: true });
   } else if (readDataRange()) {
     selectDataCell(state.dataCell.row, state.dataCell.col);
@@ -814,7 +815,7 @@ function isComposingKey(event) {
 // Keys on the selected cell's input. Returns true when the key was taken.
 function handleDataCellInputKeydown(event) {
   const at = state.dataCell;
-  if (at && !state.dataCellEdit && !isComposingKey(event) && handleDataFarKey(event)) return true;
+  if (at && !state.dataCellEdit && !isComposingKey(event) && (openDataCellMenuByKey(event) || handleDataFarKey(event))) return true;
   if (!at || state.dataCellEdit || isComposingKey(event) || event.ctrlKey || event.metaKey) return false;
   // Alt+↓ opens the column's menu, as Excel does; closed, the focus is back on the cell.
   if (event.altKey) {
@@ -877,17 +878,16 @@ function handleDataCellCopy(event) {
   const at = state.dataCell;
   const row = at ? getDataAreaRows()[at.row] : null;
   if (!row || state.dataCellEdit || state.dataCellComposing || !event.clipboardData) return false;
-  if (copyDataRangeTo(event.clipboardData)) {
+  if (copyDataRangeTo(event.clipboardData, dataCopyAs || undefined)) {
+    if (dataCopyAs?.cut) noteDataCut();
     event.preventDefault();
     return true;
   }
   const field = state.fields[at.col];
   const text = ruleFormulaErrorOf(row, field) || ruleCellText(row[field]);
-  state.dataCellCopied = text;
-  state.dataRangeCopied = null;
-  noteDataCopyPlace();
-  placeDataRange();
+  noteDataCellCopied(text);
   writeDataClipboard(event.clipboardData, formatClipboardCell(text), [[text]], [field]);
+  if (dataCopyAs?.cut) noteDataCut();
   event.preventDefault();
   return true;
 }
@@ -900,19 +900,38 @@ function handleDataCellPaste(event) {
   const at = state.dataCell;
   if (!at || state.dataCellEdit || state.dataCellComposing || event.isComposing || !event.clipboardData) return false;
   event.preventDefault();
-  const text = String(event.clipboardData.getData("text/plain") || "");
-  if (text && !isOwnCopy(text)) dropDataCopyPlace();
+  return pasteDataText(String(event.clipboardData.getData("text/plain") || ""));
+}
+
+// What was cut goes once, from the block's top left cell on, and leaves its old place; after Esc or a change it is pasted
+// as a copy, and it says so.
+function pasteDataText(text) {
+  if (text && !isOwnCopy(text)) {
+    state.dataCut = null;
+    dropDataCopyPlace();
+  }
   const grid = readPastedGrid(text);
   const range = readDataRange();
+  const { row, col } = range ? { row: range.top, col: range.left } : state.dataCell;
   if (!grid.length) return true;
-  if (range && grid.length === 1 && grid[0].length === 1) writeDataRange(grid[0][0], "filled", { source: "paste" });
-  else if (range) pasteDataCells(range.top, range.left, tileDataGrid(grid, range));
-  else pasteDataCells(at.row, at.col, grid);
+  const cut = readDataCut(text);
+  if (cut === "move") {
+    pasteDataCells(row, col, grid, state.dataCut);
+    return true;
+  }
+  const step = range && grid.length === 1 && grid[0].length === 1
+    ? writeDataRange(grid[0][0], "filled", { source: "paste" })
+    : pasteDataCells(row, col, range ? tileDataGrid(grid, range) : grid);
+  if (cut === "late" && step) {
+    state.dataCut = null;
+    setDataEditMessage(() => Lpick(DATA_CUT_LEFT), "warning");
+  }
   return true;
 }
 
-// Fills the grid from a cell: says why not, asks over 200,000 cells, or makes the step.
-function pasteDataCells(row, col, grid) {
+// Fills the grid from a cell: says why not, asks over 200,000 cells, or makes the step. cut: the cells are moved
+// (state.dataCut): their old places are cleared with it; the size is of what is pasted.
+function pasteDataCells(row, col, grid, cut = null) {
   setDataEditMessage("");
   const { cells, ...said } = buildPasteCells(row, state.fields[col], grid);
   // Nothing but blank lines past the table's end.
@@ -929,6 +948,11 @@ function pasteDataCells(row, col, grid) {
   if (size === "refuse") {
     setDataEditMessage(() => formatStepSizeRefused(cells.length), "warning");
     return null;
+  }
+  if (cut) {
+    const { clear, stayed, covered } = readDataMove(cut, col, cells, said.rows);
+    clear.forEach((cell) => cells.push(cell));
+    paste.moved = { rows: cut.rows.length, columns: cut.fields.length, stayed, covered };
   }
   const ask = { row, col, cells, paste, version: state.dataVersion };
   if (size === "ask") {
@@ -950,9 +974,11 @@ function isDataPasteHidden(cells) {
 
 function applyDataPaste({ row, col, cells, paste }) {
   if (isDataPasteHidden(cells)) return null;
-  const place = readDataCopyPlace();
+  const place = paste.moved ? null : readDataCopyPlace();
   const step = paste.added ? addDataRows(paste.added, cells, "paste") : applyTableStep({ kind: "cells", source: "paste", cells });
   keepDataCopyPlace(place, step);
+  // Pasted again it is a copy.
+  if (paste.moved) state.dataCut = state.dataCopyPlace = null;
   if (!step && readDataRange()) paintDataCellSelection({ focus: true });
   else {
     selectDataCell(row, col);
@@ -1067,6 +1093,11 @@ function handleDataTablePointerDown(event) {
   }
   // The right button opens a menu (handleDataTableContextMenu()); on a block it leaves the block.
   if (event.button === 2) {
+    // With Shift it opens the browser's own menu and chooses nothing.
+    if (event.shiftKey) {
+      event.preventDefault();
+      return;
+    }
     const pressed = event.target.closest?.("td[data-row]");
     const range = readDataRange();
     const [row, col] = [Number(pressed?.dataset.row), Number(pressed?.dataset.col)];
@@ -1165,7 +1196,7 @@ function renderDataEditNotice() {
     const last = state.editSteps[state.editPosition - 1];
     const undo = last && last.id === notice.done.step ? `<span class="screen-only"> · <button type="button" class="text-button" data-edit-undo="true">${escapeHtml(L("撤销", "Undo"))}</button></span>` : "";
     const left = notice.done.timeLeft ? ` · ${formatDataBatchTimeLeft(notice.done.timeLeft)}` : "";
-    const words = notice.done.paste ? formatDataPasted(notice.done.paste) : notice.done.tool ? formatDataToolDone(notice.done.tool, notice.done.count) : notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
+    const words = notice.done.paste ? (notice.done.paste.moved ? formatDataMoved : formatDataPasted)(notice.done.paste) : notice.done.tool ? formatDataToolDone(notice.done.tool, notice.done.count) : notice.done.rows ? formatDataBatchRowsDeleted(notice.done.count) : formatDataBatchDone(notice.done.count, notice.done.to);
     parts.push(`<span>${escapeHtml(words + left)}</span>${undo}`);
   }
   if (notice) notice.readings.forEach((reading) => parts.push(`<span>${escapeHtml(formatDataReadingChanged(reading, cause))}</span>`));
