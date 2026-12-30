@@ -667,6 +667,12 @@ function startDataCellEdit(row, col, typed, { pressed = false } = {}) {
   }
   if (isNew && !canAddDataRows(1)) return false;
   if (state.dataCellEdit) finishDataCellEdit();
+  // A cell on another page (a block's first one): the page first, while nothing is edited. Drawn with the editor open,
+  // the editor would lose the focus and be done with the first letter.
+  if (dataViewPageOf(row) !== state.dataPage) {
+    openDataViewRow(row);
+    renderDataArea();
+  }
   const value = isNew ? "" : rows[row][field];
   const start = value === null || value === undefined ? "" : String(value);
   // typed: the text was typed over the cell, so an arrow key ends it and goes on, as in Excel (F2, or a press in the box,

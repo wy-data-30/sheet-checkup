@@ -296,7 +296,8 @@ function tileDataGrid(grid, range) {
   const [down, across] = [range.rowCount / grid.length, range.columnCount / width];
   if (!Number.isInteger(down) || !Number.isInteger(across) || down * across <= 1) return grid;
   if (range.rowCount * range.columnCount > STEP_ASK_CELLS) return grid;
-  const wide = grid.map((line) => Array.from({ length: range.columnCount }, (_, col) => line[col % width] ?? ""));
+  // A hole (null) stays one.
+  const wide = grid.map((line) => Array.from({ length: range.columnCount }, (_, col) => (line[col % width] === undefined ? "" : line[col % width])));
   return Array.from({ length: range.rowCount }, (_, row) => wide[row % grid.length]);
 }
 
@@ -485,7 +486,9 @@ function handleDataRangeBarKeydown(event) {
 
 // The block as clipboard text: a line a row, tabs between cells, each cell as formatClipboardCell() writes it, a
 // blank one blank, a formula error its error text; not the deleted rows, nor the removed columns. A last line that
-// is blank ends with a line break of its own, or it would be lost. { text, grid, fields, rows, columns }, or null.
+// is blank ends with a line break of its own, or it would be lost. own: the grid to paste back here, in which each column
+// keeps its distance from the first: a removed one between them is a hole (null).
+// { text, grid, own, fields, rows, columns }, or null.
 function buildDataRangeCopy() {
   const range = readDataRange();
   if (!range) return null;
@@ -494,7 +497,9 @@ function buildDataRangeCopy() {
   const table = getDataAreaRows();
   const grid = rows.map((index) => fields.map((field) => ruleFormulaErrorOf(table[index], field) || ruleCellText(table[index][field])));
   const lines = grid.map((cells) => cells.map((text) => (text === "" ? "" : formatClipboardCell(text))).join("\t"));
-  return { text: lines.join("\r\n") + (lines[lines.length - 1] === "" ? "\r\n" : ""), grid, fields, rows: rows.length, columns: fields.length };
+  const span = state.fields.slice(state.fields.indexOf(fields[0]), state.fields.indexOf(fields.at(-1)) + 1).map((field) => fields.indexOf(field));
+  const own = span.includes(-1) ? grid.map((cells) => span.map((at) => (at < 0 ? null : cells[at]))) : grid;
+  return { text: lines.join("\r\n") + (lines[lines.length - 1] === "" ? "\r\n" : ""), grid, own, fields, rows: rows.length, columns: fields.length };
 }
 
 // What goes on the clipboard: the text, and only when Excel would change a cell of it (007, a number of 18 digits, 1-2),
@@ -518,7 +523,7 @@ function buildClipboardHtml(grid, marks) {
 // The copy is kept too (state.dataRangeCopied): pasted back here the cells have their own texts and line breaks.
 function noteDataRangeCopied(copy) {
   state.dataCellCopied = null;
-  state.dataRangeCopied = { text: copy.text, grid: copy.grid };
+  state.dataRangeCopied = { text: copy.text, grid: copy.own };
   noteDataCopyPlace();
   state.dataRangeBar = { said: "copied", rows: copy.rows, columns: copy.columns };
   focusDataRange();

@@ -1037,8 +1037,9 @@ function formatClipboardCell(text) {
 
 // The cells a grid fills from the cell (index, field) right and down, by the table as shown: a deleted row
 // is filled, a cell on a removed column is skipped, columns past the table are cut. Rows past its end are to be added
-// (added: how many), but for blank ones at the grid's end.
-// { cells, rows, columns (pasted), added, cutColumns, skipped }.
+// (added: how many), but for blank ones at the grid's end. A null of the grid is a hole: the cell under it stays (a
+// column removed between those copied; holes: how many such columns, when there are any).
+// { cells, rows, columns (from the first to the last pasted), added, cutColumns, skipped, holes }.
 function buildPasteCells(index, field, grid) {
   const cells = [];
   const start = state.fields.indexOf(field);
@@ -1046,13 +1047,16 @@ function buildPasteCells(index, field, grid) {
   let skipped = 0;
   let width = 0;
   let rows = grid.length;
-  while (rows && index + rows > rowCount && grid[rows - 1].every((text) => text.trim() === "")) rows -= 1;
+  while (rows && index + rows > rowCount && grid[rows - 1].every((text) => (text ?? "").trim() === "")) rows -= 1;
   grid.slice(0, rows).forEach((line) => { width = Math.max(width, line.length); });
   const columns = start < 0 ? 0 : Math.max(0, Math.min(width, state.fields.length - start));
+  const holes = (grid[0] || []).flatMap((text, c) => (text === null ? [c] : []));
+  const holesInside = holes.filter((c) => c < columns).length;
   grid.slice(0, rows).forEach((line, r) => line.slice(0, columns).forEach((text, c) => {
+    if (text === null) return;
     const target = state.fields[start + c];
     if (state.droppedFields.has(target)) { skipped += 1; return; }
     cells.push({ index: index + r, field: target, value: text });
   }));
-  return { cells, rows, columns, added: Math.max(0, index + rows - rowCount), cutColumns: width - columns, skipped };
+  return { cells, rows, columns, added: Math.max(0, index + rows - rowCount), cutColumns: width - columns - (holes.length - holesInside), skipped, ...(holesInside ? { holes: holesInside } : {}) };
 }

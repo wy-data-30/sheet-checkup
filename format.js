@@ -1270,9 +1270,10 @@ function listDataPasteLeft({ cutColumns, skipped }) {
 function formatDataPasted(paste) {
   if (paste.one) return paste.added ? L("粘贴了 1 格，加了 1 行", "Pasted 1 cell; 1 row added") : L("粘贴了 1 格", "Pasted 1 cell");
   const left = listDataPasteLeft(paste);
+  const columns = paste.columns - (paste.holes || 0);
   const done = L(
-    `粘贴了 ${formatInteger(paste.rows)} 行 × ${formatInteger(paste.columns)} 列（${formatInteger(paste.count)} 格）${paste.added ? `，其中 ${formatInteger(paste.added)} 行加在末尾` : ""}`,
-    `Pasted ${enCount(paste.rows, "row", "rows")} × ${enCount(paste.columns, "column", "columns")} (${enCount(paste.count, "cell", "cells")})${paste.added ? `; ${enCount(paste.added, "row", "rows")} added at the end` : ""}`
+    `粘贴了 ${formatInteger(paste.rows)} 行 × ${formatInteger(columns)} 列（${formatInteger(paste.count)} 格）${paste.added ? `，其中 ${formatInteger(paste.added)} 行加在末尾` : ""}`,
+    `Pasted ${enCount(paste.rows, "row", "rows")} × ${enCount(columns, "column", "columns")} (${enCount(paste.count, "cell", "cells")})${paste.added ? `; ${enCount(paste.added, "row", "rows")} added at the end` : ""}`
   );
   return left.length ? [`${done}${L("。", ".")}`, ...left].join(L("", " ")) : done;
 }
