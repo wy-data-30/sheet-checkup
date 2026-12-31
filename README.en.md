@@ -4,7 +4,7 @@
 
 Formerly Sheet Checkup (表格体检), and Smart Tabular Analyzer before that. The repository and the address of the site are still called sheet-checkup.
 
-**Current release:** v4.9.0
+**Current release:** v4.9.1
 
 ## Language
 
