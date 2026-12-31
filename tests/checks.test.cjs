@@ -2033,9 +2033,16 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
   // The how-to panel (open or closed by the screen's width, its lines from listDataHowTo()) and the table's own box.
   const HOW_TO_IDS = ["dataBars", "dataTableArea", "dataPager", "dataHowTo", "dataHowToOpen", "dataHowToClose", "dataHowToTitle", "dataHowToItems", "dataHowToBackdrop"];
   // A block of cells: its frame and its row under the table, nothing chosen here.
-  const RANGE_IDS = ["dataRangeBox", "dataCopyBox", "dataRangeBar", "dataRangeText", "dataRangeSums", "dataRangeUndo", "dataRangeFill", "dataRangeCopy", "dataRangeClear", "dataRangeValueLabel", "dataRangeValue", "dataRangeApply", "dataRangeCancel", "dataRangeYes", "dataRangeNo"];
+  const RANGE_IDS = ["dataRangeBox", "dataCopyBox", "dataRangeBar", "dataRangeText", "dataRangeSums", "dataRangeUndo", "dataRangeFill", "dataRangeCopy", "dataRangeClear", "dataRangeWhole", "dataFillOther", "dataFillHandle", "dataCellMenu", "dataRangeValueLabel", "dataRangeValue", "dataRangeApply", "dataRangeCancel", "dataRangeYes", "dataRangeNo"];
   // ＋ 加一行 under the table.
   const ADD_IDS = ["dataAddRow"];
+  // The widths given to columns, none here.
+  const WIDTH_IDS = ["dataWidthStyle"];
+  // The items of the cells' menu, closed and empty, and the frame of a fill, not drawn yet.
+  // Nor a list of writings.
+  const CELL_MENU_IDS = ["dataFillBox", "dataSuggest", ...["Cut", "Copy", "Names", "Paste", "Fill", "Clear", "Line", "Rows"].map((name) => `dataCellMenu${name}`)];
+  // The find bar, closed, its words the page's own.
+  const FIND_IDS = ["dataFind", "dataFindText", "dataFindCount", "dataFindNote", "dataFindAll", "dataFindPrev", "dataFindNext", "dataFindReplace", "dataFindClose"];
   // 只看有问题的行, off, with the number of 数据体检; its line and its sentence empty.
   const VIEW_IDS = ["dataOnlyProblems", "dataOnlyProblemsCount", "dataViewLegend", "dataViewKinds", "dataViewFixed", "dataViewCollapse", "dataViewMessage"];
   // The five elements of editing a cell, all empty here (the notice hidden); every other element as pinned.
@@ -2090,7 +2097,7 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       // The element with 去处理 counts without it (it has some after the import), the bar's 删除这一行 is left out
       // (hidden and empty here).
       const stripped = [];
-      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS, ...HEADER_IDS, ...RANGE_IDS, ...NAME_IDS, ...ADD_IDS],
+      const hashes = v341PageHashes(scope, ["checkupCards", ...KEPT_IDS, ...DATA_IDS, ...EDIT_IDS, ...BAR_IDS, ...KEEP_BAR_IDS, ...ROW_MENU_IDS, ...COLUMN_MENU_IDS, ...RECHECK_IDS, ...CLEANED_IDS, ...PANEL_LINE_IDS, ...CHANGES_IDS, ...LEAVE_IDS, ...V410_IDS, ...BATCH_IDS, ...TOOL_IDS, ...TYPE_IDS, ...STATISTICS_IDS, ...HOW_TO_IDS, ...VIEW_IDS, ...HEADER_IDS, ...RANGE_IDS, ...NAME_IDS, ...ADD_IDS, ...WIDTH_IDS, ...CELL_MENU_IDS, ...FIND_IDS],
         (id, value) => {
           if (!V410_ROW_IDS.includes(id)) return value;
           const html = withoutV410Rows(value[0]);
@@ -2113,6 +2120,9 @@ test("v3.4.1 layer: nothing left out keeps every element and both reports byte f
       assert.deepEqual(RANGE_IDS.map((id) => hashes.skipped[id]), RANGE_IDS.map((id) => ["", "", "", ["dataRangeText", "dataRangeSums"].includes(id) ? "" : "hidden", null]), `${file} ${name}`);
       assert.deepEqual(NAME_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ["", "", "", "hidden", null], ["", "", "", "", null]], `${file} ${name}`);
       assert.deepEqual(ADD_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null]], `${file} ${name}`);
+      assert.deepEqual(WIDTH_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null]], `${file} ${name}`);
+      assert.deepEqual(CELL_MENU_IDS.map((id) => hashes.skipped[id]), CELL_MENU_IDS.map(() => ["", "", "", "", null]), `${file} ${name}`);
+      assert.deepEqual(FIND_IDS.map((id) => hashes.skipped[id]), FIND_IDS.map((id) => ["", "", "", id === "dataFind" ? "hidden" : "", null]), `${file} ${name}`);
       assert.deepEqual(KEPT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "", null], ...Array(2).fill(["", "", "", "hidden", null])], `${file} ${name}`);
       assert.deepEqual(EDIT_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ...Array(4).fill(["", "", "", "", null])], `${file} ${name}`);
       assert.deepEqual(KEEP_BAR_IDS.map((id) => hashes.skipped[id]), [["", "", "", "hidden", null], ["", "", "", "hidden", null], ["", "", "", "", null], ["", "", "", "", null]], `${file} ${name}`);

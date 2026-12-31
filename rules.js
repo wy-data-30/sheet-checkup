@@ -976,6 +976,64 @@ function judgeStepSize(count) {
   return count > STEP_ASK_CELLS ? "ask" : "ok";
 }
 
+// ---- 接着数----
+// What the corner square goes on with: the texts of a column, going on by the same step. Whole numbers with the same text
+// before and after them (of any length, never as a floating number), and dates by days, or by months on one day.
+
+// A text's number or date: { type (the same for texts that go on from each other), n, … }, or null. Not a decimal, a number
+// below zero, a time, a year with a month, or 1e5.
+function readSeriesText(text) {
+  const date = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(text);
+  if (date) {
+    const [year, month, day] = [Number(date[1]), Number(date[3]), Number(date[4])];
+    const time = new Date(Date.UTC(year, month - 1, day));
+    if (year < 1000 || time.getUTCMonth() !== month - 1 || time.getUTCDate() !== day) return null;
+    return { type: `date${date[2]}`, mark: date[2], n: BigInt(time.getTime() / 86400000), month: year * 12 + month - 1, day, parts: [date[3], date[4]] };
+  }
+  if (/\d[.,]\d+\D*$/.test(text) || /\d[:\uFF1A]\d+\D*$/.test(text) || /^\d{4}[-/]\d{1,2}$/.test(text) || /^\d+e\+?\d+$/i.test(text)) return null;
+  const number = /^(.*?)(\d+)(\D*)$/s.exec(text);
+  if (!number || /(?:^|[^\p{L}\p{N}])[-\u2212]$/u.test(number[1])) return null;
+  return { type: `${number[1]}\u0000${number[3]}`, before: number[1], after: number[3], n: BigInt(number[2]), width: number[2].startsWith("0") ? number[2].length : 0 };
+}
+
+// The text a number of places after the last one, (places) → text or null (below zero, or past the year 9999); null when
+// the texts do not go on evenly. One text goes on by one.
+function readFillSeries(texts) {
+  const reads = texts.map(readSeriesText);
+  if (!reads.length || reads.some((read) => !read || read.type !== reads[0].type)) return null;
+  const stepOf = (values, one) => {
+    const step = values.length < 2 ? one : values[1] - values[0];
+    return values.every((value, at) => !at || value - values[at - 1] === step) ? step : null;
+  };
+  const last = reads.at(-1);
+  const step = stepOf(reads.map((read) => read.n), 1n);
+  if (!last.mark) {
+    if (!step) return null;
+    return (places) => {
+      const n = last.n + step * BigInt(places);
+      return n < 0n ? null : `${last.before}${String(n).padStart(last.width, "0")}${last.after}`;
+    };
+  }
+  const parts = reads.flatMap((read) => read.parts);
+  // 2026-12-31 alone does not say whether January is 01 or 1: with - it is 01, else 1.
+  const isPadded = parts.some((part) => part.startsWith("0")) || (parts.every((part) => part.length === 2) && last.mark === "-");
+  const write = (year, month, day) => (year < 1000 || year > 9999 ? null : [year, ...[month, day].map((part) => (isPadded ? String(part).padStart(2, "0") : part))].join(last.mark));
+  const months = reads.length > 1 && last.day <= 28 && reads.every((read) => read.day === last.day) ? stepOf(reads.map((read) => read.month)) : null;
+  if (months) return (places) => { const month = last.month + months * places; return write(Math.floor(month / 12), (month % 12) + 1, last.day); };
+  if (!step) return null;
+  return (places) => { const day = new Date(Number(last.n + step * BigInt(places)) * 86400000); return write(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate()); };
+}
+
+// What a cell filled gets: the series, or the texts again and again. count: how many cells the column gets; a series that
+// ends before them (below zero) is not begun.
+function isFillCounted(series, count) {
+  return Boolean(series) && count > 0 && series(count) !== null;
+}
+
+function fillTextAt({ texts, series }, place, count, counting) {
+  return counting && isFillCounted(series, count) ? series(place + 1) : texts[place % texts.length];
+}
+
 // ---- 粘贴----
 
 // Excel / WPS clipboard text → rows of cells: tabs between cells, line breaks between rows, one line break
@@ -1037,8 +1095,9 @@ function formatClipboardCell(text) {
 
 // The cells a grid fills from the cell (index, field) right and down, by the table as shown: a deleted row
 // is filled, a cell on a removed column is skipped, columns past the table are cut. Rows past its end are to be added
-// (added: how many), but for blank ones at the grid's end.
-// { cells, rows, columns (pasted), added, cutColumns, skipped }.
+// (added: how many), but for blank ones at the grid's end. A null of the grid is a hole: the cell under it stays (a
+// column removed between those copied; holes: how many such columns, when there are any).
+// { cells, rows, columns (from the first to the last pasted), added, cutColumns, skipped, holes }.
 function buildPasteCells(index, field, grid) {
   const cells = [];
   const start = state.fields.indexOf(field);
@@ -1046,13 +1105,16 @@ function buildPasteCells(index, field, grid) {
   let skipped = 0;
   let width = 0;
   let rows = grid.length;
-  while (rows && index + rows > rowCount && grid[rows - 1].every((text) => text.trim() === "")) rows -= 1;
+  while (rows && index + rows > rowCount && grid[rows - 1].every((text) => (text ?? "").trim() === "")) rows -= 1;
   grid.slice(0, rows).forEach((line) => { width = Math.max(width, line.length); });
   const columns = start < 0 ? 0 : Math.max(0, Math.min(width, state.fields.length - start));
+  const holes = (grid[0] || []).flatMap((text, c) => (text === null ? [c] : []));
+  const holesInside = holes.filter((c) => c < columns).length;
   grid.slice(0, rows).forEach((line, r) => line.slice(0, columns).forEach((text, c) => {
+    if (text === null) return;
     const target = state.fields[start + c];
     if (state.droppedFields.has(target)) { skipped += 1; return; }
     cells.push({ index: index + r, field: target, value: text });
   }));
-  return { cells, rows, columns, added: Math.max(0, index + rows - rowCount), cutColumns: width - columns, skipped };
+  return { cells, rows, columns, added: Math.max(0, index + rows - rowCount), cutColumns: width - columns - (holes.length - holesInside), skipped, ...(holesInside ? { holes: holesInside } : {}) };
 }

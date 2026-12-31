@@ -1346,11 +1346,11 @@ test("v4.2.0 ⑤ (spec 7.1–7.3): the table's box is 42 + 84 × k high, k whole
   }
 });
 
-test("v4.2.0 ⑤ (spec 7.4): 怎么操作 has eleven lines in both languages, ⌘ on a Mac, four on a touch screen; its first words and what they do", () => {
+test("v4.2.0 ⑤ (spec 7.4): 怎么操作 has fourteen lines in both languages, ⌘ on a Mac, four on a touch screen; its first words and what they do", () => {
   const scope = createScriptContext();
   const list = (language, options) => { scope.evaluate(`setInterfaceLanguage("${language}")`); return v403(scope, `listDataHowTo(${options})`); };
-  assert.deepEqual(list("zh", "{}"), [["直接打字", "换掉这一格"], ["双击，或按 Enter", "在原来的字上改"], ["拖动，或按住 Shift 点", "选一片，一起填、清空"], ["打完按 Enter、Tab 或方向键", "存下，走到下一格"], ["Delete", "清空选中的格"], ["Ctrl + C / V", "复制、粘贴，可以多格，和 Excel 通用"], ["Ctrl + Z / Y", "撤销 / 重做"], ["Ctrl + 方向键", "跳到头尾；加 Shift 一路选上"], ["Ctrl + D", "照最上面一格往下填"], ["点行号", "删除；按住 Shift 选多行"], ["点列名", "改列名、查找替换、改类型、去掉"]]);
-  assert.deepEqual(list("en", "{}"), [["Just type", "Replaces the cell"], ["Double-click or Enter", "Edits what is there"], ["Drag, or hold Shift and click", "Selects a block to fill or clear"], ["Then Enter, Tab or an arrow", "Keeps it and moves on"], ["Delete", "Clears the selected cells"], ["Ctrl + C / V", "Copy and paste cells, to and from Excel too"], ["Ctrl + Z / Y", "Undo / redo"], ["Ctrl + arrow", "Jumps to the edge; with Shift, selects"], ["Ctrl + D", "Fills down from the top cell"], ["Click a row number", "Delete; hold Shift for several"], ["Click a column name", "Rename, replace, change type, remove"]]);
+  assert.deepEqual(list("zh", "{}"), [["直接打字", "换掉这一格"], ["双击，或按 Enter", "在原来的字上改"], ["拖动，或按住 Shift 点", "选一片，一起填、清空"], ["打完按 Enter、Tab 或方向键", "存下，走到下一格"], ["Delete", "清空选中的格"], ["Ctrl + C / X / V", "复制、剪切、粘贴，和 Excel 通用"], ["Ctrl + Z / Y", "撤销 / 重做"], ["Ctrl + 方向键", "跳到头尾；加 Shift 一路选上"], ["Ctrl + D", "照最上面一格往下填"], ["点行号、列名", "选整行、整列；拖着选几个"], ["右键", "菜单：删除、改列名、改类型……"], ["拖右下角的小方块", "往下填；选了两个数就接着数"], ["Ctrl + F", "查整张表"], ["拖列名右边的线", "改列宽；双击按内容调"]]);
+  assert.deepEqual(list("en", "{}"), [["Just type", "Replaces the cell"], ["Double-click or Enter", "Edits what is there"], ["Drag, or hold Shift and click", "Selects a block to fill or clear"], ["Then Enter, Tab or an arrow", "Keeps it and moves on"], ["Delete", "Clears the selected cells"], ["Ctrl + C / X / V", "Copy, cut and paste, to and from Excel too"], ["Ctrl + Z / Y", "Undo / redo"], ["Ctrl + arrow", "Jumps to the edge; with Shift, selects"], ["Ctrl + D", "Fills down from the top cell"], ["Click a row number or name", "Selects it; drag for several"], ["Right-click", "Menu: delete, rename, change type…"], ["Drag the corner square", "Fills down; from two numbers, counts on"], ["Ctrl + F", "Searches the whole table"], ["Drag a name’s right edge", "Sets the width; double-click to fit"]]);
   for (const language of ["zh", "en"]) {
     const plain = list(language, "{}");
     assert.deepEqual(list(language, "{ mac: true }"), plain.map(([press, does]) => [press.replace("Ctrl", "⌘"), does]));
@@ -1367,7 +1367,7 @@ test("v4.2.0 ⑤ (spec 7.3): 怎么操作 is open when the window is 1280 px wid
   const shown = () => v400Json(page, '[!dom.dataHowTo.classList.contains("hidden"), !dom.dataHowToOpen.classList.contains("hidden"), __expanded, dom.dataHowTo.classList.contains("is-sheet"), dom.dataHowToBackdrop.hidden]');
   page.evaluate("handleDataHowToResize()");
   assert.deepEqual(shown(), [true, false, "true", false, true], "wide: open, the button not shown");
-  assert.equal((page.elements.get("dataHowToItems").innerHTML.match(/<dt>/g) || []).length, 11);
+  assert.equal((page.elements.get("dataHowToItems").innerHTML.match(/<dt>/g) || []).length, 14);
   page.evaluate("__wide = false; handleDataHowToResize()");
   assert.deepEqual(shown(), [false, true, "false", false, true], "narrower: the button");
   // Opened there, over the table; Esc closes it, the focus goes between the two.

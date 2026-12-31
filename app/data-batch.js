@@ -59,7 +59,7 @@ function openDataBatch(kind, opener) {
   }
   cancelDataRange();
   state.dataBatch = { kind, panel, choices: Object.create(null), all: false, version: state.dataVersion, summary: state.checkupSummary, rows: state.baseRows, opener, input: null, preview: new Map(), deleting: new Set(), count: 0, excludedCount: 0, size: "ok", asking: false, looking: false };
-  if (kind === "replace") openDataReplaceBoxes();
+  if (kind === "replace") openDataReplaceBoxes(opener.find || "");
   computeDataBatch();
   // The table opens at the page of the first cell to change, or of the first row to delete.
   // The first of those shown, else the page stays.
@@ -73,7 +73,7 @@ function openDataBatch(kind, opener) {
   renderDataArea();
   renderDataJump();
   dom.dataBatch.scrollIntoView?.({ block: "start", behavior: "instant" });
-  (kind === "replace" ? dom.dataReplaceFind : dom.dataBatchTitle).focus?.({ preventScroll: true });
+  (kind !== "replace" ? dom.dataBatchTitle : opener.find ? dom.dataReplaceWith : dom.dataReplaceFind).focus?.({ preventScroll: true });
   return true;
 }
 
@@ -85,10 +85,11 @@ function findDataBatchPage(batch) {
   return first === undefined ? null : dataViewPageOf(first);
 }
 
-// 查找替换 opens with empty boxes, on the column of its menu.
-function openDataReplaceBoxes() {
-  state.dataBatch.choices.replace = { find: "", with: "", all: false, whole: false, matchCase: false };
+// 查找替换 opens with empty boxes, on the column of its menu; from the find bar (opener.find) with its text, on the whole table.
+function openDataReplaceBoxes(find) {
+  state.dataBatch.choices.replace = { find, with: "", all: state.dataBatch.opener.find !== undefined, whole: false, matchCase: false };
   [dom.dataReplaceFind, dom.dataReplaceWith].forEach((input) => { input.value = ""; });
+  dom.dataReplaceFind.value = find;
   [dom.dataReplaceWhole, dom.dataReplaceCase].forEach((input) => { input.checked = false; });
 }
 

@@ -213,6 +213,10 @@ const I18N_EN = Object.freeze({
   "data.jumpKeep": "Keep as is",
   "data.jumpRemind": "Remind me again",
   "data.jumpPrev": "‹ Previous",
+  "data.find": "Find",
+  "data.findHint": "Text in the table, or a column name",
+  "data.findAll": "Search the whole table",
+  "data.findReplace": "Replace…",
   "data.jumpNext": "Next ›",
   "data.jumpExport": "Export rows",
   "data.jumpBack": "Back to Checkup",
@@ -634,12 +638,15 @@ function listDataHowTo({ touch = false, mac = false } = {}) {
     [L("拖动，或按住 Shift 点", "Drag, or hold Shift and click"), L("选一片，一起填、清空", "Selects a block to fill or clear")],
     [L("打完按 Enter、Tab 或方向键", "Then Enter, Tab or an arrow"), L("存下，走到下一格", "Keeps it and moves on")],
     ["Delete", L("清空选中的格", "Clears the selected cells")],
-    [`${key} + C / V`, L("复制、粘贴，可以多格，和 Excel 通用", "Copy and paste cells, to and from Excel too")],
+    [`${key} + C / X / V`, L("复制、剪切、粘贴，和 Excel 通用", "Copy, cut and paste, to and from Excel too")],
     [`${key} + Z / Y`, L("撤销 / 重做", "Undo / redo")],
     [L(`${key} + 方向键`, `${key} + arrow`), L("跳到头尾；加 Shift 一路选上", "Jumps to the edge; with Shift, selects")],
     [`${key} + D`, L("照最上面一格往下填", "Fills down from the top cell")],
-    [L("点行号", "Click a row number"), L("删除；按住 Shift 选多行", "Delete; hold Shift for several")],
-    [L("点列名", "Click a column name"), L("改列名、查找替换、改类型、去掉", "Rename, replace, change type, remove")]
+    [L("点行号、列名", "Click a row number or name"), L("选整行、整列；拖着选几个", "Selects it; drag for several")],
+    [L("右键", "Right-click"), L("菜单：删除、改列名、改类型……", "Menu: delete, rename, change type…")],
+    [L("拖右下角的小方块", "Drag the corner square"), L("往下填；选了两个数就接着数", "Fills down; from two numbers, counts on")],
+    [`${key} + F`, L("查整张表", "Searches the whole table")],
+    [L("拖列名右边的线", "Drag a name’s right edge"), L("改列宽；双击按内容调", "Sets the width; double-click to fit")]
   ];
 }
 
@@ -1085,6 +1092,12 @@ function formatDataRowsDelete(lines) {
   );
 }
 
+// The rows chosen by their numbers: 删除这一行 or 删除这 3 行 of those not deleted, 恢复 when all of them are.
+function formatDataRowsAction({ live, deleted }) {
+  if (live.length) return live.length === 1 ? Lpick(DATA_ROW_DELETE) : L(`删除这 ${formatInteger(live.length)} 行`, `Delete these ${formatInteger(live.length)} rows`);
+  return deleted.length === 1 ? Lpick(DATA_ROW_RESTORE) : formatDataRowsRestore(deleted.length);
+}
+
 // 恢复这 2 行, the deleted ones.
 function formatDataRowsRestore(count) {
   return L(`恢复这 ${formatInteger(count)} 行`, count === 1 ? "Restore this row" : `Restore these ${formatInteger(count)} rows`);
@@ -1270,9 +1283,10 @@ function listDataPasteLeft({ cutColumns, skipped }) {
 function formatDataPasted(paste) {
   if (paste.one) return paste.added ? L("粘贴了 1 格，加了 1 行", "Pasted 1 cell; 1 row added") : L("粘贴了 1 格", "Pasted 1 cell");
   const left = listDataPasteLeft(paste);
+  const columns = paste.columns - (paste.holes || 0);
   const done = L(
-    `粘贴了 ${formatInteger(paste.rows)} 行 × ${formatInteger(paste.columns)} 列（${formatInteger(paste.count)} 格）${paste.added ? `，其中 ${formatInteger(paste.added)} 行加在末尾` : ""}`,
-    `Pasted ${enCount(paste.rows, "row", "rows")} × ${enCount(paste.columns, "column", "columns")} (${enCount(paste.count, "cell", "cells")})${paste.added ? `; ${enCount(paste.added, "row", "rows")} added at the end` : ""}`
+    `粘贴了 ${formatInteger(paste.rows)} 行 × ${formatInteger(columns)} 列（${formatInteger(paste.count)} 格）${paste.added ? `，其中 ${formatInteger(paste.added)} 行加在末尾` : ""}`,
+    `Pasted ${enCount(paste.rows, "row", "rows")} × ${enCount(columns, "column", "columns")} (${enCount(paste.count, "cell", "cells")})${paste.added ? `; ${enCount(paste.added, "row", "rows")} added at the end` : ""}`
   );
   return left.length ? [`${done}${L("。", ".")}`, ...left].join(L("", " ")) : done;
 }
@@ -1284,6 +1298,94 @@ function formatDataPasteSame(paste) {
 function formatDataPasteAsk(count) {
   return L(`要粘贴 ${formatInteger(count)} 格，确定吗？`, `Paste ${enCount(count, "cell", "cells")}?`);
 }
+
+// ---- The menu of the cells, cut, the corner square ----
+const DATA_CELL_MENU = Lp(
+  { cut: "剪切", copy: "复制", names: "连列名一起复制", paste: "粘贴", fill: "填同一个值…", clear: "清空" },
+  { cut: "Cut", copy: "Copy", names: "Copy with column names", paste: "Paste", fill: "Fill with one value…", clear: "Clear" }
+);
+
+function listDataCellMenuKeys(mac) {
+  const key = mac ? "⌘" : "Ctrl";
+  return { cut: `${key} + X`, copy: `${key} + C`, names: "", paste: `${key} + V`, fill: "", clear: "Delete" };
+}
+
+function formatDataPasteRefused(mac) {
+  const key = mac ? "⌘" : "Ctrl";
+  return L(`这次没有读到剪贴板，请按 ${key} + V 粘贴。`, `The clipboard could not be read this time. Press ${key} + V to paste.`);
+}
+
+// 1 格, or 3 行 × 2 列.
+function formatDataBlockSize(rows, columns) {
+  if (rows === 1 && columns === 1) return L("1 格", "1 cell");
+  return L(`${formatInteger(rows)} 行 × ${formatInteger(columns)} 列`, `${enCount(rows, "row", "rows")} × ${enCount(columns, "column", "columns")}`);
+}
+
+function formatDataNamesCopied(rows, columns) {
+  return L(`复制了 ${formatDataBlockSize(rows, columns)}，连同列名`, `Copied ${formatDataBlockSize(rows, columns)} with ${columns === 1 ? "its name" : "their names"}`);
+}
+
+function formatDataCut(rows, columns) {
+  const [they, them] = rows === 1 && columns === 1 ? ["it is", "it"] : ["they are", "them"];
+  return L(`剪切了 ${formatDataBlockSize(rows, columns)}，贴到这张表里时原来的地方才清空`, `Cut ${formatDataBlockSize(rows, columns)}; ${they} cleared once you paste ${them} in this table`);
+}
+
+// stayed: the cells with no place here, still where they were; covered: those that lost it to a cell pasted over them.
+function formatDataMoved({ moved, ...paste }) {
+  const { rows, columns, stayed, covered } = moved;
+  const size = formatDataBlockSize(rows, columns);
+  const done = stayed
+    ? L(`剪切的 ${size}贴到了这里；有 ${formatInteger(stayed)} 格没有地方贴，还在原处`, `Moved ${size} here; ${stayed === 1 ? "1 cell had no place here and stays where it was" : `${formatInteger(stayed)} cells had no place here and stay where they were`}`)
+    : L(`剪切的 ${size}贴到了这里，原来的地方清空了`, `Moved ${size} here; the old cells are now blank`);
+  return covered ? [`${done}${L("。", ".")}`, ...listDataPasteLeft(paste)].join(L("", " ")) : done;
+}
+
+const DATA_CUT_LEFT = Lp("这次只贴上了，原来的地方没有清空：剪切以后按过 Esc，或者表又改过。", "Pasted only; the old cells were not cleared, because Esc was pressed or the table changed after the cut.");
+
+// Some texts to be filled in: up to four, or the first two and the last. count: how many there are.
+function formatDataFillTexts(texts, count) {
+  const shown = texts.map((text) => { const chars = Array.from(formatDataChangeText(text)); return chars.length > 12 ? `${chars.slice(0, 12).join("")}…` : chars.join(""); });
+  if (count <= shown.length) return shown.join(L("、", ", "));
+  return `${shown.slice(0, 2).join(L("、", ", "))} … ${shown.at(-1)}`;
+}
+
+function formatDataFilling({ counting, count, texts, places }) {
+  const values = formatDataFillTexts(texts, places);
+  return counting
+    ? L(`松开后接着数，填 ${formatInteger(count)} 格：${values}`, `Release to count on in ${enCount(count, "cell", "cells")}: ${values}`)
+    : L(`松开后照抄，填 ${formatInteger(count)} 格：${values}`, `Release to copy into ${enCount(count, "cell", "cells")}: ${values}`);
+}
+
+function formatDataFilledDown({ counting, count }) {
+  return counting ? L(`接着数，填了 ${formatInteger(count)} 格`, `Counted on in ${enCount(count, "cell", "cells")}`) : L(`照抄，填了 ${formatInteger(count)} 格`, `Copied into ${enCount(count, "cell", "cells")}`);
+}
+
+// texts: the first that counting on would give.
+function formatDataFillOther(counting, texts) {
+  if (counting) return L("改成照抄", "Copy instead");
+  const values = formatDataFillTexts(texts, texts.length);
+  return L(`改成接着数（${values}…）`, `Count on instead (${values}…)`);
+}
+
+// ---- The find bar, and the writings a column has already ----
+function formatDataFindCount(at, total) {
+  if (!total) return L("没有找到", "Not found");
+  if (at < 0) return L(`共 ${formatInteger(total)} 处`, `${formatInteger(total)} found`);
+  return L(`第 ${formatInteger(at + 1)} 处，共 ${formatInteger(total)} 处`, `${formatInteger(at + 1)} of ${formatInteger(total)}`);
+}
+
+const DATA_FIND_NAME = Lp("这一处是列名", "This one is a column name");
+const DATA_FIND_SHOWN = Lp("只找了显示着的行 · ", "Only the rows shown were searched · ");
+
+function formatDataFindAgain(mac) {
+  const key = mac ? "⌘" : "Ctrl";
+  return L(`再按一次 ${key} + F 用浏览器的查找`, `Press ${key} + F again for the browser’s own search`);
+}
+
+const DATA_SUGGEST_WORDS = Lp(
+  { head: "这一列已有的写法", open: "点一下，或按 Alt + ↓ 选", move: "↑ ↓ 换，Enter 用这个" },
+  { head: "Already in this column", open: "Click one, or press Alt + ↓", move: "↑ ↓ to move, Enter to use" }
+);
 
 // ---- A block of cells ----
 // The row under the table: 选了 5 行 × 1 列, with the cells of deleted rows and removed columns, which stay.
@@ -1310,9 +1412,16 @@ function formatDataRangeTyping(count, mac) {
   return L(`Enter 只改这一格，${key} + Enter 填上选中的 ${formatInteger(count)} 格`, `Enter changes this cell; ${key} + Enter fills the ${count === 1 ? "selected cell" : `${formatInteger(count)} selected cells`}`);
 }
 
-// What was done, or why nothing was. said: "filled", "cleared", "copied", "same", "copyFailed" or "refused".
-function formatDataRangeSaid({ said, count, rows, columns }, mac) {
+// What was done, or why nothing was. said: "filled", "cleared", "copied", "same", "copyFailed", "refused" and those below.
+function formatDataRangeSaid(bar, mac) {
+  const { said, count, rows, columns, names } = bar;
   const key = mac ? "⌘" : "Ctrl";
+  if (said === "copied" && names) return formatDataNamesCopied(rows, columns);
+  if (said === "cut") return formatDataCut(rows, columns);
+  if (said === "cutTooMany") return L(`要剪切 ${formatInteger(count)} 格，太多了，请少选一些。`, `That is ${enCount(count, "cell", "cells")} to cut; select fewer.`);
+  if (said === "filling") return formatDataFilling(bar);
+  if (said === "filledDown") return formatDataFilledDown(bar);
+  if (said === "notBlank") return L("下面一格已经有字，没有填。要盖掉，按住小方块往下拖。", "The cell below is not blank, so nothing was filled. To replace it, drag the square down.");
   if (said === "filled") return L(`填上了 ${formatInteger(count)} 格`, `Filled ${enCount(count, "cell", "cells")}`);
   if (said === "cleared") return L(`清空了 ${formatInteger(count)} 格`, `Cleared ${enCount(count, "cell", "cells")}`);
   if (said === "copied") return L(`复制了 ${formatInteger(rows)} 行 × ${formatInteger(columns)} 列`, `Copied ${enCount(rows, "row", "rows")} × ${enCount(columns, "column", "columns")}`);

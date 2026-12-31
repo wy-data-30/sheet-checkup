@@ -665,6 +665,8 @@ function clearDataArea() {
   setDataViewMessage("");
   renderDataView();
   dom.dataTable.innerHTML = "";
+  dom.dataFindText.value = "";
+  renderDataFind();
   // 怎么操作 as the window is, until the user says otherwise.
   closeDataHowToSheet();
   state.dataHowTo = null;
@@ -681,6 +683,8 @@ function clearDataArea() {
   // And the column menu, and the box of a name.
   closeDataColumnMenu({ focus: false });
   paintDataNameEditor();
+  // The widths given to the columns are gone with their table.
+  renderDataWidths();
   // No strip, no sentence of a check.
   renderDataRecheck();
   setDataRecheckMessage("");

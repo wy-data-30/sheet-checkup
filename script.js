@@ -29,6 +29,8 @@ function ensureDomElementsPresent() {
     ["app/data-range.js", typeof extendDataRange],
     ["app/data-batch.js", typeof openDataBatch],
     ["app/data-changes.js", typeof moveDataStep],
+    ["app/data-heads.js", typeof chooseDataWhole],
+    ["app/data-find.js", typeof openDataFind],
     ["app/data-jump.js", typeof openDataJump],
     ["app/field-types.js", typeof changeFieldType],
     ["app/refresh.js", typeof commitTabularData],
@@ -242,6 +244,56 @@ dom.dataTable.addEventListener("dblclick", handleDataTableDoubleClick);
 dom.dataTable.addEventListener("contextmenu", handleDataTableContextMenu);
 window.addEventListener("keydown", handleSaveKey);
 
+// The find bar, and the writings under the cell typed in.
+window.addEventListener("keydown", handleDataFindKey);
+dom.dataFind.addEventListener("keydown", handleDataFindKeydown);
+dom.dataFindText.addEventListener("keydown", handleDataFindTextKeydown);
+dom.dataFindText.addEventListener("input", handleDataFindInput);
+dom.dataFindText.addEventListener("compositionend", () => lookDataFind({ move: true }));
+dom.dataFindPrev.addEventListener("click", () => stepDataFind(-1));
+dom.dataFindNext.addEventListener("click", () => stepDataFind(1));
+dom.dataFindAll.addEventListener("click", findInWholeTable);
+dom.dataFindReplace.addEventListener("click", () => openDataReplaceWith(dom.dataFindText.value));
+dom.dataFindClose.addEventListener("click", () => closeDataFind());
+dom.dataCellEditor.addEventListener("input", (event) => { if (!event?.isComposing) refreshDataSuggest(); });
+dom.dataCellEditor.addEventListener("compositionstart", closeDataSuggest);
+dom.dataCellEditor.addEventListener("compositionend", refreshDataSuggest);
+// A press in the list leaves the focus in the cell.
+dom.dataSuggest.addEventListener("mousedown", (event) => event.preventDefault());
+dom.dataSuggest.addEventListener("click", handleDataSuggestClick);
+window.addEventListener("scroll", placeDataSuggest, { capture: true, passive: true });
+window.addEventListener("resize", placeDataSuggest);
+
+// Whole rows and columns by their numbers and names, the button for them; the line at a name's right side for its width.
+window.addEventListener("mousemove", handleDataHeadDragMove);
+window.addEventListener("mouseup", stopDataHeadDrag);
+dom.dataTable.addEventListener("mousemove", markDataHeadPart);
+dom.dataTable.addEventListener("dblclick", handleDataEdgeDoubleClick);
+dom.dataRangeWhole.addEventListener("click", applyDataWhole);
+
+// The menu of the cells, cut, the corner square.
+dom.dataCellMenuCut.addEventListener("click", cutDataFromMenu);
+dom.dataCellMenuCopy.addEventListener("click", () => copyDataFromMenu());
+dom.dataCellMenuNames.addEventListener("click", () => copyDataFromMenu({ names: true }));
+dom.dataCellMenuPaste.addEventListener("click", pasteDataFromMenu);
+dom.dataCellMenuFill.addEventListener("click", fillDataFromMenu);
+dom.dataCellMenuClear.addEventListener("click", clearDataFromMenu);
+dom.dataCellMenuRows.addEventListener("click", changeDataRowsFromMenu);
+dom.dataCellMenu.addEventListener("keydown", handleDataCellMenuKeydown);
+// The menu key let go over the menu it opened opens no other.
+dom.dataCellMenu.addEventListener("contextmenu", (event) => event.preventDefault());
+window.addEventListener("pointerdown", handleDataCellMenuOutside);
+window.addEventListener("scroll", handleDataCellMenuScroll, { capture: true, passive: true });
+window.addEventListener("resize", () => closeDataCellMenu());
+dom.dataCellInput.addEventListener("cut", handleDataCellCut);
+dom.dataFillHandle.addEventListener("mousedown", startDataFillDrag);
+dom.dataFillHandle.addEventListener("dblclick", fillDataToEnd);
+window.addEventListener("mousemove", handleDataFillMove);
+window.addEventListener("mouseup", endDataFillDrag);
+// Before the selected cell's own Esc.
+window.addEventListener("keydown", handleDataFillKey, { capture: true });
+dom.dataFillOther.addEventListener("click", swapDataFill);
+
 // A block of cells: the pointer held and moved, its frame as wide and high as the cells, the buttons under the table.
 window.addEventListener("mousemove", handleDataRangeDragMove);
 window.addEventListener("mouseup", stopDataRangeDrag);
@@ -421,6 +473,7 @@ function showModule(sectionId, { quiet = false, hash = true } = {}) {
   if (!MODULE_IDS.includes(sectionId)) return;
   // Another module keeps an open editor's text.
   finishDataCellEdit();
+  closeDataFind({ focus: false });
   // Leaving the 数据 module while changes wait checks them first; this press stays here.
   if (!quiet && document.body.dataset.module === "dataSection" && sectionId !== "dataSection" && !recheckBeforeAction()) return;
   // style.css shows the import message only on the first module.

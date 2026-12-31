@@ -18,11 +18,13 @@
 - **行号一律经 `format.js` 的那一组函数**：一行 `formatLineName()`，行头、小按钮、CSV 的行号列 `formatLineMark()`，几行 `formatLines()`，从哪行到哪行 `formatLineSpan()`。不要自己拼“第 ${line} 行”：加的行的行号是负数，要写成“新 1”。
 - 表里一共几行问 `countTableRows()`；`state.baseRows.length` 只是文件里有几行。
 - 动到复制、粘贴时：剪贴板里放什么只在 `writeDataClipboard()` 一处；HTML 一律经 `escapeHtml()`；发版前请用户用真的 Excel 贴一次（v4.8.1）。
+- 新加在表上按、拖的东西：先用 `isWindowMatching(TOUCH_QUERY)` 让开触屏；松开鼠标也会来一次 click，按下时已经用掉的，这次 click 不能再开菜单（`dataHeadPressTaken`，v4.9.0）。
+- 盖在表上的新东西要量格子时，等 `requestAnimationFrame()` 再量，不在画表的半路上量；`::highlight()`、`*` 这类每一格都要算的样式，用一个类管住，用到时才加（v4.9.0）。
 - 加了新的句子，让 `tests/easier-editing.test.cjs` 的 `scan:` 那几条走得到它。只在特定条件出现的（比如一类问题超过 8 列才有的按钮），要给它造得出这个条件的表：v4.8.0 的“再看另外 N 列”就是这样漏掉的。
 
 ### 脚本文件
 
-浏览器逻辑按职责分在 28 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
+浏览器逻辑按职责分在 30 个普通 `<script>` 文件里（加载顺序和各文件职责见 `docs/ARCHITECTURE.md` 的“应用脚本”表），没有打包器或模块系统，所有文件共享同一个全局作用域：
 
 - 新代码放进职责对应的文件；小改动应遵循现有函数边界，不要仅为代码风格进行大范围搬动。
 - 前面的层不用后面的层（见 `docs/ARCHITECTURE.md`“代码分层（v4.2.1）”），`tests/structure.test.cjs` 会拦新加的。
@@ -121,7 +123,7 @@
 项目不需要构建产物，发布目录就是仓库根目录。必须保持：
 
 - 入口为根目录 `index.html`。
-- `style.css`、28 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
+- `style.css`、30 个应用脚本、示例 CSV 和 `assets/` 使用相对路径。
 - 不添加本地绝对路径、开发服务器代理或后端 API 依赖。
 - `vendor/` 下两个库文件随仓库发布、线上返回 200，且 SRI 与内容一致；根目录保留 `.nojekyll`，`.gitattributes` 保持 `vendor/** -text` 和 `tests/fixtures/stage3/** -text`，避免换行转换改变文件字节。
 
@@ -151,7 +153,7 @@ https://wy-data-30.github.io/sheet-checkup/
 
 1. 查看浏览器控制台是否有语法错误或 DOM ID 为 `null`。
 2. 在 Network 面板检查 `vendor/` 下两个库文件是否为 200，以及控制台是否出现 SRI（integrity）拒绝；若本地出现 SRI 拒绝，检查文件是否被换行转换改成了 CRLF。
-3. 确认 28 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
+3. 确认 30 个应用脚本都在页面底部按顺序加载、`script.js` 在最底部最后加载，且 HTML ID 与 `app/state.js` 中的 `dom` 映射一致。页面顶部出现“页面已更新，请刷新后再使用。”时，控制台错误会列出缺失的脚本文件或 DOM 键名。
 4. 逐个文件运行 `node --check`，再运行 `npm run test:regression`。`node --check a.js b.js` 只检查第一个文件，因此要用循环：
 
    ```bash
