@@ -374,6 +374,8 @@ test("v4.9.0 heads style: the pointer over ⋯, ▾ and the line is marked by cl
   const at = css.indexOf(".data-table.has-widths {");
   assert.ok(at > 0 && css.lastIndexOf("@media screen {", at) > css.lastIndexOf("\n}\n", at), "inside @media screen");
   assert.equal(css.slice(css.indexOf("@media print")).includes("has-widths"), false);
+  // More room than ▾ needs would make the other columns wider when the first is dragged.
+  assert.match(css, /\.data-table\.has-widths thead th:not\(\.data-line-head\) \{[^}]*padding-right: 22px;/);
 });
 
 // ---- The menu of the cells ----
@@ -572,9 +574,46 @@ test("v4.9.0 cell menu: 粘贴 reads the clipboard; refused, it says which keys 
   rightCell(refused, 1, 0);
   pick(refused, "Paste");
   await settle();
-  assert.deepEqual([textOf(refused, "dataEditMessage"), isImported(refused)], ["浏览器没有允许读剪贴板，请按 Ctrl + V 粘贴。", true]);
+  assert.deepEqual([textOf(refused, "dataEditMessage"), isImported(refused)], ["这次没有读到剪贴板，请按 Ctrl + V 粘贴。", true]);
   switchLanguage(refused, "en");
-  assert.equal(textOf(refused, "dataEditMessage"), "The browser did not allow reading the clipboard. Press Ctrl + V to paste.");
+  assert.equal(textOf(refused, "dataEditMessage"), "The clipboard could not be read this time. Press Ctrl + V to paste.");
+});
+
+test("v4.9.0 cell menu: 粘贴 is read again when the page had lost the focus to the browser's question, or it is allowed; never again after a no, or when the browser would ask again", async () => {
+  const settle = async () => { for (let turn = 0; turn < 4; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0)); };
+  // answers: what each read does, a text or the message of its error; state: what the browser says of the permission.
+  const paste = async (answers, state, focus = true) => {
+    const page = await mousePage();
+    withClipboard(page);
+    page.evaluate(`globalThis.__reads = 0; globalThis.__answers = ${JSON.stringify(answers)}; globalThis.__focus = ${focus};
+      document.hasFocus = () => __focus;
+      window.navigator.permissions = { query: () => Promise.resolve({ state: ${JSON.stringify(state)} }) };
+      window.navigator.clipboard.readText = () => { const answer = __answers[__reads]; __reads += 1; return answer.text === undefined ? Promise.reject(new Error(answer.error)) : Promise.resolve(answer.text); };
+      globalThis.__heard = []; window.addEventListener = (type, listener) => __heard.push([type, listener]);`);
+    rightCell(page, 1, 0);
+    pick(page, "Paste");
+    await settle();
+    return page;
+  };
+  const seen = (page) => [page.evaluate("__reads"), tableOf(page)[1].slice(0, 3), textOf(page, "dataEditMessage")];
+  const lost = [{ error: "Document is not focused." }, { text: "7\t8" }];
+  assert.deepEqual(seen(await paste(lost, "granted")), [2, "7 8", ""]);
+  assert.deepEqual(seen(await paste([{ error: "Read permission denied." }, { text: "7\t8" }], "granted")), [2, "7 8", ""]);
+  const waiting = await paste(lost, "granted", false);
+  assert.equal(waiting.evaluate("__reads"), 1, "not before the page has the focus");
+  waiting.evaluate('__heard.filter(([type]) => type === "focus").forEach(([, listener]) => listener())');
+  await settle();
+  assert.deepEqual(seen(waiting), [2, "7 8", ""]);
+  const message = "这次没有读到剪贴板，请按 Ctrl + V 粘贴。";
+  for (const state of ["denied", "prompt"]) {
+    const page = await paste([{ error: "Read permission denied." }, { text: "7\t8" }], state);
+    assert.deepEqual([page.evaluate("__reads"), isImported(page), textOf(page, "dataEditMessage")], [1, true, message], state);
+    // The question closed, or a file from the disk, whose yes is not kept.
+    const again = await paste(lost, state);
+    assert.deepEqual([again.evaluate("__reads"), isImported(again), textOf(again, "dataEditMessage")], [1, true, message], `${state}, no focus`);
+  }
+  const twice = await paste([lost[0], lost[0]], "granted");
+  assert.deepEqual([twice.evaluate("__reads"), isImported(twice), textOf(twice, "dataEditMessage")], [2, true, message]);
 });
 
 // ---- Cut ----
@@ -766,6 +805,19 @@ test("v4.9.0 square: one cell is copied down, several that go on evenly count on
   page.evaluate("undoTableStep()");
   dragFill(page, "0, 1", "1, 2", 3);
   assert.deepEqual([barOf(page), isHidden(page, "dataFillOther")], ["这些格已经是这样了，没有要改的。", true]);
+});
+
+test("v4.9.0 square: Esc while it is dragged fills nothing and leaves the cells chosen; with no drag the key is not taken", async () => {
+  const page = await fillPage(["1", "2", "", "", ""]);
+  const escape = () => v400Json(page, `(() => { const did = []; handleDataFillKey({ key: "Escape", preventDefault() { did.push("prevent"); }, stopPropagation() { did.push("stop"); } }); return did; })()`);
+  assert.deepEqual(escape(), []);
+  page.evaluate("selectDataCell(0, 0); extendDataRange(1, 0); globalThis.requestAnimationFrame = window.requestAnimationFrame = () => 1; findDataCellAt = () => ({ row: 4, col: 0 })");
+  page.fire("dataFillHandle", "mousedown", { button: 0, clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} });
+  page.evaluate("handleDataFillMove({ buttons: 1, clientX: 1, clientY: 1 })");
+  assert.equal(barOf(page), "松开后接着数，填 3 格：3、4、5");
+  assert.deepEqual(escape(), ["prevent", "stop"]);
+  page.evaluate("handleDataFillMove({ buttons: 1, clientX: 1, clientY: 1 }); endDataFillDrag()");
+  assert.deepEqual([columnOf(page, "a"), blockOf(page), page.evaluate("state.editSteps.length"), isImported(page)], [["1", "2", "", "", ""], [0, 1, 0, 0], 0, true]);
 });
 
 test("v4.9.0 square: each column by itself; deleted rows are passed over; up or on itself nothing is filled", async () => {
@@ -1036,6 +1088,27 @@ test("v4.9.0 suggest: those that begin with the text first, then those that have
   const many = await v41hPage({ text: `a,b\n${["长".repeat(61), "长".repeat(60), "长1", "长2", "长3", "长4", "长5", "长6"].flatMap((text) => [text, text]).map((text) => `${text},x`).join("\n")}\n`, cell: [0, 0] });
   many.evaluate('startDataCellEdit(0, 0, "长")');
   assert.deepEqual(suggestOf(many)[0].map((text) => text.length), [61, 3, 3, 3, 3, 3]);
+});
+
+test("v4.9.0 suggest: a whole word typed that has one of the column's writings inside lists it, as an input method types 市场部门 at once", async () => {
+  const page = await v41hPage({ text: SUGGEST_TABLE, cell: [9, 0] });
+  page.evaluate('startDataCellEdit(9, 0, "市场部门")');
+  assert.deepEqual(suggestOf(page), [["市场部2"], -1]);
+  // Another word around it: not when the writing is half of it or less.
+  editType(page, "新市场部部长");
+  assert.equal(suggestOf(page), null);
+  editType(page, "新市场部长");
+  assert.deepEqual(suggestOf(page), [["市场部2"], -1]);
+  // A writing the column has: no other one is meant.
+  const cities = await v41hPage({ text: `a,b\n${["上海", "上海", "上海市", "上海市", "上", "上"].map((text) => `${text},x`).join("\n")}\n`, cell: [0, 0] });
+  cities.evaluate('startDataCellEdit(0, 0, "上海市")');
+  assert.equal(suggestOf(cities), null);
+  editType(cities, "上海");
+  assert.deepEqual(suggestOf(cities), [["上海市2"], -1]);
+  editType(cities, "上海市区");
+  assert.deepEqual(suggestOf(cities), [["上海市2"], -1]);
+  editType(cities, "上街");
+  assert.equal(suggestOf(cities), null, "one letter is no word");
 });
 
 test("v4.9.0 suggest: Alt + ↓ goes in, ↑ ↓ choose, Enter puts it in and goes down; Esc closes only the list; a press takes one; both languages", async () => {

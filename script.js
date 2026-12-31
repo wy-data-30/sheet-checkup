@@ -290,6 +290,8 @@ dom.dataFillHandle.addEventListener("mousedown", startDataFillDrag);
 dom.dataFillHandle.addEventListener("dblclick", fillDataToEnd);
 window.addEventListener("mousemove", handleDataFillMove);
 window.addEventListener("mouseup", endDataFillDrag);
+// Before the selected cell's own Esc.
+window.addEventListener("keydown", handleDataFillKey, { capture: true });
 dom.dataFillOther.addEventListener("click", swapDataFill);
 
 // A block of cells: the pointer held and moved, its frame as wide and high as the cells, the buttons under the table.

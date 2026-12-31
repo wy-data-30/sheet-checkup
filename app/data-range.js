@@ -807,17 +807,47 @@ function copyDataFromMenu({ names = false } = {}) {
   return copyDataPlace({ names });
 }
 
+// The clipboard's text, or null. Edge takes the focus for its own question and then refuses the page for having none, even
+// when the answer was yes: with the focus back it is read once more. Only when the browser keeps the yes: after a no, a
+// question closed, or in a file opened from the disk, reading again would ask again.
+const CLIPBOARD_FOCUS_MS = 20000;
+async function readClipboardText() {
+  const read = () => window.navigator.clipboard.readText();
+  try {
+    return await read();
+  } catch (error) {
+    if (/focus/i.test(String(error?.message))) await waitForPageFocus();
+    if (!(await isClipboardAllowed())) return null;
+  }
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
+}
+
+async function isClipboardAllowed() {
+  try {
+    return (await window.navigator.permissions.query({ name: "clipboard-read" })).state === "granted";
+  } catch {
+    return false;
+  }
+}
+
+function waitForPageFocus() {
+  if (document.hasFocus?.() ?? true) return Promise.resolve();
+  return new Promise((resolve) => {
+    window.addEventListener("focus", resolve, { once: true });
+    setTimeout(resolve, CLIPBOARD_FOCUS_MS);
+  });
+}
+
 // The browser may ask the user first: a cell selected or changed meanwhile, and nothing is pasted.
 async function pasteDataFromMenu() {
   closeDataCellMenu({ focus: true });
   const [at, range, version] = [state.dataCell, state.dataRange, state.dataVersion];
   const isSame = () => state.dataCell === at && state.dataRange === range && state.dataVersion === version && !state.dataCellEdit;
-  let text = null;
-  try {
-    text = await window.navigator.clipboard.readText();
-  } catch {
-    text = null;
-  }
+  const text = await readClipboardText();
   if (!isSame()) return false;
   if (text === null) {
     setDataEditMessage(() => formatDataPasteRefused(isMacKeyboard()), "warning");
@@ -979,6 +1009,14 @@ function stopDataFillDrag() {
   placeDataFrame(dom.dataFillBox, null);
   if (state.dataRangeBar?.said === "filling") state.dataRangeBar = null;
   return drag;
+}
+
+// Esc while the square is dragged: nothing is filled, as in Excel; the cells chosen stay so.
+function handleDataFillKey(event) {
+  if (event.key !== "Escape" || !stopDataFillDrag()) return;
+  event.preventDefault();
+  event.stopPropagation();
+  focusDataRange();
 }
 
 function endDataFillDrag() {

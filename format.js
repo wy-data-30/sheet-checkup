@@ -1312,7 +1312,7 @@ function listDataCellMenuKeys(mac) {
 
 function formatDataPasteRefused(mac) {
   const key = mac ? "⌘" : "Ctrl";
-  return L(`浏览器没有允许读剪贴板，请按 ${key} + V 粘贴。`, `The browser did not allow reading the clipboard. Press ${key} + V to paste.`);
+  return L(`这次没有读到剪贴板，请按 ${key} + V 粘贴。`, `The clipboard could not be read this time. Press ${key} + V to paste.`);
 }
 
 // 1 格, or 3 行 × 2 列.

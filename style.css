@@ -3978,7 +3978,8 @@ body.is-sizing .data-table thead th.at-edge {
   }
 
   .data-table.has-widths thead th:not(.data-line-head) {
-    padding-right: 26px;
+    /* No wider than ▾ needs: more would make every column a little wider when the first is dragged. */
+    padding-right: 22px;
     text-overflow: ellipsis;
   }
 

@@ -226,7 +226,8 @@ function openDataReplaceWith(find) {
 }
 
 // ---- The writings a column has already ----
-// While a text is typed in a cell of a text column: those that begin with it, then those that have it inside, at most 6. Only
+// While a text is typed in a cell of a text column: those that begin with it, those that have it inside, then those it has
+// inside itself (上海市: 上海; an input method writes whole words), when they are more than half of it; at most 6. Only
 // Alt + ↓ or a press goes into the list; until then every key does what it did without one. state.dataSuggest:
 // { items: [{ text, count }], at (the one chosen, or -1) }, or null.
 const DATA_SUGGEST_MOST = 6;
@@ -253,8 +254,12 @@ function refreshDataSuggest() {
   const typed = String(dom.dataCellEditor.value);
   const wanted = typed.trim().toLowerCase();
   if (!edit || !wanted || isWindowMatching(TOUCH_QUERY) || getFieldProfile(edit.field)?.typeKey !== "category") return;
-  const list = listDataWritings(edit.field).filter(({ text, lower }) => text !== typed && lower.includes(wanted));
-  const items = [...list.filter(({ lower }) => lower.startsWith(wanted)), ...list.filter(({ lower }) => !lower.startsWith(wanted))].slice(0, DATA_SUGGEST_MOST);
+  const known = listDataWritings(edit.field);
+  const list = known.filter(({ text, lower }) => text !== typed && lower.includes(wanted));
+  // A text the column has already is no longer one of another.
+  const isKnown = known.some(({ text }) => text === typed);
+  const within = isKnown ? [] : known.filter(({ lower }) => lower.length > 1 && lower.length * 2 > wanted.length && lower !== wanted && wanted.includes(lower));
+  const items = [...list.filter(({ lower }) => lower.startsWith(wanted)), ...list.filter(({ lower }) => !lower.startsWith(wanted)), ...within].slice(0, DATA_SUGGEST_MOST);
   if (!items.length) return;
   state.dataSuggest = { items, at: -1 };
   renderDataSuggest();
