@@ -1964,3 +1964,47 @@ test("v3.2.1 commit 6: the upload page's markup is the sidebar's, next to 回到
   const start = css.indexOf("\n.upload-hero .return-to-analysis {");
   assert.match(css.slice(start, css.indexOf("}", start)), /\btext-align: left;/);
 });
+
+// ---- v4.9.1 ----
+test("v4.9.1: a UTF-16 CSV with its mark, either way round, is read as the same file in UTF-8, whatever encoding is picked, and its header rows can be chosen again", async () => {
+  const text = "姓名,城市,分数\r\n张三,\"上海,浦东\",90\r\n李四,北京,80\r\n";
+  const read = async (bytes, encoding = "auto") => {
+    const scope = createExcelContext();
+    put(scope.context, "Papa", Papa);
+    put(scope.context, "TextEncoder", TextEncoder);
+    scope.context.window.Papa = Papa;
+    scope.evaluate(`dom.fileEncoding.value = "${encoding}"`);
+    const buffer = new Uint8Array(bytes).buffer;
+    put(scope.context, "__csvFile", { name: "a.csv", size: bytes.length, arrayBuffer: async () => buffer });
+    await scope.evaluate("parseDataFile(__csvFile)");
+    return scope;
+  };
+  const table = (scope) => JSON.parse(scope.evaluate("JSON.stringify([state.fields, state.rows.map((row) => state.fields.map((field) => row[field])), state.rows.map(getSourceRowNumber)])"));
+  const little = Buffer.from(`\uFEFF${text}`, "utf16le");
+  const big = Buffer.from(little).swap16();
+  const want = [["姓名", "城市", "分数"], [["张三", "上海,浦东", "90"], ["李四", "北京", "80"]], [2, 3]];
+  assert.deepEqual(table(await read(Buffer.from(text, "utf8"))), want);
+  for (const bytes of [little, big]) {
+    for (const encoding of ["auto", "gbk"]) assert.deepEqual(table(await read(bytes, encoding)), want, encoding);
+  }
+  // What is kept to choose the header rows again is the text in UTF-8.
+  const kept = await read(little);
+  assert.deepEqual([kept.evaluate("state.keptSource.encoding"), kept.evaluate("decodeCsvBuffer(state.keptSource.bytes, state.keptSource.encoding).text")], ["utf-8", text]);
+});
+
+test("v4.9.1: blank lines above the header of a CSV are passed over, with the file rows right and nothing said, as before the parser was upgraded", async () => {
+  for (const [lead, rows] of [["", [2, 3]], ["\n", [3, 4]], ["\r\n\r\n", [4, 5]], ["\n".repeat(40), [42, 43]]]) {
+    const line = lead.startsWith("\r") ? "\r\n" : "\n";
+    const scope = await importCsvFile(`${lead}${["单号,备注", "A1,\"x,y\"", "A2,好"].join(line)}${line}`);
+    assert.deepEqual(JSON.parse(scope.evaluate("JSON.stringify([state.fields, state.rows.map((row) => row.备注), state.rows.map(getSourceRowNumber)])")), [["单号", "备注"], ["x,y", "好"], rows], JSON.stringify(lead));
+    assert.equal(scope.elements.get("statusPanel").textContent.includes("跳过"), false);
+  }
+});
+
+test("v4.9.1: one column with every cell in quotes is read in a time that grows with its rows, not with their square", () => {
+  const lines = (count) => `"评论"\n${Array.from({ length: count }, (_, row) => `"第 ${row} 条，还不错还不错还不错还不错"`).join("\n")}\n`;
+  const time = (count) => { const text = lines(count); const start = performance.now(); assert.equal(Papa.parse(text, { header: true, skipEmptyLines: true }).data.length, count); return performance.now() - start; };
+  time(2000);
+  // 5.4.1 took seconds for these 60,000; a wide limit, so that a busy machine does not fail it.
+  assert.ok(time(60000) < 3000);
+});

@@ -63,7 +63,7 @@
 
 ## 怎么做的
 
-HTML、CSS 和原生 JavaScript，没有框架，不用构建。读 CSV 用 [PapaParse](https://www.papaparse.com/) 5.4.1，读写 Excel 用 [SheetJS](https://sheetjs.com/) 0.20.3。代码分六层：规则 → 文字 → 数据 → 导入导出 → 页面 → 启动，前面的不用后面的；早先留下的例外列在测试里，不许再增加。
+HTML、CSS 和原生 JavaScript，没有框架，不用构建。读 CSV 用 [PapaParse](https://www.papaparse.com/) 5.7.2，读写 Excel 用 [SheetJS](https://sheetjs.com/) 0.20.3。代码分六层：规则 → 文字 → 数据 → 导入导出 → 页面 → 启动，前面的不用后面的；早先留下的例外列在测试里，不许再增加。
 
 第一次看代码，从[架构说明](./docs/ARCHITECTURE.md)的“从这里读起”开始。
 

@@ -1195,3 +1195,36 @@ test("v4.9.0 speed: the corner square is measured once, just before the page is 
   page.evaluate("closeDataFind()");
   assert.deepEqual(finding(), [false, false]);
 });
+
+// ---- v4.9.1: what the check of v4.9.0 found ----
+test("v4.9.1 fill: a day, month, quarter, weekday or hour that would run past its end is not counted on; the numbers that only look like one still are", async () => {
+  const page = await mousePage();
+  const next = (texts, count) => v400Json(page, `(() => { const series = readFillSeries(${JSON.stringify(texts)}); return isFillCounted(series, ${count}) ? series(${count}) : null; })()`);
+  const cases = [
+    [["1月", "2月"], 10, "12月"], [["11月", "12月"], 1, null], [["2026年11月", "2026年12月"], 1, null], [["2月", "1月"], 1, null],
+    [["1月29日", "1月30日"], 1, "1月31日"], [["1月30日", "1月31日"], 1, null], [["2月27日", "2月28日"], 1, null], [["30日", "31日"], 1, null],
+    [["30 Jan", "31 Jan"], 1, null], [["29 Jan", "30 Jan"], 1, "31 Jan"], [["Apr 29", "Apr 30"], 1, null],
+    [["2026Q1", "2026Q2"], 2, "2026Q4"], [["2026Q3", "2026Q4"], 1, null], [["3季度", "4季度"], 1, null], [["周6", "周7"], 1, null], [["22时", "23时"], 1, null], [["3/30", "3/31"], 1, null],
+    [["Jan 2025", "Jan 2026"], 1, "Jan 2027"], [["12月龄", "24月龄"], 1, "36月龄"], [["31号楼", "32号楼"], 1, "33号楼"], [["第12周", "第13周"], 1, "第14周"],
+    [["FAQ4", "FAQ5"], 1, "FAQ6"], [["Marketing 31", "Marketing 32"], 1, "Marketing 33"], [["2026/12/30", "2026/12/31"], 1, "2027/1/1"], [["A9"], 1, "A10"]
+  ];
+  assert.deepEqual(cases.map(([texts, count]) => next(texts, count)), cases.map(([, , want]) => want));
+  // Not begun when it would end before the last cell: the texts again and again instead.
+  assert.deepEqual(v400Json(page, `(() => { const texts = ["10月", "11月"]; const column = { texts, series: readFillSeries(texts) }; return [1, 3].map((count) => Array.from({ length: count }, (_, place) => fillTextAt(column, place, count, true))); })()`), [["12月"], ["10月", "11月", "10月"]]);
+});
+
+test("v4.9.1 copy: a decimal from a formula with every digit it has stays a number for Excel; longer whole numbers, and decimals with more digits than a number holds, are text; a leading 0 makes its number column text", async () => {
+  const page = await mousePage();
+  const marks = (rows, types) => v400Json(page, `markExcelText(${JSON.stringify(rows)}, ${JSON.stringify(types)})`);
+  assert.equal(marks([["304.54999999999995"], ["-2.2885714285714287"], ["12.5"]], ["numeric"]), null);
+  assert.deepEqual(marks([["304.54999999999995"], ["1234567890123456"], ["3.14159265358979323846"]], ["numeric"]), [[false], [true], [true]]);
+  assert.deepEqual(marks([["0213"], ["100"]], ["numeric"]), [[true], [true]]);
+});
+
+test("v4.9.1 suggestions: a writing in the list is shown as text, never as part of the page", async () => {
+  const page = await v41hPage({ text: `k,v\n${["<img src=x onerror=alert(1)>甲", "<img src=x onerror=alert(1)>甲", "乙", "乙", "丙"].map((text, row) => `${row},${text}`).join("\n")}\n`, cell: [4, 1] });
+  page.evaluate('state.dataSuggest = { items: [{ text: "<img src=x onerror=alert(1)>甲", count: 2 }], at: -1 }; renderDataSuggest()');
+  const html = page.elements.get("dataSuggest").innerHTML;
+  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;甲"));
+  assert.ok(!html.includes("<img"));
+});

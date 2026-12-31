@@ -81,7 +81,7 @@
 
 | 库 | 当前版本 | 文件 | 许可证 | 用途 |
 | --- | --- | --- | --- | --- |
-| PapaParse | 5.4.1 | `vendor/papaparse-5.4.1.min.js` | `vendor/licenses/papaparse-LICENSE`（MIT） | CSV 解析和 CSV 生成 |
+| PapaParse | 5.7.2 | `vendor/papaparse-5.7.2.min.js` | `vendor/licenses/papaparse-LICENSE`（MIT） | CSV 解析和 CSV 生成 |
 | SheetJS | 0.20.3 | `vendor/xlsx-0.20.3.full.min.js` | `vendor/licenses/sheetjs-LICENSE`（Apache-2.0） | `.xlsx` / `.xls` 读取 |
 
 两个脚本都保留 SHA-384 `integrity`，页面不再请求第三方 CDN。仓库根目录的 `.nojekyll` 让 GitHub Pages 原样发布 `vendor/`。`tests/core.test.cjs` 会校验：没有 http(s) 外部脚本、两个 vendor 文件名与顺序、每个文件的实际 SHA-384 与 `integrity` 一致、两个许可证文件和 `.nojekyll` 存在。v4.2.0 去掉了 Chart.js（4.4.1）和它的许可证，另有测试查页面里没有它。

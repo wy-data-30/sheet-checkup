@@ -216,7 +216,7 @@
 
 - [ ] GitHub Pages 来源分支和目录配置正确。
 - [ ] CI workflow 没有部署步骤，不会覆盖 Pages 发布设置。
-- [ ] 在线首页、`style.css`、30 个应用脚本、`vendor/papaparse-5.4.1.min.js`、`vendor/xlsx-0.20.3.full.min.js`、示例 CSV、截图资源和 `assets/icons/` 的三个图标（`favicon.svg`、`favicon-32.png`、`apple-touch-icon.png`）返回 200。
+- [ ] 在线首页、`style.css`、30 个应用脚本、`vendor/papaparse-5.7.2.min.js`、`vendor/xlsx-0.20.3.full.min.js`、示例 CSV、截图资源和 `assets/icons/` 的三个图标（`favicon.svg`、`favicon-32.png`、`apple-touch-icon.png`）返回 200。
 - [ ] 在线演示可以加载 `examples/sample-orders.csv`，状态栏可见；“下载示例 CSV”下载的也是它（LF，5170 字节）。`?lang=en` 下 “Use sample data” 加载、“Download sample CSV” 下载的是 `examples/sample-orders-en.csv`（LF，5076 字节）。
 - [ ] 在线演示可以上传一份中文 CSV 和一份多工作表 Excel。
 - [ ] README Live Demo 指向当前仓库的 Pages 地址。

@@ -939,7 +939,7 @@ const EXCEL_MONTH_TEXT = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|d
 const EXCEL_DATE_TEXT = /^\d{1,4}[-/]\d{1,2}(?:[-/]\d{1,4})?$/;
 function isChangedByExcel(text, typeKey) {
   const raw = text.trim();
-  if (/^[+-]?[\d,]+(?:\.\d+)?$/.test(raw) && raw.replace(/\D/g, "").length > 15) return true;
+  if (/^[+-]?[\d,]+(?:\.\d+)?$/.test(raw) && raw.replace(/\D/g, "").length > 15 && !isExactDecimal(raw)) return true;
   if (hasExcelLeadingZero(raw)) return true;
   if (/^[=+@-]/.test(raw) && !/^-+$/.test(raw) && toNumber(raw) === null) return true;
   if (typeKey === "numeric" || typeKey === "date") return false;
@@ -980,8 +980,24 @@ function judgeStepSize(count) {
 // What the corner square goes on with: the texts of a column, going on by the same step. Whole numbers with the same text
 // before and after them (of any length, never as a floating number), and dates by days, or by months on one day.
 
+// The number a text with a day, month, quarter, weekday or hour in it cannot go past: 12 for 11月, 28 for 2月27日, 4 for
+// 2026Q3; or 0. A number already past it is something else (Jan 2026, 24月龄) and goes on as any number.
+const SERIES_MONTH_DAYS = Object.freeze([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
+const SERIES_ENGLISH_MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+const SERIES_MONTH_BEFORE = new RegExp(`(?:^|[^a-z])${SERIES_ENGLISH_MONTH}[ -]?$`, "i");
+const SERIES_MONTH_AFTER = new RegExp(`^(?:st|nd|rd|th)?[ -]?${SERIES_ENGLISH_MONTH}(?:[^a-z]|$)`, "i");
+function readSeriesLimit(before, after) {
+  if (/^月/.test(after)) return 12;
+  if (/^日/.test(after)) return SERIES_MONTH_DAYS[Number(/(\d{1,2})月$/.exec(before)?.[1]) - 1] || 31;
+  if (/^季/.test(after) || /(?:^|[^a-z])q$/i.test(before)) return 4;
+  if (/^[时点]/.test(after)) return 23;
+  if (/(?:周|星期|礼拜)$/.test(before) && !after) return 7;
+  const month = (SERIES_MONTH_BEFORE.exec(before) || SERIES_MONTH_AFTER.exec(after))?.[1].toLowerCase();
+  return month ? SERIES_MONTH_DAYS["janfebmaraprmayjunjulaugsepoctnovdec".indexOf(month) / 3] : 0;
+}
+
 // A text's number or date: { type (the same for texts that go on from each other), n, … }, or null. Not a decimal, a number
-// below zero, a time, a year with a month, or 1e5.
+// below zero, a time, a year with a month, 3/31, or 1e5.
 function readSeriesText(text) {
   const date = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(text);
   if (date) {
@@ -990,13 +1006,13 @@ function readSeriesText(text) {
     if (year < 1000 || time.getUTCMonth() !== month - 1 || time.getUTCDate() !== day) return null;
     return { type: `date${date[2]}`, mark: date[2], n: BigInt(time.getTime() / 86400000), month: year * 12 + month - 1, day, parts: [date[3], date[4]] };
   }
-  if (/\d[.,]\d+\D*$/.test(text) || /\d[:\uFF1A]\d+\D*$/.test(text) || /^\d{4}[-/]\d{1,2}$/.test(text) || /^\d+e\+?\d+$/i.test(text)) return null;
+  if (/\d[.,]\d+\D*$/.test(text) || /\d[:\uFF1A]\d+\D*$/.test(text) || /^\d{4}[-/]\d{1,2}$/.test(text) || /^\d{1,2}\/\d{1,2}$/.test(text) || /^\d+e\+?\d+$/i.test(text)) return null;
   const number = /^(.*?)(\d+)(\D*)$/s.exec(text);
   if (!number || /(?:^|[^\p{L}\p{N}])[-\u2212]$/u.test(number[1])) return null;
-  return { type: `${number[1]}\u0000${number[3]}`, before: number[1], after: number[3], n: BigInt(number[2]), width: number[2].startsWith("0") ? number[2].length : 0 };
+  return { type: `${number[1]}\u0000${number[3]}`, before: number[1], after: number[3], n: BigInt(number[2]), limit: readSeriesLimit(number[1], number[3]), width: number[2].startsWith("0") ? number[2].length : 0 };
 }
 
-// The text a number of places after the last one, (places) → text or null (below zero, or past the year 9999); null when
+// The text a number of places after the last one, (places) → text or null (below zero, past the year 9999, or past readSeriesLimit()); null when
 // the texts do not go on evenly. One text goes on by one.
 function readFillSeries(texts) {
   const reads = texts.map(readSeriesText);
@@ -1009,9 +1025,10 @@ function readFillSeries(texts) {
   const step = stepOf(reads.map((read) => read.n), 1n);
   if (!last.mark) {
     if (!step) return null;
+    const limit = last.limit && last.n <= BigInt(last.limit) ? BigInt(last.limit) : null;
     return (places) => {
       const n = last.n + step * BigInt(places);
-      return n < 0n ? null : `${last.before}${String(n).padStart(last.width, "0")}${last.after}`;
+      return n < 0n || (limit !== null && (n > limit || (n === 0n && limit !== 23n))) ? null : `${last.before}${String(n).padStart(last.width, "0")}${last.after}`;
     };
   }
   const parts = reads.flatMap((read) => read.parts);

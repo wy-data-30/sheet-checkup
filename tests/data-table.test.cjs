@@ -9,7 +9,7 @@ const {
   v403Open, v403, v403Steps, v405Line, v406Heads, v410File, v41iPage, v426Table, v426Rows, v426On, v426Open, V426_TEXT,
   buildErrorWorkbook, importWorkbookFile
 } = require("./helpers.cjs");
-const Papa = require("../vendor/papaparse-5.4.1.min.js");
+const Papa = require("../vendor/papaparse-5.7.2.min.js");
 
 // [file row, 编号] of each preview row, and the pager.
 const previewState = (scope) => ({

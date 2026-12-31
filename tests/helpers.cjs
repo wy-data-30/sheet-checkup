@@ -7,7 +7,7 @@ const { createScriptContext, APP_SCRIPT_FILES, APP_PAGE_FILES, readAppPages } = 
 // The real vendored SheetJS builds and reads workbooks at test time, so no
 // binary fixture is committed and the production read options are exercised.
 const XLSX = require(path.join(__dirname, "..", "vendor", "xlsx-0.20.3.full.min.js"));
-const Papa = require(path.join(__dirname, "..", "vendor", "papaparse-5.4.1.min.js"));
+const Papa = require(path.join(__dirname, "..", "vendor", "papaparse-5.7.2.min.js"));
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 

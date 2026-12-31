@@ -22,9 +22,15 @@ async function parseCsvFile(file) {
     setStatus(L(`正在读取 ${file.name} ...`, `Reading ${file.name} ...`));
     const buffer = await readFileAsArrayBuffer(file, importId);
     if (!isCurrentImport(importId)) return;
-    const decoded = decodeCsvBuffer(buffer, selectedEncoding);
+    // UTF-16 with its mark (Excel's “Unicode text”, some systems) goes in as UTF-8, as in parseTextNamedExcel().
+    const mark = readUtf16Mark(new Uint8Array(buffer));
+    const bytes = mark ? new TextEncoder().encode(new TextDecoder(mark).decode(buffer)).buffer : buffer;
+    const decoded = decodeCsvBuffer(bytes, mark ? "utf-8" : selectedEncoding);
     setStatus(L(`正在解析 ${file.name}（${decoded.label}）...`, `Reading ${file.name} (${decoded.label}) ...`));
-    parseCsvText(decoded.text, file.name, importId, null, false, { bytes: buffer, encoding: decoded.encoding, broken: decoded.encoding === "utf-8" ? countBrokenCharacters(decoded.text) : 0 });
+    // The page shows the line above before the parser holds it.
+    await yieldToBrowser();
+    if (!isCurrentImport(importId)) return;
+    parseCsvText(decoded.text, file.name, importId, null, false, { bytes, encoding: decoded.encoding, broken: decoded.encoding === "utf-8" ? countBrokenCharacters(decoded.text) : 0 });
   } catch (error) {
     showError(errorMessageBuilder(error), importId);
   }
@@ -783,11 +789,19 @@ function parseCsvText(text, sourceName, importId = beginImport(), retry = null, 
     // PapaParse workers cannot clone transformHeader functions. Keep parsing on
     // the main thread so protected and duplicate header handling remains intact.
     worker: false,
+    // From PapaParse 5.5 a blank first line is the header; before it was passed over. Passed over here.
+    skipFirstNLines: countLeadingBlankLines(text),
     transformHeader: encodeCsvHeaderForParser,
     ...(chosen ? { delimiter: chosen.meta.delimiter, newline: chosen.meta.newline } : {}),
     complete: (results) => handleParsedData(results, sourceName, importId, { text, retry, wholeText, origin: origin || { text }, chosen }),
     error: (error) => showError(retry ? () => retry.firstError() : errorMessageBuilder(error), importId)
   });
+}
+
+// The blank lines a text begins with, all with the same line break.
+function countLeadingBlankLines(text) {
+  const breaks = /^(\r\n|\n|\r)\1*/.exec(text);
+  return breaks ? breaks[0].length / breaks[1].length : 0;
 }
 
 // Finds the header below title rows of a CSV whose first row failed the header
