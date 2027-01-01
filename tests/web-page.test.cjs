@@ -497,9 +497,11 @@ test("v4.7.0 import: a file opened while a page is being read wins", async () =>
   scope.evaluate("globalThis.__frames = []; window.requestAnimationFrame = (run) => __frames.push(run)");
   const slow = scope.evaluate("parseDataFile(__slow)");
   await tick();
-  await scope.evaluate("parseDataFile(__fast)");
+  const fast = scope.evaluate("parseDataFile(__fast)");
+  await tick();
+  // The CSV gives the browser a frame as well (v4.9.1); the page's frame comes first.
   scope.evaluate("__frames.forEach((run) => run())");
-  await slow;
+  await Promise.all([slow, fast]);
   await tick();
   assert.deepEqual([scope.evaluate("state.sourceFileName"), scope.evaluate("state.pendingHeader"), tableOf(scope)], ["快.csv", null, [["甲", "乙"], [["1", "2"]]]]);
 });

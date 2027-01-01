@@ -337,6 +337,13 @@ function hasNumberStrategySwitch(strategy) {
   return Boolean(strategy && (strategy.currency || strategy.percent || strategy.unit || strategy.allowMagnitude || strategy.fullwidth));
 }
 
+// A decimal written with every digit its number has, such as 304.54999999999995 from a formula: as a number cell it is the
+// same number, however many digits. Not a whole number: 16 digits and more are mostly codes, and Excel shows 15.
+function isExactDecimal(text) {
+  const raw = text.trim();
+  return /^-?\d+\.\d+$/.test(raw) && String(Number(raw)) === raw;
+}
+
 // Without a strategy, or with one that has no switch, the plain parser.
 function toNumber(value, strategy) {
   return hasNumberStrategySwitch(strategy) ? toNumberWithStrategy(value, strategy) : toPlainNumber(value);

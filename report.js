@@ -312,7 +312,7 @@ function toExcelCellText(text) {
 const EXCEL_ERROR_CODE_OF = new Map(Object.entries(EXCEL_ERROR_CODES).map(([code, text]) => [text, Number(code)]));
 
 // One writer per column: a number cell for a text the page reads as a number in a number column
-// (the number it sums; more than 15 significant digits stay text, as written), unless the column has leading zeros
+// (the number it sums; more than 15 significant digits stay text, as written, except isExactDecimal()), unless the column has leading zeros
 // (listLeadingZeroFields()), a date cell for a YYYY-MM-DD from 1900-03-01 on in a date column, otherwise null (a text cell).
 function buildCleanedColumnWriters(fields) {
   const zeros = new Set(listLeadingZeroFields());
@@ -325,8 +325,10 @@ function buildCleanedColumnWriters(fields) {
       return (text) => {
         if (isMissing(text)) return null;
         const value = parse(text);
-        if (value === null || (mayHaveManyDigits(text) && countExcelSignificantDigits(text, profile.numberStrategy) > EXCEL_SIGNIFICANT_DIGITS)) return null;
-        const format = excelNumberFormatOf(text, profile.numberStrategy, percentColumn);
+        const isLong = value !== null && mayHaveManyDigits(text) && countExcelSignificantDigits(text, profile.numberStrategy) > EXCEL_SIGNIFICANT_DIGITS;
+        if (value === null || (isLong && !isExactDecimal(text))) return null;
+        // As written it would show 304.55000000000000: General shows 304.55, as the source did.
+        const format = isLong && !percentColumn ? undefined : excelNumberFormatOf(text, profile.numberStrategy, percentColumn);
         return format ? { t: "n", v: value, z: format } : { t: "n", v: value };
       };
     }
@@ -845,7 +847,7 @@ function buildReportData(now = new Date()) {
   const unreadScales = listUnreadScales(getQualityProfiles(), new Set(numberConversions.filter((item) => item.conflictUnits.length).map((item) => item.field)));
   const otherChecks = buildReportOtherChecks();
   return {
-    version: "v4.9.0",
+    version: "v4.9.1",
     ...(changes.count ? { edits: changes } : {}),
     ...(kept.length ? { kept } : {}),
     fileName: getReportSourceFileName(),
@@ -1081,7 +1083,7 @@ function normalizeReportSnapshot(reportData = {}) {
   const dataScale = reportData.dataScale || {};
   return {
     ...reportData,
-    version: reportData.version || "v4.9.0",
+    version: reportData.version || "v4.9.1",
     fileName: reportData.fileName || "data-report",
     sheetName: reportData.sheetName || "",
     // Older snapshots have no header detection.

@@ -159,7 +159,7 @@ const scriptTags = [...htmlSource.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><
 assert.deepEqual(scriptTags.filter(({ src }) => /^(?:https?:)?\/\//i.test(src)).map(({ src }) => src), []);
 const vendorScripts = scriptTags.filter(({ src }) => src.startsWith("vendor/"));
 assert.deepEqual(vendorScripts.map(({ src }) => src), [
-  "vendor/papaparse-5.4.1.min.js",
+  "vendor/papaparse-5.7.2.min.js",
   "vendor/xlsx-0.20.3.full.min.js"
 ]);
 // App scripts carry a ?v= cache-busting parameter; compare the path only.

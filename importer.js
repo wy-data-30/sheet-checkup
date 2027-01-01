@@ -22,9 +22,15 @@ async function parseCsvFile(file) {
     setStatus(L(`正在读取 ${file.name} ...`, `Reading ${file.name} ...`));
     const buffer = await readFileAsArrayBuffer(file, importId);
     if (!isCurrentImport(importId)) return;
-    const decoded = decodeCsvBuffer(buffer, selectedEncoding);
+    // UTF-16 with its mark (Excel's “Unicode text”, some systems) goes in as UTF-8, as in parseTextNamedExcel().
+    const mark = readUtf16Mark(new Uint8Array(buffer));
+    const bytes = mark ? new TextEncoder().encode(new TextDecoder(mark).decode(buffer)).buffer : buffer;
+    const decoded = decodeCsvBuffer(bytes, mark ? "utf-8" : selectedEncoding);
     setStatus(L(`正在解析 ${file.name}（${decoded.label}）...`, `Reading ${file.name} (${decoded.label}) ...`));
-    parseCsvText(decoded.text, file.name, importId, null, false, { bytes: buffer, encoding: decoded.encoding, broken: decoded.encoding === "utf-8" ? countBrokenCharacters(decoded.text) : 0 });
+    // The page shows the line above before the parser holds it.
+    await yieldToBrowser();
+    if (!isCurrentImport(importId)) return;
+    parseCsvText(decoded.text, file.name, importId, null, false, { bytes, encoding: decoded.encoding, broken: decoded.encoding === "utf-8" ? countBrokenCharacters(decoded.text) : 0 });
   } catch (error) {
     showError(errorMessageBuilder(error), importId);
   }
@@ -776,6 +782,7 @@ function showSheetSelectionError(message) {
 function parseCsvText(text, sourceName, importId = beginImport(), retry = null, wholeText = false, origin = null, chosen = null) {
   if (!isCurrentImport(importId)) return;
   assertRuntimeDependency("Papa", Lp("CSV 解析组件加载失败，请刷新页面重试。", "The CSV reader failed to load; refresh the page and try again."));
+  const blankLines = countLeadingBlankLines(text);
   Papa.parse(text, {
     header: true,
     skipEmptyLines: true,
@@ -783,11 +790,33 @@ function parseCsvText(text, sourceName, importId = beginImport(), retry = null, 
     // PapaParse workers cannot clone transformHeader functions. Keep parsing on
     // the main thread so protected and duplicate header handling remains intact.
     worker: false,
+    // From PapaParse 5.5 a blank first line is the header; before it was passed over. Passed over here.
+    skipFirstNLines: blankLines,
     transformHeader: encodeCsvHeaderForParser,
     ...(chosen ? { delimiter: chosen.meta.delimiter, newline: chosen.meta.newline } : {}),
-    complete: (results) => handleParsedData(results, sourceName, importId, { text, retry, wholeText, origin: origin || { text }, chosen }),
+    complete: (results) => handleParsedData(countSkippedLines(results, blankLines), sourceName, importId, { text, retry, wholeText, origin: origin || { text }, chosen }),
     error: (error) => showError(retry ? () => retry.firstError() : errorMessageBuilder(error), importId)
   });
+}
+
+// The blank lines a text begins with, all with the same line break; a line of "" is blank too.
+function countLeadingBlankLines(text) {
+  const first = /^(?:"")?(\r\n|\n|\r)/.exec(text);
+  if (!first) return 0;
+  const line = first[1];
+  let count = 0;
+  for (let at = 0; ; count += 1) {
+    if (text.startsWith(line, at)) at += line.length;
+    else if (text.startsWith(`""${line}`, at)) at += 2 + line.length;
+    else return count;
+  }
+}
+
+// PapaParse counts the row of a Quotes error over every line it read, the ones it was told to skip left out. Put back,
+// so that findCsvRecordLines() and findCsvRecordLine(), which read the whole text, find the same record.
+function countSkippedLines(results, skipped) {
+  if (!skipped) return results;
+  return { ...results, errors: results.errors.map((error) => error.type === "Quotes" && Number.isInteger(error.row) ? { ...error, row: error.row + skipped } : error) };
 }
 
 // Finds the header below title rows of a CSV whose first row failed the header

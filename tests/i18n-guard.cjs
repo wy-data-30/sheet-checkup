@@ -240,6 +240,7 @@ const I18N_WHITELIST = Object.freeze([
   ["profiling.js", "isIdFieldName", 3, "编号字段名"],
   ["profiling.js", "isYearFieldName", 1, "年份字段名"],
   ["profiling.js", "buildDateStrategy", 1, "只写年份"],
+  ["rules.js", "readSeriesLimit", 6, "往下填接着数：月、日、季、时、星期（读格子里的字，数据）"],
   ["rules.js", "formatRuleDate", 3, "中文日期 年月日（一起改写日期，数据）"],
   ["webpage.js", "WEB_CONTINUED_TEXT", 1, "网页里分了页的表，中间写的“续表”"],
   ["webpage.js", "WEB_PAGE_NUMBER", 1, "网页里分了页的表，中间写的“第 1 页”"],

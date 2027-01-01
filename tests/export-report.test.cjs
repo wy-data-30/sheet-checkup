@@ -2163,3 +2163,20 @@ test("v4.4.0 ③ export: changes waiting are checked first, and this press write
   scope.evaluate("exportDataJumpRows()");
   assert.equal((await downloads()).length, 1);
 });
+
+test("v4.9.1: a decimal from a formula, with every digit it has, is written to Excel as that number, so the column adds up there as on the page; long whole numbers stay text", async () => {
+  const values = [304.54999999999995, 2.2885714285714287, -0.30000000000000004, 12.5];
+  const scope = await importCsvFile(["k,金额", ...values.map((value, row) => `${row},${value}`), "4,1234567890123456"].join("\n"), "公式小数.csv");
+  assert.equal(scope.evaluate('getFieldProfile("金额").typeKey'), "numeric");
+  const downloads = v408Downloads(scope);
+  scope.evaluate('exportCleanedTable("xlsx")');
+  await v408Frame();
+  const [file] = await downloads();
+  const cells = v408Sheet(file.bytes).cells.filter(([address]) => /^B[2-6]$/.test(address)).map(([, t, v]) => [t, v]);
+  assert.deepEqual(cells, [...values.map((value) => ["n", value]), ["s", "1234567890123456"]]);
+  // Shown as General (304.55), not with its fourteen decimals; in a column of percents, as a percent.
+  const write = (text) => JSON.parse(scope.evaluate(`JSON.stringify(buildCleanedColumnWriters(["金额"])[0](${JSON.stringify(text)}))`));
+  assert.deepEqual([write("304.54999999999995"), write("12.50")], [{ t: "n", v: 304.54999999999995 }, { t: "n", v: 12.5, z: "0.00" }]);
+  scope.evaluate('state.numberFormatHints["金额"] = "percent"');
+  assert.deepEqual(write("0.30000000000000004"), { t: "n", v: 0.30000000000000004, z: "0.0000%" });
+});

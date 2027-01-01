@@ -1,4 +1,4 @@
-# Unmess v4.9.0 架构说明
+# Unmess v4.9.1 架构说明
 
 本文描述当前发布版本的实际实现，而不是未来目标架构。它面向维护者，用于理解状态、导入、分析、渲染和导出之间的关系。
 
@@ -354,7 +354,7 @@ flowchart LR
 - **Excel**：`buildExcelTabularData()` 在过滤空行的 `.filter()` 之后、`.map()` 生成行对象的同时，产出 `rowNumbers = firstRowNumber + pair.index`；中间的空行被过滤后，它的行号也不会出现。
 - **CSV**：主解析的选项和回调不变。`handleParsedData()` 通过全部校验、确认有数据可提交之后，调用 `findCsvRecordLines()` 对同一份文本再做一次 `Papa.parse`：`header: false`、`skipEmptyLines: false`、`worker: false`，`delimiter` 和 `newline` 取主解析的 `meta.delimiter` / `meta.linebreak`，用同步的 `step`。每条记录的起点是上一条记录 step 的 `meta.cursor`（第一条从 0 开始）。结果有两套：`records[i]` 是读到的每一条记录（含表头和空记录）的起始行；`data[i]` 先去掉 PapaParse 在 `skipEmptyLines: true` 下会跳过的记录（只有一个空字符串的记录，`isBlankCsvRecord()`，与 PapaParse 源码中的规则相同），再把剩下的第一条当作表头去掉，这与 PapaParse 先过滤空记录再取表头的顺序一致。`data` 与主解析的数据行一一对应，空数据行被过滤时行号一起去掉。
 - **对不上就不给**：第二遍的数据记录数和主解析的数据行数不一致时，整份文件都不给行号（全部为 `null`），警告的行号也全部为 `null`，不做部分对齐，也不退回估算。
-- **警告的行号**：`parseErrorLineNumber()` 按 PapaParse 错误的类别换算，两种 `row` 的含义不同（PapaParse 5.4.1 源码）：
+- **警告的行号**：`parseErrorLineNumber()` 按 PapaParse 错误的类别换算，两种 `row` 的含义不同（PapaParse 5.4.1 源码，5.7.2 一样）：
   - FieldMismatch（`TooFewFields` / `TooManyFields`）的 `row` 是 `results.data` 的下标（跳过空记录、不含表头；应用传入字符串且不设 `chunkSize`，整份文本一次读完，下标不跨块累加），用 `data[row]`；
   - Quotes（`InvalidQuotes` / `MissingQuotes`）在解析器内部报出，`row` 是已读到的全部记录数（含表头和空记录），用 `records[row]`。
   只有空白、被 `handleParsedData()` 丢掉的行仍在 `results.data` 里，它的警告照样有行号，只是 `state.rows` 里没有这一行。
@@ -2474,3 +2474,16 @@ CSV 是把合好的列名写成一行，接上从第一行数据开始的原文�
 ### 动到的契约
 
 14、24、29，见“改数据（v4.0.0）”的契约对照表。
+
+## 数字、编码和 CSV 解析库（v4.9.1）
+
+推广前把 v4.9.0 整个检查了一遍，这一版修查出来的，不加功能。
+
+- **长小数**：公式算出来的小数存着 16、17 位有效数字（`304.54999999999995`）。以前和长编号一样写成文字，在 Excel 里求和会漏掉它们，页面也不说。现在 `isExactDecimal()`（`parsing.js`）认的写成数字格：有小数点，而且读成数再写出来一个字都不差。格式用“常规”，不照写着的位数，不然会显示成 `304.55000000000000`；整列是百分比的照旧带 %。整数不放开：16 位以上的多半是编号，Excel 也只留 15 位。导出（`buildCleanedColumnWriters()`）和复制（`isChangedByExcel()`）用同一个判断。
+- **PapaParse 5.4.1 → 5.7.2**：旧版读“只有一列、每格带引号、整份没有分隔符”的 CSV，时间按行数的平方涨（CVE-2026-127056），47,000 行要十几秒。5.7.1 修好，5.7.2 又修了相近的两处。
+- **开头的空行**：PapaParse 从 5.5 起不再跳过表头上面的空行，会把空行当表头。`parseCsvText()` 自己数（`countLeadingBlankLines()`），用 `skipFirstNLines` 跳过，只有一格空引号 `""` 的行也算空行。解析库报引号错误的行号时不数跳过的行，`countSkippedLines()` 补回来；多一格、少一格的行号按数据行数，不用补。以后再升级，先拿开头有空行的表和上一版比。
+- **先画再读**：`parseCsvFile()` 写了“正在解析”以后让一帧（`yieldToBrowser()`），回来再判断还是不是这次导入。以前刚打开网页时那句话来不及画出来。
+- **UTF-16 的 CSV**：有标记的先转成 UTF-8 再走原来的路，和假 .xls 一样（`readUtf16Mark()`）；`keptSource` 里留的是转好的。没有标记的认不出，照旧是乱码。
+- **接着数不过头**：`readSeriesLimit()` 给月、日、季度、星期几、几时和英文月份一个上限，会过头就不接着数，照抄。2 月按 28 天。本来就比上限大的（`Jan 2026`、`24月龄`）是别的意思，不管。`3/31` 这种看不出哪个是月，不接着数。
+
+动到的契约：13（长小数写数字格）、15（开头的空行）、30（小方块）。
