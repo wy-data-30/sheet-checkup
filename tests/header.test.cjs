@@ -101,6 +101,10 @@ test("v4.5.0 rules: how to read bytes that are not all valid UTF-8", () => {
 // ---- The file read again with the header rows chosen ----
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 2));
+// Waits until the page says so, not for a fixed time: a file gives the browser a frame before it is read (v4.9.1).
+const until = async (scope, expression) => {
+  for (let turn = 0; turn < 1000 && !scope.evaluate(expression); turn += 1) await tick();
+};
 function headerScope(options = {}) {
   const scope = createExcelContext(options);
   scope.context.Papa = Papa;
@@ -656,7 +660,7 @@ test("v4.5.0 panel: another file, chosen or dropped, takes its place, also while
   const bytes = Buffer.from(good);
   scope.context.__dropped = { name: "dropped.csv", size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) };
   scope.evaluate('handlePageFileDrag({ type: "drop", preventDefault() {}, stopPropagation() {}, dataTransfer: { types: ["Files"], files: [__dropped] } })');
-  await tick();
+  await until(scope, 'state.sourceFileName === "dropped.csv"');
   assert.deepEqual([scope.evaluate("state.sourceFileName"), pageOf(scope)[0]], ["dropped.csv", false]);
   // The main button pressed, then another file: the later one stays.
   await openFile(scope, "bad.csv", bad);

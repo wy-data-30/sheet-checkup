@@ -2001,6 +2001,22 @@ test("v4.9.1: blank lines above the header of a CSV are passed over, with the fi
   }
 });
 
+test("v4.9.1: with blank lines above the header, a quote written wrong is still said to be on its own file row, whether the file opens or not", async () => {
+  const rows = ["单号,城市,金额", "A1,北京,10", "A2,上海,20", "A3,广州,30"];
+  for (const line of ["\n", "\r\n"]) {
+    for (const lead of [0, 1, 2, 5]) {
+      const above = Array.from({ length: lead }, (_, index) => index === 1 ? '""' : "");
+      const read = (bad) => importCsvFile([...above, ...rows, bad, "A5,武汉,50", ""].join(line), "a.csv");
+      const open = await read('A4,"深圳"市",40');
+      const note = JSON.stringify([line, lead]);
+      assert.equal(open.evaluate("state.rows.length") > 0, true, note);
+      assert.deepEqual(JSON.parse(open.evaluate("JSON.stringify([...new Set(state.parseWarnings.map((warning) => warning.row))])")), [lead + 5], note);
+      const closed = await read('A4,"深圳,40');
+      assert.ok(closed.elements.get("statusPanel").textContent.includes(`CSV 第 ${lead + 5} 行`), `${note} ${closed.elements.get("statusPanel").textContent}`);
+    }
+  }
+});
+
 test("v4.9.1: one column with every cell in quotes is read in a time that grows with its rows, not with their square", () => {
   const lines = (count) => `"评论"\n${Array.from({ length: count }, (_, row) => `"第 ${row} 条，还不错还不错还不错还不错"`).join("\n")}\n`;
   const time = (count) => { const text = lines(count); const start = performance.now(); assert.equal(Papa.parse(text, { header: true, skipEmptyLines: true }).data.length, count); return performance.now() - start; };

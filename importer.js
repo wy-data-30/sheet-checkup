@@ -782,6 +782,7 @@ function showSheetSelectionError(message) {
 function parseCsvText(text, sourceName, importId = beginImport(), retry = null, wholeText = false, origin = null, chosen = null) {
   if (!isCurrentImport(importId)) return;
   assertRuntimeDependency("Papa", Lp("CSV 解析组件加载失败，请刷新页面重试。", "The CSV reader failed to load; refresh the page and try again."));
+  const blankLines = countLeadingBlankLines(text);
   Papa.parse(text, {
     header: true,
     skipEmptyLines: true,
@@ -790,18 +791,32 @@ function parseCsvText(text, sourceName, importId = beginImport(), retry = null, 
     // the main thread so protected and duplicate header handling remains intact.
     worker: false,
     // From PapaParse 5.5 a blank first line is the header; before it was passed over. Passed over here.
-    skipFirstNLines: countLeadingBlankLines(text),
+    skipFirstNLines: blankLines,
     transformHeader: encodeCsvHeaderForParser,
     ...(chosen ? { delimiter: chosen.meta.delimiter, newline: chosen.meta.newline } : {}),
-    complete: (results) => handleParsedData(results, sourceName, importId, { text, retry, wholeText, origin: origin || { text }, chosen }),
+    complete: (results) => handleParsedData(countSkippedLines(results, blankLines), sourceName, importId, { text, retry, wholeText, origin: origin || { text }, chosen }),
     error: (error) => showError(retry ? () => retry.firstError() : errorMessageBuilder(error), importId)
   });
 }
 
-// The blank lines a text begins with, all with the same line break.
+// The blank lines a text begins with, all with the same line break; a line of "" is blank too.
 function countLeadingBlankLines(text) {
-  const breaks = /^(\r\n|\n|\r)\1*/.exec(text);
-  return breaks ? breaks[0].length / breaks[1].length : 0;
+  const first = /^(?:"")?(\r\n|\n|\r)/.exec(text);
+  if (!first) return 0;
+  const line = first[1];
+  let count = 0;
+  for (let at = 0; ; count += 1) {
+    if (text.startsWith(line, at)) at += line.length;
+    else if (text.startsWith(`""${line}`, at)) at += 2 + line.length;
+    else return count;
+  }
+}
+
+// PapaParse counts the row of a Quotes error over every line it read, the ones it was told to skip left out. Put back,
+// so that findCsvRecordLines() and findCsvRecordLine(), which read the whole text, find the same record.
+function countSkippedLines(results, skipped) {
+  if (!skipped) return results;
+  return { ...results, errors: results.errors.map((error) => error.type === "Quotes" && Number.isInteger(error.row) ? { ...error, row: error.row + skipped } : error) };
 }
 
 // Finds the header below title rows of a CSV whose first row failed the header

@@ -1269,12 +1269,12 @@ node equiv44.cjs --compare <旧.json> <新.json>
 
 ## 39. v4.9.1 数字、编码和 CSV 解析库
 
-见 `docs/ARCHITECTURE.md`“数字、编码和 CSV 解析库（v4.9.1）”。完整回归从 1362 条变成 1369 条，新增 7 条，名字以 `v4.9.1` 开头：
+见 `docs/ARCHITECTURE.md`“数字、编码和 CSV 解析库（v4.9.1）”。完整回归从 1362 条变成 1370 条，新增 8 条，名字以 `v4.9.1` 开头：
 
 | 文件 | 钉住什么 |
 | --- | --- |
 | `export-report` | 公式算出来的长小数导出成数字格，16 位整数照旧是文字 |
 | `excel-like` | 会过头的不接着数，只是看着像的照旧数；复制时长小数不标成文字，以 0 开头的数让整列标成文字；提示列表里的字要转义 |
-| `import` | UTF-16 两种字节序；开头的空行和行号；一列、每格带引号的 60,000 行在 3 秒以内（旧库要几秒到十几秒） |
+| `import` | UTF-16 两种字节序；开头的空行和行号，下面有引号写坏时也对；一列、每格带引号的 60,000 行在 3 秒以内（旧库要几秒到十几秒） |
 
-改过的旧测试：`web-page` 的“a file opened while a page is being read wins”，CSV 现在也让一帧，测试跟着放行，断言没变；`language` 里首页的哈希，只差 PapaParse 的文件名和 `integrity`。
+改过的旧测试：`web-page` 的“a file opened while a page is being read wins”，CSV 现在也让一帧，测试跟着放行，断言没变；`header` 的“another file, chosen or dropped”，原来拖进文件后只等 2 毫秒，机器忙时会不够，改成等到换好为止，断言没变；`language` 里首页的哈希，只差 PapaParse 的文件名和 `integrity`。
